@@ -7304,7 +7304,7 @@ struct SessionEditorView: View {
                             .pickerStyle(.segmented)
                             Text(allowInviteeExercises
                                  ? "Begge kan legge til og endre øvelser før dere godkjenner."
-                                 : "Velg en økt fra biblioteket. Vennen kan se og godkjenne, men ikke endre øvelsene.")
+                                 : "Sett sammen øvelser, ruter eller annet øktinnhold, eller velg en lagret økt. Vennen kan se og godkjenne, men ikke endre innholdet.")
                                 .font(.caption)
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }
@@ -7355,7 +7355,7 @@ struct SessionEditorView: View {
                 guard scheduledTime > Date() else { return }
                 onContinue()
             } label: {
-                Label(allowInviteeExercises ? "Velg treningsform" : "Velg treningsøkt",
+                Label(allowInviteeExercises ? "Velg treningsform" : "Velg øktinnhold",
                       systemImage: "arrow.right")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 46)
@@ -7857,7 +7857,13 @@ struct SessionEditorView: View {
                     }
                 }
             }) {
-                ATHLTHPlannedWorkoutTypePickerView { workout, _ in
+                ATHLTHPlannedWorkoutTypePickerView(
+                    onCreateNew: directPartnerID != nil && !allowInviteeExercises
+                        ? { type in
+                            prepareBlankWorkout(for: type)
+                            showingSavedWorkoutPicker = false
+                        } : nil,
+                    onSelect: { workout, _ in
                     let chosenPhysical = physicalMeetup
                     let chosenCollaboration = allowInviteeExercises
                     applySavedWorkout(workout)
@@ -7881,7 +7887,8 @@ struct SessionEditorView: View {
                         persistOpenNavigationStage(.legacyEditor)
                     }
                     showingSavedWorkoutPicker = false
-                }
+                    }
+                )
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             }
