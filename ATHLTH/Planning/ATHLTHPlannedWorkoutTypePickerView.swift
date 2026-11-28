@@ -28,6 +28,15 @@ struct ATHLTHPlannedWorkoutTypePickerView: View {
     @EnvironmentObject private var strengthWorkouts: StrengthWorkoutStore
     @State private var path: [ATHLTHPlannedWorkoutType] = []
     @State private var orderedTypes = ATHLTHPlannedWorkoutType.defaultOrder
+    @State private var createInsteadOfImport = false
+
+    private var offersBothSources: Bool {
+        purpose == .useExisting && onCreateNew != nil
+    }
+
+    private var createsNewWorkout: Bool {
+        purpose == .createFromScratch || (offersBothSources && createInsteadOfImport)
+    }
 
     private let ink = Color(red: 0.075, green: 0.10, blue: 0.17)
     private let muted = Color(red: 0.47, green: 0.50, blue: 0.58)
@@ -71,13 +80,13 @@ struct ATHLTHPlannedWorkoutTypePickerView: View {
                             Text(ATHLTHLocalization.choose(
                                 english: purpose == .competition
                                     ? "Choose an activity for a duel, single event, league or cup."
-                                    : purpose == .createFromScratch
-                                        ? "Choose an activity and build your own workout in the shared editor."
+                                    : createsNewWorkout
+                                        ? (offersBothSources ? "Choose an activity and add your own workout content." : "Choose an activity and build your own workout in the shared editor.")
                                         : "Choose an activity to find and adapt an existing workout.",
                                 norwegian: purpose == .competition
                                     ? "Velg aktivitet for duell, enkeltkonkurranse, liga eller cup."
-                                    : purpose == .createFromScratch
-                                        ? "Velg aktivitet og bygg din egen økt i den felles øktbyggeren."
+                                    : createsNewWorkout
+                                        ? (offersBothSources ? "Velg aktivitet og sett sammen øvelser, ruter og annet øktinnhold." : "Velg aktivitet og bygg din egen økt i den felles øktbyggeren.")
                                         : "Velg aktivitet for å hente og tilpasse en planlagt økt."
                             ))
                             .font(compact ? .footnote : .subheadline)
@@ -85,6 +94,18 @@ struct ATHLTHPlannedWorkoutTypePickerView: View {
                             .fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(.horizontal, 3)
+
+                        if offersBothSources {
+                            Picker(
+                                ATHLTHLocalization.choose(english: "Workout source", norwegian: "Innhold i økten"),
+                                selection: $createInsteadOfImport
+                            ) {
+                                Text(ATHLTHLocalization.choose(english: "Build yourself", norwegian: "Sett sammen selv")).tag(true)
+                                Text(ATHLTHLocalization.choose(english: "From library", norwegian: "Fra biblioteket")).tag(false)
+                            }
+                            .pickerStyle(.segmented)
+                            .accessibilityIdentifier("athlth-shared-workout-source")
+                        }
 
                         LazyVGrid(columns: columns, spacing: compact ? 10 : 12) {
                             ForEach(orderedTypes) { type in
@@ -100,10 +121,10 @@ struct ATHLTHPlannedWorkoutTypePickerView: View {
                                     .font(.title3)
                                     .foregroundStyle(ATHLTHTheme.accentDeep)
                                 Text(ATHLTHLocalization.choose(
-                                    english: purpose == .createFromScratch
+                                    english: createsNewWorkout
                                         ? "Start with a blank workout. Add exercises, intervals and rests using the same editor for every activity."
                                         : "Tip: You can change exercises, structure and details in the next step.",
-                                    norwegian: purpose == .createFromScratch
+                                    norwegian: createsNewWorkout
                                         ? "Start med en tom økt. Legg til øvelser, intervaller og pauser i samme øktbygger."
                                         : "Tips: Du kan endre øvelser, struktur og detaljer i neste steg."
                                 ))
@@ -182,7 +203,7 @@ struct ATHLTHPlannedWorkoutTypePickerView: View {
         if purpose == .competition {
             guard isAvailable(type) else { return }
             onCreateNew?(type)
-        } else if purpose == .createFromScratch {
+        } else if createsNewWorkout {
             onCreateNew?(type)
         } else if path.isEmpty {
             path.append(type)
@@ -308,10 +329,10 @@ struct ATHLTHPlannedWorkoutTypePickerView: View {
         .accessibilityHint(ATHLTHLocalization.choose(
             english: purpose == .competition
                 ? (isAvailable(type) ? "Open competition setup" : "Competition support is coming later")
-                : purpose == .createFromScratch ? "Open workout editor" : "Browse workouts",
+                : createsNewWorkout ? "Open workout editor" : "Browse workouts",
             norwegian: purpose == .competition
                 ? (isAvailable(type) ? "Åpner konkurranseoppsett" : "Konkurransestøtte kommer senere")
-                : purpose == .createFromScratch ? "Åpner øktbyggeren" : "Åpner øktbiblioteket"
+                : createsNewWorkout ? "Åpner øktbyggeren" : "Åpner øktbiblioteket"
         ))
     }
 
