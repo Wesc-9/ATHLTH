@@ -120,7 +120,7 @@ struct ATHLTHAudioCoachActiveListView: View {
 
     private var hasUnsavedTemplateChanges: Bool {
         guard let baselineConfiguration else { return false }
-        return draft.configuration() != baselineConfiguration
+        return draft.templateConfiguration() != baselineConfiguration
     }
 
     /// Applying an unchanged profile to this workout is different from
@@ -203,6 +203,11 @@ struct ATHLTHAudioCoachActiveListView: View {
                     onAddGroup: { composerTarget = .newGroup() },
                     onAddGeneralCommand: { composerTarget = .newCommand() }
                 )
+                if draft.strengthCues != nil {
+                    ATHLTHSharedStrengthCoachControls(draft: $draft)
+                        .padding(17)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 19))
+                }
                 talkFrequencyCard
                 DisclosureGroup(isExpanded: $showingVoiceOptions) {
                     voiceAndMusicContent
@@ -396,7 +401,7 @@ struct ATHLTHAudioCoachActiveListView: View {
         }
         .onAppear {
             guard baselineConfiguration == nil else { return }
-            baselineConfiguration = draft.configuration()
+            baselineConfiguration = draft.templateConfiguration()
             if let id = settings.activeAudioCoachProfileID,
                let profile = settings.audioCoachProfiles.first(where: { $0.id == id }),
                profile.configuration == draft.configuration() {
@@ -414,7 +419,7 @@ struct ATHLTHAudioCoachActiveListView: View {
            let index = settings.audioCoachProfiles.firstIndex(where: {
                $0.id == selectedTemplateID
            }) {
-            settings.audioCoachProfiles[index].configuration = draft.configuration()
+            settings.audioCoachProfiles[index].configuration = draft.templateConfiguration()
             settings.activeAudioCoachProfileID = selectedTemplateID
         } else if !isNewEmptyTemplate {
             // Standard is the durable, non-deletable default template.
@@ -429,7 +434,7 @@ struct ATHLTHAudioCoachActiveListView: View {
             showingSaveNewProfile = true
             return
         }
-        baselineConfiguration = draft.configuration()
+        baselineConfiguration = draft.templateConfiguration()
     }
 
     private func requestTemplateChange(_ destination: TemplateDestination) {
@@ -507,6 +512,9 @@ struct ATHLTHAudioCoachActiveListView: View {
         case .new:
             var empty = AudioCoachDraft()
             empty.standardActivity = draft.standardActivity
+            if draft.standardActivity?.includesStrength == true {
+                empty.strengthCues = .fromSharedCoach(.disabled)
+            }
             empty.distanceTriggerEnabled = false
             empty.timeTriggerEnabled = false
             empty.customRules = []
@@ -540,7 +548,7 @@ struct ATHLTHAudioCoachActiveListView: View {
             selectedProfileName = tr("New template", "Ny mal")
             isNewEmptyTemplate = true
         }
-        baselineConfiguration = draft.configuration()
+        baselineConfiguration = draft.templateConfiguration()
     }
 
     private var saveNewProfileSheet: some View {
@@ -583,7 +591,7 @@ struct ATHLTHAudioCoachActiveListView: View {
                         applyTemplateDestination(.new)
                     }
                     let profile = ATHLTHAudioCoachProfile(
-                        name: name, configuration: draft.configuration()
+                        name: name, configuration: draft.templateConfiguration()
                     )
                     settings.audioCoachProfiles.append(profile)
                     settings.activeAudioCoachProfileID = profile.id
@@ -591,7 +599,7 @@ struct ATHLTHAudioCoachActiveListView: View {
                     selectedTemplateID = profile.id
                     isNewEmptyTemplate = false
                     creatingBlankTemplate = false
-                    baselineConfiguration = draft.configuration()
+                    baselineConfiguration = draft.templateConfiguration()
                     profileName = ""
                     showingSaveNewProfile = false
                     if let destination = pendingTemplateDestination {
