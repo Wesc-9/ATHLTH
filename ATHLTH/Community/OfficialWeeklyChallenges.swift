@@ -2199,7 +2199,7 @@ struct OfficialWeeklyChallengeDetailView: View {
         Group {
             if let challenge {
                 ScrollView {
-                    premiumHeroCard(challenge)
+                    challengeDetailCard(challenge)
                         .padding(.horizontal, 16)
                         .padding(.top, 10)
                         .padding(.bottom, 32)
@@ -2262,251 +2262,200 @@ struct OfficialWeeklyChallengeDetailView: View {
         .presentationDetents([.large])
     }
 
-    private func premiumHeroCard(
+    // MARK: - Weekly challenge detail card
+
+    private func challengeDetailCard(
         _ challenge: OfficialWeeklyChallenge
     ) -> some View {
-        VStack(spacing: 0) {
-            ZStack(alignment: .bottomLeading) {
-                OfficialWeeklyChallengeArtwork(
-                    challenge: challenge
-                )
-                .frame(height: 238)
-                .clipped()
+        let value = resolvedCurrentValue(for: challenge)
+        let fraction = min(max(value / max(challenge.targetValue, 0.0001), 0), 1)
+        let percent = "\(Int((fraction * 100).rounded()))%"
 
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Label(
-                            ATHLTHLocalization.choose(english: "WEEKLY CHALLENGE", norwegian: "UKENS UTFORDRING"),
-                            systemImage: "sparkles"
-                        )
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(1.8)
-                        .foregroundStyle(.white.opacity(0.92))
-                        .padding(.horizontal, 11)
-                        .frame(height: 30)
-                        .background(
-                            Color.black.opacity(0.20),
-                            in: Capsule()
-                        )
-                        .overlay {
-                            Capsule()
-                                .stroke(
-                                    Color.white.opacity(0.24),
-                                    lineWidth: 0.8
-                                )
-                        }
-
-                        Spacer()
-
-                        TimelineView(.periodic(from: .now, by: 60)) { context in
-                            Text(challenge.startsAt > context.date
-                                ? ATHLTHLocalization.choose(english: "Starts ", norwegian: "Starter ") + challenge.startsAt.formatted(.dateTime.month(.abbreviated).day())
-                                : OfficialWeeklyChallengeCountdown.remaining(until: challenge.endsAt, now: context.date))
-                        }
-                            .font(.caption.weight(.semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .foregroundStyle(.white.opacity(0.92))
-                            .padding(.horizontal, 11)
-                            .frame(height: 30)
-                            .background(
-                                Color.black.opacity(0.20),
-                                in: Capsule()
-                            )
-                    }
-
-                    Spacer()
-
-                    Text(OfficialWeeklyNorwegianCopy.title(challenge.title))
-                        .font(
-                            .system(
-                                size: 34,
-                                weight: .semibold,
-                                design: .serif
-                            )
-                        )
-                        .foregroundStyle(.white)
-                        .shadow(
-                            color: .black.opacity(0.34),
-                            radius: 4,
-                            y: 2
-                        )
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.72)
-
-                    Text(OfficialWeeklyNorwegianCopy.subtitle(challenge.subtitle))
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.96))
-                        .shadow(
-                            color: .black.opacity(0.38),
-                            radius: 3,
-                            y: 1
-                        )
-                        .lineLimit(3)
-                        .fixedSize(
-                            horizontal: false,
-                            vertical: true
-                        )
-
-                }
-                .padding(20)
-            }
-
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .center, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(
-                            ATHLTHLocalization.choose(english: "YOUR WEEKLY TARGET", norwegian: "UKENS MÅL")
-                        )
-                        .font(.caption.weight(.bold))
-                        .tracking(1.5)
-                        .foregroundStyle(
-                            ATHLTHTheme.accentDeep.opacity(0.76)
-                        )
-
-                        Text(primaryProgressText(for: challenge))
-                            .font(
-                                .system(
-                                    size: 32,
-                                    weight: .semibold,
-                                    design: .serif
-                                )
-                            )
-                            .foregroundStyle(
-                                ATHLTHTheme.primaryText
-                            )
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.78)
-
-
-                    }
-
-                    Spacer(minLength: 6)
-
-                    ZStack {
-                        Circle()
-                            .stroke(
-                                ATHLTHTheme.surfaceStone,
-                                lineWidth: 7
-                            )
-
-                        Circle()
-                            .trim(
-                                from: 0,
-                                to: resolvedProgress(
-                                    for: challenge
-                                )
-                            )
-                            .stroke(
-                                ATHLTHTheme.vitality,
-                                style: StrokeStyle(
-                                    lineWidth: 7,
-                                    lineCap: .round
-                                )
-                            )
-                            .rotationEffect(.degrees(-90))
-
-                        VStack(spacing: 0) {
-                            Text(
-                                progressPercentText(
-                                    for: challenge
-                                )
-                            )
-                            .font(.headline.bold())
-                            .monospacedDigit()
-
-                            Text(ATHLTHLocalization.choose(english: "done", norwegian: "fullført"))
-                                .font(.system(size: 9, weight: .medium))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(width: 82, height: 82)
-                }
-
-                Button {
-                    detailPage = .leaderboard
-                } label: {
-                    Label(
-                        ATHLTHLocalization.choose(english: "View leaderboard", norwegian: "Se ledertavle"),
-                        systemImage: "trophy"
-                    )
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHTheme.primaryText)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(
-                        ATHLTHTheme.accent.opacity(0.09),
-                        in: RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 15, style: .continuous)
-                            .stroke(ATHLTHTheme.accentDeep.opacity(0.10), lineWidth: 0.8)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("athlth-weekly-leaderboard")
-
-                Button {
-                    detailPage = .information
-                } label: {
-                    Label(
-                        ATHLTHLocalization.choose(english: "How it works", norwegian: "Slik fungerer det"),
-                        systemImage: "info.circle"
-                    )
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(ATHLTHTheme.accentDeep)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("athlth-weekly-information")
-            }
-            .padding(20)
-            .padding(.top, 8)
-            .background(
-                LinearGradient(
-                    colors: [
-                        Color.white,
-                        ATHLTHTheme.champagneSoft.opacity(0.30),
-                        ATHLTHTheme.surfaceStone.opacity(0.74)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottomTrailing
-                )
-            )
-            .clipShape(
-                UnevenRoundedRectangle(
-                    topLeadingRadius: 26,
-                    bottomLeadingRadius: 0,
-                    bottomTrailingRadius: 0,
-                    topTrailingRadius: 26,
-                    style: .continuous
-                )
-            )
-            .offset(y: -18)
-            .padding(.bottom, -18)
+        return VStack(alignment: .leading, spacing: 22) {
+            detailArtwork(challenge)
+            detailIdentity(challenge)
+            Divider()
+                .overlay(ATHLTHTheme.accentDeep.opacity(0.06))
+            detailProgress(challenge, value: value, fraction: fraction, percent: percent)
+            detailActions
         }
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: 34,
-                style: .continuous
-            )
-        )
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(ATHLTHPlanDesign.canvas)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .fill(ATHLTHTheme.champagneSoft.opacity(0.20))
+                }
+        }
         .overlay {
-            RoundedRectangle(
-                cornerRadius: 34,
-                style: .continuous
-            )
-            .stroke(
-                Color.white.opacity(0.82),
-                lineWidth: 0.9
-            )
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .strokeBorder(ATHLTHTheme.accentDeep.opacity(0.13), lineWidth: 0.8)
         }
-        .shadow(
-            color: ATHLTHTheme.accentDeep.opacity(0.09),
-            radius: 26,
-            x: 0,
-            y: 14
+        .shadow(color: ATHLTHTheme.accentDeep.opacity(0.07), radius: 18, x: 0, y: 8)
+    }
+
+    private func detailArtwork(
+        _ challenge: OfficialWeeklyChallenge
+    ) -> some View {
+        Color.clear
+            .frame(height: 148)
+            .overlay {
+                OfficialWeeklyChallengeArtwork(
+                    challenge: challenge,
+                    preserveOriginalColors: true
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .accessibilityHidden(true)
+    }
+
+    private func detailIdentity(
+        _ challenge: OfficialWeeklyChallenge
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
+                Label(dateRangeText(for: challenge), systemImage: "calendar")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+
+                Spacer(minLength: 4)
+
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    Label(
+                        challenge.startsAt > context.date
+                            ? ATHLTHLocalization.choose(english: "Upcoming", norwegian: "Kommende")
+                            : OfficialWeeklyChallengeCountdown.remaining(until: challenge.endsAt, now: context.date),
+                        systemImage: "clock"
+                    )
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHTheme.accentDeep)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(ATHLTHTheme.accent.opacity(0.12), in: Capsule())
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 7) {
+                Text(OfficialWeeklyNorwegianCopy.title(challenge.title))
+                    .font(.system(.largeTitle, design: .serif).weight(.semibold))
+                    .foregroundStyle(ATHLTHTheme.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+
+                Text(OfficialWeeklyNorwegianCopy.subtitle(challenge.subtitle))
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func detailProgress(
+        _ challenge: OfficialWeeklyChallenge,
+        value: Double,
+        fraction: Double,
+        percent: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 10) {
+                Label(
+                    ATHLTHLocalization.choose(english: "Your progress", norwegian: "Din fremdrift"),
+                    systemImage: challenge.kind.icon
+                )
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHTheme.primaryText)
+
+                Spacer(minLength: 6)
+
+                Text(percent)
+                    .font(.subheadline.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(ATHLTHTheme.accentDeep)
+                    .accessibilityHidden(true)
+            }
+
+            Text(resolvedProgressText(for: challenge, value: value))
+                .font(.system(.title, design: .serif).weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(ATHLTHTheme.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            ProgressView(value: fraction)
+                .progressViewStyle(.linear)
+                .tint(ATHLTHTheme.accentDeep)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Challenge completed", norwegian: "Utfordring fullført"))
+                .accessibilityValue(percent)
+
+            HStack(alignment: .firstTextBaseline) {
+                Text(ATHLTHLocalization.choose(english: "Weekly target", norwegian: "Ukens mål"))
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+
+                Spacer(minLength: 8)
+
+                Text(fraction >= 1
+                    ? ATHLTHLocalization.choose(english: "Target reached", norwegian: "Målet er nådd")
+                    : ATHLTHLocalization.choose(english: "Keep going", norwegian: "På vei mot målet"))
+                    .foregroundStyle(ATHLTHTheme.accentDeep)
+            }
+            .font(.caption.weight(.medium))
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            ATHLTHTheme.accent.opacity(0.055),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
         )
+    }
+
+    private var detailActions: some View {
+        VStack(spacing: 8) {
+            Button {
+                detailPage = .leaderboard
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "trophy")
+                        .font(.system(size: 19, weight: .medium))
+                    Text(ATHLTHLocalization.choose(english: "View leaderboard", norwegian: "Se ledertavle"))
+                        .font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 17)
+                .padding(.vertical, 15)
+                .frame(minHeight: 54)
+                .background(
+                    Color(red: 0.28, green: 0.22, blue: 0.15),
+                    in: RoundedRectangle(cornerRadius: 15, style: .continuous)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-weekly-leaderboard")
+
+            Button {
+                detailPage = .information
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 18, weight: .medium))
+                    Text(ATHLTHLocalization.choose(english: "How it works", norwegian: "Slik fungerer det"))
+                        .font(.subheadline.weight(.medium))
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(ATHLTHTheme.accentDeep)
+                .padding(.horizontal, 17)
+                .frame(minHeight: 48)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-weekly-information")
+        }
     }
 
     private func friendsProgressSection(
@@ -2932,33 +2881,10 @@ struct OfficialWeeklyChallengeDetailView: View {
         )
     }
 
-    private func resolvedProgress(
-        for challenge: OfficialWeeklyChallenge
-    ) -> Double {
-        min(
-            resolvedCurrentValue(for: challenge) /
-                max(challenge.targetValue, 0.0001),
-            1
-        )
-    }
-
-    private func progressPercentText(
-        for challenge: OfficialWeeklyChallenge
-    ) -> String {
-        "\(Int((resolvedProgress(for: challenge) * 100).rounded()))%"
-    }
-
-    private func primaryProgressText(
-        for challenge: OfficialWeeklyChallenge
-    ) -> String {
-        return resolvedProgressText(for: challenge)
-    }
-
     private func resolvedProgressText(
-        for challenge: OfficialWeeklyChallenge
+        for challenge: OfficialWeeklyChallenge,
+        value: Double
     ) -> String {
-        let value = resolvedCurrentValue(for: challenge)
-
         switch challenge.kind {
         case .distance:
             return value.formatted(.number.precision(.fractionLength(1))) + " / " +
