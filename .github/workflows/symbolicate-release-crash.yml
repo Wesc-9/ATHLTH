@@ -1,0 +1,81 @@
+name: Symbolicate ATHLTH release crash
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_branch:
+        description: Source release branch containing the original TestFlight symbols
+        required: true
+        default: release/v3.0.7
+      image_uuid:
+        description: UUID of ATHLTH executable from crash report
+        required: true
+        default: 404785e3-4c10-3709-ad00-0a8f1bc9923c
+      image_base:
+        description: Hexadecimal executable load address
+        required: true
+        default: '0x100860000'
+      frame_addresses:
+        description: Space separated hexadecimal ATHLTH frame addresses
+        required: true
+        default: '0x1008b8a40 0x10424d4b8 0x10424cd78 0x10424c71c 0x104252b70'
+  push:
+    branches: [release/v3.0.8]
+    paths: [.github/workflows/symbolicate-release-crash.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  symbolicate:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_BRANCH: ${{ inputs.release_branch || 'release/v3.0.7' }}
+      IMAGE_UUID: ${{ inputs.image_uuid || '404785e3-4c10-3709-ad00-0a8f1bc9923c' }}
+      IMAGE_BASE: ${{ inputs.image_base || '0x100860000' }}
+      FRAME_ADDRESSES: ${{ inputs.frame_addresses || '0x1008b8a40 0x10424d4b8 0x10424cd78 0x10424c71c 0x104252b70' }}
+    steps:
+      - name: Find exact UUID-matched release symbols and decode app frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          [[ "$IMAGE_UUID" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]]
+          [[ "$IMAGE_BASE" =~ ^0x[0-9A-Fa-f]+$ ]]
+          read -r -a frames <<< "$FRAME_ADDRESSES"
+          test "${#frames[@]}" -gt 0
+          for addr in "${frames[@]}"; do
+            [[ "$addr" =~ ^0x[0-9A-Fa-f]+$ ]]
+          done
+          uuid=$(printf '%s' "$IMAGE_UUID" | tr '[:lower:]' '[:upper:]')
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/testflight.yml/runs" \
+            -f branch="$RELEASE_BRANCH" -f per_page=100 --jq '.workflow_runs[].id' > "$work/runs"
+          while IFS= read -r run; do
+            dir="$work/$run"
+            mkdir -p "$dir"
+            if ! gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "athlth-release-symbols-$run" --dir "$dir"; then
+              rm -rf "$dir"
+              continue
+            fi
+            while IFS= read -r -d '' dwarf; do
+              if xcrun dwarfdump --uuid "$dwarf" | awk '{print toupper($2), $3}' | grep -Fxq "$uuid (arm64)"; then
+                echo "Matched executable UUID in TestFlight run $run"
+                {
+                  echo "### UUID-matched ATHLTH release frames"
+                  echo "Source run: $run"
+                  echo '~~~'
+                  xcrun atos -arch arm64 -o "$dwarf" -l "$IMAGE_BASE" "${frames[@]}"
+                  echo '~~~'
+                } | tee -a "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            done < <(find "$dir" -type f -path '*/Contents/Resources/DWARF/ATHLTH' -print0)
+            rm -rf "$dir"
+          done < "$work/runs"
+          echo "::error::No preserved ATHLTH dSYM matches $IMAGE_UUID on $RELEASE_BRANCH. Do not substitute symbols from a different build."
+          exit 1
