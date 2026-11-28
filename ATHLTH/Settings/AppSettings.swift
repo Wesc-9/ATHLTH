@@ -1807,9 +1807,17 @@ final class AppSettingsStore: ObservableObject {
     }
 
     func saveActivityStandard(_ activity: ATHLTHCoachStandardActivity, draft: AudioCoachDraft) {
-        let value = draft.templateConfiguration()
-        if audioCoachActivityStandards[activity.rawValue] != value {
-            audioCoachActivityStandards[activity.rawValue] = value
+        var standards = audioCoachActivityStandards
+        // Freeze all four migrated defaults together on the first explicit
+        // edit so iPhone and iPad subsequently resolve the same templates.
+        for kind in ATHLTHCoachStandardActivity.allCases where standards[kind.rawValue] == nil {
+            var inherited = AudioCoachDraft()
+            inherited.load(from: self, standardActivity: kind)
+            standards[kind.rawValue] = inherited.templateConfiguration()
+        }
+        standards[activity.rawValue] = draft.templateConfiguration()
+        if standards != audioCoachActivityStandards {
+            audioCoachActivityStandards = standards
         }
     }
 
