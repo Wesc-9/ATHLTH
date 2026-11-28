@@ -1523,7 +1523,7 @@ struct ATHLTHTodayCompactCard: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Color(red: 0.57, green: 0.40, blue: 0.22),
+                    .background(ATHLTHTrainDesign.bronze,
                                 in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
