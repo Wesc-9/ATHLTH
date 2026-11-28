@@ -2770,9 +2770,10 @@ final class IPhoneWorkoutStore:
                       current.structuredWorkoutComplete != true,
                       current.awaitingMainStart != true,
                       let step = self.currentStructuredStep else { continue }
-                self.announceTimedRecoveryCountdownIfDue(current, at: Date())
-                // Write a sample at each active minute even without GPS movement.
-                let elapsed = current.elapsed(at: Date())
+                let now = Date()
+                self.announceTimedRecoveryCountdownIfDue(current, at: now)
+                // Use the same clock sample for countdown and interval evaluation.
+                let elapsed = current.elapsed(at: now)
                 let elapsedInStep = max(elapsed -
                     (current.structuredStepStartElapsedTime ?? 0), 0)
                 let minute = Int(elapsedInStep / 60)
