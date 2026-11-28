@@ -13,13 +13,9 @@ struct ATHLTHWorkoutGuidanceSettingsView: View {
             ATHLTHSettingsGroup(title: tr("Guidance", "Veiledning")) {
                 PremiumSettingsCard {
                     guidanceLink("Audio coach", tr("Voice, motivation and custom triggers", "Stemme, motivasjon og egne triggere"),
-                                 "waveform", settings.audioCoachEnabledByDefault ? tr("Active", "Aktiv") : tr("Customize", "Tilpass")) {
+                                 "waveform", nil) {
                         ATHLTHAudioCoachSettingsView()
                     }
-                    SettingsDivider()
-                    guidanceLink(tr("Strength coaching", "Styrkeveiledning"),
-                                 tr("Rest countdown and set announcements", "Hvilenedtelling, sett og øvelser"),
-                                 "dumbbell", nil) { ATHLTHStrengthCoachGlobalSettingsView() }
                     SettingsDivider()
                     guidanceLink(tr("Navigation", "Navigasjon"),
                                  tr("Turns and route deviation", "Svinger og ruteavvik"),
