@@ -1919,7 +1919,7 @@ struct AroundYouExploreView: View {
                         RoundedRectangle(cornerRadius: 15, style: .continuous)
                             .stroke(
                                 is3DMapEnabled
-                                    ? ATHLTHTheme.premiumGold.opacity(0.78)
+                                    ? ATHLTHInsightsStyle.accent.opacity(0.78)
                                     : .white.opacity(0.72),
                                 lineWidth: 1
                             )
@@ -1939,7 +1939,7 @@ struct AroundYouExploreView: View {
                     .foregroundStyle(ATHLTHTheme.primaryText)
                     .frame(width: 48, height: 48)
                     .background(
-                        ATHLTHTheme.premiumGold,
+                        ATHLTHInsightsStyle.accent,
                         in: RoundedRectangle(cornerRadius: 15, style: .continuous)
                     )
                     .overlay {
@@ -1970,7 +1970,7 @@ struct AroundYouExploreView: View {
                         }
                     if !session.savedRoutes.isEmpty {
                         Circle()
-                            .fill(ATHLTHTheme.premiumGold)
+                            .fill(ATHLTHInsightsStyle.accent)
                             .frame(width: 8, height: 8)
                             .offset(x: -6, y: 6)
                     }
@@ -2630,7 +2630,7 @@ struct AroundYouExploreView: View {
                         )
                     )
                     .foregroundStyle(
-                        ATHLTHTheme.premiumGold
+                        ATHLTHInsightsStyle.accent
                     )
                     .frame(
                         width: 36,
