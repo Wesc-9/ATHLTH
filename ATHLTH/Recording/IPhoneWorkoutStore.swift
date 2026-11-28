@@ -1936,7 +1936,11 @@ final class IPhoneWorkoutStore:
 
     func finish() async {
         let performanceID = ATHLTHPerformance.begin("PhoneWorkoutFinish")
-        defer { ATHLTHPerformance.end("PhoneWorkoutFinish", id: performanceID) }
+        let finishTime = ProcessInfo.processInfo.systemUptime
+        defer {
+            ATHLTHPerformance.end("PhoneWorkoutFinish", id: performanceID)
+            ATHLTHPerformance.recordDuration("PhoneWorkoutFinish", since: finishTime)
+        }
         guard !saving, let current = active,
               let state = activeSessionState,
               ATHLTHUniversalWorkoutLifecycle.permits(
