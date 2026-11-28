@@ -7229,106 +7229,140 @@ struct SessionEditorView: View {
     /// editor. This follow-up confirms the invitation, date and meeting place
     /// without exposing or recreating the legacy "Planlegg ekstra økt" form.
     private var directTrainTogetherSetup: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Avtal hvordan dere vil trene før dere setter sammen økten.")
-                    .font(.subheadline)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                ATHLTHPlanSurface {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Øktdetaljer").font(.headline)
-                        TextField("Navn på treningsøkten", text: $directSetupName)
-                            .textFieldStyle(.plain)
-                            .font(.body)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 12)
-                            .frame(minHeight: 44)
-                            .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(ATHLTHPlanDesign.accent.opacity(0.18), lineWidth: 0.8)
-                                    .allowsHitTesting(false)
-                            }
-                        DatePicker("Dato og klokkeslett", selection: $scheduledTime,
-                                   in: Date()..., displayedComponents: [.date, .hourAndMinute])
-                        Text("Dere godkjenner økten før trening.")
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                }
-                lockedTrainingPartnerCard
-                ATHLTHPlanSurface {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Oppsett av økten").font(.headline)
-                        Picker("Oppsett av økten", selection: $allowInviteeExercises) {
-                            Text("Send ferdig økt").tag(false)
-                            Text("Lag en sammen").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        Text(allowInviteeExercises
-                             ? "Begge kan legge til og endre øvelser før dere godkjenner."
-                             : "Velg en økt fra biblioteket. Vennen kan se og godkjenne, men ikke endre øvelsene.")
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                }
-                ATHLTHPlanSurface {
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text("Gjennomføring").font(.headline)
-                        Picker("Gjennomføring", selection: $physicalMeetup) {
-                            Text("Fysisk sammen").tag(true)
-                            Text("Hver for dere").tag(false)
-                        }.pickerStyle(.segmented)
-                        Divider()
-                        Text("Treningsmiljø").font(.headline)
-                        Picker("Treningsmiljø", selection: $directSetupIndoor) {
-                            Text("Utendørs").tag(false)
-                            Text("Innendørs").tag(true)
-                        }.pickerStyle(.segmented)
-                    }
+        DirectTrainTogetherSetupContent(
+            directSetupName: $directSetupName,
+            scheduledTime: $scheduledTime,
+            allowInviteeExercises: $allowInviteeExercises,
+            physicalMeetup: $physicalMeetup,
+            directSetupIndoor: $directSetupIndoor,
+            participants: lockedTrainingPartnerCard,
+            onContinue: {
+                title = directSetupName.trimmingCharacters(in: .whitespacesAndNewlines)
+                runEnvironment = directSetupIndoor ? .indoor : .outdoor
+                scheduledTimeEnabled = true
+                if allowInviteeExercises {
+                    showingScratchTypePicker = true
+                } else {
+                    showingSavedWorkoutPicker = true
                 }
             }
-            .padding(18)
-            .frame(maxWidth: 650)
-            .frame(maxWidth: .infinity)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            directTrainTogetherContinueButton
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
-                .frame(maxWidth: 650)
-                .frame(maxWidth: .infinity)
-                .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea(edges: .bottom))
-        }
-        .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
-        .tint(ATHLTHPlanDesign.accentInk)
-        .navigationTitle("Tren sammen")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Lukk") { dismiss() }
-            }
-        }
+        )
     }
 
-    private var directTrainTogetherContinueButton: some View {
-        Button {
-            title = directSetupName.trimmingCharacters(in: .whitespacesAndNewlines)
-            runEnvironment = directSetupIndoor ? .indoor : .outdoor
-            scheduledTimeEnabled = true
-            if allowInviteeExercises {
-                showingScratchTypePicker = true
-            } else {
-                showingSavedWorkoutPicker = true
+    // Keep this small setup's bindings and layout outside the full editor's
+    // body so field changes do not need to rebuild its sheet hierarchy.
+    private struct DirectTrainTogetherSetupContent<Participants: View>: View {
+        @Environment(\.dismiss) private var dismiss
+        @Binding var directSetupName: String
+        @Binding var scheduledTime: Date
+        @Binding var allowInviteeExercises: Bool
+        @Binding var physicalMeetup: Bool
+        @Binding var directSetupIndoor: Bool
+        let participants: Participants
+        let onContinue: () -> Void
+
+        var body: some View {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("Avtal hvordan dere vil trene før dere setter sammen økten.")
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    ATHLTHPlanSurface {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Øktdetaljer").font(.headline)
+                            TextField("Navn på treningsøkten", text: $directSetupName)
+                                .textFieldStyle(.plain)
+                                .font(.body)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 12)
+                                .frame(minHeight: 44)
+                                .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(ATHLTHPlanDesign.accent.opacity(0.18), lineWidth: 0.8)
+                                        .allowsHitTesting(false)
+                                }
+                            // The picker range changes only at minute boundaries, not on
+                            // every unrelated store notification or keystroke.
+                            TimelineView(.everyMinute) { context in
+                                DatePicker("Dato og klokkeslett", selection: $scheduledTime,
+                                           in: context.date..., displayedComponents: [.date, .hourAndMinute])
+                            }
+                            Text("Dere godkjenner økten før trening.")
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                    }
+                    participants
+                    ATHLTHPlanSurface {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Oppsett av økten").font(.headline)
+                            Picker("Oppsett av økten", selection: $allowInviteeExercises) {
+                                Text("Send ferdig økt").tag(false)
+                                Text("Lag en sammen").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            Text(allowInviteeExercises
+                                 ? "Begge kan legge til og endre øvelser før dere godkjenner."
+                                 : "Velg en økt fra biblioteket. Vennen kan se og godkjenne, men ikke endre øvelsene.")
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                    }
+                    ATHLTHPlanSurface {
+                        VStack(alignment: .leading, spacing: 9) {
+                            Text("Gjennomføring").font(.headline)
+                            Picker("Gjennomføring", selection: $physicalMeetup) {
+                                Text("Fysisk sammen").tag(true)
+                                Text("Hver for dere").tag(false)
+                            }.pickerStyle(.segmented)
+                            Divider()
+                            Text("Treningsmiljø").font(.headline)
+                            Picker("Treningsmiljø", selection: $directSetupIndoor) {
+                                Text("Utendørs").tag(false)
+                                Text("Innendørs").tag(true)
+                            }.pickerStyle(.segmented)
+                        }
+                    }
+                }
+                .padding(18)
+                .frame(maxWidth: 650)
+                .frame(maxWidth: .infinity)
             }
-        } label: {
-            Label(allowInviteeExercises ? "Velg treningsform" : "Velg treningsøkt",
-                  systemImage: "arrow.right")
-                .font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 46)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                TimelineView(.everyMinute) { _ in
+                    directTrainTogetherContinueButton
+                }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: 650)
+                    .frame(maxWidth: .infinity)
+                    .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea(edges: .bottom))
+            }
+            .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
+            .tint(ATHLTHPlanDesign.accentInk)
+            .navigationTitle("Tren sammen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Lukk") { dismiss() }
+                }
+            }
         }
-        .buttonStyle(.borderedProminent)
-        .disabled(scheduledTime <= Date())
+
+        private var directTrainTogetherContinueButton: some View {
+            Button {
+                guard scheduledTime > Date() else { return }
+                onContinue()
+            } label: {
+                Label(allowInviteeExercises ? "Velg treningsform" : "Velg treningsøkt",
+                      systemImage: "arrow.right")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(scheduledTime <= Date())
+        }
     }
 
     private var partnerScratchInvitationReview: some View {
