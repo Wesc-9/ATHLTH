@@ -99,7 +99,7 @@ struct ExploreDiscoveryHubView: View {
             HStack(alignment: .top, spacing: 13) {
                 Image(systemName: "sparkles.rectangle.stack.fill")
                     .font(.system(size: 21, weight: .semibold))
-                    .foregroundStyle(ATHLTHTheme.premiumGold)
+                    .foregroundStyle(ATHLTHInsightsStyle.accent)
                     .frame(width: 46, height: 46)
                     .background(
                         ATHLTHTheme.champagneSoft,
