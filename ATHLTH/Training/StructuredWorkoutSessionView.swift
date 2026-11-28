@@ -695,7 +695,9 @@ struct StructuredWorkoutSessionView: View {
     }
 
     private func gymSnapshot(at now: Date) -> ATHLTHCrossDeviceWorkoutSnapshot {
-        let block = currentBlock
+        // Reuse the same recipe snapshot for the entire display tick.
+        let blocks = self.blocks
+        let block = blocks.indices.contains(currentIndex) ? blocks[currentIndex] : nil
         let effective = ATHLTHStructuredWorkoutClock.at(now, pause: pausedAt) ?? now
         let remaining: TimeInterval? = block.flatMap { value in
             if let groupID = value.executionGroupID {

@@ -801,9 +801,11 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                         ForEach(displayRows) { item in
                             switch item.kind {
                             case .strengthGroup(let groupID):
-                                strengthGroupCard(groupID, rows: rows, phase: phase)
+                                strengthGroupCard(groupID, rows: rows, phase: phase,
+                                                  indexedMembers: projection.groups.members[groupID] ?? [])
                             case .intervalGroup(let groupID):
-                                intervalGroupCard(groupID, rows: rows, phase: phase)
+                                intervalGroupCard(groupID, rows: rows, phase: phase,
+                                                  groups: projection.groups)
                             case .strengthSets:
                                 if let liveIndex = blocks.firstIndex(where: {
                                     $0.editorDragID == item.id
@@ -884,12 +886,11 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     /// Superset and circuit are separate persisted kinds, sharing one
     /// premium group editor and the same ordered workout execution engine.
     private func strengthGroupCard(
-        _ id: UUID, rows: [WorkoutTemplateBlock], phase: WorkoutPhaseKind
+        _ id: UUID, rows: [WorkoutTemplateBlock], phase: WorkoutPhaseKind,
+        indexedMembers: [ATHLTHStudioPhaseRenderRows.GroupIndex.Member]
     ) -> some View {
-        let kind = rows.first(where: { $0.groupID == id })?.groupKind ?? .superset
-        let members = rows.filter {
-            $0.groupID == id && $0.groupKind == kind
-        }
+        let kind = indexedMembers.first?.element.groupKind ?? .superset
+        let members = indexedMembers.map(\.element).filter { $0.groupKind == kind }
         let exercises = members.filter { $0.kind == .exercise }
         let rounds = members.first?.groupRounds ?? 3
         let clock = members.first?.groupClockSeconds
@@ -1159,10 +1160,11 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     /// Collapsed by default so 30/30 remains one concise premium card,
     /// while the execution recipe still contains all 40 editable rows.
     private func intervalGroupCard(
-        _ id: UUID, rows: [WorkoutTemplateBlock], phase: WorkoutPhaseKind
+        _ id: UUID, rows: [WorkoutTemplateBlock], phase: WorkoutPhaseKind,
+        groups: ATHLTHStudioPhaseRenderRows.GroupIndex
     ) -> some View {
-        let members = Array(rows.enumerated()).filter { $0.element.groupID == id }
-        let summary = ATHLTHIntervalRecipeEditing.summary(for: id, in: rows)
+        let members = groups.members[id] ?? []
+        let summary = groups.intervalSummary(id)
         let isExpanded = expandedIntervalGroups.contains(id)
 
         return VStack(alignment: .leading, spacing: 10) {

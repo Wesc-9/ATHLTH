@@ -27,6 +27,20 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
         return result
     }
 
+    func testIndexedIntervalSummaryPreservesContiguityAndPositions() {
+        let id = UUID()
+        let effort = block("Effort", kind: .run, group: id, groupKind: .intervals)
+        let rest = block("Rest", kind: .rest, group: id, groupKind: .intervals)
+        let source = [block("Strength"), effort, rest, effort]
+        let index = ATHLTHStudioPhaseRenderRows.GroupIndex(source)
+        XCTAssertEqual(index.members[id]?.map(\.offset), [1, 2, 3])
+        XCTAssertEqual(index.intervalSummary(id),
+                       ATHLTHIntervalRecipeEditing.summary(for: id, in: source))
+        let separated = [effort, block("Strength"), rest, effort]
+        XCTAssertNil(ATHLTHStudioPhaseRenderRows.GroupIndex(separated).intervalSummary(id))
+        XCTAssertNil(ATHLTHIntervalRecipeEditing.summary(for: id, in: separated))
+    }
+
     func testBatchPhaseClassificationMatchesSingleRowPolicy() {
         let intervalID = UUID()
         var warmup = block("Warmup", kind: .run)

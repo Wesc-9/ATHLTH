@@ -43,10 +43,39 @@ enum ATHLTHStudioPhaseRenderRows {
         }
     }
 
+    /// One source-order index per rendered phase, shared by group headers,
+    /// interval validity checks and member rows. Positions are phase-local.
+    struct GroupIndex {
+        struct Member {
+            let offset: Int
+            let element: WorkoutTemplateBlock
+        }
+
+        let members: [UUID: [Member]]
+
+        init(_ blocks: [WorkoutTemplateBlock]) {
+            var groups: [UUID: [Member]] = [:]
+            for (offset, block) in blocks.enumerated() {
+                if let id = block.groupID {
+                    groups[id, default: []].append(Member(offset: offset, element: block))
+                }
+            }
+            members = groups
+        }
+
+        func intervalSummary(_ id: UUID) -> ATHLTHIntervalRecipeEditing.Summary? {
+            guard let group = members[id],
+                  let first = group.first, let last = group.last,
+                  group.count == last.offset - first.offset + 1 else { return nil }
+            return ATHLTHIntervalRecipeEditing.summary(for: id, in: group.map(\.element))
+        }
+    }
+
     struct Projection {
         let rows: [WorkoutTemplateBlock]
         let durationSeconds: TimeInterval?
         let displayRows: [Item]
+        let groups: GroupIndex
     }
 
     static func projection(for key: ProjectionKey) -> Projection {
@@ -56,16 +85,22 @@ enum ATHLTHStudioPhaseRenderRows {
         let rows = zip(key.blocks, classified).compactMap { pair in
             pair.1 == key.phase ? pair.0 : nil
         }
+        let groups = GroupIndex(key.expanded ? rows : [])
         return Projection(
             rows: rows,
             durationSeconds: ATHLTHWorkoutDurationEstimator.previewSeconds(
                 for: rows, defaultActivity: key.walking ? .walking : .running
             ),
-            displayRows: key.expanded ? make(from: rows) : []
+            displayRows: key.expanded ? make(from: rows, groups: groups) : [],
+            groups: groups
         )
     }
 
     static func make(from blocks: [WorkoutTemplateBlock]) -> [Item] {
+        make(from: blocks, groups: GroupIndex(blocks))
+    }
+
+    private static func make(from blocks: [WorkoutTemplateBlock], groups: GroupIndex) -> [Item] {
         var result: [Item] = []
         result.reserveCapacity(blocks.count)
 
@@ -91,9 +126,7 @@ enum ATHLTHStudioPhaseRenderRows {
                 if let cached = intervalValidity[groupID] {
                     valid = cached
                 } else {
-                    valid = ATHLTHIntervalRecipeEditing.summary(
-                        for: groupID, in: blocks
-                    ) != nil
+                    valid = groups.intervalSummary(groupID) != nil
                     intervalValidity[groupID] = valid
                 }
                 if valid {
