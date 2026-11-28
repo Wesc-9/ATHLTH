@@ -7699,7 +7699,9 @@ struct SessionEditorView: View {
                     // Publish only on the explicit final save, for both
                     // collaborative and locked workouts. The lobby is next.
                     onInviteToBuild: nil,
-                    collaborationRules: isStandalone && onPreparedWorkout == nil &&
+                    // Direct friend setup already collects these rules before
+                    // the builder. Other partner entry points still need them.
+                    collaborationRules: directPartnerID == nil && isStandalone && onPreparedWorkout == nil &&
                         selectedPartnerID != nil && selectedScratchWorkoutType != nil
                         ? AnyView(sharedWorkoutRulesCard) : nil,
                     onAddStandalone: { updated in
