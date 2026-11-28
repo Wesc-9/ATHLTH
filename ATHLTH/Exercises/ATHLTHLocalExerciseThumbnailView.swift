@@ -19,6 +19,7 @@ struct ATHLTHPreparedExerciseThumbnail: @unchecked Sendable {
 /// Do not open full-resolution files synchronously in every scrolling cell.
 actor ATHLTHLocalExerciseThumbnailLoader {
     static let shared = ATHLTHLocalExerciseThumbnailLoader()
+    private static let bundlePathPrefix = Bundle.main.bundleURL.path + "/"
 
     private let thumbnails: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
@@ -42,7 +43,8 @@ actor ATHLTHLocalExerciseThumbnailLoader {
         let pixels = max(64, min(maxPixels, 640))
         // Bundled RepDB media is immutable for the process lifetime. Avoid
         // repeated filesystem metadata queries for every cached scrolling row.
-        let bundled = url.path.hasPrefix(Bundle.main.bundleURL.path + "/")
+        let path = url.path
+        let bundled = path.hasPrefix(Self.bundlePathPrefix)
         let revision: TimeInterval
         if bundled {
             revision = 0
@@ -50,7 +52,7 @@ actor ATHLTHLocalExerciseThumbnailLoader {
             let metadata = try? url.resourceValues(forKeys: [.contentModificationDateKey])
             revision = metadata?.contentModificationDate?.timeIntervalSince1970 ?? 0
         }
-        let key = "\(url.path)|\(pixels)|\(revision)" as NSString
+        let key = "\(path)|\(pixels)|\(revision)" as NSString
         if let cached = thumbnails.object(forKey: key) {
             return ATHLTHPreparedExerciseThumbnail(image: cached)
         }
