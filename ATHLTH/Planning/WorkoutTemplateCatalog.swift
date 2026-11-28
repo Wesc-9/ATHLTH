@@ -5861,11 +5861,25 @@ struct WorkoutTemplateBuilderView: View {
 
     /// Populate default settings only once; opening another editor does not
     /// overwrite choices already made in this workout draft.
+    private var coachStandardActivity: ATHLTHCoachStandardActivity? {
+        if hasActualRunning && hasStrength { return .hybrid }
+        switch initialActivity {
+        case .running: return .running
+        case .walking: return .walking
+        case .strength: return .strength
+        default:
+            if hasStrength { return .strength }
+            if hasActualRunning { return .running }
+            if hasWalking { return .walking }
+            return nil
+        }
+    }
+
     private func loadGuidanceDefaultsIfNeeded() {
         guard !guidanceDefaultsLoaded else { return }
         guidanceDefaultsLoaded = true
         if !coachIsCustomized {
-            audioCoachDraft.load(from: settings)
+            audioCoachDraft.load(from: settings, standardActivity: coachStandardActivity)
         }
         if !routeIsCustomized {
             routeGuardianDraft.load(from: settings)
@@ -5889,6 +5903,11 @@ struct WorkoutTemplateBuilderView: View {
 
     private func openAudioCoach() {
         loadGuidanceDefaultsIfNeeded()
+        if !coachIsCustomized {
+            audioCoachDraft.load(from: settings, standardActivity: coachStandardActivity)
+        } else {
+            audioCoachDraft.standardActivity = coachStandardActivity
+        }
         coachIsCustomized = true
         selectedWorkoutExtra = .audioCoach
     }
