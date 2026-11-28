@@ -133,27 +133,37 @@ struct ATHLTHAudioCoachActiveListView: View {
         return tr("Save", "Lagre")
     }
 
+    private var voiceGuidanceToggle: some View {
+        Toggle(tr("Voice guidance", "Stemmeveiledning"), isOn: $draft.enabled)
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .tint(bronze)
+            .fixedSize()
+            .accessibilityIdentifier("athlth-audio-coach-enabled")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(tr("Voice guidance", "Stemmeveiledning"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ink)
-                    Text(draft.enabled
-                        ? tr("Coach is on", "Coach er på")
-                        : tr("Coach is off", "Coach er av"))
-                        .font(.caption)
-                        .foregroundStyle(dim)
+            // Global settings has its own back button in the leading toolbar.
+            // Keep the inline switch there; workout sheets use the top bar.
+            if globalScope {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(tr("Voice guidance", "Stemmeveiledning"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ink)
+                        Text(draft.enabled
+                            ? tr("Coach is on", "Coach er på")
+                            : tr("Coach is off", "Coach er av"))
+                            .font(.caption)
+                            .foregroundStyle(dim)
+                    }
+                    Spacer(minLength: 0)
+                    voiceGuidanceToggle
                 }
-                Spacer(minLength: 0)
-                Toggle("Audio Coach", isOn: $draft.enabled)
-                    .labelsHidden()
-                    .tint(bronze)
-                    .accessibilityIdentifier("athlth-audio-coach-enabled")
+                .padding(.horizontal, 3)
+                .padding(.vertical, 5)
             }
-            .padding(.horizontal, 3)
-            .padding(.vertical, 5)
 
             if draft.enabled {
                 ATHLTHAudioCoachCircleOverview(
@@ -233,6 +243,11 @@ struct ATHLTHAudioCoachActiveListView: View {
         }
         .tint(bronze)
         .toolbar {
+            if !globalScope {
+                ToolbarItem(placement: .topBarLeading) {
+                    voiceGuidanceToggle
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 if let saveAndClose {
                     // Save the latest bound session state and dismiss only
