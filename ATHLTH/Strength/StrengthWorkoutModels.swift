@@ -225,6 +225,63 @@ struct StrengthAudioCoachConfiguration:
     }
 }
 
+extension WatchAudioCoachConfiguration {
+    mutating func copyStrengthCues(from source: Self) {
+        announceStrengthSetComplete = source.announceStrengthSetComplete
+        announceStrengthRestStarted = source.announceStrengthRestStarted
+        announceStrengthRestCountdown = source.announceStrengthRestCountdown
+        announceStrengthRestComplete = source.announceStrengthRestComplete
+        announceStrengthNextExercise = source.announceStrengthNextExercise
+        announceStrengthNextSetDetails = source.announceStrengthNextSetDetails
+        announceStrengthExerciseProgress = source.announceStrengthExerciseProgress
+        announceStrengthExerciseComplete = source.announceStrengthExerciseComplete
+        strengthMotivationEverySets = source.strengthMotivationEverySets
+        strengthPersonalMotivationPhrase = source.strengthPersonalMotivationPhrase
+        strengthCountdownToRestSeconds = source.strengthCountdownToRestSeconds
+        strengthCountdownFromRestSeconds = source.strengthCountdownFromRestSeconds
+        strengthAfterCountdownToRest = source.strengthAfterCountdownToRest
+        strengthAfterCountdownFromRest = source.strengthAfterCountdownFromRest
+        boundaryCountdownRules = source.boundaryCountdownRules
+        strengthRestCountdownSeconds = source.strengthRestCountdownSeconds
+        strengthStatusIntervalSeconds = source.strengthStatusIntervalSeconds
+    }
+}
+
+extension StrengthAudioCoachConfiguration {
+    /// Runtime adapter only: the shared Audio Coach template is authoritative.
+    static func fromSharedCoach(_ source: WatchAudioCoachConfiguration) -> Self {
+        var value = Self()
+        value.enabled = source.enabled
+        value.language = source.language
+        value.voiceIdentifier = source.voiceIdentifier
+        value.speechRate = Double(source.resolvedSpeechRate)
+        value.speechVolume = Double(source.resolvedSpeechVolume)
+        value.speechStyle = source.speechStyle
+        value.duckOtherAudio = source.shouldDuckOtherAudio
+        value.announceSetComplete = source.announceStrengthSetComplete ?? false
+        value.announceRestStarted = source.announceStrengthRestStarted ?? false
+        value.announceRestCountdown = source.announceStrengthRestCountdown ?? false
+        value.announceRestComplete = source.announceStrengthRestComplete ?? false
+        value.announceNextExercise = source.announceStrengthNextExercise ?? false
+        value.announceNextSetDetails = source.announceStrengthNextSetDetails
+        value.announceExerciseProgress = source.announceStrengthExerciseProgress
+        value.announceExerciseComplete = source.announceStrengthExerciseComplete
+        value.motivationEveryCompletedSets = source.strengthMotivationEverySets
+        value.personalMotivationPhrase = source.strengthPersonalMotivationPhrase
+        value.spokenCountdownToRestSeconds = source.strengthCountdownToRestSeconds
+        value.spokenCountdownFromRestSeconds = source.strengthCountdownFromRestSeconds
+        value.afterCountdownToRest = source.strengthAfterCountdownToRest
+        value.afterCountdownFromRest = source.strengthAfterCountdownFromRest
+        value.boundaryCountdownRules = source.boundaryCountdownRules
+        value.restCountdownSeconds = source.strengthRestCountdownSeconds ?? 10
+        value.announceWorkoutStatus = source.strengthStatusIntervalSeconds != nil
+        value.workoutStatusIntervalMinutes = max(5, Int((source.strengthStatusIntervalSeconds ?? 900) / 60))
+        value.customStrengthEventRules = ATHLTHAudioCoachSportPolicy.eligibleStrengthRules(source.activeCustomRules)
+            .filter { $0.trigger.isStrengthEvent }
+        return value
+    }
+}
+
 struct StrengthRestCueConfiguration:
     Codable,
     Hashable
