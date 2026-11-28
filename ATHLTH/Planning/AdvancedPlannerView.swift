@@ -5742,6 +5742,11 @@ struct SessionEditorView: View {
         _physicalMeetup = State(initialValue: physicalMeetup)
         if let initialWorkoutStart {
             _scheduledTime = State(initialValue: initialWorkoutStart)
+        } else if Calendar.current.isDateInToday(standaloneDate) {
+            let now = Date()
+            let defaultEvening = Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: now) ?? now
+            let nextStart = max(defaultEvening, now.addingTimeInterval(30 * 60))
+            _scheduledTime = State(initialValue: nextStart)
         }
         _meetingPoint = State(initialValue: initialMeetingPoint)
     }
@@ -7226,15 +7231,36 @@ struct SessionEditorView: View {
     private var directTrainTogetherSetup: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                ATHLTHTrainPageTitle(title: "Tren sammen")
                 Text("Avtal hvordan dere vil trene før dere setter sammen økten.")
                     .font(.subheadline)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                ATHLTHPlanSurface {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Øktdetaljer").font(.headline)
+                        TextField("Navn på treningsøkten", text: $directSetupName)
+                            .textFieldStyle(.plain)
+                            .font(.body)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 12)
+                            .frame(minHeight: 44)
+                            .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(ATHLTHPlanDesign.accent.opacity(0.18), lineWidth: 0.8)
+                                    .allowsHitTesting(false)
+                            }
+                        DatePicker("Dato og klokkeslett", selection: $scheduledTime,
+                                   in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                        Text("Dere godkjenner økten før trening.")
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                }
                 lockedTrainingPartnerCard
                 ATHLTHPlanSurface {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Hvordan skal økten lages?").font(.headline)
-                        Picker("Hvordan skal økten lages?", selection: $allowInviteeExercises) {
+                        Text("Oppsett av økten").font(.headline)
+                        Picker("Oppsett av økten", selection: $allowInviteeExercises) {
                             Text("Send ferdig økt").tag(false)
                             Text("Lag en sammen").tag(true)
                         }
@@ -7247,9 +7273,9 @@ struct SessionEditorView: View {
                     }
                 }
                 ATHLTHPlanSurface {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Hvordan skal dere trene?").font(.headline)
-                        Picker("Hvordan skal dere trene?", selection: $physicalMeetup) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text("Gjennomføring").font(.headline)
+                        Picker("Gjennomføring", selection: $physicalMeetup) {
                             Text("Fysisk sammen").tag(true)
                             Text("Hver for dere").tag(false)
                         }.pickerStyle(.segmented)
@@ -7261,39 +7287,18 @@ struct SessionEditorView: View {
                         }.pickerStyle(.segmented)
                     }
                 }
-                ATHLTHPlanSurface {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Øktdetaljer").font(.headline)
-                        TextField("Navn på treningsøkten", text: $directSetupName)
-                            .textFieldStyle(.roundedBorder)
-                        DatePicker("Dato og klokkeslett", selection: $scheduledTime,
-                                   in: Date()..., displayedComponents: [.date, .hourAndMinute])
-                        Text("Dere godkjenner økten før trening.")
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                }
-                Button {
-                    title = directSetupName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    runEnvironment = directSetupIndoor ? .indoor : .outdoor
-                    scheduledTimeEnabled = true
-                    if allowInviteeExercises {
-                        showingScratchTypePicker = true
-                    } else {
-                        showingSavedWorkoutPicker = true
-                    }
-                } label: {
-                    Label(allowInviteeExercises ? "Velg treningsform" : "Velg treningsøkt",
-                          systemImage: "arrow.right")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 46)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(scheduledTime <= Date())
             }
             .padding(18)
             .frame(maxWidth: 650)
             .frame(maxWidth: .infinity)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            directTrainTogetherContinueButton
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
+                .frame(maxWidth: 650)
+                .frame(maxWidth: .infinity)
+                .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea(edges: .bottom))
         }
         .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
         .tint(ATHLTHPlanDesign.accentInk)
@@ -7304,6 +7309,26 @@ struct SessionEditorView: View {
                 Button("Lukk") { dismiss() }
             }
         }
+    }
+
+    private var directTrainTogetherContinueButton: some View {
+        Button {
+            title = directSetupName.trimmingCharacters(in: .whitespacesAndNewlines)
+            runEnvironment = directSetupIndoor ? .indoor : .outdoor
+            scheduledTimeEnabled = true
+            if allowInviteeExercises {
+                showingScratchTypePicker = true
+            } else {
+                showingSavedWorkoutPicker = true
+            }
+        } label: {
+            Label(allowInviteeExercises ? "Velg treningsform" : "Velg treningsøkt",
+                  systemImage: "arrow.right")
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 46)
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(scheduledTime <= Date())
     }
 
     private var partnerScratchInvitationReview: some View {
