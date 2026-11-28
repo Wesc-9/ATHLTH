@@ -3358,9 +3358,7 @@ struct ATHLTHHomeView: View {
                 audioCoach: PlannedWorkoutWatchBuilder.audioCoachConfiguration(
                     for: workout,
                     selectedRoute: nil,
-                    defaultConfiguration: settings.audioCoachConfiguration(
-                        enabled: settings.audioCoachEnabledByDefault
-                    )
+                    defaultConfiguration: settings.defaultAudioCoachConfiguration(for: workout)
                 ),
                 indoor: !watchKind.usesOutdoorLocation,
                 startMode: mode,
@@ -4350,9 +4348,7 @@ struct ATHLTHHomeView: View {
         let audioCoach = PlannedWorkoutWatchBuilder.audioCoachConfiguration(
             for: workout,
             selectedRoute: selectedRoute,
-            defaultConfiguration: settings.audioCoachConfiguration(
-                enabled: settings.audioCoachEnabledByDefault
-            )
+            defaultConfiguration: settings.defaultAudioCoachConfiguration(for: workout)
         )
 
         if !treadmill, let ghostTarget = workout.ghostTargetDurationSeconds {
@@ -4589,9 +4585,7 @@ struct ATHLTHHomeView: View {
         var coachConfiguration = PlannedWorkoutWatchBuilder.audioCoachConfiguration(
             for: workout,
             selectedRoute: selectedRoute,
-            defaultConfiguration: settings.audioCoachConfiguration(
-                enabled: settings.audioCoachEnabledByDefault
-            )
+            defaultConfiguration: settings.defaultAudioCoachConfiguration(for: workout)
         )
         coachConfiguration.preferIPhoneAudioWhenReachable = false
         coachConfiguration.useAcknowledgedVoiceLease = false
@@ -6909,9 +6903,7 @@ struct ATHLTHTrainView: View {
         if treadmill { alerts.enabled = false }
         let coach = PlannedWorkoutWatchBuilder.audioCoachConfiguration(
             for: workout, selectedRoute: route,
-            defaultConfiguration: settings.audioCoachConfiguration(
-                enabled: settings.audioCoachEnabledByDefault
-            )
+            defaultConfiguration: settings.defaultAudioCoachConfiguration(for: workout)
         )
         if !treadmill, let target = workout.ghostTargetDurationSeconds {
             guard let route else {
@@ -8028,8 +8020,7 @@ struct ATHLTHTrainView: View {
                 audioCoach: PlannedWorkoutWatchBuilder.audioCoachConfiguration(
                     for: workout,
                     selectedRoute: route,
-                    defaultConfiguration: settings.audioCoachConfiguration(
-                        enabled: settings.audioCoachEnabledByDefault)),
+                    defaultConfiguration: settings.defaultAudioCoachConfiguration(for: workout)),
                 indoor: indoor,
                 startMode: .onWatch,
                 strengthWorkout: watchKind == .strength
