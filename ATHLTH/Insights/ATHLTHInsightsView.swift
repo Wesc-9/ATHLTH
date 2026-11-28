@@ -435,12 +435,18 @@ struct ATHLTHInsightsView: View {
                   "Se gjennom og tilpass dagens plan i Trening.")
     }
 
+    // Retain the existing readiness icon shade when Train adopts the
+    // Insights editorial accent. This screen's palette is the reference.
+    private var readinessIconGold: Color {
+        Color(red: 0.72, green: 0.59, blue: 0.36)
+    }
+
     private var readinessOverviewCard: some View {
         let assessment = dailyFormAssessment
         return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 9) {
                 Image(systemName: pulseIcon)
-                    .foregroundStyle(ATHLTHTrainDesign.gold)
+                    .foregroundStyle(readinessIconGold)
                 Text(tr("Today's readiness", "Dagens form"))
                     .font(.system(size: 20, weight: .medium, design: .serif))
                     .foregroundStyle(ATHLTHTrainDesign.ink)
@@ -583,7 +589,7 @@ struct ATHLTHInsightsView: View {
                                  garmin: GarminDisplayReading? = nil) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Image(systemName: icon)
-                .foregroundStyle(ATHLTHTrainDesign.gold)
+                .foregroundStyle(readinessIconGold)
                 .font(.caption)
             Text(garmin?.formattedValue ?? value)
                 .font(.subheadline.weight(.semibold))
