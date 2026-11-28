@@ -659,7 +659,8 @@ struct ATHLTHCoachRuleComposer: View {
     }
 
     private var commandPreview: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let sample = exampleText
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 12) {
                 Image(systemName: "waveform")
                     .font(.system(size: 23, weight: .medium))
@@ -690,7 +691,7 @@ struct ATHLTHCoachRuleComposer: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(bronze)
                 Spacer()
-                if let exampleText, !exampleText.isEmpty {
+                if let exampleText = sample, !exampleText.isEmpty {
                     Button {
                         ATHLTHAudioCoachPreviewSpeaker.shared.speak(
                             language: draft.language,
@@ -710,7 +711,7 @@ struct ATHLTHCoachRuleComposer: View {
                     .accessibilityIdentifier("athlth-coach-command-listen")
                 }
             }
-            Text(exampleText ?? tr(
+            Text(sample ?? tr(
                 "Add content to see your message here.",
                 "Legg til innhold for å se meldingen her."))
                 .font(.system(.title3, design: .serif))
@@ -1143,9 +1144,7 @@ struct ATHLTHCoachRuleComposer: View {
                 case .zoneEnter, .zoneExit, .zoneBelow,
                      .plannedZoneBelow, .plannedZoneOutside:
                     metrics = [.heartRateZone]
-                case .beforeNextStep, .beforeEffort:
-                    metrics = [.nextExerciseTime]
-                case .beforeMain, .beforeCooldown,
+                case .beforeNextStep, .beforeMain, .beforeCooldown, .beforeEffort,
                      .randomMotivation, .nearFinishTime, .nearFinishDistance,
                      .elevationGain, .uphillDetected,
                      .paceFasterThanTarget, .paceSlowerThanTarget,

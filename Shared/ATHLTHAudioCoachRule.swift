@@ -709,7 +709,13 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
                 Self.remaining($0, label: norwegian ? "Igjen av deløvelsen" : "Time left in this phase", norwegian: norwegian)
             }
         case .nextExerciseTime:
-            guard let seconds = context.nextExerciseStartSeconds, seconds.isFinite, seconds > 0 else { return nil }
+            guard let seconds = context.nextExerciseStartSeconds, seconds.isFinite,
+                  (0.5...604_800).contains(seconds) else { return nil }
+            let rounded = Int(seconds.rounded())
+            if rounded < 60 {
+                if norwegian { return "Neste øvelse starter om \(rounded) " + (rounded == 1 ? "sekund" : "sekunder") }
+                return "Next exercise starts in \(rounded) " + (rounded == 1 ? "second" : "seconds")
+            }
             return Self.remaining(seconds, label: norwegian ? "Til neste øvelse" : "Until next exercise", norwegian: norwegian)
         case .groupRemainingTime:
             return context.groupRemainingSeconds.flatMap {

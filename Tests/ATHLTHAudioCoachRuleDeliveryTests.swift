@@ -3,6 +3,37 @@ import XCTest
 
 final class ATHLTHAudioCoachRuleDeliveryTests: XCTestCase {
 
+    func testNextExerciseCountdownUsesKnownTimersAndSkipsPauses() throws {
+        let steps = [
+            WatchRunningWorkoutStep(title: "Drag", measure: .time,
+                distanceMeters: nil, durationSeconds: 120, intensityText: nil, phase: "work"),
+            WatchRunningWorkoutStep(title: "Pause", measure: .time,
+                distanceMeters: nil, durationSeconds: 30, intensityText: nil, phase: "recovery"),
+            WatchRunningWorkoutStep(title: "Neste drag", measure: .time,
+                distanceMeters: nil, durationSeconds: 120, intensityText: nil, phase: "work")
+        ]
+        let plan = WatchRunningWorkoutTransfer(title: "Intervall", steps: steps)
+        let effort = ATHLTHCoachReadoutContext.make(plan: plan, index: 0, elapsed: 110,
+            distance: 0, recorded: [], routeRemainingMeters: nil)
+        XCTAssertEqual(effort.nextExerciseStartSeconds, 40)
+        let rest = ATHLTHCoachReadoutContext.make(plan: plan, index: 1, elapsed: 15,
+            distance: 0, recorded: [], routeRemainingMeters: nil)
+        XCTAssertEqual(rest.nextExerciseStartSeconds, 15)
+        let rule = ATHLTHAudioCoachRule(trigger: .beforeNextStep, metric: .nextExerciseTime, interval: 15)
+        XCTAssertEqual(rule.phrase(distanceMeters: 0, elapsedSeconds: 135, paceSecondsPerKilometer: nil,
+            heartRateBPM: nil, norwegian: true, context: rest), "Neste øvelse starter om 15 sekunder")
+        XCTAssertEqual(rule.phrase(distanceMeters: 0, elapsedSeconds: 135, paceSecondsPerKilometer: nil,
+            heartRateBPM: nil, norwegian: false, context: rest), "Next exercise starts in 15 seconds")
+        XCTAssertNil(rule.phrase(distanceMeters: 0, elapsedSeconds: 135, paceSecondsPerKilometer: nil,
+            heartRateBPM: nil, norwegian: true))
+        let final = ATHLTHCoachReadoutContext.make(plan: plan, index: 2, elapsed: 15,
+            distance: 0, recorded: [], routeRemainingMeters: nil)
+        XCTAssertNil(final.nextExerciseStartSeconds)
+        XCTAssertEqual(try JSONDecoder().decode(ATHLTHAudioCoachRule.self,
+            from: JSONEncoder().encode(rule)).metric, .nextExerciseTime)
+    }
+
+
     func testNamedCoachGroupsSurviveProfileAndWatchConfigurationRoundTrip() throws {
         let rule = ATHLTHAudioCoachRule(
             trigger: .time, metric: .heartRate, interval: 300

@@ -448,16 +448,13 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
             } else if family == .section {
-                choice(.workoutStart)
-                if supportsStructured {
-                    ForEach([
-                        ATHLTHAudioCoachRule.Trigger.warmupStart, .warmupEnd,
-                        .mainStart, .mainEnd, .cooldownStart, .cooldownEnd
-                    ].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
-                    ForEach([ATHLTHAudioCoachRule.Trigger.beforeMain, .beforeCooldown].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
-                    if trigger == .beforeMain || trigger == .beforeCooldown {
-                        boundaryLeadPicker
-                    }
+                let sections: [ATHLTHAudioCoachRule.Trigger] = supportsStructured
+                    ? [.workoutStart, .warmupStart, .warmupEnd, .mainStart, .mainEnd,
+                       .cooldownStart, .cooldownEnd, .beforeMain, .beforeCooldown]
+                    : [.workoutStart]
+                ForEach(sections.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
+                if supportsStructured && (trigger == .beforeMain || trigger == .beforeCooldown) {
+                    boundaryLeadPicker
                 }
             } else if family == .step {
                 ForEach([ATHLTHAudioCoachRule.Trigger.stepStart, .stepEnd, .effortStart, .effortEnd, .beforeNextStep, .beforeEffort].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }

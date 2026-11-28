@@ -3,6 +3,20 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHAudioCoachEventTriggerTests: XCTestCase {
+    func testNextExerciseRequestKeepsExactLeadAndSkipsPauses() {
+        let availability = ATHLTHCoachTriggerAvailability.basicCoach(activity: .running, hasRoute: false, structured: true)
+        let input = "Si fra 15 sekunder før neste deløkt"
+        let rules = ATHLTHCoachAdvancedRequest.offline(input, availability: availability)
+        XCTAssertEqual(rules?.first?.trigger, .beforeNextStep)
+        XCTAssertEqual(rules?.first?.interval, 15)
+        XCTAssertEqual(rules?.first?.metric, .nextExerciseTime)
+        XCTAssertEqual(rules?.first?.eventSelection, .withoutRest)
+        XCTAssertTrue(ATHLTHCoachCommandSelection.available(activity: .running,
+            structured: true, routes: false, distance: true).contains(.nextExerciseTime))
+        XCTAssertFalse(ATHLTHCoachCommandSelection.available(activity: .running,
+            structured: false, routes: false, distance: true).contains(.nextExerciseTime))
+    }
+
     func testAdvancedRequestValidatesCombinedThresholdAndMultipleMetrics() {
         var availability = ATHLTHCoachTriggerAvailability.basicCoach(activity: .running, hasRoute: false, structured: true)
         availability.hasPaceGoal = true
