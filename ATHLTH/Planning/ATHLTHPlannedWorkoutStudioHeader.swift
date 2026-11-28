@@ -235,8 +235,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 durationMinutes: durationMinutes,
                 routeTitle: route?.title
             ),
-            showsTimingLabel: scheduledAt != nil && !dateSelectionLocked,
-            editsScheduleInTimingLabel: compactScheduleEditing && !dateSelectionLocked && !readOnly && !scheduleReadOnly
+            showsTimingLabel: scheduledAt != nil && !dateSelectionLocked
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 if readOnly {
