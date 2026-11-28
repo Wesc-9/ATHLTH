@@ -101,14 +101,14 @@ enum CommunityInterest: String, CaseIterable, Identifiable {
 
 
 private enum CommunityReferenceStyle {
-    static let gold = Color(red: 0.65, green: 0.49, blue: 0.31)
-    static let darkGold = Color(red: 0.45, green: 0.34, blue: 0.22)
+    static let gold = ATHLTHInsightsStyle.accent
+    static let darkGold = ATHLTHTrainDesign.bronze
     static let ink = Color(red: 0.11, green: 0.12, blue: 0.16)
     static let muted = Color(red: 0.43, green: 0.44, blue: 0.48)
     static let canvas = Color(red: 0.975, green: 0.974, blue: 0.966)
     static let paper = Color.white
     static let edge = Color(red: 0.91, green: 0.90, blue: 0.88)
-    static let cream = Color(red: 0.97, green: 0.95, blue: 0.90)
+    static let cream = ATHLTHTrainDesign.paleGold.opacity(0.45)
 }
 
 private struct CommunityReferenceCard: ViewModifier {
