@@ -328,6 +328,7 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
         case date
         case stepName
         case stepRemainingTime
+        case nextExerciseTime
         case groupRemainingTime
         case workoutRemainingTime
         case estimatedFinishTime
@@ -349,7 +350,7 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
         var category: ATHLTHCoachMetricCategory {
             switch self {
             case .heartRate, .heartRateZone, .averageHeartRate: return .heartRate
-            case .stepName, .stepRemainingTime, .groupRemainingTime,
+            case .stepName, .stepRemainingTime, .nextExerciseTime, .groupRemainingTime,
                  .remainingExercises, .nextExercise, .previousExerciseSummary,
                  .previousMainSectionSummary, .currentEffort, .remainingEfforts, .nextEffort, .currentSet, .remainingSets: return .exercises
             case .motivation, .pushMessage, .praise, .ownMessage, .hydrationReminder: return .motivation
@@ -396,6 +397,7 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
             case .date: return ATHLTHLocalization.choose(english: "Date", norwegian: "Dato")
             case .stepName: return ATHLTHLocalization.choose(english: "Current phase", norwegian: "Gjeldende deløvelse")
             case .stepRemainingTime: return ATHLTHLocalization.choose(english: "Time left in phase", norwegian: "Tid igjen av deløvelsen")
+            case .nextExerciseTime: return ATHLTHLocalization.choose(english: "Time until next exercise", norwegian: "Tid til neste øvelse")
             case .groupRemainingTime: return ATHLTHLocalization.choose(english: "Estimated time left in group", norwegian: "Estimert tid igjen av gruppen")
             case .workoutRemainingTime: return ATHLTHLocalization.choose(english: "Estimated time left in workout", norwegian: "Estimert tid igjen av økten")
             case .estimatedFinishTime: return ATHLTHLocalization.choose(english: "Estimated finish time", norwegian: "Estimert sluttid")
@@ -706,6 +708,9 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
             return context.stepRemainingSeconds.flatMap {
                 Self.remaining($0, label: norwegian ? "Igjen av deløvelsen" : "Time left in this phase", norwegian: norwegian)
             }
+        case .nextExerciseTime:
+            guard let seconds = context.nextExerciseStartSeconds, seconds.isFinite, seconds > 0 else { return nil }
+            return Self.remaining(seconds, label: norwegian ? "Til neste øvelse" : "Until next exercise", norwegian: norwegian)
         case .groupRemainingTime:
             return context.groupRemainingSeconds.flatMap {
                 Self.remaining($0, label: norwegian ? "Estimert igjen av gruppen" : "Estimated time left in group", norwegian: norwegian)
@@ -943,7 +948,7 @@ enum ATHLTHCoachRoutineComposition {
             .heartRateZone, .nextExercise, .previousMainSectionSummary,
             .previousExerciseSummary, .remainingExercises
         ]) { return 3 }
-        if !metrics.isDisjoint(with: [.heartRate, .stepRemainingTime, .groupRemainingTime]) {
+        if !metrics.isDisjoint(with: [.heartRate, .stepRemainingTime, .nextExerciseTime, .groupRemainingTime]) {
             return 2
         }
         if !metrics.isDisjoint(with: [.motivation, .hydrationReminder]) { return 0 }
@@ -1277,6 +1282,7 @@ enum ATHLTHAudioCoachRuleDelivery {
                 case .currentEffort: return context.currentEffortNumber != nil
                 case .remainingEfforts: return context.remainingEffortCount != nil
                 case .nextEffort: return context.nextEffortName != nil
+                case .nextExerciseTime: return context.nextExerciseStartSeconds != nil
                 case .averageSpeed: return context.overallPaceSecondsPerKilometer != nil
                 case .targetPaceDifference: return context.targetPaceSecondsPerKilometer != nil && paceSecondsPerKilometer != nil
                 case .workoutRemainingDistance: return context.workoutRemainingMeters != nil || context.routeRemainingMeters != nil
@@ -1680,6 +1686,7 @@ enum ATHLTHAudioCoachGroupPreview {
         context.stepPhase = "work"
         context.stepElapsedSeconds = 95
         context.stepRemainingSeconds = 25
+        context.nextExerciseStartSeconds = 25
         context.groupRemainingSeconds = 180
         context.workoutRemainingSeconds = 900
         context.routeRemainingMeters = 2100
@@ -1847,6 +1854,8 @@ struct ATHLTHCoachReadoutContext: Codable, Hashable {
     // Optional fields keep old Watch/phone snapshots backwards compatible.
     var remainingExerciseCount: Int? = nil
     var nextExerciseName: String? = nil
+    /// Only set when the next exercise start is determined by known timers.
+    var nextExerciseStartSeconds: Double? = nil
     var nextExerciseDetails: String? = nil
     var previousExerciseName: String? = nil
     var previousExerciseCompleted: Bool? = nil
@@ -1867,7 +1876,7 @@ struct ATHLTHCoachReadoutContext: Codable, Hashable {
                 (rule.scope ?? .workout) != .workout ||
                 rule.selectedMetrics.contains { metric in
                     switch metric {
-                    case .stepName, .stepRemainingTime, .groupRemainingTime,
+                    case .stepName, .stepRemainingTime, .nextExerciseTime, .groupRemainingTime,
                          .workoutRemainingTime, .estimatedFinishTime,
                          .remainingExercises, .nextExercise, .previousExerciseSummary,
                          .previousMainSectionSummary, .lastKilometerPace, .targetPaceDifference,
@@ -1918,6 +1927,9 @@ struct ATHLTHCoachReadoutContext: Codable, Hashable {
             $0.index > snapshot.exerciseIndex && $0.isCompleted != true
         }) {
             context.nextExerciseName = next.name
+            if snapshot.isResting && snapshot.currentExerciseComplete {
+                context.nextExerciseStartSeconds = context.strengthRestRemainingSeconds
+            }
             var parts: [String] = []
             if next.setCount > 0 { parts.append("\(next.setCount) × sett") }
             if let first = next.setPlans?.first {
@@ -2005,6 +2017,10 @@ struct ATHLTHCoachReadoutContext: Codable, Hashable {
         }) {
             let next = steps[nextIndex]
             context.nextExerciseName = next.title
+            let preceding = steps[index..<nextIndex]
+            if preceding.allSatisfy({ $0.measure == .time }) {
+                context.nextExerciseStartSeconds = total(preceding, elapsed: elapsed, distance: distance)
+            }
             var details: [String] = []
             if let seconds = next.durationSeconds, seconds.isFinite, seconds > 0 {
                 details.append("\(Int(seconds.rounded())) s")
@@ -2153,7 +2169,7 @@ enum ATHLTHAudioCoachSportPolicy {
                      .stepName, .elapsedTime, .motivation,
                      .heartRate, .heartRateZone, .hydrationReminder,
                      .clockTime, .date, .workoutRemainingTime, .pushMessage, .praise, .ownMessage,
-                     .averageHeartRate, .currentSet, .remainingSets, .stepRemainingTime:
+                     .averageHeartRate, .currentSet, .remainingSets, .stepRemainingTime, .nextExerciseTime:
                     return true
                 default: return false
                 }
@@ -2190,7 +2206,7 @@ enum ATHLTHAudioCoachSportPolicy {
                 switch metric {
                 case .pace, .averagePace, .lastKilometerPace,
                      .personalRecord, .routeRemainingDistance,
-                     .estimatedRouteTime, .stepName, .stepRemainingTime,
+                     .estimatedRouteTime, .stepName, .stepRemainingTime, .nextExerciseTime,
                      .groupRemainingTime, .workoutRemainingTime,
                      .estimatedFinishTime, .remainingExercises, .nextExercise,
                      .previousExerciseSummary, .previousMainSectionSummary,

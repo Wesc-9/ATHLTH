@@ -64,7 +64,7 @@ enum ATHLTHCoachCommandSelection {
     ) -> [Metric] {
         Metric.allCases.filter { metric in
             switch metric {
-            case .stepName, .stepRemainingTime, .groupRemainingTime,
+            case .stepName, .stepRemainingTime, .nextExerciseTime, .groupRemainingTime,
                  .remainingExercises, .nextExercise, .previousExerciseSummary,
                  .previousMainSectionSummary, .currentEffort, .remainingEfforts, .nextEffort,
                  .currentSet, .remainingSets:
@@ -85,7 +85,7 @@ enum ATHLTHCoachCommandSelection {
                 switch metric {
                 case .pace, .averagePace, .lastKilometerPace, .speed,
                      .personalRecord, .routeRemainingDistance, .estimatedRouteTime,
-                     .stepName, .stepRemainingTime, .groupRemainingTime,
+                     .stepName, .stepRemainingTime, .nextExerciseTime, .groupRemainingTime,
                      .workoutRemainingTime, .estimatedFinishTime, .remainingExercises,
                      .nextExercise, .previousExerciseSummary, .previousMainSectionSummary:
                     return false
@@ -121,6 +121,7 @@ enum ATHLTHCoachCommandSelection {
         context.stepName = strength ? (norwegian ? "Knebøy" : "Squat")
             : walking ? (norwegian ? "Gåing" : "Walking") : (norwegian ? "Løping" : "Running")
         context.stepRemainingSeconds = 45
+        context.nextExerciseStartSeconds = Double(rule.trigger == .beforeNextStep || rule.trigger == .beforeEffort ? rule.validatedInterval : 45)
         context.groupRemainingSeconds = 240
         context.workoutRemainingSeconds = 900
         context.routeRemainingMeters = 2400
@@ -934,7 +935,7 @@ struct ATHLTHCoachRuleComposer: View {
         case .remainingExercises: return "list.number"
         case .previousExerciseSummary, .previousMainSectionSummary: return "chart.bar"
         case .estimatedRouteTime: return "map"
-        case .elapsedTime, .stepRemainingTime, .groupRemainingTime,
+        case .elapsedTime, .stepRemainingTime, .nextExerciseTime, .groupRemainingTime,
              .workoutRemainingTime: return "timer"
         }
     }
@@ -1142,7 +1143,9 @@ struct ATHLTHCoachRuleComposer: View {
                 case .zoneEnter, .zoneExit, .zoneBelow,
                      .plannedZoneBelow, .plannedZoneOutside:
                     metrics = [.heartRateZone]
-                case .beforeNextStep, .beforeMain, .beforeCooldown, .beforeEffort,
+                case .beforeNextStep, .beforeEffort:
+                    metrics = [.nextExerciseTime]
+                case .beforeMain, .beforeCooldown,
                      .randomMotivation, .nearFinishTime, .nearFinishDistance,
                      .elevationGain, .uphillDetected,
                      .paceFasterThanTarget, .paceSlowerThanTarget,

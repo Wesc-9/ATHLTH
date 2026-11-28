@@ -24,7 +24,7 @@ struct ATHLTHAudioCoachSessionStudio: View {
 }
 
 enum ATHLTHCoachRequestIntent: String, CaseIterable {
-    case beforeEffort, everyTime, everyDistance, beforeRestEnd, everySets
+    case beforeEffort, beforeNextExercise, everyTime, everyDistance, beforeRestEnd, everySets
 }
 
 enum ATHLTHCoachRequestParser {
@@ -41,6 +41,7 @@ enum ATHLTHCoachRequestParser {
         let before = t.contains("før") || t.contains("before")
         let every = t.contains("hver") || t.contains("every")
         if before && (t.contains("drag") || t.contains("interval")) { return .beforeEffort }
+        if before && (t.contains("deløkt") || t.contains("øvelse") || t.contains("next step") || t.contains("next exercise")) { return .beforeNextExercise }
         if before && (t.contains("pause") || t.contains("hvile") || t.contains("rest")) && restEnds(t) { return .beforeRestEnd }
         if every && (t.contains("sett") || t.contains(" set")) { return .everySets }
         if every && (t.contains("km") || t.contains("kilometer") || t.contains(" meter")) { return .everyDistance }
@@ -70,6 +71,9 @@ enum ATHLTHCoachRequestParser {
         case .beforeEffort:
             guard seconds, !minutes, (5...60).contains(amount) else { return nil }
             trigger = .beforeEffort; metric = .motivation; interval = amount
+        case .beforeNextExercise:
+            guard seconds, !minutes, (5...60).contains(amount) else { return nil }
+            trigger = .beforeNextStep; metric = .nextExerciseTime; interval = amount
         case .beforeRestEnd:
             guard seconds, !minutes, restEnds(t), (5...60).contains(amount) else { return nil }
             trigger = .strengthRestEnding; metric = .stepRemainingTime; interval = amount
@@ -97,6 +101,7 @@ enum ATHLTHCoachRequestParser {
         guard activity != .strength || trigger.isStrengthEvent else { return nil }
         var rule = ATHLTHAudioCoachRule(trigger: trigger, metric: metric, interval: interval)
         rule.activityFilter = activity == .all ? nil : activity
+        if intent == .beforeNextExercise { rule.eventSelection = .withoutRest }
         return rule
     }
     static func same(_ a: ATHLTHAudioCoachRule, _ b: ATHLTHAudioCoachRule) -> Bool {
