@@ -13,6 +13,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
     let dateSelectionLocked: Bool
     let readOnly: Bool
     let scheduleReadOnly: Bool
+    let compactScheduleEditing: Bool
     /// Only supplied for running workouts. Other activities never expose
     /// the running environment selector.
     let runningEnvironment: Binding<RunEnvironment>?
@@ -33,6 +34,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         dateSelectionLocked: Bool = false,
         readOnly: Bool = false,
         scheduleReadOnly: Bool = false,
+        compactScheduleEditing: Bool = false,
         runningEnvironment: Binding<RunEnvironment>? = nil,
         trainingPartnerName: String? = nil,
         collaborationInviteSent: Bool = false,
@@ -48,6 +50,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         self.dateSelectionLocked = dateSelectionLocked
         self.readOnly = readOnly
         self.scheduleReadOnly = scheduleReadOnly
+        self.compactScheduleEditing = compactScheduleEditing
         self.runningEnvironment = runningEnvironment
         self.trainingPartnerName = trainingPartnerName
         self.collaborationInviteSent = collaborationInviteSent
@@ -232,7 +235,8 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 durationMinutes: durationMinutes,
                 routeTitle: route?.title
             ),
-            showsTimingLabel: scheduledAt != nil && !dateSelectionLocked
+            showsTimingLabel: scheduledAt != nil && !dateSelectionLocked,
+            editsScheduleInTimingLabel: compactScheduleEditing && !dateSelectionLocked && !readOnly && !scheduleReadOnly
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 if readOnly {
@@ -413,7 +417,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                     ATHLTHRunEnvironmentDetailRow(environment: runningEnvironment)
                 }
 
-                if !readOnly && !scheduleReadOnly, let scheduledAt {
+                if !readOnly && !scheduleReadOnly && (!compactScheduleEditing || dateSelectionLocked), let scheduledAt {
                     if dateSelectionLocked {
                         DatePicker(selection: scheduledAt, displayedComponents: .hourAndMinute) {
                             Label(ATHLTHLocalization.choose(
