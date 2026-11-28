@@ -3,6 +3,22 @@ import XCTest
 @testable import ATHLTH
 
 final class AppleWatchConnectionPolicyTests: XCTestCase {
+    func testNativeWatchLaunchDoesNotRequireRecentConnectivityProbe() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertFalse(AppleWatchLinkVerificationPolicy.isFresh(lastVerifiedAt: nil, now: now))
+        XCTAssertFalse(AppleWatchLinkVerificationPolicy.isFresh(
+            lastVerifiedAt: now.addingTimeInterval(-121), now: now
+        ))
+        XCTAssertEqual(AppleWatchLinkVerificationPolicy.nativeLaunchReadiness(.ready), .ready)
+    }
+
+    func testNativeWatchLaunchWaitsForActivationButRejectsMissingWatch() {
+        XCTAssertEqual(AppleWatchLinkVerificationPolicy.nativeLaunchReadiness(.checking), .waitForActivation)
+        for state in [AppleWatchConnectionState.unsupported, .notPaired, .appNotInstalled] {
+            XCTAssertEqual(AppleWatchLinkVerificationPolicy.nativeLaunchReadiness(state), .unavailable)
+        }
+    }
+
     func testRecentWatchAcknowledgementIsFreshOnlyForTwoMinutes() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         XCTAssertFalse(AppleWatchLinkVerificationPolicy.isFresh(
