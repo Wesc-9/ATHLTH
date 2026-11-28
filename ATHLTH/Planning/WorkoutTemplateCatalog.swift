@@ -3583,10 +3583,10 @@ struct WorkoutTemplateDetailView: View {
 
     private func openPersonalAudioCoach() {
         var draft = AudioCoachDraft()
-        draft.load(configuration: personalOptions.audioCoachConfiguration ??
-            settings.audioCoachConfiguration(
-                enabled: settings.audioCoachEnabledByDefault
-            ))
+        draft.load(from: settings, standardActivity: ATHLTHCoachStandardActivity.resolve(for: entry.plannedSession()))
+        if let saved = personalOptions.audioCoachConfiguration {
+            draft.load(configuration: saved)
+        }
         audioCoachDraft = draft
         showingPersonalAudioCoach = true
     }
@@ -3914,7 +3914,7 @@ struct WorkoutTemplateDetailView: View {
                         // This personal exercise has its own configuration;
                         // saving must not replace the global coach template.
                         personalOptions.audioCoachConfiguration =
-                            audioCoachDraft.configuration()
+                            audioCoachDraft.templateConfiguration()
                         showingPersonalAudioCoach = false
                     }
                     .padding(16)
@@ -5915,7 +5915,7 @@ struct WorkoutTemplateBuilderView: View {
     private var audioCoachEntry: some View {
         Button(action: openAudioCoach) {
             ATHLTHAudioCoachEntryLabel(enabled: coachIsCustomized
-                                      ? audioCoachDraft.enabled : settings.audioCoachEnabledByDefault)
+                                      ? audioCoachDraft.enabled : (coachStandardActivity.map { settings.activityStandard($0).enabled } ?? settings.audioCoachEnabledByDefault))
         }
         .buttonStyle(.plain)
     }
