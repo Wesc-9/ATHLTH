@@ -377,7 +377,17 @@ struct ATHLTHAudioCoachActiveListView: View {
         ) {
             Button(tr("Restore original Standard", "Tilbakestill til opprinnelig Standard"),
                    role: .destructive) {
+                let activity = draft.standardActivity
                 draft.applySimpleAudioCoach()
+                if activity == .walking { draft.announceAveragePace = false }
+                if activity?.includesStrength == true {
+                    draft.strengthCues = StrengthAudioCoachConfiguration()
+                    if activity == .strength {
+                        draft.distanceTriggerEnabled = false
+                        draft.announceDistance = false
+                        draft.announceAveragePace = false
+                    }
+                }
                 selectedProfileName = nil
                 selectedTemplateID = nil
                 isNewEmptyTemplate = false
@@ -408,8 +418,12 @@ struct ATHLTHAudioCoachActiveListView: View {
             settings.activeAudioCoachProfileID = selectedTemplateID
         } else if !isNewEmptyTemplate {
             // Standard is the durable, non-deletable default template.
-            settings.updateAudioCoachDefaults(from: draft)
-            settings.activeAudioCoachProfileID = nil
+            if let activity = draft.standardActivity {
+                settings.saveActivityStandard(activity, draft: draft)
+            } else {
+                settings.updateAudioCoachDefaults(from: draft)
+                settings.activeAudioCoachProfileID = nil
+            }
         } else {
             profileName = ""
             showingSaveNewProfile = true
@@ -450,7 +464,9 @@ struct ATHLTHAudioCoachActiveListView: View {
 
     private func titleForTemplate(at index: Int) -> String? {
         guard index >= 0 && index <= templateIDsInCircleOrder.count else { return nil }
-        if index == templateIDsInCircleOrder.count { return "Standard" }
+        if index == templateIDsInCircleOrder.count {
+            return draft.standardActivity.map { "Standard · " + $0.title } ?? "Standard"
+        }
         return settings.audioCoachProfiles.first {
             $0.id == templateIDsInCircleOrder[index]
         }?.name
@@ -475,7 +491,7 @@ struct ATHLTHAudioCoachActiveListView: View {
         switch destination {
         case .standard:
             var defaults = AudioCoachDraft()
-            defaults.load(from: settings)
+            defaults.load(from: settings, standardActivity: draft.standardActivity)
             draft = defaults
             selectedTemplateID = nil
             selectedProfileName = nil
@@ -490,6 +506,7 @@ struct ATHLTHAudioCoachActiveListView: View {
             isNewEmptyTemplate = false
         case .new:
             var empty = AudioCoachDraft()
+            empty.standardActivity = draft.standardActivity
             empty.distanceTriggerEnabled = false
             empty.timeTriggerEnabled = false
             empty.customRules = []
@@ -816,7 +833,7 @@ struct ATHLTHAudioCoachActiveListView: View {
                             Image(systemName: "waveform")
                                 .foregroundStyle(bronze)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Standard")
+                                Text(draft.standardActivity.map { "Standard · " + $0.title } ?? "Standard")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(ink)
                                 Text(tr("Always available · can be reset",
