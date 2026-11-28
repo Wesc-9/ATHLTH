@@ -172,13 +172,43 @@ enum ATHLTHWorkoutPhaseDeletionPolicy {
     ) -> WorkoutPhaseKind {
         guard blocks.indices.contains(index) else { return .main }
         let block = blocks[index]
-        // Group membership takes precedence over individual recovery phase.
-        if let id = block.groupID, block.groupKind == .intervals,
-           let effort = blocks.first(where: {
-               $0.groupID == id && !$0.isRestOrActiveRecovery
-           }) {
-            return effort.resolvedPhase
+        let groupPhase = block.groupID.flatMap { id in
+            block.groupKind == .intervals
+                ? blocks.first(where: { $0.groupID == id && !$0.isRestOrActiveRecovery })?.resolvedPhase
+                : nil
         }
+        return presentedPhase(at: index, in: blocks, visiblePhases: visiblePhases,
+                              groupPhase: groupPhase)
+    }
+
+    /// Classify the complete recipe in linear time. Keep the first
+    /// non-recovery member of each group exactly as the single-row policy.
+    static func presentedPhases(
+        for blocks: [WorkoutTemplateBlock],
+        visiblePhases: Set<WorkoutPhaseKind>
+    ) -> [WorkoutPhaseKind] {
+        var firstEffortPhase: [UUID: WorkoutPhaseKind] = [:]
+        for block in blocks where !block.isRestOrActiveRecovery {
+            if let id = block.groupID, firstEffortPhase[id] == nil {
+                firstEffortPhase[id] = block.resolvedPhase
+            }
+        }
+        return blocks.indices.map { index in
+            let block = blocks[index]
+            let groupPhase = block.groupKind == .intervals
+                ? block.groupID.flatMap { firstEffortPhase[$0] } : nil
+            return presentedPhase(at: index, in: blocks,
+                                  visiblePhases: visiblePhases, groupPhase: groupPhase)
+        }
+    }
+
+    private static func presentedPhase(
+        at index: Int, in blocks: [WorkoutTemplateBlock],
+        visiblePhases: Set<WorkoutPhaseKind>, groupPhase: WorkoutPhaseKind?
+    ) -> WorkoutPhaseKind {
+        let block = blocks[index]
+        // Group membership takes precedence over individual recovery phase.
+        if let groupPhase { return groupPhase }
         guard block.isRestOrActiveRecovery else {
             return presentedPhase(for: block, visiblePhases: visiblePhases)
         }
@@ -222,9 +252,7 @@ enum ATHLTHWorkoutPhaseDeletionPolicy {
         for blocks: [WorkoutTemplateBlock],
         visiblePhases: Set<WorkoutPhaseKind>
     ) -> [WorkoutPhaseKind] {
-        let classified = blocks.indices.map {
-            presentedPhase(at: $0, in: blocks, visiblePhases: visiblePhases)
-        }
+        let classified = presentedPhases(for: blocks, visiblePhases: visiblePhases)
         var phases = WorkoutPhaseKind.allCases.filter { phase in
             if classified.contains(phase) { return true }
             if phase == .recovery &&

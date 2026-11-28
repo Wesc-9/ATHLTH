@@ -50,10 +50,11 @@ enum ATHLTHStudioPhaseRenderRows {
     }
 
     static func projection(for key: ProjectionKey) -> Projection {
-        let rows = key.blocks.enumerated().compactMap { index, step in
-            ATHLTHWorkoutPhaseDeletionPolicy.presentedPhase(
-                at: index, in: key.blocks, visiblePhases: key.visiblePhases
-            ) == key.phase ? step : nil
+        let classified = ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(
+            for: key.blocks, visiblePhases: key.visiblePhases
+        )
+        let rows = zip(key.blocks, classified).compactMap { pair in
+            pair.1 == key.phase ? pair.0 : nil
         }
         return Projection(
             rows: rows,

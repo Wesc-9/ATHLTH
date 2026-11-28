@@ -13,11 +13,11 @@ final class ATHLTHAudioCoachRuleDeliveryTests: XCTestCase {
 
     func testNextExerciseCountdownUsesKnownTimersAndSkipsPauses() throws {
         let steps = [
-            WatchRunningWorkoutStep(title: "Drag", measure: .time,
+            WatchRunningWorkoutStep(id: UUID(), title: "Drag", measure: .time,
                 distanceMeters: nil, durationSeconds: 120, intensityText: nil, phase: "work"),
-            WatchRunningWorkoutStep(title: "Pause", measure: .time,
+            WatchRunningWorkoutStep(id: UUID(), title: "Pause", measure: .time,
                 distanceMeters: nil, durationSeconds: 30, intensityText: nil, phase: "recovery"),
-            WatchRunningWorkoutStep(title: "Neste drag", measure: .time,
+            WatchRunningWorkoutStep(id: UUID(), title: "Neste drag", measure: .time,
                 distanceMeters: nil, durationSeconds: 120, intensityText: nil, phase: "work")
         ]
         let plan = WatchRunningWorkoutTransfer(title: "Intervall", steps: steps)

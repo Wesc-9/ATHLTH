@@ -55,6 +55,53 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         self.onInviteToBuild = onInviteToBuild
     }
 
+    private struct MetricsKey: Equatable {
+        let blocks: [WorkoutTemplateBlock]
+        let walking: Bool
+    }
+
+    private struct Metrics {
+        let durationRange: ClosedRange<TimeInterval>?
+        let seconds: TimeInterval?
+        let distance: ATHLTHPlannedWorkoutMetrics.DistancePreview?
+        let location: ATHLTHPlannedWorkoutMetrics.RunningLocation?
+        let pace: Double?
+        let variablePace: Bool
+        let zone: ClosedRange<Int>?
+        let legacyFourByFour: Bool
+        let incline: ClosedRange<Double>?
+    }
+
+    // One view-local, non-publishing entry. No live sensor or execution data
+    // is cached. Text remains formatted using the current locale.
+    @State private var metricsMemo = ATHLTHProjectionMemo<MetricsKey, Metrics>()
+
+    private var headerMetrics: Metrics {
+        let key = MetricsKey(blocks: blocks, walking: activity == .walking)
+        return metricsMemo.value(for: key) {
+            let signpost = ATHLTHPerformance.begin("WorkoutStudioHeaderMetrics")
+            defer { ATHLTHPerformance.end("WorkoutStudioHeaderMetrics", id: signpost) }
+            let range = ATHLTHWorkoutDurationEstimator.previewDurationRange(
+                for: blocks, defaultActivity: defaultCardioActivity)
+            let efforts = blocks.filter { $0.kind == .run && !$0.isRestOrActiveRecovery }
+            let zone = ATHLTHPlannedWorkoutMetrics.plannedHeartRateZoneRange(
+                for: efforts.isEmpty ? blocks : efforts)
+            return Metrics(
+                durationRange: range,
+                seconds: ATHLTHWorkoutDurationEstimator.previewSeconds(
+                    for: blocks, defaultActivity: defaultCardioActivity),
+                distance: ATHLTHPlannedWorkoutMetrics.previewDistance(
+                    for: blocks, defaultActivity: defaultCardioActivity),
+                location: ATHLTHPlannedWorkoutMetrics.runningLocation(for: blocks),
+                pace: ATHLTHPlannedWorkoutMetrics.commonPaceSecondsPerKilometer(for: blocks),
+                variablePace: ATHLTHPlannedWorkoutMetrics.hasVariablePace(for: blocks),
+                zone: zone,
+                legacyFourByFour: zone == nil && ATHLTHCompoundExerciseCatalog.fourByFourRecovery(blocks) != nil,
+                incline: ATHLTHPlannedWorkoutMetrics.treadmillInclineRange(for: blocks)
+            )
+        }
+    }
+
     private let ink = ATHLTHTrainDesign.ink
     private let bronze = ATHLTHTrainDesign.bronze
 
@@ -62,31 +109,21 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         activity == .walking ? .walking : .running
     }
 
-    private var plannedDurationText: String {
-        if let uncertainty = ATHLTHWorkoutDurationEstimator.previewDurationRange(
-            for: blocks, defaultActivity: defaultCardioActivity
-        ) {
+    private func plannedDurationText(_ metrics: Metrics) -> String {
+        if let uncertainty = metrics.durationRange {
             let lower = Int((uncertainty.lowerBound / 60).rounded())
             let upper = Int((uncertainty.upperBound / 60).rounded())
             if lower < upper {
                 return "~ \(lower)–\(upper) min"
             }
         }
-        if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(
-            for: blocks, defaultActivity: defaultCardioActivity
-        ) {
+        if let seconds = metrics.seconds {
             return "~ " + ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)
         }
         return durationMinutes.map { "~ \($0) min" } ?? "–"
     }
 
-    private var previewDistance: ATHLTHPlannedWorkoutMetrics.DistancePreview? {
-        ATHLTHPlannedWorkoutMetrics.previewDistance(
-            for: blocks, defaultActivity: defaultCardioActivity
-        )
-    }
-
-    private var distanceText: String {
+    private func distanceText(_ previewDistance: ATHLTHPlannedWorkoutMetrics.DistancePreview?) -> String {
         guard let previewDistance else { return "–" }
         let kilometers = previewDistance.kilometers
         let number = kilometers.formatted(
@@ -95,18 +132,10 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         return (previewDistance.usesEstimatedDistance ? "~ " : "") + number + " km"
     }
 
-    private var runningLocation: ATHLTHPlannedWorkoutMetrics.RunningLocation? {
-        ATHLTHPlannedWorkoutMetrics.runningLocation(for: blocks)
-    }
-
-    private var commonPace: Double? {
-        ATHLTHPlannedWorkoutMetrics.commonPaceSecondsPerKilometer(for: blocks)
-    }
-
-    /// Never display an inferred average as the athlete's target tempo.
+     /// Never display an inferred average as the athlete's target tempo.
     /// Estimation may use duration, distance and intensity in the background,
     /// but this metric reflects only an explicitly configured pace.
-    private var paceText: String {
+    private func paceText(_ commonPace: Double?) -> String {
         guard let pace = commonPace, pace.isFinite, pace > 0 else {
             return "–"
         }
@@ -115,7 +144,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         return "\(rounded / 60):" + (seconds < 10 ? "0" : "") + "\(seconds)"
     }
 
-    private var treadmillSpeedText: String? {
+    private func treadmillSpeedText(_ commonPace: Double?) -> String? {
         guard let commonPace else { return nil }
         let value = 3_600 / commonPace
         return value.formatted(
@@ -123,7 +152,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         ) + (ATHLTHLocalization.isNorwegian ? " km/t" : " km/h")
     }
 
-    private var runningLocationText: String? {
+    private func runningLocationText(_ runningLocation: ATHLTHPlannedWorkoutMetrics.RunningLocation?) -> String? {
         guard let runningLocation else { return nil }
         switch runningLocation {
         case .outdoor:
@@ -139,7 +168,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         }
     }
 
-    private var runningLocationSymbol: String {
+    private func runningLocationSymbol(_ runningLocation: ATHLTHPlannedWorkoutMetrics.RunningLocation?) -> String {
         switch runningLocation {
         case .treadmill: return "figure.run.treadmill"
         case .indoor: return "building.2"
@@ -148,15 +177,8 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         }
     }
 
-    private var zoneText: String {
-        // An interval's intended effort should not be hidden by its easy
-        // recoveries. Across several exercises, combine the effort zones.
-        let efforts = blocks.filter {
-            $0.kind == .run && !$0.isRestOrActiveRecovery
-        }
-        let range = ATHLTHPlannedWorkoutMetrics.plannedHeartRateZoneRange(
-            for: efforts.isEmpty ? blocks : efforts
-        )
+    private func zoneText(_ metrics: Metrics) -> String {
+        let range = metrics.zone
         let letter = ATHLTHLocalization.isNorwegian ? "S" : "Z"
         if let range {
             return range.lowerBound == range.upperBound
@@ -165,16 +187,14 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         }
         // Older 4×4 library recipes may have duration but no zone metadata.
         // This is estimated protocol guidance, never measured heart rate.
-        if ATHLTHCompoundExerciseCatalog.fourByFourRecovery(blocks) != nil {
+        if metrics.legacyFourByFour {
             return "\(letter)4–\(letter)5"
         }
         return "–"
     }
 
-    private var inclineText: String {
-        guard let range = ATHLTHPlannedWorkoutMetrics.treadmillInclineRange(
-            for: blocks
-        ) else { return "–" }
+    private func inclineText(_ metrics: Metrics) -> String {
+        guard let range = metrics.incline else { return "–" }
         func format(_ value: Double) -> String {
             value.formatted(.number.precision(.fractionLength(0...1)).locale(locale))
         }
@@ -185,10 +205,21 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
     }
 
     var body: some View {
+        let metrics = headerMetrics
+        let previewDistance = metrics.distance
+        let runningLocation = metrics.location
+        let paceText = self.paceText(metrics.pace)
+        let treadmillSpeedText = self.treadmillSpeedText(metrics.pace)
+        let runningLocationText = self.runningLocationText(runningLocation)
+        let runningLocationSymbol = self.runningLocationSymbol(runningLocation)
+        let plannedDurationText = self.plannedDurationText(metrics)
+        let distanceText = self.distanceText(previewDistance)
+        let zoneText = self.zoneText(metrics)
+        let inclineText = self.inclineText(metrics)
         // Planlegg økt and Quick Run now render the same shared
         // workout-details card. The planned date is editable, whereas
         // Quick Run continues to show a read-only start-now timestamp.
-        ATHLTHWorkoutDetailsCard(
+        return ATHLTHWorkoutDetailsCard(
             activityTitle: activity?.title ?? ATHLTHLocalization.choose(
                 english: "Your workout", norwegian: "Din økt"
             ),
@@ -299,9 +330,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                             Text(treadmillSpeedText)
                             Text("·")
                             Text(paceText + " min/km")
-                        } else if ATHLTHPlannedWorkoutMetrics.hasVariablePace(
-                            for: blocks
-                        ) {
+                        } else if metrics.variablePace {
                             Text("·")
                             Text(ATHLTHLocalization.choose(
                                 english: "Variable pace", norwegian: "Varierende tempo"

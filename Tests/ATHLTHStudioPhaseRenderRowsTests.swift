@@ -27,6 +27,25 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
         return result
     }
 
+    func testBatchPhaseClassificationMatchesSingleRowPolicy() {
+        let intervalID = UUID()
+        var warmup = block("Warmup", kind: .run)
+        warmup.phase = .warmup
+        var effort = block("Effort", kind: .run, group: intervalID, groupKind: .intervals)
+        effort.phase = .main
+        let rest = block("Recovery", kind: .rest, group: intervalID, groupKind: .intervals)
+        var cool = block("Cooldown", kind: .run)
+        cool.phase = .cooldown
+        let source = [warmup, block("Independent pause", kind: .rest),
+                      effort, rest, effort, block("Strength"), cool]
+        for visible: Set<WorkoutPhaseKind> in [[.warmup, .main, .cooldown], [.warmup, .main, .cooldown, .recovery], []] {
+            let expected = source.indices.map {
+                ATHLTHWorkoutPhaseDeletionPolicy.presentedPhase(at: $0, in: source, visiblePhases: visible)
+            }
+            XCTAssertEqual(ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(for: source, visiblePhases: visible), expected)
+        }
+    }
+
     func testThirtyFiveStepWorkoutRendersInSourceOrder() {
         let original = (0..<35).map { index in
             block("Exercise \(index)", kind: index.isMultiple(of: 3) ? .rest : .exercise)

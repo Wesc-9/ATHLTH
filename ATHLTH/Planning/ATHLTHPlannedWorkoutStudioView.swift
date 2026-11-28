@@ -143,10 +143,11 @@ struct ATHLTHPlannedWorkoutStudioView: View {
 
     private func entries(in phase: WorkoutPhaseKind) -> [WorkoutTemplateBlock] {
         // Reuse source indices; filtering preserves effort/recovery chronology.
-        blocks.enumerated().compactMap { index, step in
-            ATHLTHWorkoutPhaseDeletionPolicy.presentedPhase(
-                at: index, in: blocks, visiblePhases: visiblePhases
-            ) == phase ? step : nil
+        let classified = ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(
+            for: blocks, visiblePhases: visiblePhases
+        )
+        return zip(blocks, classified).compactMap { pair in
+            pair.1 == phase ? pair.0 : nil
         }
     }
 

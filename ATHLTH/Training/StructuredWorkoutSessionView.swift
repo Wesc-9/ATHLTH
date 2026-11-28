@@ -278,10 +278,11 @@ struct StructuredWorkoutSessionView: View {
     }
 
     private var currentBlock: WorkoutTemplateBlock? {
-        guard blocks.indices.contains(currentIndex) else {
+        let currentBlocks = blocks
+        guard currentBlocks.indices.contains(currentIndex) else {
             return nil
         }
-        return blocks[currentIndex]
+        return currentBlocks[currentIndex]
     }
 
     /// All workout modes share the same work/recovery lifecycle. A rest
@@ -607,13 +608,14 @@ struct StructuredWorkoutSessionView: View {
                 guard let sessionID = social.recordingWorkoutSessionID, let userID = social.currentUserID else { return }
                 while !Task.isCancelled && !savedCompletion {
                     let work = blocks.filter { $0.kind != .rest && !$0.isActiveRecovery }
+                    let current = currentBlock
                     let progress = SocialWorkoutProgress.counted(planned: work.map(\.id), completed: completedBlockIDs)
                     await socialCompanion.publishProgress(sessionID: sessionID, userID: userID,
                         displayName: session.profile.displayName, kind: workout.kind.rawValue,
-                        title: currentBlock?.title, progress: progress, elapsed: activeElapsed(at: Date()),
+                        title: current?.title, progress: progress, elapsed: activeElapsed(at: Date()),
                         progressItems: work.map { block in
                             SocialWorkoutProgressItem(id: block.id, title: block.title,
-                                completed: completedBlockIDs.contains(block.id), current: block.id == currentBlock?.id)
+                                completed: completedBlockIDs.contains(block.id), current: block.id == current?.id)
                         })
                     do { try await Task.sleep(for: .seconds(3)) } catch { break }
                 }
