@@ -9047,21 +9047,13 @@ struct ATHLTHTrainView: View {
             Task { @MainActor in
                 defer { homeBasicPreflightInProgress = false }
                 guard session.profile.userID == owner else { return }
-                watchConnection.refreshStatus()
-                guard watchConnection.isVerifiedForLiveLaunch else {
-                    homeBasicWatchFallback = HomeBasicWatchRequest(category: category, owner: owner)
-                    return
-                }
-
-                // Query before any HealthKit launch. A missing acknowledgement
-                // after dispatch must never trigger a second recording.
-                let status = await watchConnection.checkWatchWorkoutActivity()
+                // Pairing/installation is sufficient to request a native launch.
+                // Do not require a foreground Watch app or a recent ping. The
+                // recording coordinator owns activity admission and the final
+                // Watch guard, before HealthKit dispatch.
+                let ready = await watchConnection.awaitNativeWorkoutLaunchReadiness()
                 guard session.profile.userID == owner else { return }
-                if status == .active || watchConnection.hasActiveWatchWorkout {
-                    watchTransferError = watchConnection.blockedWatchWorkoutLaunchError.localizedDescription
-                    return
-                }
-                guard status == .clear, watchConnection.isVerifiedForLiveLaunch else {
+                guard ready else {
                     homeBasicWatchFallback = HomeBasicWatchRequest(category: category, owner: owner)
                     return
                 }
@@ -9246,7 +9238,7 @@ struct ATHLTHTrainView: View {
                 // A Watch cycling/yoga recording must not race an iPhone timer.
                 let launchID = try ATHLTHWorkoutRecordingArbiter.reserveLaunch()
                 defer { ATHLTHWorkoutRecordingArbiter.releaseLaunch(launchID) }
-                try await watchConnection.requireNoActiveWatchWorkout()
+                try await watchConnection.requireNoActiveWatchWorkout(forNativeWatchLaunch: true)
                 watchConnection.sendAudioCoachConfiguration(
                     configuration.audioCoach
                 )
