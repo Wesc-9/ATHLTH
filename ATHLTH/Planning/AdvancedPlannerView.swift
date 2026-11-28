@@ -7780,6 +7780,7 @@ struct SessionEditorView: View {
                     saveButtonTitle: isStandalone && selectedPartnerID != nil &&
                         onPreparedWorkout == nil && selectedScratchWorkoutType != nil
                         ? ATHLTHLocalization.choose(english: "Invite and open lobby", norwegian: "Inviter og åpne lobby") : nil,
+                    usesDirectTrainTogetherSetup: directPartnerID != nil,
                     onCloseRequested: {
                         if !showingImportedAdvancedWorkout {
                             scratchBuilderClosedIntentionally = true
