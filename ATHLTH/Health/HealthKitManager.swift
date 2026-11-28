@@ -1931,11 +1931,12 @@ final class HealthKitManager: ObservableObject {
             let fresh = fetched.map(WorkoutSummary.init)
                 .sorted { $0.startDate > $1.startDate }
 
-            let oldIDs = Set(workouts.map(\.id))
-            let newIDs = Set(fresh.map(\.id))
-            if oldIDs != newIDs {
+            // Compare the exact summaries as well as identities: HealthKit can
+            // enrich a workout without changing its UUID. Identical reads need
+            // no set allocations or derived-cache invalidation.
+            if workouts != fresh {
                 // History's separate all-workouts cache must never return
-                // yesterday's state after Home observed a new Health workout.
+                // stale data after Home observes a changed Health workout.
                 allWorkoutsCache = nil
                 workoutPeakCache = nil
                 invalidateWorkoutDerivedCaches()
