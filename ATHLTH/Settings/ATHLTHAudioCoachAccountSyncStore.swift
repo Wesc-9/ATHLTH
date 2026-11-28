@@ -10,6 +10,8 @@ struct ATHLTHAudioCoachAccountSnapshot: Codable, Hashable {
     var savedRuleSets: [ATHLTHAudioCoachRuleSet]
     var profiles: [ATHLTHAudioCoachProfile]
     var activeProfileID: UUID?
+    // Optional for cloud snapshots from versions with only one default.
+    var activityStandards: [String: WatchAudioCoachConfiguration]?
     var editedAt: Date
 
     @MainActor
@@ -20,6 +22,7 @@ struct ATHLTHAudioCoachAccountSnapshot: Codable, Hashable {
         savedRuleSets = settings.audioCoachSavedRuleSets
         profiles = settings.audioCoachProfiles
         activeProfileID = settings.activeAudioCoachProfileID
+        activityStandards = settings.audioCoachActivityStandards.isEmpty ? nil : settings.audioCoachActivityStandards
         editedAt = settings.audioCoachEditedAt
     }
 }
@@ -168,6 +171,7 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
                     local.profiles = []
                     local.savedRuleSets = []
                     local.activeProfileID = nil
+                    local.activityStandards = nil
                     local.editedAt = Date()
                     settings.applyAccountAudioCoach(local)
                 }
