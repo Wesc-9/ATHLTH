@@ -1888,7 +1888,9 @@ struct SocialPublishableWorkout: Identifiable, Hashable {
             phoneWorkout.distanceMeters > 0
                 ? phoneWorkout.distanceMeters
                 : nil
-        activeEnergyKilocalories = nil
+        activeEnergyKilocalories = ATHLTHWorkoutSummaryEngine.positive(phoneWorkout.measuredActiveCalories)
+        recordedAverageHeartRate = ATHLTHWorkoutSummaryEngine.positive(phoneWorkout.measuredAverageHeartRate)
+        recordedMaximumHeartRate = ATHLTHWorkoutSummaryEngine.positive(phoneWorkout.measuredMaximumHeartRate)
         // Preserve the workout environment recorded on iPhone. Indoor runs
         // must not be rendered or interpreted as GPS/outdoor sessions.
         if phoneWorkout.runEnvironment == .indoor || phoneWorkout.runEnvironment == .treadmill {
