@@ -1722,14 +1722,19 @@ enum ATHLTHAudioCoachGroupPreview {
             rules.first(where: { $0.id == id })
         }
         let messages = groupRules.compactMap { rule in
-            rule.phrase(
+            var sample = context
+            if rule.trigger == .beforeNextStep || rule.trigger == .beforeEffort {
+                sample.stepRemainingSeconds = Double(rule.validatedInterval)
+                sample.nextExerciseStartSeconds = Double(rule.validatedInterval)
+            }
+            return rule.phrase(
                 distanceMeters: 2_000,
                 elapsedSeconds: 750,
                 paceSecondsPerKilometer: 330,
                 heartRateBPM: 145,
                 norwegian: norwegian,
                 maximumHeartRateBPM: 190,
-                context: context
+                context: sample
             )
         }
         // Standard/built-in voice options can also belong to a named

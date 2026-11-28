@@ -293,22 +293,11 @@ struct ATHLTHAudioCoachCircleOverview: View {
         DisclosureGroup(isExpanded: $showingLegacyOptions) {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(legacyOptions) { option in
-                    Button { onEditOption(option) } label: {
-                        rowLabel(option.title, symbol: option.symbol,
-                                 detail: option.detail(in: draft))
-                    }
-                    .buttonStyle(.plain)
+                    optionRow(option)
                 }
                 ForEach(ungroupedRules) { rule in
                     ForEach(rule.selectedMetrics) { metric in
-                        Button { onEditRule(rule.id) } label: {
-                            rowLabel(
-                                metric.title, symbol: "waveform",
-                                detail: rule.trigger.summary(interval: rule.validatedInterval)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .draggable("metric:\(rule.id.uuidString):\(metric.rawValue)")
+                        commandRow(rule, metric: metric, symbol: "waveform")
                     }
                 }
             }
@@ -392,6 +381,11 @@ struct ATHLTHAudioCoachCircleOverview: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                if !rules.isEmpty || !options.isEmpty {
+                    previewButton(title: group.name, identifier: "athlth-coach-preview-group") {
+                        previewGroup(group)
+                    }
+                }
                 Menu {
                     Button(
                         group.isEnabled
@@ -402,10 +396,6 @@ struct ATHLTHAudioCoachCircleOverview: View {
                         setGroupEnabled(group.id, to: !group.isEnabled)
                     }
                     .accessibilityIdentifier("athlth-coach-group-toggle")
-                    Button(tr("Preview group's speech", "Prøvelytt på gruppen"),
-                           systemImage: "speaker.wave.2") {
-                        previewGroup(group)
-                    }
                     Divider()
                     Button(tr("Edit group trigger", "Endre gruppens trigger"),
                            systemImage: "clock.arrow.circlepath") {
@@ -442,23 +432,12 @@ struct ATHLTHAudioCoachCircleOverview: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(rules) { rule in
                         ForEach(rule.selectedMetrics) { metric in
-                            Button { onEditRule(rule.id) } label: {
-                                rowLabel(
-                                    metric.title,
-                                    symbol: rule.beforeEndSeconds == nil ? "waveform" : "flag",
-                                    detail: rule.trigger.summary(interval: rule.validatedInterval)
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .draggable("metric:\(rule.id.uuidString):\(metric.rawValue)")
+                            commandRow(rule, metric: metric,
+                                       symbol: rule.beforeEndSeconds == nil ? "waveform" : "flag")
                         }
                     }
                     ForEach(options) { option in
-                        Button { onEditOption(option) } label: {
-                            rowLabel(option.title, symbol: option.symbol,
-                                     detail: option.detail(in: draft))
-                        }
-                        .buttonStyle(.plain)
+                        optionRow(option)
                     }
 
                     Button { onAddCommand(group.id) } label: {
@@ -500,6 +479,56 @@ struct ATHLTHAudioCoachCircleOverview: View {
         }
     }
 
+    private func previewButton(
+        title: String, identifier: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: "speaker.wave.2")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(gold)
+                .frame(width: 34, height: 34)
+                .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("Listen to example", "Prøvelytt på eksempel") + ": " + title)
+        .accessibilityHint(tr("Uses simulated values", "Bruker eksempelverdier"))
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func commandRow(
+        _ rule: ATHLTHAudioCoachRule, metric: ATHLTHAudioCoachRule.Metric, symbol: String
+    ) -> some View {
+        HStack(spacing: 4) {
+            Button { onEditRule(rule.id) } label: {
+                rowLabel(metric.title, symbol: symbol,
+                         detail: rule.trigger.summary(interval: rule.validatedInterval))
+            }
+            .buttonStyle(.plain)
+            .draggable("metric:\(rule.id.uuidString):\(metric.rawValue)")
+            previewButton(title: metric.title, identifier: "athlth-coach-preview-command-" + metric.rawValue) {
+                var copy = rule
+                copy.metric = metric
+                copy.additionalMetrics = nil
+                previewGroup(ATHLTHAudioCoachGroup(name: metric.title, ruleIDs: [copy.id]),
+                             rules: [copy])
+            }
+        }
+    }
+
+    private func optionRow(_ option: ATHLTHAudioCoachOption) -> some View {
+        HStack(spacing: 4) {
+            Button { onEditOption(option) } label: {
+                rowLabel(option.title, symbol: option.symbol, detail: option.detail(in: draft))
+            }
+            .buttonStyle(.plain)
+            previewButton(title: option.title, identifier: "athlth-coach-preview-option-" + option.rawValue) {
+                previewGroup(ATHLTHAudioCoachGroup(name: option.title, optionIDs: [option.rawValue]))
+            }
+        }
+    }
+
     private func rowLabel(_ title: String, symbol: String, detail: String? = nil) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
@@ -528,7 +557,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
     /// Keep the group's named commands and cadence intact while muting them.
     /// The shared audio configuration filters rules from disabled groups.
     @MainActor
-    private func previewGroup(_ group: ATHLTHAudioCoachGroup) {
+    private func previewGroup(_ group: ATHLTHAudioCoachGroup, rules: [ATHLTHAudioCoachRule]? = nil) {
         let norwegian: Bool
         switch draft.language {
         case .norwegian: norwegian = true
@@ -539,7 +568,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
             )
         }
         let text = ATHLTHAudioCoachGroupPreview.text(
-            group: group, rules: draft.customRules, norwegian: norwegian
+            group: group, rules: rules ?? draft.customRules, norwegian: norwegian
         )
         ATHLTHAudioCoachPreviewSpeaker.shared.speak(
             language: draft.language,

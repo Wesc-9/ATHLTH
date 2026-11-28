@@ -3,6 +3,14 @@ import XCTest
 
 final class ATHLTHAudioCoachRuleDeliveryTests: XCTestCase {
 
+    func testGroupPreviewUsesConfiguredLeadTime() {
+        let rule = ATHLTHAudioCoachRule(trigger: .beforeNextStep, metric: .nextExerciseTime, interval: 15)
+        let group = ATHLTHAudioCoachGroup(name: "Nedtelling", ruleIDs: [rule.id])
+        XCTAssertEqual(ATHLTHAudioCoachGroupPreview.text(group: group, rules: [rule], norwegian: true),
+                       "Neste øvelse starter om 15 sekunder")
+    }
+
+
     func testNextExerciseCountdownUsesKnownTimersAndSkipsPauses() throws {
         let steps = [
             WatchRunningWorkoutStep(title: "Drag", measure: .time,
