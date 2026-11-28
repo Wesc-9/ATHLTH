@@ -30,6 +30,7 @@ struct ATHLTHSystemDiagnosticsView: View {
             Section(ATHLTHLocalization.choose(english: "Performance", norwegian: "Ytelse")) {
                 diagnosticRow(ATHLTHLocalization.choose(english: "Startup work (median / p95)", norwegian: "Oppstartsarbeid (median / p95)"), value: ATHLTHPerformance.timingSummary("LifecycleStartup"), icon: "timer")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Workout finalization (median / p95)", norwegian: "Øktavslutning (median / p95)"), value: ATHLTHPerformance.timingSummary("PhoneWorkoutFinish"), icon: "stopwatch")
+                diagnosticRow(ATHLTHLocalization.choose(english: "Review presentation (median / p95)", norwegian: "Sammendragsvisning (median / p95)"), value: ATHLTHPerformance.timingSummary("WorkoutReviewPresentation"), icon: "rectangle.on.rectangle")
                 diagnosticRow("ProMotion", value: booleanText(Bundle.main.object(forInfoDictionaryKey: "CADisableMinimumFrameDurationOnPhone") as? Bool), icon: "waveform.path")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Resource policy", norwegian: "Ressursmodus"), value: ATHLTHSystemResourcePolicy.current.title, icon: "gauge.with.dots.needle.50percent")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Low Power Mode", norwegian: "Strømsparing"), value: booleanText(ProcessInfo.processInfo.isLowPowerModeEnabled), icon: "battery.50")
