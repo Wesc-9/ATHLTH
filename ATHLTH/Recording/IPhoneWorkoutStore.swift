@@ -1935,6 +1935,8 @@ final class IPhoneWorkoutStore:
     }
 
     func finish() async {
+        let performanceID = ATHLTHPerformance.begin("PhoneWorkoutFinish")
+        defer { ATHLTHPerformance.end("PhoneWorkoutFinish", id: performanceID) }
         guard !saving, let current = active,
               let state = activeSessionState,
               ATHLTHUniversalWorkoutLifecycle.permits(
