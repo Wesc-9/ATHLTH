@@ -404,7 +404,7 @@ struct ATHLTHAudioCoachActiveListView: View {
             baselineConfiguration = draft.templateConfiguration()
             if let id = settings.activeAudioCoachProfileID,
                let profile = settings.audioCoachProfiles.first(where: { $0.id == id }),
-               profile.configuration == draft.configuration() {
+               profile.configuration == draft.templateConfiguration() {
                 selectedTemplateID = id
                 selectedProfileName = profile.name
             } else {
