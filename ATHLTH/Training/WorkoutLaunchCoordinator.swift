@@ -918,7 +918,9 @@ enum WorkoutLaunchCoordinator {
             return
         }
 
-        try await watchConnection.requireNoActiveWatchWorkout()
+        try await watchConnection.requireNoActiveWatchWorkout(
+            forNativeWatchLaunch: relayRequestID == nil && configuration.captureDevice == .appleWatch
+        )
         try ATHLTHWorkoutSessionFoundation.requireNoActiveRecording(
             phoneWorkout.activeSessionState
         )
@@ -1467,7 +1469,9 @@ enum WorkoutLaunchCoordinator {
             return
         }
 
-        try await watchConnection.requireNoActiveWatchWorkout()
+        try await watchConnection.requireNoActiveWatchWorkout(
+            forNativeWatchLaunch: relayRequestID == nil && configuration.captureDevice == .appleWatch
+        )
         try ATHLTHWorkoutSessionFoundation.requireNoActiveRecording(
             phoneWorkout.activeSessionState
         )
@@ -1730,7 +1734,9 @@ enum WorkoutLaunchCoordinator {
         guard ATHLTHWorkoutRecordingArbiter.mayStartStrength(admissionID: launchID) else {
             throw ATHLTHWorkoutSessionLaunchError.alreadyRecording
         }
-        try await watchConnection.requireNoActiveWatchWorkout()
+        try await watchConnection.requireNoActiveWatchWorkout(
+            forNativeWatchLaunch: relayRequestID == nil && captureDevice == .appleWatch
+        )
         try ATHLTHWorkoutSessionFoundation.requireNoActiveRecording(
             strengthWorkout.activeSessionState
         )
