@@ -4342,6 +4342,7 @@ struct AppRootView: View {
             forKey: pendingReviewStorageKey()
         )
         pendingWorkoutReview = workout
+        ATHLTHPerformance.event("WorkoutReviewRequested")
     }
 
     @MainActor
