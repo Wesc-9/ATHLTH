@@ -701,6 +701,7 @@ enum ATHLTHFriendsStripLayout {
 struct HomeActiveFriendsStrip: View {
     var isActive: Bool = true
     var showsAll: Bool = false
+    var showsFriendsOnlyHeading: Bool = false
 
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
@@ -849,7 +850,9 @@ struct HomeActiveFriendsStrip: View {
         if !visibleFriends.isEmpty {
             VStack(alignment: .leading, spacing: 7) {
                 HStack {
-                    Text(ATHLTHLocalization.choose(english: "Activity center", norwegian: "Aktivitetssenter"))
+                    Text(showsFriendsOnlyHeading
+                        ? ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner")
+                        : ATHLTHLocalization.choose(english: "Activity center", norwegian: "Aktivitetssenter"))
                         .font(.headline)
                         .foregroundStyle(ATHLTHTheme.primaryText)
                     Spacer(minLength: 0)
@@ -857,7 +860,7 @@ struct HomeActiveFriendsStrip: View {
                         NavigationLink {
                             AnyView(
                                 ScrollView {
-                                    HomeActiveFriendsStrip(isActive: isActive, showsAll: true)
+                                    HomeActiveFriendsStrip(isActive: isActive, showsAll: true, showsFriendsOnlyHeading: showsFriendsOnlyHeading)
                                         .padding(16)
                                 }
                                 .navigationTitle(ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner"))
@@ -871,9 +874,11 @@ struct HomeActiveFriendsStrip: View {
                         }.buttonStyle(.plain)
                     }
                 }
-                Text(ATHLTHLocalization.choose(english: "Friends right now", norwegian: "Venner akkurat nå"))
-                    .font(.subheadline)
-                    .foregroundStyle(ATHLTHTheme.mutedText)
+                if !showsFriendsOnlyHeading {
+                    Text(ATHLTHLocalization.choose(english: "Friends right now", norwegian: "Venner akkurat nå"))
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHTheme.mutedText)
+                }
                 if showsAll {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 86), spacing: 10)], spacing: 12) {
                         ForEach(visibleFriends) { friend in friendTile(friend) }
@@ -947,7 +952,9 @@ struct HomeActiveFriendsStrip: View {
             .padding(.top, 2)
         } else {
             VStack(alignment: .leading, spacing: 9) {
-                Text(ATHLTHLocalization.choose(english: "Activity center", norwegian: "Aktivitetssenter"))
+                Text(showsFriendsOnlyHeading
+                        ? ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner")
+                        : ATHLTHLocalization.choose(english: "Activity center", norwegian: "Aktivitetssenter"))
                     .font(.headline)
                 Text(ATHLTHLocalization.choose(english: "Friends you connect with appear here.", norwegian: "Venner du knytter kontakt med, vises her."))
                     .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
