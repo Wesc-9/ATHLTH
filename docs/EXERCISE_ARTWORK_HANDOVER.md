@@ -1,6 +1,15 @@
 # ATHLTH — overlevering for øvelsesillustrasjoner (28.11.2026)
 
-## Mål og arbeidsregler
+## Gjeldende bildestandard for release/v3.0.8
+
+- Dynamiske øvelser får start, mellomposisjon og slutt i bildegalleriet. Mellombildet lagres som `<eksakt-id>-mid.webp`. Det vises bare sammen med et komplett ATHLTH-bildepar.
+- Statiske øvelser beholder to bilder. Eksisterende bildepar vises mens mellombildene produseres. Muskelkartet vises sist.
+- Maks fire bilder per generering. En dynamisk øvelse kan produseres som tre bilder, eller mellomposisjoner kan produseres samlet for tidligere bildepar.
+- Etter pakken med sideplanke og dead bug ble bildeparene for bird dog, Russian twist, omvendt crunch og hengende beinhev lagt inn på 3.0.8. Neste nye øvelser er bicycle crunch og ab wheel rollout.
+
+## Opprinnelig overlevering for release/v3.0.7
+
+### Mål og arbeidsregler
 - Erstatt alle eksisterende repDB-illustrasjoner med originale ATHLTH-bilder, uten å endre øvelses-ID-er, historikk, favoritter, treningsplaner eller data. Behold repDB-dataattribusjon. Arbeid direkte på release/v3.0.7, ikke PR. Kontroller grenens aktuelle HEAD før endringer.
 - Maks fire bilder per generering (to øvelser, to kvadratiske bilder hver). Veksle mann/kvinne som første figur; start og slutt må alltid være korrekt. Statiske øvelser kan vises fra to vinkler.
 - Bruk den sist godkjente firebilders referansen (sideplanke og dead bug, 223776DB-0336-4422-8274-618691FE651B.jpeg) fra samtalen, samt original ATHLTH-logo. Samme figurer, klær og krembakgrunn. Lite hvitt ATHLTH-symbol på brystet, uten tekst, naturlig perspektiv; ingen logo på tights/shorts, ingen ekstra dekor. Ikke improviser merke eller skaler tekst opp. Hvite sko, sorte klær. Kontroller visuelt mot referansen før import.

@@ -84,7 +84,12 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
         let pair = ExerciseLibraryStore.originalArtworkPair(for: "bench-press", in: complete)
         XCTAssertEqual(pair?.start, start)
         XCTAssertEqual(pair?.peak, peak)
-        XCTAssertNil(ExerciseLibraryStore.originalArtworkPair(for: "bench-press", in: ["bench-press-start.webp": start]))
+        XCTAssertNil(pair?.middle)
+        let middle = URL(fileURLWithPath: "/fixture/bench-press-mid.webp")
+        let sequence = complete.merging(["bench-press-mid.webp": middle]) { _, new in new }
+        XCTAssertEqual(ExerciseLibraryStore.originalArtworkPair(for: "bench-press", in: sequence)?.middle, middle)
+        let incomplete = ["bench-press-start.webp": start, "bench-press-mid.webp": middle]
+        XCTAssertNil(ExerciseLibraryStore.originalArtworkPair(for: "bench-press", in: incomplete))
         XCTAssertNil(ExerciseLibraryStore.originalArtworkPair(for: "incline-bench-press", in: complete))
         XCTAssertNil(ExerciseLibraryStore.originalArtworkPair(for: "../bench-press", in: complete))
     }

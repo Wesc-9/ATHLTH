@@ -2736,7 +2736,10 @@ struct ExerciseDetailView: View {
             currentEntry.imagePeakURL != currentEntry.imageStartURL
         let hasMuscleArtwork = !currentEntry.exercise.primaryMuscles.isEmpty ||
             !currentEntry.exercise.secondaryMuscles.isEmpty
-        let numberOfPages = 1 + (hasPeakArtwork ? 1 : 0) + (hasMuscleArtwork ? 1 : 0)
+        let middleURL = ExerciseLibraryStore.originalArtworkMiddleURL(for: currentEntry)
+        let peakPage = middleURL == nil ? 1 : 2
+        let musclePage = peakPage + (hasPeakArtwork ? 1 : 0)
+        let numberOfPages = musclePage + (hasMuscleArtwork ? 1 : 0)
         let tileSize: CGFloat = 280
 
         return VStack(alignment: .leading, spacing: 9) {
@@ -2748,9 +2751,13 @@ struct ExerciseDetailView: View {
                             english: "Exercise starting position",
                             norwegian: "Øvelsens startposisjon"
                         ))
+                    if let middleURL {
+                        peakExerciseArtwork(middleURL, size: tileSize, isMiddle: true)
+                            .id(1)
+                    }
                     if hasPeakArtwork, let peakURL = currentEntry.imagePeakURL {
                         peakExerciseArtwork(peakURL, size: tileSize)
-                            .id(1)
+                            .id(peakPage)
                     }
                     if hasMuscleArtwork {
                         ExerciseMuscleGalleryTile(
@@ -2758,7 +2765,7 @@ struct ExerciseDetailView: View {
                             secondaryMuscles: currentEntry.exercise.secondaryMuscles,
                             size: tileSize
                         )
-                        .id(hasPeakArtwork ? 2 : 1)
+                        .id(musclePage)
                     }
                 }
                 .scrollTargetLayout()
@@ -2820,9 +2827,11 @@ struct ExerciseDetailView: View {
         .onChange(of: currentEntry.id) { _, _ in galleryPage = 0 }
     }
 
-    private func peakExerciseArtwork(_ url: URL, size: CGFloat = 160) -> some View {
+    private func peakExerciseArtwork(
+        _ url: URL, size: CGFloat = 160, isMiddle: Bool = false
+    ) -> some View {
         Group {
-            if url.isFileURL, currentEntry.sourceIdentifier == "athlth-native-weighted-plank" {
+            if url.isFileURL, isMiddle || currentEntry.sourceIdentifier == "athlth-native-weighted-plank" {
                 ATHLTHLocalExerciseThumbnailView(url: url, size: size, fallbackSymbol: "dumbbell.fill")
             } else if url.isFileURL, let image = UIImage(contentsOfFile: url.path) {
                 Image(uiImage: image)
@@ -2843,8 +2852,8 @@ struct ExerciseDetailView: View {
         .background(ExerciseMuscleGalleryTile.skyBlue)
          .clipShape(RoundedRectangle(cornerRadius: 20))
         .accessibilityLabel(ATHLTHLocalization.choose(
-            english: "Exercise movement position",
-            norwegian: "Øvelsens bevegelsesposisjon"
+            english: isMiddle ? "Exercise mid-movement position" : "Exercise movement position",
+            norwegian: isMiddle ? "Øvelsens mellomposisjon" : "Øvelsens bevegelsesposisjon"
         ))
     }
 
