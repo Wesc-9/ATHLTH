@@ -10,8 +10,6 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
     var scheduledAt: Binding<Date>? = nil
     var namePlaceholder: String? = nil
     var showsTimingLabel = true
-    var editsScheduleInTimingLabel = false
-    @State private var showingScheduleEditor = false
     let details: Details
 
     init(
@@ -21,7 +19,6 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
         scheduledAt: Binding<Date>? = nil,
         namePlaceholder: String? = nil,
         showsTimingLabel: Bool = true,
-        editsScheduleInTimingLabel: Bool = false,
         @ViewBuilder details: () -> Details
     ) {
         self.activityTitle = activityTitle
@@ -30,7 +27,6 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
         self.scheduledAt = scheduledAt
         self.namePlaceholder = namePlaceholder
         self.showsTimingLabel = showsTimingLabel
-        self.editsScheduleInTimingLabel = editsScheduleInTimingLabel
         self.details = details()
     }
 
@@ -59,50 +55,26 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                 }
                 Spacer(minLength: 4)
                 if showsTimingLabel {
-                    if editsScheduleInTimingLabel, let scheduledAt {
-                        Button {
-                            showingScheduleEditor = true
-                        } label: {
-                            HStack(spacing: 5) {
-                                timingLabel
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                            }
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(ATHLTHLocalization.choose(
-                            english: "Change date and time", norwegian: "Endre dato og klokkeslett"
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text(ATHLTHLocalization.choose(
+                            english: scheduledAt == nil ? "NOW" : "PLANNED",
+                            norwegian: scheduledAt == nil ? "NÅ" : "PLANLAGT"
                         ))
-                        .accessibilityValue(scheduledAt.wrappedValue.formatted(
-                            .dateTime.day().month(.abbreviated).hour().minute()
-                        ))
-                        .popover(isPresented: $showingScheduleEditor) {
-                            VStack(alignment: .leading, spacing: 12) {
-                                DatePicker(
-                                    ATHLTHLocalization.choose(english: "Date", norwegian: "Dato"),
-                                    selection: scheduledAt, displayedComponents: .date
-                                )
-                                DatePicker(
-                                    ATHLTHLocalization.choose(english: "Time", norwegian: "Tid"),
-                                    selection: scheduledAt, displayedComponents: .hourAndMinute
-                                )
-                                Button(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")) {
-                                    showingScheduleEditor = false
-                                }
-                                .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
-                            .datePickerStyle(.compact)
-                            .tint(ATHLTHTrainDesign.bronze)
-                            .padding(16)
-                            .frame(minWidth: 245)
-                            .presentationCompactAdaptation(.popover)
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        if let scheduledAt {
+                            Text(scheduledAt.wrappedValue,
+                                 format: .dateTime.day().month(.abbreviated).hour().minute())
+                                .font(.caption.weight(.semibold))
+                        } else {
+                            Text(Date.now, format: .dateTime.hour().minute())
+                                .font(.caption.weight(.semibold))
                         }
-                    } else {
-                        timingLabel
                     }
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 }
             }
 
@@ -129,28 +101,5 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
         .padding(15)
         .athlthTrainPaper()
         .accessibilityIdentifier("athlth-shared-workout-details")
-    }
-
-    private var timingLabel: some View {
-        VStack(alignment: .trailing, spacing: 3) {
-            Text(ATHLTHLocalization.choose(
-                english: scheduledAt == nil ? "NOW" : "PLANNED",
-                norwegian: scheduledAt == nil ? "NÅ" : "PLANLAGT"
-            ))
-            .font(.system(size: 9, weight: .bold))
-            .tracking(0.8)
-            .foregroundStyle(ATHLTHTrainDesign.bronze)
-            if let scheduledAt {
-                Text(scheduledAt.wrappedValue,
-                     format: .dateTime.day().month(.abbreviated).hour().minute())
-                    .font(.caption.weight(.semibold))
-            } else {
-                Text(Date.now, format: .dateTime.hour().minute())
-                    .font(.caption.weight(.semibold))
-            }
-        }
-        .foregroundStyle(ATHLTHTrainDesign.ink)
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
     }
 }
