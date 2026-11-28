@@ -2160,7 +2160,7 @@ struct RunQuickStartSheet: View {
                 }
 
                 if !didLoadAudioCoachDefaults {
-                    audioCoachDraft.load(from: settings)
+                    audioCoachDraft.load(from: settings, standardActivity: .running)
                     // Plan/individual workout choices supersede global defaults.
                     // Never write these session-scoped overrides back to Settings.
                     if let savedCoach = selectedWorkout?.launchAudioCoachConfiguration ??
@@ -4431,7 +4431,7 @@ struct WalkQuickStartSheet: View {
                 }
 
                 if !didLoadAudioCoachDefaults {
-                    audioCoachDraft.load(from: settings)
+                    audioCoachDraft.load(from: settings, standardActivity: .walking)
                     // Plan/individual workout choices supersede global defaults.
                     // Never write these session-scoped overrides back to Settings.
                     if let savedCoach = plannedSession?.audioCoachConfiguration {
