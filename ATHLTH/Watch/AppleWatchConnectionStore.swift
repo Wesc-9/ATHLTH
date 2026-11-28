@@ -208,6 +208,20 @@ private struct IncomingWatchPayload: Sendable {
 /// A pairing/installation check is not the same as a recent live Watch handshake.
 /// Keep this calculation testable without requiring physical Watch hardware.
 enum AppleWatchLinkVerificationPolicy {
+    enum NativeLaunchReadiness: Equatable {
+        case ready, waitForActivation, unavailable
+    }
+
+    // An installed, paired Watch may have a sleeping counterpart app.
+    // HealthKit, not WCSession reachability or a cached ping, owns native launch.
+    static func nativeLaunchReadiness(_ state: AppleWatchConnectionState) -> NativeLaunchReadiness {
+        switch state {
+        case .ready: return .ready
+        case .checking: return .waitForActivation
+        case .unsupported, .notPaired, .appNotInstalled: return .unavailable
+        }
+    }
+
     static func isFresh(
         lastVerifiedAt: Date?,
         now: Date,
@@ -475,7 +489,9 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
     /// A failed or timed-out probe never proves that the Watch is idle.
     /// An offline Watch retains the original iPhone fallback unless it last
     /// reported an active workout. No stale active flag is cleared by age.
-    func checkWatchWorkoutActivity() async -> AppleWatchActivityStartPolicy.CheckResult {
+    func checkWatchWorkoutActivity(
+        timeout: Duration = .seconds(3)
+    ) async -> AppleWatchActivityStartPolicy.CheckResult {
         guard let session,
               session.activationState == .activated,
               session.isReachable
@@ -502,7 +518,7 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
                    errorHandler: gate.makeErrorHandler())
 
                 Task {
-                    try? await Task.sleep(for: .seconds(3))
+                    try? await Task.sleep(for: timeout)
                     gate.complete(nil)
                 }
             }
@@ -541,8 +557,10 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
     }
 
     /// All recording entry points share the same fail-safe rule.
-    func requireNoActiveWatchWorkout() async throws {
-        switch await checkWatchWorkoutActivity() {
+    func requireNoActiveWatchWorkout(forNativeWatchLaunch: Bool = false) async throws {
+        // A waking Watch may need longer to answer. Keep the existing strict
+        // active/missing/stale reply policy and the usual iPhone/relay probe.
+        switch await checkWatchWorkoutActivity(timeout: forNativeWatchLaunch ? .seconds(5) : .seconds(3)) {
         case .clear:
             return
         case .active:
@@ -587,6 +605,29 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
 
     func refreshStatus() {
         refreshStatus(requestVerification: false)
+    }
+
+    /// Called only when the athlete requests a native Watch recording.
+    /// Wait briefly for WCSession activation, not for an already open Watch app.
+    /// A paired/installed Watch is eligible for HealthKit to attempt the launch;
+    /// that eligibility is not proof of a successful recording.
+    func awaitNativeWorkoutLaunchReadiness() async -> Bool {
+        refreshStatus()
+        for _ in 0..<8 {
+            guard !Task.isCancelled else { return false }
+            switch AppleWatchLinkVerificationPolicy.nativeLaunchReadiness(state) {
+            case .ready: return true
+            case .unavailable: return false
+            case .waitForActivation:
+                do {
+                    try await Task.sleep(for: .milliseconds(250))
+                } catch {
+                    return false
+                }
+            }
+        }
+        return !Task.isCancelled &&
+            AppleWatchLinkVerificationPolicy.nativeLaunchReadiness(state) == .ready
     }
 
     private func refreshStatus(requestVerification: Bool) {
@@ -652,9 +693,6 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         relayRequestID: UUID? = nil,
         isSports: Bool = false
     ) async throws {
-        guard isReady else {
-            throw AppleWatchWorkoutLaunchError.watchUnavailable
-        }
         guard !outdoorHybrid || (kind == .strength && indoor == false) else {
             throw NSError(
                 domain: "ATHLTH.OutdoorHybrid", code: 1,
@@ -674,7 +712,15 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         workoutLaunchError = nil
         defer { workoutLaunchInProgress = false }
 
-        try await requireNoActiveWatchWorkout()
+        if relayRequestID == nil {
+            guard await awaitNativeWorkoutLaunchReadiness() else {
+                throw AppleWatchWorkoutLaunchError.watchUnavailable
+            }
+        } else {
+            // iPad relay still needs its original synchronous identity handshake.
+            guard isReady else { throw AppleWatchWorkoutLaunchError.watchUnavailable }
+        }
+        try await requireNoActiveWatchWorkout(forNativeWatchLaunch: relayRequestID == nil)
         guard !hasActiveIPhoneWorkout else {
             throw AppleWatchWorkoutLaunchError.workoutAlreadyActive
         }
