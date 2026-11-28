@@ -123,7 +123,7 @@ struct ATHLTHAudioCoachGlobalEditorView: View {
         .scrollIndicators(.hidden)
         .navigationBarBackButtonHidden(true)
         .toolbar {
-            if (simpleMode || !draft.enabled) && loaded {
+            if simpleMode && loaded {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(ATHLTHLocalization.choose(english: "Save", norwegian: "Lagre")) {
                         saveStandardAndClose()
