@@ -84,6 +84,8 @@ private final class QuickStartRouteLocationProbe:
 }
 
 struct AudioCoachDraft {
+    var standardActivity: ATHLTHCoachStandardActivity? = nil
+    var strengthCues: StrengthAudioCoachConfiguration? = nil
     // New workouts start with the simple coach enabled unless the athlete's
     // saved default explicitly opts out.
     var enabled = true
@@ -234,7 +236,13 @@ struct AudioCoachDraft {
     }
 
     @MainActor
-    mutating func load(from settings: AppSettingsStore) {
+    mutating func load(from settings: AppSettingsStore, standardActivity: ATHLTHCoachStandardActivity? = nil) {
+        self.standardActivity = standardActivity
+        if let standardActivity {
+            load(configuration: settings.activityStandard(standardActivity))
+            return
+        }
+        strengthCues = nil
         // The user can turn off the coach in global Settings. Fresh Quick
         // sessions inherit that explicit choice, defaulting to on otherwise.
         enabled = settings.audioCoachEnabledByDefault
@@ -300,6 +308,11 @@ struct AudioCoachDraft {
     /// existing shared Audio Coach engines.
     mutating func load(profile: ATHLTHAudioCoachProfile) {
         let config = profile.configuration
+        if standardActivity?.includesStrength == true || config.announceStrengthSetComplete != nil || config.announceStrengthRestCountdown != nil {
+            strengthCues = .fromSharedCoach(config)
+        } else {
+            strengthCues = nil
+        }
         enabled = true
         language = config.language
         customRules = config.customRules ?? []
@@ -379,7 +392,17 @@ struct AudioCoachDraft {
         saved.announceWorkoutStart = values.announceWorkoutStart
         saved.announcePauseResume = values.announcePauseResume
         saved.announceWorkoutComplete = values.announceWorkoutComplete
+        if strengthCues != nil { saved.copyStrengthCues(from: values) }
         return saved
+    }
+
+    /// Retain authored commands when the master switch is off.
+    func templateConfiguration() -> WatchAudioCoachConfiguration {
+        var copy = self
+        copy.enabled = true
+        var value = copy.configuration()
+        value.enabled = enabled
+        return value
     }
 
     func configuration(
@@ -472,6 +495,9 @@ struct AudioCoachDraft {
                 announceWorkoutComplete
         )
         configuration.coachGroups = coachGroups
+        if let strengthCues {
+            configuration.copyStrengthCues(from: strengthCues.watchConfiguration)
+        }
         return configuration
     }
 }
