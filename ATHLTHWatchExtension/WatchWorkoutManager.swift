@@ -9683,7 +9683,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         let existing = pendingCompletedResults()
         let updated = ATHLTHWatchCompletedResultOutbox.enqueue(result, into: existing)
         persistCompletedResults(updated)
-        replayCompletedResults()
+        // The durable outbox is committed before presenting completion.
+        // Encoding and transport replay need not block the local summary.
+        Task { @MainActor [weak self] in
+            self?.replayCompletedResults()
+        }
     }
 
     /// WCSession can be inactive or lack a companion installation entirely.
