@@ -9,7 +9,8 @@ struct ATHLTHAudioCoachGlobalEditorView: View {
     @State private var outputPreference: ATHLTHAudioCoachOutputPreference = .automatic
     @State private var loaded = false
     @State private var showingExitConfirmation = false
-    @State private var simpleMode = true
+    var standardActivity: ATHLTHCoachStandardActivity? = nil
+    @State private var simpleMode = false
 
     private var outputPreferenceCard: some View {
         VStack(alignment: .leading, spacing: 11) {
@@ -66,10 +67,19 @@ struct ATHLTHAudioCoachGlobalEditorView: View {
     private var hasUnsavedChanges: Bool {
         guard loaded else { return false }
         var saved = AudioCoachDraft()
-        saved.load(from: settings)
-        saved.enabled = settings.audioCoachEnabledByDefault
-        return draft.configuration() != saved.configuration() ||
+        saved.load(from: settings, standardActivity: standardActivity)
+        return draft.templateConfiguration() != saved.templateConfiguration() ||
             outputPreference != settings.audioCoachOutputPreference
+    }
+
+    private func saveStandardAndClose() {
+        if let standardActivity {
+            settings.saveActivityStandard(standardActivity, draft: draft)
+        } else {
+            settings.updateAudioCoachDefaults(from: draft)
+        }
+        settings.audioCoachOutputPreference = outputPreference
+        dismiss()
     }
 
     private func requestExit() {
@@ -91,15 +101,17 @@ struct ATHLTHAudioCoachGlobalEditorView: View {
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("athlth-coach-editor-mode")
                     if simpleMode {
-                        ATHLTHBasicAudioCoachView(draft: liveDraft, availability: .global)
+                        ATHLTHBasicAudioCoachView(draft: liveDraft, availability: standardActivity?.availability ?? .global)
                     } else {
                         outputPreferenceCard
                         ATHLTHAudioCoachActiveListView(
                             draft: liveDraft,
-                            showRouteOptions: true,
+                            showRouteOptions: standardActivity != .strength,
                             showStructuredOptions: true,
-                            globalScope: true
+                            globalScope: true,
+                            triggerAvailability: standardActivity?.availability
                         )
+                        .environment(\.athlthAudioCoachSaveAndClose, { saveStandardAndClose() })
                     }
                 }
                 .padding(.horizontal, 16)
@@ -111,12 +123,10 @@ struct ATHLTHAudioCoachGlobalEditorView: View {
         .scrollIndicators(.hidden)
         .navigationBarBackButtonHidden(true)
         .toolbar {
-            if simpleMode && loaded {
+            if (simpleMode || !draft.enabled) && loaded {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(ATHLTHLocalization.choose(english: "Save", norwegian: "Lagre")) {
-                        settings.updateAudioCoachDefaults(from: draft)
-                        settings.audioCoachOutputPreference = outputPreference
-                        dismiss()
+                        saveStandardAndClose()
                     }
                 }
             }
@@ -141,9 +151,7 @@ struct ATHLTHAudioCoachGlobalEditorView: View {
             Button(ATHLTHLocalization.choose(
                 english: "Save", norwegian: "Lagre"
             )) {
-                settings.updateAudioCoachDefaults(from: draft)
-                settings.audioCoachOutputPreference = outputPreference
-                dismiss()
+                saveStandardAndClose()
             }
             Button(ATHLTHLocalization.choose(
                 english: "Discard", norwegian: "Forkast"
@@ -161,8 +169,7 @@ struct ATHLTHAudioCoachGlobalEditorView: View {
         }
         .onAppear {
             guard !loaded else { return }
-            draft.load(from: settings)
-            draft.enabled = settings.audioCoachEnabledByDefault
+            draft.load(from: settings, standardActivity: standardActivity)
             outputPreference = settings.audioCoachOutputPreference
             loaded = true
         }
