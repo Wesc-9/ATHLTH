@@ -532,6 +532,7 @@ final class IPhoneWorkoutStore:
         coachReplayMemory.replayableText() != nil
     }
     @Published private(set) var completionStartedWorkout: PhoneWorkout?
+    @Published private(set) var reviewReadyWorkout: PhoneWorkout?
     @Published private(set) var lastCompletedWorkout: PhoneWorkout?
     @Published private(set) var recoveredWorkoutLastCheckpoint:
         Date?
@@ -742,6 +743,7 @@ final class IPhoneWorkoutStore:
         resetRouteRuntime()
         lastRouteCompletion = nil
         completionStartedWorkout = nil
+        reviewReadyWorkout = nil
         lastCompletedWorkout = nil
         active = userID.flatMap { AccountLocalStorage.read(PhoneWorkout.self, name: "phoneActive", userID: $0) }
         if var workout = active, workout.resumedAt != nil {
@@ -2128,6 +2130,7 @@ final class IPhoneWorkoutStore:
         // HealthKit workout identity when one is available.
         let finalWorkout = history.first(where: { $0.id == workout.id }) ?? workout
         ATHLTHRunningPerformanceHistory.savePhone(finalWorkout, userID: userID)
+        reviewReadyWorkout = finalWorkout
         lastCompletedWorkout = finalWorkout
     }
 
@@ -2284,6 +2287,13 @@ final class IPhoneWorkoutStore:
             if let index = history.firstIndex(where: { $0.id == workout.id }),
                PhoneWorkoutCompletionJournal.read(userID: userID)?.id == workout.id {
                 try? PhoneWorkoutCompletionJournal.save(history[index], userID: userID)
+            }
+
+            // The local journal and HealthKit identity are now committed.
+            // Review can open while competition and Health refresh continue.
+            if completionStartedWorkout?.id == workout.id,
+               let linked = history.first(where: { $0.id == workout.id }) {
+                reviewReadyWorkout = linked
             }
 
             await syncRouteAttemptIfNeeded(
