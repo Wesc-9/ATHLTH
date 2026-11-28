@@ -4389,7 +4389,10 @@ struct AppRootView: View {
     private func handlePhoneWorkoutLiveUpdate(
         _ workout: PhoneWorkout?
     ) {
-        guard ATHLTHDeviceRole.isIPhone else {
+        guard ATHLTHDeviceRole.isIPhone,
+              homeAssistant.isConnected,
+              homeAssistant.shareLiveWorkoutDetails,
+              workout != nil else {
             return
         }
 
@@ -4401,6 +4404,9 @@ struct AppRootView: View {
     }
 
     private func handleStrengthWorkoutProgressChanged() {
+        guard homeAssistant.isConnected,
+              homeAssistant.shareStrengthDetails,
+              strengthWorkout.activeWorkout != nil else { return }
         Task { @MainActor in
             await syncHomeAssistantStrengthLiveState(
                 strengthWorkout.activeWorkout,
@@ -4412,7 +4418,9 @@ struct AppRootView: View {
     private func handleStrengthWorkoutLiveUpdate(
         _ workout: StrengthWorkoutLog?
     ) {
-        guard ATHLTHDeviceRole.isIPhone else {
+        guard ATHLTHDeviceRole.isIPhone,
+              homeAssistant.shareStrengthDetails,
+              workout != nil else {
             return
         }
 
