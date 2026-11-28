@@ -9,7 +9,9 @@ enum ATHLTHTrainDesign {
     static let inkLift = Color(red: 0.23, green: 0.25, blue: 0.21)
     static let secondary = Color(red: 0.39, green: 0.40, blue: 0.37)
     static let bronze = Color(red: 0.43, green: 0.32, blue: 0.19)
-    static let gold = Color(red: 0.72, green: 0.59, blue: 0.36)
+    // Use the same muted editorial gold as Insights. Keep bronze for text
+    // and white-on-dark controls; the lighter accent is not a text substitute.
+    static let gold = ATHLTHInsightsStyle.accent
     static let paleGold = Color(red: 0.94, green: 0.90, blue: 0.81)
     static let rule = Color(red: 0.85, green: 0.82, blue: 0.74)
     static let radius: CGFloat = 24
