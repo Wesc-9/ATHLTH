@@ -1,6 +1,55 @@
 import Foundation
 import SwiftUI
 
+enum ATHLTHCoachStandardActivity: String, CaseIterable, Identifiable {
+    case running, walking, strength, hybrid
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .running: return ATHLTHLocalization.choose(english: "Running", norwegian: "Løping")
+        case .walking: return ATHLTHLocalization.choose(english: "Walking", norwegian: "Gå")
+        case .strength: return ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke")
+        case .hybrid: return "Hybrid"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .running: return "figure.run"
+        case .walking: return "figure.walk"
+        case .strength: return "dumbbell"
+        case .hybrid: return "arrow.triangle.2.circlepath"
+        }
+    }
+
+    var includesStrength: Bool { self == .strength || self == .hybrid }
+
+    var availability: ATHLTHCoachTriggerAvailability {
+        var result = ATHLTHCoachTriggerAvailability.global
+        switch self {
+        case .running: result.workoutActivity = .running
+        case .walking: result.workoutActivity = .walking
+        case .strength:
+            result.workoutActivity = .strength
+            result.supportsDistance = false
+            result.supportsOutdoorElevation = false
+        case .hybrid: break
+        }
+        return result
+    }
+
+    static func resolve(for workout: PlannedSession) -> Self? {
+        if ATHLTHHybridWorkoutLaunchPlan.isCandidate(workout) { return .hybrid }
+        switch workout.kind {
+        case .running: return .running
+        case .walking: return .walking
+        case .strength: return .strength
+        default: return nil
+        }
+    }
+}
+
 enum AppLanguage: String, CaseIterable, Identifiable, Codable {
     case system = "system"
     case english = "en"
@@ -572,6 +621,9 @@ final class AppSettingsStore: ObservableObject {
     @Published var audioCoachSmartSettings: ATHLTHAudioCoachSmartSettings {
         didSet { audioCoachDidChange() }
     }
+    @Published var audioCoachActivityStandards: [String: WatchAudioCoachConfiguration] {
+        didSet { audioCoachDidChange() }
+    }
     @Published var audioCoachProfiles: [ATHLTHAudioCoachProfile] {
         didSet { audioCoachDidChange() }
     }
@@ -734,6 +786,7 @@ final class AppSettingsStore: ObservableObject {
         updateAudioCoachDefaults(from: draft)
         audioCoachOutputPreference =
             snapshot.configuration.outputPreference ?? .automatic
+        audioCoachActivityStandards = snapshot.activityStandards ?? [:]
         audioCoachProfiles = snapshot.profiles
         audioCoachSavedRuleSets = snapshot.savedRuleSets
         activeAudioCoachProfileID = snapshot.activeProfileID
@@ -1059,6 +1112,8 @@ final class AppSettingsStore: ObservableObject {
             initial.contextualFeedbackEnabled = false
             return initial
         }()
+        audioCoachActivityStandards = defaults.data(forKey: "settings.audioCoach.activityStandards.v1")
+            .flatMap { try? JSONDecoder().decode([String: WatchAudioCoachConfiguration].self, from: $0) } ?? [:]
         audioCoachProfiles = defaults.data(
             forKey: "settings.audioCoach.profiles.v1"
         ).flatMap { try? JSONDecoder().decode(
@@ -1437,6 +1492,10 @@ final class AppSettingsStore: ObservableObject {
             forKey: "settings.audioCoach.smartPrompts.v1"
         )
         defaults.set(
+            try? JSONEncoder().encode(audioCoachActivityStandards),
+            forKey: "settings.audioCoach.activityStandards.v1"
+        )
+        defaults.set(
             try? JSONEncoder().encode(audioCoachProfiles),
             forKey: "settings.audioCoach.profiles.v1"
         )
@@ -1715,6 +1774,50 @@ final class AppSettingsStore: ObservableObject {
             announceUpcomingTurns: routeAlertAnnounceUpcomingTurns,
             turnCueLeadMeters: routeAlertTurnCueLeadMeters
         )
+    }
+
+    /// The four defaults use exactly the same configuration and rules as a
+    /// workout-scoped circle editor. Missing entries inherit the old defaults.
+    func activityStandard(_ activity: ATHLTHCoachStandardActivity) -> WatchAudioCoachConfiguration {
+        if let saved = audioCoachActivityStandards[activity.rawValue] { return saved }
+        var value = audioCoachConfiguration(enabled: audioCoachEnabledByDefault)
+        // Migration is non-destructive: preserve the original general profile
+        // and the separate legacy strength preferences until edited explicitly.
+        if activity == .walking { value.announceAveragePace = false }
+        if activity.includesStrength {
+            let legacy = StrengthAdvancedConfiguration.savedDefaults().audioCoach
+            value.copyStrengthCues(from: legacy.watchConfiguration)
+            if activity == .strength {
+                value.enabled = legacy.enabled
+                value.distanceIntervalMeters = nil
+                value.announceDistance = false
+                value.announceAveragePace = false
+                value.announceRemainingRouteDistance = false
+                value.announceEstimatedRemainingRouteTime = false
+                value.customRules = legacy.customStrengthEventRules ?? []
+                value.coachGroups = []
+                value.timeIntervalSeconds = nil
+            }
+        }
+        // Never persist route-specific distance or active voice leases as a default.
+        value.routeDistanceMeters = nil
+        value.preferIPhoneAudioWhenReachable = nil
+        value.useAcknowledgedVoiceLease = nil
+        return value
+    }
+
+    func saveActivityStandard(_ activity: ATHLTHCoachStandardActivity, draft: AudioCoachDraft) {
+        let value = draft.templateConfiguration()
+        if audioCoachActivityStandards[activity.rawValue] != value {
+            audioCoachActivityStandards[activity.rawValue] = value
+        }
+    }
+
+    func defaultAudioCoachConfiguration(for workout: PlannedSession) -> WatchAudioCoachConfiguration {
+        guard let activity = ATHLTHCoachStandardActivity.resolve(for: workout) else {
+            return audioCoachConfiguration(enabled: audioCoachEnabledByDefault)
+        }
+        return applyingFuelVoice(to: activityStandard(activity))
     }
 
     func audioCoachConfiguration(
