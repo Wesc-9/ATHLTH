@@ -1778,9 +1778,9 @@ struct CommunityWeeklyChallengeHero: View {
             VStack(alignment: .leading, spacing: 7) {
                 Label(ATHLTHLocalization.choose(english: "WEEKLY CHALLENGE", norwegian: "UKENS CHALLENGE"), systemImage: "trophy.fill")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color(red: 0.36, green: 0.25, blue: 0.09))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
                     .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(Color(red: 0.98, green: 0.88, blue: 0.65), in: Capsule())
+                    .background(ATHLTHTrainDesign.paleGold, in: Capsule())
                 Text(OfficialWeeklyNorwegianCopy.title(challenge.title))
                     .font(.title3.weight(.bold))
                     .foregroundStyle(.white)
@@ -2429,7 +2429,7 @@ struct OfficialWeeklyChallengeDetailView: View {
                 .padding(.vertical, 15)
                 .frame(minHeight: 54)
                 .background(
-                    Color(red: 0.28, green: 0.22, blue: 0.15),
+                    ATHLTHTrainDesign.bronze,
                     in: RoundedRectangle(cornerRadius: 15, style: .continuous)
                 )
             }
