@@ -608,7 +608,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
                             Spacer()
                             if selectedFriend?.userID == friend.userID {
                                 Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(ATHLTHTheme.premiumGold)
+                                    .foregroundStyle(ATHLTHInsightsStyle.accent)
                             }
                         }
                         .padding(.vertical, 5)
@@ -1068,7 +1068,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
         return VStack(spacing: 18) {
             HStack(spacing: 8) {
                 ATHLTHMarkShape()
-                    .fill(ATHLTHTheme.premiumGold)
+                    .fill(ATHLTHInsightsStyle.accent)
                     .frame(width: 25, height: 19)
                     .accessibilityHidden(true)
 
@@ -1109,7 +1109,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
                 VStack(spacing: 5) {
                     Image(systemName: "bolt.horizontal.fill")
                         .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(ATHLTHTheme.premiumGold)
+                        .foregroundStyle(ATHLTHInsightsStyle.accent)
                     Text("VS")
                         .font(.system(size: 12, weight: .heavy, design: .rounded))
                         .tracking(1)
@@ -1162,7 +1162,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
                             mine: mine, theirs: theirs
                         )
                         HStack(spacing: 0) {
-                            ATHLTHTheme.premiumGold
+                            ATHLTHInsightsStyle.accent
                                 .frame(width: geometry.size.width * share)
                             ATHLTHTheme.accentDeep.opacity(0.34)
                         }
@@ -1201,7 +1201,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
         }
         .overlay {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .stroke(ATHLTHTheme.premiumGold.opacity(0.24), lineWidth: 1)
+                .stroke(ATHLTHInsightsStyle.accent.opacity(0.24), lineWidth: 1)
         }
         .shadow(color: ATHLTHTheme.accentDeep.opacity(0.085), radius: 19, y: 9)
         .accessibilityElement(children: .combine)
@@ -1230,7 +1230,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
                             RoundedRectangle(cornerRadius: 13)
                                 .stroke(
                                     period == value
-                                        ? ATHLTHTheme.premiumGold.opacity(0.30)
+                                        ? ATHLTHInsightsStyle.accent.opacity(0.30)
                                         : .clear,
                                     lineWidth: 1
                                 )
@@ -1445,10 +1445,10 @@ struct CommunityFriendsVsFriendsDetailView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "chart.line.uptrend.xyaxis")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(ATHLTHTheme.premiumGold)
+                .foregroundStyle(ATHLTHInsightsStyle.accent)
                 .frame(width: 38, height: 38)
                 .background(
-                    ATHLTHTheme.premiumGoldSoft,
+                    ATHLTHInsightsStyle.accent.opacity(0.14),
                     in: RoundedRectangle(cornerRadius: 12)
                 )
             VStack(alignment: .leading, spacing: 5) {
@@ -1473,7 +1473,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
                     in: RoundedRectangle(cornerRadius: 21))
         .overlay {
             RoundedRectangle(cornerRadius: 21)
-                .stroke(ATHLTHTheme.premiumGold.opacity(0.18), lineWidth: 1)
+                .stroke(ATHLTHInsightsStyle.accent.opacity(0.18), lineWidth: 1)
         }
     }
 
@@ -1525,7 +1525,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
                 }
                 Spacer()
                 Image(systemName: "chart.bar.xaxis")
-                    .foregroundStyle(ATHLTHTheme.premiumGold)
+                    .foregroundStyle(ATHLTHInsightsStyle.accent)
             }
             if hasTraining {
                 HStack(alignment: .bottom, spacing: 8) {
@@ -1535,7 +1535,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
                         VStack(spacing: 7) {
                             HStack(alignment: .bottom, spacing: 3) {
                                 Capsule()
-                                    .fill(ATHLTHTheme.premiumGold)
+                                    .fill(ATHLTHInsightsStyle.accent)
                                     .frame(height: own == 0 ? 3 :
                                         CGFloat(own) / CGFloat(high) * 58)
                                 Capsule()
@@ -1556,7 +1556,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
                     }
                 }
                 HStack(spacing: 17) {
-                    legend(color: ATHLTHTheme.premiumGold,
+                    legend(color: ATHLTHInsightsStyle.accent,
                            title: ATHLTHLocalization.choose(
                             english: "You", norwegian: "Du"))
                     legend(color: ATHLTHTheme.accentDeep.opacity(0.48),
@@ -1597,10 +1597,10 @@ struct CommunityFriendsVsFriendsDetailView: View {
             HStack(spacing: 12) {
                 Image(systemName: "scope")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(ATHLTHTheme.premiumGold)
+                    .foregroundStyle(ATHLTHInsightsStyle.accent)
                     .frame(width: 42, height: 42)
                     .background(
-                        ATHLTHTheme.premiumGoldSoft,
+                        ATHLTHInsightsStyle.accent.opacity(0.14),
                         in: RoundedRectangle(cornerRadius: 13)
                     )
                 VStack(alignment: .leading, spacing: 4) {
@@ -1685,14 +1685,14 @@ struct CommunityFriendsVsFriendsDetailView: View {
                     norwegian: "Du har en invitasjon. Svar i innboksen."
                 ), systemImage: "tray.full")
                 .font(.caption)
-                .foregroundStyle(ATHLTHTheme.premiumGold)
+                .foregroundStyle(ATHLTHInsightsStyle.accent)
             }
         }
         .padding(18)
         .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 24))
         .overlay {
             RoundedRectangle(cornerRadius: 24)
-                .stroke(ATHLTHTheme.premiumGold.opacity(0.23), lineWidth: 1)
+                .stroke(ATHLTHInsightsStyle.accent.opacity(0.23), lineWidth: 1)
         }
     }
 
@@ -1705,7 +1705,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
             } label: {
                 HStack(spacing: 11) {
                     Image(systemName: "info.circle")
-                        .foregroundStyle(ATHLTHTheme.premiumGold)
+                        .foregroundStyle(ATHLTHInsightsStyle.accent)
                     Text(ATHLTHLocalization.choose(
                         english: "How the score is calculated",
                         norwegian: "Slik beregnes aktivitetspoengene"
@@ -2556,7 +2556,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
                     .frame(width: 32, height: 32)
                     .background(
                         emphasis == .highlighted
-                            ? ATHLTHTheme.premiumGoldSoft
+                            ? ATHLTHInsightsStyle.accent.opacity(0.14)
                             : ATHLTHTheme.surfaceStone,
                         in: RoundedRectangle(cornerRadius: 10)
                     )
@@ -2573,7 +2573,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
                     .foregroundStyle(ATHLTHTheme.accentDeep)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
-                    .background(ATHLTHTheme.premiumGoldSoft, in: Capsule())
+                    .background(ATHLTHInsightsStyle.accent.opacity(0.14), in: Capsule())
                 }
             }
 
@@ -2598,7 +2598,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
                     mine, theirs
                 ) {
                     HStack(spacing: 0) {
-                        ATHLTHTheme.premiumGold
+                        ATHLTHInsightsStyle.accent
                             .frame(width: geometry.size.width * share)
                         ATHLTHTheme.accentDeep.opacity(0.36)
                     }
@@ -2621,7 +2621,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
             RoundedRectangle(cornerRadius: 17, style: .continuous)
                 .stroke(
                     emphasis == .highlighted
-                        ? ATHLTHTheme.premiumGold.opacity(0.3)
+                        ? ATHLTHInsightsStyle.accent.opacity(0.3)
                         : ATHLTHTheme.border,
                     lineWidth: 0.8
                 )
