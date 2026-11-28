@@ -1681,9 +1681,7 @@ struct FriendProfileView: View {
         }
         .sheet(isPresented: $showingTrainingEditor) {
             SessionEditorView(
-                standaloneDate: Calendar.current.date(
-                    byAdding: .day, value: 1, to: Date()
-                ) ?? Date().addingTimeInterval(86_400),
+                standaloneDate: Date(),
                 partnerID: userID,
                 physicalMeetup: trainPhysically
             )
