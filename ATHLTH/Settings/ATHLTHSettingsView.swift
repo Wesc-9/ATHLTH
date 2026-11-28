@@ -1333,12 +1333,6 @@ settingsSection(ATHLTHLocalization.choose(
                 }
                 .buttonStyle(.plain)
                 SettingsDivider()
-                NavigationLink { TrainingDataSettingsView() } label: {
-                    trainingPreferenceRow("arrow.triangle.2.circlepath", "Training data & sync", "Treningsdata og synkronisering",
-                                          "Account sync and recovery", "Kontosynkronisering og gjenoppretting")
-                }
-                .buttonStyle(.plain)
-                SettingsDivider()
                 NavigationLink { ATHLTHWorkoutGuidanceSettingsView() } label: {
                     trainingPreferenceRow("waveform.and.mic", "Workout guidance", "Øktveiledning",
                                           "Audio Coach · Ghost Race · Navigation", "Audio coach · Ghost race · Navigasjon")
