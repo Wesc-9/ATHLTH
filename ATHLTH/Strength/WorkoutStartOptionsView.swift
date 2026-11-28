@@ -30,8 +30,7 @@ struct WorkoutStartOptionsView: View {
             .physical
     @State private var audioCoachDraft = AudioCoachDraft()
     @State private var audioCoachLoaded = false
-    @State private var strengthAudioCoach =
-        StrengthAudioCoachConfiguration()
+    @State private var audioCoachSimpleMode = false
     @State private var restCues =
         StrengthRestCueConfiguration()
     @State private var selectedSpotifyPlaylist:
@@ -135,9 +134,6 @@ struct WorkoutStartOptionsView: View {
         )
         // Respect the athlete's explicitly chosen global default for voice
         // coaching. Quick sessions can still override this before launch.
-        _strengthAudioCoach = State(
-            initialValue: savedAdvanced.audioCoach
-        )
         _restCues = State(
             initialValue:
                 savedAdvanced.restCues
@@ -254,20 +250,11 @@ struct WorkoutStartOptionsView: View {
                 }
                 if !audioCoachLoaded {
                     audioCoachDraft.load(
-                        from: settings
+                        from: settings, standardActivity: ATHLTHCoachStandardActivity.resolve(for: session) ?? .strength
                     )
-                    strengthAudioCoach.language =
-                        settings.audioCoachLanguage
-                    strengthAudioCoach.voiceIdentifier =
-                        settings.audioCoachVoiceIdentifier
-                    strengthAudioCoach.speechRate =
-                        settings.audioCoachSpeechRate
-                    strengthAudioCoach.speechVolume =
-                        settings.audioCoachSpeechVolume
-                    strengthAudioCoach.speechStyle =
-                        settings.audioCoachSpeechStyle
-                    strengthAudioCoach.duckOtherAudio =
-                        settings.audioCoachDuckOtherAudio
+                    if let saved = session.audioCoachConfiguration {
+                        audioCoachDraft.load(configuration: saved)
+                    }
                     audioCoachLoaded = true
                 }
 
@@ -493,10 +480,37 @@ struct WorkoutStartOptionsView: View {
                 isPresented:
                     $showingAudioCoachSettings
             ) {
-                StrengthAudioCoachSettingsView(
-                    configuration: $strengthAudioCoach,
-                    simpleMode: trackingMode == .simple
-                )
+                NavigationStack {
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            Picker("Audio Coach", selection: $audioCoachSimpleMode) {
+                                Text(ATHLTHLocalization.choose(english: "Basic", norwegian: "Enkel")).tag(true)
+                                Text(ATHLTHLocalization.choose(english: "Advanced", norwegian: "Avansert")).tag(false)
+                            }.pickerStyle(.segmented)
+                            ATHLTHAudioCoachSessionStudio(
+                                draft: $audioCoachDraft,
+                                showRouteOptions: audioCoachDraft.standardActivity == .hybrid,
+                                showStructuredOptions: true,
+                                triggerAvailability: audioCoachDraft.standardActivity?.availability ?? .global,
+                                simpleMode: audioCoachSimpleMode
+                            )
+                            .environment(\.athlthAudioCoachSaveAndClose, { showingAudioCoachSettings = false })
+                        }
+                        .padding(16)
+                    }
+                    .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+                    .navigationTitle("Audio Coach")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        if audioCoachSimpleMode {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button(ATHLTHLocalization.choose(english: "Save", norwegian: "Lagre")) {
+                                    showingAudioCoachSettings = false
+                                }
+                            }
+                        }
+                    }
+                }
             }
             .sheet(
                 isPresented:
@@ -631,7 +645,7 @@ struct WorkoutStartOptionsView: View {
             spotifyAutoplay: spotify.isConnected &&
                 selectedSpotifyPlaylist != nil && spotifyAutoplay,
             audioCoach:
-                strengthAudioCoach,
+                .fromSharedCoach(audioCoachDraft.configuration()),
             restCues:
                 restCues,
             keepScreenAwake:
@@ -646,10 +660,7 @@ struct WorkoutStartOptionsView: View {
         )
 
 
-    var watchAudioCoach =
-        strengthAudioCoach.enabled
-            ? strengthAudioCoach.watchConfiguration
-            : .disabled
+    var watchAudioCoach = settings.applyingFuelVoice(to: audioCoachDraft.configuration())
     watchAudioCoach
         .strengthHapticsEnabled =
         restCues.hapticsEnabled
@@ -842,12 +853,12 @@ struct WorkoutStartOptionsView: View {
             if trackingMode == .simple {
                 Toggle(
                     "Audio Coach",
-                    isOn: $strengthAudioCoach.enabled
+                    isOn: $audioCoachDraft.enabled
                 )
                 .font(.subheadline.weight(.semibold))
                 .tint(ATHLTHPlanDesign.accentInk)
                 .accessibilityIdentifier("athlth-strength-basic-audio-coach")
-                if strengthAudioCoach.enabled {
+                if audioCoachDraft.enabled {
                     Button { showingAudioCoachSettings = true } label: {
                         Label(ATHLTHLocalization.choose(english: "Choose what to hear", norwegian: "Velg hva du vil høre"), systemImage: "waveform")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -857,7 +868,7 @@ struct WorkoutStartOptionsView: View {
             } else {
                 advancedOptionButton(
                     title: "Audio Coach",
-                    subtitle: strengthAudioCoach.enabled
+                    subtitle: audioCoachDraft.enabled
                         ? ATHLTHLocalization.choose(
                             english: "On · adjust", norwegian: "På · juster")
                         : ATHLTHLocalization.choose(
