@@ -3452,6 +3452,11 @@ private struct ATHLTHTrainingSettingsView: View {
                         row("scalemass", tr("Default bar weight", "Standard stangvekt"),
                             tr("Default and per-exercise overrides", "Standard og tilpasning per øvelse"))
                     }.buttonStyle(.plain)
+                    SettingsDivider()
+                    NavigationLink { ATHLTHStrengthLiveSharingSettingsView() } label: {
+                        row("ipad", tr("Live strength on iPad", "Styrkeøkt på iPad"),
+                            tr("Private live workout sharing", "Privat deling av pågående økt"))
+                    }.buttonStyle(.plain)
                 }
             }
             ATHLTHSettingsGroup(title: tr("Feedback", "Tilbakemelding")) {
