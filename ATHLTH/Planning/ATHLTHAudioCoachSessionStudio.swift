@@ -615,6 +615,10 @@ struct ATHLTHBasicAudioCoachView: View {
                     .font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 if draft.enabled {
                     Divider()
+                    if draft.strengthCues != nil {
+                        ATHLTHSharedStrengthCoachControls(draft: $draft)
+                        Divider()
+                    }
                     if availability.supportsDistance {
                         Toggle(tr("How far I have gone", "Hvor langt jeg har kommet"), isOn: Binding(
                             get: { draft.distanceTriggerEnabled && draft.announceDistance },
@@ -640,7 +644,7 @@ struct ATHLTHBasicAudioCoachView: View {
                         }
                     }
                     Toggle(tr("Encouragement along the way", "Litt oppmuntring underveis"), isOn: $draft.smartPrompts.motivationEnabled)
-                    if availability.supports(.beforeEffort, for: availability.workoutActivity ?? .all) {
+                    if availability.workoutActivity != .strength && availability.supports(.beforeEffort, for: availability.workoutActivity ?? .all) {
                         Toggle(tr("10 seconds before the next interval", "Si fra 10 sekunder før neste drag"), isOn: intervalBinding)
                             .disabled(draft.customRules.count >= 20 && !intervalBinding.wrappedValue)
                     }
@@ -664,5 +668,60 @@ struct ATHLTHBasicAudioCoachView: View {
         .foregroundStyle(ATHLTHPlanDesign.ink)
         .tint(ATHLTHPlanDesign.accentInk)
         .accessibilityIdentifier("athlth-basic-audio-coach")
+    }
+}
+
+
+/// Same bound draft in Basic and the circle workspace. Native strength
+/// announcements are still delivered by the existing recorder adapter.
+struct ATHLTHSharedStrengthCoachControls: View {
+    @Binding var draft: AudioCoachDraft
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private var cues: Binding<StrengthAudioCoachConfiguration> {
+        Binding(get: { draft.strengthCues ?? .init() }, set: { draft.strengthCues = $0 })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(tr("Strength announcements", "Styrkebeskjeder"), systemImage: "dumbbell")
+                .font(.headline)
+            Toggle(tr("Set completed", "Fullført sett"), isOn: cues.announceSetComplete)
+            Toggle(tr("Next exercise", "Neste øvelse"), isOn: cues.announceNextExercise)
+            Toggle(tr("Next set details", "Neste sett"), isOn: Binding(
+                get: { cues.wrappedValue.shouldAnnounceNextSetDetails },
+                set: { cues.wrappedValue.announceNextSetDetails = $0 }
+            ))
+            Toggle(tr("Exercise progress", "Øvelsesfremdrift"), isOn: Binding(
+                get: { cues.wrappedValue.shouldAnnounceExerciseProgress },
+                set: { cues.wrappedValue.announceExerciseProgress = $0 }
+            ))
+            Toggle(tr("Exercise completed", "Fullført øvelse"), isOn: Binding(
+                get: { cues.wrappedValue.shouldAnnounceExerciseComplete },
+                set: { cues.wrappedValue.announceExerciseComplete = $0 }
+            ))
+            Toggle(tr("Rest started", "Hvile starter"), isOn: cues.announceRestStarted)
+            Toggle(tr("Rest countdown", "Nedtelling til hvile er ferdig"), isOn: cues.announceRestCountdown)
+            if cues.wrappedValue.announceRestCountdown {
+                Picker(tr("Time left", "Tid igjen"), selection: cues.restCountdownSeconds) {
+                    ForEach(Array(Set([5, 10, 15, 30, cues.wrappedValue.restCountdownSeconds])).sorted(), id: \.self) {
+                        Text("\($0) s").tag($0)
+                    }
+                }
+            }
+            Toggle(tr("Rest completed", "Hvile ferdig"), isOn: cues.announceRestComplete)
+            Toggle(tr("Workout status", "Øktstatus"), isOn: cues.announceWorkoutStatus)
+            if cues.wrappedValue.announceWorkoutStatus {
+                Picker(tr("How often?", "Hvor ofte?"), selection: cues.workoutStatusIntervalMinutes) {
+                    ForEach(Array(Set([5, 10, 15, 30, cues.wrappedValue.workoutStatusIntervalMinutes])).sorted(), id: \.self) {
+                        Text("\($0) min").tag($0)
+                    }
+                }
+            }
+        }
+        .tint(ATHLTHPlanDesign.accentInk)
     }
 }
