@@ -3,6 +3,35 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHAudioCoachEventTriggerTests: XCTestCase {
+    func testExactReportedRequestCannotBecomePeriodicTime() {
+        let availability = ATHLTHCoachTriggerAvailability.basicCoach(activity: .running, hasRoute: false, structured: true)
+        let input = "Gi meg en coach som sier ifra 15sekunder før hver deløkt starter"
+        let correct = ATHLTHCoachAdvancedRequest.exactNextExerciseWarning(input, availability: availability)
+        XCTAssertEqual(correct?.first?.trigger, .beforeNextStep)
+        XCTAssertEqual(correct?.first?.interval, 15)
+        XCTAssertEqual(correct?.first?.metric, .nextExerciseTime)
+        XCTAssertEqual(correct?.first?.eventSelection, .withoutRest)
+        let wrong = """
+            [{"trigger":"time","interval":15,"metrics":["elapsedTime"]}]
+            """
+        XCTAssertNil(ATHLTHCoachAdvancedRequest.decode(wrong, input: input, availability: availability))
+        let valid = """
+            [{"trigger":"beforeNextStep","interval":15,"metrics":["nextExerciseTime"],"selection":"withoutRest"}]
+            """
+        XCTAssertNotNil(ATHLTHCoachAdvancedRequest.decode(valid, input: input, availability: availability))
+        XCTAssertNil(ATHLTHCoachAdvancedRequest.decode(valid.replacingOccurrences(of: "withoutRest", with: "every"),
+            input: input, availability: availability))
+        XCTAssertNil(ATHLTHCoachAdvancedRequest.decode(valid.replacingOccurrences(of: "nextExerciseTime", with: "elapsedTime"),
+            input: input, availability: availability))
+        XCTAssertNotNil(ATHLTHCoachAdvancedRequest.decode(wrong, input: "Gi meg beskjed hvert 15. sekund", availability: availability))
+        XCTAssertNil(ATHLTHCoachAdvancedRequest.exactNextExerciseWarning(input, availability:
+            .basicCoach(activity: .running, hasRoute: false, structured: false)))
+        XCTAssertNil(ATHLTHCoachAdvancedRequest.offline("Si fra 15 sekunder før neste konkurranse starter", availability: availability))
+        XCTAssertNil(ATHLTHCoachAdvancedRequest.offline("Si puls 15 sekunder før hver deløkt", availability: availability))
+        XCTAssertEqual(ATHLTHCoachAdvancedRequest.exactNextExerciseWarning("Tell me 15 seconds before each exercise starts",
+            availability: availability)?.first?.trigger, .beforeNextStep)
+    }
+
     func testNextExerciseRequestKeepsExactLeadAndSkipsPauses() {
         let availability = ATHLTHCoachTriggerAvailability.basicCoach(activity: .running, hasRoute: false, structured: true)
         let input = "Si fra 15 sekunder før neste deløkt"

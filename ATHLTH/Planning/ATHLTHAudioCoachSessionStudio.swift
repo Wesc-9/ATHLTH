@@ -38,11 +38,13 @@ enum ATHLTHCoachRequestParser {
     }
     static func intent(_ input: String) -> ATHLTHCoachRequestIntent? {
         let t = normalized(input)
-        let before = t.contains("før") || t.contains("before")
+        let before = t.range(of: #"\b(før|before)\b"#, options: .regularExpression) != nil
         let every = t.contains("hver") || t.contains("every")
         if before && (t.contains("drag") || t.contains("interval")) { return .beforeEffort }
         if before && (t.contains("deløkt") || t.contains("øvelse") || t.contains("next step") || t.contains("next exercise")) { return .beforeNextExercise }
         if before && (t.contains("pause") || t.contains("hvile") || t.contains("rest")) && restEnds(t) { return .beforeRestEnd }
+        // An unknown event-relative reminder is not a periodic reminder.
+        if before { return nil }
         if every && (t.contains("sett") || t.contains(" set")) { return .everySets }
         if every && (t.contains("km") || t.contains("kilometer") || t.contains(" meter")) { return .everyDistance }
         if every && (t.contains("sek") || t.contains("min") || t.contains("sec")) { return .everyTime }
@@ -188,10 +190,66 @@ enum ATHLTHCoachAdvancedRequest {
         }
     }
 
+    /// The time unit and number alone cannot establish a trigger. A lead
+    /// time before an event must never be silently interpreted as a cadence.
+    private struct BoundaryRequirement {
+        let trigger: Rule.Trigger
+        let seconds: Int
+        let withoutRest: Bool
+    }
+
+    private static func boundaryRequirements(_ input: String) -> [BoundaryRequirement]? {
+        let text = ATHLTHCoachRequestParser.normalized(input)
+        let pattern = #"(?<![\d.,])([0-9]{1,5})\s*(?:sekunder|sekund|sek|seconds|second|secs|sec|s)\.?\s+(?:før|before)\b\s+([^;,\n.!?]+)"#
+        let matches = captures(pattern, text)
+        var result: [BoundaryRequirement] = []
+        for match in matches {
+            guard let seconds = Int(match[0]), (5...60).contains(seconds) else { return nil }
+            let target = match[1]
+            let trigger: Rule.Trigger
+            let withoutRest: Bool
+            if target.range(of: #"\b(?:deløkt\w*|deløvels\w*|øvels\w*|exercise\w*|step\w*)\b"#, options: .regularExpression) != nil {
+                trigger = .beforeNextStep
+                withoutRest = true
+            } else if target.range(of: #"\b(?:drag\w*|intervall\w*|interval\w*|effort\w*)\b"#, options: .regularExpression) != nil {
+                trigger = .beforeEffort
+                withoutRest = false
+            } else if target.range(of: #"\b(?:hoveddel\w*|main section)\b"#, options: .regularExpression) != nil {
+                trigger = .beforeMain
+                withoutRest = false
+            } else if target.range(of: #"\b(?:avslutning\w*|nedjogg\w*|cool down|cooldown)\b"#, options: .regularExpression) != nil {
+                trigger = .beforeCooldown
+                withoutRest = false
+            } else if target.range(of: #"\b(?:pause\w*|hvile\w*|rest\w*)\b"#, options: .regularExpression) != nil &&
+                        ["ferdig", "slutt", "utløp", "ends", "end", "over"].contains(where: { target.contains($0) }) {
+                trigger = .strengthRestEnding
+                withoutRest = false
+            } else {
+                // Explicit lead time for an unsupported/ambiguous event.
+                return nil
+            }
+            result.append(.init(trigger: trigger, seconds: seconds, withoutRest: withoutRest))
+        }
+        return result
+    }
+
+    /// Fast, deterministic path for a plain next-exercise warning. The
+    /// grammar is deliberately narrow: requests with extra readouts,
+    /// conditions or multiple events still go through semantic validation.
+    static func exactNextExerciseWarning(_ input: String, availability: ATHLTHCoachTriggerAvailability) -> [Rule]? {
+        let text = ATHLTHCoachRequestParser.normalized(input)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let pattern = #"^(?:(?:gi meg en coach som sier\s*(?:i\s*fra|fra)|(?:jeg ønsker å få )?beskjed|(?:jeg ønsker å få )?varsling|(?:jeg ønsker å få )?beskjed om|si\s*(?:i\s*fra|fra)|varsle(?: meg)?|gi meg beskjed|tell me|notify me|give me a warning)\s+)?\d{1,2}\s*(?:sekunder|sekund|sek|seconds|second|sec|s)\.?\s+(?:før|before)\s+(?:(?:hver|neste|every|each|the next|next)\s+)?(?:deløkt\w*|deløvels\w*|øvels\w*|exercise\w*|step\w*)(?:\s+(?:starter|begynner|starts|begins))?[.!?]?$"#
+        guard text.range(of: pattern, options: .regularExpression) != nil,
+              let rule = ATHLTHCoachRequestParser.rule(text, intent: .beforeNextExercise, availability: availability) else { return nil }
+        return [rule]
+    }
+
     static func validate(_ specs: [Spec], input: String,
                          availability: ATHLTHCoachTriggerAvailability) -> [Rule]? {
         guard (1...5).contains(specs.count), !input.isEmpty else { return nil }
         let lower = " " + input.lowercased() + " "
+        guard let boundaries = boundaryRequirements(input) else { return nil }
         // Do not accept a model that drops explicit unsupported OR logic
         // or obvious required clauses from the proposed rule batch.
         guard !lower.contains(" eller "), !lower.contains(" or ") else { return nil }
@@ -263,6 +321,30 @@ enum ATHLTHCoachAdvancedRequest {
             guard !result.contains(where: { ATHLTHCoachRequestParser.same($0, rule) }) else { return nil }
             result.append(rule)
         }
+        // Match every explicit boundary to a distinct rule. A model may
+        // not replace it with a periodic time rule or announce during rests.
+        var unmatched = result
+        for requirement in boundaries {
+            guard let index = unmatched.firstIndex(where: {
+                $0.trigger == requirement.trigger &&
+                $0.validatedInterval == requirement.seconds &&
+                (!requirement.withoutRest || $0.eventSelection == .withoutRest)
+            }) else { return nil }
+            unmatched.remove(at: index)
+        }
+        if let exact = exactNextExerciseWarning(input, availability: availability) {
+            guard result.count == exact.count,
+                  result.first?.selectedMetrics == exact.first?.selectedMetrics,
+                  result.first?.triggerConditions == nil,
+                  result.first?.allowedPhases == nil,
+                  result.first?.scope == nil else { return nil }
+        }
+        // Do not add a periodic announcement to a single explicit lead-time
+        // request unless the athlete separately requested a periodic cadence.
+        if !boundaries.isEmpty && result.contains(where: { $0.trigger.isPeriodic }) {
+            let cadence = #"\b(?:hver(?:t)?|every|each)\s+\d"#
+            guard lower.range(of: cadence, options: .regularExpression) != nil else { return nil }
+        }
         return result
     }
 
@@ -283,6 +365,7 @@ enum ATHLTHCoachAdvancedRequest {
     /// and the common periodic multi-metric request. Never discard conditions
     /// or interpret a complex request as a simpler one.
     static func offline(_ input: String, availability: ATHLTHCoachTriggerAvailability) -> [Rule]? {
+        guard boundaryRequirements(input) != nil else { return nil }
         let clauses = input.split(whereSeparator: { $0 == ";" || $0.isNewline })
         guard (1...5).contains(clauses.count) else { return nil }
         var result: [Rule] = []
@@ -293,6 +376,9 @@ enum ATHLTHCoachAdvancedRequest {
             guard !complex.contains(where: { lower.contains($0) }),
                   let intent = ATHLTHCoachRequestParser.intent(t),
                   var rule = ATHLTHCoachRequestParser.rule(t, intent: intent, availability: availability) else { return nil }
+            if intent == .beforeNextExercise {
+                guard exactNextExerciseWarning(t, availability: availability) != nil else { return nil }
+            }
             if intent == .everyTime || intent == .everyDistance {
                 var requested: [Rule.Metric] = []
                 if lower.contains("puls") || lower.contains("heart rate") { requested.append(.heartRate) }

@@ -336,7 +336,8 @@ enum ATHLTHIntelligenceEngine {
         if #available(iOS 26.0, *) {
             let session = LanguageModelSession(instructions: """
                 Classify exactly one workout reminder. Return only beforeEffort,
-                everyTime, everyDistance, beforeRestEnd, everySets, or none.
+                beforeNextExercise, everyTime, everyDistance, beforeRestEnd, everySets, or none.
+                beforeNextExercise means seconds before the next exercise or workout step starts; it is not every N seconds.
                 beforeEffort means seconds before an interval starts; beforeRestEnd
                 means seconds before strength rest ends; everySets means every N completed sets.
                 Return none if uncertain, multiple reminders, negation or unsupported request.
@@ -358,7 +359,9 @@ enum ATHLTHIntelligenceEngine {
     static func localAudioCoachRequestRules(
         _ input: String, availability: ATHLTHCoachTriggerAvailability
     ) async -> [ATHLTHAudioCoachRule]? {
-        guard isLocalAvailable, !input.isEmpty, input.count <= 1200 else { return nil }
+        guard !input.isEmpty, input.count <= 1200 else { return nil }
+        if let exact = ATHLTHCoachAdvancedRequest.exactNextExerciseWarning(input, availability: availability) { return exact }
+        guard isLocalAvailable else { return nil }
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
             let triggers = ATHLTHCoachAdvancedRequest.triggers.filter { availability.supports($0) }
@@ -380,6 +383,12 @@ enum ATHLTHIntelligenceEngine {
                 Use scope effort only for explicit each-effort periodic readouts or work-only threshold conditions.
                 Main includes recovery, so use effort scope for work-only thresholds.
                 beforeEffort is a warning before a real interval. strengthRestEnding is before the end of a strength rest.
+                A number before an event is a lead time, NEVER a periodic time trigger.
+                Norwegian "15sekunder før hver deløkt starter" or English "15 seconds before each exercise starts" means
+                {"trigger":"beforeNextStep","interval":15,"metrics":["nextExerciseTime"],"selection":"withoutRest"}.
+                "Hvert 15. sekund" or "every 15 seconds" means time with interval 15, not beforeNextStep.
+                If the user asks for a readout such as pulse before the next exercise, retain that metric and the same beforeNextStep event.
+                Deløkt/øvelse means an exercise step, not an entire workout or an interval-specific effort.
                 Only beforeNextStep, stepStart, stepEnd, recoveryStart and recoveryEnd support non-every selection.
                 No OR, minimum zone, arbitrary second threshold, custom messages or history selection.
                 Return [] when those are required. Never interpret negation by dropping it.
