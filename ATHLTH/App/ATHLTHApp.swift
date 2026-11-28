@@ -1402,6 +1402,7 @@ struct AppRootView: View {
         }
 
         await resolveStartupAuthentication()
+        guard !Task.isCancelled else { return }
         scheduleNotificationPermissionPrimerIfNeeded()
 
         // Give SwiftUI one render turn after authentication changes the
@@ -4392,7 +4393,8 @@ struct AppRootView: View {
         guard ATHLTHDeviceRole.isIPhone,
               homeAssistant.isConnected,
               homeAssistant.shareLiveWorkoutDetails,
-              workout != nil else {
+              workout != nil,
+              Date().timeIntervalSince(lastHomeAssistantLiveWorkoutSyncAt) >= homeAssistant.syncMode.liveWorkoutInterval else {
             return
         }
 
