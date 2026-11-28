@@ -1461,6 +1461,18 @@ struct PostWorkoutReviewView: View {
                 )
                 await automaticallyShareNewWorkoutIfConsented()
             }
+            // Refresh only the matching review when the phone's final Health export settles.
+            .onChange(of: phoneWorkout.lastCompletedWorkout?.id) { _, _ in
+                guard let finished = phoneWorkout.lastCompletedWorkout,
+                      (finished.healthID ?? finished.id) == workout.id else { return }
+                Task { @MainActor in
+                    async let route: Void = loadCompletionRoute()
+                    async let pulse: Void = loadCompletionPulse()
+                    async let splits: Void = loadCompletionHealthDistanceSplits()
+                    async let replay: Void = loadReplayContext()
+                    _ = await (route, pulse, splits, replay)
+                }
+            }
             // PR comparisons traverse earlier strength history. Cache once
             // per completed workout; a change to RPE, visibility or another
             // review field must never repeat this expensive calculation.
