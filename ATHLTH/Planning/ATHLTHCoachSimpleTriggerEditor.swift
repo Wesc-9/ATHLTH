@@ -13,6 +13,8 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
     var historicalReferences: [ATHLTHCoachHistoricalRunReference] = []
     @Binding var historicalWorkoutID: UUID?
     @Binding var conditions: ATHLTHCoachTriggerConditions
+    @Binding var hasSelectedTrigger: Bool
+    var onReset: () -> Void = {}
 
     @State private var distanceUnit = 0
     @State private var timeUnit = 1
@@ -138,7 +140,7 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
 
     private func familyAvailable(_ item: Family) -> Bool {
         let available: (ATHLTHAudioCoachRule.Trigger) -> Bool = {
-            triggerAvailability.supports($0, for: activityFilter)
+            triggerAvailability.supports($0, for: $0.isStrengthEvent ? .strength : .all)
         }
         switch item {
         case .distance: return available(.distance)
@@ -164,15 +166,32 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
     }
 
     private func choose(_ choice: Family) {
-        guard familyAvailable(choice), family != choice else { return }
+        if hasSelectedTrigger && family == choice {
+            hasSelectedTrigger = false
+            trigger = .time
+            interval = 60
+            eventSelection = .every
+            phases = nil
+            conditions = .init()
+            historicalWorkoutID = nil
+            activityFilter = .all
+            onReset()
+            return
+        }
+        guard familyAvailable(choice) else { return }
+        conditions = .init()
+        historicalWorkoutID = nil
+        activityFilter = choice == .strength ? .strength : .all
+        hasSelectedTrigger = true
+        onReset()
         switch choice {
-        case .distance: trigger = .distance; interval = 1_000
-        case .time: trigger = .time; interval = 60
+        case .distance: trigger = .distance; interval = 1_000; distanceUnit = 1
+        case .time: trigger = .time; interval = 60; timeUnit = 1
         case .section: trigger = .workoutStart; interval = 1
         case .step: trigger = .stepStart; interval = 1
         case .pause: trigger = .recoveryStart; interval = 1
         case .heartZone: trigger = .zoneEnter; interval = 3
-        case .motivation: trigger = .randomMotivation; interval = 240
+        case .motivation: trigger = .randomMotivation; interval = 240; timeUnit = 1
         case .finish:
             if triggerAvailability.supports(.nearFinishTime, for: activityFilter) {
                 trigger = .nearFinishTime; interval = 60
@@ -214,6 +233,8 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
         return Button {
             guard isAvailable else { return }
             guard trigger != item else { return }
+            onReset()
+            conditions = .init()
             trigger = item
             switch item {
             case .beforeNextStep, .beforeMain, .beforeCooldown, .beforeEffort:
@@ -261,38 +282,6 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Text(tr("WORKOUT MODE", "TRENINGSFORM"))
-                .font(.caption2.weight(.bold))
-                .tracking(1.4)
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-            Picker(tr("Applies to", "Gjelder for"), selection: $activityFilter) {
-                ForEach(ATHLTHCoachActivityFilter.allCases) { activity in
-                    Text(activity.title).tag(activity)
-                        .disabled(
-                            triggerAvailability.isWorkoutSpecific &&
-                            triggerAvailability.workoutActivity != nil &&
-                            activity != .all &&
-                            activity != triggerAvailability.workoutActivity &&
-                            !(activity == .intervals &&
-                              triggerAvailability.workoutActivity == .running &&
-                              supportsStructured)
-                        )
-                }
-            }
-            .pickerStyle(.menu)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .background(.white, in: RoundedRectangle(cornerRadius: 14))
-            .onChange(of: activityFilter) { _, next in
-                if !triggerAvailability.supports(trigger, for: next) {
-                    // An incompatible trigger must not remain selected or
-                    // survive a save while its new sport lacks that metric.
-                    trigger = .time
-                    interval = 60
-                }
-            }
-
             Text(tr("CHOOSE TRIGGER", "VELG TRIGGER"))
                 .font(.caption2.weight(.bold))
                 .tracking(1.5)
@@ -309,6 +298,7 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
             triggerCategory(tr("Smart coaching", "Smart coaching"),
                             families: [.motivation])
 
+            if hasSelectedTrigger {
             Text(tr("SETTINGS", "INNSTILLINGER"))
                 .font(.caption2.weight(.bold))
                 .tracking(1.2)
@@ -318,9 +308,7 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
                 .foregroundStyle(ATHLTHPlanDesign.ink)
 
             if family == .progress {
-                choice(.workoutTimeProgress)
-                choice(.workoutDistanceProgress)
-                choice(.stepTimeProgress)
+                ForEach([ATHLTHAudioCoachRule.Trigger.workoutTimeProgress, .workoutDistanceProgress, .stepTimeProgress].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
                 Picker(tr("Milestone", "Milepæl"), selection: $interval) {
                     ForEach([25, 50, 75, 90], id: \.self) { value in
                         Text("\(value) %").tag(value)
@@ -332,26 +320,20 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
             if family == .ghost {
-                choice(.ghostAhead)
-                choice(.ghostBehind)
+                ForEach([ATHLTHAudioCoachRule.Trigger.ghostAhead, .ghostBehind].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
                 Text(tr("Requires fresh Ghost Race distance data.", "Krever ferske distansedata fra Ghost Race."))
                     .font(.caption)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
             if family == .cadence {
-                choice(.cadenceBelow)
-                choice(.cadenceAbove)
+                ForEach([ATHLTHAudioCoachRule.Trigger.cadenceBelow, .cadenceAbove].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
                 Stepper("\(interval) " + tr("steps/min", "steg/min"), value: $interval, in: 60...240, step: 5)
                 Text(tr("Requires a compatible motion sensor and permission. No alert without a fresh measurement.", "Krever kompatibel bevegelsessensor og tillatelse. Ingen varsler uten fersk måling."))
                     .font(.caption)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
             if family == .strength {
-                choice(.strengthSetCompleted)
-                choice(.lastExerciseSet)
-                choice(.lastStrengthSet)
-                choice(.strengthRestEnding)
-                choice(.strengthProgressConfirmed)
+                ForEach([ATHLTHAudioCoachRule.Trigger.strengthSetCompleted, .lastExerciseSet, .lastStrengthSet, .strengthRestEnding, .strengthProgressConfirmed].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
                 if trigger == .strengthSetCompleted {
                     Stepper(tr("Every", "Hvert") + " \(interval) " + tr("completed sets", "fullførte sett"),
                             value: $interval, in: 1...10)
@@ -365,8 +347,7 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
             if family == .finish {
-                choice(.nearFinishTime)
-                choice(.nearFinishDistance)
+                ForEach([ATHLTHAudioCoachRule.Trigger.nearFinishTime, .nearFinishDistance].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
             }
             if !triggerAvailability.supports(trigger, for: activityFilter) {
                 Text(tr(
@@ -409,8 +390,7 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
                 }
             }
             if family == .elevation {
-                choice(.elevationGain)
-                choice(.uphillDetected)
+                ForEach([ATHLTHAudioCoachRule.Trigger.elevationGain, .uphillDetected].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
                 Text(tr("Uphill detection uses reliable outdoor GPS altitude and ignores uncertain terrain.",
                         "Motbakkeregistrering krever pålitelige høydemålinger utendørs."))
                     .font(.caption)
@@ -473,29 +453,20 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
                     ForEach([
                         ATHLTHAudioCoachRule.Trigger.warmupStart, .warmupEnd,
                         .mainStart, .mainEnd, .cooldownStart, .cooldownEnd
-                    ], id: \.self) { choice($0) }
-                    choice(.beforeMain)
-                    choice(.beforeCooldown)
+                    ].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
+                    ForEach([ATHLTHAudioCoachRule.Trigger.beforeMain, .beforeCooldown].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
                     if trigger == .beforeMain || trigger == .beforeCooldown {
                         boundaryLeadPicker
                     }
                 }
             } else if family == .step {
-                choice(.stepStart)
-                choice(.stepEnd)
-                choice(.effortStart)
-                choice(.effortEnd)
-                choice(.beforeNextStep)
-                choice(.beforeEffort)
+                ForEach([ATHLTHAudioCoachRule.Trigger.stepStart, .stepEnd, .effortStart, .effortEnd, .beforeNextStep, .beforeEffort].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
                 if trigger == .beforeNextStep || trigger == .beforeEffort { boundaryLeadPicker }
                 if trigger == .stepStart || trigger == .stepEnd || trigger == .beforeNextStep {
                     eventPicker([.every, .first, .last, .mainOnly, .withoutRest])
                 }
             } else if family == .pause {
-                choice(.recoveryStart)
-                choice(.recoveryEnd)
-                choice(.activeRecoveryStart)
-                choice(.activeRecoveryEnd)
+                ForEach([ATHLTHAudioCoachRule.Trigger.recoveryStart, .recoveryEnd, .activeRecoveryStart, .activeRecoveryEnd].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
                 if trigger == .recoveryStart || trigger == .recoveryEnd {
                     eventPicker([.every, .first, .last])
                 }
@@ -512,8 +483,7 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
                 }
                 .pickerStyle(.segmented)
                 if trigger == .heartRateAbove || trigger == .heartRateBelow {
-                    choice(.heartRateAbove)
-                    choice(.heartRateBelow)
+                    ForEach([ATHLTHAudioCoachRule.Trigger.heartRateAbove, .heartRateBelow].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
                     TextField(tr("Heart rate BPM", "Puls i slag/min"),
                               value: $interval, format: .number)
                         .keyboardType(.numberPad)
@@ -524,17 +494,13 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 } else if trigger == .plannedZoneBelow ||
                           trigger == .plannedZoneOutside || trigger == .plannedZoneBackInTarget {
-                    choice(.plannedZoneBelow)
-                    choice(.plannedZoneOutside)
-                    choice(.plannedZoneBackInTarget)
+                    ForEach([ATHLTHAudioCoachRule.Trigger.plannedZoneBelow, .plannedZoneOutside, .plannedZoneBackInTarget].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
                     Text(tr("Uses the current exercise's prescribed zone. Choose below target or outside target.",
                             "Bruker målsone fra den aktive øvelsen. Velg under eller utenfor målsone."))
                         .font(.caption)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 } else {
-                    choice(.zoneEnter)
-                    choice(.zoneExit)
-                    choice(.zoneBelow)
+                    ForEach([ATHLTHAudioCoachRule.Trigger.zoneEnter, .zoneExit, .zoneBelow].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
                     Picker(tr("Zone", "Sone"), selection: $interval) {
                         ForEach(1...5, id: \.self) { zone in
                             Text("S\(zone)").tag(zone)
@@ -543,11 +509,7 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
                     .pickerStyle(.segmented)
                 }
             } else if family == .pace {
-                choice(.paceFasterThanTarget)
-                choice(.paceSlowerThanTarget)
-                choice(.paceBackInTarget)
-                choice(.paceFasterOverall)
-                choice(.paceFasterLastKilometer)
+                ForEach([ATHLTHAudioCoachRule.Trigger.paceFasterThanTarget, .paceSlowerThanTarget, .paceBackInTarget, .paceFasterOverall, .paceFasterLastKilometer].sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }, id: \.self) { choice($0) }
                 if trigger == .paceFasterOverall || trigger == .paceFasterLastKilometer {
                     Stepper(String(format: "%d:%02d min/km", interval / 60, interval % 60),
                             value: $interval, in: 120...1800, step: 5)
@@ -618,6 +580,7 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
             .padding(14)
             .background(.white, in: RoundedRectangle(cornerRadius: 14))
             .accessibilityIdentifier("athlth-coach-trigger-preview")
+            }
         }
         .padding(16)
         .background(ATHLTHPlanDesign.canvas, in: RoundedRectangle(cornerRadius: 20))
@@ -669,7 +632,9 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
 
     @ViewBuilder
     private func triggerCategory(_ title: String, families: [Family]) -> some View {
-        let available = families.filter { familyAvailable($0) || family == $0 }
+        let available = families.filter {
+            hasSelectedTrigger ? family == $0 : familyAvailable($0)
+        }.sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
         if !available.isEmpty {
             VStack(alignment: .leading, spacing: 7) {
                 Text(title)
@@ -684,19 +649,18 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
                             Text(item.label)
                                 .font(.subheadline.weight(.medium))
                             Spacer(minLength: 0)
-                            Image(systemName: family == item ? "checkmark.circle.fill" : "chevron.right")
+                            Image(systemName: hasSelectedTrigger && family == item ? "checkmark.circle.fill" : "chevron.right")
                                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
                         }
                         .foregroundStyle(ATHLTHPlanDesign.ink)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
-                        .background(family == item ? ATHLTHPlanDesign.selectedSurface : Color.white,
+                        .background(hasSelectedTrigger && family == item ? ATHLTHPlanDesign.selectedSurface : Color.white,
                                     in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
-                    .disabled(!familyAvailable(item))
-                    .opacity(familyAvailable(item) ? 1 : 0.42)
-                    .accessibilityAddTraits(family == item ? .isSelected : [])
+                    .disabled(!hasSelectedTrigger && !familyAvailable(item))
+                    .accessibilityAddTraits(hasSelectedTrigger && family == item ? .isSelected : [])
                 }
             }
         }
@@ -724,7 +688,7 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
                 .font(.caption2.weight(.bold))
                 .tracking(1.2)
                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
-            ForEach(values) { value in
+            ForEach(values.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) { value in
                 Button { eventSelection = value } label: {
                     HStack {
                         Image(systemName: eventSelection == value

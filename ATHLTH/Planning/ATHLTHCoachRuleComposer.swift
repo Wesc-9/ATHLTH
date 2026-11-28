@@ -49,6 +49,8 @@ struct ATHLTHCoachComposerCheckpoint: Equatable {
     var linkedCountdownSeconds: Int? = nil
     var ownMessageText: String? = nil
     var triggerConditions: ATHLTHCoachTriggerConditions? = nil
+    var hasSelectedTrigger: Bool = true
+    var scope: ATHLTHAudioCoachRule.Scope? = nil
 }
 
 /// Presentation policy only. Keep the persisted rule and its speech formatter
@@ -173,6 +175,9 @@ struct ATHLTHCoachRuleComposer: View {
     @State private var stage: Stage
     @State private var groupName: String
     @State private var trigger: ATHLTHAudioCoachRule.Trigger
+    @State private var hasSelectedTrigger: Bool
+    @State private var scope: ATHLTHAudioCoachRule.Scope?
+    @State private var showingAIRequest = false
     @State private var interval: Int
     @State private var eventSelection: ATHLTHCoachEventSelection
     @State private var allowedPhases: [ATHLTHCoachWorkoutPhase]?
@@ -203,7 +208,8 @@ struct ATHLTHCoachRuleComposer: View {
             activityFilter: activityFilter,
             linkedCountdownSeconds: linkedCountdownSeconds,
             ownMessageText: ownMessageText,
-            triggerConditions: triggerConditions
+            triggerConditions: triggerConditions,
+            hasSelectedTrigger: hasSelectedTrigger, scope: scope
         )
     }
 
@@ -261,6 +267,8 @@ struct ATHLTHCoachRuleComposer: View {
             original?.triggerConditions ?? .init())
         _groupName = State(initialValue:
             checkpoint?.groupName ?? group?.name ?? "")
+        _hasSelectedTrigger = State(initialValue: checkpoint?.hasSelectedTrigger ?? (group != nil || original != nil || target.legacyOption != nil))
+        _scope = State(initialValue: checkpoint?.scope ?? original?.scope)
         _trigger = State(initialValue: checkpoint?.trigger ??
             group?.trigger ?? original?.trigger ??
             Self.legacyTrigger(target.legacyOption))
@@ -371,7 +379,7 @@ struct ATHLTHCoachRuleComposer: View {
     }
 
     private var canAdvanceTrigger: Bool {
-        triggerAvailability.supports(trigger, for: activityFilter) &&
+        hasSelectedTrigger && triggerAvailability.supports(trigger, for: activityFilter) &&
             (trigger != .slowerThanPreviousWorkout || selectedHistory != nil)
     }
 
@@ -414,7 +422,7 @@ struct ATHLTHCoachRuleComposer: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                LazyVStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(stageLabel)
                             .font(.caption2.weight(.bold))
@@ -431,6 +439,8 @@ struct ATHLTHCoachRuleComposer: View {
 
                     switch stage {
                     case .trigger:
+                        if target.isGroup { groupNameRow }
+                        if !isEditing { aiRequestSection }
                         ATHLTHCoachSimpleTriggerEditor(
                             trigger: $trigger,
                             interval: $interval,
@@ -441,7 +451,9 @@ struct ATHLTHCoachRuleComposer: View {
                             activityFilter: $activityFilter,
                             historicalReferences: historicalReferences,
                             historicalWorkoutID: $historicalWorkoutID,
-                            conditions: $triggerConditions
+                            conditions: $triggerConditions,
+                            hasSelectedTrigger: $hasSelectedTrigger,
+                            onReset: { scope = nil; linkedCountdownSeconds = nil }
                         )
                     case .commands:
                         commandStep
@@ -529,6 +541,46 @@ struct ATHLTHCoachRuleComposer: View {
         }
     }
 
+    private var aiRequestSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                showingAIRequest.toggle()
+            } label: {
+                HStack {
+                    Label(tr("Tell Coach what you want", "Fortell coach hva du ønsker"), systemImage: "sparkles")
+                    Spacer()
+                    Image(systemName: showingAIRequest ? "chevron.up" : "chevron.down")
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ink)
+                .padding(12)
+                .background(.white, in: RoundedRectangle(cornerRadius: 13))
+            }
+            .buttonStyle(.plain)
+            if showingAIRequest {
+                ATHLTHCoachRequestView(
+                    rules: $draft.customRules,
+                    availability: triggerAvailability,
+                    requiresSingleMetric: !target.isGroup,
+                    onApplyRule: { rule in
+                        trigger = rule.trigger
+                        interval = rule.interval
+                        activityFilter = rule.activityFilter ?? .all
+                        eventSelection = rule.eventSelection ?? .every
+                        allowedPhases = rule.allowedPhases
+                        triggerConditions = rule.triggerConditions ?? .init()
+                        scope = rule.scope
+                        linkedCountdownSeconds = rule.linkedCountdownSeconds
+                        metrics = rule.selectedMetrics
+                        hasSelectedTrigger = true
+                        showingAIRequest = false
+                        stage = .commands
+                    }
+                )
+            }
+        }
+    }
+
     private var groupNameRow: some View {
         HStack(spacing: 10) {
             Image(systemName: "pencil")
@@ -562,7 +614,7 @@ struct ATHLTHCoachRuleComposer: View {
     // The old duplicated selected/list interface is replaced by one
     // ordered composer and a compact, unselected-only catalogue.
     private var commandStep: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        LazyVStack(alignment: .leading, spacing: 22) {
             commandPreview
             selectedCommandCard
             if canLinkCountdown { linkedCountdownEditor }
@@ -607,9 +659,6 @@ struct ATHLTHCoachRuleComposer: View {
 
     private var commandPreview: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if target.isGroup {
-                groupNameRow
-            }
             HStack(alignment: .center, spacing: 12) {
                 Image(systemName: "waveform")
                     .font(.system(size: 23, weight: .medium))
@@ -796,17 +845,15 @@ struct ATHLTHCoachRuleComposer: View {
     }
 
     private var commandCatalogue: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text(tr("Add content", "Velg innhold"))
                     .font(.headline)
                     .foregroundStyle(ink)
                 Spacer()
-                Text(effectiveActivity.title)
-                    .font(.caption)
-                    .foregroundStyle(muted)
             }
-            let remaining = availableMetrics.filter { !metrics.contains($0) }
+            let selected = Set(metrics)
+            let remaining = availableMetrics.filter { !selected.contains($0) }
             if remaining.isEmpty {
                 Text(tr("All available content has been added.",
                         "Alt tilgjengelig innhold er lagt til."))
@@ -815,6 +862,7 @@ struct ATHLTHCoachRuleComposer: View {
             }
             ForEach(ATHLTHCoachMetricCategory.allCases) { category in
                 let choices = remaining.filter { $0.category == category }
+                    .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
                 if !choices.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(category.title)
@@ -1125,7 +1173,7 @@ struct ATHLTHCoachRuleComposer: View {
             additionalMetrics: target.isGroup ? Array(metrics.dropFirst()) : nil,
             enabled: true,
             allowedPhases: allowedPhases,
-            scope: .workout,
+            scope: scope ?? .workout,
             eventSelection: eventSelection
         )
         if let previous { rule.id = previous.id }

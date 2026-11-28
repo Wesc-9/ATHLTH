@@ -187,7 +187,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                 .background(.white, in: RoundedRectangle(cornerRadius: 20))
             }
 
-            VStack(spacing: 9) {
+            LazyVStack(spacing: 9) {
                 if !legacyOptions.isEmpty || !ungroupedRules.isEmpty {
                     builtInCoachGroupCard
                 }

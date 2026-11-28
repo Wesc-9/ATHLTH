@@ -321,6 +321,8 @@ struct ATHLTHCoachRequestView: View {
     let availability: ATHLTHCoachTriggerAvailability
     var showSaved = false
     var protectedRuleIDs: Set<UUID> = []
+    var requiresSingleMetric = false
+    var onApplyRule: ((ATHLTHAudioCoachRule) -> Void)? = nil
     @State private var request = ""
     @State private var proposals: [ATHLTHAudioCoachRule] = []
     @State private var status: String?
@@ -392,6 +394,24 @@ struct ATHLTHCoachRequestView: View {
                         .padding(10)
                         .background(.white, in: RoundedRectangle(cornerRadius: 10))
                     }
+                    if let onApplyRule {
+                        let candidate = proposals.count == 1 ? proposals.first : nil
+                        let canApply = candidate.map { !requiresSingleMetric || $0.selectedMetrics.count == 1 } ?? false
+                        Button {
+                            if let candidate, canApply { onApplyRule(candidate) }
+                        } label: {
+                            Label(tr("Use suggestion", "Bruk forslag"), systemImage: "checkmark.circle.fill")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!canApply)
+                        if !canApply {
+                            Text(requiresSingleMetric
+                                 ? tr("Choose one trigger with one command. Use a group for several commands.", "Velg én trigger med én kommando. Bruk en gruppe for flere kommandoer.")
+                                 : tr("Keep one suggestion per group. A group has one trigger.", "Behold ett forslag per gruppe. En gruppe har én trigger."))
+                                .font(.caption)
+                        }
+                    } else {
                     let additions = proposals.filter { proposed in
                         !rules.contains(where: { ATHLTHCoachRequestParser.same($0, proposed) && $0.isEnabled })
                     }
@@ -407,6 +427,7 @@ struct ATHLTHCoachRequestView: View {
                     }.buttonStyle(.borderedProminent).disabled(rules.count + additions.count > 20)
                     if rules.count + additions.count > 20 {
                         Text(tr("Maximum 20 rules. Remove a suggestion or an old rule.", "Maks 20 regler. Fjern et forslag eller en gammel regel.")).font(.caption)
+                    }
                     }
                 }.padding(12).background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
             }
