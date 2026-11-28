@@ -945,6 +945,7 @@ struct AppRootView: View {
     @State private var startupAuthenticationResolved = false
     @State private var offlineAccountRecoveryNeeded = false
     @State private var pendingWorkoutReview: SocialPublishableWorkout?
+    @State private var reviewPresentationTiming: (id: UUID, started: TimeInterval)?
     @State private var pendingWorkoutReviewVisibilityOverride: ProfileVisibility?
     @State private var pendingFirstWorkoutSharePrompt: SocialPublishableWorkout?
     @State private var queuedWorkoutReviewIDs: Set<UUID> = []
@@ -3100,6 +3101,12 @@ struct AppRootView: View {
                     pendingWorkoutReviewVisibilityOverride,
                 requiresDecision: true
             )
+            .onAppear {
+                if let timing = reviewPresentationTiming, timing.id == workout.id {
+                    ATHLTHPerformance.recordDuration("WorkoutReviewPresentation", since: timing.started)
+                    reviewPresentationTiming = nil
+                }
+            }
         }
         .sheet(
             item: Binding(
@@ -4343,6 +4350,7 @@ struct AppRootView: View {
             workout.id.uuidString,
             forKey: pendingReviewStorageKey()
         )
+        reviewPresentationTiming = (workout.id, ProcessInfo.processInfo.systemUptime)
         pendingWorkoutReview = workout
         ATHLTHPerformance.event("WorkoutReviewRequested")
     }
