@@ -40,7 +40,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
 
     private var activeTitle: String {
         guard let selectedProfileName, !selectedProfileName.isEmpty else {
-            return tr("Standard", "Standard")
+            return draft.standardActivity.map { "Standard · " + $0.title } ?? tr("Standard", "Standard")
         }
         return selectedProfileName
     }
