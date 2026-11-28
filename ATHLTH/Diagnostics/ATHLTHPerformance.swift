@@ -33,6 +33,27 @@ enum ATHLTHPerformance {
         )
     }
 
+    // Bounded, process-local timing samples. No disk writes, polling or
+    // account/health identifiers. Only explicit lifecycle boundaries use this.
+    @MainActor private static var timings: [String: [Double]] = [:]
+
+    @MainActor static func recordDuration(_ name: String, since start: TimeInterval) {
+        let milliseconds = (ProcessInfo.processInfo.systemUptime - start) * 1_000
+        guard milliseconds.isFinite, milliseconds >= 0 else { return }
+        var samples = timings[name, default: []]
+        samples.append(milliseconds)
+        if samples.count > 32 { samples.removeFirst(samples.count - 32) }
+        timings[name] = samples
+    }
+
+    @MainActor static func timingSummary(_ name: String) -> String {
+        guard let samples = timings[name], !samples.isEmpty else { return "—" }
+        let sorted = samples.sorted()
+        let median = sorted[sorted.count / 2]
+        let p95 = sorted[max(0, Int(ceil(Double(sorted.count) * 0.95)) - 1)]
+        return String(format: "%.0f / %.0f ms (n=%d)", median, p95, samples.count)
+    }
+
     static func event(
         _ name: StaticString
     ) {
