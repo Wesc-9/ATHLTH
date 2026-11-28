@@ -5040,6 +5040,7 @@ struct WorkoutTemplateBuilderView: View {
     /// All iPhone callers keep their existing sheet dismissal.
     private let onCloseInline: (() -> Void)?
     private let compactPlanWorkoutSettings: Bool
+    private let usesDirectTrainTogetherSetup: Bool
     /// Distinguishes an explicit Save/Cancel from an iOS sheet that vanished
     /// during backgrounding. Only the standalone scratch host supplies it.
     private let onCloseRequested: (() -> Void)?
@@ -5084,6 +5085,7 @@ struct WorkoutTemplateBuilderView: View {
         saveButtonTitle: String? = nil,
         onCloseInline: (() -> Void)? = nil,
         compactPlanWorkoutSettings: Bool = false,
+        usesDirectTrainTogetherSetup: Bool = false,
         onCloseRequested: (() -> Void)? = nil,
         onDraftDiscarded: (() -> Void)? = nil,
         externalCloseRequest: Int = 0,
@@ -5207,6 +5209,7 @@ struct WorkoutTemplateBuilderView: View {
         self.saveButtonTitle = saveButtonTitle
         self.onCloseInline = onCloseInline
         self.compactPlanWorkoutSettings = compactPlanWorkoutSettings
+        self.usesDirectTrainTogetherSetup = usesDirectTrainTogetherSetup
         self.onCloseRequested = onCloseRequested
         self.onDraftDiscarded = onDraftDiscarded
         self.externalCloseRequest = externalCloseRequest
@@ -6475,6 +6478,7 @@ struct WorkoutTemplateBuilderView: View {
                 scheduledAt: plannedDate != nil ? $studioBasicDate : nil,
                 dateSelectionLocked: focusedPlannerDay != nil,
                 scheduleReadOnly: onSaveSharedRevision != nil,
+                compactScheduleEditing: usesDirectTrainTogetherSetup,
                 runningEnvironment: initialActivity == .running
                     ? $studioBasicRunEnvironment : nil,
                 trainingPartnerName: collaborationPartnerName,
@@ -6584,7 +6588,7 @@ struct WorkoutTemplateBuilderView: View {
                         durationSettings
                         timeline
                     }
-                    if !compactPlanWorkoutSettings {
+                    if !compactPlanWorkoutSettings && !usesDirectTrainTogetherSetup {
                         AnyView(workoutSettingsSection)
                     }
                     if draftNotice {
@@ -7346,6 +7350,10 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 .accessibilityIdentifier("athlth-basic-add-workout")
 
+                if usesDirectTrainTogetherSetup && basicRouteEligible && !basicShowsGearInsteadOfRoute {
+                    basicRouteAction(inline: true)
+                }
+
                 if initialActivity == .strength && blocks.isEmpty {
                     Button {
                         // Only a genuinely empty strength recipe can become
@@ -7368,12 +7376,10 @@ struct WorkoutTemplateBuilderView: View {
             .padding(12)
             .athlthPlanCard(radius: 20)
 
-            // Routes are optional context for a walk/run, not a second
-            // activity picker or an Advanced phase selector.
-            if initialActivity == .walking || initialActivity == .running ||
-               hasWalking || hasActualRunning {
-                if initialActivity == .running, activeRouteID == nil,
-                   !blocks.isEmpty, !isBasicFreeRunningSelected {
+            // Keep the existing availability and gear behavior. Only the
+            // direct friend flow moves the route action into the add card.
+            if basicRouteEligible {
+                if basicShowsGearInsteadOfRoute {
                     Button {
                         selectedWorkoutExtra = .gear
                     } label: {
@@ -7387,46 +7393,76 @@ struct WorkoutTemplateBuilderView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("athlth-basic-workout-gear")
-                } else {
-                HStack(spacing: 9) {
-                    Button {
-                        selectedPhase = .main
-                        studioRoutePhase = .main
-                        showingStudioRoutePicker = true
-                    } label: {
-                        Label(
-                            activeRoute?.title ?? tr("Choose route", "Velg rute"),
-                            systemImage: "map"
-                        )
-                        .font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(ATHLTHPlanDesign.accentInk)
-                    .accessibilityIdentifier("athlth-basic-workout-route")
-
-                    if activeRouteID != nil {
-                        Button {
-                            if let routeID = selectedRouteID {
-                                // Clearing the route must not erase interval
-                                // steps, exercise rows or the running session.
-                                blocks = ATHLTHBasicWorkoutRoutePolicy
-                                    .clearingRoute(routeID, in: blocks)
-                            }
-                            selectedRouteID = nil
-                            resequence()
-                            persistWorkoutDraft()
-                        } label: {
-                            Image(systemName: "xmark.circle")
-                                .frame(minWidth: 38, minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(tr("Remove route", "Fjern rute"))
-                    }
-                }
+                } else if !usesDirectTrainTogetherSetup {
+                    basicRouteAction(inline: false)
                 }
             }
+        }
+    }
 
+    private var basicRouteEligible: Bool {
+        initialActivity == .walking || initialActivity == .running ||
+            hasWalking || hasActualRunning
+    }
+
+    private var basicShowsGearInsteadOfRoute: Bool {
+        initialActivity == .running && activeRouteID == nil &&
+            !blocks.isEmpty && !isBasicFreeRunningSelected
+    }
+
+    private func basicRouteAction(inline: Bool) -> some View {
+        HStack(spacing: 9) {
+            if inline {
+                basicAddAction(
+                    title: activeRoute?.title ?? tr("Choose route", "Velg rute"),
+                    detail: activeRouteID == nil
+                        ? tr("Choose a route from the library", "Velg fra rutebiblioteket")
+                        : tr("Change selected route", "Endre valgt rute"),
+                    symbol: "map",
+                    emphasized: false,
+                    selected: activeRouteID != nil
+                ) {
+                    selectedPhase = .main
+                    studioRoutePhase = .main
+                    showingStudioRoutePicker = true
+                }
+                .accessibilityIdentifier("athlth-basic-workout-route")
+            } else {
+                Button {
+                    selectedPhase = .main
+                    studioRoutePhase = .main
+                    showingStudioRoutePicker = true
+                } label: {
+                    Label(
+                        activeRoute?.title ?? tr("Choose route", "Velg rute"),
+                        systemImage: "map"
+                    )
+                    .font(.subheadline.weight(.medium))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .tint(ATHLTHPlanDesign.accentInk)
+                .accessibilityIdentifier("athlth-basic-workout-route")
+            }
+
+            if activeRouteID != nil {
+                Button {
+                    if let routeID = selectedRouteID {
+                        // Clearing the route must not erase interval
+                        // steps, exercise rows or the running session.
+                        blocks = ATHLTHBasicWorkoutRoutePolicy
+                            .clearingRoute(routeID, in: blocks)
+                    }
+                    selectedRouteID = nil
+                    resequence()
+                    persistWorkoutDraft()
+                } label: {
+                    Image(systemName: "xmark.circle")
+                        .frame(minWidth: 38, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr("Remove route", "Fjern rute"))
+            }
         }
     }
 
