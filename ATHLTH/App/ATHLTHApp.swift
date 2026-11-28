@@ -3622,6 +3622,9 @@ struct AppRootView: View {
         Task { @MainActor in
             guard appSession.signedIn,
                   appSession.profile.userID == resultOwnerID else { return }
+            await handleCompletedWorkoutReview(
+                publishable
+            )
             // Finish the synchronized race before slower HealthKit and
             // integration work can delay the opponent's result.
             if result.kind == .running {
@@ -3758,9 +3761,6 @@ struct AppRootView: View {
             guard appSession.signedIn,
                   appSession.profile.userID == resultOwnerID else { return }
 
-            await handleCompletedWorkoutReview(
-                publishable
-            )
             await refreshTrophiesAndNotifications()
 
             finalizeWorkoutCompletionImpact(
@@ -3852,6 +3852,9 @@ struct AppRootView: View {
         )
 
         Task {
+            await handleCompletedWorkoutReview(
+                publishable
+            )
             // A completed run settles Live Ghost before other async
             // post-workout integrations, on both iPhone and Watch.
             if !workout.walking {
@@ -3954,9 +3957,6 @@ struct AppRootView: View {
                 sourceIDs: completionSourceIDs
             )
 
-            await handleCompletedWorkoutReview(
-                publishable
-            )
             await social.syncChallenges(
                 challengeStore
             )
@@ -4035,6 +4035,9 @@ struct AppRootView: View {
                   appSession.profile.userID == completionOwnerID else {
                 return
             }
+            await handleCompletedWorkoutReview(
+                publishable
+            )
             await homeAssistant.sendCompletedWorkout(
                 name: publishable.title,
                 type: publishable.activity.rawValue,
@@ -4145,9 +4148,6 @@ struct AppRootView: View {
                 sourceIDs: completionSourceIDs
             )
 
-            await handleCompletedWorkoutReview(
-                publishable
-            )
             await social.syncChallenges(
                 challengeStore
             )
