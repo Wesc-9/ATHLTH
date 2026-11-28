@@ -1389,7 +1389,9 @@ struct AppRootView: View {
 
     private func runLifecycleStartupTask() async {
         let startupSignpost = ATHLTHPerformance.begin("LifecycleStartup")
+        let startupTime = ProcessInfo.processInfo.systemUptime
         defer {
+            ATHLTHPerformance.recordDuration("LifecycleStartup", since: startupTime)
             ATHLTHPerformance.end("LifecycleStartup", id: startupSignpost)
         }
         // Compatibility preview is a CI-only rendering surface. Do not
