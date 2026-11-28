@@ -190,10 +190,40 @@ final class ATHLTHAudioCoachPreviewSpeaker:
 }
 
 struct ATHLTHAudioCoachSettingsView: View {
+    @EnvironmentObject private var settings: AppSettingsStore
+
     var body: some View {
-        ATHLTHAudioCoachGlobalEditorView()
-            .navigationTitle("Audio Coach")
-            .navigationBarTitleDisplayMode(.inline)
+        ATHLTHSettingsScreen(title: "Audio Coach",
+                             subtitle: ATHLTHLocalization.choose(
+                                english: "Your voice guidance for each workout type.",
+                                norwegian: "Din stemmeveiledning for hver treningsform.")) {
+            ATHLTHSettingsGroup(title: ATHLTHLocalization.choose(english: "Standard templates", norwegian: "Standardmaler")) {
+                PremiumSettingsCard {
+                    ForEach(ATHLTHCoachStandardActivity.allCases) { activity in
+                        if activity != .running { SettingsDivider() }
+                        NavigationLink {
+                            ATHLTHAudioCoachGlobalEditorView(standardActivity: activity)
+                                .navigationTitle("Audio Coach · " + activity.title)
+                                .navigationBarTitleDisplayMode(.inline)
+                        } label: {
+                            PremiumSettingsRow(icon: activity.symbol,
+                                iconTint: ATHLTHInsightsStyle.accent,
+                                iconBackground: ATHLTHInsightsStyle.accent.opacity(0.12),
+                                title: activity.title,
+                                subtitle: settings.activityStandard(activity).enabled
+                                    ? ATHLTHLocalization.choose(english: "On", norwegian: "På")
+                                    : ATHLTHLocalization.choose(english: "Off", norwegian: "Av")) {
+                                Image(systemName: "chevron.right").foregroundStyle(ATHLTHTheme.mutedText)
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+            Text(ATHLTHLocalization.choose(
+                english: "Choose or create personal templates using the template button in the same editor. Saved workouts keep their own settings.",
+                norwegian: "Velg eller opprett egne maler med malknappen i samme editor. Lagrede økter beholder egne innstillinger."
+            )).font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+        }
     }
 }
 
