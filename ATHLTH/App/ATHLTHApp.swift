@@ -2504,6 +2504,16 @@ struct AppRootView: View {
                 workout
             )
         }
+        .onChange(of: phoneWorkout.reviewReadyWorkout?.id) { _, _ in
+            guard appSession.signedIn,
+                  let workout = phoneWorkout.reviewReadyWorkout else { return }
+            let ownerID = appSession.profile.userID
+            Task { @MainActor in
+                guard appSession.signedIn,
+                      appSession.profile.userID == ownerID else { return }
+                await handleCompletedWorkoutReview(SocialPublishableWorkout(phoneWorkout: workout))
+            }
+        }
         .onChange(of: phoneWorkout.lastCompletedWorkout?.id) { _, _ in
             guard let workout =
                     phoneWorkout.lastCompletedWorkout
