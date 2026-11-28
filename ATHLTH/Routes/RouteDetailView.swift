@@ -323,29 +323,34 @@ struct RouteDetailView: View {
 
     private var routePrimaryContent: some View {
         ScrollView {
+            // Build 147: UUID-matched crash symbolication identified this
+            // LazyVStack's generic metadata instantiation (line 350).
+            // Erase each stable, single-card type independently so the
+            // aggregate does not recursively encode every card's view tree.
+            // Keep lazy mounting, card order and visibility conditions intact.
             LazyVStack(spacing: 16) {
-                overviewCard
+                AnyView(overviewCard)
                 if ghostCompetitionSetup {
-                    ghostOpponentCard
+                    AnyView(ghostOpponentCard)
                 }
-                mapCard
-                startDirectionsCard
-                elevationCard
-                tagsAndSurfacesCard
+                AnyView(mapCard)
+                AnyView(startDirectionsCard)
+                AnyView(elevationCard)
+                AnyView(tagsAndSurfacesCard)
 
                 if isPublicTrail {
-                    trailIntelligenceCard
+                    AnyView(trailIntelligenceCard)
                 }
 
                 if isOwner {
-                    privacyCard
+                    AnyView(privacyCard)
                 }
 
-                attemptDirectionCard
-                performanceCard
-                leaderboardCard
-                attemptsCard
-                actionsCard
+                AnyView(attemptDirectionCard)
+                AnyView(performanceCard)
+                AnyView(leaderboardCard)
+                AnyView(attemptsCard)
+                AnyView(actionsCard)
             }
             .padding()
             .padding(.bottom, 80)
