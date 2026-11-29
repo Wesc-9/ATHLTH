@@ -142,17 +142,36 @@ enum ATHLTHCompoundExerciseProgress {
             recoverySeconds: steps.filter(isRecovery)
                 .reduce(0) { $0 + $1.activeSeconds }
         )
-        let workIndices = Set(work.map(\.index))
-        let samples = minutes.filter { sample in
-            guard workIndices.contains(sample.stepIndex),
-                  let bpm = sample.watchHeartRateBPM, bpm.isFinite,
-                  (30...240).contains(bpm) else { return false }
-            return sample.activeSeconds.isFinite && (0...65).contains(sample.activeSeconds) && sample.activeSeconds > 0
+        let grouped = Dictionary(grouping: minutes, by: \.stepIndex)
+        var coverage = 0.0
+        var weightedBPM = 0.0
+        for effort in work {
+            let samples = (grouped[effort.index] ?? []).filter {
+                guard let bpm = $0.watchHeartRateBPM else { return false }
+                return bpm.isFinite && (30...240).contains(bpm) &&
+                    $0.activeSeconds.isFinite && $0.activeSeconds > 0 &&
+                    $0.activeSeconds <= 65 && $0.stepElapsedAtEndSeconds.isFinite
+            }.sorted { $0.stepElapsedAtEndSeconds < $1.stepElapsedAtEndSeconds }
+            var previousEnd = 0.0
+            var effortCoverage = 0.0
+            var effortBPM = 0.0
+            for sample in samples {
+                let end = sample.stepElapsedAtEndSeconds
+                let start = end - sample.activeSeconds
+                guard start >= previousEnd - 0.01,
+                      end <= effort.activeSeconds + 0.01 else {
+                    return result // Overlapping or out-of-bounds evidence.
+                }
+                previousEnd = end
+                effortCoverage += sample.activeSeconds
+                effortBPM += (sample.watchHeartRateBPM ?? 0) * sample.activeSeconds
+            }
+            guard effortCoverage >= effort.activeSeconds * 0.75 else { return result }
+            coverage += effortCoverage
+            weightedBPM += effortBPM
         }
-        let coverage = samples.reduce(0.0) { $0 + $1.activeSeconds }
-        if coverage >= seconds * 0.75 && coverage <= seconds * 1.05,
-           Set(samples.map { "\($0.stepIndex):\($0.stepElapsedAtEndSeconds)" }).count == samples.count {
-            result.sampledWorkHeartRateBPM = samples.reduce(0.0) { $0 + ($1.watchHeartRateBPM ?? 0) * $1.activeSeconds } / coverage
+        if coverage > 0 {
+            result.sampledWorkHeartRateBPM = weightedBPM / coverage
         }
         return result
     }
