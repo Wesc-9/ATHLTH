@@ -30,8 +30,8 @@ enum ATHLTHCoachTrainingContext {
         var rows: [(Date, String)] = []
         var seenRuns = Set<UUID>()
         var seenHealthRuns = Set<UUID>()
-        for run in running.sorted(by: { $0.completedAt > $1.completedAt })
-            where run.completedAt >= since && run.completedAt <= now {
+        for run in running.filter({ $0.completedAt >= since && $0.completedAt <= now })
+            .sorted(by: { $0.completedAt > $1.completedAt }) {
             guard !seenRuns.contains(run.id),
                   run.healthWorkoutUUID.map({ !seenHealthRuns.contains($0) }) ?? true
             else { continue }
@@ -48,8 +48,10 @@ enum ATHLTHCoachTrainingContext {
             rows.append((run.completedAt, label))
         }
         var seenStrength = Set<UUID>()
-        for log in strength.sorted(by: { ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt) })
-            where log.isFinished && log.totalCompletedSets > 0 {
+        for log in strength.filter({ log in
+            let date = log.endedAt ?? log.startedAt
+            return date >= since && date <= now && log.isFinished && log.totalCompletedSets > 0
+        }).sorted(by: { ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt) }) {
             let date = log.endedAt ?? log.startedAt
             guard date >= since, date <= now,
                   seenStrength.insert(log.id).inserted else { continue }
@@ -57,8 +59,9 @@ enum ATHLTHCoachTrainingContext {
                          String(log.title.prefix(90)) +
                          " · \(log.totalCompletedSets) completed sets"))
         }
+        let iso = ISO8601DateFormatter()
         return rows.sorted { $0.0 > $1.0 }.prefix(16).map { date, summary in
-            ISO8601DateFormatter().string(from: date) + " · " + summary
+            iso.string(from: date) + " · " + summary
         }
     }
 
