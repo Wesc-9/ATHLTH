@@ -346,6 +346,7 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
     private var lastSpotifyCommandSentAt:
         Date = .distantPast
     private var latestWatchOwnerID: UUID?
+    private var latestWatchWorkoutSetupMode: String?
     private var latestTodaySnapshot =
         WatchTodaySnapshot(
             workout: nil,
@@ -1025,7 +1026,9 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         )
     }
 
-    func sendAccountIdentity(_ ownerID: UUID?) {
+    func sendAccountIdentity(_ ownerID: UUID?, workoutSetupMode: String? = nil) {
+        if latestWatchOwnerID != ownerID || ownerID == nil { latestWatchWorkoutSetupMode = nil }
+        if ownerID != nil, let workoutSetupMode { latestWatchWorkoutSetupMode = workoutSetupMode }
         latestWatchOwnerID = ownerID
         if latestTodaySnapshot.dashboard?.ownerID != ownerID || ownerID == nil {
             latestTodaySnapshot = WatchTodaySnapshot(workout: nil, updatedAt: Date(), workouts: [])
@@ -1033,7 +1036,7 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         // User identity is sent even if this account has no pets, planned
         // workouts or routes. A logout sends nil to clear future ownership.
         sendWatchPayload(
-            WatchAccountIdentityTransfer(ownerID: ownerID, updatedAt: Date()),
+            WatchAccountIdentityTransfer(ownerID: ownerID, updatedAt: Date(), workoutSetupMode: latestWatchWorkoutSetupMode),
             kind: .accountIdentity,
             durable: true
         )
