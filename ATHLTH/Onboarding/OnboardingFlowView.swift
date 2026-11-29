@@ -8,6 +8,7 @@ private enum ConnectionStage {
 }
 
 private enum GoalsStage: Equatable {
+    case workoutMode
     case trainingStyle
     case goalSelection
 }
@@ -45,7 +46,7 @@ struct OnboardingFlowView: View {
     @State private var showingWatchInstallHelp = false
     @State private var showingGarminSetup = false
     @State private var connectionStage: ConnectionStage = .device
-    @State private var goalsStage: GoalsStage = .trainingStyle
+    @State private var goalsStage: GoalsStage = .workoutMode
     @FocusState private var usernameFieldFocused: Bool
 
     private let usernameService = SupabaseUsernameAvailabilityService()
@@ -218,7 +219,7 @@ struct OnboardingFlowView: View {
 
                 Spacer()
 
-                if step == .goals || step == .connections || step == .ready {
+                if (step == .goals && goalsStage != .workoutMode) || step == .connections || step == .ready {
                     Button {
                         skipCurrentStep()
                     } label: {
@@ -902,10 +903,57 @@ struct OnboardingFlowView: View {
     @ViewBuilder
     private var goalsStep: some View {
         switch goalsStage {
+        case .workoutMode:
+            workoutModeStep
         case .trainingStyle:
             trainingStyleStep
         case .goalSelection:
             goalSelectionStep
+        }
+    }
+
+    private var workoutModeStep: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            onboardingTitle(
+                ATHLTHLocalization.choose(english: "Training on your terms", norwegian: "Trening på dine premisser"),
+                subtitle: ATHLTHLocalization.choose(english: "How would you like to use ATHLTH?", norwegian: "Hvordan ønsker du å bruke ATHLTH?")
+            )
+
+            Text(ATHLTHLocalization.choose(english: "1 OF 3", norwegian: "1 AV 3"))
+                .font(.caption2.weight(.bold))
+                .tracking(1.15)
+                .foregroundStyle(OnboardingTheme.faintText)
+
+            onboardingSelectionCard(
+                title: ATHLTHLocalization.choose(english: "Basic", norwegian: "Enkel"),
+                subtitle: ATHLTHLocalization.choose(english: "Get moving with minimal setup and simple workout tracking.", norwegian: "Kom raskt i gang med minimalt oppsett og enkel treningsregistrering."),
+                icon: "figure.walk",
+                selected: false
+            ) {
+                chooseWorkoutMode(.basic)
+            }
+
+            onboardingSelectionCard(
+                title: ATHLTHLocalization.choose(english: "Advanced", norwegian: "Avansert"),
+                subtitle: ATHLTHLocalization.choose(english: "Plan and customize your workouts with more control.", norwegian: "Planlegg og tilpass treningen med mer kontroll over detaljene."),
+                icon: "slider.horizontal.3",
+                selected: false
+            ) {
+                chooseWorkoutMode(.advanced)
+            }
+
+            Text(ATHLTHLocalization.choose(english: "You can change your choice at any time in Settings.", norwegian: "Du kan når som helst endre valget ditt i innstillingene."))
+                .font(.footnote)
+                .foregroundStyle(OnboardingTheme.mutedText)
+                .frame(maxWidth: .infinity, alignment: .center)
+        }
+    }
+
+    private func chooseWorkoutMode(_ preference: WorkoutSetupPreference) {
+        guard goalsStage == .workoutMode else { return }
+        settings.workoutSetupPreference = preference
+        withAnimation(.easeInOut(duration: 0.22)) {
+            goalsStage = .trainingStyle
         }
     }
 
@@ -919,7 +967,7 @@ struct OnboardingFlowView: View {
 
                 HStack(spacing: 7) {
                     Text("TRAINING PROFILE")
-                    Text("1 OF 2")
+                    Text(ATHLTHLocalization.choose(english: "2 OF 3", norwegian: "2 AV 3"))
                 }
                 .font(.caption2.weight(.bold))
                 .tracking(1.15)
@@ -974,7 +1022,7 @@ struct OnboardingFlowView: View {
 
                 HStack(spacing: 7) {
                     Text("YOUR GOALS")
-                    Text("2 OF 2")
+                    Text(ATHLTHLocalization.choose(english: "3 OF 3", norwegian: "3 AV 3"))
                 }
                 .font(.caption2.weight(.bold))
                 .tracking(1.15)
@@ -1978,7 +2026,7 @@ struct OnboardingFlowView: View {
 
             case .goals:
                 switch goalsStage {
-                case .trainingStyle:
+                case .workoutMode, .trainingStyle:
                     EmptyView()
 
                 case .goalSelection:
@@ -2488,6 +2536,7 @@ struct OnboardingFlowView: View {
             return
 
         case .goals:
+            guard goalsStage != .workoutMode else { return }
             saveProfileData()
             step = .connections
 
@@ -2513,6 +2562,13 @@ struct OnboardingFlowView: View {
         }
 
         if step == .goals {
+            if goalsStage == .trainingStyle {
+                withAnimation(.easeInOut(duration: 0.20)) {
+                    goalsStage = .workoutMode
+                }
+                return
+            }
+
             if goalsStage == .goalSelection,
                selectedGoalFocus != nil {
                 withAnimation(.easeInOut(duration: 0.20)) {
