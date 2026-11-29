@@ -505,6 +505,20 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 .font(.caption)
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
+            if let bpm = measuredIntervalResults.first(where: {
+                $0.sampledWorkHeartRateBPM != nil
+            })?.sampledWorkHeartRateBPM {
+                Label(ATHLTHLocalization.choose(
+                    english: "Previous sampled effort heart rate",
+                    norwegian: "Tidligere målt dragpuls"
+                ) + " · " + String(format: "%.0f bpm", bpm), systemImage: "heart")
+                Text(ATHLTHLocalization.choose(
+                    english: "Historical sample average, not a target heart rate.",
+                    norwegian: "Historisk snitt av pulsmålinger, ikke et pulsmål."
+                ))
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
             Text(ATHLTHLocalization.choose(english: "How to perform", norwegian: "Slik gjennomfører du"))
                 .font(.headline)
             guidanceStep(1, ATHLTHLocalization.choose(
