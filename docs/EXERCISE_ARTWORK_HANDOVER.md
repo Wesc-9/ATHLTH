@@ -4,6 +4,7 @@
 
 - Konsentrasjonscurl med manual (`concentration-curl`) og hammercurl med tau i kabel (`cable-hammer-curl`) har tre ATHLTH-bilder hver og bruker de eksisterende tekstene på bokmål og engelsk.
 - Sittende bicepscurl med manualer (`seated-dumbbell-curl`) og bicepscurl med stang på Scott-benk (`barbell-preacher-curl`) har også tre ATHLTH-bilder hver og bruker de gjennomgåtte tekstene på begge språk.
+- Hammercurl på skrå over kroppen (`cross-body-hammer-curl`) og tricepsstrekk bakover med manual (`tricep-kickback`) har tre ATHLTH-bilder hver. Kropp og utstyr kan dekke den bortre armen og logoer naturlig gjennom bevegelsen.
 - Bruk samme krembakgrunn og de godkjente figurene. Mannen har ermeløs svart overdel med den hvite detaljen fra referansen. Bruk det originale ATHLTH-symbolet fra `ATHLTH-logo.png` på overdel og sko for begge, og på mannens shorts. Kvinnens tights er uten logo, og brystlogoen hennes følger størrelsen i referansen for brystpress i apparat. Bevegelsespilen er svart og ligger direkte på krembakgrunnen.
 
 ## Gjeldende bildestandard for release/v3.0.8
