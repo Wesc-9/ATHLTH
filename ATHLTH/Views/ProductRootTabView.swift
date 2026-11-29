@@ -2978,8 +2978,9 @@ struct ATHLTHHomeView: View {
                 else { selectedHomeAllStandaloneWorkout = workout }
             } label: {
                 if compact {
-                    let ended = session.recordedTimes(for: workout.id)?.endedAt
-                    homeCompactCalendarRow(time: entry.time, endTime: ended,
+                    let recordedTimes = session.recordedTimes(for: workout.id)
+                    let ended = recordedTimes?.endedAt
+                    homeCompactCalendarRow(time: recordedTimes?.startedAt ?? entry.time, endTime: ended,
                         title: workout.title, icon: ended == nil ? workout.kind.systemImage : "checkmark.circle.fill",
                         isTrainTogether: workout.trainTogetherMode != nil,
                         trainingPartner: homeTrainTogetherPartner(for: workout))
@@ -3084,11 +3085,20 @@ struct ATHLTHHomeView: View {
         trainingPartner: String? = nil
     ) -> some View {
         HStack(alignment: .center, spacing: 5) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .frame(width: 16)
-                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(time?.formatted(date: .omitted, time: .shortened) ?? "—:—")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                if let endTime {
+                    Text("–" + endTime.formatted(date: .omitted, time: .shortened))
+                        .font(.system(size: 9, weight: .medium, design: .rounded))
+                }
+            }
+            .monospacedDigit()
+            .foregroundStyle(ATHLTHTrainDesign.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .frame(width: 39, alignment: .leading)
+            .accessibilityElement(children: .combine)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -3096,17 +3106,6 @@ struct ATHLTHHomeView: View {
                     .foregroundStyle(ATHLTHTrainDesign.ink)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                HStack(spacing: 2) {
-                    Text(time?.formatted(date: .omitted, time: .shortened) ?? "—:—")
-                    if let endTime {
-                        Text("–" + endTime.formatted(date: .omitted, time: .shortened))
-                    }
-                }
-                .font(.system(size: 9, weight: .medium, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(ATHLTHTrainDesign.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
 
                 if isTrainTogether {
                     Label(
