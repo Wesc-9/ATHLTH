@@ -41,6 +41,35 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertFalse(drafts.contains { ATHLTHCoachLibraryGate.hasOnlyLibraryReferences($0.workout, library: []) })
     }
 
+    func testCoreRequestSynonyms() {
+        for request in ["Lag en økt for mage", "Create an abs workout", "Create an abdominal workout"] {
+            XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.prefilled(from: request).focus, .core)
+        }
+    }
+
+    @MainActor func testCoreDraftUsesTimedHoldsAndExcludesAdvancedForBeginner() {
+        let entries = ["plank", "side-plank", "hollow-body-hold", "strict-toes-to-bar"].map { slug -> ExerciseLibraryEntry in
+            let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
+                name: slug, instructions: [], primaryMuscles: ["Core"],
+                secondaryMuscles: [], equipment: ["Bodyweight"], imageURL: nil,
+                isVisibleOutsideOwnerLibrary: true)
+            return ExerciseLibraryEntry(id: exercise.id, exercise: exercise,
+                source: .athlthCatalog, sourceIdentifier: "athlth-native-" + slug,
+                summary: nil, tips: [], category: "core",
+                difficulty: slug == "strict-toes-to-bar" ? "Advanced" : "Beginner",
+                bodyPart: "Core", imageStartURL: nil, imagePeakURL: nil)
+        }
+        var intake = ATHLTHCoachChatWorkoutIntake()
+        intake.focus = .core
+        intake.minutes = 30
+        let drafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries)
+        XCTAssertEqual(drafts.count, 1)
+        let blocks = drafts.flatMap { $0.workout.resolvedWorkoutBlocks }.filter { $0.kind == .exercise }
+        XCTAssertFalse(blocks.isEmpty)
+        XCTAssertTrue(blocks.allSatisfy { $0.durationSeconds == 20 && $0.repetitions == nil })
+        XCTAssertFalse(blocks.contains { $0.exerciseID == entries[3].id })
+    }
+
     func testSubmittedIntakePersists() throws {
         var intake = ATHLTHCoachChatWorkoutIntake()
         intake.submitted = true
