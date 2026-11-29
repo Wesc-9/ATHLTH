@@ -66,7 +66,7 @@ final class ATHLTHLibraryPaginationTests: XCTestCase {
 
     func testLargeLibraryPaginationPerformance() {
         let entries = Array(0..<10_000)
-        measure {
+        measure(metrics: [XCTClockMetric(), XCTCPUMetric(), XCTMemoryMetric()]) {
             for limit in stride(from: 50, through: 10_000, by: 50) {
                 _ = ATHLTHLibraryPagination.visible(entries, limit: limit)
             }
