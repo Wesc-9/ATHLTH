@@ -993,6 +993,11 @@ final class ExerciseLibraryStore: ObservableObject {
     /// Unlike legacy original-core entries, they must appear in normal
     /// search, AI candidate lists, and all library selection surfaces.
     static let featuredNativeExerciseSlugs: Set<String> = [
+        "athlth-native-up-down-carry",
+        "athlth-native-reverse-crunch-with-lift",
+        "athlth-native-short-side-plank",
+        "athlth-native-copenhagen-plank-leg-raise",
+        "athlth-native-ab-mat-reverse-crunch",
         "athlth-native-garhammer-raise",
         "athlth-native-face-away-cable-crunch",
         "athlth-native-ab-mat-crunch",
@@ -1840,6 +1845,11 @@ final class ExerciseLibraryStore: ObservableObject {
         "Be treningspartneren fjerne vektskiven før du senker knærne i gulvet."
     ]
     private static let coreCollectionEnglishSteps: [String: [String]] = [
+        "up-down-carry": ["Hold one light kettlebell overhead and another at your side.","Walk slowly with ribs over pelvis and shoulders stable.","Lower the weights safely and switch sides."],
+        "reverse-crunch-with-lift": ["Lie on your back with knees bent above hips.","Curl the pelvis off the floor, lifting knees toward the chest.","Lower the pelvis slowly without swinging the legs."],
+        "short-side-plank": ["Lie on your side with knees bent and elbow below shoulder.","Lift hips until shoulders, hips and knees align.","Breathe steadily, lower and repeat on the other side."],
+        "copenhagen-plank-leg-raise": ["Support the upper leg on a padded stable bench and forearm on the floor.","Lift hips into a straight side plank.","Raise the lower leg toward the bench, then lower it slowly."],
+        "ab-mat-reverse-crunch": ["Lie with the mat supporting the lower back and knees bent.","Draw knees toward the chest by curling the pelvis.","Lower slowly without swinging or forcing the back into extension."],
         "garhammer-raise": ["Hang securely with knees bent and shoulders active.","Curl your pelvis toward your ribs, lifting the knees without swinging.","Lower slowly to the starting position."],
         "face-away-cable-crunch": ["Kneel facing away from the high pulley and hold the rope near your shoulders.","Curl your ribs toward your pelvis without pulling with your arms.","Return slowly without forcing your lower back into extension."],
         "ab-mat-crunch": ["Lie with the mat supporting your lower back and knees bent.","Curl your shoulder blades off the floor while exhaling.","Lower slowly; avoid pulling on your neck."],
@@ -1847,6 +1857,11 @@ final class ExerciseLibraryStore: ObservableObject {
         "weighted-decline-crunch": ["Secure your feet on a decline bench and hold a light plate against your chest.","Curl your ribcage toward your pelvis without sitting fully upright.","Lower slowly and avoid jerking or pulling with your hips."]
     ]
     private static let coreCollectionNorwegianSteps: [String: [String]] = [
+        "up-down-carry": ["Hold én lett kettlebell over hodet og én langs siden.","Gå rolig med ribbeina over bekkenet og stabile skuldre.","Senk vektene kontrollert og bytt side."],
+        "reverse-crunch-with-lift": ["Ligg på ryggen med bøyde knær over hoftene.","Rull bekkenet opp fra gulvet og før knærne mot brystet.","Senk bekkenet rolig uten å svinge beina."],
+        "short-side-plank": ["Ligg på siden med bøyde knær og albuen under skulderen.","Løft hoften til skuldre, hofter og knær er på linje.","Pust rolig, senk og gjenta på motsatt side."],
+        "copenhagen-plank-leg-raise": ["Støtt øverste bein på en stabil polstret benk og underarmen i gulvet.","Løft hoften til en strak sideplanke.","Løft nederste bein mot benken og senk rolig."],
+        "ab-mat-reverse-crunch": ["Ligg med matten under korsryggen og bøyde knær.","Før knærne mot brystet ved å rulle bekkenet.","Senk rolig uten sving eller tvungen svai."],
         "garhammer-raise": ["Heng stødig med bøyde knær og aktive skuldre.","Rull bekkenet mot ribbeina og løft knærne uten sving.","Senk rolig tilbake."],
         "face-away-cable-crunch": ["Stå på knærne med ryggen mot høyt kabeltrekk og hold tauet ved skuldrene.","Rull ribbeina mot bekkenet uten å dra med armene.","Returner rolig uten å tvinge korsryggen i svai."],
         "ab-mat-crunch": ["Ligg med matten under korsryggen og bøyde knær.","Løft skulderbladene fra gulvet mens du puster ut.","Senk rolig uten å dra i nakken."],
@@ -1854,6 +1869,11 @@ final class ExerciseLibraryStore: ObservableObject {
         "weighted-decline-crunch": ["Fest føttene på en skråbenk og hold en lett vektskive mot brystet.","Rull ribbeina mot bekkenet uten å sette deg helt opp.","Senk rolig uten rykk eller kraftig hoftebevegelse."]
     ]
     private static let coreCollectionDifficulty: [String: String] = [
+        "up-down-carry": "Advanced",
+        "reverse-crunch-with-lift": "Intermediate",
+        "short-side-plank": "Beginner",
+        "copenhagen-plank-leg-raise": "Advanced",
+        "ab-mat-reverse-crunch": "Intermediate",
         "garhammer-raise": "Advanced",
         "face-away-cable-crunch": "Intermediate",
         "ab-mat-crunch": "Beginner",
@@ -1862,6 +1882,11 @@ final class ExerciseLibraryStore: ObservableObject {
     ]
 
     private static let nativeSeeds: [NativeExerciseSeed] = [
+            .init(slug: "up-down-carry", name: "Up/Down Carry", norwegianName: "Asymmetrisk bæring", primary: "Core", secondary: ["Shoulders","Forearms"], equipment: ["Kettlebell"], englishInstruction: "Challenge trunk stability with unequal arm positions.", norwegianInstruction: "Utfordre kjernestabiliteten med ulike armposisjoner."),
+            .init(slug: "reverse-crunch-with-lift", name: "Reverse Crunch with Lift", norwegianName: "Omvendt crunch med bekkenløft", primary: "Core", secondary: [], equipment: ["Bodyweight"], englishInstruction: "Emphasize controlled posterior pelvic tilt.", norwegianInstruction: "Tren kontrollert bakovertilt av bekkenet."),
+            .init(slug: "short-side-plank", name: "Short Side Plank", norwegianName: "Sideplanke på knær", primary: "Core", secondary: ["Shoulders","Glutes"], equipment: ["Bodyweight"], englishInstruction: "Build lateral trunk stability with a shorter lever.", norwegianInstruction: "Bygg sidestabilitet med kortere vektarm."),
+            .init(slug: "copenhagen-plank-leg-raise", name: "Copenhagen Plank with Leg Raise", norwegianName: "Københavnerplanke med beinløft", primary: "Core", secondary: ["Adductors","Shoulders"], equipment: ["Bench"], englishInstruction: "Train hip adduction and lateral trunk stability.", norwegianInstruction: "Tren innside lår og sidestabilitet i kjernen."),
+            .init(slug: "ab-mat-reverse-crunch", name: "Ab Mat Reverse Crunch", norwegianName: "Omvendt crunch med magematte", primary: "Core", secondary: [], equipment: ["Ab Mat"], englishInstruction: "Practice controlled pelvic curling with lumbar support.", norwegianInstruction: "Tren kontrollert bekkenrull med støtte under korsryggen."),
             .init(slug: "garhammer-raise", name: "Garhammer Raise", norwegianName: "Garhammer-løft", primary: "Core", secondary: [], equipment: ["Pull-up Bar"], englishInstruction: "Train abdominal pelvic curl with bent knees.", norwegianInstruction: "Tren magen med bekkenrull og bøyde knær."),
             .init(slug: "face-away-cable-crunch", name: "Face-away Cable Crunch", norwegianName: "Kabelcrunch med ryggen mot apparatet", primary: "Core", secondary: [], equipment: ["Cable"], englishInstruction: "Load abdominal flexion against a cable from behind.", norwegianInstruction: "Belast magefleksjon med kabeltrekk bakfra."),
             .init(slug: "ab-mat-crunch", name: "Ab Mat Crunch", norwegianName: "Crunch med magematte", primary: "Core", secondary: [], equipment: ["Ab Mat"], englishInstruction: "Train abdominal flexion through a comfortable range.", norwegianInstruction: "Tren magefleksjon gjennom et komfortabelt bevegelsesutslag."),
