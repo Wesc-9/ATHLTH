@@ -74,6 +74,7 @@ struct ATHLTHArenaGroupChatView: View {
                 }
             }
         }
+        .athlthHideCoachDock()
         .safeAreaInset(edge: .bottom) {
             if isAccepted {
                 HStack(spacing: 10) {
