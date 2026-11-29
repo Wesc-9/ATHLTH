@@ -33,6 +33,8 @@
 
 - Tre ATHLTH-bilder og tospråklig tekst for Foroverbøyd roing med to manualer (`bent-over-db-row`), Bryststøttet roing i apparat (`chest-supported-machine-row`), Nedtrekk med smalt nøytralt grep (`close-grip-lat-pulldown`), Nedtrekk med underhåndsgrep (`reverse-grip-lat-pulldown`), Nedtrekk med nesten strake armer (`straight-arm-pulldown`), Omvendt roing under stang (`inverted-row`), Pull-ups med nøytralt grep (`neutral-grip-pull-ups`), Assisterte pull-ups i apparat (`assisted-pull-ups`).
 
+- Nye ATHLTH-serier og tospråklig tekst for Roing med T-stang (`t-bar-row`), Pendlay-roing med stang (`pendlay-row`), Sittende enarmsroing i kabel (`one-arm-seated-cable-row`), Stående roing med strikk (`banded-standing-row`), Bryststøttet roing med kettlebells (`chest-supported-kettlebell-row`), Enarms nedtrekk i kabel (`one-arm-lat-pulldown`), Roing i slynge (`trx-row`), Sittende kabelroing med bredt grep (`wide-grip-seated-cable-row`).
+
 ## Innebygde øvelser som manglet bilder
 
 - Tre faser og gjennomgått øvelsestekst på bokmål og engelsk for bicepscurl i kabel (`athlth-native-cable-curl`), chin-ups med underhåndsgrep (`athlth-native-chin-up`), roing med manual (`athlth-native-dumbbell-row`), liggende tricepspress (`athlth-native-skullcrusher`), lårcurl (`athlth-native-leg-curl`), sidehev (`athlth-native-lateral-raise-unspecified`), styrkevending (`athlth-native-power-clean`).
@@ -45,7 +47,7 @@
 
 ## Øvelsestekst på bokmål og engelsk
 
-- `ExerciseNames.json` og `ExerciseDetails.json` har gjennomgåtte tekster for 146 offentlige RepDB-oppføringer. De oppdaterte GymCoach-øvelsene har også norsk navn, beskrivelse, tre steg og ett teknikktips på begge språk for de tilsvarende innebygde oppføringene. Øvelses-ID-ene er uendret.
+- `ExerciseNames.json` og `ExerciseDetails.json` har gjennomgåtte tekster for 154 offentlige RepDB-oppføringer. De oppdaterte GymCoach-øvelsene har også norsk navn, beskrivelse, tre steg og ett teknikktips på begge språk for de tilsvarende innebygde oppføringene. Øvelses-ID-ene er uendret.
 - Engelsk original og eksisterende oversettelsesflyt brukes for oppføringer som ennå ikke er gjennomgått. Ved nye bildeleveranser gjennomgås også navn, beskrivelse, utførelse og tips på bokmål og engelsk.
 
 ## Bilder for den interne magekatalogen

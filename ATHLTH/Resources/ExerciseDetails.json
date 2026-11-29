@@ -1407,6 +1407,28 @@
       ]
     }
   },
+  "banded-standing-row": {
+    "summary": "Stående roing med strikk festet i brysthøyde.",
+    "instructions": [
+      "Fest strikken til et stødig feste. Ta én ende i hver hånd og gå bakover med strake armer.",
+      "Trekk albuene bakover til hendene er på hver side av de nederste ribbeina.",
+      "Strekk armene rolig mens du holder lett spenn i strikken."
+    ],
+    "tips": [
+      "Hold overkroppen oppreist og i ro mens du trekker."
+    ],
+    "english": {
+      "summary": "A standing row using an elastic band anchored at chest height.",
+      "instructions": [
+        "Secure the band to a sturdy anchor. Take one end in each hand and step back with your arms extended.",
+        "Pull your elbows back until your hands reach either side of your lower ribs.",
+        "Extend your arms slowly while keeping light tension in the band."
+      ],
+      "tips": [
+        "Keep your torso upright and still as you pull."
+      ]
+    }
+  },
   "barbell-box-squat": {
     "summary": "Knebøy med stang på ryggen der en kasse eller benk gir en fast dybde.",
     "instructions": [
@@ -1954,6 +1976,28 @@
       ],
       "tips": [
         "Keep your neck long and look down toward the front of the bench."
+      ]
+    }
+  },
+  "chest-supported-kettlebell-row": {
+    "summary": "Roing med en kettlebell i hver hånd og brystet støttet mot en skråbenk.",
+    "instructions": [
+      "Støtt brystet mot en skråbenk og la begge kettlebellene henge i strake armer.",
+      "Trekk albuene bakover og løft kettlebellene langs sidene av benken.",
+      "Senk rolig til armene er strake mens brystet holdes mot puten."
+    ],
+    "tips": [
+      "Se ned så nakken følger linjen i ryggen."
+    ],
+    "english": {
+      "summary": "A two-arm row with a kettlebell in each hand and the chest supported by an incline bench.",
+      "instructions": [
+        "Rest your chest against an incline bench and let both kettlebells hang from straight arms.",
+        "Draw your elbows back and lift the kettlebells along the sides of the bench.",
+        "Lower slowly until your arms straighten while keeping your chest on the pad."
+      ],
+      "tips": [
+        "Keep your gaze down to hold your neck in line with your back."
       ]
     }
   },
@@ -3167,6 +3211,50 @@
       ]
     }
   },
+  "one-arm-lat-pulldown": {
+    "summary": "Sittende nedtrekk med ett håndtak og én arm om gangen.",
+    "instructions": [
+      "Fest lårene under puten og grip håndtaket med arbeidsarmen strakt over hodet.",
+      "Trekk albuen ned langs siden til håndtaket er nær skulderen.",
+      "Før håndtaket rolig opp, fullfør repetisjonene og bytt arm."
+    ],
+    "tips": [
+      "Hold overkroppen stabil mens albuen trekkes ned."
+    ],
+    "english": {
+      "summary": "A seated lat pulldown using one handle and one arm at a time.",
+      "instructions": [
+        "Secure your thighs beneath the pad and take the single handle with your working arm overhead.",
+        "Pull your elbow down beside your body until the handle is near your shoulder.",
+        "Guide the handle back up slowly, complete your repetitions and switch arms."
+      ],
+      "tips": [
+        "Keep your torso steady as the elbow comes down."
+      ]
+    }
+  },
+  "one-arm-seated-cable-row": {
+    "summary": "Sittende roing med én arm fra en lav trinse.",
+    "instructions": [
+      "Sett begge føttene på fotplatene, sitt oppreist og hold håndtaket med strak arbeidsarm.",
+      "Trekk albuen bakover og før håndtaket mot de nederste ribbeina.",
+      "Strekk armen rolig. Fullfør repetisjonene før du bytter arm."
+    ],
+    "tips": [
+      "Hold skuldrene vendt rett frem gjennom draget."
+    ],
+    "english": {
+      "summary": "A seated low-cable row with one working arm.",
+      "instructions": [
+        "Set both feet on the footrests, sit tall and grip one handle with your working arm extended.",
+        "Pull your elbow back and bring the handle toward your lower ribs.",
+        "Extend your arm slowly. Complete your repetitions before switching arms."
+      ],
+      "tips": [
+        "Keep your shoulders square throughout the pull."
+      ]
+    }
+  },
   "overhead-tricep-extension": {
     "summary": "Tricepsøvelse der du holder én manual med begge hender over hodet.",
     "instructions": [
@@ -3186,6 +3274,28 @@
       ],
       "tips": [
         "Keep your ribs over your pelvis as you lower the weight."
+      ]
+    }
+  },
+  "pendlay-row": {
+    "summary": "Stangroing med nesten vannrett overkropp, der stangen settes ned mellom repetisjonene.",
+    "instructions": [
+      "Start med stangen i gulvet. Bøy fremover fra hoftene og ta overhåndsgrep litt bredere enn skuldrene.",
+      "Trekk stangen mot nedre del av brystet mens overkroppen holdes nesten vannrett.",
+      "Senk stangen til gulvet, la den ligge i ro og finn startposisjonen før neste repetisjon."
+    ],
+    "tips": [
+      "Spenn magen på nytt før hvert drag."
+    ],
+    "english": {
+      "summary": "A barbell row with a near-horizontal torso and a reset on the floor between reps.",
+      "instructions": [
+        "With the bar on the floor, hinge forward and take an overhand grip just outside shoulder width.",
+        "Pull the bar toward your lower chest while keeping your torso close to horizontal.",
+        "Lower the bar to the floor, let it settle and reset before the next rep."
+      ],
+      "tips": [
+        "Brace again before you start each pull."
       ]
     }
   },
@@ -4267,6 +4377,28 @@
       ]
     }
   },
+  "t-bar-row": {
+    "summary": "Foroverbøyd roing med den ene enden av stangen festet ved gulvet.",
+    "instructions": [
+      "Stå med én fot på hver side av stangen, len deg frem fra hoftene og grip håndtaket med begge hender.",
+      "Trekk albuene bakover og før håndtaket mot nedre del av brystet.",
+      "Senk kontrollert til armene er strake mens du holder overkroppen i samme vinkel."
+    ],
+    "tips": [
+      "Hold jevnt trykk gjennom begge føttene gjennom draget."
+    ],
+    "english": {
+      "summary": "A bent-over row with one end of the bar anchored to the floor.",
+      "instructions": [
+        "Stand astride the bar, hinge at your hips and take the handle with both hands.",
+        "Pull your elbows back to bring the handle toward your lower chest.",
+        "Lower under control until your arms are straight, keeping your torso at the same angle."
+      ],
+      "tips": [
+        "Keep pressure through both feet throughout the pull."
+      ]
+    }
+  },
   "trx-chest-press": {
     "summary": "Skrå brystpress med kroppsvekt og ett slyngehåndtak i hver hånd.",
     "instructions": [
@@ -4286,6 +4418,28 @@
       ],
       "tips": [
         "Start with a more upright body angle if you need a lighter load."
+      ]
+    }
+  },
+  "trx-row": {
+    "summary": "Roing med kroppsvekt og ett slyngehåndtak i hver hånd.",
+    "instructions": [
+      "Stå vendt mot festet og len deg bakover med strake armer og føttene i gulvet.",
+      "Trekk brystet mot håndtakene ved å føre albuene bakover.",
+      "Senk deg kontrollert til armene er strake mens kroppen holdes i en rett linje."
+    ],
+    "tips": [
+      "Start mer oppreist hvis du vil ha mindre belastning."
+    ],
+    "english": {
+      "summary": "A bodyweight row with a suspension handle in each hand.",
+      "instructions": [
+        "Face the anchor and lean back with your arms straight and feet planted.",
+        "Pull your chest toward the handles by drawing your elbows back.",
+        "Lower under control to straight arms while keeping your body in one line."
+      ],
+      "tips": [
+        "Start at a more upright angle if you want less resistance."
       ]
     }
   },
@@ -4462,6 +4616,28 @@
       ],
       "tips": [
         "Let the elbows angle back slightly as you lower."
+      ]
+    }
+  },
+  "wide-grip-seated-cable-row": {
+    "summary": "Sittende roing fra lav trinse med bredt overhåndsgrep på en lang stang.",
+    "instructions": [
+      "Sett føttene på fotplatene og ta et bredt overhåndsgrep på stangen.",
+      "Trekk stangen mot øvre del av magen og før albuene bakover.",
+      "Strekk armene kontrollert mens du holder overkroppen i ro."
+    ],
+    "tips": [
+      "Hold skuldrene avslappet når stangen trekkes inn."
+    ],
+    "english": {
+      "summary": "A seated low-cable row using a wide overhand grip on a long bar.",
+      "instructions": [
+        "Plant your feet on the footrests and take a wide overhand grip on the bar.",
+        "Pull the bar toward your upper abdomen and let your elbows move back.",
+        "Extend your arms under control without rocking your torso."
+      ],
+      "tips": [
+        "Keep the shoulders relaxed as the bar comes in."
       ]
     }
   }
