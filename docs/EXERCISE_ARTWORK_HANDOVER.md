@@ -52,6 +52,8 @@
 - `ExerciseNames.json` og `ExerciseDetails.json` har gjennomgåtte tekster for 162 offentlige RepDB-oppføringer. De oppdaterte GymCoach-øvelsene har også norsk navn, beskrivelse, tre steg og ett teknikktips på begge språk for de tilsvarende innebygde oppføringene. Øvelses-ID-ene er uendret.
 - Engelsk original og eksisterende oversettelsesflyt brukes for oppføringer som ennå ikke er gjennomgått. Ved nye bildeleveranser gjennomgås også navn, beskrivelse, utførelse og tips på bokmål og engelsk.
 
+- **Tekst ferdig, bilder gjenstår:** åtte ytterligere skulderoppføringer (`barbell-front-raise`, `ez-bar-front-raise`, `straight-bar-cable-front-raise`, `db-shrug`, `behind-the-back-barbell-shrug`, `chest-supported-dumbbell-shrug`, `dumbbell-upright-row`, `band-shoulder-external-rotation`) har nå gjennomgått bokmål og engelsk. Totalt 170 offentlige oppføringer med gjennomgått tekst; 162 med både bilder og gjennomgått tekst. Eksisterende bildefallback beholdes.
+
 ## Bilder for den interne magekatalogen
 
 - Interne øvelser bruker de stabile `athlth-native-*`-ID-ene i samme bildebunt. Vanlige V-ups gjenbruker den verifiserte bildeserien for samme bevegelse.

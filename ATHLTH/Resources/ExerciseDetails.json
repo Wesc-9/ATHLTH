@@ -1385,6 +1385,28 @@
       ]
     }
   },
+  "band-shoulder-external-rotation": {
+    "summary": "Utoverrotasjon med strikk trener blant annet rotatorcuffen.",
+    "instructions": [
+      "Fest strikken i albuehøyde og stå sidelengs med håndtaket i hånden lengst fra festet.",
+      "Hold albuen bøyd omtrent 90 grader inntil siden og roter underarmen utover.",
+      "Før underarmen sakte tilbake uten å rotere overkroppen."
+    ],
+    "tips": [
+      "Bruk lett motstand og hold albuen stabil gjennom hele bevegelsen."
+    ],
+    "english": {
+      "summary": "Band shoulder external rotation trains the external rotators of the rotator cuff.",
+      "instructions": [
+        "Anchor the band at elbow height and stand sideways holding it with the hand farther from the anchor.",
+        "Keep your elbow bent about 90 degrees and close to your side as you rotate your forearm outward.",
+        "Return your forearm slowly without rotating your torso."
+      ],
+      "tips": [
+        "Use light resistance and keep the elbow stable throughout."
+      ]
+    }
+  },
   "banded-glute-bridge": {
     "summary": "Seteløft fra gulvet med strikk like over knærne.",
     "instructions": [
@@ -1495,6 +1517,28 @@
       ]
     }
   },
+  "barbell-front-raise": {
+    "summary": "Fronthev med stang trener særlig forsiden av skuldrene.",
+    "instructions": [
+      "Stå med stangen foran lårene og et overhåndsgrep omtrent i skulderbredde.",
+      "Løft stangen frem til omtrent skulderhøyde med lett bøyde albuer.",
+      "Senk stangen kontrollert tilbake til lårene."
+    ],
+    "tips": [
+      "Hold overkroppen i ro og unngå å svinge stangen opp."
+    ],
+    "english": {
+      "summary": "A barbell front raise primarily trains the front of the shoulders.",
+      "instructions": [
+        "Stand with the bar in front of your thighs and a shoulder-width overhand grip.",
+        "Raise the bar forward to about shoulder height with slightly bent elbows.",
+        "Lower the bar under control to your thighs."
+      ],
+      "tips": [
+        "Keep your torso still and avoid swinging the bar."
+      ]
+    }
+  },
   "barbell-glute-bridge": {
     "summary": "Seteløft fra gulvet med en polstret vektstang over hoftene.",
     "instructions": [
@@ -1558,6 +1602,28 @@
       ],
       "tips": [
         "Keep your hips level and your back long."
+      ]
+    }
+  },
+  "behind-the-back-barbell-shrug": {
+    "summary": "Skuldertrekk med stangen bak kroppen trener øvre kappemuskel.",
+    "instructions": [
+      "Hold en lett vektstang bak hoftene med strake armer og et komfortabelt grep.",
+      "Løft skuldrene opp uten å bøye albuene eller presse hoftene frem.",
+      "Senk skuldrene rolig og behold samme kroppsstilling."
+    ],
+    "tips": [
+      "Bruk bare et smertefritt bevegelsesutslag; velg manualer hvis oppsettet er ubehagelig."
+    ],
+    "english": {
+      "summary": "A behind-the-back barbell shrug targets the upper trapezius.",
+      "instructions": [
+        "Hold a light barbell behind your hips with straight arms and a comfortable grip.",
+        "Lift your shoulders without bending the elbows or pushing the hips forward.",
+        "Lower the shoulders slowly while maintaining your posture."
+      ],
+      "tips": [
+        "Use a pain-free range; choose dumbbells if the setup is uncomfortable."
       ]
     }
   },
@@ -2045,6 +2111,28 @@
       ]
     }
   },
+  "chest-supported-dumbbell-shrug": {
+    "summary": "Bryststøtten reduserer behovet for å stabilisere overkroppen under skuldertrekket.",
+    "instructions": [
+      "Legg brystet mot en skråbenk og la manualene henge under skuldrene.",
+      "Trekk skuldrene opp mot ørene med strake armer og brystet mot benken.",
+      "Senk skuldrene kontrollert uten å løfte brystet fra benken."
+    ],
+    "tips": [
+      "Hold nakken avslappet og unngå å gjøre øvelsen til roing."
+    ],
+    "english": {
+      "summary": "Chest-supported dumbbell shrugs reduce the need to stabilize the torso.",
+      "instructions": [
+        "Rest your chest against an incline bench and let the dumbbells hang below your shoulders.",
+        "Shrug your shoulders toward your ears with straight arms and your chest supported.",
+        "Lower your shoulders with control without lifting your chest."
+      ],
+      "tips": [
+        "Keep your neck relaxed and avoid turning the movement into a row."
+      ]
+    }
+  },
   "chest-supported-kettlebell-row": {
     "summary": "Roing med en kettlebell i hver hånd og brystet støttet mot en skråbenk.",
     "instructions": [
@@ -2331,6 +2419,28 @@
       ]
     }
   },
+  "db-shrug": {
+    "summary": "Skuldertrekk med manualer trener særlig øvre del av kappemuskelen.",
+    "instructions": [
+      "Stå oppreist med en manual i hver hånd og armene langs siden.",
+      "Løft skuldrene rett opp mot ørene uten å bøye albuene.",
+      "Senk skuldrene kontrollert til en komfortabel startposisjon."
+    ],
+    "tips": [
+      "Ikke rull skuldrene eller skyv hodet frem."
+    ],
+    "english": {
+      "summary": "Dumbbell shrugs primarily train the upper trapezius.",
+      "instructions": [
+        "Stand tall with a dumbbell in each hand and your arms at your sides.",
+        "Lift your shoulders toward your ears without bending your elbows.",
+        "Lower your shoulders under control to a comfortable starting position."
+      ],
+      "tips": [
+        "Avoid rolling your shoulders or jutting your head forward."
+      ]
+    }
+  },
   "db-squat": {
     "summary": "Knebøy med en manual hengende på hver side av kroppen.",
     "instructions": [
@@ -2614,6 +2724,50 @@
       ],
       "tips": [
         "Keep your ribs over your pelvis throughout the press."
+      ]
+    }
+  },
+  "dumbbell-upright-row": {
+    "summary": "Stående opptrekk trener skuldrene og øvre del av kappemuskelen.",
+    "instructions": [
+      "Stå med manualene foran lårene og håndflatene vendt mot kroppen.",
+      "Før albuene ut og opp mens manualene løftes nær kroppen, innenfor et komfortabelt utslag.",
+      "Senk manualene rolig tilbake til lårene."
+    ],
+    "tips": [
+      "Ikke tving albuene høyere enn skuldrene; stopp ved ubehag."
+    ],
+    "english": {
+      "summary": "Dumbbell upright rows train the shoulders and upper trapezius.",
+      "instructions": [
+        "Stand with the dumbbells in front of your thighs and your palms facing your body.",
+        "Lead your elbows outward and upward while lifting the dumbbells close to your body through a comfortable range.",
+        "Lower the dumbbells slowly to your thighs."
+      ],
+      "tips": [
+        "Do not force your elbows above shoulder height; stop if uncomfortable."
+      ]
+    }
+  },
+  "ez-bar-front-raise": {
+    "summary": "Fronthev med vinklet stang belaster særlig fremre del av skulderen.",
+    "instructions": [
+      "Hold EZ-stangen foran lårene med et komfortabelt overhåndsgrep.",
+      "Løft stangen fremover til omtrent skulderhøyde uten å endre albuevinkelen vesentlig.",
+      "Senk rolig tilbake til start."
+    ],
+    "tips": [
+      "Velg et grep som lar håndleddene ligge naturlig."
+    ],
+    "english": {
+      "summary": "An EZ-bar front raise primarily targets the anterior deltoids.",
+      "instructions": [
+        "Hold the EZ-bar in front of your thighs with a comfortable overhand grip.",
+        "Raise the bar forward to about shoulder height without substantially changing your elbow angle.",
+        "Lower slowly to the starting position."
+      ],
+      "tips": [
+        "Choose a grip that keeps your wrists comfortable."
       ]
     }
   },
@@ -4506,6 +4660,28 @@
       ],
       "tips": [
         "Use a load you can move without rocking your torso."
+      ]
+    }
+  },
+  "straight-bar-cable-front-raise": {
+    "summary": "Fronthev med lav kabel og rett stang gir motstand gjennom løftet.",
+    "instructions": [
+      "Fest en rett stang til en lav trinse og still deg slik at kabelen er stram og bevegelsesbanen fri.",
+      "Grip stangen med begge hender og løft den frem til omtrent skulderhøyde med lett bøyde albuer.",
+      "Senk stangen rolig til start uten å la vektene slå sammen."
+    ],
+    "tips": [
+      "Hold ribbeina over bekkenet og unngå å lene deg bakover."
+    ],
+    "english": {
+      "summary": "A low-cable front raise with a straight bar loads the shoulders throughout the lift.",
+      "instructions": [
+        "Attach a straight bar to a low pulley and position yourself with cable tension and a clear movement path.",
+        "Grip the bar with both hands and raise it forward to about shoulder height with soft elbows.",
+        "Lower it slowly without letting the weight stack slam."
+      ],
+      "tips": [
+        "Keep your ribs over your pelvis and avoid leaning back."
       ]
     }
   },
