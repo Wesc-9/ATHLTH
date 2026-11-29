@@ -109,6 +109,39 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
     }
 
     @MainActor
+    func testReviewedIdenticalNativeExercisesUseSinglePublicIdentity() throws {
+        let library = ExerciseLibraryStore()
+        let reviewed = [
+            ("athlth-native-back-squat", "squat"),
+            ("athlth-native-back-extension", "back-extension"),
+            ("athlth-native-chest-supported-row", "chest-supported-db-row"),
+            ("athlth-native-goblet-squat", "db-goblet-squat"),
+            ("athlth-native-overhead-triceps-extension", "overhead-tricep-extension"),
+        ]
+        let selectable = Set(library.selectableExercises.map(\.id))
+        for (legacySlug, canonicalSlug) in reviewed {
+            let native = try XCTUnwrap(library.athlthCatalogExercises.first {
+                $0.sourceIdentifier == legacySlug
+            }, legacySlug)
+            let canonical = try XCTUnwrap(library.repDBExercises.first {
+                $0.sourceIdentifier == canonicalSlug
+            }, canonicalSlug)
+            XCTAssertTrue(ATHLTHExerciseReferenceResolver.areReviewedAliases(native.id, canonical.id))
+            XCTAssertEqual(library.entry(withID: native.id)?.id, canonical.id)
+            XCTAssertFalse(selectable.contains(native.id), legacySlug)
+            XCTAssertTrue(selectable.contains(canonical.id), canonicalSlug)
+        }
+        // The differently loaded and differently positioned squat variants
+        // are not aliases of the ordinary barbell back squat.
+        let squat = try XCTUnwrap(library.repDBExercises.first { $0.sourceIdentifier == "squat" })
+        for slug in ["bodyweight-squat", "front-squat", "barbell-box-squat", "db-goblet-squat", "goblet-squat"] {
+            let variant = try XCTUnwrap(library.repDBExercises.first { $0.sourceIdentifier == slug }, slug)
+            XCTAssertFalse(ATHLTHExerciseReferenceResolver.areReviewedAliases(squat.id, variant.id))
+            XCTAssertTrue(selectable.contains(variant.id))
+        }
+    }
+
+    @MainActor
     func testUnweightedVUpsUseOnePublicIdentityAndKeepWeightedVariant() throws {
         let library = ExerciseLibraryStore()
         let native = try XCTUnwrap(library.athlthCatalogExercises.first {
