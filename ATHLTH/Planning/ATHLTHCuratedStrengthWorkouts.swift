@@ -492,7 +492,8 @@ enum ATHLTHCuratedStrengthWorkouts {
                   minutes: 25, difficulty: "Intermediate",
                   tags: ["core collection","core","kjerne","abs","mage","gym"],
                   moves: [
-                    exercise("Cable Crunch", 3, 12, 90),
+                    exercise("Face-away Cable Crunch", 3, 12, 90),
+                    exercise("Ab Mat Crunch", 3, 12, 60),
                     exercise("Reverse Crunch", 3, 12, 60),
                     exercise("Hanging Knee Raise", 3, 10, 60)
                   ]),
@@ -550,7 +551,8 @@ enum ATHLTHCuratedStrengthWorkouts {
                   moves: [
                     exercise("Dead Bug", 3, 10, 45),
                     exercise("Pallof Press", 3, 12, 45),
-                    timedExercise("Plank", 3, 30, 45)
+                    timedExercise("Weighted Plank", 3, 30, 45),
+                    exercise("Plank Pull-through", 3, 10, 45, cue: tr("10 alternating repetitions total.", "10 vekslende repetisjoner totalt."))
                   ]),
             entry(112, "Advanced Ab Strength", "Avansert magestyrke",
                   "Heavy controlled abdominal work.", "Tung kontrollert magetrening.",
@@ -558,7 +560,8 @@ enum ATHLTHCuratedStrengthWorkouts {
                   tags: ["core collection","core","kjerne","abs","mage"],
                   moves: [
                     exercise("Cable Crunch", 3, 10, 90),
-                    exercise("Hanging Leg Raise", 3, 8, 90),
+                    exercise("Garhammer Raise", 3, 10, 90),
+                    exercise("Weighted Decline Crunch", 3, 10, 90),
                     exercise("Ab Wheel Rollout", 3, 8, 90)
                   ]),
             entry(113, "5 Minute Abs", "Fem minutter mage",
@@ -597,7 +600,8 @@ enum ATHLTHCuratedStrengthWorkouts {
                   tags: ["core collection","core","kjerne","abs","mage"],
                   moves: [
                     exercise("Ab Wheel Rollout", 3, 8, 90),
-                    exercise("Cable Crunch", 3, 12, 75),
+                    exercise("Face-away Cable Crunch", 3, 12, 75),
+                    exercise("Ab Mat Crunch", 2, 12, 60),
                     exercise("Reverse Crunch", 3, 12, 60)
                   ]),
             entry(117, "10 Minute Abs", "Ti minutter mage",
