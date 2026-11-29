@@ -221,6 +221,7 @@ targets:
     scheme:
       testTargets:
         - ATHLTHTests
+        - ATHLTHUITests
 
   ATHLTHWidgets:
     type: app-extension
@@ -267,6 +268,18 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.wesc9.athlth.tests
+
+  ATHLTHUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: ATHLTH
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.wesc9.athlth.uitests
 
   ATHLTHWatchApp:
     type: application
