@@ -2381,7 +2381,7 @@ final class SocialStore: ObservableObject {
 
             try await service.publishWorkoutActivity(
                 eventKey: "workout-\(workout.id.uuidString)",
-                title: workout.title,
+                title: workout.feedTitle,
                 subtitle: workout.summaryText,
                 metadata: metadata,
                 visibility: visibility,
@@ -2458,7 +2458,7 @@ final class SocialStore: ObservableObject {
 
             try await service.publishWorkoutActivity(
                 eventKey: "workout-\(workout.id.uuidString)",
-                title: workout.title,
+                title: workout.feedTitle,
                 subtitle: workout.summaryText,
                 metadata: metadata,
                 visibility: visibility,
@@ -2886,22 +2886,30 @@ final class SocialStore: ObservableObject {
             distance = Self.durationText(result.duration)
         }
 
+        var workout = SocialPublishableWorkout(watchResult: result)
+        let categories = ATHLTHSportCategory.load(userID: userID)
+        if let category = categories[workout.id.uuidString] ?? categories[result.id.uuidString] {
+            workout = workout.categorizedSport(category)
+        }
+        var metadata: [String: String] = [
+            "workout_id": result.id.uuidString,
+            "kind": result.kind.rawValue,
+            "distance_meters": String(max(result.distanceMeters, 0)),
+            "duration_seconds": String(max(result.duration, 0))
+        ]
+        if workout.isSports {
+            metadata["activity_subtype"] = "sports"
+            if let category = workout.sportCategory { metadata["sport_category"] = category.rawValue }
+            if let name = workout.sportName { metadata["sport_name"] = name }
+        }
+
         do {
             try await service.publishActivity(
                 eventKey: "workout-\(result.id.uuidString)",
                 kind: "workout",
-                title: "\(result.kind.title) completed",
+                title: workout.feedTitle,
                 subtitle: distance,
-                metadata: [
-                    "workout_id": result.id.uuidString,
-                    "kind": result.kind.rawValue,
-                    "distance_meters": String(
-                        max(result.distanceMeters, 0)
-                    ),
-                    "duration_seconds": String(
-                        max(result.duration, 0)
-                    )
-                ],
+                metadata: metadata,
                 visibility: .friends
             )
         } catch {
