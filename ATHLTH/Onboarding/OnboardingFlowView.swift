@@ -951,7 +951,7 @@ struct OnboardingFlowView: View {
 
     private func chooseWorkoutMode(_ preference: WorkoutSetupPreference) {
         guard goalsStage == .workoutMode else { return }
-        settings.workoutSetupPreference = preference
+        settings.selectAccountWorkoutSetup(preference, ownerID: session.profile.userID)
         withAnimation(.easeInOut(duration: 0.22)) {
             goalsStage = .trainingStyle
         }
