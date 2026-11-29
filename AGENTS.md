@@ -1,3 +1,9 @@
+# ACTIVE ATHLTH DEVELOPMENT (2026-11-29 — 3.0.9)
+
+- Current active development: `release/v3.0.9` (build 149). All new work belongs here.
+- Freeze 3.0.8 build 148 at `cb3be2bef2c230017bd9561e3934fdc8da9e0a30`, preserved in `release/v3.0.8`, `locked/v3.0.8`, and `backup/v3.0.8-locked-before-v3.0.9`. Do not move or modify these refs. Freeze is by policy and preservation refs, not administrator-enforced protection.
+- Existing 3.0.8 TestFlight retry may finish; upload is not yet verified. Preserve all release gates. No 3.0.9 TestFlight upload without new explicit authorization. Preserve shared workout engine and single recording owner.
+
 # ACTIVE ATHLTH DEVELOPMENT (2026-11-25 — 3.0.3)
 
 - **CURRENT ACTIVE DEVELOPMENT: `release/v3.0.3` (build 143).** All new code, fixes, tests and workflows belong directly on this branch. This section supersedes older active-version guidance below.
