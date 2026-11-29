@@ -133,4 +133,32 @@ final class HomeSocialWorkoutIdentityTests: XCTestCase {
             [friend]
         )
     }
+
+    func testGenericSportFeedTitleUsesLocalizedSportLabel() {
+        let metadata = ["kind": "other", "activity_subtype": "sports"]
+        XCTAssertTrue(ATHLTHSportCategory.isSport(metadata: metadata))
+        XCTAssertEqual(
+            ATHLTHSportCategory.feedTitle("Workout", metadata: metadata),
+            ATHLTHSportCategory.title(from: metadata)
+        )
+    }
+
+    func testSportCategoryWinsOverLegacyGenericTitle() {
+        let metadata = ["kind": "other", "sport_category": "cageball"]
+        XCTAssertTrue(ATHLTHSportCategory.isSport(metadata: metadata))
+        XCTAssertEqual(ATHLTHSportCategory.feedTitle("Workout", metadata: metadata), "Cageball")
+    }
+
+    func testFreeWorkoutIsNotAutomaticallyClassifiedAsSport() {
+        let metadata = ["kind": "other"]
+        XCTAssertFalse(ATHLTHSportCategory.isSport(metadata: metadata))
+        XCTAssertEqual(ATHLTHSportCategory.feedTitle("Workout", metadata: metadata), "Workout")
+    }
+
+    func testCustomSportTitleIsPreserved() {
+        let metadata = ["activity_subtype": "sports", "sport_category": "football",
+                        "custom_workout_title": "Sunday match"]
+        XCTAssertEqual(ATHLTHSportCategory.feedTitle("Workout", metadata: metadata), "Sunday match")
+    }
+
 }
