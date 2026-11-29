@@ -588,7 +588,7 @@ struct RouteLibraryListView: View {
                 HStack(spacing: 8) {
                     ForEach(PublicRouteBrowseFilter.allCases) { option in
                         Button {
-                            publicFilter = option
+                            publicFilter = publicFilter == option ? .all : option
                         } label: {
                             Label(option.title, systemImage: option.symbol)
                                 .font(.caption.weight(.semibold))
@@ -597,7 +597,7 @@ struct RouteLibraryListView: View {
                                 .foregroundStyle(publicFilter == option
                                                  ? .white : ATHLTHPlanDesign.ink)
                                 .background(publicFilter == option
-                                            ? ATHLTHPlanDesign.ink
+                                            ? ATHLTHPlanDesign.accentInk
                                             : ATHLTHPlanDesign.warmSurface,
                                             in: Capsule())
                         }
@@ -625,7 +625,7 @@ struct RouteLibraryListView: View {
                 }
                 Menu {
                     ForEach(0..<6, id: \.self) { option in
-                        Button { lengthFilter = option } label: {
+                        Button { lengthFilter = lengthFilter == option ? 0 : option } label: {
                             if lengthFilter == option {
                                 Label(catalogLengthLabel(option), systemImage: "checkmark")
                             } else {
@@ -641,7 +641,7 @@ struct RouteLibraryListView: View {
                               systemImage: "slider.horizontal.3")
                     }
                 } label: {
-                    catalogFilterChip(catalogLengthLabel(lengthFilter), icon: "ruler")
+                    catalogFilterChip(catalogLengthLabel(lengthFilter), icon: "ruler", active: lengthFilter != 0)
                 }
                 Spacer(minLength: 0)
                 Menu {
@@ -669,7 +669,7 @@ struct RouteLibraryListView: View {
         .padding(.vertical, 3)
     }
 
-    private func catalogFilterChip(_ title: String, icon: String) -> some View {
+    private func catalogFilterChip(_ title: String, icon: String, active: Bool = false) -> some View {
         HStack(spacing: 7) {
             Image(systemName: icon)
             Text(title).lineLimit(1)
@@ -677,10 +677,10 @@ struct RouteLibraryListView: View {
                 .font(.system(size: 9, weight: .semibold))
         }
         .font(.caption.weight(.semibold))
-        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .foregroundStyle(active ? Color.white : ATHLTHPlanDesign.ink)
         .padding(.horizontal, 10)
         .frame(height: 39)
-        .background(ATHLTHPlanDesign.warmSurface,
+        .background(active ? ATHLTHPlanDesign.accentInk : Color.white,
                     in: RoundedRectangle(cornerRadius: 11))
     }
 
