@@ -77,7 +77,7 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         else if text.contains("bryst") || text.contains("chest") { intake.focus = .chest }
         else if text.contains("skuld") || text.contains("shoulder") { intake.focus = .shoulders }
         else if text.contains("arm") || text.contains("biceps") || text.contains("triceps") { intake.focus = .arms }
-        else if text.contains("kjerne") || text.contains("core") { intake.focus = .core }
+        else if ["kjerne", "core", "mage", "abs", "abdominal"].contains(where: { text.contains($0) }) { intake.focus = .core }
         else if ["lår", "bein", "legs", "thigh"].contains(where: { text.contains($0) }) { intake.focus = .legs }
         else if text.contains("løp") || text.contains("running") { intake.focus = .running }
         else if text.contains("gåtur") || text.contains("walking") { intake.focus = .walking }
@@ -131,6 +131,7 @@ enum ATHLTHCoachChatWorkoutFactory {
             guard ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, library: library) else { return [] }
             return [ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether)]
         }
+        let libraryIDs = Set(library.map(\.id))
         let bodyweight = intake.place == .outdoors || intake.place == .home
         let candidates = StrengthAIExerciseSelectionPolicy.available(from: library, excluding: [],
             source: intake.ownOnly ? .mine : .library,
@@ -139,6 +140,8 @@ enum ATHLTHCoachChatWorkoutFactory {
                 guard !bodyweight || (!entry.exercise.equipment.isEmpty && entry.exercise.equipment.allSatisfy({
                     ["bodyweight", "body weight", "none", "no equipment", "kroppsvekt"].contains($0.lowercased())
                 })) else { return false }
+                let difficulty = entry.difficulty?.lowercased() ?? ""
+                if intake.experience == .beginner && difficulty == "advanced" { return false }
                 // Require primary focus, not merely a secondary stabilizer.
                 guard let muscle = intake.focus.muscle else { return true }
                 let groups = ([entry.bodyPart].compactMap { $0 } + entry.exercise.primaryMuscles).map(ExerciseLibraryStore.canonicalMuscleFilter)
@@ -163,7 +166,7 @@ enum ATHLTHCoachChatWorkoutFactory {
             ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,
                 estimatedMinutes: intake.minutes, to: &workout)
             guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady,
-                  ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, library: library) else { return [] }
+                  ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, ids: libraryIDs) else { return [] }
             drafts.append(ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether))
         }
         return drafts
