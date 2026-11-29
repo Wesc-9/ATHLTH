@@ -2507,6 +2507,7 @@ private struct AppleCalendarSettingsView: View {
     @EnvironmentObject private var communityEvents: CommunityEventStore
     @EnvironmentObject private var communityGroups: CommunityGroupStore
     @EnvironmentObject private var challenges: ChallengeStore
+    @EnvironmentObject private var social: SocialStore
 
     @State private var showingRemoveConfirmation = false
 
@@ -2871,6 +2872,7 @@ private struct AppleCalendarSettingsView: View {
     }
 
     private func refreshCalendarSources() async {
+        async let socialRefresh: Void = social.refresh()
         async let eventRefresh: Void =
             communityEvents.refresh()
         async let groupRefresh: Void =
@@ -2881,7 +2883,8 @@ private struct AppleCalendarSettingsView: View {
         _ = await (
             eventRefresh,
             groupRefresh,
-            challengeRefresh
+            challengeRefresh,
+            socialRefresh
         )
     }
 
@@ -2907,6 +2910,8 @@ private struct AppleCalendarSettingsView: View {
             clubChallengeParticipations:
                 communityGroups.calendarChallengeParticipations,
             challenges: challenges.challenges,
+            socialSessions: social.workoutSessions,
+            socialParticipants: social.workoutParticipants,
             currentUserID: session.profile.userID
         )
     }
@@ -2933,6 +2938,8 @@ private struct AppleCalendarSettingsView: View {
             clubChallengeParticipations:
                 communityGroups.calendarChallengeParticipations,
             challenges: challenges.challenges,
+            socialSessions: social.workoutSessions,
+            socialParticipants: social.workoutParticipants,
             currentUserID: session.profile.userID
         )
     }
