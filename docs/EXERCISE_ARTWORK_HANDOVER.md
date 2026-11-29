@@ -9,6 +9,7 @@
 - Bicepscurl med EZ-stang (`ez-bar-curl`), bicepscurl med bryststøtte (`spider-curl`), triceps nedpress med V-håndtak (`v-bar-tricep-pushdown`) og hammercurl på skråbenk (`incline-hammer-curl`) har også tre ATHLTH-bilder hver.
 - Fronthev med EZ-stang (`ez-bar-front-raise`), fronthev i kabel med rett stang (`straight-bar-cable-front-raise`), stående opptrekk med manualer (`dumbbell-upright-row`) og bicepscurl i apparat (`machine-bicep-curl`) har tre ATHLTH-bilder hver og bruker de gjennomgåtte tekstene på begge språk.
 - Skuldertrekk med stang bak ryggen (`behind-the-back-barbell-shrug`), bryststøttet skuldertrekk med manualer (`chest-supported-dumbbell-shrug`) og utoverrotasjon i skulder med strikk (`band-shoulder-external-rotation`) har tre ATHLTH-bilder hver.
+- Omvendt håndleddscurl med manualer (`db-reverse-wrist-curl`) og hammercurl med kettlebells (`kettlebell-hammer-curl`) har tre ATHLTH-bilder hver og gjennomgått øvelsestekst på bokmål og engelsk.
 - Bruk samme krembakgrunn og de godkjente figurene. Mannen har ermeløs svart overdel med den hvite detaljen fra referansen. Bruk det originale ATHLTH-symbolet fra `ATHLTH-logo.png` på overdel og sko for begge, og på mannens shorts. Kvinnens tights er uten logo, og brystlogoen hennes følger størrelsen i referansen for brystpress i apparat. Bevegelsespilen er svart og ligger direkte på krembakgrunnen.
 
 ## Gjeldende bildestandard for release/v3.0.8

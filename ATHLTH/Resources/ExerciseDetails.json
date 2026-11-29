@@ -2573,6 +2573,28 @@
       ]
     }
   },
+  "db-reverse-wrist-curl": {
+    "summary": "Håndleddscurl med håndflatene ned trener underarmens strekkemuskler.",
+    "instructions": [
+      "Sitt med en manual i hver hånd og hvil underarmene på lårene med håndflatene ned og håndleddene like utenfor knærne.",
+      "Løft håndbaken ved å strekke håndleddene. La underarmene ligge i ro.",
+      "Senk manualene kontrollert tilbake."
+    ],
+    "tips": [
+      "Bruk lette manualer og et utslag du kan kontrollere."
+    ],
+    "english": {
+      "summary": "A palm-down wrist curl trains the forearm extensors.",
+      "instructions": [
+        "Sit with a dumbbell in each hand and rest your forearms on your thighs, palms down and wrists just beyond your knees.",
+        "Lift the backs of your hands by extending your wrists. Keep your forearms still.",
+        "Lower the dumbbells under control."
+      ],
+      "tips": [
+        "Use light dumbbells and a range you can control."
+      ]
+    }
+  },
   "db-shrug": {
     "summary": "Skuldertrekk med manualer trener særlig øvre del av kappemuskelen.",
     "instructions": [
@@ -3384,6 +3406,28 @@
       ],
       "tips": [
         "Raise the bar for a more upright, lighter variation."
+      ]
+    }
+  },
+  "kettlebell-hammer-curl": {
+    "summary": "Hammercurl med nøytralt grep og én kettlebell i hver hånd.",
+    "instructions": [
+      "Stå oppreist med en kettlebell i hver hånd og håndflatene vendt inn mot kroppen.",
+      "Bøy albuene og løft vektene mot skuldrene. Hold albuene nær siden og håndleddene rett.",
+      "Senk vektene kontrollert til armene henger langs siden."
+    ],
+    "tips": [
+      "Hold overkroppen i ro og unngå at vektene svinger."
+    ],
+    "english": {
+      "summary": "A neutral-grip hammer curl with a kettlebell in each hand.",
+      "instructions": [
+        "Stand tall with a kettlebell in each hand and your palms facing your body.",
+        "Bend your elbows to lift the weights toward your shoulders. Keep your elbows close to your sides and your wrists straight.",
+        "Lower under control until your arms hang by your sides."
+      ],
+      "tips": [
+        "Keep your torso still and avoid swinging the weights."
       ]
     }
   },
