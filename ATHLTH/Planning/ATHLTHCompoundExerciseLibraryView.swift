@@ -490,6 +490,25 @@ struct ATHLTHCompoundExerciseDetailView: View {
             Label(exerciseZoneText ?? ATHLTHLocalization.choose(
                 english: "Suggested: " + guidance.zone, norwegian: "Anbefalt: " + guidance.zone
             ), systemImage: "heart")
+            if let reference = measuredIntervalResults.first(where: {
+                !$0.reported && $0.averageWorkSpeedKmh.isFinite &&
+                $0.averageWorkSpeedKmh >= 1 && $0.averageWorkSpeedKmh <= 45
+            }) {
+                let paceSeconds = Int((3600 / reference.averageWorkSpeedKmh).rounded())
+                Label(
+                    ATHLTHLocalization.choose(
+                        english: "Last comparable measured pace",
+                        norwegian: "Siste sammenlignbare målte tempo"
+                    ) + " · " + String(format: "%d:%02d /km", paceSeconds / 60, paceSeconds % 60),
+                    systemImage: "clock.arrow.circlepath"
+                )
+                Text(ATHLTHLocalization.choose(
+                    english: "Historical reference only. Adjust to current readiness and follow prescribed targets.",
+                    norwegian: "Historisk referanse, ikke et fartsmål. Tilpass til dagsform og følg angitte mål."
+                ))
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
             Text(ATHLTHLocalization.choose(english: "How to perform", norwegian: "Slik gjennomfører du"))
                 .font(.headline)
             guidanceStep(1, ATHLTHLocalization.choose(
