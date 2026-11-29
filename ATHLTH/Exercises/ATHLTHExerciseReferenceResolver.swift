@@ -92,6 +92,7 @@ enum ATHLTHExerciseReferenceResolver {
         "athlth-native-hanging-knee-raise": "hanging-knee-raise",
         "athlth-native-hanging-leg-raise": "hanging-leg-raise",
         "athlth-native-russian-twist": "russian-twist",
+        "athlth-native-v-ups": "v-ups",
         "athlth-native-bulgarian-split-squat": "bulgarian-split-squat"
     ]
     private static let reviewedStationDuplicates: [String: String] = [

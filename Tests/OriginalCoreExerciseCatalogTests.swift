@@ -95,6 +95,27 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
     }
 
     @MainActor
+    func testUnweightedVUpsUseOnePublicIdentityAndKeepWeightedVariant() throws {
+        let library = ExerciseLibraryStore()
+        let native = try XCTUnwrap(library.athlthCatalogExercises.first {
+            $0.sourceIdentifier == "athlth-native-v-ups"
+        })
+        let canonical = try XCTUnwrap(library.repDBExercises.first {
+            $0.sourceIdentifier == "v-ups"
+        })
+        let weighted = try XCTUnwrap(library.athlthCatalogExercises.first {
+            $0.sourceIdentifier == "athlth-native-weighted-v-ups"
+        })
+        XCTAssertTrue(ATHLTHExerciseReferenceResolver.areReviewedAliases(native.id, canonical.id))
+        XCTAssertFalse(ATHLTHExerciseReferenceResolver.areReviewedAliases(weighted.id, canonical.id))
+        XCTAssertEqual(library.entry(withID: native.id)?.id, canonical.id)
+        let selectable = Set(library.selectableExercises.map(\.id))
+        XCTAssertFalse(selectable.contains(native.id))
+        XCTAssertTrue(selectable.contains(canonical.id))
+        XCTAssertTrue(selectable.contains(weighted.id))
+    }
+
+    @MainActor
     func testNativeArtworkReusesOnlyReviewedEquivalentSequence() {
         let start = URL(fileURLWithPath: "/fixture/v-ups-start.webp")
         let middle = URL(fileURLWithPath: "/fixture/v-ups-mid.webp")

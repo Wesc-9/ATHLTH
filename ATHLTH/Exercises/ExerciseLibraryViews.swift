@@ -380,7 +380,6 @@ struct ExerciseLibraryView: View {
     @State private var selectedEquipment = "All"
     @State private var equipmentFilterPresentation: ATHLTHEquipmentFilterPresentation?
     @State private var resultsCache = ATHLTHExercisePickerResultsCache()
-    @State private var favoritesOnly = false
     @State private var standaloneFavorites = false
     @State private var visibleLimit = ATHLTHLibraryPagination.pageSize
     @Environment(\.displayScale) private var libraryDisplayScale
@@ -451,11 +450,6 @@ struct ExerciseLibraryView: View {
             (onSelect == nil && standaloneFavorites) {
             return []
         }
-        let favoriteIDs: Set<String> = favoritesOnly
-            ? Set(favorites.favorites.lazy
-                .filter { $0.itemType == .exercise }
-                .map(\.itemID))
-            : []
         if onSelect == nil && browseActivity == .running && runningCategory != nil { return [] }
         return library.search(
             query: query,
@@ -475,9 +469,6 @@ struct ExerciseLibraryView: View {
                 sourceMatches = false
             }
 
-            let favoriteMatches =
-                !favoritesOnly || favoriteIDs.contains(entry.id.uuidString)
-
             // Free strength is a workout-start option, not a standalone
             // exercise for browsing, favoriting or opening in the library.
             // Keep it selectable only from an add-exercise flow.
@@ -488,7 +479,7 @@ struct ExerciseLibraryView: View {
             let activityMatches = onSelect != nil || browseActivity == nil ||
                 ATHLTHExerciseBrowseActivity.single(name: entry.name, category: entry.category,
                     bodyPart: entry.bodyPart) == browseActivity
-            return sourceMatches && favoriteMatches && isExercise && activityMatches
+            return sourceMatches && isExercise && activityMatches
         }
     }
 
@@ -518,15 +509,12 @@ struct ExerciseLibraryView: View {
         let single = displayedResults.map { ATHLTHExerciseBrowseRow.single($0, library.localizedExerciseName($0)) }
         guard onSelect == nil, !scannerResultsActive, selectedSection != .marketplace,
               selectedBodyPart == "All", selectedEquipment == "All" else { return single }
-        let favoriteIDs = favoritesOnly ? Set(favorites.favorites.lazy
-            .filter { $0.itemType == .exercise }.map(\.itemID)) : []
         let clean = ATHLTHWorkoutLibraryExerciseIndex.normalize(query)
         let compound = compoundRecords.filter { item in
             let activity = ATHLTHExerciseBrowseActivity.compound(item)
             return (selectedSection == .mine ? item.isPersonal : !item.isPersonal) &&
                 (browseActivity == nil || activity == browseActivity) &&
                 (runningCategory == nil || item.category == runningCategory) &&
-                (!favoritesOnly || favoriteIDs.contains(item.id)) &&
                 (clean.isEmpty || [item.title, item.category.title, item.detail, activity.title]
                     .contains { ATHLTHWorkoutLibraryExerciseIndex.normalize($0).contains(clean) })
         }.map { ATHLTHExerciseBrowseRow.compound($0) }
@@ -687,7 +675,7 @@ struct ExerciseLibraryView: View {
 
     private var pageFilterKey: String {
         [query, selectedBodyPart, selectedEquipment, selectedSection.rawValue,
-         String(favoritesOnly), String(standaloneFavorites), String(scannerResultsActive), browseActivity?.rawValue ?? "all",
+         String(standaloneFavorites), String(scannerResultsActive), browseActivity?.rawValue ?? "all",
          runningCategory?.rawValue ?? "all", String(compoundRevision)].joined(separator: "|")
     }
 
@@ -702,14 +690,12 @@ struct ExerciseLibraryView: View {
             let scanned = browseRows()
             presentation = (scanned, ATHLTHLibraryAlphabetLookup(items: scanned, id: { $0.id }, title: { $0.title }).targets)
         } else {
-            let favoriteIDs: Set<String> = favoritesOnly ? Set(favorites.favorites.lazy
-                .filter { $0.itemType == .exercise }.map(\.itemID)) : []
             presentation = resultsCache.resolve(
                 .init(filter: pageFilterKey, account: session.profile.userID,
                       catalogRevision: library.catalogRevision,
                       translationRevision: norwegianTranslations.revision,
                       norwegian: ATHLTHLocalization.isNorwegian,
-                      favoriteIDs: favoriteIDs),
+                      favoriteIDs: []),
                 entries: { browseRows() },
                 targets: { ATHLTHLibraryAlphabetLookup(items: $0, id: { $0.id }, title: { $0.title }).targets }
             )
@@ -936,7 +922,7 @@ struct ExerciseLibraryView: View {
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         .multilineTextAlignment(.center)
                         if selectedBodyPart != "All" || selectedEquipment != "All" ||
-                       !query.isEmpty || favoritesOnly || browseActivity != nil {
+                       !query.isEmpty || browseActivity != nil {
                             Button(ATHLTHLocalization.choose(
                                 english: "Clear filters", norwegian: "Nullstill filtrene"
                             )) {
@@ -946,7 +932,6 @@ struct ExerciseLibraryView: View {
                                 runningCategory = nil
                                 query = ""
                                 queryInput = ""
-                                favoritesOnly = false
                             }
                             .font(.subheadline.weight(.semibold))
                             .tint(ATHLTHPlanDesign.accent)
@@ -1248,7 +1233,6 @@ struct ExerciseLibraryView: View {
                 standaloneFavorites = false
                 selectedBodyPart = "All"
                 selectedEquipment = "All"
-                favoritesOnly = false
                 query = ""
                 queryInput = ""
             })
@@ -1555,7 +1539,6 @@ struct ExerciseLibraryView: View {
         queryInput = ""
         selectedBodyPart = "All"
         selectedEquipment = "All"
-        favoritesOnly = false
         selectedSection = .library
 
         let candidates = ATHLTHEquipmentScanCandidateSelector.select(
@@ -1760,40 +1743,10 @@ struct ExerciseLibraryView: View {
                 english: "Activity and exercise filters", norwegian: "Treningsform og øvelsesfiltre"
             ))
 
+            if onSelect != nil || browseActivity != nil ||
+                selectedBodyPart != "All" || selectedEquipment != "All" {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    if onSelect == nil {
-                    Button {
-                        favoritesOnly.toggle()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "star.fill")
-                            Text(
-                                ATHLTHLocalization.choose(
-                                    english: "Favorites",
-                                    norwegian: "Favoritter"
-                                )
-                            )
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(
-                            favoritesOnly
-                                ? Color.white
-                                : Color.primary
-                        )
-                        .padding(.horizontal, 11)
-                        .frame(minHeight: 44)
-                        .background(
-                            favoritesOnly
-                                ? ATHLTHTheme.accent
-                                : ATHLTHTheme.cardWarm
-                                    .opacity(0.72),
-                            in: Capsule()
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    }
-
                     if onSelect != nil || browseActivity == .strength {
                     Button {
                         equipmentFilterPresentation = ATHLTHEquipmentFilterPresentation(
@@ -1819,7 +1772,7 @@ struct ExerciseLibraryView: View {
                     }
 
                     if selectedBodyPart != "All" || selectedEquipment != "All" ||
-                       favoritesOnly || browseActivity != nil {
+                       browseActivity != nil {
                         Button(
                             ATHLTHLocalization.choose(
                                 english: "Clear",
@@ -1828,7 +1781,6 @@ struct ExerciseLibraryView: View {
                         ) {
                             selectedBodyPart = "All"
                             selectedEquipment = "All"
-                            favoritesOnly = false
                             browseActivity = nil
                             runningCategory = nil
                         }
@@ -1839,6 +1791,7 @@ struct ExerciseLibraryView: View {
             }
             // Keep the second horizontal filter strip compact as well.
             .frame(height: dynamicTypeSize.isAccessibilitySize ? 62 : 44)
+            }
         }
         .padding(.horizontal)
         .padding(.top, 8)
