@@ -26,7 +26,7 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         }
     }
 
-    func testAllBundledWorkoutMainsAreInSameDirectory() {
+    func testBundledWorkoutMainsExcludeStrengthAndHybridSessions() {
         let templates = WorkoutTemplateCatalogEntry.bundledCatalog
         let indexed = ATHLTHCompoundExerciseCatalog.build(
             running: [], workoutCatalog: templates, saved: []
@@ -39,7 +39,8 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
             }) else { continue }
             XCTAssertEqual(indexed.filter {
                 $0.sourceIDs.contains(template.id)
-            }.count, 1, "Unlinked bundled main: \(template.title)")
+            }.count, main.contains(where: { $0.kind == .exercise }) ? 0 : 1,
+                "Unexpected bundled main: \(template.title)")
         }
     }
 
