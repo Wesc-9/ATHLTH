@@ -111,4 +111,24 @@ final class ATHLTHCompoundExerciseProgressTests: XCTestCase {
         XCTAssertNil(ATHLTHCompoundExerciseProgress.bestMeasured([reported]))
         XCTAssertNotNil(ATHLTHCompoundExerciseProgress.bestMeasured([reported, measured]))
     }
+    func testPersonalPaceUsesLatestMeasuredResultAndExcludesReported() throws {
+        let exercise = try exercise()
+        let older = try XCTUnwrap(ATHLTHCompoundExerciseProgress.result(
+            for: exercise, steps: recorded(), id: UUID(),
+            date: Date(timeIntervalSince1970: 100), source: "iPhone"))
+        var slower = recorded()
+        for index in slower.indices where slower[index].phase == "work" {
+            slower[index].distanceMeters = 800
+        }
+        let latest = try XCTUnwrap(ATHLTHCompoundExerciseProgress.result(
+            for: exercise, steps: slower, id: UUID(),
+            date: Date(timeIntervalSince1970: 200), source: "Apple Watch"))
+        slower[0].isUserReported = true
+        let reported = try XCTUnwrap(ATHLTHCompoundExerciseProgress.result(
+            for: exercise, steps: slower, id: UUID(),
+            date: Date(timeIntervalSince1970: 300), source: "iPhone"))
+        XCTAssertEqual(ATHLTHCompoundExerciseProgress.latestMeasuredPace([older, reported, latest]), 300)
+        XCTAssertNil(ATHLTHCompoundExerciseProgress.latestMeasuredPace([reported]))
+        XCTAssertNil(ATHLTHCompoundExerciseProgress.latestMeasuredPace([]))
+    }
 }
