@@ -993,6 +993,10 @@ final class ExerciseLibraryStore: ObservableObject {
     /// Unlike legacy original-core entries, they must appear in normal
     /// search, AI candidate lists, and all library selection surfaces.
     static let featuredNativeExerciseSlugs: Set<String> = [
+        "athlth-native-hanging-oblique-knee-raise",
+        "athlth-native-trx-pike",
+        "athlth-native-trx-bosu-pike",
+        "athlth-native-strict-toes-to-bar",
         "athlth-native-up-down-carry",
         "athlth-native-reverse-crunch-with-lift",
         "athlth-native-short-side-plank",
@@ -1845,6 +1849,10 @@ final class ExerciseLibraryStore: ObservableObject {
         "Be treningspartneren fjerne vektskiven før du senker knærne i gulvet."
     ]
     private static let coreCollectionEnglishSteps: [String: [String]] = [
+        "hanging-oblique-knee-raise": ["Hang with active shoulders and bend your knees.","Curl your knees toward one side of your chest without swinging.","Lower slowly and alternate sides."],
+        "trx-pike": ["Place both feet in the straps and start in a high plank.","Raise your hips toward the ceiling with legs nearly straight.","Lower into plank without letting your lower back sag."],
+        "trx-bosu-pike": ["Set the BOSU dome up on a nonslip floor and place hands on the dome, feet in the straps.","Establish a stable high plank before lifting your hips with nearly straight legs.","Lower slowly, keeping the BOSU stable; stop if balance is lost."],
+        "strict-toes-to-bar": ["Hang from a secure bar with active shoulders and straight legs.","Curl your pelvis and lift your legs until your toes reach the bar near your hands.","Lower under control to a full hang without swinging; use a smaller range if necessary."],
         "up-down-carry": ["Hold one light kettlebell overhead and another at your side.","Walk slowly with ribs over pelvis and shoulders stable.","Lower the weights safely and switch sides."],
         "reverse-crunch-with-lift": ["Lie on your back with knees bent above hips.","Curl the pelvis off the floor, lifting knees toward the chest.","Lower the pelvis slowly without swinging the legs."],
         "short-side-plank": ["Lie on your side with knees bent and elbow below shoulder.","Lift hips until shoulders, hips and knees align.","Breathe steadily, lower and repeat on the other side."],
@@ -1857,6 +1865,10 @@ final class ExerciseLibraryStore: ObservableObject {
         "weighted-decline-crunch": ["Secure your feet on a decline bench and hold a light plate against your chest.","Curl your ribcage toward your pelvis without sitting fully upright.","Lower slowly and avoid jerking or pulling with your hips."]
     ]
     private static let coreCollectionNorwegianSteps: [String: [String]] = [
+        "hanging-oblique-knee-raise": ["Heng med aktive skuldre og bøy knærne.","Rull knærne skrått mot én side av brystet uten å svinge.","Senk rolig og bytt side."],
+        "trx-pike": ["Plasser begge føttene i slyngene og start i høy planke.","Løft hoftene mot taket med nesten strake bein.","Senk tilbake til planke uten å svaie i korsryggen."],
+        "trx-bosu-pike": ["Plasser BOSU med kuppelen opp på sklisikkert gulv, hendene på kuppelen og føttene i slyngene.","Finn en stabil høy planke før du løfter hoftene med nesten strake bein.","Senk kontrollert og hold BOSU stabil; stopp hvis du mister balansen."],
+        "strict-toes-to-bar": ["Heng fra en sikker stang med aktive skuldre og strake bein.","Rull bekkenet og løft beina til tærne når stangen nær hendene.","Senk kontrollert til fullt heng uten sving; bruk kortere utslag ved behov."],
         "up-down-carry": ["Hold én lett kettlebell over hodet og én langs siden.","Gå rolig med ribbeina over bekkenet og stabile skuldre.","Senk vektene kontrollert og bytt side."],
         "reverse-crunch-with-lift": ["Ligg på ryggen med bøyde knær over hoftene.","Rull bekkenet opp fra gulvet og før knærne mot brystet.","Senk bekkenet rolig uten å svinge beina."],
         "short-side-plank": ["Ligg på siden med bøyde knær og albuen under skulderen.","Løft hoften til skuldre, hofter og knær er på linje.","Pust rolig, senk og gjenta på motsatt side."],
@@ -1869,6 +1881,10 @@ final class ExerciseLibraryStore: ObservableObject {
         "weighted-decline-crunch": ["Fest føttene på en skråbenk og hold en lett vektskive mot brystet.","Rull ribbeina mot bekkenet uten å sette deg helt opp.","Senk rolig uten rykk eller kraftig hoftebevegelse."]
     ]
     private static let coreCollectionDifficulty: [String: String] = [
+        "hanging-oblique-knee-raise": "Intermediate",
+        "trx-pike": "Advanced",
+        "trx-bosu-pike": "Advanced",
+        "strict-toes-to-bar": "Advanced",
         "up-down-carry": "Advanced",
         "reverse-crunch-with-lift": "Intermediate",
         "short-side-plank": "Beginner",
@@ -1882,6 +1898,10 @@ final class ExerciseLibraryStore: ObservableObject {
     ]
 
     private static let nativeSeeds: [NativeExerciseSeed] = [
+            .init(slug: "hanging-oblique-knee-raise", name: "Hanging Oblique Knee Raise", norwegianName: "Hengende skrå kneløft", primary: "Core", secondary: ["Forearms","Hip Flexors"], equipment: ["Pull-up Bar"], englishInstruction: "Train the obliques with a controlled diagonal pelvic curl.", norwegianInstruction: "Tren skrå magemuskler med kontrollert diagonal bekkenrull."),
+            .init(slug: "trx-pike", name: "TRX Pike", norwegianName: "Pike i treningsslynge", primary: "Core", secondary: ["Shoulders","Hip Flexors"], equipment: ["Suspension Trainer"], englishInstruction: "Train abdominal compression and shoulder stability in suspension.", norwegianInstruction: "Tren magekompresjon og skulderstabilitet i slynge."),
+            .init(slug: "trx-bosu-pike", name: "TRX BOSU Pike", norwegianName: "Pike i treningsslynge på BOSU", primary: "Core", secondary: ["Shoulders","Hip Flexors"], equipment: ["Suspension Trainer","BOSU"], englishInstruction: "Combine suspended hip flexion with an unstable hand support.", norwegianInstruction: "Kombiner hoftefleksjon i slynge med ustabil håndstøtte."),
+            .init(slug: "strict-toes-to-bar", name: "Strict Toes-to-Bar", norwegianName: "Hengende beinløft helt til stang", primary: "Core", secondary: ["Hip Flexors","Forearms","Lats"], equipment: ["Pull-up Bar"], englishInstruction: "Train full-range hanging abdominal compression without kipping.", norwegianInstruction: "Tren hengende magekompresjon i fullt bevegelsesutslag uten kipping."),
             .init(slug: "up-down-carry", name: "Up/Down Carry", norwegianName: "Asymmetrisk bæring", primary: "Core", secondary: ["Shoulders","Forearms"], equipment: ["Kettlebell"], englishInstruction: "Challenge trunk stability with unequal arm positions.", norwegianInstruction: "Utfordre kjernestabiliteten med ulike armposisjoner."),
             .init(slug: "reverse-crunch-with-lift", name: "Reverse Crunch with Lift", norwegianName: "Omvendt crunch med bekkenløft", primary: "Core", secondary: [], equipment: ["Bodyweight"], englishInstruction: "Emphasize controlled posterior pelvic tilt.", norwegianInstruction: "Tren kontrollert bakovertilt av bekkenet."),
             .init(slug: "short-side-plank", name: "Short Side Plank", norwegianName: "Sideplanke på knær", primary: "Core", secondary: ["Shoulders","Glutes"], equipment: ["Bodyweight"], englishInstruction: "Build lateral trunk stability with a shorter lever.", norwegianInstruction: "Bygg sidestabilitet med kortere vektarm."),
