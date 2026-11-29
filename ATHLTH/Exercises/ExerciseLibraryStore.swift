@@ -1596,6 +1596,28 @@ final class ExerciseLibraryStore: ObservableObject {
         return (start, middle == start || middle == peak ? nil : middle, peak)
     }
 
+    // Some canonical RepDB records have the same movement in the built-in catalog.
+    private static let repDBArtworkAliases: [String: String] = [
+        "ski-erg": "athlth:skierg",
+        "sled-push": "athlth:sled-push",
+        "rowing-machine": "athlth:rowing",
+        "wall-ball": "athlth:wall-ball",
+        "cable-curl": "athlth-native-cable-curl",
+        "chin-ups": "athlth-native-chin-up",
+        "skull-crusher": "athlth-native-skullcrusher",
+        "leg-curl": "athlth-native-leg-curl"
+    ]
+
+    static func repDBArtworkPair(
+        for sourceID: String, in index: [String: URL]
+    ) -> (start: URL, middle: URL?, peak: URL)? {
+        if let artwork = originalArtworkPair(for: sourceID, in: index) {
+            return artwork
+        }
+        guard let alias = repDBArtworkAliases[sourceID] else { return nil }
+        return nativeArtworkPair(for: alias, in: index)
+    }
+
     static func nativeArtworkPair(
         for sourceID: String, in index: [String: URL]
     ) -> (start: URL, middle: URL?, peak: URL)? {
@@ -1611,8 +1633,19 @@ final class ExerciseLibraryStore: ObservableObject {
             return originalArtworkPair(for: "v-ups", in: index)
         case "athlth-native-test-bodyweight-squat":
             return originalArtworkPair(for: "bodyweight-squat", in: index)
+        case "athlth-native-back-squat":
+            return originalArtworkPair(for: "squat", in: index)
+        case "athlth-native-goblet-squat":
+            return originalArtworkPair(for: "db-goblet-squat", in: index)
+        case "athlth-native-chest-supported-row":
+            return originalArtworkPair(for: "chest-supported-db-row", in: index)
+        case "athlth-native-overhead-triceps-extension":
+            return originalArtworkPair(for: "overhead-tricep-extension", in: index)
         default:
-            return nil
+            guard let canonical = ATHLTHExerciseReferenceResolver.reviewedReplacementSlug(id: nil, slug: sourceID) else {
+                return nil
+            }
+            return originalArtworkPair(for: canonical, in: index)
         }
     }
 
@@ -1620,7 +1653,7 @@ final class ExerciseLibraryStore: ObservableObject {
         guard let sourceID = entry.sourceIdentifier else { return nil }
         switch entry.source {
         case .repDB:
-            return originalArtworkPair(for: sourceID, in: originalArtworkIndex)?.middle
+            return repDBArtworkPair(for: sourceID, in: originalArtworkIndex)?.middle
         case .athlthCatalog:
             return nativeArtworkPair(for: sourceID, in: originalArtworkIndex)?.middle
         default:
@@ -1629,7 +1662,7 @@ final class ExerciseLibraryStore: ObservableObject {
     }
 
     private func mapRepDB(_ source: RepDBExercise) -> ExerciseLibraryEntry {
-        let originalArt = Self.originalArtworkPair(for: source.id, in: Self.originalArtworkIndex)
+        let originalArt = Self.repDBArtworkPair(for: source.id, in: Self.originalArtworkIndex)
         let startURL = source.images?.flat?.start
             .flatMap { URL(string: $0, relativeTo: imageBaseURL)?.absoluteURL }
         let peakURL = source.images?.flat?.peak

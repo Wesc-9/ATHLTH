@@ -24,6 +24,9 @@
 
 - De interne stasjonsoppføringene har gjennomgått øvelsestekst på bokmål og engelsk. Bildeserier dekker SkiErg, Sled push, Sled pull med tau, Burpee med lengdehopp, Romaskin, Farmer’s carry, Gående utfall med sandsekk, Wall ball, Utfall på stedet, Armheving med håndløft. Testoppføringen for knebøy bruker serien for knebøy med kroppsvekt.
 
+- Egne serier og øvelsestekst på bokmål og engelsk for benkpress med stang, markløft med stang, foroverbøyd roing med stang, nedtrekk med bredt grep, skulderpress med stang, goblet squat med manual, bryststøttet roing med manualer, triceps nedpress med tau, tricepspress over hodet med manual, sittende skulderpress med manualer.
+- Kontrollerte ekvivalenter mellom planene og RepDB bruker samme bildepar og mellombilde. De åtte offentlige motstykkene til tidligere illustrerte innebygde øvelser har også fått gjennomgått øvelsestekst på begge språk.
+
 ## Øvelsestekst på bokmål og engelsk
 
 - `ExerciseNames.json` og `ExerciseDetails.json` har gjennomgåtte tekster for alle 53 RepDB-oppføringene med egne ATHLTH-bilder, inkludert de tre nye bildeseriene. Hver oppføring har norsk navn og beskrivelse, tre steg og ett teknikktips på begge språk. Øvelses-ID-ene er uendret.
