@@ -164,6 +164,11 @@ enum ATHLTHExerciseReferenceResolver {
     /// Reviewed equivalent names, not generic similarity heuristics.
     /// A missing dictionary key is deliberately unresolved.
     private static let nativeAliases: [String: String] = [
+        "up down carry": "up-down-carry",
+        "reverse crunch with lift": "reverse-crunch-with-lift",
+        "short side plank": "short-side-plank",
+        "copenhagen plank with leg raise": "copenhagen-plank-leg-raise",
+        "ab mat reverse crunch": "ab-mat-reverse-crunch",
         "garhammer raise": "garhammer-raise",
         "face away cable crunch": "face-away-cable-crunch",
         "ab mat crunch": "ab-mat-crunch",
