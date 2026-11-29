@@ -128,14 +128,25 @@ enum ATHLTHWorkoutExerciseBinding {
     /// private/custom IDs; missing RepDB targets leave the old record intact.
     struct DuplicateIndex {
         private let repDB: [String: ExerciseLibraryEntry]
+        private let byID: [UUID: ExerciseLibraryEntry]
+        private let sharedByID: [UUID: ExerciseLibraryEntry]
 
         init(library: [ExerciseLibraryEntry]) {
+            byID = Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            sharedByID = Dictionary(library.compactMap { entry -> (UUID, ExerciseLibraryEntry)? in
+                guard entry.source == .custom, let id = entry.exercise.sharedSourceExerciseID else { return nil }
+                return (id, entry)
+            }, uniquingKeysWith: { first, _ in first })
             let grouped = Dictionary(grouping: library.filter {
                 $0.source == .repDB && $0.sourceIdentifier != nil
             }, by: { $0.sourceIdentifier ?? "" })
             repDB = grouped.compactMapValues { entries in
                 entries.count == 1 ? entries[0] : nil
             }
+        }
+
+        func exactEntry(for id: UUID) -> ExerciseLibraryEntry? {
+            byID[id] ?? sharedByID[id]
         }
 
         private func replacement(_ target: String?) -> ExerciseLibraryEntry? {
@@ -275,11 +286,7 @@ enum ATHLTHWorkoutExerciseBinding {
             let exercise = workout.exercises[i]
             var match: ExerciseLibraryEntry?
             if let id = exercise.exerciseID {
-                match = library.first(where: { $0.id == id }) ??
-                    library.first(where: {
-                        $0.source == .custom &&
-                        $0.exercise.sharedSourceExerciseID == id
-                    })
+                match = duplicateIndex.exactEntry(for: id)
             } else if exercise.embeddedExercise.instructions.isEmpty {
                 // Older plans store a separate PlannedExercise instead of a
                 // canonical block. Resolve using the same exact/curated rules
