@@ -286,6 +286,9 @@ private struct ATHLTHSceneRootView: View {
             .frame(width: 0, height: 0)
         }
         .onAppear {
+            if appSession.signedIn, !appSession.previewModeEnabled {
+                settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID)
+            }
             RecoverySorenessStore.configureAccount(appSession.signedIn ? appSession.profile.userID : nil)
             ATHLTHMetricDeliveryObserver.install()
             applyResourcePolicyIfNeeded()
@@ -356,6 +359,10 @@ private struct ATHLTHSceneRootView: View {
 
     private var scenePreferences: some View {
         sceneLifecycle
+        .onChange(of: settings.workoutSetupPreference) { _, _ in
+            guard appSession.signedIn, !appSession.previewModeEnabled else { return }
+            Task { await accountService.syncWorkoutSetup(session: appSession, settings: settings) }
+        }
         .onChange(of: settings.audioCoachGroups) { _, _ in
             audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)
         }
@@ -389,6 +396,9 @@ private struct ATHLTHSceneRootView: View {
     private var sceneAccount: some View {
         scenePreferences
         .onChange(of: appSession.signedIn) { _, signedIn in
+            if signedIn, !appSession.previewModeEnabled {
+                settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID)
+            }
             RecoverySorenessStore.configureAccount(signedIn ? appSession.profile.userID : nil)
             scheduleAutomaticOfflinePreparation()
             if !signedIn {
@@ -448,6 +458,7 @@ private struct ATHLTHSceneRootView: View {
         .task(id: "\(appSession.profile.userID)-\(appSession.signedIn)-\(scenePhase == .active)") {
             guard appSession.signedIn, scenePhase == .active else { return }
             while !Task.isCancelled {
+                await accountService.syncWorkoutSetup(session: appSession, settings: settings)
                 // One foreground cadence owns all low-priority account
                 // reconciliation. Goal edits still schedule an immediate
                 // debounced sync from their existing change observers.
@@ -480,6 +491,9 @@ private struct ATHLTHSceneRootView: View {
     private var sceneConnectivity: some View {
         sceneSync
         .onChange(of: appSession.profile.userID) { _, _ in
+            if appSession.signedIn, !appSession.previewModeEnabled {
+                settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID)
+            }
             RecoverySorenessStore.configureAccount(appSession.signedIn ? appSession.profile.userID : nil)
             notifications.switchAccount(
                 appSession.signedIn ? appSession.profile.userID : nil
@@ -510,6 +524,7 @@ private struct ATHLTHSceneRootView: View {
             for: .athlthNetworkConnectivityRestored
         )) { _ in
             guard appSession.signedIn, scenePhase == .active else { return }
+            Task { await accountService.syncWorkoutSetup(session: appSession, settings: settings) }
             // StoreKit, Cloud Backup and Studio plan sync each retain their
             // own permission/account checks. Offline saves are never gated
             // on these network operations.
