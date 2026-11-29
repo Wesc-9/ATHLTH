@@ -21,6 +21,28 @@
       ]
     }
   },
+  "arnold-press": {
+    "summary": "Skulderpress med manualer der hendene roteres gradvis under løftet.",
+    "instructions": [
+      "Hold en manual ved hver skulder med håndflatene vendt mot deg og albuene foran kroppen.",
+      "Press manualene over hodet mens du vender håndflatene frem og lar albuene gå ut til sidene.",
+      "Senk vektene rolig og roter hendene tilbake til startposisjonen."
+    ],
+    "tips": [
+      "Roter hendene jevnt gjennom presset."
+    ],
+    "english": {
+      "summary": "A dumbbell shoulder press with a gradual rotation of the hands.",
+      "instructions": [
+        "Hold a dumbbell near each shoulder with your palms facing you and your elbows in front.",
+        "Press the dumbbells overhead while turning your palms forward and letting your elbows open out.",
+        "Lower the weights slowly and reverse the rotation to return to the start."
+      ],
+      "tips": [
+        "Keep the rotation smooth through the press."
+      ]
+    }
+  },
   "assisted-pull-ups": {
     "summary": "Pull-up i apparat der en motvekt løfter plattformen under knærne.",
     "instructions": [
@@ -1869,6 +1891,28 @@
       ]
     }
   },
+  "cable-external-rotation": {
+    "summary": "Stående skulderrotasjon med bøyd albue inntil siden.",
+    "instructions": [
+      "Still trinsen i albuehøyde. Stå med siden mot apparatet og grip håndtaket med hånden lengst unna.",
+      "Hold albuen bøyd omtrent 90 grader og roter underarmen utover.",
+      "Før underarmen rolig tilbake mot magen uten å flytte albuen. Fullfør settet og bytt side."
+    ],
+    "tips": [
+      "Velg en lett belastning du kan kontrollere uten å vri overkroppen."
+    ],
+    "english": {
+      "summary": "A standing shoulder rotation with the elbow bent and held at the side.",
+      "instructions": [
+        "Set the pulley at elbow height. Stand side-on and take the handle with the hand farthest from the machine.",
+        "Keep that elbow bent about 90 degrees and rotate your forearm away from your body.",
+        "Return slowly toward your abdomen without moving your elbow. Finish the set and switch sides."
+      ],
+      "tips": [
+        "Use a light load you can control without turning your torso."
+      ]
+    }
+  },
   "cable-fly": {
     "summary": "Stående brystflyes med ett håndtak i hver hånd og begge trinsene høyt.",
     "instructions": [
@@ -1888,6 +1932,28 @@
       ],
       "tips": [
         "Keep your elbows softly bent through the entire arc."
+      ]
+    }
+  },
+  "cable-lateral-raise": {
+    "summary": "Stående sidehev med lav trinse og ett håndtak.",
+    "instructions": [
+      "Stå med siden mot en lav trinse og grip håndtaket med hånden lengst unna.",
+      "Løft armen ut til siden til omtrent skulderhøyde mens du holder lett bøy i albuen.",
+      "Senk armen rolig, fullfør repetisjonene og bytt side."
+    ],
+    "tips": [
+      "Hold overkroppen oppreist mens kabelen går foran kroppen."
+    ],
+    "english": {
+      "summary": "A standing lateral raise with a low pulley and a single handle.",
+      "instructions": [
+        "Stand side-on to a low pulley and grip the handle with the hand farthest from it.",
+        "Lift that arm out to the side to about shoulder height, keeping a small bend in the elbow.",
+        "Lower it slowly, complete your repetitions and switch sides."
+      ],
+      "tips": [
+        "Keep your torso upright while the cable crosses in front of you."
       ]
     }
   },
@@ -2482,6 +2548,28 @@
       ],
       "tips": [
         "Let your elbows point back diagonally during the descent."
+      ]
+    }
+  },
+  "dumbbell-front-raise": {
+    "summary": "Skulderøvelse der du løfter manualene rett frem foran kroppen.",
+    "instructions": [
+      "Stå med manualene foran lårene og lett bøy i albuene.",
+      "Løft én eller begge manualene rett frem til omtrent skulderhøyde.",
+      "Senk vektene rolig mens du holder overkroppen i samme vinkel."
+    ],
+    "tips": [
+      "Velg en vekt du kan løfte uten å lene deg bakover."
+    ],
+    "english": {
+      "summary": "A shoulder exercise where you raise dumbbells forward in front of the body.",
+      "instructions": [
+        "Stand with the dumbbells in front of your thighs and your elbows slightly bent.",
+        "Raise one or both dumbbells straight forward to about shoulder height.",
+        "Lower the weights slowly without changing your torso angle."
+      ],
+      "tips": [
+        "Use a weight you can lift without leaning back."
       ]
     }
   },
@@ -3167,6 +3255,50 @@
       ]
     }
   },
+  "machine-reverse-fly": {
+    "summary": "Bryststøttet øvelse i apparat for baksiden av skuldrene.",
+    "instructions": [
+      "Sitt vendt mot brystputen og still håndtakene i skulderhøyde. Grip dem med lett bøy i albuene.",
+      "Før armene ut og bakover i en bred bue mens brystet holdes mot puten.",
+      "Før håndtakene kontrollert frem igjen."
+    ],
+    "tips": [
+      "Hold samme lette bøy i albuene gjennom hele buen."
+    ],
+    "english": {
+      "summary": "A chest-supported machine fly for the back of the shoulders.",
+      "instructions": [
+        "Sit facing the pad and set the handles at shoulder height. Grip them with slightly bent elbows.",
+        "Open your arms out and back in a wide arc while keeping your chest on the pad.",
+        "Bring the handles forward again under control."
+      ],
+      "tips": [
+        "Keep the same small elbow bend through the whole arc."
+      ]
+    }
+  },
+  "machine-shoulder-press": {
+    "summary": "Sittende press over hodet med støtte for ryggen.",
+    "instructions": [
+      "Still setet slik at håndtakene starter omtrent i skulderhøyde. Sitt med ryggen mot puten og begge føttene i gulvet.",
+      "Press begge håndtakene opp til armene er nesten strake.",
+      "Senk håndtakene rolig til skulderhøyde."
+    ],
+    "tips": [
+      "Hold håndleddene i forlengelsen av underarmene mens du presser."
+    ],
+    "english": {
+      "summary": "A seated overhead press with the back supported by a pad.",
+      "instructions": [
+        "Adjust the seat so the handles start near shoulder height. Sit with your back against the pad and both feet planted.",
+        "Press both handles up until your arms are nearly straight.",
+        "Lower the handles slowly to shoulder height."
+      ],
+      "tips": [
+        "Keep your wrists in line with your forearms as you press."
+      ]
+    }
+  },
   "mountain-climbers": {
     "summary": "Høy planke der du trekker knærne vekselvis mot brystet.",
     "instructions": [
@@ -3208,6 +3340,28 @@
       ],
       "tips": [
         "Keep your ribs still and avoid swinging between reps."
+      ]
+    }
+  },
+  "one-arm-dumbbell-shoulder-press": {
+    "summary": "Stående press over hodet med én manual.",
+    "instructions": [
+      "Stå oppreist med én manual i skulderhøyde og håndflaten vendt frem.",
+      "Press manualen over hodet til armen er nesten strak.",
+      "Senk den rolig til skulderen. Fullfør repetisjonene før du bytter arm."
+    ],
+    "tips": [
+      "Velg en vekt du kan kontrollere uten å lene deg til siden."
+    ],
+    "english": {
+      "summary": "A standing overhead press with one dumbbell.",
+      "instructions": [
+        "Stand upright with one dumbbell at shoulder height and your palm facing forward.",
+        "Press the dumbbell overhead until your arm is nearly straight.",
+        "Lower it slowly to your shoulder. Complete your repetitions before switching arms."
+      ],
+      "tips": [
+        "Pick a weight you can control without leaning to either side."
       ]
     }
   },
@@ -3670,6 +3824,28 @@
       ],
       "tips": [
         "Let the movement come from your ankles."
+      ]
+    }
+  },
+  "seated-dumbbell-lateral-raise": {
+    "summary": "Sittende løft med manualer ut til sidene for skuldrene.",
+    "instructions": [
+      "Sitt oppreist på en benk med føttene i gulvet og en manual hengende på hver side.",
+      "Løft begge armene ut til sidene til omtrent skulderhøyde med lett bøy i albuene.",
+      "Senk manualene rolig til armene er tilbake langs siden."
+    ],
+    "tips": [
+      "Hold overkroppen i ro og unngå å heve skuldrene mens du løfter."
+    ],
+    "english": {
+      "summary": "A seated dumbbell raise out to the sides for the shoulders.",
+      "instructions": [
+        "Sit upright on a bench with your feet planted and a dumbbell hanging at each side.",
+        "Lift both arms out to the sides to about shoulder height with a small bend in the elbows.",
+        "Lower the dumbbells slowly until your arms return to your sides."
+      ],
+      "tips": [
+        "Keep your torso still and avoid shrugging as you lift."
       ]
     }
   },
