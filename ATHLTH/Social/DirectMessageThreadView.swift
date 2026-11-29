@@ -129,6 +129,7 @@ struct DirectMessageThreadView: View {
             .hidden,
             for: .tabBar
         )
+        .athlthHideCoachDock()
         .safeAreaInset(edge: .bottom) {
             bottomBar
         }
