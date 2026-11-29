@@ -1,0 +1,158 @@
+name: ATHLTH Home Scroll Performance
+on:
+  workflow_dispatch:
+  push:
+    branches: [release/v3.0.8]
+    paths:
+      - UITests/**
+      - ATHLTH/Home/**
+      - ATHLTH/Views/ProductRootTabView.swift
+      - project.yml
+      - .github/workflows/home-scroll-performance.yml
+concurrency:
+  group: athlth-home-scroll-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  home-scroll:
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 27
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.0.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Install XcodeGen and tools
+        run: |
+          brew install xcodegen
+          brew install imagemagick
+
+      - name: Cache public SwiftPM repository objects
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ATHLTHSourcePackages/repositories
+          key: swiftpm-repos-xcode27-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('project.yml', '**/Package.resolved') }}
+          restore-keys: |
+            swiftpm-repos-xcode27-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Prepare simulator build
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/optimize_hero_assets.sh
+          python3 scripts/prepare_repdb_offline.py
+          cp project.yml project-hybrid-tests.yml
+          python3 - project-hybrid-tests.yml <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          contents = path.read_text()
+          contents = contents.replace(
+              "      - target: ATHLTHWatchApp\n        embed: true\n", ""
+          )
+          path.write_text(contents)
+          PY
+          xcodegen generate --spec project-hybrid-tests.yml
+
+      - name: Measure Home scrolling on iPhone Simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVICE_MATRIX="$RUNNER_TEMP/athlth-test-simulators.txt"
+          DEVICE_JSON="$RUNNER_TEMP/athlth-test-registered-devices.json"
+          xcrun simctl list devices available -j > "$DEVICE_JSON"
+          python3 scripts/select_iphone_simulators.py < "$DEVICE_JSON" > "$DEVICE_MATRIX"
+          test -s "$DEVICE_MATRIX"
+          # Create a job-owned device using an actually registered runtime/type
+          # pair; never reuse a pre-existing, potentially wedged simulator.
+          python3 - "$DEVICE_JSON" "$DEVICE_MATRIX" <<'PY' > "$RUNNER_TEMP/athlth-test-device-types.txt"
+          import json, pathlib, sys
+          devices = json.loads(pathlib.Path(sys.argv[1]).read_text())["devices"]
+          pairs = {
+              d["udid"]: (runtime, d.get("deviceTypeIdentifier"))
+              for runtime, entries in devices.items() for d in entries
+              if d.get("udid")
+          }
+          for row in pathlib.Path(sys.argv[2]).read_text().splitlines():
+              _, udid, label = row.split("|", 2)
+              runtime, device_type = pairs[udid]
+              if not device_type:
+                  raise SystemExit(f"Missing device type for registered iPhone {label}")
+              print(f"{runtime}|{device_type}|{label}")
+          PY
+          test -s "$RUNNER_TEMP/athlth-test-device-types.txt"
+          UDID=""
+          cleanup_simulator() {
+            if [ -n "$UDID" ]; then
+              perl -e 'alarm shift; exec @ARGV' 45 xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+              perl -e 'alarm shift; exec @ARGV' 45 xcrun simctl delete "$UDID" >/dev/null 2>&1 || true
+              UDID=""
+            fi
+          }
+          trap cleanup_simulator EXIT
+          simulator_ready=0
+          while IFS='|' read -r runtime device_type label; do
+            for attempt in 1 2 3; do
+              echo "::group::Fresh hybrid simulator: $label, attempt $attempt/3"
+              cleanup_simulator
+              if UDID=$(perl -e 'alarm shift; exec @ARGV' 60 xcrun simctl create "ATHLTH-hybrid-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$attempt" "$device_type" "$runtime"); then
+                if perl -e 'alarm shift; exec @ARGV' 90 xcrun simctl boot "$UDID"; then
+                  # bootstatus may stall on a hosted runner even after launchd
+                  # is responding. Require both Booted state and live services.
+                  if ! perl -e 'alarm shift; exec @ARGV' 150 xcrun simctl bootstatus "$UDID" -b; then
+                    echo "::warning::bootstatus stalled; checking actual device state and services."
+                  fi
+                  for probe in 1 2 3; do
+                    if xcrun simctl list devices booted -j | python3 -c 'import json,sys; target=sys.argv[1]; sys.exit(0 if any(d.get("udid")==target and d.get("state")=="Booted" for group in json.load(sys.stdin)["devices"].values() for d in group) else 1)' "$UDID" &&
+                       perl -e 'alarm shift; exec @ARGV' 45 xcrun simctl spawn "$UDID" launchctl list >/dev/null; then
+                      simulator_ready=1
+                      break
+                    fi
+                    sleep 5
+                  done
+                fi
+              else
+                UDID=""
+              fi
+              if [ "$simulator_ready" -eq 1 ]; then
+                echo "::notice::Fresh simulator ready: $UDID"
+                echo "::endgroup::"
+                break
+              fi
+              echo "::warning::Simulator infrastructure failure before XCTest; discarding this device."
+              perl -e 'alarm shift; exec @ARGV' 25 xcrun simctl list devices 2>&1 | tail -60 || true
+              echo "::endgroup::"
+              cleanup_simulator
+            done
+            if [ "$simulator_ready" -eq 1 ]; then break; fi
+          done < "$RUNNER_TEMP/athlth-test-device-types.txt"
+          if [ "$simulator_ready" -ne 1 ]; then
+            echo "::error::SIMULATOR_STARTUP_FAILURE: no fresh compatible iPhone simulator became ready; XCTest was not executed."
+            exit 1
+          fi
+          # Run the complete targeted suite exactly once on the ready device.
+          # A compile or XCTest failure must fail the job, never be retried as startup.
+          xcodebuild \
+            -project ATHLTH.xcodeproj \
+            -scheme ATHLTH \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/ATHLTHSourcePackages" \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -parallel-testing-enabled NO \
+            -maximum-concurrent-test-simulator-destinations 1 \
+            -jobs 3 \
+            -derivedDataPath "$RUNNER_TEMP/HybridDerivedData" \
+            -resultBundlePath "$RUNNER_TEMP/HomeScroll.xcresult" \
+            -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests \
+            test CODE_SIGNING_ALLOWED=NO
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-scroll-xcresult
+          path: ${{ runner.temp }}/HomeScroll.xcresult
