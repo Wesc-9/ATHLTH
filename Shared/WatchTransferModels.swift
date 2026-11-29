@@ -2928,6 +2928,8 @@ struct WatchPetCatalogTransfer: Codable, Hashable {
 struct WatchAccountIdentityTransfer: Codable, Hashable {
     let ownerID: UUID?
     let updatedAt: Date
+    // Optional for compatibility with earlier iPhone and Watch builds.
+    var workoutSetupMode: String? = nil
 }
 
 struct WatchPetSelectionTransfer: Codable, Hashable {
