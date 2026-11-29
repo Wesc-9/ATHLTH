@@ -117,6 +117,16 @@ enum ATHLTHCoachLibraryGate {
 
 @MainActor
 enum ATHLTHCoachChatWorkoutFactory {
+    private static func isStaticCore(_ entry: ExerciseLibraryEntry) -> Bool {
+        let identifiers: Set<String> = [
+            "plank", "side-plank", "hollow-body-hold",
+            "athlth-native-plank", "athlth-native-side-plank",
+            "athlth-native-hollow-body-hold", "athlth-native-weighted-plank",
+            "athlth-native-short-side-plank"
+        ]
+        return entry.sourceIdentifier.map(identifiers.contains) ?? false
+    }
+
     static func makeDrafts(_ intake: ATHLTHCoachChatWorkoutIntake, library: [ExerciseLibraryEntry]) -> [ATHLTHCoachChatWorkoutDraft] {
         guard (1...3).contains(intake.alternatives), (15...60).contains(intake.minutes),
               intake.date >= Calendar.current.startOfDay(for: Date()) else { return [] }
@@ -135,11 +145,15 @@ enum ATHLTHCoachChatWorkoutFactory {
         let bodyweight = intake.place == .outdoors || intake.place == .home
         let candidates = StrengthAIExerciseSelectionPolicy.available(from: library, excluding: [],
             source: intake.ownOnly ? .mine : .library,
-            focuses: intake.focus == .arms ? ["Biceps", "Triceps"] : intake.focus.muscle.map { [$0] } ?? [], equipment: nil, primaryOnly: true,
+            focuses: intake.focus == .arms ? ["Biceps", "Triceps"] : intake.focus.muscle.map { [$0] } ?? [], equipment: nil, includeTimed: intake.focus == .core, primaryOnly: true,
             additionalFilter: { entry in
                 guard !bodyweight || (!entry.exercise.equipment.isEmpty && entry.exercise.equipment.allSatisfy({
                     ["bodyweight", "body weight", "none", "no equipment", "kroppsvekt"].contains($0.lowercased())
                 })) else { return false }
+                // Only opt in reviewed static core movements; do not turn
+                // distance/cardio targets into strength hold prescriptions.
+                if entry.exercise.snapshot.defaultStrengthTargetKind != .reps &&
+                    !isStaticCore(entry) { return false }
                 let difficulty = entry.difficulty?.lowercased() ?? ""
                 if intake.experience == .beginner && difficulty == "advanced" { return false }
                 return true
@@ -159,7 +173,14 @@ enum ATHLTHCoachChatWorkoutFactory {
             var workout = PlannedSession(id: UUID(), title: title, kind: .strength,
                 scheduledStart: nil, durationMinutes: intake.minutes, targetDistanceKilometers: nil,
                 targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: exercises, notes: nil)
-            let blocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+            let timedIDs = Set(entries.filter { isStaticCore($0) }.map(\.id))
+            var blocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+            for index in blocks.indices where blocks[index].kind == .exercise {
+                guard let id = blocks[index].exerciseID, timedIDs.contains(id) else { continue }
+                blocks[index].repetitions = nil
+                blocks[index].durationSeconds = intake.experience == .beginner ? 20 : 30
+                blocks[index].targetEffortRPE = nil
+            }
             ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,
                 estimatedMinutes: intake.minutes, to: &workout)
             guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady,
