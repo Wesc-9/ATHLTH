@@ -499,6 +499,7 @@ struct ExerciseLibraryView: View {
         if savedMainSectionIDs != savedIDs { savedMainSectionIDs = savedIDs }
         let updated = ATHLTHCompoundExerciseCatalog.build(
             running: runningLibrary.allTemplates, workoutCatalog: workoutCatalog.entries, saved: saved)
+            .filter { $0.category != .strength }
         // A return from a detail screen must not invalidate the browse window
         // when the underlying catalog has not changed.
         let unchanged = updated.count == compoundRecords.count &&
