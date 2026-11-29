@@ -3312,6 +3312,7 @@ private struct GarminConnectionSetupView: View {
 
 private struct ATHLTHTrainingSettingsView: View {
     @EnvironmentObject private var settings: AppSettingsStore
+    @EnvironmentObject private var session: AppSessionStore
     private var watchSelection = ATHLTHWatchLaunchSelection()
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -3324,7 +3325,16 @@ private struct ATHLTHTrainingSettingsView: View {
                     NavigationLink {
                         ATHLTHPremiumSettingsChoices(title: tr("Default setup", "Standardoppsett"),
                             subtitle: tr("Can be changed for each workout.", "Kan endres for hver økt."),
-                            options: WorkoutSetupPreference.allCases, selection: $settings.workoutSetupPreference,
+                            options: WorkoutSetupPreference.allCases, selection: Binding(
+                                get: { settings.workoutSetupPreference },
+                                set: { preference in
+                                    if session.signedIn && !session.previewModeEnabled {
+                                        settings.selectAccountWorkoutSetup(preference, ownerID: session.profile.userID)
+                                    } else {
+                                        settings.workoutSetupPreference = preference
+                                    }
+                                }
+                            ),
                             optionTitle: { $0.title }, optionDetail: { $0.subtitle })
                     } label: {
                         row("slider.horizontal.3", tr("Default setup", "Standardoppsett"), settings.workoutSetupPreference.title)
