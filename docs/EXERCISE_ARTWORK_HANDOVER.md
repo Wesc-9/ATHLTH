@@ -14,6 +14,9 @@
 
 - Knebøy med kroppsvekt (`bodyweight-squat`) og armheving (`push-up`) har tre faser med en liten senkepil. Statisk knebøy (`squat-hold`) og veggsitt (`wall-sit`) vises i to vinkler hver.
 
+- Gående utfall (`walking-lunge`) og tåhev med kroppsvekt (`bodyweight-calf-raise`) har tre faser med retningspil. Statisk tåhev (`calf-raise-hold`) vises i to vinkler.
+- Neste øvelser er knebøy med stang (`squat`), bakoverutfall med manualer (`reverse-lunge`) og step-up (`step-ups`).
+
 ## Bilder for den interne magekatalogen
 
 - Interne øvelser bruker de stabile `athlth-native-*`-ID-ene i samme bildebunt. Vanlige V-ups gjenbruker den verifiserte bildeserien for samme bevegelse.
