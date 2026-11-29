@@ -2,7 +2,7 @@
 
 ## Gjeldende bildestandard for release/v3.0.8
 
-- Viderefør den etablerte, illustrerte ATHLTH-stilen med referansen for sideplanke og dead bug. Bruk de samme stiliserte figurene, krembakgrunn og det lille hvite symbolet på brystet i fast plassering på plagget.
+- Viderefør den etablerte, illustrerte ATHLTH-stilen med referansen for sideplanke og dead bug. Bruk de samme stiliserte figurene og krembakgrunnen. Bruk `ATHLTH-logo.png` fra `ATHLTH-overlevering.zip` som fasit for brystsymbolet. Det lille hvite symbolet består av A-en og den separate pulsstreken, uten navnetrekk. Behold samme plassering på plagget fra bilde til bilde, tilpasset perspektivet.
 
 - Dynamiske øvelser får start, mellomposisjon og slutt i bildegalleriet. Mellombildet lagres som `<eksakt-id>-mid.webp`. Det vises bare sammen med et komplett ATHLTH-bildepar.
 - Statiske øvelser beholder to bilder. Eksisterende bildepar vises mens mellombildene produseres. Muskelkartet vises sist.
