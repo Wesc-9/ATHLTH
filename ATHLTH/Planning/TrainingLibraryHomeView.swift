@@ -2377,7 +2377,8 @@ struct TrainingPlanLibraryView: View {
                     Button {
                         searchFocused = false
                         withAnimation(.easeInOut(duration: 0.18)) {
-                            selectedCategory = category
+                            selectedCategory = selectedCategory == category ? "all" : category
+                            if selectedCategory == "all" { selectedMuscle = nil }
                         }
                     } label: {
                         categoryChip(
@@ -2405,7 +2406,7 @@ struct TrainingPlanLibraryView: View {
             .foregroundStyle(selected ? Color.white : ink)
             .padding(.horizontal, 14)
             .frame(minHeight: 39)
-            .background(selected ? ink : Color.white.opacity(0.90),
+            .background(selected ? ATHLTHPlanDesign.accentInk : Color.white.opacity(0.90),
                         in: Capsule())
             .overlay {
                 Capsule()
