@@ -692,6 +692,9 @@ final class ExerciseLibraryStore: ObservableObject {
         }
         if let sourceIdentifier {
             words.append(contentsOf: reviewedDuplicateSearchTerms[sourceIdentifier] ?? [])
+            if sourceIdentifier == "v-ups" {
+                words.append("V-ups V-up V ups V up V-ups uten vekt V-situps V situps")
+            }
             if let localized = norwegianExerciseNames[sourceIdentifier] {
                 words.append(localized)
             }
