@@ -1,36 +1,25 @@
 {
-  "plank": {
-    "summary": "En statisk kjerneøvelse som trener stabilitet i mage og rygg.",
-    "instructions": [
-      "Plasser underarmene i gulvet med albuene rett under skuldrene.",
-      "Strekk ut beina og hold kroppen i en rett linje.",
-      "Stram mage og sete og pust jevnt mens du holder posisjonen."
-    ],
-    "tips": [
-      "Unngå å løfte hoftene for høyt eller svaie i korsryggen."
-    ]
-  },
-  "side-plank": {
-    "summary": "Trener stabiliteten på siden av kjernen.",
-    "instructions": [
-      "Legg deg på siden med albuen rett under skulderen.",
-      "Løft hoften til kroppen danner en rett linje.",
-      "Hold posisjonen og bytt side."
-    ],
-    "tips": [
-      "Hold skulderen stabil og hoften løftet."
-    ]
-  },
   "ab-wheel-rollout": {
-    "summary": "Krevende kjerneøvelse med magehjul.",
+    "summary": "En knestående utrulling som trener kjernen til å motstå svai når armene føres frem.",
     "instructions": [
-      "Start på knærne med hjulet rett foran deg.",
-      "Rull rolig frem uten å slippe korsryggen i svai.",
-      "Bruk magen til å trekke deg kontrollert tilbake."
+      "Stå på knærne og grip håndtakene med hendene under skuldrene.",
+      "Rull sakte frem med stram mage. Stopp før korsryggen begynner å svaie.",
+      "Rull kontrollert tilbake mot knærne."
     ],
     "tips": [
-      "Begrens bevegelsesutslaget til du klarer å holde ryggen stabil."
-    ]
+      "Velg en lengde du kan gjenta med like god kontroll på overkroppen."
+    ],
+    "english": {
+      "summary": "A kneeling rollout that trains the trunk to resist extension as the arms reach forward.",
+      "instructions": [
+        "Kneel and grip the wheel handles with both hands under your shoulders.",
+        "Roll forward slowly with your abdomen braced and stop before your lower back starts to arch.",
+        "Roll back toward your knees with control."
+      ],
+      "tips": [
+        "Choose the distance you can repeat with the same torso position."
+      ]
+    }
   },
   "back-extension": {
     "summary": "Styrker ryggstrekkerne med en kontrollert hoftebevegelse.",
@@ -42,5 +31,555 @@
     "tips": [
       "Unngå å overstrekkes i korsryggen på toppen."
     ]
+  },
+  "bicycle-crunch": {
+    "summary": "En crunch med rotasjon og vekslende beinbevegelse.",
+    "instructions": [
+      "Ligg på ryggen med løftede knær og hendene lett bak hodet.",
+      "Før ett kne inn mens motsatt skulder og albue roterer mot det. Strekk det andre beinet.",
+      "Bytt side i rolig tempo mens korsryggen beholder støtte mot gulvet."
+    ],
+    "tips": [
+      "Roter fra brystkassen og la hendene hvile lett bak hodet."
+    ],
+    "english": {
+      "summary": "A rotating crunch that combines alternating leg movement with a small trunk rotation.",
+      "instructions": [
+        "Lie on your back with lifted knees and your hands lightly supporting your head.",
+        "Draw one knee in as the opposite shoulder and elbow rotate toward it. Extend the other leg.",
+        "Change sides at a steady pace, keeping the lower back supported."
+      ],
+      "tips": [
+        "Turn from the chest and keep your hands light behind your head."
+      ]
+    }
+  },
+  "bird-dog": {
+    "summary": "En kjerneøvelse som trener kontroll mens motsatt arm og bein beveger seg.",
+    "instructions": [
+      "Stå på alle fire med hendene under skuldrene og knærne under hoftene.",
+      "Strekk én arm frem og motsatt bein bakover til de omtrent følger overkroppens linje.",
+      "Før dem rolig tilbake, og gjenta på motsatt side."
+    ],
+    "tips": [
+      "Hold hoftene i vater mens du strekker ut."
+    ],
+    "english": {
+      "summary": "A core exercise that trains control while opposite limbs move.",
+      "instructions": [
+        "Start on hands and knees with wrists under shoulders and knees under hips.",
+        "Reach one arm forward and the opposite leg back until they roughly line up with your torso.",
+        "Return slowly, then repeat with the other arm and leg."
+      ],
+      "tips": [
+        "Keep your hips level when you reach."
+      ]
+    }
+  },
+  "bodyweight-calf-raise": {
+    "summary": "Stående tåhev på flatt underlag uten ekstra belastning trener leggmusklene.",
+    "instructions": [
+      "Stå i hoftebredde med knærne komfortabelt strake.",
+      "Press gjennom forfoten på begge føtter og løft hælene.",
+      "Stans kort på toppen og senk hælene rolig."
+    ],
+    "tips": [
+      "Fordel trykket jevnt over forfoten."
+    ],
+    "english": {
+      "summary": "A standing calf raise performed on level ground without added load.",
+      "instructions": [
+        "Stand with your feet about hip-width apart and your knees comfortably straight.",
+        "Press through the balls of both feet to lift your heels.",
+        "Pause briefly at the top, then lower your heels slowly."
+      ],
+      "tips": [
+        "Keep the pressure even across the forefoot instead of rolling to the outer edge."
+      ]
+    }
+  },
+  "bodyweight-squat": {
+    "summary": "Knebøy uten ekstra belastning trener lår og sete.",
+    "instructions": [
+      "Stå omtrent i skulderbredde med tærne litt utover og armene strakt frem.",
+      "Bøy hofter og knær samtidig. Senk deg så langt du kan kontrollere med begge føttene flatt i gulvet.",
+      "Press gjennom begge føttene for å reise deg."
+    ],
+    "tips": [
+      "La knærne følge tærnes retning."
+    ],
+    "english": {
+      "summary": "A squat without added load that trains the thighs and glutes.",
+      "instructions": [
+        "Stand with feet around shoulder-width apart, toes slightly out, and arms extended forward.",
+        "Bend the hips and knees together and descend as far as you can control with both feet flat.",
+        "Push through both feet to return to standing."
+      ],
+      "tips": [
+        "Keep your knees tracking in the direction of your toes."
+      ]
+    }
+  },
+  "calf-raise-hold": {
+    "summary": "Et stående hold på forfoten som trener utholdenhet i leggene.",
+    "instructions": [
+      "Stå oppreist med føttene omtrent i hoftebredde og knærne strake.",
+      "Løft begge hælene til en høyde du kan holde med jevnt trykk over forføttene.",
+      "Pust jevnt og senk begge hælene samtidig etter holdet."
+    ],
+    "tips": [
+      "Bruk lett støtte med fingertuppene hvis du trenger hjelp til balansen."
+    ],
+    "english": {
+      "summary": "A standing hold on the balls of the feet that trains calf endurance.",
+      "instructions": [
+        "Stand tall with your feet about hip-width apart and your knees straight.",
+        "Raise both heels and hold a height you can maintain with even pressure across your forefeet.",
+        "Breathe steadily, then lower both heels together when the hold ends."
+      ],
+      "tips": [
+        "Use light fingertip support for balance if needed."
+      ]
+    }
+  },
+  "crunches": {
+    "summary": "Et kort løft av øvre rygg som trener magemusklene.",
+    "instructions": [
+      "Ligg på ryggen med bøyde knær og føttene flatt i gulvet. Støtt hodet lett med hendene.",
+      "Rull skulderbladene litt opp fra gulvet mens hoftene ligger i ro.",
+      "Senk skuldrene rolig tilbake."
+    ],
+    "tips": [
+      "Hold litt avstand mellom haka og brystet."
+    ],
+    "english": {
+      "summary": "A short upper-body curl that trains the abdominal muscles.",
+      "instructions": [
+        "Lie on your back with knees bent and feet flat. Support your head lightly with your hands.",
+        "Curl your shoulder blades a short distance off the floor while your hips stay down.",
+        "Lower your shoulders slowly to the floor."
+      ],
+      "tips": [
+        "Keep a small gap between chin and chest."
+      ]
+    }
+  },
+  "dead-bug": {
+    "summary": "En ryggliggende kjerneøvelse der motsatt arm og bein beveges samtidig.",
+    "instructions": [
+      "Ligg på ryggen med armene mot taket og hofter og knær bøyd omtrent 90 grader.",
+      "Før én arm bakover over hodet og senk motsatt bein mens korsryggen holder kontakt med gulvet.",
+      "Før begge tilbake og bytt side."
+    ],
+    "tips": [
+      "Bruk et kortere utslag hvis korsryggen begynner å løfte seg."
+    ],
+    "english": {
+      "summary": "A supine core exercise using opposite arm and leg motion.",
+      "instructions": [
+        "Lie on your back with arms pointing up and hips and knees bent about 90 degrees.",
+        "Reach one arm overhead and lower the opposite leg, keeping the lower back supported.",
+        "Return to the start and alternate sides."
+      ],
+      "tips": [
+        "Shorten the reach if your lower back begins to lift."
+      ]
+    }
+  },
+  "hanging-knee-raise": {
+    "summary": "En hengende øvelse som kombinerer kneløft og kontrollert bekkenrull.",
+    "instructions": [
+      "Heng fra en stabil stang med overhåndsgrep og strake armer.",
+      "Bøy og løft begge knærne mot brystet uten å svinge.",
+      "Senk rolig tilbake til heng."
+    ],
+    "tips": [
+      "La kroppen roe seg mellom repetisjonene ved behov."
+    ],
+    "english": {
+      "summary": "A hanging exercise that combines knee lift and controlled pelvic curl.",
+      "instructions": [
+        "Hang from a secure bar with an overhand grip and straight arms.",
+        "Bend and raise both knees toward your chest without swinging.",
+        "Lower slowly to the starting hang."
+      ],
+      "tips": [
+        "Wait for your body to settle between repetitions if needed."
+      ]
+    }
+  },
+  "hanging-leg-raise": {
+    "summary": "Et hengende løft med strake bein som utfordrer kjernen og hoftebøyerne.",
+    "instructions": [
+      "Heng fra en stabil stang med overhåndsgrep og beina samlet.",
+      "Løft begge beina til omtrent vannrett, eller så høyt du kan kontrollere.",
+      "Senk rolig uten å svinge."
+    ],
+    "tips": [
+      "Reduser høyden hvis du mister kontrollen på vei ned."
+    ],
+    "english": {
+      "summary": "A hanging lift with straight legs that challenges the trunk and hip flexors.",
+      "instructions": [
+        "Hang from a secure bar with an overhand grip and your legs together.",
+        "Raise both legs forward until they are about horizontal or as high as you can control.",
+        "Lower your legs slowly without swinging."
+      ],
+      "tips": [
+        "Use a smaller lift if you start losing control of the descent."
+      ]
+    }
+  },
+  "hip-thrust": {
+    "summary": "Hoftehev med vektstang trener særlig setet, med øvre rygg støttet mot en benk.",
+    "instructions": [
+      "Støtt øvre del av ryggen mot en stabil benk og legg en polstret stang over hoftefolden. Sett begge føttene flatt.",
+      "Hold stangen stabil og press gjennom føttene til hoftene er strukket og overkropp og lår er omtrent vannrette.",
+      "Senk hoftene rolig mens benken og føttene holder seg i ro."
+    ],
+    "tips": [
+      "Avslutt løftet ved å stramme setet og holde ribbeina nede."
+    ],
+    "english": {
+      "summary": "A barbell hip extension emphasizing the glutes, with the upper back supported on a bench.",
+      "instructions": [
+        "Brace your upper back against a stable bench and center a padded bar across your hip crease. Place both feet flat.",
+        "Hold the bar steady and drive through both feet until the hips are extended and the torso and thighs are roughly level.",
+        "Lower the hips under control while keeping the bench and feet stable."
+      ],
+      "tips": [
+        "Finish by squeezing the glutes with the ribs down."
+      ]
+    }
+  },
+  "lying-leg-raise": {
+    "summary": "En gulvøvelse der begge strake bein løftes mens ryggen har støtte.",
+    "instructions": [
+      "Ligg på ryggen med beina samlet og hendene ved eller under hoftene.",
+      "Løft begge beina mot loddrett mens korsryggen ligger stødig.",
+      "Senk rolig og stopp før korsryggen begynner å svaie."
+    ],
+    "tips": [
+      "Start med et mindre utslag på vei ned ved behov."
+    ],
+    "english": {
+      "summary": "A floor exercise that lifts both straight legs while the trunk stays supported.",
+      "instructions": [
+        "Lie on your back with legs together and hands by or beneath your hips.",
+        "Raise both legs toward vertical, keeping your lower back steady.",
+        "Lower slowly and stop before your back begins to arch."
+      ],
+      "tips": [
+        "Start with a smaller lowering range if you need it."
+      ]
+    }
+  },
+  "plank": {
+    "summary": "Et statisk hold på underarmene som trener kjernen til å motstå svai.",
+    "instructions": [
+      "Sett underarmene i gulvet med albuene under skuldrene.",
+      "Strekk beina ut og hold en rett linje fra hodet til hælene.",
+      "Pust jevnt, og senk knærne i gulvet etter holdet."
+    ],
+    "tips": [
+      "Stram setet for å holde bekkenet i ro."
+    ],
+    "english": {
+      "summary": "A forearm hold that trains the trunk to resist arching.",
+      "instructions": [
+        "Place your forearms on the floor with elbows below shoulders.",
+        "Extend your legs and hold a straight line from head to heels.",
+        "Breathe steadily, then lower your knees when the hold ends."
+      ],
+      "tips": [
+        "Squeeze your glutes to keep the pelvis steady."
+      ]
+    }
+  },
+  "push-up": {
+    "summary": "En pressøvelse med kroppsvekt for bryst, skuldre og triceps.",
+    "instructions": [
+      "Sett hendene under eller litt utenfor skuldrene og strekk beina ut i høy planke.",
+      "Bøy albuene og senk brystet. La skuldre og hofter bevege seg sammen.",
+      "Press gjennom hendene til armene er strake igjen."
+    ],
+    "tips": [
+      "Støtt hendene på et stabilt, høyere underlag hvis du trenger en lettere variant."
+    ],
+    "english": {
+      "summary": "A bodyweight press for the chest, shoulders, and triceps.",
+      "instructions": [
+        "Set your palms under or just outside your shoulders and extend your legs into a high plank.",
+        "Bend your elbows and lower your chest, keeping your hips and shoulders moving together.",
+        "Press through your palms until your arms are straight again."
+      ],
+      "tips": [
+        "Put your hands on a stable raised surface if you need a lighter variation."
+      ]
+    }
+  },
+  "reverse-crunches": {
+    "summary": "En gulvøvelse som trener magen med et kort bekkenløft.",
+    "instructions": [
+      "Ligg på ryggen med armene langs sidene og hofter og knær bøyd omtrent 90 grader.",
+      "Rull bekkenet litt opp og før knærne mot brystet mens skuldrene ligger i ro.",
+      "Senk bekkenet rolig tilbake til gulvet."
+    ],
+    "tips": [
+      "Hold knærne bøyd og unngå å ta sats med beina."
+    ],
+    "english": {
+      "summary": "A floor exercise that uses a short pelvic curl to train the abdomen.",
+      "instructions": [
+        "Lie on your back with arms at your sides and hips and knees bent about 90 degrees.",
+        "Curl your pelvis up a short distance and bring your knees toward your chest while your shoulders stay down.",
+        "Lower the pelvis slowly to the floor."
+      ],
+      "tips": [
+        "Keep the knees bent and avoid building momentum with your legs."
+      ]
+    }
+  },
+  "reverse-lunge": {
+    "summary": "En ettbeinsøvelse for lår og sete, med én manual i hver hånd.",
+    "instructions": [
+      "Stå oppreist med manualene langs sidene og føttene omtrent i hoftebredde.",
+      "Ta et steg bakover. Bøy begge knær mens fremre fot holder kontakt med gulvet og overkroppen er stabil.",
+      "Press gjennom fremre fot for å reise deg og før bakre fot tilbake. Gjenta på begge sider."
+    ],
+    "tips": [
+      "Hold føttene på hvert sitt spor, så blir det lettere å holde balansen."
+    ],
+    "english": {
+      "summary": "A single-leg strength exercise for the thighs and glutes, with a dumbbell in each hand.",
+      "instructions": [
+        "Stand tall with the dumbbells at your sides and your feet about hip-width apart.",
+        "Step back with one foot. Bend both knees while keeping your front foot flat and your torso steady.",
+        "Press through the front foot to stand and bring the rear foot back under you. Repeat on both sides."
+      ],
+      "tips": [
+        "Keep your feet on separate tracks to give yourself room to balance."
+      ]
+    }
+  },
+  "russian-twist": {
+    "summary": "En sittende rotasjon med kroppsvekt som trener siden av overkroppen.",
+    "instructions": [
+      "Sitt med bøyde knær og hælene i gulvet. Len deg litt bakover med lang rygg.",
+      "Hold hoftene i ro og roter brystkassen til én side med hendene samlet.",
+      "Gå tilbake gjennom midten og roter til motsatt side."
+    ],
+    "tips": [
+      "Start med et lite utslag du kan kontrollere."
+    ],
+    "english": {
+      "summary": "A seated bodyweight rotation that trains the sides of the trunk.",
+      "instructions": [
+        "Sit with knees bent and heels supported. Lean back slightly with a long spine.",
+        "Keep the hips steady and rotate your rib cage to one side with your hands together.",
+        "Return through the center and rotate to the other side."
+      ],
+      "tips": [
+        "Start with a small range you can keep under control."
+      ]
+    }
+  },
+  "side-plank": {
+    "summary": "Et statisk hold på underarmen som trener stabilitet på siden av kroppen.",
+    "instructions": [
+      "Ligg på siden med albuen under skulderen og føttene stablet.",
+      "Løft hoftene til hodet, hoftene og føttene er på linje.",
+      "Pust jevnt, senk kontrollert og bytt side."
+    ],
+    "tips": [
+      "Hold støtteskulderen unna øret."
+    ],
+    "english": {
+      "summary": "A forearm hold that trains stability along the side of the trunk.",
+      "instructions": [
+        "Lie on your side with the supporting elbow below your shoulder and your feet stacked.",
+        "Raise your hips until your head, hips, and feet line up.",
+        "Breathe steadily, then lower and switch sides."
+      ],
+      "tips": [
+        "Keep the supporting shoulder away from your ear."
+      ]
+    }
+  },
+  "sit-ups": {
+    "summary": "En øvelse der du løfter overkroppen fra liggende til sittende med bøyde knær.",
+    "instructions": [
+      "Ligg på ryggen med bøyde knær og føttene stødig i gulvet. Kryss armene over brystet.",
+      "Løft overkroppen kontrollert til du sitter oppreist.",
+      "Senk deg helt tilbake før neste repetisjon."
+    ],
+    "tips": [
+      "Plasser føttene slik at du kan holde dem i ro gjennom hele løftet."
+    ],
+    "english": {
+      "summary": "A full trunk raise from lying to sitting with the knees bent.",
+      "instructions": [
+        "Lie on your back with knees bent and feet steady. Cross your arms over your chest.",
+        "Raise your torso in a controlled movement until you are sitting upright.",
+        "Lower all the way back before starting the next repetition."
+      ],
+      "tips": [
+        "Set your feet where you can keep them steady without pulling on your neck."
+      ]
+    }
+  },
+  "squat": {
+    "summary": "Knebøy med vektstang trener lår og sete mens kjernen stabiliserer belastningen.",
+    "instructions": [
+      "Legg stangen på øvre del av ryggen og løft den ut av stativet. Stå omtrent i skulderbredde.",
+      "Stram magen, og bøy knær og hofter rolig. Hold hele foten i gulvet og la knærne følge tærnes retning.",
+      "Press gjennom begge føttene til du står oppreist. Sett stangen tilbake i stativet etter settet."
+    ],
+    "tips": [
+      "Still sikkerhetsarmene like under dybden du planlegger å bruke."
+    ],
+    "english": {
+      "summary": "A barbell squat that trains the thighs and glutes while the trunk stabilizes the load.",
+      "instructions": [
+        "Set the bar on your upper back and step out of the rack with your feet about shoulder-width apart.",
+        "Brace, then bend your knees and hips to lower under control. Keep your whole foot down and let your knees follow your toes.",
+        "Push through both feet to stand tall, then return the bar to the rack when the set is done."
+      ],
+      "tips": [
+        "Set the rack safeties just below your planned depth."
+      ]
+    }
+  },
+  "squat-hold": {
+    "summary": "En knebøy som holdes i samme dybde for å trene utholdenhet i lår og sete.",
+    "instructions": [
+      "Stå omtrent i skulderbredde og strekk armene frem.",
+      "Senk deg til en dybde du kan holde med føttene i gulvet og knærne i tærnes retning.",
+      "Pust jevnt mens du holder, og reis deg rolig etterpå."
+    ],
+    "tips": [
+      "Hold litt høyere hvis hælene begynner å løfte seg."
+    ],
+    "english": {
+      "summary": "A bodyweight squat held at a steady depth to build endurance in the thighs and glutes.",
+      "instructions": [
+        "Stand about shoulder-width apart and reach your arms forward.",
+        "Lower to a depth you can hold with both feet flat and your knees following your toes.",
+        "Breathe steadily during the hold, then stand up with control."
+      ],
+      "tips": [
+        "Choose a shallower position if your heels start to lift."
+      ]
+    }
+  },
+  "step-ups": {
+    "summary": "Oppsteg på kasse trener lår, sete og balanse på ett bein.",
+    "instructions": [
+      "Stå foran en stabil kasse eller benk og plasser hele arbeidsfoten på toppen.",
+      "Press gjennom arbeidsfoten og reis deg. Før den andre foten opp og avslutt stående på kassen.",
+      "Gå kontrollert ned med den andre foten først. Bytt side etter planen."
+    ],
+    "tips": [
+      "Velg en høyde som lar deg komme opp uten å sparke fra med foten på gulvet."
+    ],
+    "english": {
+      "summary": "A step onto a raised platform that trains the thighs, glutes, and single-leg balance.",
+      "instructions": [
+        "Face a stable box or bench and place the whole lead foot on top.",
+        "Press through the lead foot to stand up. Bring the other foot onto the box to finish upright.",
+        "Step down under control, lowering the trailing foot first. Change sides as planned."
+      ],
+      "tips": [
+        "Use a height that lets you rise without jumping off the floor foot."
+      ]
+    }
+  },
+  "superman": {
+    "summary": "Et mageliggende løft som trener rygg og sete ved å løfte armer og bein samtidig.",
+    "instructions": [
+      "Ligg på magen med armene strakt over hodet og beina strake.",
+      "Løft armer, bryst og bein litt fra gulvet. Hold magen i kontakt med gulvet og blikket ned.",
+      "Hold kort og senk kontrollert."
+    ],
+    "tips": [
+      "Bruk et lite løft og hold nakken i linje med ryggen."
+    ],
+    "english": {
+      "summary": "A prone lift that trains the back and glutes with the arms and legs moving together.",
+      "instructions": [
+        "Lie face down with your arms extended overhead and legs long.",
+        "Lift your arms, chest, and legs a small distance while keeping your abdomen supported and your gaze down.",
+        "Pause briefly, then lower all limbs with control."
+      ],
+      "tips": [
+        "Use a modest lift and keep your neck in line with your spine."
+      ]
+    }
+  },
+  "v-ups": {
+    "summary": "En kroppsvektøvelse der overkropp og strake bein løftes samtidig til en V-form.",
+    "instructions": [
+      "Ligg på ryggen med strake bein og armene over hodet.",
+      "Løft overkropp og bein samtidig og strekk hendene mot føttene.",
+      "Senk både overkroppen og beina rolig tilbake."
+    ],
+    "tips": [
+      "Bruk litt kortere bevegelse hvis du må ta sats for å komme opp."
+    ],
+    "english": {
+      "summary": "A bodyweight exercise in which the torso and straight legs rise together into a V.",
+      "instructions": [
+        "Lie on your back with legs straight and arms overhead.",
+        "Raise your torso and both legs together and reach toward your feet.",
+        "Lower both ends slowly to the floor."
+      ],
+      "tips": [
+        "Use a slightly shorter range if you need to swing to get up."
+      ]
+    }
+  },
+  "walking-lunge": {
+    "summary": "Utfall fremover med vekslende steg trener lår, sete og balanse.",
+    "instructions": [
+      "Stå oppreist, ta et langt steg frem og sett hele fremre fot i gulvet.",
+      "Bøy begge knær rolig og la bakre kne stoppe like over gulvet.",
+      "Press gjennom fremre fot, reis deg og ta neste steg med det andre beinet."
+    ],
+    "tips": [
+      "Hold litt sideveis avstand mellom føttene gjennom stegene."
+    ],
+    "english": {
+      "summary": "A traveling lunge that trains the thighs and glutes while challenging balance.",
+      "instructions": [
+        "Stand tall, then take a long step forward and plant the whole front foot.",
+        "Bend both knees to lower under control, keeping the rear knee just above the floor.",
+        "Press through the front foot, stand, and step forward with the other leg."
+      ],
+      "tips": [
+        "Give your feet a little side-to-side space as you walk."
+      ]
+    }
+  },
+  "wall-sit": {
+    "summary": "Et statisk hold mot vegg som særlig trener utholdenhet på fremsiden av lårene.",
+    "instructions": [
+      "Len ryggen mot veggen og flytt begge føttene frem.",
+      "Gli ned til knærne er komfortabelt bøyd og føttene ligger flatt. La ryggen ha støtte mot veggen.",
+      "Hold i planlagt tid, og gli kontrollert opp igjen."
+    ],
+    "tips": [
+      "Hold litt høyere hvis det er vanskelig å bli i posisjonen."
+    ],
+    "english": {
+      "summary": "A static hold against a wall that mainly trains endurance in the front thighs.",
+      "instructions": [
+        "Lean your back against a wall and step both feet forward.",
+        "Slide down until your knees are comfortably bent and your feet are flat. Keep your back supported.",
+        "Hold for the planned time, then slide back up with control."
+      ],
+      "tips": [
+        "A higher position reduces the demand if you cannot hold your planned depth."
+      ]
+    }
   }
 }

@@ -529,6 +529,11 @@ final class ExerciseLibraryStore: ObservableObject {
 
     func localizedExerciseInstructions(_ entry: ExerciseLibraryEntry) -> [String] {
         guard ATHLTHLocalization.isNorwegian else {
+            if entry.source == .repDB,
+               let reviewed = NorwegianExerciseText.englishRecord(for: entry.sourceIdentifier)?.instructions,
+               !reviewed.isEmpty {
+                return reviewed
+            }
             return entry.exercise.instructions
         }
         if let reviewed = NorwegianExerciseText.record(
@@ -587,7 +592,14 @@ final class ExerciseLibraryStore: ObservableObject {
     }
 
     func localizedExerciseSummary(_ entry: ExerciseLibraryEntry) -> String? {
-        guard ATHLTHLocalization.isNorwegian else { return entry.summary }
+        guard ATHLTHLocalization.isNorwegian else {
+            if entry.source == .repDB,
+               let reviewed = NorwegianExerciseText.englishRecord(for: entry.sourceIdentifier)?.summary,
+               !reviewed.isEmpty {
+                return reviewed
+            }
+            return entry.summary
+        }
         if let id = entry.sourceIdentifier, let summary = Self.coreCollectionNorwegianSummaries[id] { return summary }
         if let reviewed = NorwegianExerciseText.record(
             for: entry.sourceIdentifier
@@ -611,7 +623,12 @@ final class ExerciseLibraryStore: ObservableObject {
 
     func localizedExerciseTips(_ entry: ExerciseLibraryEntry) -> [String] {
         if ATHLTHLocalization.isNorwegian, let id = entry.sourceIdentifier, id.hasPrefix("athlth-native-"), let tip = Self.coreCollectionTips[String(id.dropFirst("athlth-native-".count))] { return [tip.norwegian] }
-        guard ATHLTHLocalization.isNorwegian, entry.source == .repDB else {
+        guard entry.source == .repDB else { return entry.tips }
+        guard ATHLTHLocalization.isNorwegian else {
+            if let reviewed = NorwegianExerciseText.englishRecord(for: entry.sourceIdentifier)?.tips,
+               !reviewed.isEmpty {
+                return reviewed
+            }
             return entry.tips
         }
         if let reviewed = NorwegianExerciseText.record(

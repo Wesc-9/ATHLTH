@@ -1,14 +1,21 @@
 import Foundation
 
 /// Display-only Norwegian overlay. Stable English RepDB IDs, training
-/// records, image paths and media remain unchanged. A compact JSON file can
-/// contain translations for only the exercises whose text has been reviewed.
+/// records, image paths and media remain unchanged. The detail pack can
+/// also contain matching English copy for a reviewed exercise.
 /// Do not ship guessed safety-critical instructions.
 enum NorwegianExerciseText {
+    struct Detail: Decodable, Sendable {
+        let summary: String?
+        let instructions: [String]?
+        let tips: [String]?
+    }
+
     struct Record: Decodable, Sendable {
         let summary: String?
         let instructions: [String]?
         let tips: [String]?
+        let english: Detail?
     }
 
     // Short names load independently from potentially longer exercise
@@ -41,6 +48,11 @@ enum NorwegianExerciseText {
         guard ATHLTHLocalization.isNorwegian,
               let identifier else { return nil }
         return records[identifier]
+    }
+
+    static func englishRecord(for identifier: String?) -> Detail? {
+        guard let identifier else { return nil }
+        return records[identifier]?.english
     }
 
     /// Keep canonical values in selection state and persist only the canonical

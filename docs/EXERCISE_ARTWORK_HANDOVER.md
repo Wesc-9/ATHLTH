@@ -15,7 +15,12 @@
 - Knebøy med kroppsvekt (`bodyweight-squat`) og armheving (`push-up`) har tre faser med en liten senkepil. Statisk knebøy (`squat-hold`) og veggsitt (`wall-sit`) vises i to vinkler hver.
 
 - Gående utfall (`walking-lunge`) og tåhev med kroppsvekt (`bodyweight-calf-raise`) har tre faser med retningspil. Statisk tåhev (`calf-raise-hold`) vises i to vinkler.
-- Neste øvelser er knebøy med stang (`squat`), bakoverutfall med manualer (`reverse-lunge`) og step-up (`step-ups`).
+- Knebøy med stang (`squat`), bakoverutfall med manualer (`reverse-lunge`) og step-up (`step-ups`) har tre faser hver med en liten retningspil.
+
+## Øvelsestekst på bokmål og engelsk
+
+- `ExerciseNames.json` og `ExerciseDetails.json` har gjennomgåtte tekster for 26 eksisterende RepDB-oppføringer, inkludert de tre nye bildeseriene. Hver oppføring har norsk navn og beskrivelse, tre steg og ett teknikktips på begge språk. Øvelses-ID-ene er uendret.
+- Engelsk original og eksisterende oversettelsesflyt brukes for oppføringer som ennå ikke er gjennomgått. Neste tekstpulje starter med øvrige illustrerte kjerneøvelser.
 
 ## Bilder for den interne magekatalogen
 

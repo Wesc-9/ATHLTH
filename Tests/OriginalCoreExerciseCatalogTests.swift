@@ -108,6 +108,16 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
     }
 
     @MainActor
+    func testReviewedEnglishDetailsAreKeyedByExactExerciseVariant() throws {
+        let loaded = try XCTUnwrap(NorwegianExerciseText.englishRecord(for: "reverse-lunge"))
+        let bodyweight = try XCTUnwrap(NorwegianExerciseText.englishRecord(for: "walking-lunge"))
+        XCTAssertTrue(try XCTUnwrap(loaded.summary).contains("dumbbell"))
+        XCTAssertEqual(loaded.instructions?.count, 3)
+        XCTAssertFalse(try XCTUnwrap(bodyweight.summary).contains("dumbbell"))
+        XCTAssertNil(NorwegianExerciseText.englishRecord(for: "reverse-lunge-unreviewed"))
+    }
+
+    @MainActor
     func testWeightedPlankIsDistinctLocalizedAndHasBundledArtwork() throws {
         let library = ExerciseLibraryStore()
         let slug = "athlth-native-weighted-plank"
