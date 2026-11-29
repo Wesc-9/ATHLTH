@@ -445,6 +445,28 @@ enum ATHLTHCuratedStrengthWorkouts {
                     exercise("Pallof Press", 3, 10, 45),
                     exercise("Dead Bug", 2, 10, 45)
                   ]),
+            entry(101, "Core Foundations", "Kjerne – grunnøkt",
+                  "Build controlled trunk strength without equipment.",
+                  "Bygg kontrollert kjernestyrke uten utstyr.",
+                  minutes: 15, difficulty: "Beginner",
+                  tags: ["core collection", "core", "kjerne", "abs", "mage", "no equipment"],
+                  moves: [
+                    exercise("Dead Bug", 2, 8, 30, cue: tr("8 per side.", "8 per side.")),
+                    exercise("Bird Dog", 2, 8, 30, cue: tr("8 per side.", "8 per side.")),
+                    timedExercise("Plank", 2, 20, 30)
+                  ]),
+            entry(102, "Core Stability Circuit", "Kjernestabilitet – sirkel",
+                  "Three controlled rounds of trunk stability work.",
+                  "Tre kontrollerte runder med kjernestabilitet.",
+                  minutes: 20, difficulty: "Intermediate",
+                  tags: ["core collection", "core", "kjerne", "abs", "mage", "no equipment", "circuit"],
+                  moves: [
+                    exercise("Dead Bug", 3, 8, 10, cue: tr("8 per side.", "8 per side.")),
+                    exercise("Bird Dog", 3, 8, 10, cue: tr("8 per side.", "8 per side.")),
+                    timedExercise("Hollow Body Hold", 3, 20, 10),
+                    timedExercise("Side Plank", 3, 40, 60, cue: tr("20 seconds per side.", "20 sekunder per side."))
+                  ],
+                  groups: [group(1...4, .circuit, rounds: 3)]),
             entry(23, "Dumbbell-Only Upper Body", "Overkropp – kun manualer",
                   "A complete push and pull session with dumbbells.",
                   "Komplett press- og trekkøkt med manualer.",
