@@ -53,4 +53,24 @@ final class ATHLTHLibraryPaginationTests: XCTestCase {
         XCTAssertEqual(firstShown.count + secondShown.count, 50)
         XCTAssertEqual(secondShown.last, 116)
     }
+    func testLargeLibraryPageBoundaries() {
+        for count in [500, 2_000, 10_000] {
+            let entries = Array(0..<count)
+            for limit in stride(from: 50, through: count, by: 50) {
+                let visible = ATHLTHLibraryPagination.visible(entries, limit: limit)
+                XCTAssertEqual(visible.count, limit)
+                XCTAssertEqual(visible.last, limit - 1)
+            }
+        }
+    }
+
+    func testLargeLibraryPaginationPerformance() {
+        let entries = Array(0..<10_000)
+        measure {
+            for limit in stride(from: 50, through: 10_000, by: 50) {
+                _ = ATHLTHLibraryPagination.visible(entries, limit: limit)
+            }
+        }
+    }
+
 }
