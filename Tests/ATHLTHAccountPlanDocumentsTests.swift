@@ -33,7 +33,10 @@ final class ATHLTHAccountPlanDocumentsTests: XCTestCase {
         let suite = "AccountPlanDocuments.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
+        let owner = UUID()
+        defaults.set(true, forKey: "session.signedIn")
         let session = AppSessionStore(defaults: defaults)
+        XCTAssertTrue(session.restoreOfflineAccount(persistedAuthUserID: owner))
         var document = plan(owner: session.profile.userID)
         document.tags = ["sync:template"]
         document.startDate = nil
@@ -42,7 +45,8 @@ final class ATHLTHAccountPlanDocumentsTests: XCTestCase {
         XCTAssertNil(session.activePlan)
         XCTAssertTrue(session.trainingPlans.isEmpty)
         XCTAssertEqual(session.planTemplates.count, 1)
-        XCTAssertFalse(session.planTemplates[0].tags.contains("sync:template"))
+        let imported = try XCTUnwrap(session.planTemplates.first)
+        XCTAssertFalse(imported.tags.contains("sync:template"))
         XCTAssertEqual(session.accountPlanDocument(withID: document.id), document)
     }
 
@@ -50,7 +54,10 @@ final class ATHLTHAccountPlanDocumentsTests: XCTestCase {
         let suite = "AccountPlanDocuments.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
+        let owner = UUID()
+        defaults.set(true, forKey: "session.signedIn")
         let session = AppSessionStore(defaults: defaults)
+        XCTAssertTrue(session.restoreOfflineAccount(persistedAuthUserID: owner))
         let active = plan(owner: session.profile.userID)
         XCTAssertTrue(session.addTrainingPlan(active, saveToLibrary: false))
         var remote = plan(owner: session.profile.userID)

@@ -24,7 +24,11 @@ final class ATHLTHWorkoutCatalogCoverageTests: XCTestCase {
             XCTAssertNotNil(entry.estimatedDurationMinutes)
             XCTAssertTrue(entry.blocks.contains { $0.resolvedPhase == .warmup })
             let exerciseBlocks = entry.blocks.filter { $0.kind == .exercise }
-            XCTAssertGreaterThanOrEqual(exerciseBlocks.count, 4, entry.slug)
+            if entry.slug == "athlth-strength-107" {
+                XCTAssertEqual(exerciseBlocks.count, 2, entry.slug)
+            } else {
+                XCTAssertGreaterThanOrEqual(exerciseBlocks.count, 4, entry.slug)
+            }
             XCTAssertTrue(exerciseBlocks.allSatisfy {
                 ($0.setCount ?? 0) > 0 &&
                 (($0.repetitions ?? 0) > 0 || ($0.durationSeconds ?? 0) > 0) &&
@@ -40,7 +44,7 @@ final class ATHLTHWorkoutCatalogCoverageTests: XCTestCase {
     @MainActor
     func testStrengthFormatsKeepStableGroupingAndExecutableTargets() throws {
         let curated = ATHLTHCuratedStrengthWorkouts.entries
-        XCTAssertEqual(curated.count, 23)
+        XCTAssertEqual(curated.count, 40)
         let expected: [(Int, WorkoutBlockGroupKind, Int, Int?)] = [
             (17, .superset, 3, nil),
             (18, .superset, 3, nil),

@@ -25,7 +25,7 @@ final class ATHLTHWorkoutDiscoveryFilterTests: XCTestCase {
                        ["athlth-strength-20"])
         filter.strengthStyle = .superset
         XCTAssertEqual(Set(entries.filter(filter.matches).map(\.slug)),
-                       Set(["athlth-strength-17", "athlth-strength-18"]))
+                       Set(["athlth-strength-17", "athlth-strength-18", "athlth-strength-110"]))
         filter.strengthStyle = nil
         XCTAssertEqual(entries.filter(filter.matches).count, entries.count)
     }

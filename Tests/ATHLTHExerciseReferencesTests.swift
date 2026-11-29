@@ -634,8 +634,7 @@ final class ATHLTHExerciseReferencesTests: XCTestCase {
     @MainActor
     func testEveryCuratedStrengthWorkoutHasSafeReferencesWhenAvailable() {
         let entries = ATHLTHCuratedStrengthWorkouts.entries
-        // The curated library now includes eight additional complete sessions.
-        XCTAssertEqual(entries.count, 23)
+        XCTAssertEqual(entries.count, 40)
         XCTAssertTrue(entries.flatMap(\.blocks).contains {
             $0.title == "Lat Pulldown" &&
             $0.exerciseSlug == "athlth-native-lat-pulldown"
@@ -899,7 +898,7 @@ final class ATHLTHExerciseReferencesTests: XCTestCase {
     func testEveryBundledStrengthRecipeHasCanonicalExerciseSourceIDs() {
         let workouts = ATHLTHCuratedStrengthWorkouts.entries +
             ATHLTHPremiumStrengthSessions.entries
-        XCTAssertEqual(ATHLTHCuratedStrengthWorkouts.entries.count, 23)
+        XCTAssertEqual(ATHLTHCuratedStrengthWorkouts.entries.count, 40)
         XCTAssertEqual(ATHLTHPremiumStrengthSessions.entries.count, 36)
         for workout in workouts {
             for move in workout.blocks where move.kind == .exercise {
