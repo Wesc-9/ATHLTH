@@ -292,6 +292,7 @@ struct SavedRoutesView: View {
                                 routes, start: visibleStartIndex, limit: visibleLimit
                             ), id: \.route.id
                         ) { entry in
+                            Group {
                             switch viewMode {
                             case .cards:
                                 compactSavedRouteTile(entry)
@@ -299,6 +300,14 @@ struct SavedRoutesView: View {
                                 routeCard(entry)
                             case .list, .map:
                                 compactRouteRow(entry)
+                            }
+                            }
+                            .onAppear {
+                                let end = min(routes.count, visibleStartIndex + visibleLimit)
+                                let start = max(visibleStartIndex, end - 12)
+                                guard start >= 0, start < end, end < routes.count,
+                                      routes[start..<end].contains(where: { $0.route.id == entry.route.id }) else { return }
+                                visibleLimit += ATHLTHLibraryPagination.pageSize
                             }
                         }
                     }
