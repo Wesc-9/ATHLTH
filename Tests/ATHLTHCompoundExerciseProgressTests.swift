@@ -131,4 +131,26 @@ final class ATHLTHCompoundExerciseProgressTests: XCTestCase {
         XCTAssertNil(ATHLTHCompoundExerciseProgress.latestMeasuredPace([reported]))
         XCTAssertNil(ATHLTHCompoundExerciseProgress.latestMeasuredPace([]))
     }
+    func testHeartRateRequiresCoverageOfEveryEffortAndRejectsOverlap() throws {
+        let exercise = try exercise()
+        let steps = recorded()
+        let samples = steps.filter { $0.phase == "work" }.flatMap { step in
+            (1...4).map { minute in
+                ATHLTHRecordedRunningMinute(
+                    stepIndex: step.index, stepElapsedAtEndSeconds: Double(minute * 60),
+                    activeSeconds: 60, recordedDistanceMeters: 250,
+                    watchHeartRateBPM: 160, targetPaceSecondsPerKilometer: nil,
+                    targetTreadmillInclinePercent: nil, manuallyEnteredTreadmillInclinePercent: nil)
+            }
+        }
+        func evaluate(_ minutes: [ATHLTHRecordedRunningMinute]) -> Double? {
+            ATHLTHCompoundExerciseProgress.result(
+                for: exercise, steps: steps, id: UUID(), date: Date(),
+                source: "Apple Watch", minutes: minutes)?.sampledWorkHeartRateBPM
+        }
+        XCTAssertEqual(evaluate(samples), 160)
+        XCTAssertNil(evaluate(samples.filter { $0.stepIndex != 0 }))
+        XCTAssertNil(evaluate(samples + [samples[0]]))
+        XCTAssertNil(evaluate([]))
+    }
 }
