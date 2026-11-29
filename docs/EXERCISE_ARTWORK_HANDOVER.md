@@ -20,7 +20,9 @@
 ## Innebygde øvelser som manglet bilder
 
 - Tre faser og gjennomgått øvelsestekst på bokmål og engelsk for bicepscurl i kabel (`athlth-native-cable-curl`), chin-ups med underhåndsgrep (`athlth-native-chin-up`), roing med manual (`athlth-native-dumbbell-row`), liggende tricepspress (`athlth-native-skullcrusher`), lårcurl (`athlth-native-leg-curl`), sidehev (`athlth-native-lateral-raise-unspecified`), styrkevending (`athlth-native-power-clean`).
-- Fri styrketrening er en registreringsmodus uten én fast bevegelse. Testoppføringen for knebøy og de øvrige refererte katalogoppføringene må fortsatt kontrolleres i appen.
+- Fri styrketrening er en registreringsmodus uten én fast bevegelse.
+
+- De interne stasjonsoppføringene har gjennomgått øvelsestekst på bokmål og engelsk. Bildeserier dekker SkiErg, Sled push, Sled pull med tau, Burpee med lengdehopp, Romaskin, Farmer’s carry, Gående utfall med sandsekk, Wall ball, Utfall på stedet, Armheving med håndløft. Testoppføringen for knebøy bruker serien for knebøy med kroppsvekt.
 
 ## Øvelsestekst på bokmål og engelsk
 

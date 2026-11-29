@@ -529,7 +529,7 @@ final class ExerciseLibraryStore: ObservableObject {
 
     func localizedExerciseInstructions(_ entry: ExerciseLibraryEntry) -> [String] {
         guard ATHLTHLocalization.isNorwegian else {
-            if entry.source == .repDB,
+            if entry.source != .custom,
                let reviewed = NorwegianExerciseText.englishRecord(for: entry.sourceIdentifier)?.instructions,
                !reviewed.isEmpty {
                 return reviewed
@@ -593,7 +593,7 @@ final class ExerciseLibraryStore: ObservableObject {
 
     func localizedExerciseSummary(_ entry: ExerciseLibraryEntry) -> String? {
         guard ATHLTHLocalization.isNorwegian else {
-            if entry.source == .repDB,
+            if entry.source != .custom,
                let reviewed = NorwegianExerciseText.englishRecord(for: entry.sourceIdentifier)?.summary,
                !reviewed.isEmpty {
                 return reviewed
@@ -623,7 +623,7 @@ final class ExerciseLibraryStore: ObservableObject {
 
     func localizedExerciseTips(_ entry: ExerciseLibraryEntry) -> [String] {
         if ATHLTHLocalization.isNorwegian, let id = entry.sourceIdentifier, id.hasPrefix("athlth-native-"), let tip = Self.coreCollectionTips[String(id.dropFirst("athlth-native-".count))] { return [tip.norwegian] }
-        guard entry.source == .repDB else { return entry.tips }
+        guard entry.source != .custom else { return entry.tips }
         guard ATHLTHLocalization.isNorwegian else {
             if let reviewed = NorwegianExerciseText.englishRecord(for: entry.sourceIdentifier)?.tips,
                !reviewed.isEmpty {
@@ -636,6 +636,7 @@ final class ExerciseLibraryStore: ObservableObject {
         )?.tips, !reviewed.isEmpty {
             return reviewed
         }
+        guard entry.source == .repDB else { return entry.tips }
         return entry.tips.map {
             NorwegianExerciseAutoTranslation.shared.translated($0) ?? $0
         }
@@ -1598,12 +1599,21 @@ final class ExerciseLibraryStore: ObservableObject {
     static func nativeArtworkPair(
         for sourceID: String, in index: [String: URL]
     ) -> (start: URL, middle: URL?, peak: URL)? {
-        let artwork = originalArtworkPair(for: sourceID, in: index)
-        // Both entries describe the same unweighted exercise.
-        if artwork == nil, sourceID == "athlth-native-v-ups" {
-            return originalArtworkPair(for: "v-ups", in: index)
+        if sourceID.hasPrefix("athlth:") {
+            let artworkID = "athlth-" + String(sourceID.dropFirst("athlth:".count))
+            return originalArtworkPair(for: artworkID, in: index)
         }
-        return artwork
+        if let artwork = originalArtworkPair(for: sourceID, in: index) {
+            return artwork
+        }
+        switch sourceID {
+        case "athlth-native-v-ups":
+            return originalArtworkPair(for: "v-ups", in: index)
+        case "athlth-native-test-bodyweight-squat":
+            return originalArtworkPair(for: "bodyweight-squat", in: index)
+        default:
+            return nil
+        }
     }
 
     static func originalArtworkMiddleURL(for entry: ExerciseLibraryEntry) -> URL? {
@@ -2472,6 +2482,8 @@ final class ExerciseLibraryStore: ObservableObject {
 
         return values.map {
             id, name, summary, primary, secondary, equipment in
+            let sourceID = "athlth:" + name.lowercased().replacingOccurrences(of: " ", with: "-")
+            let artwork = nativeArtworkPair(for: sourceID, in: originalArtworkIndex)
             let exercise = Exercise(
                 id: id,
                 origin: .publicCatalog,
@@ -2481,7 +2493,7 @@ final class ExerciseLibraryStore: ObservableObject {
                 primaryMuscles: primary,
                 secondaryMuscles: secondary,
                 equipment: equipment,
-                imageURL: nil,
+                imageURL: artwork?.start,
                 isVisibleOutsideOwnerLibrary: true
             )
 
@@ -2489,20 +2501,14 @@ final class ExerciseLibraryStore: ObservableObject {
                 id: id,
                 exercise: exercise,
                 source: .athlthCatalog,
-                sourceIdentifier:
-                    "athlth:" +
-                    name.lowercased()
-                        .replacingOccurrences(
-                            of: " ",
-                            with: "-"
-                        ),
+                sourceIdentifier: sourceID,
                 summary: summary,
                 tips: [],
                 category: "functional",
                 difficulty: "All levels",
                 bodyPart: primary.first,
-                imageStartURL: nil,
-                imagePeakURL: nil
+                imageStartURL: artwork?.start,
+                imagePeakURL: artwork?.peak
             )
         }
     }

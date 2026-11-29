@@ -21,6 +21,226 @@
       ]
     }
   },
+  "athlth:burpee-broad-jump": {
+    "summary": "En burpee med brystet i gulvet etterfulgt av et fremoverhopp med begge bein.",
+    "instructions": [
+      "Sett hendene i gulvet, før beina bakover og senk brystet helt ned.",
+      "Press deg opp og før begge føttene frem til en posisjon du kan hoppe fra.",
+      "Hopp frem med sats fra begge føttene og land på begge med lett bøy i knærne."
+    ],
+    "tips": [
+      "Velg en hopplengde du kan lande stødig hver gang."
+    ],
+    "english": {
+      "summary": "A chest-to-floor burpee followed by a two-foot forward jump.",
+      "instructions": [
+        "Place your hands on the floor, send your feet back and lower your chest to the floor.",
+        "Press up and bring both feet forward into a position you can jump from.",
+        "Jump forward from both feet and land on both feet with your knees softly bent."
+      ],
+      "tips": [
+        "Choose a jump length you can land steadily each time."
+      ]
+    }
+  },
+  "athlth:farmers-carry": {
+    "summary": "Gå med en vekt i hver hånd og hold overkroppen oppreist.",
+    "instructions": [
+      "Løft to like tunge vekter og stå oppreist med én ved hver hofte.",
+      "Gå med korte, jevne steg. Hold skuldrene i samme høyde og vektene tett inntil siden.",
+      "Stopp før du setter ned vektene. Bøy i hofter og knær når du gjør det."
+    ],
+    "tips": [
+      "Hold vektene i ro mens du går."
+    ],
+    "english": {
+      "summary": "Walk with a weight in each hand while keeping your torso upright.",
+      "instructions": [
+        "Pick up two matching weights and stand tall with one by each hip.",
+        "Walk with short, steady steps, keeping your shoulders level and the weights close to your sides.",
+        "Stop before you lower the weights. Bend your hips and knees to set them down."
+      ],
+      "tips": [
+        "Avoid letting the weights swing as you walk."
+      ]
+    }
+  },
+  "athlth:hand-release-push-up": {
+    "summary": "En armheving der du løfter begge hendene kort fra gulvet i bunnposisjonen.",
+    "instructions": [
+      "Start i høy planke med hendene under skuldrene og strake bein.",
+      "Senk bryst og lår til gulvet og løft begge hendene kort.",
+      "Sett hendene i gulvet igjen og press deg opp slik at hofter og skuldre stiger samtidig."
+    ],
+    "tips": [
+      "Sett hendene tilbake på samme sted etter hvert løft."
+    ],
+    "english": {
+      "summary": "A push-up with a brief lift of both hands at the bottom.",
+      "instructions": [
+        "Start in a high plank with your hands under your shoulders and your legs straight.",
+        "Lower your chest and thighs to the floor and briefly lift both hands.",
+        "Put your hands back down and press back up with your hips and shoulders rising together."
+      ],
+      "tips": [
+        "Place your hands in the same position after each lift."
+      ]
+    }
+  },
+  "athlth:rowing": {
+    "summary": "Et rotak som starter med beina og fullføres med overkroppen og armene.",
+    "instructions": [
+      "Fest føttene og skyv setet frem til armene er strake og leggene nesten loddrette.",
+      "Skyv fra med beina, åpne hoftene og trekk håndtaket inn mot de nederste ribbeina.",
+      "Før hendene frem først, len deg så frem fra hoftene og bøy knærne for å komme tilbake til start."
+    ],
+    "tips": [
+      "Før håndtaket i en rett linje over knærne."
+    ],
+    "english": {
+      "summary": "A rowing stroke driven by the legs, followed by the torso and arms.",
+      "instructions": [
+        "Secure your feet and slide forward with your arms straight and shins nearly vertical.",
+        "Drive through your feet, open your hips and pull the handle toward your lower ribs.",
+        "Send your hands away first, then hinge forward and bend your knees to return to the catch."
+      ],
+      "tips": [
+        "Keep the handle moving in a straight line over your knees."
+      ]
+    }
+  },
+  "athlth:sandbag-walking-lunge": {
+    "summary": "Gående utfall med en sandsekk over øvre del av ryggen.",
+    "instructions": [
+      "Legg sandsekken over øvre del av ryggen og hold den godt fast med begge hender.",
+      "Ta et steg frem og senk det bakre kneet mot gulvet mens du holder brystet oppreist.",
+      "Skyv fra med fremre fot, reis deg og gå videre i neste utfall med det andre beinet."
+    ],
+    "tips": [
+      "Sett hele fremre fot i gulvet før du senker deg."
+    ],
+    "english": {
+      "summary": "Alternating walking lunges with a sandbag across the upper back.",
+      "instructions": [
+        "Set the sandbag across your upper back and hold it securely with both hands.",
+        "Step forward and lower your rear knee toward the floor while keeping your chest upright.",
+        "Push through the front foot to rise and step directly into the next lunge with the other leg."
+      ],
+      "tips": [
+        "Plant your whole front foot before you lower."
+      ]
+    }
+  },
+  "athlth:skierg": {
+    "summary": "Stående dobbeltak på en skimaskin.",
+    "instructions": [
+      "Stå vendt mot apparatet med føttene omtrent i hoftebredde og grip begge håndtakene over hodet.",
+      "Bøy i hoftene og litt i knærne mens du trekker begge håndtakene ned langs lårene.",
+      "Reis deg og la håndtakene gå kontrollert opp før neste tak."
+    ],
+    "tips": [
+      "Start taket med overkroppen og la armene fullføre."
+    ],
+    "english": {
+      "summary": "Standing double-pole pulls on a ski ergometer.",
+      "instructions": [
+        "Stand facing the machine with your feet about hip-width apart and take both handles overhead.",
+        "Hinge at the hips with softly bent knees and pull both handles down beside your thighs.",
+        "Stand tall and let the handles rise under control before the next pull."
+      ],
+      "tips": [
+        "Start the pull with your torso and let your arms finish it."
+      ]
+    }
+  },
+  "athlth:sled-pull": {
+    "summary": "Trekk en vektet slede mot deg ved hjelp av et tau.",
+    "instructions": [
+      "Stå vendt mot sleden og grip tauet med begge hender. Stå stødig med lett bøy i knærne.",
+      "Flytt hoftene bakover og trekk albuene mot ribbeina for å dra sleden til deg.",
+      "Ta nytt grep lenger frem på tauet og gjenta til sleden når markeringen."
+    ],
+    "tips": [
+      "Hold løst tau unna føttene."
+    ],
+    "english": {
+      "summary": "A rope pull that draws a loaded sled toward you.",
+      "instructions": [
+        "Face the sled and grip the rope with both hands. Set your feet and keep your knees slightly bent.",
+        "Shift your hips back and draw your elbows toward your ribs to pull the sled closer.",
+        "Reach for the next section of rope and repeat until the sled reaches the mark."
+      ],
+      "tips": [
+        "Keep loose rope clear of your feet."
+      ]
+    }
+  },
+  "athlth:sled-push": {
+    "summary": "Skyv en vektet slede med fremoverlent overkropp og korte, kraftfulle steg.",
+    "instructions": [
+      "Grip begge stengene, len deg frem og spenn magen.",
+      "Skyv sleden frem med korte steg og jevnt trykk mot stengene.",
+      "Senk farten før enden av banen og stopp sleden kontrollert."
+    ],
+    "tips": [
+      "Velg en belastning du kan skyve jevnt."
+    ],
+    "english": {
+      "summary": "A loaded sled push that uses a forward lean and short, forceful steps.",
+      "instructions": [
+        "Grip both posts, lean forward and brace your torso.",
+        "Drive the sled forward with short alternating steps and steady pressure on the posts.",
+        "Slow down before the end of the lane and bring the sled to a controlled stop."
+      ],
+      "tips": [
+        "Use a load that lets you keep moving smoothly."
+      ]
+    }
+  },
+  "athlth:stationary-lunge": {
+    "summary": "Vekslende utfall fremover der du går tilbake til samme sted mellom repetisjonene.",
+    "instructions": [
+      "Stå oppreist med føttene under hoftene og ta et kontrollert steg frem.",
+      "Senk det bakre kneet mot gulvet mens du holder hele fremre fot i gulvet.",
+      "Skyv fra med fremre fot for å komme tilbake til start, og bytt så bein."
+    ],
+    "tips": [
+      "La det fremre kneet peke i samme retning som tærne."
+    ],
+    "english": {
+      "summary": "Alternating forward lunges where you return to the same spot between reps.",
+      "instructions": [
+        "Stand upright with your feet under your hips and take a controlled step forward.",
+        "Lower your rear knee toward the floor while keeping your front foot planted.",
+        "Push through the front foot to return to the starting position, then switch legs."
+      ],
+      "tips": [
+        "Keep your front knee pointing in the same direction as your toes."
+      ]
+    }
+  },
+  "athlth:wall-ball": {
+    "summary": "En knebøy etterfulgt av et medisinballkast mot et mål på veggen.",
+    "instructions": [
+      "Stå vendt mot veggen, hold ballen foran brystet og gå ned i knebøy.",
+      "Skyv fra med beina og kast ballen mot målet idet du strekker deg opp.",
+      "Ta imot ballen i brysthøyde og bøy knærne for å dempe mottaket før neste knebøy."
+    ],
+    "tips": [
+      "Stå nær nok til at du kan ta imot ballen uten å ta et steg frem."
+    ],
+    "english": {
+      "summary": "A squat followed by a medicine ball throw to a wall target.",
+      "instructions": [
+        "Face the wall, hold the ball at your chest and lower into a squat.",
+        "Drive up through your legs and throw the ball toward the target as you extend.",
+        "Catch the ball at chest height and bend your knees to absorb it before the next squat."
+      ],
+      "tips": [
+        "Start close enough to catch the ball without stepping forward."
+      ]
+    }
+  },
   "back-extension": {
     "summary": "Styrker ryggstrekkerne med en kontrollert hoftebevegelse.",
     "instructions": [
