@@ -2439,6 +2439,10 @@ struct ExerciseDetailView: View {
                                         ExerciseArtwork(entry: currentEntry, size: 102)
                                             .accessibilityHidden(true)
                                     } else if index == 1,
+                                              let middleURL = ExerciseLibraryStore.originalArtworkMiddleURL(for: currentEntry) {
+                                        peakExerciseArtwork(middleURL, size: 102, isMiddle: true)
+                                            .accessibilityHidden(true)
+                                    } else if index == (ExerciseLibraryStore.originalArtworkMiddleURL(for: currentEntry) == nil ? 1 : 2),
                                               let peakURL = currentEntry.imagePeakURL,
                                               peakURL != currentEntry.imageStartURL {
                                         peakExerciseArtwork(peakURL, size: 102)
