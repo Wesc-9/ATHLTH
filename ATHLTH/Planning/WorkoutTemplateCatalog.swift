@@ -1171,6 +1171,7 @@ struct WorkoutTemplateLibraryView: View {
     @State private var catalogResultsCache = CatalogResultsCache()
     @State private var selectedCategory = "All"
     @State private var favoritesOnly = false
+    @State private var coreCollectionOnly = false
     @State private var mineOnly = false
     @State private var visibleLimit = ATHLTHLibraryPagination.pageSize
     @State private var visibleStartIndex = 0
@@ -1207,6 +1208,7 @@ struct WorkoutTemplateLibraryView: View {
         let sort: String
         let initialCategory: String?
         let activityScope: String
+        let coreCollectionOnly: Bool
     }
 
     private final class CatalogResultsCache {
@@ -1769,7 +1771,8 @@ struct WorkoutTemplateLibraryView: View {
             strengthStyle: selectedStrengthStyle.map { String(describing: $0) },
             sort: selectedDiscoverySort.rawValue,
             initialCategory: initialCategory?.rawValue,
-            activityScope: activityScope.rawValue
+            activityScope: activityScope.rawValue,
+            coreCollectionOnly: coreCollectionOnly
         )
         // Favorites are mutable outside this view. Recalculate while that
         // filter is active; otherwise source data + all predicates are keyed.
@@ -1782,6 +1785,7 @@ struct WorkoutTemplateLibraryView: View {
         let filter = discoveryFilter
 
         let matching = catalog.entries.filter { entry in
+            guard !coreCollectionOnly || entry.tags.contains("core collection") else { return false }
             // Exclude irrelevant activities before inspecting workout blocks.
             // A strength-only filter must not scan hundreds of running steps.
             let categoryMatches =
@@ -2016,6 +2020,35 @@ struct WorkoutTemplateLibraryView: View {
                 }
 
                 libraryDisplayHeader(totalResults: totalResults)
+
+                if initialCategory != .running && !isRunningScope && !mineOnly {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(ATHLTHLocalization.choose(english: "ATHLTH Collections", norwegian: "ATHLTH Collections"))
+                            .font(.headline)
+                        Button {
+                            coreCollectionOnly.toggle()
+                            visibleStartIndex = 0
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "square.stack")
+                                    .font(.title2)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("ATHLTH Core Collection").font(.headline)
+                                    Text(ATHLTHLocalization.choose(english: "Core strength and stability", norwegian: "Magestyrke og kjernestabilitet"))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: coreCollectionOnly ? "checkmark.circle.fill" : "chevron.right")
+                            }
+                            .padding(14)
+                            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(coreCollectionOnly ? [.isSelected] : [])
+                    }
+                }
+
 
                 if initialCategory != .running {
                     libraryCategoryFilters
