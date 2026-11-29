@@ -2848,12 +2848,9 @@ struct ExerciseDetailView: View {
         _ url: URL, size: CGFloat = 160, isMiddle: Bool = false
     ) -> some View {
         Group {
-            if url.isFileURL, isMiddle || currentEntry.sourceIdentifier == "athlth-native-weighted-plank" {
-                ATHLTHLocalExerciseThumbnailView(url: url, size: size, fallbackSymbol: "dumbbell.fill")
-            } else if url.isFileURL, let image = UIImage(contentsOfFile: url.path) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
+            if url.isFileURL {
+                ATHLTHLocalExerciseThumbnailView(url: url, size: size, fallbackSymbol: "dumbbell.fill",
+                    fitsImage: !(isMiddle || currentEntry.sourceIdentifier == "athlth-native-weighted-plank"))
             } else {
                 ATHLTHStorageImage(url: url) { phase in
                     switch phase {
