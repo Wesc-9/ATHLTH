@@ -495,9 +495,21 @@ struct ExerciseLibraryView: View {
     private func refreshCompoundRecords() {
         guard onSelect == nil else { return }
         let saved = ATHLTHWorkoutMainSectionLibrary.load(userID: session.profile.userID)
-        savedMainSectionIDs = Set(saved.map(\.id))
-        compoundRecords = ATHLTHCompoundExerciseCatalog.build(
+        let savedIDs = Set(saved.map(\.id))
+        if savedMainSectionIDs != savedIDs { savedMainSectionIDs = savedIDs }
+        let updated = ATHLTHCompoundExerciseCatalog.build(
             running: runningLibrary.allTemplates, workoutCatalog: workoutCatalog.entries, saved: saved)
+        // A return from a detail screen must not invalidate the browse window
+        // when the underlying catalog has not changed.
+        let unchanged = updated.count == compoundRecords.count &&
+            zip(updated, compoundRecords).allSatisfy { pair in
+                pair.0.id == pair.1.id && pair.0.title == pair.1.title &&
+                pair.0.category == pair.1.category && pair.0.sourceIDs == pair.1.sourceIDs &&
+                pair.0.isPersonal == pair.1.isPersonal && pair.0.familyID == pair.1.familyID &&
+                pair.0.protocolID == pair.1.protocolID && pair.0.blocks == pair.1.blocks
+            }
+        guard !unchanged else { return }
+        compoundRecords = updated
         compoundRevision += 1
     }
 
