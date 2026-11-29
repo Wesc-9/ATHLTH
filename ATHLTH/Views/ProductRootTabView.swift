@@ -1285,6 +1285,7 @@ struct ATHLTHHomeView: View {
     @EnvironmentObject private var community: CommunityEventStore
     @EnvironmentObject private var groups: CommunityGroupStore
     @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var calendarMessaging: MessagingStore
     @EnvironmentObject private var challenges: ChallengeStore
     @EnvironmentObject private var tournamentCalendar: ATHLTHTournamentCalendarStore
     @EnvironmentObject private var gear: ProfileGearStore
@@ -2855,14 +2856,14 @@ struct ATHLTHHomeView: View {
                 plan: session.activePlan, standalone: session.standalonePlannedSessions,
                 on: day, calendar: calendar
             )
-            for workout in planned where !workout.isExplicitRestDay && workout.cancelledAt == nil {
-                let time = session.recordedTimes(for: workout.id)?.startedAt ?? workout.scheduledStart
+            for workout in planned where !workout.isExplicitRestDay {
+                let time = session.recordedTimes(for: workout.id)?.endedAt ?? workout.scheduledStart
                 entries.append(.init(id: "plan-\(workout.id)", day: day, time: time, payload: .planned(workout)))
             }
             if calendar.isDateInToday(day) {
                 for workout in completedToday {
                     entries.append(.init(id: "recorded-\(workout.id)", day: day,
-                                         time: workout.startDate, payload: .recorded(workout)))
+                                         time: workout.endDate, payload: .recorded(workout)))
                 }
             }
             for item in tournamentCalendar.events(on: day) {
@@ -2975,22 +2976,24 @@ struct ATHLTHHomeView: View {
     private func homeAgendaRow(_ entry: HomeAgendaEntry, compact: Bool) -> some View {
         switch entry.payload {
         case .planned(let workout):
+            let ended = session.recordedTimes(for: workout.id)?.endedAt
+            let cancelled = ended == nil && homeCalendarIsCancelled(workout)
             Button {
                 if compact { selectedHomeStandaloneWorkout = workout }
                 else { selectedHomeAllStandaloneWorkout = workout }
             } label: {
                 if compact {
-                    let recordedTimes = session.recordedTimes(for: workout.id)
-                    let ended = recordedTimes?.endedAt
-                    homeCompactCalendarRow(time: recordedTimes?.startedAt ?? entry.time, endTime: ended,
+                    homeCompactCalendarRow(time: workout.scheduledStart, endTime: ended,
                         title: workout.title, icon: ended == nil ? workout.kind.systemImage : "checkmark.circle.fill",
                         isTrainTogether: workout.trainTogetherMode != nil,
-                        trainingPartner: homeTrainTogetherPartner(for: workout))
+                        trainingPartner: homeTrainTogetherPartner(for: workout),
+                        cancelled: cancelled)
                 } else {
                     homeCalendarPlanRow(workout)
                 }
             }
             .buttonStyle(.plain)
+            .disabled(cancelled)
         case .recorded(let workout):
             if compact {
                 Button {
@@ -3078,22 +3081,39 @@ struct ATHLTHHomeView: View {
             : profile.usernameLabel
     }
 
+    private func homeCalendarIsCancelled(_ workout: PlannedSession) -> Bool {
+        if workout.cancelledAt != nil { return true }
+        guard workout.trainTogetherMode != nil else { return false }
+        let owner = workout.sharedSourceOwnerID ?? session.profile.userID
+        let source = workout.sharedSourceSessionID ?? workout.id
+        guard let partner = workout.sharedSourceOwnerID == nil
+            ? workout.invitedPartnerID : Optional(session.profile.userID) else { return false }
+        let messages = calendarMessaging.recentMessages
+        if PlannedWorkoutWithdrawalPolicy.cancellation(in: messages, sourceID: source,
+            organizerID: owner, recipientID: partner) != nil { return true }
+        let response = messages.filter {
+            $0.deletedAt == nil && $0.attachmentKind == .workout &&
+            $0.shareVersion == 3 && $0.sourceObjectID == source &&
+            $0.senderID == partner && $0.recipientID == owner
+        }.sorted { $0.createdAt > $1.createdAt }.compactMap {
+            $0.decodeSnapshot(PlannedWorkoutInviteResponse.self)
+        }.first { $0.sourceWorkoutID == source }
+        return response?.decision == .declined
+    }
+
     private func homeCompactCalendarRow(
         time: Date?,
         endTime: Date? = nil,
         title: String,
         icon: String,
         isTrainTogether: Bool = false,
-        trainingPartner: String? = nil
+        trainingPartner: String? = nil,
+        cancelled: Bool = false
     ) -> some View {
         HStack(alignment: .center, spacing: 5) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(time?.formatted(date: .omitted, time: .shortened) ?? "—:—")
+                Text((endTime ?? time)?.formatted(date: .omitted, time: .shortened) ?? "—")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
-                if let endTime {
-                    Text("–" + endTime.formatted(date: .omitted, time: .shortened))
-                        .font(.system(size: 9, weight: .medium, design: .rounded))
-                }
             }
             .monospacedDigit()
             .foregroundStyle(ATHLTHTrainDesign.secondary)
@@ -3105,11 +3125,20 @@ struct ATHLTHHomeView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                    .foregroundStyle(cancelled ? ATHLTHTrainDesign.secondary : ATHLTHTrainDesign.ink)
+                    .strikethrough(cancelled)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
 
-                if isTrainTogether {
+                if cancelled {
+                    Text(ATHLTHLocalization.choose(english: "Cancelled", norwegian: "Avlyst"))
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.red)
+                } else if endTime != nil {
+                    Text(ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført"))
+                        .font(.system(size: 9))
+                        .foregroundStyle(ATHLTHTrainDesign.secondary)
+                } else if isTrainTogether {
                     Label(
                         ATHLTHLocalization.choose(english: "Train together", norwegian: "Tren sammen")
                         + (trainingPartner.map { " · \($0)" } ?? ""),
@@ -3431,18 +3460,16 @@ struct ATHLTHHomeView: View {
     private func homeCalendarPlanRow(
         _ workout: PlannedSession
     ) -> some View {
-        homeCalendarEventRow(
-            time:
-                session.recordedTimes(for: workout.id)?.startedAt ??
-                workout.scheduledStart,
-            endTime:
-                session.recordedTimes(for: workout.id)?.endedAt,
+        let ended = session.recordedTimes(for: workout.id)?.endedAt
+        let cancelled = ended == nil && homeCalendarIsCancelled(workout)
+        return homeCalendarEventRow(
+            time: workout.scheduledStart,
+            endTime: ended,
             title:
                 workout.title,
-            systemImage:
-                workout.kind
-                    .systemImage,
+            systemImage: cancelled ? "xmark.circle.fill" : ended != nil ? "checkmark.circle.fill" : workout.kind.systemImage,
             detail:
+                ended != nil ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") :
                 workout.trainTogetherMode == nil
                     ? homeSessionSummary(workout)
                     : ATHLTHLocalization.choose(
@@ -3453,7 +3480,8 @@ struct ATHLTHHomeView: View {
             tint:
                 workout.trainTogetherMode == nil
                     ? homeWorkoutTint(workout.kind)
-                    : ATHLTHTrainDesign.bronze
+                    : ATHLTHTrainDesign.bronze,
+            cancelled: cancelled
         )
     }
 
@@ -3464,20 +3492,17 @@ struct ATHLTHHomeView: View {
         systemImage: String,
         detail: String,
         tint: Color =
-            ATHLTHTheme.recoveryBlue
+            ATHLTHTheme.recoveryBlue,
+        cancelled: Bool = false
     ) -> some View {
         HStack(spacing: 7) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(time?.formatted(date: .omitted, time: .shortened) ?? "—")
-                    .font(.system(size: 9.5, weight: .medium))
-                if let endTime {
-                    Text("–" + endTime.formatted(date: .omitted, time: .shortened))
-                        .font(.system(size: 9, weight: .regular))
-                }
+                Text((endTime ?? time)?.formatted(date: .omitted, time: .shortened) ?? "—")
+                    .font(.system(size: 11, weight: .medium))
             }
             .monospacedDigit()
             .foregroundStyle(ATHLTHTheme.mutedText)
-            .frame(width: endTime == nil ? 34 : 46, alignment: .leading)
+            .frame(width: 44, alignment: .leading)
             .accessibilityElement(children: .combine)
 
             Image(
@@ -3491,13 +3516,13 @@ struct ATHLTHHomeView: View {
                         .semibold
                 )
             )
-            .foregroundStyle(tint)
+            .foregroundStyle(cancelled ? Color.red : tint)
             .frame(
                 width: 27,
                 height: 27
             )
             .background(
-                tint.opacity(0.10),
+                (cancelled ? Color.red : tint).opacity(0.10),
                 in:
                     RoundedRectangle(
                         cornerRadius: 9,
@@ -3522,18 +3547,16 @@ struct ATHLTHHomeView: View {
                         ATHLTHTheme
                             .primaryText
                     )
-                    .lineLimit(1)
+                    .strikethrough(cancelled)
+                    .lineLimit(2)
 
-                Text(detail)
+                Text(cancelled ? ATHLTHLocalization.choose(english: "Cancelled", norwegian: "Avlyst") : detail)
                     .font(
                         .system(
                             size: 8.5
                         )
                     )
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .mutedText
-                    )
+                    .foregroundStyle(cancelled ? Color.red : ATHLTHTheme.mutedText)
                     .lineLimit(1)
             }
 
