@@ -2,7 +2,8 @@
 
 ## Gjeldende bildestandard for release/v3.0.8
 
-- Bruk `Godkjent-bildestandard.jpeg` fra `ATHLTH-overlevering.zip` som fasit for figurer, klær, krembakgrunn og formen på det hvite merket med to vinklede streker. Kvinnen har et litt større merke midt på toppen og et lite merke på én side av tightsen. Mannen har et mindre merke ved siden av midten foran på overdelen. Begge har merket på skoene. Behold form, proporsjoner og plassering på plagget eller skoen mellom fasene, med naturlig perspektiv. Figuren kan ha maksimalt én Apple Watch.
+- Bruk `Godkjent-bildestandard.jpeg` fra `ATHLTH-overlevering.zip` som visuell fasit for figurene, klærne, krembakgrunnen og merkene. Firebildersreferansen viser sideplanke og dead bug. De eksisterende `side-plank-start.webp` og `dead-bug-peak.webp` i `ATHLTHExerciseArtwork.bundle` viser merkene i appformat.
+- Følg formen, størrelsen og plasseringen på det tilsvarende plagget eller skopanelet i fasiten. Merket følger stoffet eller skoen i alle posisjoner og kan dekkes av kroppen eller utstyret. Bruk et utsnitt av originalmerket til visuell kontroll, også når øvelsen bruker en helt annen kameravinkel. Et bilde må samsvare med fasiten før det kan legges inn. Figuren kan ha maksimalt én Apple Watch.
 
 - Dynamiske øvelser får start, mellomposisjon og slutt i bildegalleriet. Mellombildet lagres som `<eksakt-id>-mid.webp`. Det vises bare sammen med et komplett ATHLTH-bildepar.
 - Statiske øvelser beholder to bilder. Eksisterende bildepar vises mens mellombildene produseres. Muskelkartet vises sist.
