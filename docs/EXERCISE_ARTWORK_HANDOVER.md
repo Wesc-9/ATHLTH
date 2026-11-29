@@ -54,6 +54,8 @@
 
 - **Tekst ferdig, bilder gjenstår:** åtte ytterligere skulderoppføringer (`barbell-front-raise`, `ez-bar-front-raise`, `straight-bar-cable-front-raise`, `db-shrug`, `behind-the-back-barbell-shrug`, `chest-supported-dumbbell-shrug`, `dumbbell-upright-row`, `band-shoulder-external-rotation`) har nå gjennomgått bokmål og engelsk. Totalt 170 offentlige oppføringer med gjennomgått tekst; 162 med både bilder og gjennomgått tekst. Eksisterende bildefallback beholdes.
 
+- **Tekst ferdig, bilder gjenstår:** 16 ytterligere armoppføringer (`cable-hammer-curl`, `barbell-preacher-curl`, `concentration-curl`, `cross-body-hammer-curl`, `ez-bar-curl`, `db-preacher-curl`, `db-reverse-curl`, `incline-hammer-curl`, `seated-dumbbell-curl`, `spider-curl`, `zottman-curl`, `machine-bicep-curl`, `cable-tricep-kickback`, `tricep-kickback`, `single-arm-tricep-pushdown`, `v-bar-tricep-pushdown`) har nå gjennomgått bokmål og engelsk. Totalt 186 offentlige oppføringer med gjennomgått tekst; 162 med både bilder og gjennomgått tekst. Eksisterende bildefallback beholdes.
+
 ## Bilder for den interne magekatalogen
 
 - Interne øvelser bruker de stabile `athlth-native-*`-ID-ene i samme bildebunt. Vanlige V-ups gjenbruker den verifiserte bildeserien for samme bevegelse.

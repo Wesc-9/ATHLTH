@@ -1561,6 +1561,28 @@
       ]
     }
   },
+  "barbell-preacher-curl": {
+    "summary": "Scott-benken støtter overarmene og begrenser hjelp fra overkroppen.",
+    "instructions": [
+      "Juster benken slik at overarmene hviler mot puten. Grip stangen med underhåndsgrep.",
+      "Bøy albuene og løft stangen uten å miste kontakten med puten.",
+      "Senk kontrollert til en komfortabel, nesten strak albueposisjon."
+    ],
+    "tips": [
+      "Bruk moderat belastning og unngå å sprette i bunnposisjonen."
+    ],
+    "english": {
+      "summary": "A barbell preacher curl supports the upper arms and limits torso assistance.",
+      "instructions": [
+        "Adjust the bench so your upper arms rest on the pad. Take an underhand grip on the bar.",
+        "Bend your elbows to lift the bar while keeping your arms against the pad.",
+        "Lower under control to a comfortable, nearly straight elbow position."
+      ],
+      "tips": [
+        "Use a moderate load and avoid bouncing at the bottom."
+      ]
+    }
+  },
   "barbell-row": {
     "summary": "Roing med vektstang der du bøyer i hoftene og holder overkroppen i ro.",
     "instructions": [
@@ -2001,6 +2023,28 @@
       ]
     }
   },
+  "cable-hammer-curl": {
+    "summary": "Hammercurl med nøytralt grep trener albuebøyerne og underarmene.",
+    "instructions": [
+      "Fest et tau til en lav trinse og hold endene med håndflatene mot hverandre.",
+      "Bøy albuene og løft tauet uten å flytte overarmene vesentlig.",
+      "Senk tauet rolig til armene er nesten strake."
+    ],
+    "tips": [
+      "Hold håndleddene rette og unngå å lene deg bakover."
+    ],
+    "english": {
+      "summary": "A rope cable hammer curl trains the elbow flexors and forearms with a neutral grip.",
+      "instructions": [
+        "Attach a rope to a low pulley and hold the ends with your palms facing each other.",
+        "Bend your elbows to lift the rope while keeping your upper arms nearly still.",
+        "Lower the rope slowly until your arms are nearly straight."
+      ],
+      "tips": [
+        "Keep your wrists neutral and avoid leaning backward."
+      ]
+    }
+  },
   "cable-lateral-raise": {
     "summary": "Stående sidehev med lav trinse og ett håndtak.",
     "instructions": [
@@ -2042,6 +2086,28 @@
       ],
       "tips": [
         "Choose enough tension to feel the pull while keeping your hips and shoulders square."
+      ]
+    }
+  },
+  "cable-tricep-kickback": {
+    "summary": "En kabeløvelse der triceps strekker albuen mens overarmen holdes stabil.",
+    "instructions": [
+      "Still deg mot en lav trinse, grip håndtaket og len deg frem fra hoftene.",
+      "Hold overarmen langs eller litt bak overkroppen og strekk albuen bakover.",
+      "Bøy albuen kontrollert tilbake uten å flytte overarmen."
+    ],
+    "tips": [
+      "Velg lett motstand og unngå å rotere overkroppen."
+    ],
+    "english": {
+      "summary": "A cable triceps kickback trains elbow extension while the upper arm stays stable.",
+      "instructions": [
+        "Face a low pulley, hold the handle and hinge forward at the hips.",
+        "Keep your upper arm alongside or slightly behind your torso and extend your elbow backward.",
+        "Bend your elbow under control without moving your upper arm."
+      ],
+      "tips": [
+        "Use light resistance and avoid rotating your torso."
       ]
     }
   },
@@ -2309,6 +2375,50 @@
       ]
     }
   },
+  "concentration-curl": {
+    "summary": "En sittende enarmscurl med støtte mot innsiden av låret.",
+    "instructions": [
+      "Sitt med føttene bredt i gulvet og støtt overarmen mot innsiden av låret.",
+      "Bøy albuen og løft manualen uten å dreie overkroppen.",
+      "Senk rolig tilbake og gjenta på motsatt arm."
+    ],
+    "tips": [
+      "La albuen ligge stabilt og ikke press håndleddet bakover."
+    ],
+    "english": {
+      "summary": "A concentration curl is a seated single-arm curl with the upper arm supported against the inner thigh.",
+      "instructions": [
+        "Sit with your feet apart and rest your upper arm against the inside of your thigh.",
+        "Bend your elbow to lift the dumbbell without rotating your torso.",
+        "Lower slowly and repeat on the other arm."
+      ],
+      "tips": [
+        "Keep your elbow supported and avoid bending your wrist backward."
+      ]
+    }
+  },
+  "cross-body-hammer-curl": {
+    "summary": "En manualcurl med nøytralt grep og bevegelse mot motsatt skulder.",
+    "instructions": [
+      "Stå med en manual i hver hånd og håndflatene vendt inn.",
+      "Bøy én albue og før manualen mot motsatt side av brystet.",
+      "Senk kontrollert og gjenta med den andre armen."
+    ],
+    "tips": [
+      "Hold skuldrene rolige og unngå å rotere overkroppen."
+    ],
+    "english": {
+      "summary": "A cross-body hammer curl uses a neutral grip and moves the dumbbell toward the opposite shoulder.",
+      "instructions": [
+        "Stand with a dumbbell in each hand and your palms facing inward.",
+        "Bend one elbow and bring the dumbbell toward the opposite side of your chest.",
+        "Lower under control and repeat with the other arm."
+      ],
+      "tips": [
+        "Keep your shoulders still and avoid twisting your torso."
+      ]
+    }
+  },
   "crunches": {
     "summary": "Et kort løft av øvre rygg som trener magemusklene.",
     "instructions": [
@@ -2416,6 +2526,50 @@
       ],
       "tips": [
         "Keep the whole front foot planted during the descent."
+      ]
+    }
+  },
+  "db-preacher-curl": {
+    "summary": "Støttet manualcurl der albuebøyerne arbeider uten mye hjelp fra overkroppen.",
+    "instructions": [
+      "Juster Scott-benken og støtt overarmene mot puten med manualene i hendene.",
+      "Bøy albuene og løft manualene mot skuldrene.",
+      "Senk sakte til en komfortabel, nesten strak posisjon."
+    ],
+    "tips": [
+      "Unngå å løfte overarmene fra puten eller presse ytterstillingen."
+    ],
+    "english": {
+      "summary": "A supported dumbbell preacher curl trains the elbow flexors with little torso assistance.",
+      "instructions": [
+        "Adjust the preacher bench and rest your upper arms against the pad while holding the dumbbells.",
+        "Bend your elbows to lift the dumbbells toward your shoulders.",
+        "Lower slowly to a comfortable, nearly straight position."
+      ],
+      "tips": [
+        "Avoid lifting your upper arms off the pad or forcing the end range."
+      ]
+    }
+  },
+  "db-reverse-curl": {
+    "summary": "Curl med overhåndsgrep som belaster albuebøyerne og underarmene.",
+    "instructions": [
+      "Stå med manualene foran lårene og håndflatene vendt bakover.",
+      "Bøy albuene og løft manualene med samme grep.",
+      "Senk rolig til startposisjonen."
+    ],
+    "tips": [
+      "Bruk en vekt som lar deg holde håndleddene stabile."
+    ],
+    "english": {
+      "summary": "A reverse dumbbell curl uses a pronated grip to train the elbow flexors and forearms.",
+      "instructions": [
+        "Stand with the dumbbells in front of your thighs and palms facing backward.",
+        "Bend your elbows to lift the dumbbells without changing your grip.",
+        "Lower slowly to the starting position."
+      ],
+      "tips": [
+        "Choose a load that allows you to keep your wrists stable."
       ]
     }
   },
@@ -2746,6 +2900,28 @@
       ],
       "tips": [
         "Do not force your elbows above shoulder height; stop if uncomfortable."
+      ]
+    }
+  },
+  "ez-bar-curl": {
+    "summary": "Den vinklede stangen gir et alternativt grep ved trening av albuebøyerne.",
+    "instructions": [
+      "Stå oppreist med EZ-stangen foran lårene og et komfortabelt underhåndsgrep.",
+      "Bøy albuene og løft stangen mens overarmene holdes nær kroppen.",
+      "Senk kontrollert til armene er nesten strake."
+    ],
+    "tips": [
+      "Hold håndleddene i forlengelsen av underarmene og unngå sving."
+    ],
+    "english": {
+      "summary": "An EZ-bar curl trains the elbow flexors with an angled grip.",
+      "instructions": [
+        "Stand tall with the EZ-bar in front of your thighs and a comfortable underhand grip.",
+        "Bend your elbows to lift the bar while keeping your upper arms close to your body.",
+        "Lower under control until your arms are nearly straight."
+      ],
+      "tips": [
+        "Keep your wrists aligned with your forearms and avoid swinging."
       ]
     }
   },
@@ -3145,6 +3321,28 @@
       ]
     }
   },
+  "incline-hammer-curl": {
+    "summary": "Hammercurl på skråbenk med støttet rygg og overarmene hengende ned.",
+    "instructions": [
+      "Sitt med ryggen mot en skråbenk og en manual i hver hånd med nøytralt grep.",
+      "Bøy albuene og løft manualene uten å skyve skuldrene frem.",
+      "Senk sakte til armene henger i en komfortabel startposisjon."
+    ],
+    "tips": [
+      "Hold ryggen mot benken og unngå å tvinge skuldrene bakover."
+    ],
+    "english": {
+      "summary": "An incline hammer curl uses a supported back and a neutral grip.",
+      "instructions": [
+        "Sit against an incline bench with a dumbbell in each hand and a neutral grip.",
+        "Bend your elbows to raise the dumbbells without moving your shoulders forward.",
+        "Lower slowly until your arms hang in a comfortable starting position."
+      ],
+      "tips": [
+        "Keep your back supported and avoid forcing your shoulders backward."
+      ]
+    }
+  },
   "incline-push-ups": {
     "summary": "Armheving med hendene på en stabil forhøyning og føttene i gulvet.",
     "instructions": [
@@ -3384,6 +3582,28 @@
       ],
       "tips": [
         "Start with a smaller lowering range if you need it."
+      ]
+    }
+  },
+  "machine-bicep-curl": {
+    "summary": "Apparatcurl med styrt bevegelsesbane for albuebøyerne.",
+    "instructions": [
+      "Juster sete og støtte slik at albuene ligger nær apparatets dreiepunkt.",
+      "Grip håndtakene og bøy albuene mens overarmene holdes stabile.",
+      "Senk håndtakene kontrollert til en komfortabel startposisjon."
+    ],
+    "tips": [
+      "Tilpass apparatet til kroppen og unngå å slå vektmagasinet sammen."
+    ],
+    "english": {
+      "summary": "A machine biceps curl trains the elbow flexors along a guided movement path.",
+      "instructions": [
+        "Adjust the seat and support so your elbows are close to the machine's pivot.",
+        "Grip the handles and bend your elbows while keeping your upper arms stable.",
+        "Lower the handles under control to a comfortable starting position."
+      ],
+      "tips": [
+        "Fit the machine to your body and avoid slamming the weight stack."
       ]
     }
   },
@@ -3981,6 +4201,28 @@
       ]
     }
   },
+  "seated-dumbbell-curl": {
+    "summary": "En sittende manualcurl som begrenser hjelp fra beina.",
+    "instructions": [
+      "Sitt stabilt med føttene i gulvet og manualene langs siden.",
+      "Bøy albuene og før manualene opp med håndflatene vendt opp eller frem.",
+      "Senk manualene kontrollert til start."
+    ],
+    "tips": [
+      "Hold albuene nær kroppen og unngå å lene deg bakover."
+    ],
+    "english": {
+      "summary": "A seated dumbbell curl limits assistance from the legs.",
+      "instructions": [
+        "Sit securely with your feet on the floor and dumbbells at your sides.",
+        "Bend your elbows to raise the dumbbells with your palms facing up or forward.",
+        "Lower the dumbbells under control to the start."
+      ],
+      "tips": [
+        "Keep your elbows close to your body and avoid leaning backward."
+      ]
+    }
+  },
   "seated-dumbbell-lateral-raise": {
     "summary": "Sittende løft med manualer ut til sidene for skuldrene.",
     "instructions": [
@@ -4267,6 +4509,28 @@
       ]
     }
   },
+  "single-arm-tricep-pushdown": {
+    "summary": "Enarms nedpress isolerer albueekstensjon med kabelmotstand.",
+    "instructions": [
+      "Fest et enarmshåndtak til en høy trinse og hold albuen nær siden.",
+      "Press håndtaket ned ved å strekke albuen uten å flytte overarmen.",
+      "La håndtaket komme kontrollert opp og gjenta på motsatt arm."
+    ],
+    "tips": [
+      "Hold håndleddet stabilt og overkroppen rolig."
+    ],
+    "english": {
+      "summary": "A single-arm cable pushdown trains elbow extension against cable resistance.",
+      "instructions": [
+        "Attach a single-arm handle to a high pulley and keep your elbow close to your side.",
+        "Press the handle down by extending your elbow without moving your upper arm.",
+        "Let the handle return under control and repeat on the other arm."
+      ],
+      "tips": [
+        "Keep your wrist stable and your torso still."
+      ]
+    }
+  },
   "single-leg-glute-bridge": {
     "summary": "Et seteløft på én fot med det frie beinet strakt.",
     "instructions": [
@@ -4531,6 +4795,28 @@
       ]
     }
   },
+  "spider-curl": {
+    "summary": "Bryststøttet curl med armene hengende foran kroppen.",
+    "instructions": [
+      "Legg brystet mot en skråbenk og la armene henge ned med vekten i hendene.",
+      "Bøy albuene og løft vekten uten å flytte overarmene bakover.",
+      "Senk kontrollert til en komfortabel startposisjon."
+    ],
+    "tips": [
+      "Behold brystkontakten med benken gjennom hele repetisjonen."
+    ],
+    "english": {
+      "summary": "A spider curl supports the chest while the arms hang in front of the body.",
+      "instructions": [
+        "Rest your chest against an incline bench and let your arms hang while holding the weight.",
+        "Bend your elbows to lift the weight without moving your upper arms backward.",
+        "Lower under control to a comfortable starting position."
+      ],
+      "tips": [
+        "Keep your chest against the bench throughout the repetition."
+      ]
+    }
+  },
   "split-squat": {
     "summary": "Splittknebøy med kroppsvekt der begge føttene blir på samme sted.",
     "instructions": [
@@ -4751,6 +5037,28 @@
       ]
     }
   },
+  "tricep-kickback": {
+    "summary": "En manualøvelse som trener triceps ved å strekke albuen bakover.",
+    "instructions": [
+      "Len deg frem fra hoftene, med støtte ved behov, og hold overarmen langs overkroppen.",
+      "Strekk albuen slik at manualen beveges bakover.",
+      "Bøy albuen rolig tilbake og behold overarmens posisjon."
+    ],
+    "tips": [
+      "Unngå å svinge manualen eller løfte skulderen."
+    ],
+    "english": {
+      "summary": "A dumbbell triceps kickback trains the triceps through backward elbow extension.",
+      "instructions": [
+        "Hinge forward at your hips, using support if needed, and keep your upper arm alongside your torso.",
+        "Extend your elbow so the dumbbell travels backward.",
+        "Bend your elbow slowly while maintaining your upper-arm position."
+      ],
+      "tips": [
+        "Avoid swinging the dumbbell or raising your shoulder."
+      ]
+    }
+  },
   "trx-chest-press": {
     "summary": "Skrå brystpress med kroppsvekt og ett slyngehåndtak i hver hånd.",
     "instructions": [
@@ -4792,6 +5100,28 @@
       ],
       "tips": [
         "Start at a more upright angle if you want less resistance."
+      ]
+    }
+  },
+  "v-bar-tricep-pushdown": {
+    "summary": "Nedpress med V-håndtak gir et vinklet grep for trening av triceps.",
+    "instructions": [
+      "Fest V-håndtaket til en høy trinse og grip det med begge hender.",
+      "Hold albuene nær siden og press håndtaket ned til armene er nesten strake.",
+      "Bøy albuene rolig tilbake uten å flytte overarmene."
+    ],
+    "tips": [
+      "Unngå å bruke kroppsvekten til å presse håndtaket ned."
+    ],
+    "english": {
+      "summary": "A V-bar pushdown uses an angled grip to train the triceps.",
+      "instructions": [
+        "Attach a V-bar to a high pulley and grip it with both hands.",
+        "Keep your elbows close to your sides and press the handle down until your arms are nearly straight.",
+        "Bend your elbows slowly without moving your upper arms."
+      ],
+      "tips": [
+        "Avoid using your body weight to force the handle down."
       ]
     }
   },
@@ -4990,6 +5320,28 @@
       ],
       "tips": [
         "Keep the shoulders relaxed as the bar comes in."
+      ]
+    }
+  },
+  "zottman-curl": {
+    "summary": "En curl som kombinerer underhåndsgrep opp og overhåndsgrep ned.",
+    "instructions": [
+      "Stå med manualene langs siden og håndflatene vendt frem.",
+      "Bøy albuene og løft manualene, og roter deretter underarmene slik at håndflatene vender ned.",
+      "Senk med overhåndsgrep og roter tilbake før neste repetisjon."
+    ],
+    "tips": [
+      "Bruk en lett nok vekt til å kontrollere senkefasen."
+    ],
+    "english": {
+      "summary": "A Zottman curl combines a supinated lift with a pronated lowering phase.",
+      "instructions": [
+        "Stand with the dumbbells at your sides and palms facing forward.",
+        "Bend your elbows to lift the dumbbells, then rotate your forearms so your palms face down.",
+        "Lower with a pronated grip and rotate back before the next repetition."
+      ],
+      "tips": [
+        "Choose a load light enough to control the lowering phase."
       ]
     }
   }
