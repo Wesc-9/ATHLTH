@@ -164,6 +164,8 @@ enum ATHLTHExerciseReferenceResolver {
     /// Reviewed equivalent names, not generic similarity heuristics.
     /// A missing dictionary key is deliberately unresolved.
     private static let nativeAliases: [String: String] = [
+        "v up": "v-ups",
+        "v ups": "v-ups",
         "weighted v ups": "weighted-v-ups",
         "weighted v up": "weighted-v-ups",
         "90 degree crunch": "90-degree-crunch",
