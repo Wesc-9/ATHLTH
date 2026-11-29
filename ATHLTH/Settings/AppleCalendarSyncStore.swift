@@ -458,6 +458,10 @@ final class AppleCalendarSyncStore: ObservableObject {
         errorMessage = nil
 
         do {
+            refreshAuthorizationStatus()
+            guard hasFullAccess else {
+                throw AppleCalendarSyncError.calendarAccessRequired
+            }
             let calendar = try ensureCalendar()
             let summary = try synchronize(
                 snapshot: snapshot,
@@ -1457,18 +1461,24 @@ final class AppleCalendarSyncStore: ObservableObject {
                 157_680_000
             )
 
-        let predicate =
-            eventStore.predicateForEvents(
-                withStart: start,
-                end: end,
-                calendars: [calendar]
+        // EventKit limits event predicates to a four-year interval.
+        // Query bounded windows so future workouts are not silently omitted.
+        var events: [EKEvent] = []
+        var cursor = start
+        while cursor < end {
+            let next = min(end, Calendar.current.date(byAdding: .year, value: 1, to: cursor) ?? end)
+            let predicate = eventStore.predicateForEvents(
+                withStart: cursor, end: next, calendars: [calendar]
             )
+            events.append(contentsOf: eventStore.events(matching: predicate))
+            cursor = next
+        }
 
         // EventKit expands recurring series into multiple occurrences.
         // Treat a series as one owned event: otherwise every subsequent
         // sync interprets its occurrences as duplicates and deletes them.
         var seenCalendarItemIDs = Set<String>()
-        return eventStore.events(matching: predicate)
+        return events
             .filter {
                 let notes = $0.notes ?? ""
                 return notes.contains("[ATHLTH_MANAGED:") ||
