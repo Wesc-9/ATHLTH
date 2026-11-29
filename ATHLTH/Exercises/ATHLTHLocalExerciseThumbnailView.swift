@@ -139,6 +139,7 @@ struct ATHLTHLocalExerciseThumbnailView: View {
     let url: URL
     let size: CGFloat
     let fallbackSymbol: String
+    var fitsImage: Bool = false
 
     @Environment(\.displayScale) private var displayScale
     @State private var thumbnail: UIImage?
@@ -156,7 +157,7 @@ struct ATHLTHLocalExerciseThumbnailView: View {
             if let thumbnail, loadedRequest == request {
                 Image(uiImage: thumbnail)
                     .resizable()
-                    .scaledToFill()
+                    .aspectRatio(contentMode: fitsImage ? .fit : .fill)
             } else {
                 Image(systemName: fallbackSymbol)
                     .font(.system(size: size * 0.28))
