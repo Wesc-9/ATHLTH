@@ -1,5 +1,10 @@
 # ATHLTH — overlevering for øvelsesillustrasjoner (28.11.2026)
 
+## Videreføring på release/v3.0.9
+
+- Konsentrasjonscurl med manual (`concentration-curl`) og hammercurl med tau i kabel (`cable-hammer-curl`) har tre ATHLTH-bilder hver og bruker de eksisterende tekstene på bokmål og engelsk.
+- Bruk samme krembakgrunn og de godkjente figurene. Mannen har ermeløs svart overdel med den hvite detaljen fra referansen. Bruk det originale ATHLTH-symbolet fra `ATHLTH-logo.png` på overdel, shorts eller tights, og sko, med fast plassering på hvert plagg. Bevegelsespilen er svart og ligger direkte på krembakgrunnen.
+
 ## Gjeldende bildestandard for release/v3.0.8
 
 - Bruk `Godkjent-bildestandard.jpeg` fra `ATHLTH-overlevering.zip` som visuell fasit for figurene, klærne, krembakgrunnen og merkene. Firebildersreferansen viser sideplanke og dead bug. De eksisterende `side-plank-start.webp` og `dead-bug-peak.webp` i `ATHLTHExerciseArtwork.bundle` viser merkene i appformat.
