@@ -223,18 +223,23 @@ struct ATHLTHCompoundExerciseDetailView: View {
     var insertionPhase: WorkoutPhaseKind = .main
     var onSelect: (([WorkoutTemplateBlock]) -> Void)? = nil
 
-    @State private var completedHistory: [ATHLTHCompletedRunningPerformance] = []
+    @State private var measuredIntervalResults: [ATHLTHCompoundExerciseProgress.Result] = []
+    @State private var fourByFourResults: [ATHLTHFourByFourRecords.Result] = []
 
     private func reloadHistory() {
-        completedHistory = ATHLTHRunningPerformanceHistory.load(userID: session.profile.userID)
-    }
-
-    private var measuredIntervalResults: [ATHLTHCompoundExerciseProgress.Result] {
-        guard exercise.isRunning else { return [] }
-        return ATHLTHCompoundExerciseProgress.results(
-            for: exercise,
-            completed: completedHistory
-        )
+        guard exercise.isRunning else {
+            measuredIntervalResults = []
+            fourByFourResults = []
+            return
+        }
+        let history = ATHLTHRunningPerformanceHistory.load(userID: session.profile.userID)
+        measuredIntervalResults = ATHLTHCompoundExerciseProgress.results(for: exercise, completed: history)
+        if exercise.familyID == "athlth:running:interval:4x4",
+           let recovery = ATHLTHCompoundExerciseCatalog.fourByFourRecovery(exercise.blocks) {
+            fourByFourResults = ATHLTHFourByFourRecords.records(history).filter { $0.recoverySeconds == recovery }
+        } else {
+            fourByFourResults = []
+        }
     }
 
     /// Show the exercise's intended effort zones, never the easy recovery
@@ -254,17 +259,6 @@ struct ATHLTHCompoundExerciseDetailView: View {
         }
         return exercise.familyID == "athlth:running:interval:4x4"
             ? "\(prefix)4–\(prefix)5" : nil
-    }
-
-    private var fourByFourResults: [ATHLTHFourByFourRecords.Result] {
-        guard exercise.familyID == "athlth:running:interval:4x4",
-              let recovery = ATHLTHCompoundExerciseCatalog.fourByFourRecovery(
-                exercise.blocks
-              )
-        else { return [] }
-        return ATHLTHFourByFourRecords.records(
-            completedHistory
-        ).filter { $0.recoverySeconds == recovery }
     }
 
     var body: some View {
@@ -443,7 +437,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
         .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
         .navigationTitle(exercise.title)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: session.profile.userID) { reloadHistory() }
+        .task(id: session.profile.userID.uuidString + "|" + exercise.id) { reloadHistory() }
         .onReceive(NotificationCenter.default.publisher(for: .athlthTrainingDataDidChange)) { _ in
             reloadHistory()
         }
@@ -487,6 +481,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 .font(.headline)
             Text(guidance.effect)
             Label(guidance.intensity, systemImage: "gauge.with.dots.needle.50percent")
+            Label(runningDifficulty, systemImage: "chart.bar.xaxis")
             Label(exerciseZoneText ?? ATHLTHLocalization.choose(
                 english: "Suggested: " + guidance.zone, norwegian: "Anbefalt: " + guidance.zone
             ), systemImage: "heart")
@@ -551,6 +546,19 @@ struct ATHLTHCompoundExerciseDetailView: View {
         .padding(15)
         .athlthPlanCard(radius: 20)
         .accessibilityIdentifier("athlth-running-exercise-instructions")
+    }
+
+    private var runningDifficulty: String {
+        let no = ATHLTHLocalization.isNorwegian
+        let name = exercise.title.lowercased()
+        let hard = exercise.familyID == "athlth:running:interval:4x4" ||
+            exercise.category == .hills || name.contains("hill") ||
+            name.contains("motbakke") || name.contains("sprint")
+        if hard { return no ? "Veiledende nivå: krevende" : "Suggested level: challenging" }
+        if exercise.category == .running {
+            return no ? "Nivå: avhenger av fart og varighet" : "Level: depends on pace and duration"
+        }
+        return no ? "Veiledende nivå: middels til krevende" : "Suggested level: intermediate to challenging"
     }
 
     private var runningPrescription: String {
