@@ -560,13 +560,14 @@ enum ATHLTHCuratedStrengthWorkouts {
                   ]),
             entry(112, "Advanced Ab Strength", "Avansert magestyrke",
                   "Heavy controlled abdominal work.", "Tung kontrollert magetrening.",
-                  minutes: 30, difficulty: "Advanced",
+                  minutes: 35, difficulty: "Advanced",
                   tags: ["core collection","core","kjerne","abs","mage"],
                   moves: [
                     exercise("Cable Crunch", 3, 10, 90),
                     exercise("Garhammer Raise", 3, 10, 90),
                     exercise("Weighted Decline Crunch", 3, 10, 90),
-                    exercise("Ab Wheel Rollout", 3, 8, 90)
+                    exercise("Ab Wheel Rollout", 3, 8, 90),
+                    exercise("Weighted V-ups", 2, 8, 75)
                   ]),
             entry(113, "5 Minute Abs", "Fem minutter mage",
                   "Five timed stations.", "Fem tidsstyrte stasjoner.",
