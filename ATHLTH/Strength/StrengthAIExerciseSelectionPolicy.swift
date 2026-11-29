@@ -47,14 +47,18 @@ enum StrengthAIExerciseSelectionPolicy {
         excluding existingIDs: Set<UUID>,
         source: StrengthAIExerciseSourceFilter,
         focuses: [String],
-        equipment: String?
+        equipment: String?,
+        includeTimed: Bool = false,
+        primaryOnly: Bool = false,
+        additionalFilter: (ExerciseLibraryEntry) -> Bool = { _ in true }
     ) -> [ExerciseLibraryEntry] {
         let selectedFocuses = Set(focuses.map {
             ExerciseLibraryStore.canonicalMuscleFilter($0)
         })
         return library.filter { entry in
             guard !existingIDs.contains(entry.id),
-                  entry.exercise.snapshot.defaultStrengthTargetKind == .reps
+                  (entry.exercise.snapshot.defaultStrengthTargetKind == .reps || includeTimed),
+                  additionalFilter(entry)
             else { return false }
 
             if source == .mine && entry.source != .custom { return false }
@@ -69,7 +73,7 @@ enum StrengthAIExerciseSelectionPolicy {
             if !selectedFocuses.isEmpty {
                 let groups = [entry.bodyPart].compactMap { $0 } +
                     entry.exercise.primaryMuscles +
-                    entry.exercise.secondaryMuscles
+                    (primaryOnly ? [] : entry.exercise.secondaryMuscles)
                 guard groups.contains(where: {
                     selectedFocuses.contains(
                         ExerciseLibraryStore.canonicalMuscleFilter($0)
