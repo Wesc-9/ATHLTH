@@ -34,6 +34,11 @@ actor ATHLTHLocalExerciseThumbnailLoader {
         guard let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
         let version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown"
         let directory = root.appendingPathComponent("ExerciseThumbnails-v1-" + version, isDirectory: true)
+        if let siblings = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
+            for sibling in siblings where sibling.lastPathComponent.hasPrefix("ExerciseThumbnails-v1-") && sibling != directory {
+                try? FileManager.default.removeItem(at: sibling)
+            }
+        }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }()
@@ -94,10 +99,9 @@ actor ATHLTHLocalExerciseThumbnailLoader {
         let cachedFile = persisted.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
         let signpost = ATHLTHPerformance.begin("ExerciseThumbnailDecode")
         defer { ATHLTHPerformance.end("ExerciseThumbnailDecode", id: signpost) }
-        guard let source = CGImageSourceCreateWithURL(
-            (cachedFile ?? url) as CFURL,
-            [kCGImageSourceShouldCache: false] as CFDictionary
-        ) else { return nil }
+        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL((cachedFile ?? url) as CFURL, sourceOptions)
+            ?? CGImageSourceCreateWithURL(url as CFURL, sourceOptions) else { return nil }
         guard !Task.isCancelled else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -105,9 +109,13 @@ actor ATHLTHLocalExerciseThumbnailLoader {
             kCGImageSourceThumbnailMaxPixelSize: pixels,
             kCGImageSourceShouldCacheImmediately: true
         ]
-        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(
-            source, 0, options as CFDictionary
-        ) else { return nil }
+        let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        let fallback = decoded == nil && cachedFile != nil
+            ? CGImageSourceCreateWithURL(url as CFURL, sourceOptions).flatMap {
+                CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary)
+            } : nil
+        guard let thumbnail = decoded ?? fallback else { return nil }
+        if decoded == nil, let cachedFile { try? FileManager.default.removeItem(at: cachedFile) }
 
         guard !Task.isCancelled else { return nil }
         // Cache the already decoded display-size bitmap; do not encode
@@ -115,7 +123,7 @@ actor ATHLTHLocalExerciseThumbnailLoader {
         let image = UIImage(cgImage: thumbnail)
         let cost = thumbnail.bytesPerRow * thumbnail.height
         thumbnails.setObject(image, forKey: key, cost: cost)
-        if let persisted, cachedFile == nil, !Task.isCancelled,
+        if let persisted, (cachedFile == nil || decoded == nil), !Task.isCancelled,
            let data = image.jpegData(compressionQuality: 0.92) {
             try? data.write(to: persisted, options: .atomic)
             diskWrites += 1
