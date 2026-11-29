@@ -400,6 +400,9 @@ enum ATHLTHExerciseReferenceResolver {
     /// library. Never map incline curls to hammer curls or an equipment-free
     /// reverse lunge to a kettlebell variant.
     private static let reviewedRepDBAliases: [String: String] = [
+        "v up": "v-ups",
+        "v ups": "v-ups",
+        "bicycle crunch": "bicycle-crunch",
         "bird dog": "bird-dog",
         "fuglehund": "bird-dog",
         "bodyweight squat": "bodyweight-squat",
