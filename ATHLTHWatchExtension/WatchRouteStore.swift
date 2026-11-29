@@ -86,6 +86,7 @@ final class WatchRouteStore: NSObject, ObservableObject {
     @Published private(set) var petCatalog: [WatchPetIdentity] = []
     @Published private(set) var selectedPetIDs: Set<UUID> = []
     @Published private(set) var companionAccountID: UUID?
+    @Published private(set) var companionWorkoutSetupMode: String?
     private var latestCompanionAccountUpdatedAt = Date.distantPast
     private let accountIdentityDefaultsKey =
         "athlth.watch.accountIdentity.v1"
@@ -161,6 +162,7 @@ final class WatchRouteStore: NSObject, ObservableObject {
             WatchAccountIdentityTransfer.self, from: data
         ) else { return }
         companionAccountID = transfer.ownerID
+        companionWorkoutSetupMode = transfer.ownerID != nil && ["basic", "advanced", "lastUsed"].contains(transfer.workoutSetupMode ?? "") ? transfer.workoutSetupMode : nil
         latestCompanionAccountUpdatedAt = transfer.updatedAt
     }
 
@@ -184,6 +186,7 @@ final class WatchRouteStore: NSObject, ObservableObject {
             }
         }
         companionAccountID = transfer.ownerID
+        companionWorkoutSetupMode = transfer.ownerID != nil && ["basic", "advanced", "lastUsed"].contains(transfer.workoutSetupMode ?? "") ? transfer.workoutSetupMode : nil
         latestCompanionAccountUpdatedAt = transfer.updatedAt
         publishWatchFaceForm()
         publishScheduledWorkoutRelevance()
