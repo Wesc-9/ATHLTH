@@ -12,7 +12,7 @@ struct ATHLTHMuscleGroupIcon: View {
         Canvas { context, canvasSize in
             let sx = canvasSize.width / 40
             let sy = canvasSize.height / 40
-            let base = tint.opacity(0.43)
+            let base = tint.opacity(0.25)
 
             func ellipse(_ x: CGFloat, _ y: CGFloat,
                          _ w: CGFloat, _ h: CGFloat) -> Path {
@@ -21,32 +21,23 @@ struct ATHLTHMuscleGroupIcon: View {
                 ))
             }
 
-            var outline = Path()
-            outline.addEllipse(in: CGRect(x: 16 * sx, y: 1 * sy,
-                                          width: 8 * sx, height: 8 * sy))
-            outline.move(to: CGPoint(x: 15 * sx, y: 12 * sy))
-            outline.addLine(to: CGPoint(x: 25 * sx, y: 12 * sy))
-            outline.move(to: CGPoint(x: 15 * sx, y: 12 * sy))
-            outline.addLine(to: CGPoint(x: 14 * sx, y: 24 * sy))
-            outline.addLine(to: CGPoint(x: 17 * sx, y: 27 * sy))
-            outline.addLine(to: CGPoint(x: 23 * sx, y: 27 * sy))
-            outline.addLine(to: CGPoint(x: 26 * sx, y: 24 * sy))
-            outline.addLine(to: CGPoint(x: 25 * sx, y: 12 * sy))
-            outline.move(to: CGPoint(x: 14 * sx, y: 14 * sy))
-            outline.addLine(to: CGPoint(x: 10 * sx, y: 21 * sy))
-            outline.addLine(to: CGPoint(x: 7 * sx, y: 31 * sy))
-            outline.move(to: CGPoint(x: 26 * sx, y: 14 * sy))
-            outline.addLine(to: CGPoint(x: 30 * sx, y: 21 * sy))
-            outline.addLine(to: CGPoint(x: 33 * sx, y: 31 * sy))
-            outline.move(to: CGPoint(x: 17 * sx, y: 27 * sy))
-            outline.addLine(to: CGPoint(x: 15 * sx, y: 38 * sy))
-            outline.move(to: CGPoint(x: 23 * sx, y: 27 * sy))
-            outline.addLine(to: CGPoint(x: 25 * sx, y: 38 * sy))
-            context.stroke(outline, with: .color(base),
-                           style: StrokeStyle(
-                               lineWidth: max(0.95, 1.7 * sx),
-                               lineCap: .round, lineJoin: .round
-                           ))
+            // Filled anatomical silhouette with distinct torso, limbs and joints.
+            func shape(_ points: [(CGFloat, CGFloat)], color: Color) {
+                guard let first = points.first else { return }
+                var path = Path()
+                path.move(to: CGPoint(x: first.0 * sx, y: first.1 * sy))
+                for point in points.dropFirst() {
+                    path.addLine(to: CGPoint(x: point.0 * sx, y: point.1 * sy))
+                }
+                path.closeSubpath()
+                context.fill(path, with: .color(color))
+            }
+            context.fill(ellipse(16.5, 0.5, 7, 8), with: .color(base))
+            shape([(18,8),(22,8),(23,11),(27,12),(26,19),(24,24),(25,27),(20,29),(15,27),(16,24),(14,19),(13,12),(17,11)], color: base)
+            shape([(13,12),(10,13),(8,19),(5,29),(7,32),(10,29),(13,21),(16,15)], color: base)
+            shape([(27,12),(30,13),(32,19),(35,29),(33,32),(30,29),(27,21),(24,15)], color: base)
+            shape([(15,26),(20,28),(19,33),(17,39),(12,39),(14,33)], color: base)
+            shape([(25,26),(20,28),(21,33),(23,39),(28,39),(26,33)], color: base)
 
             func muscle(_ x: CGFloat, _ y: CGFloat,
                         _ w: CGFloat, _ h: CGFloat) {
@@ -55,9 +46,11 @@ struct ATHLTHMuscleGroupIcon: View {
 
             switch group {
             case .chest:
-                muscle(15, 15, 10, 5)
+                muscle(14.5, 13, 5.2, 6)
+                muscle(20.3, 13, 5.2, 6)
             case .back:
-                muscle(15.5, 16, 9, 9)
+                shape([(14,13),(19,15),(19,24),(16,21)], color: tint)
+                shape([(26,13),(21,15),(21,24),(24,21)], color: tint)
             case .shoulders:
                 muscle(11, 12, 5.5, 5.5)
                 muscle(23.5, 12, 5.5, 5.5)
@@ -71,13 +64,16 @@ struct ATHLTHMuscleGroupIcon: View {
                 muscle(6.1, 25, 4.3, 6.8)
                 muscle(29.6, 25, 4.3, 6.8)
             case .core:
-                muscle(17.2, 21.2, 5.6, 5)
+                for y in [19.0, 22.0, 25.0] {
+                    muscle(17, y, 2.7, 2.6)
+                    muscle(20.3, y, 2.7, 2.6)
+                }
             case .glutes:
                 muscle(15.2, 25, 5, 4.6)
                 muscle(19.8, 25, 5, 4.6)
             case .quads:
-                muscle(14.7, 29.3, 4.3, 6.7)
-                muscle(21, 29.3, 4.3, 6.7)
+                muscle(14.5, 27, 4.8, 7)
+                muscle(20.7, 27, 4.8, 7)
             case .hamstrings:
                 muscle(16.2, 29.7, 3.6, 6.7)
                 muscle(20.2, 29.7, 3.6, 6.7)
