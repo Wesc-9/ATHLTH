@@ -17,6 +17,11 @@
 - Gående utfall (`walking-lunge`) og tåhev med kroppsvekt (`bodyweight-calf-raise`) har tre faser med retningspil. Statisk tåhev (`calf-raise-hold`) vises i to vinkler.
 - Knebøy med stang (`squat`), bakoverutfall med manualer (`reverse-lunge`) og step-up (`step-ups`) har tre faser hver med en liten retningspil.
 
+## Innebygde øvelser som manglet bilder
+
+- Tre faser og gjennomgått øvelsestekst på bokmål og engelsk for bicepscurl i kabel (`athlth-native-cable-curl`), chin-ups med underhåndsgrep (`athlth-native-chin-up`), roing med manual (`athlth-native-dumbbell-row`), liggende tricepspress (`athlth-native-skullcrusher`), lårcurl (`athlth-native-leg-curl`), sidehev (`athlth-native-lateral-raise-unspecified`), styrkevending (`athlth-native-power-clean`).
+- Fri styrketrening er en registreringsmodus uten én fast bevegelse. Testoppføringen for knebøy og de øvrige refererte katalogoppføringene må fortsatt kontrolleres i appen.
+
 ## Øvelsestekst på bokmål og engelsk
 
 - `ExerciseNames.json` og `ExerciseDetails.json` har gjennomgåtte tekster for alle 53 RepDB-oppføringene med egne ATHLTH-bilder, inkludert de tre nye bildeseriene. Hver oppføring har norsk navn og beskrivelse, tre steg og ett teknikktips på begge språk. Øvelses-ID-ene er uendret.

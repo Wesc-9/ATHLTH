@@ -1896,6 +1896,13 @@ final class ExerciseLibraryStore: ObservableObject {
         "Be treningspartneren fjerne vektskiven før du senker knærne i gulvet."
     ]
     private static let coreCollectionTips: [String: (english: String, norwegian: String)] = [
+        "cable-curl": ("Keep your wrists in line with your forearms.", "Hold håndleddene i forlengelsen av underarmene."),
+        "chin-up": ("Keep your legs still and avoid reaching up with your chin.", "Hold beina i ro og unngå å strekke haka opp mot stanga."),
+        "dumbbell-row": ("Keep your chest angled toward the floor throughout the pull.", "La brystet peke skrått mot gulvet gjennom hele draget."),
+        "skullcrusher": ("Choose a load you can lower slowly through the full movement.", "Velg en vekt du kan senke rolig gjennom hele bevegelsen."),
+        "leg-curl": ("The pictures show a lying leg curl. For the seated version, secure your thighs with the thigh pad before you start.", "Bildene viser liggende lårcurl. Ved sittende lårcurl fester du lårene med lårputen før du starter."),
+        "lateral-raise-unspecified": ("Lead with your elbows and keep your torso still.", "La albuene lede løftet og hold overkroppen i ro."),
+        "power-clean": ("Practise the catch with a light bar before adding weight.", "Øv på mottaket med en lett stang før du legger på vekt."),
         "weighted-plank": ("Start with a light plate and have a partner remove it before you lower your knees.", "Start med en lett vektskive og be en treningspartner fjerne den før du senker knærne."),
         "tabletop-sit-up": ("Lift only as far as you can keep your shins steady without swinging.", "Løft bare så langt at du kan holde leggene i ro uten å ta sats."),
         "v-ups": ("Bend your knees slightly if needed and avoid jerking your neck.", "Bøy knærne litt ved behov og unngå rykk i nakken."),
@@ -1917,9 +1924,16 @@ final class ExerciseLibraryStore: ObservableObject {
         "90-degree-crunch": ("Keep your shins still and exhale as you curl up.", "Hold leggene i ro og pust ut når du løfter overkroppen.")
     ]
 
-    private static let coreCollectionNorwegianSummaries: [String: String] = Dictionary(uniqueKeysWithValues: nativeSeeds.filter { coreCollectionDifficulty[$0.slug] != nil || $0.slug == "tabletop-sit-up" }.map { ("athlth-native-" + $0.slug, $0.norwegianInstruction) })
+    private static let coreCollectionNorwegianSummaries: [String: String] = Dictionary(uniqueKeysWithValues: nativeSeeds.filter { coreCollectionNorwegianSteps[$0.slug] != nil }.map { ("athlth-native-" + $0.slug, $0.norwegianInstruction) })
 
     private static let coreCollectionEnglishSteps: [String: [String]] = [
+        "cable-curl": ["Set the pulley low and take an underhand grip on the handle. Step back until the cable is taut.", "Keep your upper arms close to your sides and bend your elbows to bring the handle up.", "Lower the handle slowly until your arms are nearly straight."],
+        "chin-up": ["Grip the bar with your palms facing you and your hands about shoulder-width apart. Start with your arms extended.", "Pull your elbows down toward your ribs until your chin clears the bar.", "Lower yourself under control until your arms are extended again."],
+        "dumbbell-row": ["Hold one dumbbell, take a staggered stance and hinge at your hips. Support yourself with your free hand on your front thigh or a bench.", "Pull your elbow toward your hip and bring the dumbbell toward your lower ribs.", "Lower the dumbbell slowly until your arm is extended. Repeat on the other side."],
+        "skullcrusher": ["Lie on a flat bench with both feet planted. Hold the bar above your shoulders with both hands and your arms extended.", "Bend your elbows and lower the bar toward the top of your head. Keep your upper arms nearly still.", "Straighten your elbows to return the bar above your shoulders."],
+        "leg-curl": ["Adjust the machine so your knees line up with the pivot and the moving pad rests just above your ankles.", "Bend your knees to move the pad. On a lying machine, lift your heels toward your glutes while keeping your hips against the bench.", "Straighten your legs slowly until you reach the start position."],
+        "lateral-raise-unspecified": ["Stand upright with your arms by your sides and a slight bend in your elbows. Use the resistance specified in the workout, if any.", "Raise your arms out to the sides to roughly shoulder height, keeping your shoulders relaxed.", "Lower your arms slowly to your sides."],
+        "power-clean": ["Set up with the bar over your midfoot. Grip it just outside your legs, brace your trunk and keep your arms straight.", "Push through the floor and keep the bar close. Extend your hips and knees quickly once the bar passes your knees.", "Move under the bar and catch it across the front of your shoulders with high elbows and your knees slightly bent. Stand tall to finish."],
         "tabletop-sit-up": ["Lie on your back with your hips and knees bent about 90 degrees and your shins parallel to the floor.", "Cross your arms over your chest and raise your torso while keeping your legs steady and your feet in the air.", "Lower your torso slowly to the floor before the next repetition."],
         "v-ups": ["Lie on your back with legs extended and arms overhead.","Raise your torso and legs together, reaching toward your feet.","Lower slowly to the starting position without swinging."],
         "weighted-v-ups": ["Lie on your back holding a light weight securely in both hands above your chest, legs extended.","Raise your torso and straight legs together, reaching the weight toward your feet.","Lower both slowly without swinging or letting the weight pull your shoulders back."],
@@ -1940,6 +1954,13 @@ final class ExerciseLibraryStore: ObservableObject {
         "weighted-decline-crunch": ["Secure your feet on a decline bench and hold a light plate against your chest.","Curl your ribcage toward your pelvis without sitting fully upright.","Lower slowly and avoid jerking or pulling with your hips."]
     ]
     private static let coreCollectionNorwegianSteps: [String: [String]] = [
+        "cable-curl": ["Sett trinsen lavt og ta underhåndsgrep om håndtaket. Gå litt bakover til kabelen er stram.", "Hold overarmene inntil kroppen og bøy albuene for å løfte håndtaket.", "Senk håndtaket rolig til armene er nesten strake."],
+        "chin-up": ["Grip stangen med håndflatene mot deg og hendene omtrent i skulderbredde. Start med strake armer.", "Trekk albuene ned mot ribbeina til haken kommer over stangen.", "Senk deg kontrollert til armene er strake igjen."],
+        "dumbbell-row": ["Hold én manual, sett den ene foten foran den andre og bøy i hoftene. Støtt den frie hånden på fremre lår eller en benk.", "Trekk albuen mot hofta og før manualen opp mot de nederste ribbeina.", "Senk manualen rolig til armen er strak. Gjenta på motsatt side."],
+        "skullcrusher": ["Legg deg på en flat benk med begge føttene i gulvet. Hold stangen over skuldrene med begge hender og strake armer.", "Bøy albuene og senk stangen mot toppen av hodet. Hold overarmene mest mulig i ro.", "Strekk albuene og før stangen tilbake over skuldrene."],
+        "leg-curl": ["Juster apparatet slik at knærne er på linje med dreiepunktet og den bevegelige puten ligger like over anklene.", "Bøy knærne for å flytte puten. På et liggende apparat trekker du hælene mot setet og holder hoftene mot benken.", "Strekk beina rolig ut til startposisjonen."],
+        "lateral-raise-unspecified": ["Stå oppreist med armene langs siden og lett bøy i albuene. Bruk motstanden som eventuelt er angitt i økta.", "Løft armene ut til omtrent skulderhøyde og la skuldrene være avslappet.", "Senk armene rolig tilbake langs siden."],
+        "power-clean": ["Start med stangen over midtfoten. Grip stangen like utenfor beina, spenn magen og hold armene strake.", "Skyv fra gulvet og hold stangen tett på kroppen. Strekk hofter og knær raskt når stangen har passert knærne.", "Gå under stangen og ta den imot foran på skuldrene med høye albuer og lett bøy i knærne. Reis deg helt opp."],
         "tabletop-sit-up": ["Ligg på ryggen med hofter og knær bøyd omtrent 90 grader og leggene vannrett.", "Kryss armene over brystet og løft overkroppen mens beina holdes i ro og føttene er i lufta.", "Senk overkroppen rolig helt ned før neste repetisjon."],
         "v-ups": ["Ligg på ryggen med strake bein og armene over hodet.","Løft overkroppen og beina samtidig og strekk hendene mot føttene.","Senk kontrollert tilbake uten svingmoment."],
         "weighted-v-ups": ["Ligg på ryggen med en lett vekt i begge hender over brystet og strake bein.","Løft overkroppen og beina samtidig og før vekten mot føttene.","Senk begge kontrollert uten sving eller at vekten trekker skuldrene bakover."],
