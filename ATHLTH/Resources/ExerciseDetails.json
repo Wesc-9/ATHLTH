@@ -1518,24 +1518,24 @@
     }
   },
   "barbell-front-raise": {
-    "summary": "Fronthev med stang trener særlig forsiden av skuldrene.",
+    "summary": "Fronthev med rett vektstang trener særlig forsiden av skuldrene.",
     "instructions": [
-      "Stå med stangen foran lårene og et overhåndsgrep omtrent i skulderbredde.",
-      "Løft stangen frem til omtrent skulderhøyde med lett bøyde albuer.",
-      "Senk stangen kontrollert tilbake til lårene."
+      "Stå med føttene omtrent i hoftebredde. Hold stangen foran lårene med overhåndsgrep i omtrent skulderbredde.",
+      "Løft stangen i en bue frem til hendene er omtrent i skulderhøyde. Hold albuene lett bøyd med samme vinkel gjennom løftet.",
+      "Senk stangen rolig langs samme bane til den er tilbake foran lårene."
     ],
     "tips": [
-      "Hold overkroppen i ro og unngå å svinge stangen opp."
+      "Velg en vekt du kan løfte uten å lene deg bakover eller bruke fart fra hoftene."
     ],
     "english": {
-      "summary": "A barbell front raise primarily trains the front of the shoulders.",
+      "summary": "A straight-barbell front raise primarily trains the front of the shoulders.",
       "instructions": [
-        "Stand with the bar in front of your thighs and a shoulder-width overhand grip.",
-        "Raise the bar forward to about shoulder height with slightly bent elbows.",
-        "Lower the bar under control to your thighs."
+        "Stand with your feet about hip-width apart. Hold the bar in front of your thighs with a roughly shoulder-width overhand grip.",
+        "Raise the bar in an arc until your hands are about shoulder height. Keep a slight, steady bend in your elbows throughout the lift.",
+        "Lower the bar slowly along the same path until it is back in front of your thighs."
       ],
       "tips": [
-        "Keep your torso still and avoid swinging the bar."
+        "Choose a weight you can lift without leaning back or using momentum from your hips."
       ]
     }
   },
