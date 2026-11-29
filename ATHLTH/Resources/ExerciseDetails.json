@@ -1715,6 +1715,28 @@
       ]
     }
   },
+  "cable-chest-press": {
+    "summary": "Stående brystpress med ett kabelhåndtak i hver hånd.",
+    "instructions": [
+      "Still begge trinsene omtrent i brysthøyde. Stå med ryggen mot dem, én fot foran den andre og håndtakene på hver side av brystet.",
+      "Press håndtakene rett frem til armene er nesten strake.",
+      "Før håndtakene kontrollert tilbake til hendene er på hver side av brystet igjen."
+    ],
+    "tips": [
+      "Hold overkroppen stabil og begge føttene i gulvet mens du presser."
+    ],
+    "english": {
+      "summary": "A standing chest press with a cable handle in each hand.",
+      "instructions": [
+        "Set both pulleys around chest height. Face away from them and take a staggered stance with the handles beside your chest.",
+        "Press the handles straight forward until your arms are nearly straight.",
+        "Return the handles under control until your hands are beside your chest again."
+      ],
+      "tips": [
+        "Keep your torso steady and both feet planted as you press."
+      ]
+    }
+  },
   "cable-crunch": {
     "summary": "Knestående magecrunch vendt mot kabelapparatet, med tau i den øvre trinsen.",
     "instructions": [
@@ -1932,6 +1954,28 @@
       ],
       "tips": [
         "Use an opening you can hold with your feet still together."
+      ]
+    }
+  },
+  "close-grip-bench-press": {
+    "summary": "Benkpress med stang på flat benk og omtrent skulderbredt grep.",
+    "instructions": [
+      "Ligg på en flat benk med begge føttene i gulvet. Grip stangen omtrent i skulderbredde og løft den ut av stativet.",
+      "Senk stangen kontrollert mot nedre del av brystet med albuene forholdsvis tett inntil kroppen.",
+      "Press stangen opp over skuldrene til armene er strake."
+    ],
+    "tips": [
+      "Still inn sikringene i stativet eller bruk en makker ved tunge sett."
+    ],
+    "english": {
+      "summary": "A flat barbell bench press with the hands about shoulder-width apart.",
+      "instructions": [
+        "Lie on a flat bench with both feet planted. Grip the bar at about shoulder width and lift it out of the rack.",
+        "Lower the bar toward your lower chest under control with your elbows relatively close to your torso.",
+        "Press the bar back up over your shoulders until your arms straighten."
+      ],
+      "tips": [
+        "Set the rack safeties or use a spotter for heavy sets."
       ]
     }
   },
@@ -2155,6 +2199,28 @@
       ]
     }
   },
+  "decline-push-up": {
+    "summary": "Armheving med hevede føtter og hendene i gulvet.",
+    "instructions": [
+      "Sett føttene på en lav, stabil benk og hendene i gulvet under skuldrene.",
+      "Spenn magen og bøy albuene for å senke brystet mot gulvet.",
+      "Press opp til albuene er strake, med hoftene på linje med skuldrene og hælene."
+    ],
+    "tips": [
+      "Start med en lav benk så du kan holde overkroppen stabil."
+    ],
+    "english": {
+      "summary": "A push-up with the feet elevated and hands on the floor.",
+      "instructions": [
+        "Place your feet on a low stable bench and set your hands on the floor under your shoulders.",
+        "Brace and bend your elbows to lower your chest toward the floor.",
+        "Press back up until your elbows are straight, keeping your hips in line with your shoulders and heels."
+      ],
+      "tips": [
+        "Start with a low bench so you can keep your torso steady."
+      ]
+    }
+  },
   "deep-squat-hold": {
     "summary": "En dyp knebøy som holdes i ro med begge hælene i gulvet.",
     "instructions": [
@@ -2174,6 +2240,28 @@
       ],
       "tips": [
         "Choose a depth you can hold with steady balance and even breathing."
+      ]
+    }
+  },
+  "diamond-push-ups": {
+    "summary": "Smal armheving med tomler og pekefingre formet som en diamant.",
+    "instructions": [
+      "Sett hendene tett sammen under brystet, med tomlene og pekefingrene inntil hverandre eller nesten inntil.",
+      "Bøy albuene og senk brystet mot hendene mens du holder overkroppen stabil.",
+      "Press fra med begge hendene for å komme tilbake til høy planke."
+    ],
+    "tips": [
+      "La albuene peke skrått bakover når du senker deg."
+    ],
+    "english": {
+      "summary": "A narrow push-up with the thumbs and index fingers forming a diamond.",
+      "instructions": [
+        "Set your hands close together below your chest, with your thumbs and index fingers touching or nearly touching.",
+        "Bend your elbows to lower your chest toward your hands while keeping your torso steady.",
+        "Press through both hands to return to a high plank."
+      ],
+      "tips": [
+        "Let your elbows point back diagonally during the descent."
       ]
     }
   },
@@ -2573,6 +2661,50 @@
       ]
     }
   },
+  "incline-dumbbell-fly": {
+    "summary": "Brystflyes på skråbenk med en manual i hver hånd.",
+    "instructions": [
+      "Len deg tilbake på en lett skråbenk med begge føttene i gulvet. Hold manualene over brystet med håndflatene mot hverandre.",
+      "Før armene ut i en bred bue med lett bøy i begge albuene.",
+      "Før manualene sammen igjen over brystet langs samme bue."
+    ],
+    "tips": [
+      "Stopp senkingen når du kjenner en behagelig strekk over brystet."
+    ],
+    "english": {
+      "summary": "A chest fly on an incline bench with one dumbbell in each hand.",
+      "instructions": [
+        "Lie back on a slight incline with both feet planted. Hold the dumbbells above your chest with palms facing each other.",
+        "Open your arms in a wide arc with a slight bend in both elbows.",
+        "Bring the dumbbells back together above your chest along the same arc."
+      ],
+      "tips": [
+        "Stop lowering when you feel a comfortable stretch across the chest."
+      ]
+    }
+  },
+  "incline-push-ups": {
+    "summary": "Armheving med hendene på en stabil forhøyning og føttene i gulvet.",
+    "instructions": [
+      "Sett hendene på en stabil benk og gå bakover med føttene til kroppen danner en rett linje.",
+      "Bøy albuene og senk brystet mot kanten av benken.",
+      "Press gjennom begge håndflatene til armene er strake."
+    ],
+    "tips": [
+      "En høyere benk gjør bevegelsen lettere å kontrollere."
+    ],
+    "english": {
+      "summary": "A push-up with the hands on a stable raised surface and feet on the floor.",
+      "instructions": [
+        "Place your hands on a stable bench and step back until your body forms a straight line.",
+        "Bend your elbows and lower your chest toward the edge of the bench.",
+        "Press through both palms to return to straight arms."
+      ],
+      "tips": [
+        "A higher bench makes the movement easier to control."
+      ]
+    }
+  },
   "kettlebell-reverse-lunge": {
     "summary": "Bakoverutfall med én kettlebell holdt foran brystet.",
     "instructions": [
@@ -2614,6 +2746,28 @@
       ],
       "tips": [
         "Use your hips to drive the bell and finish with your ribs over your pelvis."
+      ]
+    }
+  },
+  "knee-push-ups": {
+    "summary": "En armheving med knærne i gulvet.",
+    "instructions": [
+      "Sett hendene omtrent i skulderbredde og knærne i gulvet. Hold en rett linje fra skuldrene til knærne.",
+      "Bøy albuene og senk brystet mot gulvet mens hoftene holder seg på linje med skuldrene og knærne.",
+      "Press gjennom håndflatene til armene er strake."
+    ],
+    "tips": [
+      "La albuene peke litt bakover når du senker deg."
+    ],
+    "english": {
+      "summary": "A push-up with the knees supported on the floor.",
+      "instructions": [
+        "Place your hands about shoulder-width apart and your knees on the floor. Make a straight line from shoulders to knees.",
+        "Bend your elbows to lower your chest toward the floor while keeping your hips in line.",
+        "Press through your palms to straighten your arms."
+      ],
+      "tips": [
+        "Let your elbows angle slightly back as you lower."
       ]
     }
   },
@@ -3365,6 +3519,28 @@
       ]
     }
   },
+  "single-arm-dumbbell-bench-press": {
+    "summary": "Brystpress på flat benk med én manual og én arm om gangen.",
+    "instructions": [
+      "Ligg på en flat benk med begge føttene i gulvet. Hold manualen ved brystet og legg den frie hånden på magen.",
+      "Press manualen opp over skulderen mens du holder skuldrene og hoftene i samme høyde.",
+      "Senk kontrollert. Fullfør repetisjonene og bytt arm."
+    ],
+    "tips": [
+      "Velg en vekt du kan presse uten å vri overkroppen."
+    ],
+    "english": {
+      "summary": "A one-arm dumbbell press on a flat bench.",
+      "instructions": [
+        "Lie on a flat bench with both feet planted. Hold the dumbbell beside your chest and rest your free hand on your abdomen.",
+        "Press the dumbbell over the working shoulder while keeping your shoulders and hips level.",
+        "Lower under control. Complete your reps and switch arms."
+      ],
+      "tips": [
+        "Choose a load you can press without turning your torso."
+      ]
+    }
+  },
   "single-arm-plank": {
     "summary": "Et høyt plankehold med støtte på én hånd og begge føttene.",
     "instructions": [
@@ -3868,6 +4044,28 @@
       ],
       "tips": [
         "Start close enough to catch the ball without stepping forward."
+      ]
+    }
+  },
+  "wall-push-ups": {
+    "summary": "Stående armheving med hendene mot en vegg.",
+    "instructions": [
+      "Sett begge håndflatene mot veggen i skulderhøyde. Gå bakover til armene er strake.",
+      "Bøy albuene og før brystet mot veggen mens du holder kroppen i en rett linje.",
+      "Press fra veggen til armene er strake igjen."
+    ],
+    "tips": [
+      "Stå nærmere veggen for en lettere variant."
+    ],
+    "english": {
+      "summary": "A standing push-up against a wall.",
+      "instructions": [
+        "Put both palms against the wall at shoulder height and step back until your arms are straight.",
+        "Bend your elbows and bring your chest toward the wall while keeping your body in a straight line.",
+        "Press away from the wall to straighten your arms."
+      ],
+      "tips": [
+        "Stand closer to the wall for a lighter variation."
       ]
     }
   },
