@@ -361,6 +361,7 @@ private struct ATHLTHSceneRootView: View {
         sceneLifecycle
         .onChange(of: settings.workoutSetupPreference) { _, _ in
             guard appSession.signedIn, !appSession.previewModeEnabled else { return }
+            watchConnection.sendAccountIdentity(appSession.profile.userID, workoutSetupMode: settings.workoutSetupPreference.rawValue)
             Task { await accountService.syncWorkoutSetup(session: appSession, settings: settings) }
         }
         .onChange(of: settings.audioCoachGroups) { _, _ in
@@ -383,7 +384,8 @@ private struct ATHLTHSceneRootView: View {
         .onChange(of: watchConnection.state) { _, state in
             if state == .ready {
                 watchConnection.sendAccountIdentity(
-                    appSession.signedIn ? appSession.profile.userID : nil
+                    appSession.signedIn ? appSession.profile.userID : nil,
+                    workoutSetupMode: appSession.signedIn && !appSession.previewModeEnabled ? settings.workoutSetupPreference.rawValue : nil
                 )
                 if appSession.signedIn,
                    let catalog = pets.makeWatchCatalog() {
@@ -2787,7 +2789,7 @@ struct AppRootView: View {
             watchConnection.setCurrentAccount(userID)
             // The companion must know which user owns a new Watch workout.
             // A delayed old result retains its session-start account.
-            watchConnection.sendAccountIdentity(userID)
+            watchConnection.sendAccountIdentity(userID, workoutSetupMode: settings.workoutSetupPreference.rawValue)
             // Suspend HA transfers on logout/account transitions without
             // deleting the device's Keychain pairing. A restored session for
             // the same account can resume without requesting a new code.
