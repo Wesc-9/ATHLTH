@@ -2,7 +2,7 @@
 
 ## Gjeldende bildestandard for release/v3.0.8
 
-- Viderefør den etablerte, illustrerte ATHLTH-stilen med referansen for sideplanke og dead bug. Bruk de samme stiliserte figurene og krembakgrunnen. Bruk `ATHLTH-logo.png` fra `ATHLTH-overlevering.zip` som fasit for brystsymbolet. Det lille hvite symbolet består av A-en og den separate pulsstreken, uten navnetrekk. Behold samme plassering på plagget fra bilde til bilde, tilpasset perspektivet.
+- Bruk `Godkjent-bildestandard.jpeg` fra `ATHLTH-overlevering.zip` som fasit for figurene, krembakgrunnen og brystmerket. Dette er firebildersreferansen med sideplanke og dead bug. Kopier det lille, hvite merket med to vinklede streker direkte fra overdelen i referansen. Behold størrelsen i forhold til plagget og samme plassering mellom fasene, med naturlig perspektiv.
 
 - Dynamiske øvelser får start, mellomposisjon og slutt i bildegalleriet. Mellombildet lagres som `<eksakt-id>-mid.webp`. Det vises bare sammen med et komplett ATHLTH-bildepar.
 - Statiske øvelser beholder to bilder. Eksisterende bildepar vises mens mellombildene produseres. Muskelkartet vises sist.
@@ -70,7 +70,7 @@
 ### Mål og arbeidsregler
 - Erstatt alle eksisterende repDB-illustrasjoner med originale ATHLTH-bilder, uten å endre øvelses-ID-er, historikk, favoritter, treningsplaner eller data. Behold repDB-dataattribusjon. Arbeid direkte på release/v3.0.7, ikke PR. Kontroller grenens aktuelle HEAD før endringer.
 - Maks fire bilder per generering (to øvelser, to kvadratiske bilder hver). Veksle mann/kvinne som første figur; start og slutt må alltid være korrekt. Statiske øvelser kan vises fra to vinkler.
-- Bruk den sist godkjente firebilders referansen (sideplanke og dead bug, 223776DB-0336-4422-8274-618691FE651B.jpeg) fra samtalen, samt original ATHLTH-logo. Samme figurer, klær og krembakgrunn. Lite hvitt ATHLTH-symbol på brystet, uten tekst, naturlig perspektiv; ingen logo på tights/shorts, ingen ekstra dekor. Ikke improviser merke eller skaler tekst opp. Hvite sko, sorte klær. Kontroller visuelt mot referansen før import.
+- Bruk den sist godkjente firebilders referansen (sideplanke og dead bug, 223776DB-0336-4422-8274-618691FE651B.jpeg) fra samtalen som fasit for det lille brystmerket. Samme figurer, klær og krembakgrunn. Lite hvitt ATHLTH-symbol på brystet, uten tekst, naturlig perspektiv; ingen logo på tights/shorts, ingen ekstra dekor. Ikke improviser merke eller skaler tekst opp. Hvite sko, sorte klær. Kontroller visuelt mot referansen før import.
 - 832 × 832 px, WebP, 20–30 kB ønsket, 40 kB foretrukket øvre mål per bilde. Generer helst i full oppløsning; ikke forveksle oppskalering med ekte detalj. Offline, eksisterende cache og nedskalering. Korrekt anatomi, utstyr og utførelse er viktigere enn tempo.
 - Behold eksisterende muskelkart. Ikke legg til de ni andre foreslåtte nye kjerneøvelsene uten ny bestilling.
 
