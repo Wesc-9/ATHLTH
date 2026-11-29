@@ -295,6 +295,32 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 }
                 .accessibilityIdentifier("athlth-compound-exercise-hero")
 
+                if exercise.isRunning {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(ATHLTHLocalization.choose(
+                            english: "How to perform", norwegian: "Slik gjennomfører du"
+                        ))
+                        .font(.headline.weight(.semibold))
+                        Text(ATHLTHLocalization.choose(
+                            english: "Follow the duration or distance and intensity specified for each running effort. Keep your stride relaxed and controlled.",
+                            norwegian: "Følg angitt tid eller distanse og intensitet for hvert løpsdrag. Hold løpesteget avslappet og kontrollert."
+                        ))
+                        if exercise.blocks.contains(where: { $0.isRestOrActiveRecovery }) {
+                            Text(ATHLTHLocalization.choose(
+                                english: "Follow the prescribed recovery between efforts. For active recovery, walk or jog gently; for a stationary rest, stop until the next effort.",
+                                norwegian: "Følg den angitte pausen mellom dragene. Ved aktiv pause går eller jogger du rolig; ved stillestående pause stopper du frem til neste drag."
+                            ))
+                        }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(15)
+                    .athlthPlanCard(radius: 20)
+                    .accessibilityIdentifier("athlth-running-exercise-instructions")
+                }
+
+
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
                         Image(systemName: "list.number")
