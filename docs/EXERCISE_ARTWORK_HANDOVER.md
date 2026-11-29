@@ -29,6 +29,8 @@
 
 - Nye ATHLTH-serier i tre faser og tospråklig tekst for Armheving mot vegg (`wall-push-ups`), Enarms benkpress med manual (`single-arm-dumbbell-bench-press`), Flyes med manualer på skråbenk (`incline-dumbbell-fly`), Diamantarmheving (`diamond-push-ups`), Smal benkpress med stang (`close-grip-bench-press`), Armheving med føttene på benk (`decline-push-up`), Armheving med hendene på benk (`incline-push-ups`), Stående brystpress i kabel (`cable-chest-press`), Armheving på knær (`knee-push-ups`).
 
+- Tre ATHLTH-bilder og tospråklig tekst for Brystflyes i apparat (`machine-chest-fly`), Benkpress med manualer på nedoverskrå benk (`decline-bench-press`), Benkpress med stang på nedoverskrå benk (`decline-bench-press-barbell`), Benkpress med bredt grep (`wide-grip-bench-press`), Brystpress i slynge (`trx-chest-press`), Armheving med bred håndstilling (`wide-grip-push-ups`), Armheving med ekstra dybde (`deficit-push-ups`), Armheving på snudd balansepute (`balance-dome-push-up`), Benkpress i Smith-maskin (`smith-machine-bench-press`).
+
 ## Innebygde øvelser som manglet bilder
 
 - Tre faser og gjennomgått øvelsestekst på bokmål og engelsk for bicepscurl i kabel (`athlth-native-cable-curl`), chin-ups med underhåndsgrep (`athlth-native-chin-up`), roing med manual (`athlth-native-dumbbell-row`), liggende tricepspress (`athlth-native-skullcrusher`), lårcurl (`athlth-native-leg-curl`), sidehev (`athlth-native-lateral-raise-unspecified`), styrkevending (`athlth-native-power-clean`).
@@ -41,7 +43,7 @@
 
 ## Øvelsestekst på bokmål og engelsk
 
-- `ExerciseNames.json` og `ExerciseDetails.json` har gjennomgåtte tekster for 129 offentlige RepDB-oppføringer. De oppdaterte GymCoach-øvelsene har også norsk navn, beskrivelse, tre steg og ett teknikktips på begge språk for de tilsvarende innebygde oppføringene. Øvelses-ID-ene er uendret.
+- `ExerciseNames.json` og `ExerciseDetails.json` har gjennomgåtte tekster for 138 offentlige RepDB-oppføringer. De oppdaterte GymCoach-øvelsene har også norsk navn, beskrivelse, tre steg og ett teknikktips på begge språk for de tilsvarende innebygde oppføringene. Øvelses-ID-ene er uendret.
 - Engelsk original og eksisterende oversettelsesflyt brukes for oppføringer som ennå ikke er gjennomgått. Ved nye bildeleveranser gjennomgås også navn, beskrivelse, utførelse og tips på bokmål og engelsk.
 
 ## Bilder for den interne magekatalogen

@@ -1297,6 +1297,28 @@
       ]
     }
   },
+  "balance-dome-push-up": {
+    "summary": "Armheving med begge hendene på den flate siden av en snudd balansepute.",
+    "instructions": [
+      "Legg balanseputen med den buede siden ned. Sett begge hendene på den flate platen og gå bakover til høy planke.",
+      "Senk brystet rolig mot platen mens du holder den vannrett.",
+      "Press opp til strake armer uten at platen vipper."
+    ],
+    "tips": [
+      "Hold et jevnt tempo så begge sider av platen holder seg i samme høyde."
+    ],
+    "english": {
+      "summary": "A push-up with both hands on the flat side of an inverted balance dome.",
+      "instructions": [
+        "Place the dome on its curved side. Put both palms on the flat platform and step back into a high plank.",
+        "Lower your chest slowly toward the platform while keeping it level.",
+        "Press back up to straight arms without letting the platform tip."
+      ],
+      "tips": [
+        "Use a steady pace to keep both sides of the platform level."
+      ]
+    }
+  },
   "ball-leg-curl": {
     "summary": "Liggende lårcurl der hælene ruller en treningsball.",
     "instructions": [
@@ -2199,6 +2221,50 @@
       ]
     }
   },
+  "decline-bench-press": {
+    "summary": "Brystpress med manualer på en benk der hodet ligger lavere enn hoftene.",
+    "instructions": [
+      "Fest føttene under putene og hold en manual i hver hånd over brystet.",
+      "Senk manualene kontrollert til hver side av nedre del av brystet.",
+      "Press begge manualene opp igjen til armene er nesten strake."
+    ],
+    "tips": [
+      "Hold hodet og hoftene mot benken."
+    ],
+    "english": {
+      "summary": "A dumbbell press with the head lower than the hips on a decline bench.",
+      "instructions": [
+        "Secure your feet under the pads and hold a dumbbell above your chest in each hand.",
+        "Lower the weights under control beside your lower chest.",
+        "Press both dumbbells back up until your arms are nearly straight."
+      ],
+      "tips": [
+        "Keep your head and hips supported by the bench."
+      ]
+    }
+  },
+  "decline-bench-press-barbell": {
+    "summary": "Benkpress med stang på en nedoverskrå benk med føttene festet.",
+    "instructions": [
+      "Fest føttene under putene. Grip stangen litt bredere enn skuldrene og løft den ut av stativet.",
+      "Senk stangen kontrollert mot nedre del av brystet.",
+      "Press stangen opp til armene er strake, og legg den tilbake i stativet etter siste repetisjon."
+    ],
+    "tips": [
+      "Still inn sikringene i stativet eller bruk en makker ved tunge sett."
+    ],
+    "english": {
+      "summary": "A barbell press on a decline bench with the feet anchored.",
+      "instructions": [
+        "Secure your feet under the pads. Grip the racked bar slightly wider than your shoulders and unrack it.",
+        "Lower the bar under control toward your lower chest.",
+        "Press the bar up until your arms are straight, then rack it after your last rep."
+      ],
+      "tips": [
+        "Set the rack safeties or use a spotter for heavy sets."
+      ]
+    }
+  },
   "decline-push-up": {
     "summary": "Armheving med hevede føtter og hendene i gulvet.",
     "instructions": [
@@ -2240,6 +2306,28 @@
       ],
       "tips": [
         "Choose a depth you can hold with steady balance and even breathing."
+      ]
+    }
+  },
+  "deficit-push-ups": {
+    "summary": "Armheving med hver hånd på en lav støtte, slik at brystet kan senkes dypere.",
+    "instructions": [
+      "Sett hver håndflate på en stabil kloss og gå bakover til høy planke.",
+      "Bøy begge albuene og senk brystet mellom klossene til en behagelig dybde.",
+      "Press fra begge klossene til armene er strake."
+    ],
+    "tips": [
+      "Start med lave klosser så du kan kontrollere den ekstra dybden."
+    ],
+    "english": {
+      "summary": "A push-up with each hand on a low support so the chest can descend farther.",
+      "instructions": [
+        "Set each palm on a stable block and step back into a high plank.",
+        "Bend both elbows and lower your chest between the blocks to a comfortable depth.",
+        "Press through both blocks until your arms are straight."
+      ],
+      "tips": [
+        "Start with low blocks so you can control the extra range."
       ]
     }
   },
@@ -2900,6 +2988,28 @@
       ],
       "tips": [
         "Start with a smaller lowering range if you need it."
+      ]
+    }
+  },
+  "machine-chest-fly": {
+    "summary": "Sittende brystflyes med øvre del av ryggen støttet mot en ryggpute.",
+    "instructions": [
+      "Still setet slik at håndtakene er i brysthøyde, og grip dem med lett bøy i albuene.",
+      "Før håndtakene sammen i en jevn bue foran brystet.",
+      "Før armene rolig ut igjen til startposisjonen."
+    ],
+    "tips": [
+      "Hold ryggen mot puten gjennom hele bevegelsen."
+    ],
+    "english": {
+      "summary": "A seated chest fly with the upper body supported by a backrest.",
+      "instructions": [
+        "Adjust the seat so the handles are at chest height and grip them with your elbows slightly bent.",
+        "Bring the handles together in a smooth arc in front of your chest.",
+        "Open your arms slowly until you are back in the starting position."
+      ],
+      "tips": [
+        "Keep your back against the pad throughout the movement."
       ]
     }
   },
@@ -3805,6 +3915,28 @@
       ]
     }
   },
+  "smith-machine-bench-press": {
+    "summary": "Benkpress på flat benk med en stang som følger faste føringsskinner.",
+    "instructions": [
+      "Plasser en flat benk midt under stangen. Sett føttene i gulvet, grip stangen og løsne krokene.",
+      "Senk stangen kontrollert mot midten av brystet.",
+      "Press stangen opp igjen og fest krokene etter siste repetisjon."
+    ],
+    "tips": [
+      "Still inn sikkerhetsstoppene før du starter settet."
+    ],
+    "english": {
+      "summary": "A flat bench press using a bar fixed to vertical guide rails.",
+      "instructions": [
+        "Center a flat bench under the bar. Plant both feet, grip the bar and release the hooks.",
+        "Lower the bar under control toward the middle of your chest.",
+        "Press the bar back up and re-engage the hooks after your last rep."
+      ],
+      "tips": [
+        "Set the safety stops before starting your set."
+      ]
+    }
+  },
   "split-squat": {
     "summary": "Splittknebøy med kroppsvekt der begge føttene blir på samme sted.",
     "instructions": [
@@ -3959,6 +4091,28 @@
       ]
     }
   },
+  "trx-chest-press": {
+    "summary": "Skrå brystpress med kroppsvekt og ett slyngehåndtak i hver hånd.",
+    "instructions": [
+      "Stå med ryggen mot festet og len deg frem med strake armer og ett håndtak i hver hånd.",
+      "Bøy begge albuene og før brystet mellom hendene mens stroppene holdes stramme.",
+      "Press gjennom håndtakene til armene er strake igjen."
+    ],
+    "tips": [
+      "Start mer oppreist hvis du vil ha mindre belastning."
+    ],
+    "english": {
+      "summary": "An inclined bodyweight press with a suspension handle in each hand.",
+      "instructions": [
+        "Face away from the anchor and lean forward with straight arms, one handle in each hand.",
+        "Bend both elbows to bring your chest between your hands, keeping the straps taut.",
+        "Press through the handles until your arms straighten again."
+      ],
+      "tips": [
+        "Start with a more upright body angle if you need a lighter load."
+      ]
+    }
+  },
   "v-sit": {
     "summary": "Et sittende balansehold i V-form med strake bein.",
     "instructions": [
@@ -4088,6 +4242,50 @@
       ],
       "tips": [
         "A higher position reduces the demand if you cannot hold your planned depth."
+      ]
+    }
+  },
+  "wide-grip-bench-press": {
+    "summary": "Benkpress med stang på flat benk og grep bredere enn skuldrene.",
+    "instructions": [
+      "Ligg på en flat benk med føttene i gulvet og grip stangen bredere enn skuldrene.",
+      "Løft stangen ut av stativet og senk den kontrollert mot midten av brystet.",
+      "Press stangen opp igjen til albuene er strake."
+    ],
+    "tips": [
+      "Velg en grepsbredde der du kan senke stangen komfortabelt."
+    ],
+    "english": {
+      "summary": "A flat barbell bench press with the hands wider than shoulder width.",
+      "instructions": [
+        "Lie on a flat bench with your feet planted and grip the bar wider than your shoulders.",
+        "Unrack the bar and lower it under control to the middle of your chest.",
+        "Press it back up until your elbows straighten."
+      ],
+      "tips": [
+        "Choose a grip width that lets you lower the bar comfortably."
+      ]
+    }
+  },
+  "wide-grip-push-ups": {
+    "summary": "Armheving på gulv med hendene bredere enn skuldrene.",
+    "instructions": [
+      "Start i høy planke med hendene bredere enn skuldrene.",
+      "Bøy albuene og senk brystet mot gulvet mens kroppen holdes i en rett linje.",
+      "Press deg opp til armene er strake igjen."
+    ],
+    "tips": [
+      "La albuene peke litt bakover når du senker deg."
+    ],
+    "english": {
+      "summary": "A floor push-up with hands wider than shoulder width.",
+      "instructions": [
+        "Start in a high plank with your hands wider than your shoulders.",
+        "Bend your elbows and lower your chest toward the floor, keeping your body in a straight line.",
+        "Press up until your arms straighten again."
+      ],
+      "tips": [
+        "Let the elbows angle back slightly as you lower."
       ]
     }
   }
