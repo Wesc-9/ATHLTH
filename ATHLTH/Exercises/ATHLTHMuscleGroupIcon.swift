@@ -1,88 +1,59 @@
 import SwiftUI
+import UIKit
 
-/// Small, consistent anatomical pictograms for muscle-group choices.
-/// A muted body outline and a highlighted muscle region are more precise
-/// than unrelated workout symbols (or a hand icon for forearms).
+/// Approved monochrome ATHLTH artwork, cropped from the original design.
 struct ATHLTHMuscleGroupIcon: View {
     let group: ExerciseMuscleGroup
     var size: CGFloat = 30
-    var tint: Color = ATHLTHPlanDesign.accentInk
+    var tint: Color = ATHLTHPlanDesign.ink
 
     var body: some View {
-        Canvas { context, canvasSize in
-            let sx = canvasSize.width / 40
-            let sy = canvasSize.height / 40
-            let base = tint.opacity(0.25)
-
-            func ellipse(_ x: CGFloat, _ y: CGFloat,
-                         _ w: CGFloat, _ h: CGFloat) -> Path {
-                Path(ellipseIn: CGRect(
-                    x: x * sx, y: y * sy, width: w * sx, height: h * sy
-                ))
-            }
-
-            // Filled anatomical silhouette with distinct torso, limbs and joints.
-            func shape(_ points: [(CGFloat, CGFloat)], color: Color) {
-                guard let first = points.first else { return }
-                var path = Path()
-                path.move(to: CGPoint(x: first.0 * sx, y: first.1 * sy))
-                for point in points.dropFirst() {
-                    path.addLine(to: CGPoint(x: point.0 * sx, y: point.1 * sy))
-                }
-                path.closeSubpath()
-                context.fill(path, with: .color(color))
-            }
-            context.fill(ellipse(16.5, 0.5, 7, 8), with: .color(base))
-            shape([(18,8),(22,8),(23,11),(27,12),(26,19),(24,24),(25,27),(20,29),(15,27),(16,24),(14,19),(13,12),(17,11)], color: base)
-            shape([(13,12),(10,13),(8,19),(5,29),(7,32),(10,29),(13,21),(16,15)], color: base)
-            shape([(27,12),(30,13),(32,19),(35,29),(33,32),(30,29),(27,21),(24,15)], color: base)
-            shape([(15,26),(20,28),(19,33),(17,39),(12,39),(14,33)], color: base)
-            shape([(25,26),(20,28),(21,33),(23,39),(28,39),(26,33)], color: base)
-
-            func muscle(_ x: CGFloat, _ y: CGFloat,
-                        _ w: CGFloat, _ h: CGFloat) {
-                context.fill(ellipse(x, y, w, h), with: .color(tint))
-            }
-
-            switch group {
-            case .chest:
-                muscle(14.5, 13, 5.2, 6)
-                muscle(20.3, 13, 5.2, 6)
-            case .back:
-                shape([(14,13),(19,15),(19,24),(16,21)], color: tint)
-                shape([(26,13),(21,15),(21,24),(24,21)], color: tint)
-            case .shoulders:
-                muscle(11, 12, 5.5, 5.5)
-                muscle(23.5, 12, 5.5, 5.5)
-            case .biceps:
-                muscle(10, 17, 4.5, 6.2)
-                muscle(25.5, 17, 4.5, 6.2)
-            case .triceps:
-                muscle(9.2, 19.5, 3.6, 5.6)
-                muscle(27.2, 19.5, 3.6, 5.6)
-            case .forearms:
-                muscle(6.1, 25, 4.3, 6.8)
-                muscle(29.6, 25, 4.3, 6.8)
-            case .core:
-                for y in [19.0, 22.0, 25.0] {
-                    muscle(17, y, 2.7, 2.6)
-                    muscle(20.3, y, 2.7, 2.6)
-                }
-            case .glutes:
-                muscle(15.2, 25, 5, 4.6)
-                muscle(19.8, 25, 5, 4.6)
-            case .quads:
-                muscle(14.5, 27, 4.8, 7)
-                muscle(20.7, 27, 4.8, 7)
-            case .hamstrings:
-                muscle(16.2, 29.7, 3.6, 6.7)
-                muscle(20.2, 29.7, 3.6, 6.7)
-            case .calves:
-                muscle(12.4, 34.8, 4.5, 4.3)
-                muscle(23.1, 34.8, 4.5, 4.3)
+        Group {
+            if let image = Self.images[group.rawValue] {
+                Image(uiImage: image)
+                    .renderingMode(.template)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .foregroundStyle(tint)
             }
         }
         .frame(width: size, height: size)
         .accessibilityLabel(group.title)
     }
+
+    private static let images: [String: UIImage] = {
+        let artwork: [(ExerciseMuscleGroup, String)] = [
+            (.chest, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAABQBQAAAAAAARAEEAAAAAAUAAAFAAAAFUFEAABUAABABlABZABAAQAv+Bv9AEAFAL/uP+uAEAQD//5//9AABAv//n//9AAEH//+f//5AAUH//5//+QQBAX//j//0AAQBb/4G/5gBBAJVVABVWAAAAUAQAFAFAAAEQEAQEBEAAAQQQBAQEQAAABAVVUBAQAAABBAQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="),
+            (.biceps, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAUAAAAAAAAAUAAAAAAAAAFAAAAAAAAAAQAAAAAAAAAEAAAAAAAAAAQAAAAAAAAAFAAAAAAAAAAUAAAQAAAAABQAAEAAAAAAFAAFQAAAAAAUZWkAAAAAABC+FAAAAAAAQq8UAAAAAAFfvxQAAAAAAT7+FAAAAAAEv/0UAAAAAAX/+BAAAAAABf/0QAAAAAAF/9BAAAAAAFX+QQAAAAAFAqQFAAAAAFAAAFQAAAAAAAABQAAAAAAABAEAAAAAAAAABQAAAAAAAABUAAAAAAAABVAAAAAAAAVUAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="),
+            (.back, "AAAAAAAAAAAAAAAAAAAAAAAAAEAEAAAAAAAAQAQAAAAAAAAABAAAAAAAAEABAAAAAAAFAABQAAAAAFAAAAQAAAAVQEABAVAAAEAAEAQABQABAAAQBAABQAQAABAEAABABAAAAAQAABAEAABAAQAAEAQUAEABAFQABBpVQEFVkAAEC6pAQarQEBAH/5BG/9AAAAb/4A//kAAACf/0L/5QAAAUv/x//VAAABE/vb/4VAAAER/tv/EEAABAS62/0QAAAABHrbuBAAAAAAKpakAAAAAAAKlpAAAAAAAAVFUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="),
+            (.shoulders, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAEAAAAAAAAEAQAAAAAAAAQBAAAAAAAABAFAAAAAAABQAFAAAAAABQAABQAAAAAVAAABUAAABqkAABGpAABu9AAAAb6QAfuAAAAAH7QC/QAAAAAH/AP0AAAAAAC9B9EAAAAABD0CRQAAAAAFCQEBQAAAABgABAGUAAABVAAEAVVAAVVUAAABQAAAABQAAABQAAAAEQAABBAAAABBAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="),
+            (.triceps, "AAAAAAAAAAAAAAAABAAAAAAAAABQAAAAAAAAAQAAAAAAAAAEAAAAAAAAABQAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAABAAAAAAUAAAEAAAAAAQAABAAAAAAFAGVUAAAAABQB+ZAAAAAAEAP8QAAAAABQCrxAAAAAAEAuuEAAAAAAQHv4QAAAAAFAv/VAAAAAAUH/8UAAAAABQb/lUAAAAAEFf8QQAAAAAQR/VAAAAAAFBH1QAAAAAAQEeUAAAAAAEAC1AAAAAAAQAFQAAAAAAAAABAAAAAAAAAAUAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="),
+            (.forearms, "AAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAQAAAAAAAAAFAAAAAAAAAAQAAAAAAAAAFABAQAAAAAAQAEEAAAAAABABBQAAAAAAUAEQAAAAAABAoKAAAAAAAELi1AAAAAAAS9eQAAAAAAAvy0AAAAAAAH9eQAAAAAAB/nkAAAAAAAKt5AAAAAAABrqQAAAAAAAZ5kAAAAAAABLZAAAAAAAAQ5QAAAAAAAFKEAAAAAAAFAhAAAAAAABAAUAAAAAAAQABAAAAAAAFAAEAAAAAAAUAAQAAAAAAAUAFAAAAAAABVBQAAAAAAABVEAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="),
+            (.core, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAFAAAEAAFAAARAABQAAFEAUFQBUAAAFVVABVVAAAABVWSlVAAAAAAv+f6QAAAAQC+56tAAAABQL/n/wBAAABAKpFpAUAAAFAVklUBAAAAEH/n/gUAAAAQP+f+BQAAABAv5/0FAAAAUBqSpAEAAABQFVVUAQAAAFAv5/0BAAAAEC/n/AUAAAAUH+f4FQAAAEEL5/QRAAAAQAfT4AEAAABAAEFAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="),
+            (.glutes, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAABAAEAAAABAAEAAQAAAAUAAAABAAAABAAAAAEAAAAEAAAAAEAAABQAAAAAQAAAEAAAAABQAAARvoAa6BAAAEf+9L+uEAAAT/65/6tUAABf/rn/6oQAAW//uf/+1AABf//5///kAAF///n//+UAAX//+f//5QABf//4///hAAE///W//+EAAR//ll//gAABAFVklVQAAAEBVVRVVAAAAAAAEEAAAAAAAAAQUAAAAAAAABAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="),
+            (.quads, "AAAAAAAAAAAAAAAAAAAAAAABBAAAAAAAAAEAAAAAAAAAAAAAAAAQAAAEoAAAB1AAAAHwQABLhAAAAvhQAR/UAAAXrhQEftQAABuvSBS+pQAAG6+GYf61AABfr9FS/7kAAG6v4VP/uQAAbr/hV/+pAABvvvUb/60AAH+/9Rv/rQAAf/v0G+/uAAB/+/Qb6/4AAH/79Av7/QAAb/vgB/v9AABv+9AG+/kAAB//gAG/+QAAG/9AAb/0AAAW/kABfZQAABRoQAEYBAAABABAAUAEAAAEAEAAQAQAAAABAABABAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="),
+            (.hamstrings, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEAAAAABAAAAUAAUAAEAAABUABQABQAAAAUAaUBQAAAAAVlWVkAAAAAGqRUqkAAAAB/+Fb/0AAAALv9V/7gAAAA++1X/7AAAAHrvkv/tAAAAu++C++4AAAC774L77gAAAf/vQfvvQAAB/69B/v9AAAH/rgC+/0AAAf+9AH7+QAABv/gAL/5AAAB/+AAv/gAAAHn0AB+tAAAAUOQAG0UAAABAlAAWAQAAAAAEABAAAAAAQAQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="),
+            (.calves, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAQAQAAAAUAQBABAAAABQAAEAEAAAAEEEAQEQAAAAChQARxAAAAAOFABHQAAAAB4EAEuAAAAAL4QBDtQAAAB+lAEupAAAAbqkAX6kAAABv7gBv/QAAAG/+AH/+AAAAb/4Af/0AAABv/gB//QAAAF/9AC/5AAAAG/QAG/UAAAAX5AAW5AAAABKUAAWEAAAAEVAABEQAAAAEEAAEBAAAAAQQAAQQAAAABBAAABAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==")
+        ]
+        var result: [String: UIImage] = [:]
+        for (group, encoded) in artwork {
+            guard let packed = Data(base64Encoded: encoded), packed.count == 256 else { continue }
+            var pixels = [UInt8](repeating: 0, count: 32 * 32 * 4)
+            for (index, byte) in packed.enumerated() {
+                for offset in 0..<4 {
+                    let level = (byte >> (6 - offset * 2)) & 3
+                    pixels[(index * 4 + offset) * 4 + 3] = level * 85
+                }
+            }
+            guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+                  let image = CGImage(width: 32, height: 32, bitsPerComponent: 8,
+                    bitsPerPixel: 32, bytesPerRow: 128, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                    provider: provider, decode: nil, shouldInterpolate: true,
+                    intent: .defaultIntent) else { continue }
+            result[group.rawValue] = UIImage(cgImage: image)
+        }
+        return result
+    }()
 }
