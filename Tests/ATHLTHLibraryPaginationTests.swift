@@ -1,5 +1,7 @@
 import Foundation
 import XCTest
+import UIKit
+import Darwin
 @testable import ATHLTH
 
 @MainActor
@@ -73,4 +75,42 @@ final class ATHLTHLibraryPaginationTests: XCTestCase {
         }
     }
 
+    func testBundledArtworkRepeatedThumbnailLoading() async throws {
+        let bundle = try XCTUnwrap(Bundle.main.url(forResource: "ATHLTHExerciseArtwork", withExtension: "bundle"))
+        let enumerator = try XCTUnwrap(FileManager.default.enumerator(at: bundle, includingPropertiesForKeys: nil))
+        let urls = enumerator.compactMap { $0 as? URL }
+            .filter { ["webp", "jpg", "jpeg", "png"].contains($0.pathExtension.lowercased()) }
+            .sorted { $0.path < $1.path }
+            .prefix(200)
+        XCTAssertFalse(urls.isEmpty)
+        func footprint() -> Double? {
+            var info = task_vm_info_data_t()
+            var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+            let status = withUnsafeMutablePointer(to: &info) {
+                $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                    task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+                }
+            }
+            return status == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : nil
+        }
+        let loader = ATHLTHLocalExerciseThumbnailLoader.shared
+        await loader.clearCache()
+        let baseline = try XCTUnwrap(footprint())
+        var peak = baseline
+        var timings: [Double] = []
+        for pass in 1...5 {
+            let start = ProcessInfo.processInfo.systemUptime
+            for url in urls {
+                let thumbnail = await loader.thumbnail(for: url, maxPixels: 224)
+                XCTAssertNotNil(thumbnail, "Artwork decode failed: \(url.lastPathComponent)")
+                if let memory = footprint() { peak = max(peak, memory) }
+            }
+            let elapsed = (ProcessInfo.processInfo.systemUptime - start) * 1000
+            timings.append(elapsed)
+            print("ATHLTH_ARTWORK_BENCH pass=\(pass) count=\(urls.count) ms=\(elapsed) footprintMiB=\(footprint() ?? -1)")
+        }
+        await loader.clearCache()
+        let end = try XCTUnwrap(footprint())
+        print("ATHLTH_ARTWORK_BENCH baselineMiB=\(baseline) sampledPeakMiB=\(peak) afterClearMiB=\(end) passMs=\(timings)")
+    }
 }
