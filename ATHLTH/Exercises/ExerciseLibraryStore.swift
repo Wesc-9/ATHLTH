@@ -993,6 +993,11 @@ final class ExerciseLibraryStore: ObservableObject {
     /// Unlike legacy original-core entries, they must appear in normal
     /// search, AI candidate lists, and all library selection surfaces.
     static let featuredNativeExerciseSlugs: Set<String> = [
+        "athlth-native-garhammer-raise",
+        "athlth-native-face-away-cable-crunch",
+        "athlth-native-ab-mat-crunch",
+        "athlth-native-plank-pull-through",
+        "athlth-native-weighted-decline-crunch",
         "athlth-native-tabletop-sit-up",
         "athlth-native-free-strength-training",
         "athlth-native-test-bodyweight-squat",
@@ -1834,7 +1839,34 @@ final class ExerciseLibraryStore: ObservableObject {
         "Stram magen og setet, hold nakken nøytral og pust rolig mens kroppen holdes i en rett linje.",
         "Be treningspartneren fjerne vektskiven før du senker knærne i gulvet."
     ]
+    private static let coreCollectionEnglishSteps: [String: [String]] = [
+        "garhammer-raise": ["Hang securely with knees bent and shoulders active.","Curl your pelvis toward your ribs, lifting the knees without swinging.","Lower slowly to the starting position."],
+        "face-away-cable-crunch": ["Kneel facing away from the high pulley and hold the rope near your shoulders.","Curl your ribs toward your pelvis without pulling with your arms.","Return slowly without forcing your lower back into extension."],
+        "ab-mat-crunch": ["Lie with the mat supporting your lower back and knees bent.","Curl your shoulder blades off the floor while exhaling.","Lower slowly; avoid pulling on your neck."],
+        "plank-pull-through": ["Start in a high plank with feet apart and a light dumbbell beside one hand.","Reach under your chest with the opposite hand and drag the weight across.","Alternate sides while keeping your hips level."],
+        "weighted-decline-crunch": ["Secure your feet on a decline bench and hold a light plate against your chest.","Curl your ribcage toward your pelvis without sitting fully upright.","Lower slowly and avoid jerking or pulling with your hips."]
+    ]
+    private static let coreCollectionNorwegianSteps: [String: [String]] = [
+        "garhammer-raise": ["Heng stødig med bøyde knær og aktive skuldre.","Rull bekkenet mot ribbeina og løft knærne uten sving.","Senk rolig tilbake."],
+        "face-away-cable-crunch": ["Stå på knærne med ryggen mot høyt kabeltrekk og hold tauet ved skuldrene.","Rull ribbeina mot bekkenet uten å dra med armene.","Returner rolig uten å tvinge korsryggen i svai."],
+        "ab-mat-crunch": ["Ligg med matten under korsryggen og bøyde knær.","Løft skulderbladene fra gulvet mens du puster ut.","Senk rolig uten å dra i nakken."],
+        "plank-pull-through": ["Start i høy planke med brede føtter og en lett manual ved én hånd.","Trekk manualen under brystet med motsatt hånd.","Bytt side og hold hoftene stabile."],
+        "weighted-decline-crunch": ["Fest føttene på en skråbenk og hold en lett vektskive mot brystet.","Rull ribbeina mot bekkenet uten å sette deg helt opp.","Senk rolig uten rykk eller kraftig hoftebevegelse."]
+    ]
+    private static let coreCollectionDifficulty: [String: String] = [
+        "garhammer-raise": "Advanced",
+        "face-away-cable-crunch": "Intermediate",
+        "ab-mat-crunch": "Beginner",
+        "plank-pull-through": "Intermediate",
+        "weighted-decline-crunch": "Advanced"
+    ]
+
     private static let nativeSeeds: [NativeExerciseSeed] = [
+            .init(slug: "garhammer-raise", name: "Garhammer Raise", norwegianName: "Garhammer-løft", primary: "Core", secondary: [], equipment: ["Pull-up Bar"], englishInstruction: "Train abdominal pelvic curl with bent knees.", norwegianInstruction: "Tren magen med bekkenrull og bøyde knær."),
+            .init(slug: "face-away-cable-crunch", name: "Face-away Cable Crunch", norwegianName: "Kabelcrunch med ryggen mot apparatet", primary: "Core", secondary: [], equipment: ["Cable"], englishInstruction: "Load abdominal flexion against a cable from behind.", norwegianInstruction: "Belast magefleksjon med kabeltrekk bakfra."),
+            .init(slug: "ab-mat-crunch", name: "Ab Mat Crunch", norwegianName: "Crunch med magematte", primary: "Core", secondary: [], equipment: ["Ab Mat"], englishInstruction: "Train abdominal flexion through a comfortable range.", norwegianInstruction: "Tren magefleksjon gjennom et komfortabelt bevegelsesutslag."),
+            .init(slug: "plank-pull-through", name: "Plank Pull-through", norwegianName: "Planke med gjennomtrekk", primary: "Core", secondary: [], equipment: ["Dumbbells"], englishInstruction: "Resist trunk rotation while moving a weight across the floor.", norwegianInstruction: "Motstå rotasjon mens en vekt flyttes langs gulvet."),
+            .init(slug: "weighted-decline-crunch", name: "Weighted Decline Crunch", norwegianName: "Crunch med vekt på skråbenk", primary: "Core", secondary: [], equipment: ["Bench","Weight Plate"], englishInstruction: "Progressively load abdominal flexion on a decline bench.", norwegianInstruction: "Øk belastningen gradvis ved magefleksjon på skråbenk."),
             .init(slug: "weighted-plank", name: "Weighted Plank", norwegianName: "Planke med vekt",
                   primary: "Core", secondary: ["Shoulders", "Glutes"], equipment: ["Weight Plate"],
                   englishInstruction: "A forearm plank with extra resistance from a weight plate that challenges core strength and stability.",
@@ -2134,7 +2166,7 @@ final class ExerciseLibraryStore: ObservableObject {
     private static let nativeNorwegianInstructions: [String: [String]] =
         Dictionary(uniqueKeysWithValues: nativeSeeds.map {
             ("athlth-native-" + $0.slug, $0.slug == "weighted-plank"
-                ? weightedPlankNorwegianInstructions : [$0.norwegianInstruction])
+                ? weightedPlankNorwegianInstructions : (coreCollectionNorwegianSteps[$0.slug] ?? [$0.norwegianInstruction]))
         })
 
     /// Restore legacy identities solely for old plans and workout history.
@@ -2174,7 +2206,7 @@ final class ExerciseLibraryStore: ObservableObject {
                 origin: .publicCatalog,
                 ownerID: nil,
                 name: seed.name,
-                instructions: isWeightedPlank ? weightedPlankEnglishInstructions : [seed.englishInstruction],
+                instructions: isWeightedPlank ? weightedPlankEnglishInstructions : (coreCollectionEnglishSteps[seed.slug] ?? [seed.englishInstruction]),
                 primaryMuscles: [seed.primary],
                 secondaryMuscles: seed.secondary,
                 equipment: seed.equipment,
@@ -2188,8 +2220,8 @@ final class ExerciseLibraryStore: ObservableObject {
                 sourceIdentifier: "athlth-native-" + seed.slug,
                 summary: seed.englishInstruction,
                 tips: [],
-                category: isWeightedPlank ? "core" : "strength",
-                difficulty: isWeightedPlank ? "Intermediate" : "All levels",
+                category: (isWeightedPlank || coreCollectionDifficulty[seed.slug] != nil) ? "core" : "strength",
+                difficulty: coreCollectionDifficulty[seed.slug] ?? (isWeightedPlank ? "Intermediate" : "All levels"),
                 bodyPart: seed.primary,
                 imageStartURL: front,
                 imagePeakURL: side
