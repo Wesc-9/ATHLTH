@@ -89,6 +89,8 @@ enum ATHLTHCuratedStrengthWorkouts {
         moves: [Move], groups: [FormatGroup] = []
     ) -> WorkoutTemplateCatalogEntry {
         let withoutEquipment = tags.contains("no equipment")
+        let isCoreCollection = tags.contains("core collection")
+        let loadedCoreMoves: Set<String> = ["Cable Crunch", "Face-away Cable Crunch", "Pallof Press", "Weighted Plank", "Plank Pull-through", "Weighted Decline Crunch", "Weighted V-ups", "Up/Down Carry"]
         var blocks: [WorkoutTemplateBlock] = [
             WorkoutTemplateBlock(
                 sequence: 1, kind: .note,
@@ -106,6 +108,8 @@ enum ATHLTHCuratedStrengthWorkouts {
                 phase: .warmup
             )
         ] + moves.enumerated().map { index, move in
+            let loadedCoreMove = isCoreCollection && loadedCoreMoves.contains(move.title)
+            let coreLoadNote: String? = isCoreCollection ? (loadedCoreMove ? tr("Start light; record the actual external load in kg. Increase only with controlled technique.", "Start lett; registrer faktisk ytre belastning i kg. Øk bare med kontrollert teknikk.") : tr("Bodyweight only; no added load.", "Kun kroppsvekt; ingen ekstra belastning.")) : nil
             var block = WorkoutTemplateBlock(
                 sequence: index + 2, kind: .exercise,
                 title: displayedMoveTitle(move.title),
@@ -115,8 +119,8 @@ enum ATHLTHCuratedStrengthWorkouts {
                 distanceMeters: nil,
                 repetitions: move.reps,
                 durationSeconds: move.durationSeconds.map(TimeInterval.init),
-                targetWeightKilograms: nil, loadNote: nil,
-                notes: move.cue ?? (withoutEquipment ? tr(
+                targetWeightKilograms: nil, loadNote: coreLoadNote,
+                notes: move.cue ?? ((withoutEquipment || (isCoreCollection && !loadedCoreMove)) ? tr(
                     "Use bodyweight only; no kettlebells, dumbbells or machines.",
                     "Bruk bare egen kroppsvekt – ingen kettlebells, manualer eller apparater."
                 ) : tr(
@@ -126,7 +130,7 @@ enum ATHLTHCuratedStrengthWorkouts {
                 phase: .main, setCount: move.sets,
                 restBetweenSetsSeconds: TimeInterval(move.rest)
             )
-            if move.durationSeconds == nil {
+            if move.durationSeconds == nil && (!isCoreCollection || loadedCoreMove) {
                 block.targetRepsInReserve = 2
                 block.targetEffortRPE = 8
             }
@@ -573,8 +577,8 @@ enum ATHLTHCuratedStrengthWorkouts {
                   minutes: 25, difficulty: "Intermediate",
                   tags: ["core collection","core","kjerne","abs","mage"],
                   moves: [
-                    exercise("Dead Bug", 3, 10, 45),
-                    exercise("Pallof Press", 3, 12, 45),
+                    exercise("Dead Bug", 3, 20, 45, cue: tr("10 per side.", "10 på hver side.")),
+                    exercise("Pallof Press", 3, 24, 45, cue: tr("12 per side.", "12 på hver side.")),
                     timedExercise("Weighted Plank", 3, 30, 45),
                     exercise("Plank Pull-through", 3, 10, 45, cue: tr("10 alternating repetitions total.", "10 vekslende repetisjoner totalt."))
                   ]),
@@ -606,7 +610,7 @@ enum ATHLTHCuratedStrengthWorkouts {
                   tags: ["core collection","core","kjerne","abs","mage"],
                   moves: [
                     exercise("Cable Crunch", 3, 10, 75),
-                    exercise("Pallof Press", 3, 12, 60),
+                    exercise("Pallof Press", 3, 24, 60, cue: tr("12 per side.", "12 på hver side.")),
                     exercise("Hanging Oblique Knee Raise", 3, 12, 60, cue: tr("6 per side.", "6 på hver side.")),
                     exercise("TRX Pike", 3, 8, 75)
                   ]),
@@ -615,8 +619,8 @@ enum ATHLTHCuratedStrengthWorkouts {
                   minutes: 20, difficulty: "Advanced",
                   tags: ["core collection","core","kjerne","abs","mage"],
                   moves: [
-                    exercise("Dead Bug", 3, 10, 30),
-                    exercise("Bird Dog", 3, 10, 30),
+                    exercise("Dead Bug", 3, 20, 30, cue: tr("10 per side.", "10 på hver side.")),
+                    exercise("Bird Dog", 3, 20, 30, cue: tr("10 per side.", "10 på hver side.")),
                     exercise("Copenhagen Plank with Leg Raise", 3, 12, 60, cue: tr("6 per side.", "6 på hver side.")),
                     timedExercise("Hollow Body Hold", 3, 20, 45)
                   ]),
