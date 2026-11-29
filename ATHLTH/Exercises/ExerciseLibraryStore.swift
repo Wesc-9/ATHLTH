@@ -587,6 +587,7 @@ final class ExerciseLibraryStore: ObservableObject {
 
     func localizedExerciseSummary(_ entry: ExerciseLibraryEntry) -> String? {
         guard ATHLTHLocalization.isNorwegian else { return entry.summary }
+        if let id = entry.sourceIdentifier, let summary = Self.coreCollectionNorwegianSummaries[id] { return summary }
         if let reviewed = NorwegianExerciseText.record(
             for: entry.sourceIdentifier
         )?.summary, !reviewed.isEmpty {
@@ -608,6 +609,7 @@ final class ExerciseLibraryStore: ObservableObject {
     }
 
     func localizedExerciseTips(_ entry: ExerciseLibraryEntry) -> [String] {
+        if ATHLTHLocalization.isNorwegian, let id = entry.sourceIdentifier, id.hasPrefix("athlth-native-"), let tip = Self.coreCollectionTips[String(id.dropFirst("athlth-native-".count))] { return [tip.norwegian] }
         guard ATHLTHLocalization.isNorwegian, entry.source == .repDB else {
             return entry.tips
         }
@@ -1849,6 +1851,26 @@ final class ExerciseLibraryStore: ObservableObject {
         "Stram magen og setet, hold nakken nøytral og pust rolig mens kroppen holdes i en rett linje.",
         "Be treningspartneren fjerne vektskiven før du senker knærne i gulvet."
     ]
+    private static let coreCollectionTips: [String: (english: String, norwegian: String)] = [
+        "garhammer-raise": ("Keep the knee angle fixed; avoid momentum.", "Hold knevinkelen stabil og unngå sving."),
+        "face-away-cable-crunch": ("Choose a load that allows controlled spinal flexion.", "Velg en belastning som tillater kontrollert ryggfleksjon."),
+        "ab-mat-crunch": ("Keep a small gap between chin and chest.", "Hold litt avstand mellom hake og bryst."),
+        "plank-pull-through": ("Widen your stance if your hips rotate.", "Øk avstanden mellom føttene hvis hoftene roterer."),
+        "weighted-decline-crunch": ("Start with a light plate and a shallow decline.", "Start med lett vektskive og liten benkvinkel."),
+        "up-down-carry": ("Use a light overhead weight and avoid leaning sideways.", "Bruk lett vekt over hodet og unngå sideveis lening."),
+        "reverse-crunch-with-lift": ("Think of lifting the pelvis rather than throwing the knees.", "Tenk på å løfte bekkenet fremfor å kaste knærne opp."),
+        "short-side-plank": ("Keep the supporting shoulder away from your ear.", "Hold støtteskulderen unna øret."),
+        "copenhagen-plank-leg-raise": ("Begin with knee support if the long lever is too demanding.", "Start med støtte under kneet hvis strak beinvariant er for krevende."),
+        "ab-mat-reverse-crunch": ("Use a small controlled range rather than momentum.", "Bruk et lite kontrollert utslag fremfor svingmoment."),
+        "hanging-oblique-knee-raise": ("Alternate sides evenly and avoid twisting through momentum.", "Fordel sidene likt og unngå rotasjon med svingmoment."),
+        "trx-pike": ("Press firmly into the floor and keep your shoulders active.", "Press hendene godt i gulvet og hold skuldrene aktive."),
+        "trx-bosu-pike": ("Master the regular TRX pike before adding unstable support.", "Mestre vanlig TRX-pike før du legger til ustabil støtte."),
+        "strict-toes-to-bar": ("Reduce the range before sacrificing control.", "Reduser bevegelsesutslaget før du mister kontrollen."),
+        "90-degree-crunch": ("Keep your shins still and exhale as you curl up.", "Hold leggene i ro og pust ut når du løfter overkroppen.")
+    ]
+
+    private static let coreCollectionNorwegianSummaries: [String: String] = Dictionary(uniqueKeysWithValues: nativeSeeds.filter { coreCollectionDifficulty[$0.slug] != nil }.map { ("athlth-native-" + $0.slug, $0.norwegianInstruction) })
+
     private static let coreCollectionEnglishSteps: [String: [String]] = [
         "90-degree-crunch": ["Lie on your back with hips and knees bent to 90 degrees, shins parallel to the floor.","Exhale and curl your shoulder blades off the floor while keeping your legs still.","Lower slowly without pulling on your neck or swinging your legs."],
         "hanging-oblique-knee-raise": ["Hang with active shoulders and bend your knees.","Curl your knees toward one side of your chest without swinging.","Lower slowly and alternate sides."],
@@ -2269,7 +2291,7 @@ final class ExerciseLibraryStore: ObservableObject {
                 source: .athlthCatalog,
                 sourceIdentifier: "athlth-native-" + seed.slug,
                 summary: seed.englishInstruction,
-                tips: [],
+                tips: coreCollectionTips[seed.slug].map { [$0.english] } ?? [],
                 category: (isWeightedPlank || coreCollectionDifficulty[seed.slug] != nil) ? "core" : "strength",
                 difficulty: coreCollectionDifficulty[seed.slug] ?? (isWeightedPlank ? "Intermediate" : "All levels"),
                 bodyPart: seed.primary,
