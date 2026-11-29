@@ -1,12 +1,28 @@
 import SwiftUI
 
-/// Native artwork asset. Only the photographic stadium background is bundled;
-/// all identity, messaging, buttons and text remain native SwiftUI.
-/// Asset provenance: stadium photograph by Heber Vazquez (Pexels),
-/// https://www.pexels.com/photo/stands-by-running-track-at-stadium-19753619/
-/// Attribution stays with the source instead of appearing as a chat action.
+/// Approved ATHLTH gym artwork, bundled locally at 1600 px.
 enum ATHLTHConversationArtwork {
-    static let directMessageHeader = "ConversationStadiumHero"
+    static let sharedHeader = "ConversationGymHero"
+    static let directMessageHeader = sharedHeader
+}
+
+/// Compact header for conversations that retain their native navigation bar.
+struct ATHLTHConversationArtworkBanner: View {
+    var height: CGFloat = 112
+
+    var body: some View {
+        GeometryReader { proxy in
+            Image(ATHLTHConversationArtwork.sharedHeader)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFill()
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
 }
 
 /// Compact gold-branded title shared by message and attachment pickers.

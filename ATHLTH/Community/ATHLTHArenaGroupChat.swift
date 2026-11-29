@@ -32,6 +32,7 @@ struct ATHLTHArenaGroupChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ATHLTHConversationArtworkBanner()
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {

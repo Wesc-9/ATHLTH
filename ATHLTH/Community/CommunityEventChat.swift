@@ -609,8 +609,12 @@ struct CommunityEventChatView: View {
                     )
                     .ignoresSafeArea()
 
-                    chatSurface
+                    VStack(spacing: 0) {
+                        ATHLTHConversationArtworkBanner()
+                        chatSurface
+                    }
                 }
+                .athlthHideCoachDock()
                 .navigationTitle(
                     ATHLTHLocalization.choose(
                         english: "Event chat",

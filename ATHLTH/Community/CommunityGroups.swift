@@ -7539,7 +7539,16 @@ struct CommunityGroupDetailView: View {
         availableWidth: CGFloat
     ) -> some View {
         ZStack(alignment: .bottomLeading) {
-            groupHeroBackground
+            if isMember && selectedTab == .chat {
+                Image(ATHLTHConversationArtwork.sharedHeader)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .athlthBoundedFill()
+                    .accessibilityHidden(true)
+            } else {
+                groupHeroBackground
+            }
 
             LinearGradient(
                 colors: [
