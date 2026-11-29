@@ -17,6 +17,8 @@
 - Gående utfall (`walking-lunge`) og tåhev med kroppsvekt (`bodyweight-calf-raise`) har tre faser med retningspil. Statisk tåhev (`calf-raise-hold`) vises i to vinkler.
 - Knebøy med stang (`squat`), bakoverutfall med manualer (`reverse-lunge`) og step-up (`step-ups`) har tre faser hver med en liten retningspil.
 
+- Tre faser for skråbenkpress med stang (`incline-bench-press`), skråbenkpress med manualer (`incline-db-press`), flyes i kabel (`cable-fly`), pull-ups med overhåndsgrep (`pull-up`), sittende kabelroing (`seated-cable-row`), omvendt flyes med manualer (`rear-delt-fly`), face pull med tau (`face-pull`), hammercurl med manualer (`hammer-curl`), bicepscurl med stang (`barbell-curl`), frontbøy med stang (`front-squat`), beinpress i apparat (`leg-press`), beinstrekk i apparat (`leg-extension`), bulgarsk utfall med manualer (`bulgarian-split-squat`), rumensk markløft med stang (`romanian-deadlift`), stående tåhev i apparat (`standing-calf-raise`), sittende tåhev i apparat (`seated-calf-raise`). Oppføringene bruker de samme bildene i biblioteket og i treningsplaner som peker på de gjennomgåtte, tilsvarende øvelses-ID-ene.
+
 ## Innebygde øvelser som manglet bilder
 
 - Tre faser og gjennomgått øvelsestekst på bokmål og engelsk for bicepscurl i kabel (`athlth-native-cable-curl`), chin-ups med underhåndsgrep (`athlth-native-chin-up`), roing med manual (`athlth-native-dumbbell-row`), liggende tricepspress (`athlth-native-skullcrusher`), lårcurl (`athlth-native-leg-curl`), sidehev (`athlth-native-lateral-raise-unspecified`), styrkevending (`athlth-native-power-clean`).
@@ -29,7 +31,7 @@
 
 ## Øvelsestekst på bokmål og engelsk
 
-- `ExerciseNames.json` og `ExerciseDetails.json` har gjennomgåtte tekster for alle 53 RepDB-oppføringene med egne ATHLTH-bilder, inkludert de tre nye bildeseriene. Hver oppføring har norsk navn og beskrivelse, tre steg og ett teknikktips på begge språk. Øvelses-ID-ene er uendret.
+- `ExerciseNames.json` og `ExerciseDetails.json` har gjennomgåtte tekster for 85 offentlige RepDB-oppføringer. De oppdaterte GymCoach-øvelsene har også norsk navn, beskrivelse, tre steg og ett teknikktips på begge språk for de tilsvarende innebygde oppføringene. Øvelses-ID-ene er uendret.
 - Engelsk original og eksisterende oversettelsesflyt brukes for oppføringer som ennå ikke er gjennomgått. Ved nye bildeleveranser gjennomgås også navn, beskrivelse, utførelse og tips på bokmål og engelsk.
 
 ## Bilder for den interne magekatalogen

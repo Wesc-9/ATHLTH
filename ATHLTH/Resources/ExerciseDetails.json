@@ -43,6 +43,28 @@
       ]
     }
   },
+  "athlth-native-barbell-curl": {
+    "summary": "Stående bicepscurl med stang og underhåndsgrep.",
+    "instructions": [
+      "Stå med stangen foran lårene og håndflatene vendt opp.",
+      "Hold albuene inntil kroppen og før stangen mot skuldrene.",
+      "Senk stangen rolig til armene er nesten strake."
+    ],
+    "tips": [
+      "Hold hofter og overkropp i ro mens du løfter."
+    ],
+    "english": {
+      "summary": "A standing barbell curl with an underhand grip.",
+      "instructions": [
+        "Stand with the bar in front of your thighs and your palms facing up.",
+        "Keep your elbows close to your sides and curl the bar toward your shoulders.",
+        "Lower the bar slowly until your arms are nearly straight."
+      ],
+      "tips": [
+        "Keep your hips and torso still as you curl."
+      ]
+    }
+  },
   "athlth-native-barbell-row": {
     "summary": "Roing med vektstang der du bøyer i hoftene og holder overkroppen i ro.",
     "instructions": [
@@ -84,6 +106,50 @@
       ],
       "tips": [
         "Set the rack safeties or have a spotter for heavy sets."
+      ]
+    }
+  },
+  "athlth-native-bulgarian-split-squat": {
+    "summary": "Utfall med bakre fot på en benk og en manual i hver hånd.",
+    "instructions": [
+      "Legg den bakre foten på en lav benk. Hold en manual i hver hånd og plasser fremre fot stødig.",
+      "Bøy begge knærne og senk bakre kne mot gulvet mens hele fremre fot blir stående i gulvet.",
+      "Press fra med fremre fot og reis deg. Gjenta på motsatt side."
+    ],
+    "tips": [
+      "Sett fremre fot så langt frem at du kan senke deg med god balanse."
+    ],
+    "english": {
+      "summary": "A split squat with the rear foot supported on a bench and a dumbbell in each hand.",
+      "instructions": [
+        "Place one foot behind you on a low bench. Hold a dumbbell at each side and plant your front foot.",
+        "Bend both knees to lower the rear knee toward the floor while keeping the whole front foot grounded.",
+        "Push through the front foot to stand. Repeat on the other side."
+      ],
+      "tips": [
+        "Set your front foot far enough forward to lower with balance."
+      ]
+    }
+  },
+  "athlth-native-cable-fly": {
+    "summary": "Stående brystflyes med ett håndtak i hver hånd og begge trinsene høyt.",
+    "instructions": [
+      "Stå mellom trinsene. Ta ett håndtak i hver hånd og sett den ene foten foran den andre.",
+      "Hold en liten, jevn bøy i albuene og før hendene sammen foran brystet.",
+      "Før armene rolig ut igjen til du kjenner en behagelig strekk over brystet."
+    ],
+    "tips": [
+      "Behold en liten bøy i albuene gjennom hele bevegelsen."
+    ],
+    "english": {
+      "summary": "A standing chest fly with a handle in each hand and both pulleys set high.",
+      "instructions": [
+        "Stand between the pulleys. Take one handle in each hand and step forward into a staggered stance.",
+        "With a small, steady bend in your elbows, sweep your hands together in front of your chest.",
+        "Open your arms slowly until you feel a comfortable stretch across your chest."
+      ],
+      "tips": [
+        "Keep your elbows softly bent through the entire arc."
       ]
     }
   },
@@ -131,6 +197,50 @@
       ]
     }
   },
+  "athlth-native-face-pull": {
+    "summary": "Trekk med tau mot ansiktet som trener bakside skulder og øvre del av ryggen.",
+    "instructions": [
+      "Still trinsen omtrent i øyehøyde, ta én tauende i hver hånd og gå bakover til kabelen er stram.",
+      "Trekk tauet mot ansiktet og før hendene fra hverandre på hver side av hodet.",
+      "Før armene kontrollert frem igjen til de er strake."
+    ],
+    "tips": [
+      "Hold hodet i ro og skuldrene avslappet gjennom draget."
+    ],
+    "english": {
+      "summary": "A cable pull toward the face that trains the rear shoulders and upper back.",
+      "instructions": [
+        "Set the pulley at about eye level, take one end of the rope in each hand and step back until the cable is taut.",
+        "Pull the rope toward your face, separating your hands toward the sides of your head.",
+        "Return under control until your arms are straight again."
+      ],
+      "tips": [
+        "Keep your head still and your shoulders relaxed throughout the pull."
+      ]
+    }
+  },
+  "athlth-native-front-squat": {
+    "summary": "Knebøy med stangen hvilende foran på skuldrene.",
+    "instructions": [
+      "Legg stangen foran på skuldrene, løft albuene og sett føttene stødig i gulvet.",
+      "Bøy i hofter og knær samtidig. Hold brystet oppe og albuene pekende fremover.",
+      "Press fra med hele fotsålen og reis deg mens du holder albuene høyt."
+    ],
+    "tips": [
+      "La knærne følge retningen til tærne."
+    ],
+    "english": {
+      "summary": "A squat with the bar resting across the front of your shoulders.",
+      "instructions": [
+        "Set the bar across the front of your shoulders, lift your elbows and plant your feet.",
+        "Bend your hips and knees together while keeping your chest tall and elbows pointing forward.",
+        "Press through your whole feet to stand while keeping your elbows high."
+      ],
+      "tips": [
+        "Let your knees follow the direction of your toes."
+      ]
+    }
+  },
   "athlth-native-goblet-squat": {
     "summary": "Knebøy med én manual holdt loddrett inntil brystet.",
     "instructions": [
@@ -153,6 +263,72 @@
       ]
     }
   },
+  "athlth-native-hammer-curl": {
+    "summary": "Stående bicepscurl med manualer der håndflatene vender mot hverandre hele veien.",
+    "instructions": [
+      "Stå oppreist med en manual i hver hånd og håndflatene vendt innover.",
+      "Hold overarmene inntil kroppen og bøy albuene for å løfte manualene.",
+      "Senk manualene rolig til armene er strake igjen."
+    ],
+    "tips": [
+      "Hold håndtakene i forlengelsen av underarmene."
+    ],
+    "english": {
+      "summary": "A standing dumbbell curl with the palms facing each other throughout.",
+      "instructions": [
+        "Stand tall with a dumbbell in each hand and your palms facing inward.",
+        "Keep your upper arms at your sides and bend your elbows to lift the weights.",
+        "Lower the dumbbells slowly until your arms are straight again."
+      ],
+      "tips": [
+        "Keep the dumbbell handles in line with your forearms."
+      ]
+    }
+  },
+  "athlth-native-incline-bench-press": {
+    "summary": "Press med stang på skråbenk som trener øvre bryst, skuldre og triceps.",
+    "instructions": [
+      "Still benken på moderat skrå. Sett føttene i gulvet og grip stangen litt bredere enn skuldrene.",
+      "Løft stangen ut av stativet og senk den kontrollert mot øvre del av brystet.",
+      "Press stangen opp over skuldrene igjen til armene er strake."
+    ],
+    "tips": [
+      "Still inn sikringene i stativet eller bruk en makker ved tunge sett."
+    ],
+    "english": {
+      "summary": "A barbell press on an incline bench for the upper chest, shoulders and triceps.",
+      "instructions": [
+        "Set the bench to a moderate incline. Plant your feet and grip the bar just outside shoulder width.",
+        "Unrack the bar and lower it under control toward your upper chest.",
+        "Press the bar back up over your shoulders and straighten your arms."
+      ],
+      "tips": [
+        "Set the rack safeties or use a spotter for heavy sets."
+      ]
+    }
+  },
+  "athlth-native-incline-dumbbell-bench-press": {
+    "summary": "Press med manualer på skråbenk som trener øvre bryst, skuldre og triceps.",
+    "instructions": [
+      "Still benken på omtrent 30 grader. Sett føttene i gulvet og hold manualene ved siden av øvre del av brystet.",
+      "Press begge manualene opp over skuldrene med håndleddene over albuene.",
+      "Senk manualene kontrollert til de er tilbake ved siden av brystet."
+    ],
+    "tips": [
+      "Hold hodet og øvre del av ryggen mot benken mens du presser."
+    ],
+    "english": {
+      "summary": "A dumbbell press on an incline bench for the upper chest, shoulders and triceps.",
+      "instructions": [
+        "Set the bench to about 30 degrees. Plant your feet and hold the dumbbells beside your upper chest.",
+        "Press both weights upward over your shoulders with your wrists above your elbows.",
+        "Lower the dumbbells with control until they return beside your chest."
+      ],
+      "tips": [
+        "Keep your head and upper back on the bench as you press."
+      ]
+    }
+  },
   "athlth-native-lat-pulldown": {
     "summary": "Sittende nedtrekk med overhåndsgrep på en bred stang.",
     "instructions": [
@@ -172,6 +348,50 @@
       ],
       "tips": [
         "Keep a small, steady backward lean throughout the pull."
+      ]
+    }
+  },
+  "athlth-native-leg-extension": {
+    "summary": "Sittende knestrekk som trener forsiden av lårene.",
+    "instructions": [
+      "Still inn setet så knærne er på linje med dreiepunktet og rullen ligger foran på leggene like over anklene.",
+      "Strekk knærne kontrollert for å løfte rullen.",
+      "Senk rullen rolig til knærne er bøyd igjen."
+    ],
+    "tips": [
+      "Hold lårene mot setet gjennom hele bevegelsen."
+    ],
+    "english": {
+      "summary": "A seated knee extension that trains the front of the thighs.",
+      "instructions": [
+        "Set the seat so your knees line up with the machine pivot and the roller rests against the front of your lower shins.",
+        "Straighten your knees under control to lift the roller.",
+        "Lower the roller slowly until your knees are bent again."
+      ],
+      "tips": [
+        "Keep your thighs on the seat through the full movement."
+      ]
+    }
+  },
+  "athlth-native-leg-press": {
+    "summary": "Beinpress mot en fotplate med støtte for rygg og hofter.",
+    "instructions": [
+      "Sett deg med ryggen og hoftene mot putene. Plasser føttene omtrent i skulderbredde på fotplaten.",
+      "Bøy knærne og før platen mot deg. Stopp før hoftene løfter seg fra puten.",
+      "Press med hele fotsålen til beina er nesten strake."
+    ],
+    "tips": [
+      "La knærne peke i samme retning som føttene."
+    ],
+    "english": {
+      "summary": "A leg press against a footplate with the back and hips supported.",
+      "instructions": [
+        "Sit with your back and hips against the pads. Place both feet about shoulder-width apart on the platform.",
+        "Bend your knees to bring the platform closer, stopping before your hips lift from the pad.",
+        "Press through your whole feet until your legs are nearly straight."
+      ],
+      "tips": [
+        "Keep your knees pointing in the same direction as your feet."
       ]
     }
   },
@@ -219,6 +439,116 @@
       ]
     }
   },
+  "athlth-native-pull-up": {
+    "summary": "Kroppsvektøvelse der du trekker deg opp med håndflatene vendt fra deg.",
+    "instructions": [
+      "Heng fra stangen med overhåndsgrep litt bredere enn skulderbredde.",
+      "Trekk albuene ned mot sidene til haken kommer over stangen.",
+      "Senk deg rolig til armene er strake igjen."
+    ],
+    "tips": [
+      "Hold beina i ro gjennom hele repetisjonen."
+    ],
+    "english": {
+      "summary": "A bodyweight pull-up with the palms facing away on a fixed bar.",
+      "instructions": [
+        "Hang from the bar with an overhand grip slightly wider than shoulder width.",
+        "Pull your elbows toward your sides until your chin clears the bar.",
+        "Lower slowly until your arms are straight again."
+      ],
+      "tips": [
+        "Keep your legs still throughout the rep."
+      ]
+    }
+  },
+  "athlth-native-rear-delt-fly": {
+    "summary": "Foroverbøyd flyes med manualer som trener baksiden av skuldrene.",
+    "instructions": [
+      "Hold en manual i hver hånd, bøy knærne litt og len deg frem fra hoftene.",
+      "Med lett bøy i albuene løfter du armene ut til overarmene er omtrent på linje med skuldrene.",
+      "Senk manualene rolig og hold overkroppen i ro."
+    ],
+    "tips": [
+      "Velg manualer du kan løfte uten å heise skuldrene."
+    ],
+    "english": {
+      "summary": "A bent-over dumbbell fly that targets the rear shoulders.",
+      "instructions": [
+        "Hold a dumbbell in each hand, soften your knees and hinge forward at the hips.",
+        "With your elbows slightly bent, lift your arms out to the sides until your upper arms are roughly in line with your shoulders.",
+        "Lower the weights slowly and keep your torso steady."
+      ],
+      "tips": [
+        "Use weights you can lift without shrugging."
+      ]
+    }
+  },
+  "athlth-native-romanian-deadlift": {
+    "summary": "Hoftebøy med stang som belaster bakside lår og sete.",
+    "instructions": [
+      "Stå med stangen mot lårene, strake armer og lett bøy i knærne.",
+      "Skyv hoftene bakover og senk stangen tett på beina til du kjenner strekk på baksiden av lårene.",
+      "Før hoftene frem og reis deg, med stangen tett på kroppen."
+    ],
+    "tips": [
+      "Behold omtrent samme bøy i knærne mens du bøyer i hoftene."
+    ],
+    "english": {
+      "summary": "A barbell hip hinge that loads the hamstrings and glutes.",
+      "instructions": [
+        "Stand with the bar against your thighs, arms straight and knees slightly bent.",
+        "Send your hips back and lower the bar close to your legs until you feel a stretch in the back of your thighs.",
+        "Drive your hips forward to stand again, keeping the bar close."
+      ],
+      "tips": [
+        "Keep the knee bend nearly unchanged as you hinge."
+      ]
+    }
+  },
+  "athlth-native-seated-cable-row": {
+    "summary": "Sittende roing der du trekker et håndtak fra en lav trinse mot magen.",
+    "instructions": [
+      "Sett føttene på fotplatene med lett bøy i knærne. Hold håndtaket med strake armer og stabil overkropp.",
+      "Trekk albuene bakover og før håndtaket mot nedre del av magen.",
+      "Strekk armene rolig og gå tilbake til startposisjonen."
+    ],
+    "tips": [
+      "Hold overkroppen i samme vinkel når du fører håndtaket inn."
+    ],
+    "english": {
+      "summary": "A seated horizontal pull from a low pulley toward the lower abdomen.",
+      "instructions": [
+        "Set your feet on the footrests with knees slightly bent. Hold the handle with your arms straight and torso steady.",
+        "Pull your elbows back and bring the handle toward your lower abdomen.",
+        "Extend your arms slowly and return to the starting position."
+      ],
+      "tips": [
+        "Keep your torso angle steady as the handle approaches you."
+      ]
+    }
+  },
+  "athlth-native-seated-calf-raise": {
+    "summary": "Sittende tåhev med bøyde knær og en pute over lårene.",
+    "instructions": [
+      "Sitt med forføttene på trinnet og hælene utenfor kanten. Still inn puten slik at den hviler på lårene like over knærne.",
+      "Senk hælene kontrollert, og løft dem ved å presse fra med forføttene.",
+      "Hold kort på toppen og senk hælene rolig igjen."
+    ],
+    "tips": [
+      "La bevegelsen komme fra anklene."
+    ],
+    "english": {
+      "summary": "A seated calf raise with the knees bent and the thighs under a pad.",
+      "instructions": [
+        "Sit with the balls of your feet on the step and your heels beyond the edge. Set the pad just above your knees.",
+        "Lower your heels under control, then lift them by pressing through your forefeet.",
+        "Pause briefly at the top and guide your heels back down."
+      ],
+      "tips": [
+        "Let the movement come from your ankles."
+      ]
+    }
+  },
   "athlth-native-seated-dumbbell-press": {
     "summary": "Skulderpress med to manualer og en oppreist benk som støtter ryggen.",
     "instructions": [
@@ -238,6 +568,28 @@
       ],
       "tips": [
         "Keep your wrists over your elbows through the middle of the press."
+      ]
+    }
+  },
+  "athlth-native-standing-calf-raise": {
+    "summary": "Stående tåhev med støtte under forfoten og hælene fri til å bevege seg.",
+    "instructions": [
+      "Sett forføttene på trinnet med hælene utenfor kanten. Still inn skulderputene hvis du bruker apparat.",
+      "Senk hælene kontrollert og press gjennom forføttene for å løfte dem.",
+      "Hold kort på toppen og senk deg rolig igjen."
+    ],
+    "tips": [
+      "Behold en liten, jevn bøy i knærne."
+    ],
+    "english": {
+      "summary": "A standing calf raise with the forefeet supported and the heels free to move.",
+      "instructions": [
+        "Place the balls of your feet on the step, with your heels beyond the edge. Set the shoulder pads if using a machine.",
+        "Lower your heels under control, then press through the balls of your feet to lift them.",
+        "Pause briefly at the top and lower slowly again."
+      ],
+      "tips": [
+        "Keep a small, steady bend in your knees."
       ]
     }
   },
@@ -494,6 +846,28 @@
       "Unngå å overstrekkes i korsryggen på toppen."
     ]
   },
+  "barbell-curl": {
+    "summary": "Stående bicepscurl med stang og underhåndsgrep.",
+    "instructions": [
+      "Stå med stangen foran lårene og håndflatene vendt opp.",
+      "Hold albuene inntil kroppen og før stangen mot skuldrene.",
+      "Senk stangen rolig til armene er nesten strake."
+    ],
+    "tips": [
+      "Hold hofter og overkropp i ro mens du løfter."
+    ],
+    "english": {
+      "summary": "A standing barbell curl with an underhand grip.",
+      "instructions": [
+        "Stand with the bar in front of your thighs and your palms facing up.",
+        "Keep your elbows close to your sides and curl the bar toward your shoulders.",
+        "Lower the bar slowly until your arms are nearly straight."
+      ],
+      "tips": [
+        "Keep your hips and torso still as you curl."
+      ]
+    }
+  },
   "barbell-row": {
     "summary": "Roing med vektstang der du bøyer i hoftene og holder overkroppen i ro.",
     "instructions": [
@@ -692,6 +1066,28 @@
       ]
     }
   },
+  "bulgarian-split-squat": {
+    "summary": "Utfall med bakre fot på en benk og en manual i hver hånd.",
+    "instructions": [
+      "Legg den bakre foten på en lav benk. Hold en manual i hver hånd og plasser fremre fot stødig.",
+      "Bøy begge knærne og senk bakre kne mot gulvet mens hele fremre fot blir stående i gulvet.",
+      "Press fra med fremre fot og reis deg. Gjenta på motsatt side."
+    ],
+    "tips": [
+      "Sett fremre fot så langt frem at du kan senke deg med god balanse."
+    ],
+    "english": {
+      "summary": "A split squat with the rear foot supported on a bench and a dumbbell in each hand.",
+      "instructions": [
+        "Place one foot behind you on a low bench. Hold a dumbbell at each side and plant your front foot.",
+        "Bend both knees to lower the rear knee toward the floor while keeping the whole front foot grounded.",
+        "Push through the front foot to stand. Repeat on the other side."
+      ],
+      "tips": [
+        "Set your front foot far enough forward to lower with balance."
+      ]
+    }
+  },
   "cable-curl": {
     "summary": "Hold albuene stabile og bøy armene kontrollert mot kabelmotstanden.",
     "instructions": [
@@ -711,6 +1107,28 @@
       ],
       "tips": [
         "Keep your wrists in line with your forearms."
+      ]
+    }
+  },
+  "cable-fly": {
+    "summary": "Stående brystflyes med ett håndtak i hver hånd og begge trinsene høyt.",
+    "instructions": [
+      "Stå mellom trinsene. Ta ett håndtak i hver hånd og sett den ene foten foran den andre.",
+      "Hold en liten, jevn bøy i albuene og før hendene sammen foran brystet.",
+      "Før armene rolig ut igjen til du kjenner en behagelig strekk over brystet."
+    ],
+    "tips": [
+      "Behold en liten bøy i albuene gjennom hele bevegelsen."
+    ],
+    "english": {
+      "summary": "A standing chest fly with a handle in each hand and both pulleys set high.",
+      "instructions": [
+        "Stand between the pulleys. Take one handle in each hand and step forward into a staggered stance.",
+        "With a small, steady bend in your elbows, sweep your hands together in front of your chest.",
+        "Open your arms slowly until you feel a comfortable stretch across your chest."
+      ],
+      "tips": [
+        "Keep your elbows softly bent through the entire arc."
       ]
     }
   },
@@ -956,6 +1374,50 @@
       ]
     }
   },
+  "face-pull": {
+    "summary": "Trekk med tau mot ansiktet som trener bakside skulder og øvre del av ryggen.",
+    "instructions": [
+      "Still trinsen omtrent i øyehøyde, ta én tauende i hver hånd og gå bakover til kabelen er stram.",
+      "Trekk tauet mot ansiktet og før hendene fra hverandre på hver side av hodet.",
+      "Før armene kontrollert frem igjen til de er strake."
+    ],
+    "tips": [
+      "Hold hodet i ro og skuldrene avslappet gjennom draget."
+    ],
+    "english": {
+      "summary": "A cable pull toward the face that trains the rear shoulders and upper back.",
+      "instructions": [
+        "Set the pulley at about eye level, take one end of the rope in each hand and step back until the cable is taut.",
+        "Pull the rope toward your face, separating your hands toward the sides of your head.",
+        "Return under control until your arms are straight again."
+      ],
+      "tips": [
+        "Keep your head still and your shoulders relaxed throughout the pull."
+      ]
+    }
+  },
+  "front-squat": {
+    "summary": "Knebøy med stangen hvilende foran på skuldrene.",
+    "instructions": [
+      "Legg stangen foran på skuldrene, løft albuene og sett føttene stødig i gulvet.",
+      "Bøy i hofter og knær samtidig. Hold brystet oppe og albuene pekende fremover.",
+      "Press fra med hele fotsålen og reis deg mens du holder albuene høyt."
+    ],
+    "tips": [
+      "La knærne følge retningen til tærne."
+    ],
+    "english": {
+      "summary": "A squat with the bar resting across the front of your shoulders.",
+      "instructions": [
+        "Set the bar across the front of your shoulders, lift your elbows and plant your feet.",
+        "Bend your hips and knees together while keeping your chest tall and elbows pointing forward.",
+        "Press through your whole feet to stand while keeping your elbows high."
+      ],
+      "tips": [
+        "Let your knees follow the direction of your toes."
+      ]
+    }
+  },
   "glute-bridge": {
     "summary": "Et hofteløft fra gulvet som trener setemuskulaturen.",
     "instructions": [
@@ -997,6 +1459,28 @@
       ],
       "tips": [
         "Aim for even pressure through both feet."
+      ]
+    }
+  },
+  "hammer-curl": {
+    "summary": "Stående bicepscurl med manualer der håndflatene vender mot hverandre hele veien.",
+    "instructions": [
+      "Stå oppreist med en manual i hver hånd og håndflatene vendt innover.",
+      "Hold overarmene inntil kroppen og bøy albuene for å løfte manualene.",
+      "Senk manualene rolig til armene er strake igjen."
+    ],
+    "tips": [
+      "Hold håndtakene i forlengelsen av underarmene."
+    ],
+    "english": {
+      "summary": "A standing dumbbell curl with the palms facing each other throughout.",
+      "instructions": [
+        "Stand tall with a dumbbell in each hand and your palms facing inward.",
+        "Keep your upper arms at your sides and bend your elbows to lift the weights.",
+        "Lower the dumbbells slowly until your arms are straight again."
+      ],
+      "tips": [
+        "Keep the dumbbell handles in line with your forearms."
       ]
     }
   },
@@ -1088,6 +1572,50 @@
       ]
     }
   },
+  "incline-bench-press": {
+    "summary": "Press med stang på skråbenk som trener øvre bryst, skuldre og triceps.",
+    "instructions": [
+      "Still benken på moderat skrå. Sett føttene i gulvet og grip stangen litt bredere enn skuldrene.",
+      "Løft stangen ut av stativet og senk den kontrollert mot øvre del av brystet.",
+      "Press stangen opp over skuldrene igjen til armene er strake."
+    ],
+    "tips": [
+      "Still inn sikringene i stativet eller bruk en makker ved tunge sett."
+    ],
+    "english": {
+      "summary": "A barbell press on an incline bench for the upper chest, shoulders and triceps.",
+      "instructions": [
+        "Set the bench to a moderate incline. Plant your feet and grip the bar just outside shoulder width.",
+        "Unrack the bar and lower it under control toward your upper chest.",
+        "Press the bar back up over your shoulders and straighten your arms."
+      ],
+      "tips": [
+        "Set the rack safeties or use a spotter for heavy sets."
+      ]
+    }
+  },
+  "incline-db-press": {
+    "summary": "Press med manualer på skråbenk som trener øvre bryst, skuldre og triceps.",
+    "instructions": [
+      "Still benken på omtrent 30 grader. Sett føttene i gulvet og hold manualene ved siden av øvre del av brystet.",
+      "Press begge manualene opp over skuldrene med håndleddene over albuene.",
+      "Senk manualene kontrollert til de er tilbake ved siden av brystet."
+    ],
+    "tips": [
+      "Hold hodet og øvre del av ryggen mot benken mens du presser."
+    ],
+    "english": {
+      "summary": "A dumbbell press on an incline bench for the upper chest, shoulders and triceps.",
+      "instructions": [
+        "Set the bench to about 30 degrees. Plant your feet and hold the dumbbells beside your upper chest.",
+        "Press both weights upward over your shoulders with your wrists above your elbows.",
+        "Lower the dumbbells with control until they return beside your chest."
+      ],
+      "tips": [
+        "Keep your head and upper back on the bench as you press."
+      ]
+    }
+  },
   "lat-pulldown": {
     "summary": "Sittende nedtrekk med overhåndsgrep på en bred stang.",
     "instructions": [
@@ -1129,6 +1657,50 @@
       ],
       "tips": [
         "Keep your hips in contact with the bench throughout the curl."
+      ]
+    }
+  },
+  "leg-extension": {
+    "summary": "Sittende knestrekk som trener forsiden av lårene.",
+    "instructions": [
+      "Still inn setet så knærne er på linje med dreiepunktet og rullen ligger foran på leggene like over anklene.",
+      "Strekk knærne kontrollert for å løfte rullen.",
+      "Senk rullen rolig til knærne er bøyd igjen."
+    ],
+    "tips": [
+      "Hold lårene mot setet gjennom hele bevegelsen."
+    ],
+    "english": {
+      "summary": "A seated knee extension that trains the front of the thighs.",
+      "instructions": [
+        "Set the seat so your knees line up with the machine pivot and the roller rests against the front of your lower shins.",
+        "Straighten your knees under control to lift the roller.",
+        "Lower the roller slowly until your knees are bent again."
+      ],
+      "tips": [
+        "Keep your thighs on the seat through the full movement."
+      ]
+    }
+  },
+  "leg-press": {
+    "summary": "Beinpress mot en fotplate med støtte for rygg og hofter.",
+    "instructions": [
+      "Sett deg med ryggen og hoftene mot putene. Plasser føttene omtrent i skulderbredde på fotplaten.",
+      "Bøy knærne og før platen mot deg. Stopp før hoftene løfter seg fra puten.",
+      "Press med hele fotsålen til beina er nesten strake."
+    ],
+    "tips": [
+      "La knærne peke i samme retning som føttene."
+    ],
+    "english": {
+      "summary": "A leg press against a footplate with the back and hips supported.",
+      "instructions": [
+        "Sit with your back and hips against the pads. Place both feet about shoulder-width apart on the platform.",
+        "Bend your knees to bring the platform closer, stopping before your hips lift from the pad.",
+        "Press through your whole feet until your legs are nearly straight."
+      ],
+      "tips": [
+        "Keep your knees pointing in the same direction as your feet."
       ]
     }
   },
@@ -1198,6 +1770,28 @@
       ]
     }
   },
+  "pull-up": {
+    "summary": "Kroppsvektøvelse der du trekker deg opp med håndflatene vendt fra deg.",
+    "instructions": [
+      "Heng fra stangen med overhåndsgrep litt bredere enn skulderbredde.",
+      "Trekk albuene ned mot sidene til haken kommer over stangen.",
+      "Senk deg rolig til armene er strake igjen."
+    ],
+    "tips": [
+      "Hold beina i ro gjennom hele repetisjonen."
+    ],
+    "english": {
+      "summary": "A bodyweight pull-up with the palms facing away on a fixed bar.",
+      "instructions": [
+        "Hang from the bar with an overhand grip slightly wider than shoulder width.",
+        "Pull your elbows toward your sides until your chin clears the bar.",
+        "Lower slowly until your arms are straight again."
+      ],
+      "tips": [
+        "Keep your legs still throughout the rep."
+      ]
+    }
+  },
   "push-up": {
     "summary": "En pressøvelse med kroppsvekt for bryst, skuldre og triceps.",
     "instructions": [
@@ -1217,6 +1811,28 @@
       ],
       "tips": [
         "Put your hands on a stable raised surface if you need a lighter variation."
+      ]
+    }
+  },
+  "rear-delt-fly": {
+    "summary": "Foroverbøyd flyes med manualer som trener baksiden av skuldrene.",
+    "instructions": [
+      "Hold en manual i hver hånd, bøy knærne litt og len deg frem fra hoftene.",
+      "Med lett bøy i albuene løfter du armene ut til overarmene er omtrent på linje med skuldrene.",
+      "Senk manualene rolig og hold overkroppen i ro."
+    ],
+    "tips": [
+      "Velg manualer du kan løfte uten å heise skuldrene."
+    ],
+    "english": {
+      "summary": "A bent-over dumbbell fly that targets the rear shoulders.",
+      "instructions": [
+        "Hold a dumbbell in each hand, soften your knees and hinge forward at the hips.",
+        "With your elbows slightly bent, lift your arms out to the sides until your upper arms are roughly in line with your shoulders.",
+        "Lower the weights slowly and keep your torso steady."
+      ],
+      "tips": [
+        "Use weights you can lift without shrugging."
       ]
     }
   },
@@ -1352,6 +1968,28 @@
       ]
     }
   },
+  "romanian-deadlift": {
+    "summary": "Hoftebøy med stang som belaster bakside lår og sete.",
+    "instructions": [
+      "Stå med stangen mot lårene, strake armer og lett bøy i knærne.",
+      "Skyv hoftene bakover og senk stangen tett på beina til du kjenner strekk på baksiden av lårene.",
+      "Før hoftene frem og reis deg, med stangen tett på kroppen."
+    ],
+    "tips": [
+      "Behold omtrent samme bøy i knærne mens du bøyer i hoftene."
+    ],
+    "english": {
+      "summary": "A barbell hip hinge that loads the hamstrings and glutes.",
+      "instructions": [
+        "Stand with the bar against your thighs, arms straight and knees slightly bent.",
+        "Send your hips back and lower the bar close to your legs until you feel a stretch in the back of your thighs.",
+        "Drive your hips forward to stand again, keeping the bar close."
+      ],
+      "tips": [
+        "Keep the knee bend nearly unchanged as you hinge."
+      ]
+    }
+  },
   "rowing-machine": {
     "summary": "Et rotak som starter med beina og fullføres med overkroppen og armene.",
     "instructions": [
@@ -1415,6 +2053,50 @@
       ],
       "tips": [
         "Raise the legs a little if you cannot keep the lower back supported."
+      ]
+    }
+  },
+  "seated-cable-row": {
+    "summary": "Sittende roing der du trekker et håndtak fra en lav trinse mot magen.",
+    "instructions": [
+      "Sett føttene på fotplatene med lett bøy i knærne. Hold håndtaket med strake armer og stabil overkropp.",
+      "Trekk albuene bakover og før håndtaket mot nedre del av magen.",
+      "Strekk armene rolig og gå tilbake til startposisjonen."
+    ],
+    "tips": [
+      "Hold overkroppen i samme vinkel når du fører håndtaket inn."
+    ],
+    "english": {
+      "summary": "A seated horizontal pull from a low pulley toward the lower abdomen.",
+      "instructions": [
+        "Set your feet on the footrests with knees slightly bent. Hold the handle with your arms straight and torso steady.",
+        "Pull your elbows back and bring the handle toward your lower abdomen.",
+        "Extend your arms slowly and return to the starting position."
+      ],
+      "tips": [
+        "Keep your torso angle steady as the handle approaches you."
+      ]
+    }
+  },
+  "seated-calf-raise": {
+    "summary": "Sittende tåhev med bøyde knær og en pute over lårene.",
+    "instructions": [
+      "Sitt med forføttene på trinnet og hælene utenfor kanten. Still inn puten slik at den hviler på lårene like over knærne.",
+      "Senk hælene kontrollert, og løft dem ved å presse fra med forføttene.",
+      "Hold kort på toppen og senk hælene rolig igjen."
+    ],
+    "tips": [
+      "La bevegelsen komme fra anklene."
+    ],
+    "english": {
+      "summary": "A seated calf raise with the knees bent and the thighs under a pad.",
+      "instructions": [
+        "Sit with the balls of your feet on the step and your heels beyond the edge. Set the pad just above your knees.",
+        "Lower your heels under control, then lift them by pressing through your forefeet.",
+        "Pause briefly at the top and guide your heels back down."
+      ],
+      "tips": [
+        "Let the movement come from your ankles."
       ]
     }
   },
@@ -1789,6 +2471,28 @@
       ],
       "tips": [
         "Choose a shallower position if your heels start to lift."
+      ]
+    }
+  },
+  "standing-calf-raise": {
+    "summary": "Stående tåhev med støtte under forfoten og hælene fri til å bevege seg.",
+    "instructions": [
+      "Sett forføttene på trinnet med hælene utenfor kanten. Still inn skulderputene hvis du bruker apparat.",
+      "Senk hælene kontrollert og press gjennom forføttene for å løfte dem.",
+      "Hold kort på toppen og senk deg rolig igjen."
+    ],
+    "tips": [
+      "Behold en liten, jevn bøy i knærne."
+    ],
+    "english": {
+      "summary": "A standing calf raise with the forefeet supported and the heels free to move.",
+      "instructions": [
+        "Place the balls of your feet on the step, with your heels beyond the edge. Set the shoulder pads if using a machine.",
+        "Lower your heels under control, then press through the balls of your feet to lift them.",
+        "Pause briefly at the top and lower slowly again."
+      ],
+      "tips": [
+        "Keep a small, steady bend in your knees."
       ]
     }
   },
