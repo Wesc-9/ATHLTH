@@ -134,6 +134,7 @@ struct ProductRootTabView: View {
     @State private var showingDailyCheckInFromNotification = false
     @State private var deferredTabReminderTask: Task<Void, Never>?
     @State private var showingCoachFromDock = false
+    @State private var coachDockSuppressions: Set<UUID> = []
     @AppStorage(ATHLTHShortcutNavigation.preferenceKey) private var shortcutNavigationToken = ""
     @State private var showingSideMenu = false
     @State private var sideMenuModalDestination: ATHLTHSideMenuDestination?
@@ -641,16 +642,17 @@ struct ProductRootTabView: View {
 
     private var tabsWithCoachDock: some View {
         tabsWithNotifications
+            .environment(\.athlthCoachDockSuppression, $coachDockSuppressions)
             .overlay(alignment: .bottom) {
                 // Lightweight Coach affordance on every main tab; keep the
                 // system tab bar untouched and the rest of Home scrollable.
-                ATHLTHCoachDockHint {
-                    showingCoachFromDock = true
+                if coachDockSuppressions.isEmpty {
+                    ATHLTHCoachDockHint {
+                        showingCoachFromDock = true
+                    }
+                    .padding(.bottom, 44)
+                    .zIndex(40)
                 }
-                // Move the visible handle 12 pt closer to the bottom tab bar,
-                // while keeping the full 44-pt accessible touch target.
-                .padding(.bottom, 44)
-                .zIndex(40)
             }
             .sheet(isPresented: $showingCoachFromDock.keepingPresentedWhenInactive(scenePhase)) {
                 NavigationStack {
