@@ -490,11 +490,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
             Label(exerciseZoneText ?? ATHLTHLocalization.choose(
                 english: "Suggested: " + guidance.zone, norwegian: "Anbefalt: " + guidance.zone
             ), systemImage: "heart")
-            if let reference = measuredIntervalResults.first(where: {
-                !$0.reported && $0.averageWorkSpeedKmh.isFinite &&
-                $0.averageWorkSpeedKmh >= 1 && $0.averageWorkSpeedKmh <= 45
-            }) {
-                let paceSeconds = Int((3600 / reference.averageWorkSpeedKmh).rounded())
+            if let paceSeconds = ATHLTHCompoundExerciseProgress.latestMeasuredPace(measuredIntervalResults) {
                 Label(
                     ATHLTHLocalization.choose(
                         english: "Last comparable measured pace",
