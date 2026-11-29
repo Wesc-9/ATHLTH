@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import ImageIO
 import SwiftUI
 import UIKit
@@ -27,6 +28,37 @@ actor ATHLTHLocalExerciseThumbnailLoader {
         cache.totalCostLimit = 24 * 1_024 * 1_024
         return cache
     }()
+
+    // Persist only immutable bundled artwork. Personal photos remain memory-only.
+    private lazy var diskDirectory: URL? = {
+        guard let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown"
+        let directory = root.appendingPathComponent("ExerciseThumbnails-v1-" + version, isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }()
+    private var diskWrites = 0
+
+    private func diskURL(path: String, pixels: Int) -> URL? {
+        let relative = String(path.dropFirst(Self.bundlePathPrefix.count))
+        let digest = SHA256.hash(data: Data("\(relative)|\(pixels)".utf8))
+        return diskDirectory?.appendingPathComponent(digest.map { String(format: "%02x", $0) }.joined() + ".jpg")
+    }
+
+    private func trimDiskCache() {
+        guard let directory = diskDirectory,
+              let files = try? FileManager.default.contentsOfDirectory(at: directory,
+                  includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]) else { return }
+        let records = files.compactMap { url -> (URL, Int, Date)? in
+            guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+                  let size = values.fileSize else { return nil }
+            return (url, size, values.contentModificationDate ?? .distantPast)
+        }.sorted { $0.2 < $1.2 }
+        var total = records.reduce(0) { $0 + $1.1 }
+        for record in records where total > 48 * 1_024 * 1_024 {
+            if (try? FileManager.default.removeItem(at: record.0)) != nil { total -= record.1 }
+        }
+    }
 
     func clearCache() {
         thumbnails.removeAllObjects()
@@ -58,10 +90,12 @@ actor ATHLTHLocalExerciseThumbnailLoader {
         }
 
         guard !Task.isCancelled else { return nil }
+        let persisted = bundled ? diskURL(path: path, pixels: pixels) : nil
+        let cachedFile = persisted.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
         let signpost = ATHLTHPerformance.begin("ExerciseThumbnailDecode")
         defer { ATHLTHPerformance.end("ExerciseThumbnailDecode", id: signpost) }
         guard let source = CGImageSourceCreateWithURL(
-            url as CFURL,
+            (cachedFile ?? url) as CFURL,
             [kCGImageSourceShouldCache: false] as CFDictionary
         ) else { return nil }
         guard !Task.isCancelled else { return nil }
@@ -81,6 +115,12 @@ actor ATHLTHLocalExerciseThumbnailLoader {
         let image = UIImage(cgImage: thumbnail)
         let cost = thumbnail.bytesPerRow * thumbnail.height
         thumbnails.setObject(image, forKey: key, cost: cost)
+        if let persisted, cachedFile == nil, !Task.isCancelled,
+           let data = image.jpegData(compressionQuality: 0.92) {
+            try? data.write(to: persisted, options: .atomic)
+            diskWrites += 1
+            if diskWrites % 16 == 1 { trimDiskCache() }
+        }
         return ATHLTHPreparedExerciseThumbnail(image: image)
     }
 }
