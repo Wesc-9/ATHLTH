@@ -496,7 +496,8 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 english: "Warm up gradually before the main section.",
                 norwegian: "Varm opp gradvis før hoveddelen."
             ))
-            guidanceStep(2, guidance.execution)
+            guidanceStep(2, guidance.execution + " " + runningPrescription)
+
             if exercise.blocks.contains(where: { $0.isRestOrActiveRecovery }) {
                 guidanceStep(3, ATHLTHLocalization.choose(
                     english: "Follow the prescribed recovery. Walk or jog gently during active recovery; stop during stationary rest.",
@@ -521,6 +522,29 @@ struct ATHLTHCompoundExerciseDetailView: View {
         .padding(15)
         .athlthPlanCard(radius: 20)
         .accessibilityIdentifier("athlth-running-exercise-instructions")
+    }
+
+    private var runningPrescription: String {
+        let efforts = exercise.blocks.filter { $0.kind == .run && !$0.isRestOrActiveRecovery }
+        let recoveries = exercise.blocks.filter(\.isRestOrActiveRecovery)
+        let no = ATHLTHLocalization.isNorwegian
+        guard let first = efforts.first else { return "" }
+        let firstSummary = stepSummary(first)
+        let uniform = efforts.allSatisfy {
+            $0.durationSeconds == first.durationSeconds &&
+            $0.distanceMeters == first.distanceMeters &&
+            $0.repetitions == first.repetitions &&
+            $0.targetHeartRateZone == first.targetHeartRateZone &&
+            $0.targetPaceSecondsPerKilometer == first.targetPaceSecondsPerKilometer &&
+            $0.treadmillInclinePercent == first.treadmillInclinePercent
+        }
+        var result = uniform && !firstSummary.isEmpty
+            ? (no ? "Gjennomfør \(efforts.count) løpsdel(er): \(firstSummary)." : "Complete \(efforts.count) running segment(s): \(firstSummary).")
+            : (no ? "Følg de \(efforts.count) løpsdelene i rekkefølgen under." : "Follow the \(efforts.count) running segments in the order below.")
+        if !recoveries.isEmpty {
+            result += no ? " Økten har \(recoveries.count) pauser." : " The session has \(recoveries.count) recovery segments."
+        }
+        return result
     }
 
     private func guidanceStep(_ number: Int, _ instruction: String) -> some View {
@@ -585,6 +609,13 @@ struct ATHLTHCompoundExerciseDetailView: View {
         }
         if let repetitions = step.repetitions, repetitions > 1 {
             parts.append("\(repetitions) ×")
+        }
+        if let pace = step.targetPaceSecondsPerKilometer, pace.isFinite, pace > 0, pace < 36000 {
+            let seconds = Int(pace.rounded())
+            parts.append(String(format: "%d:%02d /km", seconds / 60, seconds % 60))
+        }
+        if let incline = step.treadmillInclinePercent, incline.isFinite {
+            parts.append(String(format: "%.1f %%", incline))
         }
         if let zone = step.targetHeartRateZone {
             parts.append("Z\(zone)")
