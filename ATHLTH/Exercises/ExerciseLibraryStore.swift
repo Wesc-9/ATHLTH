@@ -993,6 +993,7 @@ final class ExerciseLibraryStore: ObservableObject {
     /// Unlike legacy original-core entries, they must appear in normal
     /// search, AI candidate lists, and all library selection surfaces.
     static let featuredNativeExerciseSlugs: Set<String> = [
+        "athlth-native-90-degree-crunch",
         "athlth-native-hanging-oblique-knee-raise",
         "athlth-native-trx-pike",
         "athlth-native-trx-bosu-pike",
@@ -1849,6 +1850,7 @@ final class ExerciseLibraryStore: ObservableObject {
         "Be treningspartneren fjerne vektskiven før du senker knærne i gulvet."
     ]
     private static let coreCollectionEnglishSteps: [String: [String]] = [
+        "90-degree-crunch": ["Lie on your back with hips and knees bent to 90 degrees, shins parallel to the floor.","Exhale and curl your shoulder blades off the floor while keeping your legs still.","Lower slowly without pulling on your neck or swinging your legs."],
         "hanging-oblique-knee-raise": ["Hang with active shoulders and bend your knees.","Curl your knees toward one side of your chest without swinging.","Lower slowly and alternate sides."],
         "trx-pike": ["Place both feet in the straps and start in a high plank.","Raise your hips toward the ceiling with legs nearly straight.","Lower into plank without letting your lower back sag."],
         "trx-bosu-pike": ["Set the BOSU dome up on a nonslip floor and place hands on the dome, feet in the straps.","Establish a stable high plank before lifting your hips with nearly straight legs.","Lower slowly, keeping the BOSU stable; stop if balance is lost."],
@@ -1865,6 +1867,7 @@ final class ExerciseLibraryStore: ObservableObject {
         "weighted-decline-crunch": ["Secure your feet on a decline bench and hold a light plate against your chest.","Curl your ribcage toward your pelvis without sitting fully upright.","Lower slowly and avoid jerking or pulling with your hips."]
     ]
     private static let coreCollectionNorwegianSteps: [String: [String]] = [
+        "90-degree-crunch": ["Ligg på ryggen med hofter og knær bøyd 90 grader og leggene parallelle med gulvet.","Pust ut og løft skulderbladene fra gulvet mens beina holdes i ro.","Senk rolig uten å dra i nakken eller svinge beina."],
         "hanging-oblique-knee-raise": ["Heng med aktive skuldre og bøy knærne.","Rull knærne skrått mot én side av brystet uten å svinge.","Senk rolig og bytt side."],
         "trx-pike": ["Plasser begge føttene i slyngene og start i høy planke.","Løft hoftene mot taket med nesten strake bein.","Senk tilbake til planke uten å svaie i korsryggen."],
         "trx-bosu-pike": ["Plasser BOSU med kuppelen opp på sklisikkert gulv, hendene på kuppelen og føttene i slyngene.","Finn en stabil høy planke før du løfter hoftene med nesten strake bein.","Senk kontrollert og hold BOSU stabil; stopp hvis du mister balansen."],
@@ -1881,6 +1884,7 @@ final class ExerciseLibraryStore: ObservableObject {
         "weighted-decline-crunch": ["Fest føttene på en skråbenk og hold en lett vektskive mot brystet.","Rull ribbeina mot bekkenet uten å sette deg helt opp.","Senk rolig uten rykk eller kraftig hoftebevegelse."]
     ]
     private static let coreCollectionDifficulty: [String: String] = [
+        "90-degree-crunch": "Beginner",
         "hanging-oblique-knee-raise": "Intermediate",
         "trx-pike": "Advanced",
         "trx-bosu-pike": "Advanced",
@@ -1898,6 +1902,7 @@ final class ExerciseLibraryStore: ObservableObject {
     ]
 
     private static let nativeSeeds: [NativeExerciseSeed] = [
+            .init(slug: "90-degree-crunch", name: "90-Degree Crunch", norwegianName: "Crunch med 90 graders knevinkel", primary: "Core", secondary: [], equipment: ["Bodyweight"], englishInstruction: "Train abdominal flexion while holding the hips and knees at 90 degrees.", norwegianInstruction: "Tren magefleksjon mens hofter og knær holdes i 90 graders vinkel."),
             .init(slug: "hanging-oblique-knee-raise", name: "Hanging Oblique Knee Raise", norwegianName: "Hengende skrå kneløft", primary: "Core", secondary: ["Forearms","Hip Flexors"], equipment: ["Pull-up Bar"], englishInstruction: "Train the obliques with a controlled diagonal pelvic curl.", norwegianInstruction: "Tren skrå magemuskler med kontrollert diagonal bekkenrull."),
             .init(slug: "trx-pike", name: "TRX Pike", norwegianName: "Pike i treningsslynge", primary: "Core", secondary: ["Shoulders","Hip Flexors"], equipment: ["Suspension Trainer"], englishInstruction: "Train abdominal compression and shoulder stability in suspension.", norwegianInstruction: "Tren magekompresjon og skulderstabilitet i slynge."),
             .init(slug: "trx-bosu-pike", name: "TRX BOSU Pike", norwegianName: "Pike i treningsslynge på BOSU", primary: "Core", secondary: ["Shoulders","Hip Flexors"], equipment: ["Suspension Trainer","BOSU"], englishInstruction: "Combine suspended hip flexion with an unstable hand support.", norwegianInstruction: "Kombiner hoftefleksjon i slynge med ustabil håndstøtte."),
