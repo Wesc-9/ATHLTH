@@ -95,6 +95,19 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
     }
 
     @MainActor
+    func testNativeArtworkReusesOnlyReviewedEquivalentSequence() {
+        let start = URL(fileURLWithPath: "/fixture/v-ups-start.webp")
+        let middle = URL(fileURLWithPath: "/fixture/v-ups-mid.webp")
+        let peak = URL(fileURLWithPath: "/fixture/v-ups-peak.webp")
+        let index = ["v-ups-start.webp": start, "v-ups-mid.webp": middle, "v-ups-peak.webp": peak]
+        let native = ExerciseLibraryStore.nativeArtworkPair(for: "athlth-native-v-ups", in: index)
+        XCTAssertEqual(native?.start, start)
+        XCTAssertEqual(native?.middle, middle)
+        XCTAssertEqual(native?.peak, peak)
+        XCTAssertNil(ExerciseLibraryStore.nativeArtworkPair(for: "athlth-native-weighted-v-ups", in: index))
+    }
+
+    @MainActor
     func testWeightedPlankIsDistinctLocalizedAndHasBundledArtwork() throws {
         let library = ExerciseLibraryStore()
         let slug = "athlth-native-weighted-plank"

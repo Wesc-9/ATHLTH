@@ -1578,9 +1578,27 @@ final class ExerciseLibraryStore: ObservableObject {
         return (start, middle == start || middle == peak ? nil : middle, peak)
     }
 
+    static func nativeArtworkPair(
+        for sourceID: String, in index: [String: URL]
+    ) -> (start: URL, middle: URL?, peak: URL)? {
+        let artwork = originalArtworkPair(for: sourceID, in: index)
+        // Both entries describe the same unweighted exercise.
+        if artwork == nil, sourceID == "athlth-native-v-ups" {
+            return originalArtworkPair(for: "v-ups", in: index)
+        }
+        return artwork
+    }
+
     static func originalArtworkMiddleURL(for entry: ExerciseLibraryEntry) -> URL? {
-        guard entry.source == .repDB, let sourceID = entry.sourceIdentifier else { return nil }
-        return originalArtworkPair(for: sourceID, in: originalArtworkIndex)?.middle
+        guard let sourceID = entry.sourceIdentifier else { return nil }
+        switch entry.source {
+        case .repDB:
+            return originalArtworkPair(for: sourceID, in: originalArtworkIndex)?.middle
+        case .athlthCatalog:
+            return nativeArtworkPair(for: sourceID, in: originalArtworkIndex)?.middle
+        default:
+            return nil
+        }
     }
 
     private func mapRepDB(_ source: RepDBExercise) -> ExerciseLibraryEntry {
@@ -2289,9 +2307,13 @@ final class ExerciseLibraryStore: ObservableObject {
     private static var nativeATHLTHExercises: [ExerciseLibraryEntry] {
         nativeSeeds.map { seed in
             let id = stableUUID(for: "athlth-native:" + seed.slug)
+            let sourceID = "athlth-native-" + seed.slug
             let isWeightedPlank = seed.slug == "weighted-plank"
-            let front = isWeightedPlank ? Bundle.main.url(forResource: "athlth-weighted-plank-front", withExtension: "webp") : nil
-            let side = isWeightedPlank ? Bundle.main.url(forResource: "athlth-weighted-plank-side", withExtension: "webp") : nil
+            let artwork = nativeArtworkPair(for: sourceID, in: originalArtworkIndex)
+            let front = artwork?.start
+                ?? (isWeightedPlank ? Bundle.main.url(forResource: "athlth-weighted-plank-front", withExtension: "webp") : nil)
+            let side = artwork?.peak
+                ?? (isWeightedPlank ? Bundle.main.url(forResource: "athlth-weighted-plank-side", withExtension: "webp") : nil)
             let exercise = Exercise(
                 id: id,
                 origin: .publicCatalog,
@@ -2308,7 +2330,7 @@ final class ExerciseLibraryStore: ObservableObject {
                 id: id,
                 exercise: exercise,
                 source: .athlthCatalog,
-                sourceIdentifier: "athlth-native-" + seed.slug,
+                sourceIdentifier: sourceID,
                 summary: seed.englishInstruction,
                 tips: coreCollectionTips[seed.slug].map { [$0.english] } ?? [],
                 category: (isWeightedPlank || coreCollectionDifficulty[seed.slug] != nil) ? "core" : "strength",
