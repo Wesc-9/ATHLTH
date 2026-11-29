@@ -241,6 +241,7 @@ final class ExerciseLibraryStore: ObservableObject {
     private let liveArtworkMemo = ATHLTHBoundedProjectionMemo<LiveArtworkKey, ExerciseLibraryEntry?>(capacity: 12)
     private var displayNameRevision = -1
     private var cachedSelectableExercises: [ExerciseLibraryEntry]?
+    private var cachedPrimaryFilters: [UUID: Set<String>] = [:]
     private var cachedBodyParts: [String]?
     private var cachedEquipmentOptions: [String]?
 
@@ -905,6 +906,7 @@ final class ExerciseLibraryStore: ObservableObject {
         liveArtworkMemo.clear()
         displayNameRevision = -1
         cachedSelectableExercises = nil
+        cachedPrimaryFilters.removeAll()
         cachedBodyParts = nil
         cachedEquipmentOptions = nil
         cachedSearchText = [:]
@@ -1258,15 +1260,17 @@ final class ExerciseLibraryStore: ObservableObject {
         let matches = candidates.filter { entry in
             let matchesBodyPart: Bool
             if let selected = selectedBodyPart {
-                matchesBodyPart =
-                    (entry.bodyPart.map {
-                        Self.canonicalMuscleFilter($0)
-                            .localizedCaseInsensitiveCompare(selected) == .orderedSame
-                    } ?? false) ||
-                    entry.exercise.primaryMuscles.contains {
-                        Self.canonicalMuscleFilter($0)
-                            .localizedCaseInsensitiveCompare(selected) == .orderedSame
-                    }
+                let groups: Set<String>
+                if let cached = cachedPrimaryFilters[entry.id] {
+                    groups = cached
+                } else {
+                    groups = Set(([entry.bodyPart].compactMap { $0 } + entry.exercise.primaryMuscles)
+                        .map { Self.canonicalMuscleFilter($0) })
+                    cachedPrimaryFilters[entry.id] = groups
+                }
+                matchesBodyPart = groups.contains {
+                    $0.localizedCaseInsensitiveCompare(selected) == .orderedSame
+                }
             } else {
                 matchesBodyPart = true
             }
