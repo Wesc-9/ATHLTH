@@ -689,15 +689,15 @@ struct ATHLTHTrainLibraryPremiumView: View {
 
     private func filterChip(_ text: String, group: String) -> some View {
         Button {
-            exerciseGroup = group
+            exerciseGroup = exerciseGroup == group ? "" : group
         } label: {
             Text(text)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(exerciseGroup == group ? .white : ink)
                 .padding(.horizontal, 12)
-                .frame(height: 33)
+                .frame(minHeight: 44)
                 .background(
-                    exerciseGroup == group ? ink : .white,
+                    exerciseGroup == group ? ATHLTHPlanDesign.accentInk : .white,
                     in: Capsule()
                 )
                 .overlay {
