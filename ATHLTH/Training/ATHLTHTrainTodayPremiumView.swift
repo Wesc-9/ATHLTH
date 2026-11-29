@@ -572,6 +572,7 @@ struct ATHLTHTrainTodayPremiumView: View {
                 detail: advice.shortDescription,
                 symbol: "sparkles",
                 actionTitle: hasWorkout ? tr("Choose workout", "Velg økt") : tr("See recommendation", "Se anbefaling"),
+                onOpenLibrary: onOpenLibrary,
                 action: {
                     if hasWorkout { onChooseDailyRecommendedWorkout(advice) }
                     else { onShowDailyRecommendationDetails() }
@@ -580,7 +581,6 @@ struct ATHLTHTrainTodayPremiumView: View {
             HStack {
                 Button(tr("Why this recommendation?", "Hvorfor denne anbefalingen?"), action: onShowDailyRecommendationDetails)
                 Spacer()
-                Button(tr("Library", "Bibliotek"), action: onOpenLibrary)
             }
             .font(.caption.weight(.medium))
             .foregroundStyle(champagne)
@@ -654,6 +654,7 @@ struct ATHLTHTrainTodayPremiumView: View {
             eyebrow: eyebrow, title: title, detail: detail,
             symbol: kind == nil ? "square.grid.2x2" : "play.circle",
             actionTitle: kind == nil ? tr("Explore workouts", "Utforsk økter") : tr("Set up workout", "Velg økt"),
+            onOpenLibrary: onOpenLibrary,
             action: {
                 if let kind { openQuickActivity(kind) }
                 else if case .library = choice, let suggestion = suggestedWorkouts.first {
@@ -1498,6 +1499,7 @@ struct ATHLTHTodayCompactCard: View {
     let detail: String
     let symbol: String
     let actionTitle: String
+    var onOpenLibrary: (() -> Void)? = nil
     let action: () -> Void
 
     var body: some View {
@@ -1518,15 +1520,33 @@ struct ATHLTHTodayCompactCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            Button(action: action) {
-                Text(actionTitle)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(ATHLTHTrainDesign.bronze,
-                                in: RoundedRectangle(cornerRadius: 12))
+            HStack(spacing: 9) {
+                Button(action: action) {
+                    Text(actionTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(ATHLTHTrainDesign.bronze,
+                                    in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+
+                if let onOpenLibrary {
+                    Button(action: onOpenLibrary) {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            .frame(width: 44, height: 44)
+                            .background(ATHLTHPlanDesign.warmSurface,
+                                        in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(ATHLTHLocalization.choose(
+                        english: "Training library", norwegian: "Treningsbibliotek"
+                    ))
+                    .accessibilityIdentifier("athlth-train-today-library")
+                }
             }
-            .buttonStyle(.plain)
         }
         .padding(16)
         .athlthTrainPaper(emphasized: true)
