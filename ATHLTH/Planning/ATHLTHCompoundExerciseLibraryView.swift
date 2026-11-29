@@ -617,6 +617,21 @@ struct ATHLTHCompoundExerciseDetailView: View {
         }
         switch resolvedCategory {
         case .intervals:
+            let efforts = exercise.blocks.filter { $0.kind == .run && !$0.isRestOrActiveRecovery }
+            if !efforts.isEmpty && efforts.allSatisfy({ ($0.durationSeconds ?? 0) > 0 && ($0.durationSeconds ?? 0) <= 90 }) {
+                return (no ? "Fartskontroll og aerob kapasitet med korte drag." : "Speed control and aerobic capacity with short efforts.",
+                        no ? "Raskt og kontrollert · RPE 7–9/10" : "Fast and controlled · RPE 7–9/10",
+                        no ? "Puls kan ligge etter innsatsen" : "Heart rate may lag effort",
+                        no ? "Øk farten kontrollert i hvert korte drag. Bruk pausene til å hente deg inn." : "Build speed smoothly in each short effort. Use recovery to regain control.",
+                        no ? "Ikke jag pulsen eller sprint maksimalt på første drag." : "Do not chase heart rate or sprint all-out on the first effort.")
+            }
+            if !efforts.isEmpty && efforts.allSatisfy({ ($0.distanceMeters ?? 0) >= 400 }) {
+                return (no ? "Fartsutholdenhet og jevn disponering over faste distanser." : "Speed endurance and consistent pacing over fixed distances.",
+                        no ? "Kontrollert hardt · RPE 7–9/10" : "Controlled hard · RPE 7–9/10",
+                        no ? "S4–S5 ved harde drag" : "Z4–Z5 for hard efforts",
+                        no ? "Løp hver angitte distanse med jevn fart. Sammenlign dragene, ikke bare totaltempoet." : "Run each prescribed distance at a steady pace. Compare individual efforts rather than overall pace.",
+                        no ? "Unngå å kompensere for et for raskt første drag med stadig saktere drag." : "Avoid compensating for an overly fast first effort with progressively slower efforts.")
+            }
             return (no ? "Aerob kapasitet og utholdenhet ved høyere fart." : "Aerobic capacity and endurance at faster speeds.",
                     no ? "Kontrollert hardt · RPE 7–9/10" : "Controlled hard · RPE 7–9/10",
                     no ? "S4–S5 ved lengre harde drag" : "Z4–Z5 for longer hard efforts",
