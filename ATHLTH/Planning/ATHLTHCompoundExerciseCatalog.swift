@@ -192,6 +192,9 @@ enum ATHLTHCompoundExerciseCatalog {
         }) else { return nil }
 
         let category = preferredCategory ?? category(title: title, blocks: main)
+        // Strength and hybrid sessions belong in the workout library, not
+        // the reusable exercise directory. Keep cardio main-phase recipes.
+        guard category != .strength, category != .hybrid else { return nil }
         let protocolKey = protocolSignature(main)
         // A private section keeps its immutable source identity. Public
         // sources with the same complete prescription share one exercise.
