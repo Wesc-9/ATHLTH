@@ -158,6 +158,16 @@ enum ATHLTHCompoundExerciseProgress {
         }
     }
 
+    /// A recent measured reference is not a personal best or a prescribed target.
+    static func latestMeasuredPace(_ results: [Result]) -> Int? {
+        let valid = results.filter {
+            !$0.reported && $0.averageWorkSpeedKmh.isFinite &&
+            $0.averageWorkSpeedKmh >= 1 && $0.averageWorkSpeedKmh <= 45
+        }
+        guard let latest = valid.max(by: { $0.date < $1.date }) else { return nil }
+        return Int((3600 / latest.averageWorkSpeedKmh).rounded())
+    }
+
     static func bestMeasured(_ results: [Result]) -> Result? {
         results.filter { !$0.reported }
             .max { $0.averageWorkSpeedKmh < $1.averageWorkSpeedKmh }
