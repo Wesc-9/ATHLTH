@@ -127,7 +127,7 @@ enum ATHLTHCoachChatWorkoutFactory {
         return entry.sourceIdentifier.map(identifiers.contains) ?? false
     }
 
-    static func makeDrafts(_ intake: ATHLTHCoachChatWorkoutIntake, library: [ExerciseLibraryEntry]) -> [ATHLTHCoachChatWorkoutDraft] {
+    static func makeDrafts(_ intake: ATHLTHCoachChatWorkoutIntake, library: [ExerciseLibraryEntry], history: [StrengthWorkoutLog] = []) -> [ATHLTHCoachChatWorkoutDraft] {
         guard (1...3).contains(intake.alternatives), (15...60).contains(intake.minutes),
               intake.date >= Calendar.current.startOfDay(for: Date()) else { return [] }
         if intake.focus == .running || intake.focus == .walking {
@@ -160,14 +160,33 @@ enum ATHLTHCoachChatWorkoutFactory {
             })
         let count = min(5, max(2, intake.minutes / 10))
         guard candidates.count >= count + intake.alternatives - 1 else { return [] }
+        let now = Date()
+        let earliest = now.addingTimeInterval(-56 * 86_400)
+        let recent = history.filter { log in
+            let date = log.endedAt ?? log.startedAt
+            return log.isFinished && date >= earliest && date <= now
+        }.sorted { ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt) }
+        var weightCache: [UUID: Double] = [:]
+        var checkedWeights = Set<UUID>()
         var drafts: [ATHLTHCoachChatWorkoutDraft] = []
         for variant in 0..<intake.alternatives {
             let start = min(variant * count, candidates.count - count - (intake.alternatives - 1 - variant))
             let entries = Array(candidates[start..<(start + count)])
             let exercises = entries.map { entry in
-                PlannedExercise(id: UUID(), exerciseID: entry.id, embeddedExercise: entry.exercise.snapshot,
+                let snapshot = entry.exercise.snapshot
+                if checkedWeights.insert(entry.id).inserted && !isStaticCore(entry) {
+                    for log in recent {
+                        let matches = log.exercises.filter { ATHLTHCoachStrengthComparableHistory.isSameExercise(snapshot, $0.exercise) }
+                        guard !matches.isEmpty else { continue }
+                        if matches.count == 1, let evidence = ATHLTHCoachStrengthComparableHistory.targetEvidence(for: matches[0]), evidence.metAllTargets {
+                            weightCache[entry.id] = evidence.minimumRecordedWeightKg
+                        }
+                        break
+                    }
+                }
+                return PlannedExercise(id: UUID(), exerciseID: entry.id, embeddedExercise: snapshot,
                     sets: intake.experience == .beginner ? 2 : 3, reps: 10,
-                    targetWeightKilograms: nil, targetRPE: nil, restSeconds: 90, notes: nil)
+                    targetWeightKilograms: weightCache[entry.id], targetRPE: nil, restSeconds: 90, notes: nil)
             }
             let title = intake.focus.title + (intake.alternatives > 1 ? " · \(variant + 1)" : "")
             var workout = PlannedSession(id: UUID(), title: title, kind: .strength,
