@@ -21,6 +21,28 @@
       ]
     }
   },
+  "assisted-pull-ups": {
+    "summary": "Pull-up i apparat der en motvekt løfter plattformen under knærne.",
+    "instructions": [
+      "Velg hvor mye hjelp du vil ha, ta overhåndsgrep og sett begge knærne på puten.",
+      "Trekk albuene ned til haken kommer over håndtakene.",
+      "Senk deg til strake armer og la puten følge kontrollert ned."
+    ],
+    "tips": [
+      "Velg nok hjelp til at du kan senke deg rolig."
+    ],
+    "english": {
+      "summary": "A pull-up with a counterweighted platform supporting both knees.",
+      "instructions": [
+        "Set the assistance, take an overhand grip and place both knees on the platform.",
+        "Pull your elbows down until your chin clears the grips.",
+        "Lower to straight arms and let the platform descend under control."
+      ],
+      "tips": [
+        "Choose an assistance level that lets you lower yourself slowly."
+      ]
+    }
+  },
   "athlth-native-back-extension": {
     "summary": "Hoftebøy på rygghevbenk som trener sete, bakside lår og ryggstrekkere.",
     "instructions": [
@@ -1517,6 +1539,28 @@
       ]
     }
   },
+  "bent-over-db-row": {
+    "summary": "Stående roing med en manual i hver hånd og overkroppen lent frem fra hoftene.",
+    "instructions": [
+      "Bøy knærne litt og len deg frem fra hoftene. La manualene henge under skuldrene.",
+      "Trekk albuene bakover til manualene er ved de nederste ribbeina.",
+      "Senk begge manualene rolig mens du holder overkroppen i samme vinkel."
+    ],
+    "tips": [
+      "Velg en vekt du kan ro uten å svinge overkroppen."
+    ],
+    "english": {
+      "summary": "A standing row with a dumbbell in each hand and the torso hinged forward.",
+      "instructions": [
+        "Soften your knees and hinge at the hips. Let the dumbbells hang below your shoulders.",
+        "Pull your elbows back until the weights reach the sides of your lower ribs.",
+        "Lower both dumbbells slowly with your torso at the same angle."
+      ],
+      "tips": [
+        "Choose a load you can row without swinging your torso."
+      ]
+    }
+  },
   "bicep-curl": {
     "summary": "Stående bicepscurl med en manual i hver hånd og håndflatene vendt frem i starten.",
     "instructions": [
@@ -1913,6 +1957,28 @@
       ]
     }
   },
+  "chest-supported-machine-row": {
+    "summary": "Sittende roing med brystet støttet mot en pute i apparatet.",
+    "instructions": [
+      "Still inn setet slik at håndtakene er på høyde med nedre del av brystet. Sett føttene i gulvet og støtt brystet mot puten.",
+      "Trekk albuene bakover og før håndtakene inn mot ribbeina.",
+      "Strekk armene rolig mens du holder brystet mot puten."
+    ],
+    "tips": [
+      "Hold lett kontakt mellom brystet og puten gjennom hele draget."
+    ],
+    "english": {
+      "summary": "A seated row with the chest supported against a machine pad.",
+      "instructions": [
+        "Adjust the seat so the handles are level with your lower chest. Plant your feet and rest your chest on the pad.",
+        "Pull your elbows back and bring the handles beside your ribs.",
+        "Extend your arms slowly while keeping your chest against the pad."
+      ],
+      "tips": [
+        "Keep light contact with the chest pad throughout the pull."
+      ]
+    }
+  },
   "chin-ups": {
     "summary": "Bruk underhåndsgrep, trekk deg opp uten å svinge og senk kontrollert.",
     "instructions": [
@@ -1998,6 +2064,28 @@
       ],
       "tips": [
         "Set the rack safeties or use a spotter for heavy sets."
+      ]
+    }
+  },
+  "close-grip-lat-pulldown": {
+    "summary": "Sittende nedtrekk med et smalt håndtak og håndflatene vendt mot hverandre.",
+    "instructions": [
+      "Fest lårene under putene og grip det smale håndtaket med håndflatene mot hverandre.",
+      "Trekk albuene ned mot sidene og før håndtaket til øvre del av brystet.",
+      "Før håndtaket kontrollert opp til armene er strake igjen."
+    ],
+    "tips": [
+      "Hold overkroppen i samme vinkel gjennom draget."
+    ],
+    "english": {
+      "summary": "A seated pulldown using a close-grip handle with the palms facing each other.",
+      "instructions": [
+        "Secure your thighs under the pads and take the close-grip handle with your palms facing each other.",
+        "Pull your elbows down toward your sides and bring the handle to your upper chest.",
+        "Guide the handle back up until your arms are straight again."
+      ],
+      "tips": [
+        "Keep the torso angle steady through the pull."
       ]
     }
   },
@@ -2793,6 +2881,28 @@
       ]
     }
   },
+  "inverted-row": {
+    "summary": "Roing med kroppsvekt under en fast, vannrett stang.",
+    "instructions": [
+      "Fest en stang i stativet. Legg deg under den, ta overhåndsgrep og sett hælene i gulvet.",
+      "Hold kroppen rett mens du trekker brystet mot stangen.",
+      "Senk deg kontrollert til armene er strake igjen."
+    ],
+    "tips": [
+      "Hev stangen for en mer oppreist og lettere variant."
+    ],
+    "english": {
+      "summary": "A bodyweight row from underneath a fixed horizontal bar.",
+      "instructions": [
+        "Secure a bar in a rack. Lie under it, take an overhand grip and plant your heels on the floor.",
+        "Keep your body straight as you pull your chest toward the bar.",
+        "Lower under control until your arms are straight again."
+      ],
+      "tips": [
+        "Raise the bar for a more upright, lighter variation."
+      ]
+    }
+  },
   "kettlebell-reverse-lunge": {
     "summary": "Bakoverutfall med én kettlebell holdt foran brystet.",
     "instructions": [
@@ -3035,6 +3145,28 @@
       ]
     }
   },
+  "neutral-grip-pull-ups": {
+    "summary": "Pull-up i parallelle håndtak med håndflatene vendt mot hverandre.",
+    "instructions": [
+      "Grip de parallelle håndtakene og heng med strake armer og beina i ro.",
+      "Trekk albuene ned til haken kommer over håndtakene.",
+      "Senk deg rolig til armene er strake."
+    ],
+    "tips": [
+      "Hold overkroppen stabil og unngå å svinge mellom repetisjonene."
+    ],
+    "english": {
+      "summary": "A pull-up on parallel handles with the palms facing each other.",
+      "instructions": [
+        "Grip the parallel handles and hang with your arms straight and legs still.",
+        "Drive your elbows down until your chin reaches above the handles.",
+        "Lower yourself slowly to straight arms."
+      ],
+      "tips": [
+        "Keep your ribs still and avoid swinging between reps."
+      ]
+    }
+  },
   "overhead-tricep-extension": {
     "summary": "Tricepsøvelse der du holder én manual med begge hender over hodet.",
     "instructions": [
@@ -3164,6 +3296,28 @@
       ],
       "tips": [
         "Keep the knees bent and avoid building momentum with your legs."
+      ]
+    }
+  },
+  "reverse-grip-lat-pulldown": {
+    "summary": "Sittende nedtrekk med håndflatene vendt mot deg.",
+    "instructions": [
+      "Sitt med lårene under putene og grip en rett stang omtrent i skulderbredde med håndflatene mot deg.",
+      "Trekk albuene ned og før stangen mot øvre del av brystet.",
+      "Før stangen rolig opp igjen til armene er strake."
+    ],
+    "tips": [
+      "Hold håndleddene i forlengelsen av underarmene."
+    ],
+    "english": {
+      "summary": "A seated lat pulldown with the palms facing you.",
+      "instructions": [
+        "Sit with your thighs secured and grip a straight bar at about shoulder width with your palms facing you.",
+        "Draw your elbows down and bring the bar toward your upper chest.",
+        "Guide the bar back up slowly until your arms straighten."
+      ],
+      "tips": [
+        "Keep your wrists in line with your forearms."
       ]
     }
   },
@@ -4044,6 +4198,28 @@
       ],
       "tips": [
         "Use a height that lets you rise without jumping off the floor foot."
+      ]
+    }
+  },
+  "straight-arm-pulldown": {
+    "summary": "Stående nedtrekk i kabel med liten bevegelse i albuene.",
+    "instructions": [
+      "Stå vendt mot den øvre trinsen med en kort rett stang foran deg. Gå litt bakover og bøy albuene lett.",
+      "Før stangen i en bue mot lårene mens du holder samme bøy i albuene.",
+      "Før stangen rolig opp igjen mens du holder overkroppen i samme vinkel."
+    ],
+    "tips": [
+      "Velg en belastning du kan trekke uten å gynge med overkroppen."
+    ],
+    "english": {
+      "summary": "A standing cable pulldown with minimal elbow movement.",
+      "instructions": [
+        "Face the high pulley and hold a short straight bar in front of you. Step back slightly and soften your elbows.",
+        "Sweep the bar in an arc toward your thighs, keeping the bend in your elbows steady.",
+        "Guide the bar back up slowly without changing your torso angle."
+      ],
+      "tips": [
+        "Use a load you can move without rocking your torso."
       ]
     }
   },
