@@ -3761,33 +3761,7 @@ struct ATHLTHAccountSecurityView: View {
                     }
                 }
 
-                accountSection(tr("Privacy & data", "Personvern og data")) {
-                    PremiumSettingsCard {
-                        NavigationLink {
-                            ATHLTHAccountAIConsentView()
-                        } label: {
-                            accountLinkRow(icon: "shield.lefthalf.filled", title: tr("AI & data consent", "AI og datasamtykker"),
-                                           subtitle: tr("Manage consent and AI access", "Administrer samtykker og AI-tilgang"))
-                        }
-                        .buttonStyle(.plain)
-                        SettingsDivider()
-                        NavigationLink {
-                            TrainingDataSettingsView()
-                        } label: {
-                            accountLinkRow(icon: "icloud", title: tr("Training data & sync", "Treningsdata og synkronisering"),
-                                           subtitle: tr("Cloud storage and backup", "Skylagring og sikkerhetskopi"))
-                        }
-                        .buttonStyle(.plain)
-                        SettingsDivider()
-                        NavigationLink {
-                            ATHLTHDataExportView()
-                        } label: {
-                            accountLinkRow(icon: "square.and.arrow.up", title: tr("Export ATHLTH data", "Eksporter ATHLTH-data"),
-                                           subtitle: tr("Request a copy of your data", "Få en kopi av opplysningene dine"))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                accountPrivacySection
 
                 accountSection(tr("Account actions", "Kontohandlinger")) {
                     PremiumSettingsCard {
@@ -3908,6 +3882,29 @@ struct ATHLTHAccountSecurityView: View {
     private var accountChevron: some View {
         Image(systemName: "chevron.right")
             .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
+    }
+
+    private var accountPrivacySection: some View {
+                accountSection(tr("Privacy & data", "Personvern og data")) {
+                    PremiumSettingsCard {
+                        NavigationLink {
+                            ATHLTHAccountAIConsentView()
+                        } label: {
+                            accountLinkRow(icon: "shield.lefthalf.filled", title: tr("AI & data consent", "AI og datasamtykker"),
+                                           subtitle: tr("Manage consent and AI access", "Administrer samtykker og AI-tilgang"))
+                        }
+                        .buttonStyle(.plain)
+                        SettingsDivider()
+                        NavigationLink {
+                            ATHLTHDataExportView()
+                        } label: {
+                            accountLinkRow(icon: "square.and.arrow.up", title: tr("Export ATHLTH data", "Eksporter ATHLTH-data"),
+                                           subtitle: tr("Request a copy of your data", "Få en kopi av opplysningene dine"))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
     }
 
     private func accountSection<Content: View>(
