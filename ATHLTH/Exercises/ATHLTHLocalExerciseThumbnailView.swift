@@ -43,6 +43,19 @@ actor ATHLTHLocalExerciseThumbnailLoader {
         return directory
     }()
     private var diskWrites = 0
+    private var diskWritePending = false
+
+    private func persistThumbnail(_ prepared: ATHLTHPreparedExerciseThumbnail, at url: URL) async {
+        defer { diskWritePending = false }
+        let wrote = await Task.detached(priority: .background) {
+            guard let data = prepared.image.jpegData(compressionQuality: 0.92) else { return false }
+            return (try? data.write(to: url, options: .atomic)) != nil
+        }.value
+        if wrote {
+            diskWrites += 1
+            if diskWrites % 16 == 1 { trimDiskCache() }
+        }
+    }
 
     private func diskURL(path: String, pixels: Int) -> URL? {
         let relative = String(path.dropFirst(Self.bundlePathPrefix.count))
@@ -123,11 +136,15 @@ actor ATHLTHLocalExerciseThumbnailLoader {
         let image = UIImage(cgImage: thumbnail)
         let cost = thumbnail.bytesPerRow * thumbnail.height
         thumbnails.setObject(image, forKey: key, cost: cost)
+        // Do not encode and write on the visible-cell decode path.
+        // Disk caching is best-effort and bounded to one pending write.
         if let persisted, (cachedFile == nil || decoded == nil), !Task.isCancelled,
-           let data = image.jpegData(compressionQuality: 0.92) {
-            try? data.write(to: persisted, options: .atomic)
-            diskWrites += 1
-            if diskWrites % 16 == 1 { trimDiskCache() }
+           !diskWritePending {
+            diskWritePending = true
+            let prepared = ATHLTHPreparedExerciseThumbnail(image: image)
+            Task(priority: .background) {
+                await persistThumbnail(prepared, at: persisted)
+            }
         }
         return ATHLTHPreparedExerciseThumbnail(image: image)
     }
