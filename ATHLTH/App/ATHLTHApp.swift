@@ -287,7 +287,7 @@ private struct ATHLTHSceneRootView: View {
         }
         .onAppear {
             if appSession.signedIn, !appSession.previewModeEnabled {
-                settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID)
+                settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID, preserveLegacy: appSession.onboardingCompleted)
             }
             RecoverySorenessStore.configureAccount(appSession.signedIn ? appSession.profile.userID : nil)
             ATHLTHMetricDeliveryObserver.install()
@@ -399,7 +399,7 @@ private struct ATHLTHSceneRootView: View {
         scenePreferences
         .onChange(of: appSession.signedIn) { _, signedIn in
             if signedIn, !appSession.previewModeEnabled {
-                settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID)
+                settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID, preserveLegacy: appSession.onboardingCompleted)
             }
             RecoverySorenessStore.configureAccount(signedIn ? appSession.profile.userID : nil)
             scheduleAutomaticOfflinePreparation()
@@ -494,7 +494,7 @@ private struct ATHLTHSceneRootView: View {
         sceneSync
         .onChange(of: appSession.profile.userID) { _, _ in
             if appSession.signedIn, !appSession.previewModeEnabled {
-                settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID)
+                settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID, preserveLegacy: appSession.onboardingCompleted)
             }
             RecoverySorenessStore.configureAccount(appSession.signedIn ? appSession.profile.userID : nil)
             notifications.switchAccount(
