@@ -1319,6 +1319,50 @@
       ]
     }
   },
+  "banded-glute-bridge": {
+    "summary": "Seteløft fra gulvet med strikk like over knærne.",
+    "instructions": [
+      "Ligg på ryggen med føttene flatt i gulvet og en strikk like over knærne.",
+      "Press fra med begge føttene og løft hoftene mens du holder lett spenn i strikken.",
+      "Senk hoftene rolig tilbake til gulvet."
+    ],
+    "tips": [
+      "La knærne følge retningen til tærne mens du løfter."
+    ],
+    "english": {
+      "summary": "A floor bridge with a loop band above the knees.",
+      "instructions": [
+        "Lie on your back with your feet flat and a loop band just above your knees.",
+        "Press through both feet to lift your hips while keeping light tension in the band.",
+        "Lower slowly until your hips are back on the floor."
+      ],
+      "tips": [
+        "Let your knees follow your toes as you lift."
+      ]
+    }
+  },
+  "banded-hip-thrust": {
+    "summary": "Hoftehev med øvre del av ryggen mot en benk og strikk over knærne.",
+    "instructions": [
+      "Støtt øvre del av ryggen mot kanten av en stabil benk. Sett føttene i gulvet og legg strikken like over knærne.",
+      "Press fra med begge føttene og løft hoftene til overkroppen og lårene danner en rett linje.",
+      "Senk hoftene kontrollert mens du holder lett spenn i strikken."
+    ],
+    "tips": [
+      "Hold brystkassen over bekkenet på toppen."
+    ],
+    "english": {
+      "summary": "A bench-supported hip thrust with a loop band above the knees.",
+      "instructions": [
+        "Rest your upper back against the edge of a stable bench. Plant both feet and put the band just above your knees.",
+        "Drive through both feet and lift your hips until your torso and thighs form a straight line.",
+        "Lower the hips with control while keeping the band under light tension."
+      ],
+      "tips": [
+        "Keep your ribs over your pelvis at the top."
+      ]
+    }
+  },
   "barbell-box-squat": {
     "summary": "Knebøy med stang på ryggen der en kasse eller benk gir en fast dybde.",
     "instructions": [
@@ -1360,6 +1404,28 @@
       ],
       "tips": [
         "Keep your hips and torso still as you curl."
+      ]
+    }
+  },
+  "barbell-glute-bridge": {
+    "summary": "Seteløft fra gulvet med en polstret vektstang over hoftene.",
+    "instructions": [
+      "Ligg på ryggen med bøyde knær og føttene i gulvet. Polstre stangen og hold den stødig over hoftene.",
+      "Press fra med begge føttene og løft hoftene til overkroppen og lårene er på linje.",
+      "Senk rolig til hoftene berører gulvet igjen."
+    ],
+    "tips": [
+      "Hold skuldrene i gulvet gjennom hele løftet."
+    ],
+    "english": {
+      "summary": "A floor bridge with a padded barbell across the hips.",
+      "instructions": [
+        "Lie on your back with your knees bent and both feet planted. Pad the bar and hold it steady across your hips.",
+        "Press through both feet and lift your hips until your torso and thighs line up.",
+        "Lower slowly until your hips touch the floor again."
+      ],
+      "tips": [
+        "Keep your shoulders on the floor throughout the lift."
       ]
     }
   },
@@ -2111,6 +2177,28 @@
       ]
     }
   },
+  "dumbbell-hip-thrust": {
+    "summary": "Hoftehev med ryggen mot en benk og en manual holdt over hoftefolden.",
+    "instructions": [
+      "Støtt øvre del av ryggen mot en stabil benk, sett føttene i gulvet og hold en manual stødig over hoftene med begge hender.",
+      "Press fra med begge føttene til hoftene er på linje med skuldrene og knærne.",
+      "Senk hoftene rolig mens du holder manualen stødig."
+    ],
+    "tips": [
+      "Stopp løftet når overkroppen og lårene danner en rett linje."
+    ],
+    "english": {
+      "summary": "A bench-supported hip thrust with a dumbbell held across the hip crease.",
+      "instructions": [
+        "Rest your upper back against a stable bench, plant your feet and secure one dumbbell across your hips with both hands.",
+        "Press through both feet until your hips are level with your shoulders and knees.",
+        "Lower your hips slowly while keeping the dumbbell steady."
+      ],
+      "tips": [
+        "Stop the lift when your torso and thighs form a straight line."
+      ]
+    }
+  },
   "dumbbell-shoulder-press": {
     "summary": "Press over hodet med en manual i hver hånd. Bildene viser stående variant.",
     "instructions": [
@@ -2328,6 +2416,50 @@
       ],
       "tips": [
         "Use a smaller lift if you start losing control of the descent."
+      ]
+    }
+  },
+  "hip-abduction": {
+    "summary": "Sittende øvelse i apparat der du presser lårene fra hverandre.",
+    "instructions": [
+      "Sitt med ryggen mot puten og plasser putene på utsiden av lårene.",
+      "Press knærne fra hverandre så langt det kjennes behagelig, mens overkroppen holdes i ro.",
+      "Før knærne rolig sammen igjen."
+    ],
+    "tips": [
+      "Velg et bevegelsesutslag der du kan holde hoftene i setet."
+    ],
+    "english": {
+      "summary": "A seated machine exercise where you press your thighs apart.",
+      "instructions": [
+        "Sit against the backrest and position the pads against the outside of your thighs.",
+        "Press your knees apart through a comfortable range while keeping your torso steady.",
+        "Bring your knees back together slowly."
+      ],
+      "tips": [
+        "Choose a range that lets you keep your hips on the seat."
+      ]
+    }
+  },
+  "hip-adduction": {
+    "summary": "Sittende øvelse i apparat der du fører lårene sammen.",
+    "instructions": [
+      "Sitt med ryggen mot puten og legg putene mot innsiden av lårene. Start med knærne fra hverandre i en behagelig posisjon.",
+      "Press lårene sammen mens hoftene og overkroppen holdes i ro.",
+      "Før knærne kontrollert ut igjen til startposisjonen."
+    ],
+    "tips": [
+      "Still inn startbredden slik at strekken kjennes behagelig."
+    ],
+    "english": {
+      "summary": "A seated machine exercise where you bring your thighs together.",
+      "instructions": [
+        "Sit against the backrest with the pads against the inside of your thighs. Start with your knees comfortably apart.",
+        "Press your thighs together while keeping your hips and torso steady.",
+        "Let the knees open slowly back to the start."
+      ],
+      "tips": [
+        "Adjust the starting width so the stretch feels comfortable."
       ]
     }
   },
@@ -3296,6 +3428,72 @@
       ],
       "tips": [
         "Keep the free knee still and the hips level."
+      ]
+    }
+  },
+  "single-leg-hip-thrust": {
+    "summary": "Hoftehev med øvre del av ryggen mot en benk, der ett bein gjør løftet.",
+    "instructions": [
+      "Støtt øvre del av ryggen mot en stabil benk. Sett én fot i gulvet og løft det andre kneet mot brystet.",
+      "Press fra med foten i gulvet og løft hoftene. Hold begge sider av bekkenet i samme høyde.",
+      "Senk deg kontrollert, fullfør repetisjonene og bytt side."
+    ],
+    "tips": [
+      "Velg et bevegelsesutslag der du kan holde bekkenet rett."
+    ],
+    "english": {
+      "summary": "A bench-supported hip thrust driven by one foot.",
+      "instructions": [
+        "Rest your upper back against a stable bench. Plant one foot and lift the other knee toward your chest.",
+        "Press through the planted foot to lift your hips. Keep both sides of your pelvis level.",
+        "Lower under control, complete your reps and switch sides."
+      ],
+      "tips": [
+        "Use a range where you can keep your pelvis from turning."
+      ]
+    }
+  },
+  "single-leg-hip-thrust-hold": {
+    "summary": "Et statisk hold på ett bein i toppen av hoftehev på benk.",
+    "instructions": [
+      "Støtt øvre del av ryggen mot en stabil benk. Sett én fot i gulvet og løft det andre kneet.",
+      "Press fra med foten i gulvet til hoftene er på linje med overkroppen og låret på standbeinet.",
+      "Hold bekkenet vannrett og pust jevnt. Senk hoftene og bytt side."
+    ],
+    "tips": [
+      "Avslutt holdet når du ikke lenger kan holde bekkenet vannrett."
+    ],
+    "english": {
+      "summary": "A one-leg hold at the top of a bench-supported hip thrust.",
+      "instructions": [
+        "Support your upper back on a stable bench. Plant one foot and lift the other knee.",
+        "Press through the planted foot until your hips line up with your torso and supporting thigh.",
+        "Hold with both sides of your pelvis level and breathe steadily. Lower and switch sides."
+      ],
+      "tips": [
+        "End the hold when you can no longer keep the pelvis level."
+      ]
+    }
+  },
+  "single-leg-lying-leg-curl": {
+    "summary": "Liggende lårcurl i apparat med ett bein om gangen.",
+    "instructions": [
+      "Ligg på magen med én ankel under rullen og det andre beinet utenfor den bevegelige puten.",
+      "Bøy kneet og før hælen mot setet mens hoftene holdes mot benken.",
+      "Strekk arbeidsbeinet rolig. Fullfør repetisjonene og bytt så side."
+    ],
+    "tips": [
+      "Plasser kneet på arbeidsbeinet på linje med apparatets omdreiningspunkt."
+    ],
+    "english": {
+      "summary": "A lying machine curl performed with one leg at a time.",
+      "instructions": [
+        "Lie face down with one ankle under the roller and the other leg clear of the moving pad.",
+        "Curl the working heel toward your glutes while keeping your hips on the bench.",
+        "Straighten the working leg slowly, then complete your reps and switch sides."
+      ],
+      "tips": [
+        "Line up your working knee with the machine pivot."
       ]
     }
   },
