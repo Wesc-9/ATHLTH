@@ -57,12 +57,14 @@ actor ATHLTHLocalExerciseThumbnailLoader {
             return ATHLTHPreparedExerciseThumbnail(image: cached)
         }
 
+        guard !Task.isCancelled else { return nil }
         let signpost = ATHLTHPerformance.begin("ExerciseThumbnailDecode")
         defer { ATHLTHPerformance.end("ExerciseThumbnailDecode", id: signpost) }
         guard let source = CGImageSourceCreateWithURL(
             url as CFURL,
             [kCGImageSourceShouldCache: false] as CFDictionary
         ) else { return nil }
+        guard !Task.isCancelled else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
