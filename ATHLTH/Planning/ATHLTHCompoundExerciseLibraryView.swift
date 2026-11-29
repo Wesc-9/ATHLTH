@@ -295,31 +295,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 }
                 .accessibilityIdentifier("athlth-compound-exercise-hero")
 
-                if exercise.isRunning {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(ATHLTHLocalization.choose(
-                            english: "How to perform", norwegian: "Slik gjennomfører du"
-                        ))
-                        .font(.headline.weight(.semibold))
-                        Text(ATHLTHLocalization.choose(
-                            english: "Follow the duration or distance and intensity specified for each running effort. Keep your stride relaxed and controlled.",
-                            norwegian: "Følg angitt tid eller distanse og intensitet for hvert løpsdrag. Hold løpesteget avslappet og kontrollert."
-                        ))
-                        if exercise.blocks.contains(where: { $0.isRestOrActiveRecovery }) {
-                            Text(ATHLTHLocalization.choose(
-                                english: "Follow the prescribed recovery between efforts. For active recovery, walk or jog gently; for a stationary rest, stop until the next effort.",
-                                norwegian: "Følg den angitte pausen mellom dragene. Ved aktiv pause går eller jogger du rolig; ved stillestående pause stopper du frem til neste drag."
-                            ))
-                        }
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(15)
-                    .athlthPlanCard(radius: 20)
-                    .accessibilityIdentifier("athlth-running-exercise-instructions")
-                }
-
+                if exercise.isRunning { runningGuidanceCard }
 
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
@@ -501,6 +477,94 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 .padding(12)
                 .background(.regularMaterial)
             }
+        }
+    }
+
+    private var runningGuidanceCard: some View {
+        let guidance = runningGuidance
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(ATHLTHLocalization.choose(english: "Training effect", norwegian: "Treningseffekt"))
+                .font(.headline)
+            Text(guidance.effect)
+            Label(guidance.intensity, systemImage: "gauge.with.dots.needle.50percent")
+            Label(exerciseZoneText ?? ATHLTHLocalization.choose(
+                english: "Suggested: " + guidance.zone, norwegian: "Anbefalt: " + guidance.zone
+            ), systemImage: "heart")
+            Text(ATHLTHLocalization.choose(english: "How to perform", norwegian: "Slik gjennomfører du"))
+                .font(.headline)
+            guidanceStep(1, ATHLTHLocalization.choose(
+                english: "Warm up gradually before the main section.",
+                norwegian: "Varm opp gradvis før hoveddelen."
+            ))
+            guidanceStep(2, guidance.execution)
+            if exercise.blocks.contains(where: { $0.isRestOrActiveRecovery }) {
+                guidanceStep(3, ATHLTHLocalization.choose(
+                    english: "Follow the prescribed recovery. Walk or jog gently during active recovery; stop during stationary rest.",
+                    norwegian: "Følg angitt pause. Gå eller jogg rolig ved aktiv pause; stå i ro ved stillestående pause."
+                ))
+            }
+            guidanceStep(exercise.blocks.contains(where: { $0.isRestOrActiveRecovery }) ? 4 : 3,
+                ATHLTHLocalization.choose(english: "Cool down gently after the main section.", norwegian: "Avslutt med rolig nedjogging etter hoveddelen."))
+            Text(ATHLTHLocalization.choose(english: "Technique and common mistakes", norwegian: "Teknikk og vanlige feil"))
+                .font(.headline)
+            Text(guidance.tip)
+            Text(ATHLTHLocalization.choose(
+                english: "Suggested zones and effort are guidance, not personal targets. Follow any prescribed pace and intensity in the steps below.",
+                norwegian: "Anbefalte soner og anstrengelse er veiledende, ikke personlige mål. Følg eventuell angitt fart og intensitet i stegene under."
+            ))
+            .font(.caption)
+            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }
+        .font(.subheadline)
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(15)
+        .athlthPlanCard(radius: 20)
+        .accessibilityIdentifier("athlth-running-exercise-instructions")
+    }
+
+    private func guidanceStep(_ number: Int, _ instruction: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text("\(number)").font(.caption.weight(.semibold))
+                .frame(width: 25, height: 25)
+                .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+            Text(instruction).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var runningGuidance: (effect: String, intensity: String, zone: String, execution: String, tip: String) {
+        let no = ATHLTHLocalization.isNorwegian
+        switch exercise.category {
+        case .intervals:
+            return (no ? "Aerob kapasitet og utholdenhet ved høyere fart." : "Aerobic capacity and endurance at faster speeds.",
+                    no ? "Kontrollert hardt · RPE 7–9/10" : "Controlled hard · RPE 7–9/10",
+                    no ? "S4–S5 ved lengre harde drag" : "Z4–Z5 for longer hard efforts",
+                    no ? "Følg angitt tid eller distanse for hvert drag. Hold jevn fart gjennom alle drag." : "Follow each prescribed duration or distance. Maintain a consistent pace across efforts.",
+                    no ? "Unngå å åpne for hardt. Puls reagerer forsinket ved korte drag." : "Avoid starting too fast. Heart rate lags during short efforts.")
+        case .threshold:
+            return (no ? "Utholdenhet nær terskel." : "Endurance near threshold.",
+                    no ? "Kontrollert krevende · RPE 6–8/10" : "Controlled challenging · RPE 6–8/10",
+                    no ? "S3–S4" : "Z3–Z4",
+                    no ? "Hold kontrollert, jevn fart i angitt tid eller distanse." : "Maintain a controlled, steady pace for the prescribed time or distance.",
+                    no ? "Ikke gjør terskeløkten til en maksimal intervalløkt." : "Avoid turning threshold work into maximal intervals.")
+        case .hills:
+            return (no ? "Løpsstyrke og aerob kapasitet." : "Running strength and aerobic capacity.",
+                    no ? "Tilpass innsatsen til bakken · RPE 6–9/10" : "Adapt effort to the hill · RPE 6–9/10",
+                    no ? "S3–S5 avhengig av drag" : "Z3–Z5 depending on effort",
+                    no ? "Bruk angitt stigning dersom den finnes. Løp med korte, kontrollerte steg." : "Use the prescribed incline when available. Run with short, controlled strides.",
+                    no ? "Styr etter innsats fremfor flatmarkstempo." : "Use effort rather than flat-ground pace.")
+        case .fartlek:
+            return (no ? "Variert aerob utholdenhet og fartskontroll." : "Varied aerobic endurance and pace control.",
+                    no ? "Varierende intensitet · RPE 3–8/10" : "Variable intensity · RPE 3–8/10",
+                    no ? "S2–S4, avhengig av del" : "Z2–Z4 depending on segment",
+                    no ? "Veksle mellom rolige og raskere deler som angitt." : "Alternate easy and faster segments as prescribed.",
+                    no ? "La rolige deler være rolige." : "Keep easy segments easy.")
+        default:
+            return (no ? "Løpsutholdenhet tilpasset øktens mål." : "Running endurance suited to the session goal.",
+                    no ? "Følg angitt intensitet" : "Follow prescribed intensity",
+                    no ? "S1–S2 ved rolig løping" : "Z1–Z2 for easy running",
+                    no ? "Følg angitt tid, distanse og intensitet." : "Follow the prescribed time, distance and intensity.",
+                    no ? "Hold avslappede skuldre og tilpass tempo til dagsform." : "Relax your shoulders and adapt pace to readiness.")
         }
     }
 
