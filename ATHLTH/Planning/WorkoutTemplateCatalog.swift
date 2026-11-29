@@ -2446,6 +2446,11 @@ struct WorkoutTemplateLibraryView: View {
                 ) {
                     visibleLimit += ATHLTHLibraryPagination.pageSize
                 }
+                .onAppear {
+                    guard visibleStartIndex + visibleLimit < totalResults else { return }
+                    visibleLimit += ATHLTHLibraryPagination.pageSize
+                }
+                .id("workout-page-\(visibleStartIndex)-\(visibleLimit)")
             }
             .padding(.leading, 18)
             .padding(.trailing, alphabetIndex.targets.isEmpty ? 18 : 42)
