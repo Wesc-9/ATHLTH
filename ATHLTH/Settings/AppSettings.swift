@@ -1734,12 +1734,20 @@ final class AppSettingsStore: ObservableObject {
         if workoutSetupPreference != preference { workoutSetupPreference = preference }
     }
 
-    func restoreAccountWorkoutSetup(ownerID: UUID) {
-        if let record = accountWorkoutSetupRecord(ownerID: ownerID) {
+    func restoreAccountWorkoutSetup(ownerID: UUID, preserveLegacy: Bool = false) {
+        let ownerKey = "settings.workoutSetupAccountOwner.v1"
+        let previousOwner = defaults.string(forKey: ownerKey)
+        if let record = accountWorkoutSetupRecord(ownerID: ownerID), record.valid {
             applyAccountWorkoutSetup(record, ownerID: ownerID)
+        } else if previousOwner == nil, preserveLegacy, workoutSetupPreference != .lastUsed {
+            // Upgrade an existing installation without making the old local
+            // default newer than any already-authored cloud preference.
+            let legacy = ATHLTHWorkoutSetupAccountRecord(mode: workoutSetupPreference.rawValue, editedAt: 0)
+            applyAccountWorkoutSetup(legacy, ownerID: ownerID)
         } else if workoutSetupPreference != .lastUsed {
             workoutSetupPreference = .lastUsed
         }
+        defaults.set(ownerID.uuidString, forKey: ownerKey)
     }
 
     func resolvedAdvancedSetup(
