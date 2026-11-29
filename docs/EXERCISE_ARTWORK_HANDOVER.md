@@ -4,8 +4,9 @@
 
 - Dynamiske øvelser får start, mellomposisjon og slutt i bildegalleriet. Mellombildet lagres som `<eksakt-id>-mid.webp`. Det vises bare sammen med et komplett ATHLTH-bildepar.
 - Statiske øvelser beholder to bilder. Eksisterende bildepar vises mens mellombildene produseres. Muskelkartet vises sist.
+- Bruk en liten, enkel bronsefarget pil i mellomposisjonen når retningen ellers er vanskelig å lese. Pilen plasseres i fri flate ved bevegelsen.
 - Maks fire bilder per generering. En dynamisk øvelse kan produseres som tre bilder, eller mellomposisjoner kan produseres samlet for tidligere bildepar.
-- Etter pakken med sideplanke og dead bug ble bildeparene for bird dog, Russian twist, omvendt crunch og hengende beinhev lagt inn på 3.0.8. Neste nye øvelser er bicycle crunch og ab wheel rollout.
+- Etter pakken med sideplanke og dead bug ble bildeparene for bird dog, Russian twist, omvendt crunch og hengende beinhev lagt inn på 3.0.8. Bildegalleriet og mellomposisjonene for disse fire ligger i commit `6cec832bf3560b7cecc59cfb615807e3800faaed`. Magecrunch har også fått mellomposisjon, og ab wheel rollout har tre bilder med en diskret retningspil ved hjulet. Dead bug mangler en verifisert mellomposisjon. Neste nye øvelse er bicycle crunch.
 
 ## Opprinnelig overlevering for release/v3.0.7
 
