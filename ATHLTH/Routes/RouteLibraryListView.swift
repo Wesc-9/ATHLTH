@@ -402,6 +402,10 @@ struct RouteLibraryListView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(loading)
+                    .task(id: catalog.count) {
+                        guard hasMore, !loading, !catalog.isEmpty else { return }
+                        await loadCatalog(reset: false)
+                    }
                 }
             }
             .padding(.horizontal, 16)
