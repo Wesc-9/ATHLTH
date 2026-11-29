@@ -1,4 +1,7 @@
 import SwiftUI
+import UIKit
+import Darwin
+import QuartzCore
 import UserNotifications
 
 struct ATHLTHSystemDiagnosticsView: View {
@@ -7,6 +10,8 @@ struct ATHLTHSystemDiagnosticsView: View {
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     @EnvironmentObject private var notifications: ATHLTHNotificationStore
     @EnvironmentObject private var accountService: SupabaseAccountService
+
+    @StateObject private var scrollProbe = ATHLTHScrollProbe.shared
 
     @ObservedObject private var push = APNsPushManager.shared
 
@@ -31,6 +36,15 @@ struct ATHLTHSystemDiagnosticsView: View {
                 diagnosticRow(ATHLTHLocalization.choose(english: "Startup work (median / p95)", norwegian: "Oppstartsarbeid (median / p95)"), value: ATHLTHPerformance.timingSummary("LifecycleStartup"), icon: "timer")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Workout finalization (median / p95)", norwegian: "Øktavslutning (median / p95)"), value: ATHLTHPerformance.timingSummary("PhoneWorkoutFinish"), icon: "stopwatch")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Review presentation (median / p95)", norwegian: "Sammendragsvisning (median / p95)"), value: ATHLTHPerformance.timingSummary("WorkoutReviewPresentation"), icon: "rectangle.on.rectangle")
+                Button {
+                    scrollProbe.start()
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Start 60-second scrolling measurement", norwegian: "Start 60 sekunders scrollmåling"), systemImage: "speedometer")
+                }
+                .disabled(scrollProbe.running)
+                Text(ATHLTHLocalization.choose(english: "Start, return to the library and scroll. Return here for the result. Display-link cadence is not rendered FPS.", norwegian: "Start, gå tilbake til biblioteket og scroll. Gå tilbake hit for resultatet. Skjermsignalets frekvens er ikke faktisk rendret FPS."))
+                    .font(.caption)
+                Text(scrollProbe.summary).font(.caption.monospacedDigit())
                 diagnosticRow("ProMotion", value: booleanText(Bundle.main.object(forInfoDictionaryKey: "CADisableMinimumFrameDurationOnPhone") as? Bool), icon: "waveform.path")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Resource policy", norwegian: "Ressursmodus"), value: ATHLTHSystemResourcePolicy.current.title, icon: "gauge.with.dots.needle.50percent")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Low Power Mode", norwegian: "Strømsparing"), value: booleanText(ProcessInfo.processInfo.isLowPowerModeEnabled), icon: "battery.50")
@@ -301,5 +315,74 @@ struct ATHLTHSystemDiagnosticsView: View {
                 .textSelection(.enabled)
         }
         .padding(.vertical, 3)
+    }
+}
+
+
+@MainActor
+private final class ATHLTHScrollProbe: NSObject, ObservableObject {
+    static let shared = ATHLTHScrollProbe()
+    @Published private(set) var running = false
+    @Published private(set) var summary = "—"
+    private var link: CADisplayLink?
+    private var startTime = 0.0
+    private var previous = 0.0
+    private var lastMemoryTime = 0.0
+    private var intervals: [Double] = []
+    private var baseline: Double?
+    private var peak: Double?
+
+    private func memoryMB() -> Double? {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let status = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        guard status == KERN_SUCCESS else { return nil }
+        return Double(info.phys_footprint) / 1_048_576
+    }
+
+    func start() {
+        guard !running else { return }
+        intervals.removeAll(keepingCapacity: true)
+        previous = 0
+        startTime = CACurrentMediaTime()
+        lastMemoryTime = startTime
+        baseline = memoryMB()
+        peak = baseline
+        running = true
+        summary = ATHLTHLocalization.choose(english: "Measuring…", norwegian: "Måler…")
+        let displayLink = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        displayLink.add(to: .main, forMode: .common)
+        link = displayLink
+    }
+
+    @objc private func tick(_ sender: CADisplayLink) {
+        let now = CACurrentMediaTime()
+        if previous > 0 && sender.timestamp > previous {
+            intervals.append(sender.timestamp - previous)
+        }
+        previous = sender.timestamp
+        if now - lastMemoryTime >= 1 {
+            lastMemoryTime = now
+            if let memory = memoryMB() { peak = max(peak ?? memory, memory) }
+        }
+        guard now - startTime >= 60 || UIApplication.shared.applicationState != .active else { return }
+        let completed = now - startTime >= 60 && UIApplication.shared.applicationState == .active
+        link?.invalidate()
+        link = nil
+        running = false
+        let end = memoryMB()
+        if let end { peak = max(peak ?? end, end) }
+        let sorted = intervals.sorted()
+        let duration = intervals.reduce(0, +)
+        let cadence = duration > 0 ? Double(intervals.count) / duration : 0
+        let p95 = sorted.isEmpty ? 0 : sorted[max(0, Int(ceil(Double(sorted.count) * 0.95)) - 1)] * 1000
+        func format(_ value: Double?) -> String { value.map { String(format: "%.1f", $0) } ?? "—" }
+        summary = (completed ? "" : "Partial / Delvis · ") +
+            String(format: "Display link: %.1f Hz · p95 %.1f ms", cadence, p95) +
+            "\nMemory / Minne (MiB): " + format(baseline) + " → " + format(peak) + " → " + format(end)
     }
 }
