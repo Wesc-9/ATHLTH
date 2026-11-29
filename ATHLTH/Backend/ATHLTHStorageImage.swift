@@ -55,7 +55,7 @@ private enum ATHLTHStorageImageDecoder {
         _ data: Data,
         maxPixelSize: Int
     ) -> ATHLTHPreparedStorageImage? {
-        guard let source =
+        guard !Task.isCancelled, let source =
                 CGImageSourceCreateWithData(
                     data as CFData,
                     [kCGImageSourceShouldCache: false] as CFDictionary
@@ -103,13 +103,13 @@ final class ATHLTHSizedStorageImageCache {
     }
 
     private init() {
-        images.countLimit = 24
+        images.countLimit = 96
         images.totalCostLimit =
             20 * 1_024 * 1_024
     }
 
     func applyResourcePolicy(_ policy: ATHLTHSystemResourcePolicy) {
-        images.countLimit = policy == .normal ? 24 : 12
+        images.countLimit = policy == .normal ? 96 : 24
         images.totalCostLimit = policy.storageImageBudget
         if policy == .critical { clear() }
     }
@@ -290,11 +290,15 @@ struct ATHLTHStorageImage<Content: View>: View {
                         .data(
                             for: request
                         )
+                if let http = response.1 as? HTTPURLResponse,
+                   !(200...299).contains(http.statusCode) {
+                    throw URLError(.badServerResponse)
+                }
                 data = response.0
             }
 
-            let prepared =
-                await Task.detached(
+            guard !Task.isCancelled, requestID == requested else { return }
+            let decodeTask = Task.detached(
                     priority: .utility
                 ) {
                     ATHLTHStorageImageDecoder
@@ -304,7 +308,11 @@ struct ATHLTHStorageImage<Content: View>: View {
                                 maxPixelSize
                         )
                 }
-                .value
+            let prepared = await withTaskCancellationHandler {
+                await decodeTask.value
+            } onCancel: {
+                decodeTask.cancel()
+            }
 
             guard !Task.isCancelled, requestID == requested else { return }
             guard let prepared else { throw URLError(.cannotDecodeContentData) }
