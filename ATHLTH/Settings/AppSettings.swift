@@ -428,7 +428,7 @@ enum WorkoutSetupPreference: String, CaseIterable, Identifiable {
                 norwegian: "Sist brukt"
             )
         case .basic:
-            return "Basic"
+            return ATHLTHLocalization.choose(english: "Basic", norwegian: "Enkel")
         case .advanced:
             return ATHLTHLocalization.choose(
                 english: "Advanced",
@@ -451,7 +451,7 @@ enum WorkoutSetupPreference: String, CaseIterable, Identifiable {
                 english:
                     "New run and strength workouts always open in Basic.",
                 norwegian:
-                    "Nye løpe- og styrkeøkter åpner alltid i Basic."
+                    "Nye løpe- og styrkeøkter åpner alltid i Enkel."
             )
         case .advanced:
             return ATHLTHLocalization.choose(
