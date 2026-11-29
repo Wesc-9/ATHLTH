@@ -35,6 +35,8 @@ final class AppleCalendarSyncStore: ObservableObject {
         let clubChallengeParticipations: [CommunityGroupChallengeParticipantRecord]
         let challenges: [ATHLTHChallenge]
         let tournamentExercises: [ATHLTHTournamentCalendarItem]?
+        let socialSessions: [SocialWorkoutSessionRecord]
+        let socialParticipants: [SocialWorkoutParticipantRecord]
         let currentUserID: UUID?
     }
 
@@ -221,6 +223,8 @@ final class AppleCalendarSyncStore: ObservableObject {
         clubChallengeParticipations: [CommunityGroupChallengeParticipantRecord] = [],
         challenges: [ATHLTHChallenge] = [],
         tournamentExercises: [ATHLTHTournamentCalendarItem]? = nil,
+        socialSessions: [SocialWorkoutSessionRecord] = [],
+        socialParticipants: [SocialWorkoutParticipantRecord] = [],
         currentUserID: UUID? = nil
     ) async {
         errorMessage = nil
@@ -251,6 +255,8 @@ final class AppleCalendarSyncStore: ObservableObject {
                 clubChallengeParticipations: clubChallengeParticipations,
                 challenges: challenges,
                 tournamentExercises: tournamentExercises,
+            socialSessions: socialSessions,
+            socialParticipants: socialParticipants,
                 currentUserID: currentUserID
             )
         } catch {
@@ -390,6 +396,8 @@ final class AppleCalendarSyncStore: ObservableObject {
         clubChallengeParticipations: [CommunityGroupChallengeParticipantRecord] = [],
         challenges: [ATHLTHChallenge] = [],
         tournamentExercises: [ATHLTHTournamentCalendarItem]? = nil,
+        socialSessions: [SocialWorkoutSessionRecord] = [],
+        socialParticipants: [SocialWorkoutParticipantRecord] = [],
         currentUserID: UUID? = nil
     ) async {
         guard isEnabled else {
@@ -416,6 +424,8 @@ final class AppleCalendarSyncStore: ObservableObject {
             clubChallengeParticipations: clubChallengeParticipations,
             challenges: challenges,
             tournamentExercises: tournamentExercises,
+            socialSessions: socialSessions,
+            socialParticipants: socialParticipants,
             currentUserID: currentUserID
         )
     }
@@ -432,6 +442,8 @@ final class AppleCalendarSyncStore: ObservableObject {
         clubChallengeParticipations: [CommunityGroupChallengeParticipantRecord] = [],
         challenges: [ATHLTHChallenge] = [],
         tournamentExercises: [ATHLTHTournamentCalendarItem]? = nil,
+        socialSessions: [SocialWorkoutSessionRecord] = [],
+        socialParticipants: [SocialWorkoutParticipantRecord] = [],
         currentUserID: UUID? = nil
     ) async {
         let snapshot = CalendarSyncSnapshot(
@@ -446,6 +458,8 @@ final class AppleCalendarSyncStore: ObservableObject {
             clubChallengeParticipations: clubChallengeParticipations,
             challenges: challenges,
             tournamentExercises: tournamentExercises,
+            socialSessions: socialSessions,
+            socialParticipants: socialParticipants,
             currentUserID: currentUserID
         )
 
@@ -488,6 +502,7 @@ final class AppleCalendarSyncStore: ObservableObject {
                 plan: pendingSnapshot.plan,
                 additionalPlans: pendingSnapshot.additionalPlans,
                 standaloneSessions: pendingSnapshot.standaloneSessions,
+                workoutStatuses: pendingSnapshot.workoutStatuses,
                 communityEvents:
                     pendingSnapshot.communityEvents,
                 groupEvents:
@@ -502,6 +517,8 @@ final class AppleCalendarSyncStore: ObservableObject {
                     pendingSnapshot.challenges,
                 tournamentExercises:
                     pendingSnapshot.tournamentExercises,
+                socialSessions: pendingSnapshot.socialSessions,
+                socialParticipants: pendingSnapshot.socialParticipants,
                 currentUserID:
                     pendingSnapshot.currentUserID
             )
@@ -753,7 +770,8 @@ final class AppleCalendarSyncStore: ObservableObject {
                             event, session: session,
                             plan: plan, dayDate: dayDate, calendar: calendar,
                             status: snapshot.workoutStatuses[session.id] ??
-                                ATHLTHCalendarWorkoutStatus()
+                                ATHLTHCalendarWorkoutStatus(),
+                            partners: calendarPartners(for: session, snapshot: snapshot)
                         )
                         try eventStore.save(
                             event, span: .thisEvent, commit: false
@@ -776,7 +794,8 @@ final class AppleCalendarSyncStore: ObservableObject {
                 event, session: session,
                 plan: nil, dayDate: start, calendar: calendar,
                 status: snapshot.workoutStatuses[session.id] ??
-                    ATHLTHCalendarWorkoutStatus()
+                    ATHLTHCalendarWorkoutStatus(),
+                partners: calendarPartners(for: session, snapshot: snapshot)
             )
             try eventStore.save(
                 event, span: .thisEvent, commit: false
@@ -1317,13 +1336,50 @@ final class AppleCalendarSyncStore: ObservableObject {
         event.url = nil
     }
 
+    private struct CalendarPartners {
+        var names: [String] = []
+        var tentative = false
+
+        func title(for base: String) -> String {
+            guard !names.isEmpty else { return base }
+            let conjunction = ATHLTHLocalization.choose(english: " and ", norwegian: " og ")
+            let label = names.count <= 2 ? names.joined(separator: conjunction) :
+                ATHLTHLocalization.choose(english: "\(names.count) others", norwegian: "\(names.count) andre")
+            let result = base + ATHLTHLocalization.choose(english: " with ", norwegian: " med ") + label
+            return tentative ? ATHLTHLocalization.choose(english: "Tentative", norwegian: "Foreløpig") + " · " + result : result
+        }
+    }
+
+    private func calendarPartners(for session: PlannedSession, snapshot: CalendarSyncSnapshot) -> CalendarPartners {
+        guard let userID = snapshot.currentUserID else { return CalendarPartners() }
+        let matches = snapshot.socialSessions.filter {
+            $0.status != .cancelled &&
+            ($0.sourceWorkoutID == session.id ||
+             $0.invitePayload?.workout.id == session.id ||
+             (session.sharedSourceSessionID != nil && $0.invitePayload?.workout.id == session.sharedSourceSessionID))
+        }.sorted { ($0.updatedAt ?? $0.createdAt) > ($1.updatedAt ?? $1.createdAt) }
+        for match in matches {
+            let rows = snapshot.socialParticipants.filter { $0.sessionID == match.id }
+            let own = rows.first { $0.userID == userID }
+            guard match.creatorID == userID || own?.state == .accepted || own?.state == .invited else { continue }
+            let other = rows.filter { $0.userID != userID && ($0.state == .creator || $0.state == .accepted || $0.state == .invited) }
+            var seen = Set<UUID>()
+            let names = other.filter { seen.insert($0.userID).inserted }
+                .map { $0.displayNameSnapshot.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }.sorted()
+            return CalendarPartners(names: names, tentative: own?.state == .invited || other.contains { $0.state == .invited })
+        }
+        return CalendarPartners()
+    }
+
     private func configure(
         _ event: EKEvent,
         session: PlannedSession,
         plan: TrainingPlan?,
         dayDate: Date,
         calendar: EKCalendar,
-        status: ATHLTHCalendarWorkoutStatus
+        status: ATHLTHCalendarWorkoutStatus,
+        partners: CalendarPartners = CalendarPartners()
     ) {
         let calendarAPI = Calendar.current
 
@@ -1331,7 +1387,7 @@ final class AppleCalendarSyncStore: ObservableObject {
         event.calendar = calendar
         let originalTitle = plan.map { "\($0.title): \(session.title)" } ??
             session.title
-        event.title = status.calendarTitle(originalTitle)
+        event.title = status.calendarTitle(partners.title(for: originalTitle))
         // When moved, scheduledStart is the absolute date and time. Never
         // replace its date with the session's old plan-day offset.
         event.startDate = session.scheduledStart ??
@@ -1368,6 +1424,9 @@ final class AppleCalendarSyncStore: ObservableObject {
         event.availability = .busy
 
         var notes = eventNotes(session: session, plan: plan)
+        if !partners.names.isEmpty {
+            notes += "\n" + ATHLTHLocalization.choose(english: "Training partners: ", norwegian: "Treningspartnere: ") + partners.names.joined(separator: ", ")
+        }
         if status.completed {
             notes += "\nResult: Completed"
         } else if status.cancelled {
