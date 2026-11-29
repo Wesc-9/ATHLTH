@@ -14,6 +14,7 @@ enum ATHLTHCompoundExerciseProgress {
         let efforts: Int
         let reported: Bool
         let recoverySeconds: TimeInterval
+        var sampledWorkHeartRateBPM: Double? = nil
 
         var averageWorkSpeedKmh: Double {
             workDistanceMeters * 3.6 / workSeconds
@@ -79,7 +80,8 @@ enum ATHLTHCompoundExerciseProgress {
     ) -> Result? {
         result(
             for: exercise, steps: record.steps,
-            id: record.id, date: record.completedAt, source: record.source
+            id: record.id, date: record.completedAt, source: record.source,
+            minutes: record.minutes ?? []
         )
     }
 
@@ -90,7 +92,8 @@ enum ATHLTHCompoundExerciseProgress {
         steps: [ATHLTHRecordedRunningStep],
         id: UUID,
         date: Date,
-        source: String
+        source: String,
+        minutes: [ATHLTHRecordedRunningMinute] = []
     ) -> Result? {
         let expected = expectedProtocol(exercise)
         // GPS elevation/grade evidence is not present in recorded step
@@ -130,7 +133,7 @@ enum ATHLTHCompoundExerciseProgress {
         guard seconds > 0, distance > 0, seconds.isFinite, distance.isFinite else {
             return nil
         }
-        return Result(
+        var result = Result(
             id: id, date: date, source: source,
             protocolID: exercise.protocolID,
             workSeconds: seconds, workDistanceMeters: distance,
@@ -139,6 +142,19 @@ enum ATHLTHCompoundExerciseProgress {
             recoverySeconds: steps.filter(isRecovery)
                 .reduce(0) { $0 + $1.activeSeconds }
         )
+        let workIndices = Set(work.map(\.index))
+        let samples = minutes.filter { sample in
+            guard workIndices.contains(sample.stepIndex),
+                  let bpm = sample.watchHeartRateBPM, bpm.isFinite,
+                  (30...240).contains(bpm) else { return false }
+            return sample.activeSeconds.isFinite && (0...65).contains(sample.activeSeconds) && sample.activeSeconds > 0
+        }
+        let coverage = samples.reduce(0.0) { $0 + $1.activeSeconds }
+        if coverage >= seconds * 0.75 && coverage <= seconds * 1.05,
+           Set(samples.map { "\($0.stepIndex):\($0.stepElapsedAtEndSeconds)" }).count == samples.count {
+            result.sampledWorkHeartRateBPM = samples.reduce(0.0) { $0 + ($1.watchHeartRateBPM ?? 0) * $1.activeSeconds } / coverage
+        }
+        return result
     }
 
     static func results(
