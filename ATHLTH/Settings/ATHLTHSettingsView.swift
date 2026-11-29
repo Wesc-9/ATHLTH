@@ -2595,7 +2595,7 @@ private struct AppleCalendarSettingsView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    sectionTitle("SYNC STATUS")
+                    sectionTitle(ATHLTHLocalization.choose(english: "SYNC STATUS", norwegian: "SYNKRONISERING"))
 
                     PremiumSettingsCard {
                         statusRow(
@@ -2616,35 +2616,6 @@ private struct AppleCalendarSettingsView: View {
                             icon: "arrow.triangle.2.circlepath"
                         )
 
-                        if let total = calendarSync.lastSyncEventCount {
-                            SettingsDivider()
-                            statusRow(
-                                title: ATHLTHLocalization.choose(
-                                    english: "Events in Calendar",
-                                    norwegian: "Hendelser i Kalender"
-                                ),
-                                value: "\(total)",
-                                icon: "checkmark.circle"
-                            )
-                            SettingsDivider()
-                            statusRow(
-                                title: ATHLTHLocalization.choose(
-                                    english: "Planned workouts",
-                                    norwegian: "Planlagte økter"
-                                ),
-                                value: "\(calendarSync.lastSyncWorkoutCount ?? 0)",
-                                icon: "figure.run"
-                            )
-                            SettingsDivider()
-                            statusRow(
-                                title: ATHLTHLocalization.choose(
-                                    english: "Tentative invitations",
-                                    norwegian: "Foreløpige invitasjoner"
-                                ),
-                                value: "\(calendarSync.lastSyncTentativeCount ?? 0)",
-                                icon: "envelope.badge"
-                            )
-                        }
 
                         SettingsDivider()
 
@@ -2691,8 +2662,8 @@ private struct AppleCalendarSettingsView: View {
                             HStack {
                                 Label(
                                     calendarSync.hasFullAccess
-                                        ? "Sync Now"
-                                        : "Connect Calendar",
+                                        ? ATHLTHLocalization.choose(english: "Sync Now", norwegian: "Synkroniser nå")
+                                        : ATHLTHLocalization.choose(english: "Connect Calendar", norwegian: "Koble til kalender"),
                                     systemImage: calendarSync.hasFullAccess
                                         ? "arrow.triangle.2.circlepath"
                                         : "calendar.badge.plus"
@@ -2743,48 +2714,6 @@ private struct AppleCalendarSettingsView: View {
                                 .frame(height: 50)
                             }
                             .buttonStyle(.plain)
-                        }
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 10) {
-                    sectionTitle("HOW IT WORKS")
-
-                    ATHLTHUnifiedCard {
-                        VStack(alignment: .leading, spacing: 14) {
-                            calendarInfoRow(
-                                icon: "clock",
-                                title: "Planned time",
-                                text:
-                                    "Workouts with a time use that exact start time and planned duration."
-                            )
-
-                            Divider()
-
-                            calendarInfoRow(
-                                icon: "calendar.day.timeline.left",
-                                title: "No time set",
-                                text:
-                                    "A workout with “–” uses your default Calendar time (18:00 initially). A time set on the workout always takes priority."
-                            )
-
-                            Divider()
-
-                            calendarInfoRow(
-                                icon: "arrow.triangle.2.circlepath",
-                                title: "Automatic updates",
-                                text:
-                                    "Adding, editing or removing workouts in the active plan updates the ATHLTH calendar automatically."
-                            )
-
-                            Divider()
-
-                            calendarInfoRow(
-                                icon: "arrow.right",
-                                title: "One-way sync",
-                                text:
-                                    "ATHLTH remains the source of truth. Changes made directly in Calendar do not edit your training plan."
-                            )
                         }
                     }
                 }
