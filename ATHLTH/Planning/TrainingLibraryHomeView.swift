@@ -2235,6 +2235,13 @@ struct TrainingPlanLibraryView: View {
                                     }
                                 }
                                 .id(entry.id)
+                                .onAppear {
+                                    let end = min(results.count, visibleStartIndex + visibleLimit)
+                                    let start = max(visibleStartIndex, end - 12)
+                                    guard start >= 0, start < end, end < results.count,
+                                          results[start..<end].contains(where: { $0.id == entry.id }) else { return }
+                                    visibleLimit += ATHLTHLibraryPagination.pageSize
+                                }
                             }
                         }
                         ATHLTHLibraryLoadMoreButton(
@@ -4458,6 +4465,7 @@ struct MyTrainingPlansLibraryView: View {
                     )
                     LazyVGrid(columns: cardColumns, spacing: 12) {
                         ForEach(visiblePlans) { plan in
+                            Group {
                             if templateIDs.contains(plan.id) {
                                 if displayMode == .grid {
                                     compactPersonalPlanTile(plan, reusable: true)
@@ -4470,6 +4478,14 @@ struct MyTrainingPlansLibraryView: View {
                                 } else {
                                     featuredPlanTile(plan, active: false)
                                 }
+                            }
+                            }
+                            .onAppear {
+                                let end = min(plans.count, visibleStartIndex + visibleLimit)
+                                let start = max(visibleStartIndex, end - 12)
+                                guard start >= 0, start < end, end < plans.count,
+                                      plans[start..<end].contains(where: { $0.id == plan.id }) else { return }
+                                visibleLimit += ATHLTHLibraryPagination.pageSize
                             }
                         }
                     }
@@ -6200,6 +6216,13 @@ struct LibraryFavoritesView: View {
                                     subtitle: item.subtitle,
                                     icon: item.icon
                                 )
+                            }
+                            .onAppear {
+                                let end = min(matches.count, visibleStartIndex + visibleLimit)
+                                let start = max(visibleStartIndex, end - 12)
+                                guard start >= 0, start < end, end < matches.count,
+                                      matches[start..<end].contains(where: { $0.id == item.id }) else { return }
+                                visibleLimit += ATHLTHLibraryPagination.pageSize
                             }
                         }
                     }
