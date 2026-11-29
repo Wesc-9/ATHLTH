@@ -17,6 +17,7 @@ final class SupabaseAccountService: ObservableObject {
 
     private let client: SupabaseClient
     private var appleRawNonce: String?
+    private var workoutSetupSyncOwners = Set<UUID>()
 
     init(client: SupabaseClient = SupabaseEnvironment.client) {
         self.client = client
@@ -310,6 +311,44 @@ final class SupabaseAccountService: ObservableObject {
 
         guard currentUserID != nil else { return nil }
         return try await loadCurrentUser()
+    }
+
+    /// Private, user-editable preference, never used for authorization.
+    /// A timestamped account-local copy survives offline edits and retries.
+    func syncWorkoutSetup(session: AppSessionStore, settings: AppSettingsStore) async {
+        let owner = session.profile.userID
+        guard session.signedIn, !session.previewModeEnabled, currentUserID == owner,
+              !workoutSetupSyncOwners.contains(owner) else { return }
+        workoutSetupSyncOwners.insert(owner)
+        defer { workoutSetupSyncOwners.remove(owner) }
+
+        func sameAccount() -> Bool {
+            !Task.isCancelled && session.signedIn && !session.previewModeEnabled &&
+            session.profile.userID == owner && currentUserID == owner
+        }
+        let key = "athlth_workout_setup_v1"
+        do {
+            let user = try await client.auth.user()
+            guard sameAccount(), user.id == owner else { return }
+            let remote: ATHLTHWorkoutSetupAccountRecord?
+            if case let .string(value)? = user.userMetadata[key] {
+                remote = try JSONDecoder().decode(ATHLTHWorkoutSetupAccountRecord.self, from: Data(value.utf8))
+                guard remote?.valid == true else { return }
+            } else {
+                remote = nil
+            }
+            let local = settings.accountWorkoutSetupRecord(ownerID: owner)
+            if let local, local.valid, remote == nil || local.editedAt > (remote?.editedAt ?? 0) {
+                let bytes = try JSONEncoder().encode(local)
+                guard sameAccount(), let value = String(data: bytes, encoding: .utf8) else { return }
+                _ = try await client.auth.update(user: UserAttributes(data: [key: .string(value)]))
+            } else if let remote, remote != local {
+                guard sameAccount() else { return }
+                settings.applyAccountWorkoutSetup(remote, ownerID: owner)
+            }
+        } catch {
+            // Keep the account-local choice; retry on foreground/network restore.
+        }
     }
 
     func currentUserNameSeed() async -> String? {
