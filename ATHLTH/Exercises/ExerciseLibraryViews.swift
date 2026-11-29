@@ -531,17 +531,21 @@ struct ExerciseLibraryView: View {
                             .foregroundStyle(ATHLTHPlanDesign.accentInk)
                             .frame(width: 64, height: 64)
                             .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
-                        Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                        Text(item.category.title + " · " + item.detail)
-                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(2)
+                        Text(ATHLTHLibraryName.exerciseCard(item.title, grid: true))
+                            .font(.subheadline.weight(.semibold)).lineLimit(2)
+                            .minimumScaleFactor(0.87)
+                            .accessibilityLabel(item.title)
+                        Text(item.category.title)
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(1)
+                        Spacer(minLength: 0)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, minHeight: 137, alignment: .topLeading)
                 } else {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 13) {
                         Image(systemName: activity.symbol)
                             .font(.system(size: 25, weight: .medium))
                             .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                            .frame(width: 64, height: 64)
+                            .frame(width: 68, height: 68)
                             .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 4) {
                             Text(item.title).font(.subheadline.weight(.semibold))
@@ -558,7 +562,11 @@ struct ExerciseLibraryView: View {
         }
         .foregroundStyle(ATHLTHPlanDesign.ink)
         .padding(12)
-        .athlthPlanCard(radius: 17)
+        .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20)
+                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
+        }
         .overlay(alignment: .topTrailing) {
             LibraryFavoriteButton(kind: .exercise, itemID: item.id,
                 title: item.title, subtitle: item.category.title + " · " + item.detail,
