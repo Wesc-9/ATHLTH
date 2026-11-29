@@ -665,6 +665,7 @@ struct ExerciseLibraryView: View {
             set: { scope in
                 standaloneFavorites = scope == .favorites
                 selectedSection = scope == .mine ? .mine : .library
+                artworkPrefetch?.cancel()
                 visibleStartIndex = 0
                 visibleLimit = ATHLTHLibraryPagination.pageSize
             }
@@ -673,7 +674,7 @@ struct ExerciseLibraryView: View {
 
     private var pageFilterKey: String {
         [query, selectedBodyPart, selectedEquipment, selectedSection.rawValue,
-         String(favoritesOnly), String(scannerResultsActive), browseActivity?.rawValue ?? "all",
+         String(favoritesOnly), String(standaloneFavorites), String(scannerResultsActive), browseActivity?.rawValue ?? "all",
          runningCategory?.rawValue ?? "all", String(compoundRevision)].joined(separator: "|")
     }
 
@@ -1162,6 +1163,7 @@ struct ExerciseLibraryView: View {
                                 onJump: { id in
                                     guard let index = entries.firstIndex(where: { $0.id == id })
                                     else { return }
+                                    artworkPrefetch?.cancel()
                                     visibleStartIndex = index
                                     visibleLimit = ATHLTHLibraryPagination.pageSize
                                     alphabetJumpRevision += 1
@@ -1277,9 +1279,11 @@ struct ExerciseLibraryView: View {
         .onChange(of: pageFilterKey) { _, _ in
             // Do not remount the results scroll view for each search letter.
             // The alphabet index alone triggers an intentional scroll reset.
+            artworkPrefetch?.cancel()
             visibleStartIndex = 0
             visibleLimit = ATHLTHLibraryPagination.pageSize
         }
+        .onDisappear { artworkPrefetch?.cancel() }
         .onChange(of: selectedSection) { _, section in
             equipmentFilterPresentation = nil
             if section == .mine, scannerResultsActive {
