@@ -21,9 +21,10 @@ struct StrengthAIExerciseReplacementPicker: View {
     }
 
     var body: some View {
+        let results = filtered
         NavigationStack {
             Group {
-                if filtered.isEmpty {
+                if results.isEmpty {
                     ContentUnavailableView(
                         ATHLTHLocalization.choose(
                             english: "No matching library exercises",
@@ -36,7 +37,7 @@ struct StrengthAIExerciseReplacementPicker: View {
                         ))
                     )
                 } else {
-                    List(filtered) { entry in
+                    List(results) { entry in
                         Button {
                             onPick(entry)
                             dismiss()
