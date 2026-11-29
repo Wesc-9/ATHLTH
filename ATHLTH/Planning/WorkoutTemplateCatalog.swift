@@ -1727,7 +1727,7 @@ struct WorkoutTemplateLibraryView: View {
     /// Built-in running workouts share the same search, category and favorite
     /// filters as catalog workouts, without creating another library section.
     private var filteredRunningTemplates: [RunningWorkoutTemplate] {
-        guard activityScope.includesRunningTemplates,
+        guard !coreCollectionOnly, activityScope.includesRunningTemplates,
               (selectedCategory == "All" || selectedCategory == "Running") &&
                 selectedMuscleFocus == "all" && selectedWorkoutLevel == "all"
         else { return [] }
@@ -1820,7 +1820,7 @@ struct WorkoutTemplateLibraryView: View {
     }
 
     private var filteredSavedWorkouts: [PlannedSession] {
-        guard onSelectPlanned != nil else { return [] }
+        guard !coreCollectionOnly, onSelectPlanned != nil else { return [] }
         let clean = committedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let filter = discoveryFilter
         // Most library visits have no specialised filter. Only build the
@@ -1868,7 +1868,7 @@ struct WorkoutTemplateLibraryView: View {
     /// økt" also needs actual sessions from the calendar and active plans.
     private var filteredScheduledWorkouts: [PlannedSession] {
         // Planned sessions are from a plan, not separately saved in Mine.
-        guard onSelectPlanned != nil, !mineOnly else { return [] }
+        guard !coreCollectionOnly, onSelectPlanned != nil, !mineOnly else { return [] }
         let clean = committedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let filter = discoveryFilter
         let stored = session.standalonePlannedSessions +
@@ -1959,7 +1959,7 @@ struct WorkoutTemplateLibraryView: View {
          selectedStrengthMuscles.sorted().joined(separator: ","),
          selectedStrengthStyle.map { String(describing: $0) } ?? "",
          selectedExerciseName ?? "", selectedDiscoverySort.rawValue,
-         String(favoritesOnly), String(mineOnly)].joined(separator: "|")
+         String(favoritesOnly), String(mineOnly), String(coreCollectionOnly)].joined(separator: "|")
     }
 
     var body: some View {
@@ -2021,7 +2021,7 @@ struct WorkoutTemplateLibraryView: View {
 
                 libraryDisplayHeader(totalResults: totalResults)
 
-                if initialCategory != .running && !isRunningScope && !mineOnly {
+                if coreCollectionOnly || (initialCategory != .running && !isRunningScope && !mineOnly) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(ATHLTHLocalization.choose(english: "ATHLTH Collections", norwegian: "ATHLTH Collections"))
                             .font(.headline)
@@ -2246,7 +2246,7 @@ struct WorkoutTemplateLibraryView: View {
                                         )
                             )
                         )
-                        if hasDiscoveryFilters || favoritesOnly || mineOnly {
+                        if hasDiscoveryFilters || favoritesOnly || mineOnly || coreCollectionOnly {
                             Button(ATHLTHLocalization.choose(
                                 english: "Clear filters", norwegian: "Nullstill filtre"
                             )) {
@@ -2259,6 +2259,7 @@ struct WorkoutTemplateLibraryView: View {
                                 selectedDiscoverySort = .alphabetical
                                 favoritesOnly = false
                                 mineOnly = false
+                                coreCollectionOnly = false
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(ATHLTHTheme.accentDeep)
