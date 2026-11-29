@@ -50,6 +50,16 @@ private struct ATHLTHPreparedStorageImage:
     let image: UIImage
 }
 
+// Serialize expensive bitmap decoding off the main actor. Cancelled
+// scrolling cells skip decoding when their queued request reaches the actor.
+private actor ATHLTHStorageImageDecodeQueue {
+    static let shared = ATHLTHStorageImageDecodeQueue()
+    func decode(_ data: Data, maxPixelSize: Int) -> ATHLTHPreparedStorageImage? {
+        guard !Task.isCancelled else { return nil }
+        return ATHLTHStorageImageDecoder.decode(data, maxPixelSize: maxPixelSize)
+    }
+}
+
 private enum ATHLTHStorageImageDecoder {
     static func decode(
         _ data: Data,
@@ -298,21 +308,9 @@ struct ATHLTHStorageImage<Content: View>: View {
             }
 
             guard !Task.isCancelled, requestID == requested else { return }
-            let decodeTask = Task.detached(
-                    priority: .utility
-                ) {
-                    ATHLTHStorageImageDecoder
-                        .decode(
-                            data,
-                            maxPixelSize:
-                                maxPixelSize
-                        )
-                }
-            let prepared = await withTaskCancellationHandler {
-                await decodeTask.value
-            } onCancel: {
-                decodeTask.cancel()
-            }
+            let prepared = await ATHLTHStorageImageDecodeQueue.shared.decode(
+                data, maxPixelSize: maxPixelSize
+            )
 
             guard !Task.isCancelled, requestID == requested else { return }
             guard let prepared else { throw URLError(.cannotDecodeContentData) }
