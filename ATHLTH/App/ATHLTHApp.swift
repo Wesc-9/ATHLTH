@@ -2746,6 +2746,12 @@ struct AppRootView: View {
         .onChange(of: settings.mentionNotificationsEnabled) { _, _ in
             Task { await syncPushPreferences() }
         }
+        .onChange(of: social.workoutSessions) { _, _ in
+            Task { await syncCalendarIfAllowed() }
+        }
+        .onChange(of: social.workoutParticipants) { _, _ in
+            Task { await syncCalendarIfAllowed() }
+        }
         .onChange(of: social.privacy) { _, privacy in
             guard appSession.signedIn, privacy != nil else { return }
 
@@ -3211,6 +3217,8 @@ struct AppRootView: View {
             challenges: challengeStore.challenges,
             tournamentExercises: tournamentRefreshed
                 ? tournamentCalendar.items : nil,
+            socialSessions: social.workoutSessions,
+            socialParticipants: social.workoutParticipants,
             currentUserID:
                 appSession.profile.userID
         )
