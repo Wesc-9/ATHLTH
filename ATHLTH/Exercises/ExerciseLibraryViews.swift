@@ -1044,6 +1044,15 @@ struct ExerciseLibraryView: View {
                                     }
                                 }
                                 .id(row.id)
+                                .onAppear {
+                                    // Ignore callbacks from an older page or filter.
+                                    let end = min(entries.count, visibleStartIndex + visibleLimit)
+                                    let threshold = max(visibleStartIndex, end - 12)
+                                    guard end < entries.count,
+                                          entries[threshold..<end].contains(where: { $0.id == row.id })
+                                    else { return }
+                                    visibleLimit += ATHLTHLibraryPagination.pageSize
+                                }
                             }
 
                             if selectedSection == .library,
