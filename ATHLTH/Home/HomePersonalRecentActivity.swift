@@ -1723,7 +1723,7 @@ struct HomePersonalRecentActivitySection:
             } details: {
                 VStack(alignment: .leading, spacing: 7) {
                     HomeRecentActivityMetricLine(
-                        title: ATHLTHCompletedWorkoutNames.name(for: workout.id, userID: session.profile.userID) ?? workout.title,
+                        title: ATHLTHCompletedWorkoutNames.name(for: workout.id, userID: session.profile.userID).map { workout.isSports && ATHLTHSportCategory.isGenericTitle($0) ? workout.feedTitle : $0 } ?? workout.feedTitle,
                         activity: workout.activity,
                         distanceMeters: workout.distanceMeters,
                         durationSeconds: workout.duration,
@@ -1817,7 +1817,7 @@ struct HomePersonalRecentActivitySection:
             } details: {
                 VStack(alignment: .leading, spacing: 7) {
                     HomeRecentActivityMetricLine(
-                        title: feedItem.activity.title,
+                        title: ATHLTHSportCategory.feedTitle(feedItem.activity.title, metadata: feedItem.activity.metadata),
                         activity: HomeFollowingWorkoutPresentation.activity(for: feedItem),
                         distanceMeters: HomeRecentCardFormat.number(
                             feedItem, key: "distance_meters"
@@ -2879,7 +2879,7 @@ private struct ATHLTHProfilePublishedWorkoutCard: View {
     let item: SocialFeedItem
     private var activity: WorkoutActivity { HomeFollowingWorkoutPresentation.activity(for: item) }
     private var activityTitle: String {
-        if item.activity.metadata?["activity_subtype"] == "sports" {
+        if ATHLTHSportCategory.isSport(metadata: item.activity.metadata) {
             return ATHLTHSportCategory.title(from: item.activity.metadata)
         }
         return HomeRecentCardFormat.activity(activity)
@@ -2900,7 +2900,7 @@ private struct ATHLTHProfilePublishedWorkoutCard: View {
                 HStack(spacing: 8) {
                     SocialAvatar(profile: item.actor, size: 30)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(item.activity.title)
+                        Text(ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ATHLTHTheme.primaryText)
                             .lineLimit(1)
@@ -2993,7 +2993,7 @@ private struct HomeFollowingWorkoutArtwork:
         Group {
             if embeddedInFeedCard {
                 ATHLTHFeedArtworkOverlay(
-                    title: item.activity.metadata?["activity_subtype"] == "sports" ? ATHLTHSportCategory.title(from: item.activity.metadata) : HomeRecentCardFormat.activity(activity), icon: item.activity.metadata?["activity_subtype"] == "sports" ? "sportscourt.fill" : activity.icon, height: height,
+                    title: ATHLTHSportCategory.isSport(metadata: item.activity.metadata) ? ATHLTHSportCategory.title(from: item.activity.metadata) : HomeRecentCardFormat.activity(activity), icon: ATHLTHSportCategory.isSport(metadata: item.activity.metadata) ? "sportscourt.fill" : activity.icon, height: height,
                     metrics: .init(
                         duration: HomeRecentCardFormat.number(item, key: "duration_seconds"),
                         distanceMeters: HomeRecentCardFormat.number(item, key: "distance_meters"),
@@ -3027,7 +3027,7 @@ private struct HomeFollowingWorkoutArtwork:
     }
 
     @ViewBuilder private var backgroundArtwork: some View {
-        if item.activity.metadata?["activity_subtype"] == "sports" {
+        if ATHLTHSportCategory.isSport(metadata: item.activity.metadata) {
             ATHLTHHomeSportsFeedPhoto(height: height)
         } else if activity == .strength {
             ATHLTHStrengthCompletedHeroCard(
@@ -3882,7 +3882,7 @@ private struct HomePersonalHistoryCard:
                                 .accentDeep
                         )
 
-                        Text(ATHLTHCompletedWorkoutNames.name(for: workout.id, userID: session.profile.userID) ?? workout.title)
+                        Text(ATHLTHCompletedWorkoutNames.name(for: workout.id, userID: session.profile.userID).map { workout.isSports && ATHLTHSportCategory.isGenericTitle($0) ? workout.feedTitle : $0 } ?? workout.feedTitle)
                             .font(
                                 .title3.weight(
                                     .bold
@@ -4285,7 +4285,7 @@ private struct HomeFollowingSocialFeedCard: View {
             .buttonStyle(.plain)
 
             VStack(alignment: .leading, spacing: 11) {
-                Text(item.activity.title)
+                Text(ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata))
                     .font(.title3.weight(.bold))
                     .foregroundStyle(ATHLTHTheme.primaryText)
 
@@ -4409,7 +4409,7 @@ private struct HomeFollowingSocialFeedCard: View {
                     Spacer()
 
                     ShareLink(
-                        item: item.activity.title
+                        item: ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata)
                     ) {
                         Image(
                             systemName:
@@ -4664,7 +4664,7 @@ private struct HomeFollowingHistoryCard:
                 spacing: 11
             ) {
                 Text(
-                    item.activity.title
+                    ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata)
                 )
                 .font(
                     .title3.weight(
@@ -5815,7 +5815,7 @@ private struct HomeFollowingWorkoutDetailView:
                             )
 
                             Text(
-                                item.activity.title
+                                ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata)
                             )
                             .font(
                                 .title2.weight(
