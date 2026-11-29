@@ -383,6 +383,9 @@ struct ExerciseLibraryView: View {
     @State private var favoritesOnly = false
     @State private var standaloneFavorites = false
     @State private var visibleLimit = ATHLTHLibraryPagination.pageSize
+    @Environment(\.displayScale) private var libraryDisplayScale
+    @State private var artworkPrefetch: Task<Void, Never>?
+
     // A tapped letter changes the 50-row window, not the number of mounted rows.
     @State private var visibleStartIndex = 0
     @State private var alphabetJumpRevision = 0
@@ -1060,6 +1063,24 @@ struct ExerciseLibraryView: View {
                                           entries[threshold..<end].contains(where: { $0.id == row.id })
                                     else { return }
                                     visibleLimit += ATHLTHLibraryPagination.pageSize
+                                    // Warm only a small local lookahead, never download
+                                    // private or remote media speculatively.
+                                    artworkPrefetch?.cancel()
+                                    let urls = entries[end..<min(entries.count, end + 6)].compactMap { candidate -> URL? in
+                                        guard case .single(let entry, _) = candidate,
+                                              let url = entry.imageStartURL, url.isFileURL,
+                                              url.path.hasPrefix(Bundle.main.bundleURL.path + "/")
+                                        else { return nil }
+                                        return url
+                                    }
+                                    let pixels = ATHLTHExerciseThumbnailSizing.pixels(points: 68, scale: libraryDisplayScale)
+                                    artworkPrefetch = Task(priority: .background) {
+                                        for url in urls {
+                                            guard !Task.isCancelled else { return }
+                                            _ = await ATHLTHLocalExerciseThumbnailLoader.shared.thumbnail(for: url, maxPixels: pixels)
+                                            await Task.yield()
+                                        }
+                                    }
                                 }
                             }
 
