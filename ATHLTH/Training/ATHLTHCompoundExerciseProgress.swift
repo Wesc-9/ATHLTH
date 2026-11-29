@@ -96,8 +96,13 @@ enum ATHLTHCompoundExerciseProgress {
         // GPS elevation/grade evidence is not present in recorded step
         // summaries. Matching a hill session by time alone could produce
         // a false hill PR from an unrelated flat interval workout.
+        let name = exercise.title.lowercased()
         guard exercise.category != .hills,
+              !name.contains("hill"),
+              !name.contains("motbakke"),
+              !name.contains("bakkeintervall"),
               !expected.contains(where: {
+                  $0.treadmillInclinePercent.map { $0 != 0 } == true ||
                   $0.targetGradientPercent != nil ||
                   $0.targetElevationGainMeters != nil
               }),
