@@ -135,18 +135,15 @@ enum ATHLTHCoachChatWorkoutFactory {
         let bodyweight = intake.place == .outdoors || intake.place == .home
         let candidates = StrengthAIExerciseSelectionPolicy.available(from: library, excluding: [],
             source: intake.ownOnly ? .mine : .library,
-            focuses: intake.focus == .arms ? ["Biceps", "Triceps"] : intake.focus.muscle.map { [$0] } ?? [], equipment: nil)
-            .filter { entry in
+            focuses: intake.focus == .arms ? ["Biceps", "Triceps"] : intake.focus.muscle.map { [$0] } ?? [], equipment: nil, primaryOnly: true,
+            additionalFilter: { entry in
                 guard !bodyweight || (!entry.exercise.equipment.isEmpty && entry.exercise.equipment.allSatisfy({
                     ["bodyweight", "body weight", "none", "no equipment", "kroppsvekt"].contains($0.lowercased())
                 })) else { return false }
                 let difficulty = entry.difficulty?.lowercased() ?? ""
                 if intake.experience == .beginner && difficulty == "advanced" { return false }
-                // Require primary focus, not merely a secondary stabilizer.
-                guard let muscle = intake.focus.muscle else { return true }
-                let groups = ([entry.bodyPart].compactMap { $0 } + entry.exercise.primaryMuscles).map(ExerciseLibraryStore.canonicalMuscleFilter)
-                return groups.contains(muscle) || (intake.focus == .arms && groups.contains("Triceps"))
-            }
+                return true
+            })
         let count = min(5, max(2, intake.minutes / 10))
         guard candidates.count >= count + intake.alternatives - 1 else { return [] }
         var drafts: [ATHLTHCoachChatWorkoutDraft] = []
