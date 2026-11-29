@@ -385,7 +385,9 @@ private struct ATHLTHSceneRootView: View {
             if state == .ready {
                 watchConnection.sendAccountIdentity(
                     appSession.signedIn ? appSession.profile.userID : nil,
-                    workoutSetupMode: appSession.signedIn && !appSession.previewModeEnabled ? settings.workoutSetupPreference.rawValue : nil
+                    workoutSetupMode: appSession.signedIn && !appSession.previewModeEnabled
+                        ? (settings.accountWorkoutSetupRecord(ownerID: appSession.profile.userID)?.mode ?? WorkoutSetupPreference.lastUsed.rawValue)
+                        : nil
                 )
                 if appSession.signedIn,
                    let catalog = pets.makeWatchCatalog() {
@@ -2789,7 +2791,10 @@ struct AppRootView: View {
             watchConnection.setCurrentAccount(userID)
             // The companion must know which user owns a new Watch workout.
             // A delayed old result retains its session-start account.
-            watchConnection.sendAccountIdentity(userID, workoutSetupMode: settings.workoutSetupPreference.rawValue)
+            watchConnection.sendAccountIdentity(
+                userID,
+                workoutSetupMode: userID.map { settings.accountWorkoutSetupRecord(ownerID: $0)?.mode ?? WorkoutSetupPreference.lastUsed.rawValue }
+            )
             // Suspend HA transfers on logout/account transitions without
             // deleting the device's Keychain pairing. A restored session for
             // the same account can resume without requesting a new code.
