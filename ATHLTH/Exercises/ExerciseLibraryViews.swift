@@ -1730,7 +1730,7 @@ struct ExerciseLibraryView: View {
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(runningCategory == category ? Color.white : ATHLTHPlanDesign.ink)
                                         .padding(.horizontal, 13).frame(minHeight: 44)
-                                        .background(runningCategory == category ? ATHLTHPlanDesign.ink : Color.white, in: Capsule())
+                                        .background(runningCategory == category ? ATHLTHPlanDesign.accentInk : Color.white, in: Capsule())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(runningCategory == category ? [.isSelected] : [])
@@ -1861,7 +1861,7 @@ struct ExerciseLibraryView: View {
             .font(.caption.weight(.semibold))
             .foregroundStyle(selected ? Color.white : ATHLTHPlanDesign.ink)
             .padding(.horizontal, 13).frame(minHeight: 44)
-            .background(selected ? ATHLTHPlanDesign.ink : Color.white, in: Capsule())
+            .background(selected ? ATHLTHPlanDesign.accentInk : Color.white, in: Capsule())
             .overlay { Capsule().strokeBorder(ATHLTHPlanDesign.outline, lineWidth: selected ? 0 : 0.8) }
         }
         .buttonStyle(.plain)
@@ -1872,7 +1872,7 @@ struct ExerciseLibraryView: View {
     private func muscleGroupChip(_ title: String, value: String) -> some View {
         let selected = selectedBodyPart == value
         return Button {
-            selectedBodyPart = onSelect == nil && selected ? "All" : value
+            selectedBodyPart = selected ? "All" : value
         } label: {
             HStack(spacing: 6) {
                 if value == "All" {
@@ -1906,7 +1906,7 @@ struct ExerciseLibraryView: View {
                 .padding(.horizontal, 13)
                 .frame(minHeight: 44)
                 .background(
-                    selected ? ATHLTHPlanDesign.ink : Color.white,
+                    selected ? ATHLTHPlanDesign.accentInk : Color.white,
                     in: Capsule()
                 )
                 .overlay {
