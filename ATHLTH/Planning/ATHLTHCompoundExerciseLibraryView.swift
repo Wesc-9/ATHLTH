@@ -565,7 +565,20 @@ struct ATHLTHCompoundExerciseDetailView: View {
                     no ? "Løp fire drag på fire minutter. Øk innsatsen gradvis og hold en fart du kan gjenta på alle fire drag." : "Run four four-minute efforts. Build effort gradually and maintain a pace you can repeat across all four efforts.",
                     no ? "Ikke sprint i starten. Ved denne protokollen er omtrent 85–95 % av makspuls mot slutten av dragene en vanlig veiledning, ikke et individuelt krav." : "Do not sprint at the start. Around 85–95% of maximum heart rate toward the end of efforts is common protocol guidance, not an individual requirement.")
         }
-        switch exercise.category {
+        // Guidance classification is presentation-only; never change catalog identity or blocks.
+        let name = exercise.title.lowercased()
+        let guidanceCategory = exercise.category
+        var resolvedCategory = guidanceCategory
+        if name.contains("threshold") || name.contains("terskel") {
+            resolvedCategory = .threshold
+        } else if name.contains("hill") || name.contains("motbakke") || name.contains("bakkeintervall") {
+            resolvedCategory = .hills
+        } else if name.contains("fartlek") || name.contains("fartslek") {
+            resolvedCategory = .fartlek
+        } else {
+            resolvedCategory = exercise.category
+        }
+        switch resolvedCategory {
         case .intervals:
             return (no ? "Aerob kapasitet og utholdenhet ved høyere fart." : "Aerobic capacity and endurance at faster speeds.",
                     no ? "Kontrollert hardt · RPE 7–9/10" : "Controlled hard · RPE 7–9/10",
