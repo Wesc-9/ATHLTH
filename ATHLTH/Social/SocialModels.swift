@@ -1517,10 +1517,44 @@ enum ATHLTHSportCategory: String, CaseIterable, Identifiable, Codable {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
+    static func isSport(metadata: [String: String]?) -> Bool {
+        let kind = metadata?["kind"]?.lowercased() ?? ""
+        let subtype = metadata?["activity_subtype"]?.lowercased() ?? ""
+        return ["sports", "sport", "idrett", "play"].contains(kind) ||
+            ["sports", "sport", "idrett", "play"].contains(subtype) ||
+            metadata?["sport_category"].flatMap(Self.init(rawValue:)) != nil ||
+            specificName(metadata?["sport_name"]) != nil
+    }
+
+    private static func specificName(_ value: String?) -> String? {
+        guard let name = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty, !isGenericTitle(name) else { return nil }
+        if let category = allCases.first(where: { $0.rawValue.caseInsensitiveCompare(name) == .orderedSame }) {
+            return category.title
+        }
+        return name
+    }
+
+    static func isGenericTitle(_ title: String) -> Bool {
+        ["", "workout", "workout completed", "other", "other completed", "other workout",
+         "sports", "sport", "sports session", "sports workout", "sports completed", "play",
+         "idrett", "idrettsøkt", "generell idrett", "økt", "trening", "fri trening", "free training"]
+            .contains(title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
     static func title(from metadata: [String: String]?) -> String {
         metadata?["sport_category"].flatMap(Self.init(rawValue:))?.title ??
-            metadata?["sport_name"] ??
+            specificName(metadata?["sport_name"]) ??
             ATHLTHLocalization.choose(english: "Sports", norwegian: "Idrett")
+    }
+
+    static func feedTitle(_ title: String, metadata: [String: String]?) -> String {
+        guard isSport(metadata: metadata) else { return title }
+        if let custom = metadata?["custom_workout_title"], !custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return custom }
+        if metadata?["sport_category"].flatMap(Self.init(rawValue:)) != nil || specificName(metadata?["sport_name"]) != nil {
+            return Self.title(from: metadata)
+        }
+        return isGenericTitle(title) ? Self.title(from: metadata) : title
     }
 
     static func load(userID: UUID) -> [String: Self] {
@@ -1547,11 +1581,22 @@ struct SocialPublishableWorkout: Identifiable, Hashable {
     var recordedAverageHeartRate: Double? = nil
     var recordedMaximumHeartRate: Double? = nil
 
-    var sportsActivityTitle: String { sportCategory?.title ?? sportName ?? ATHLTHLocalization.choose(english: "Sports", norwegian: "Idrett") }
+    var sportsActivityTitle: String {
+        var metadata: [String: String] = ["activity_subtype": "sports"]
+        if let sportCategory { metadata["sport_category"] = sportCategory.rawValue }
+        if let sportName { metadata["sport_name"] = sportName }
+        return ATHLTHSportCategory.title(from: metadata)
+    }
+
+    var feedTitle: String {
+        guard isSports else { return title }
+        if let reviewTitleOverride, !reviewTitleOverride.isEmpty { return reviewTitleOverride }
+        return ATHLTHSportCategory.isGenericTitle(title) ? sportsActivityTitle : title
+    }
 
     func categorizedSport(_ category: ATHLTHSportCategory) -> Self {
-        guard isSports else { return self }
         var copy = self
+        copy.isSports = true
         copy.sportCategory = category
         copy.sportName = category.title
         if copy.reviewTitleOverride == nil { copy.title = category.title }
@@ -1662,7 +1707,7 @@ struct SocialPublishableWorkout: Identifiable, Hashable {
         sportName = summary.sportName
         recordedAverageHeartRate = summary.averageHeartRate
         recordedMaximumHeartRate = summary.maximumHeartRate
-        title = summary.isSports ? (summary.sportName ?? ATHLTHLocalization.choose(english: "Sports session", norwegian: "Idrettsøkt")) : summary.activity.rawValue
+        title = summary.isSports ? ATHLTHSportCategory.title(from: summary.sportName.map { ["sport_name": $0] }) : summary.activity.rawValue
         activity = summary.activity
         startDate = summary.startDate
         endDate = summary.endDate
@@ -1911,7 +1956,7 @@ struct SocialPublishableWorkout: Identifiable, Hashable {
     init(watchResult: WatchWorkoutResult) {
         id = watchResult.healthKitWorkoutUUID ?? watchResult.id
         isSports = watchResult.isSports == true
-        title = isSports ? ATHLTHLocalization.choose(english: "Sports session", norwegian: "Idrettsøkt") : "\(watchResult.kind.title) completed"
+        title = isSports ? ATHLTHLocalization.choose(english: "Sports", norwegian: "Idrett") : "\(watchResult.kind.title) completed"
         recordedAverageHeartRate = watchResult.averageHeartRate
         recordedMaximumHeartRate = watchResult.maxHeartRate
 
