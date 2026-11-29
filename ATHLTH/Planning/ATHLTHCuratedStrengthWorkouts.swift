@@ -543,6 +543,74 @@ enum ATHLTHCuratedStrengthWorkouts {
                     exercise("Bird Dog", 3, 10, 15, cue: tr("10 repetitions per side.", "10 repetisjoner på hver side.")),
                     timedExercise("Side Plank", 3, 40, 60, cue: tr("Split the hold equally between sides.", "Fordel holdetiden likt mellom sidene."))
                   ], groups: [group(1...2, .superset, rounds: 3), group(3...4, .superset, rounds: 3)]),
+            entry(111, "Hollywood Core", "Hollywood – kjernestyrke",
+                  "Controlled stability and loaded trunk work.", "Kontrollert stabilitet og belastet kjernetrening.",
+                  minutes: 25, difficulty: "Intermediate",
+                  tags: ["core collection","core","kjerne","abs","mage"],
+                  moves: [
+                    exercise("Dead Bug", 3, 10, 45),
+                    exercise("Pallof Press", 3, 12, 45),
+                    timedExercise("Plank", 3, 30, 45)
+                  ]),
+            entry(112, "Advanced Ab Strength", "Avansert magestyrke",
+                  "Heavy controlled abdominal work.", "Tung kontrollert magetrening.",
+                  minutes: 30, difficulty: "Advanced",
+                  tags: ["core collection","core","kjerne","abs","mage"],
+                  moves: [
+                    exercise("Cable Crunch", 3, 10, 90),
+                    exercise("Hanging Leg Raise", 3, 8, 90),
+                    exercise("Ab Wheel Rollout", 3, 8, 90)
+                  ]),
+            entry(113, "5 Minute Abs", "Fem minutter mage",
+                  "Five timed stations.", "Fem tidsstyrte stasjoner.",
+                  minutes: 10, difficulty: "Beginner",
+                  tags: ["core collection","core","kjerne","abs","mage","no equipment","circuit"],
+                  moves: [
+                    timedExercise("Reverse Crunch", 1, 40, 20),
+                    timedExercise("Dead Bug", 1, 40, 20),
+                    timedExercise("Side Plank", 1, 40, 20, cue: tr("Left side.", "Venstre side.")),
+                    timedExercise("Side Plank", 1, 40, 20, cue: tr("Right side.", "Høyre side.")),
+                    timedExercise("Plank", 1, 40, 20)
+                  ], groups: [group(1...5, .circuit, rounds: 1)]),
+            entry(114, "Superhero Core A", "Superheltkjerne A",
+                  "Loaded flexion and anti-rotation.", "Belastet magefleksjon og antirotasjon.",
+                  minutes: 25, difficulty: "Advanced",
+                  tags: ["core collection","core","kjerne","abs","mage"],
+                  moves: [
+                    exercise("Cable Crunch", 3, 10, 75),
+                    exercise("Pallof Press", 3, 12, 60),
+                    exercise("Hanging Knee Raise", 3, 12, 60)
+                  ]),
+            entry(115, "Superhero Core B", "Superheltkjerne B",
+                  "Trunk control and endurance.", "Kjernekontroll og utholdenhet.",
+                  minutes: 20, difficulty: "Intermediate",
+                  tags: ["core collection","core","kjerne","abs","mage"],
+                  moves: [
+                    exercise("Dead Bug", 3, 10, 30),
+                    exercise("Bird Dog", 3, 10, 30),
+                    timedExercise("Side Plank", 3, 40, 45),
+                    timedExercise("Hollow Body Hold", 3, 20, 45)
+                  ]),
+            entry(116, "Deep Stretch Abs", "Mage med stort bevegelsesutslag",
+                  "Controlled range without forcing lumbar extension.", "Kontrollert bevegelsesutslag uten å tvinge korsryggen i svai.",
+                  minutes: 25, difficulty: "Advanced",
+                  tags: ["core collection","core","kjerne","abs","mage"],
+                  moves: [
+                    exercise("Ab Wheel Rollout", 3, 8, 90),
+                    exercise("Cable Crunch", 3, 12, 75),
+                    exercise("Reverse Crunch", 3, 12, 60)
+                  ]),
+            entry(117, "10 Minute Abs", "Ti minutter mage",
+                  "Two rounds of five timed stations.", "To runder med fem tidsstyrte stasjoner.",
+                  minutes: 15, difficulty: "Intermediate",
+                  tags: ["core collection","core","kjerne","abs","mage","no equipment","circuit"],
+                  moves: [
+                    timedExercise("Reverse Crunch", 2, 40, 20),
+                    timedExercise("Dead Bug", 2, 40, 20),
+                    timedExercise("Mountain Climber", 2, 40, 20),
+                    timedExercise("Hollow Body Hold", 2, 40, 20),
+                    timedExercise("Plank", 2, 40, 20)
+                  ], groups: [group(1...5, .circuit, rounds: 2)]),
             entry(23, "Dumbbell-Only Upper Body", "Overkropp – kun manualer",
                   "A complete push and pull session with dumbbells.",
                   "Komplett press- og trekkøkt med manualer.",
