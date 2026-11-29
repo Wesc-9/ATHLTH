@@ -19,6 +19,8 @@
 
 - Tre faser for skråbenkpress med stang (`incline-bench-press`), skråbenkpress med manualer (`incline-db-press`), flyes i kabel (`cable-fly`), pull-ups med overhåndsgrep (`pull-up`), sittende kabelroing (`seated-cable-row`), omvendt flyes med manualer (`rear-delt-fly`), face pull med tau (`face-pull`), hammercurl med manualer (`hammer-curl`), bicepscurl med stang (`barbell-curl`), frontbøy med stang (`front-squat`), beinpress i apparat (`leg-press`), beinstrekk i apparat (`leg-extension`), bulgarsk utfall med manualer (`bulgarian-split-squat`), rumensk markløft med stang (`romanian-deadlift`), stående tåhev i apparat (`standing-calf-raise`), sittende tåhev i apparat (`seated-calf-raise`). Oppføringene bruker de samme bildene i biblioteket og i treningsplaner som peker på de gjennomgåtte, tilsvarende øvelses-ID-ene.
 
+- Innebygde styrkeøkter fikk tre nye faser for Pallof press i kabel (`cable-pallof-press`), Skulderpress med manualer (`dumbbell-shoulder-press`), Benkpress med manualer (`db-bench-press`), Enarms roing med manual på benk (`single-arm-db-row`), Bicepscurl med manualer (`bicep-curl`), Knestående magecrunch i kabel (`cable-crunch`), Bicepscurl på skråbenk (`incline-db-curl`), Mountain climbers (`mountain-climbers`), Bakoverutfall med kroppsvekt (`bodyweight-reverse-lunge`), Oppsteg på kasse med manualer (`athlth-native-step-up`), Bakoverutfall med kettlebell (`kettlebell-reverse-lunge`). Liggende lårcurl bruker den eksisterende serien fra liggende lårcurl i apparat.
+
 ## Innebygde øvelser som manglet bilder
 
 - Tre faser og gjennomgått øvelsestekst på bokmål og engelsk for bicepscurl i kabel (`athlth-native-cable-curl`), chin-ups med underhåndsgrep (`athlth-native-chin-up`), roing med manual (`athlth-native-dumbbell-row`), liggende tricepspress (`athlth-native-skullcrusher`), lårcurl (`athlth-native-leg-curl`), sidehev (`athlth-native-lateral-raise-unspecified`), styrkevending (`athlth-native-power-clean`).
@@ -31,7 +33,7 @@
 
 ## Øvelsestekst på bokmål og engelsk
 
-- `ExerciseNames.json` og `ExerciseDetails.json` har gjennomgåtte tekster for 85 offentlige RepDB-oppføringer. De oppdaterte GymCoach-øvelsene har også norsk navn, beskrivelse, tre steg og ett teknikktips på begge språk for de tilsvarende innebygde oppføringene. Øvelses-ID-ene er uendret.
+- `ExerciseNames.json` og `ExerciseDetails.json` har gjennomgåtte tekster for 95 offentlige RepDB-oppføringer. De oppdaterte GymCoach-øvelsene har også norsk navn, beskrivelse, tre steg og ett teknikktips på begge språk for de tilsvarende innebygde oppføringene. Øvelses-ID-ene er uendret.
 - Engelsk original og eksisterende oversettelsesflyt brukes for oppføringer som ennå ikke er gjennomgått. Ved nye bildeleveranser gjennomgås også navn, beskrivelse, utførelse og tips på bokmål og engelsk.
 
 ## Bilder for den interne magekatalogen

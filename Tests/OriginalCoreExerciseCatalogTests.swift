@@ -112,7 +112,8 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
         let index = Dictionary(uniqueKeysWithValues: [
             "athlth-skierg-start.webp", "athlth-skierg-mid.webp", "athlth-skierg-peak.webp",
             "squat-start.webp", "squat-peak.webp", "bench-press-start.webp", "bench-press-peak.webp",
-            "db-goblet-squat-start.webp", "db-goblet-squat-peak.webp"
+            "db-goblet-squat-start.webp", "db-goblet-squat-peak.webp",
+            "athlth-native-leg-curl-start.webp", "athlth-native-leg-curl-mid.webp", "athlth-native-leg-curl-peak.webp"
         ].map { ($0, URL(fileURLWithPath: "/fixture/" + $0)) })
 
         XCTAssertEqual(ExerciseLibraryStore.repDBArtworkPair(for: "ski-erg", in: index)?.middle,
@@ -121,6 +122,9 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
                        index["squat-start.webp"])
         XCTAssertEqual(ExerciseLibraryStore.nativeArtworkPair(for: "athlth-native-bench-press", in: index)?.peak,
                        index["bench-press-peak.webp"])
+        XCTAssertEqual(ExerciseLibraryStore.nativeArtworkPair(for: "athlth-native-lying-leg-curl", in: index)?.middle,
+                       index["athlth-native-leg-curl-mid.webp"])
+        XCTAssertNil(ExerciseLibraryStore.nativeArtworkPair(for: "athlth-native-seated-leg-curl", in: index))
         XCTAssertNil(ExerciseLibraryStore.repDBArtworkPair(for: "goblet-squat", in: index))
     }
 

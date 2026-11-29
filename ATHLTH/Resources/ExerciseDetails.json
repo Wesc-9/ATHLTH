@@ -131,6 +131,28 @@
       ]
     }
   },
+  "athlth-native-cable-crunch": {
+    "summary": "Knestående magecrunch vendt mot kabelapparatet, med tau i den øvre trinsen.",
+    "instructions": [
+      "Stå på knærne vendt mot trinsen. Hold tauet på hver side av hodet.",
+      "Pust ut og trekk ribbeina mot bekkenet mens du holder hoftene i ro.",
+      "Rett overkroppen rolig tilbake til startposisjonen."
+    ],
+    "tips": [
+      "La bevegelsen i overkroppen trekke kabelen, og hold hendene ved hodet."
+    ],
+    "english": {
+      "summary": "A kneeling crunch facing the cable machine with a rope on the high pulley.",
+      "instructions": [
+        "Kneel facing the pulley. Hold the rope beside your head with both hands.",
+        "Breathe out and curl your ribs toward your pelvis, keeping your hips in place.",
+        "Return slowly until your torso reaches the starting position."
+      ],
+      "tips": [
+        "Let your trunk move the cable and keep your hands beside your head."
+      ]
+    }
+  },
   "athlth-native-cable-fly": {
     "summary": "Stående brystflyes med ett håndtak i hver hånd og begge trinsene høyt.",
     "instructions": [
@@ -194,6 +216,72 @@
       ],
       "tips": [
         "Finish tall with your ribs stacked over your pelvis."
+      ]
+    }
+  },
+  "athlth-native-dumbbell-bench-press": {
+    "summary": "Brystpress med to manualer på flat benk.",
+    "instructions": [
+      "Legg deg på benken med begge føttene i gulvet. Start med en manual på hver side av brystet.",
+      "Press begge manualene opp over skuldrene med håndleddene over albuene.",
+      "Senk vektene rolig til hver side av brystet."
+    ],
+    "tips": [
+      "Hold føttene i gulvet og senk begge manualene i samme tempo."
+    ],
+    "english": {
+      "summary": "A chest press with two dumbbells on a flat bench.",
+      "instructions": [
+        "Lie back with both feet on the floor. Start with a dumbbell beside each side of your chest.",
+        "Press both dumbbells over your shoulders with your wrists stacked above your elbows.",
+        "Lower the weights slowly to the sides of your chest."
+      ],
+      "tips": [
+        "Keep your feet planted and lower both weights at the same speed."
+      ]
+    }
+  },
+  "athlth-native-dumbbell-curl": {
+    "summary": "Stående bicepscurl med en manual i hver hånd og håndflatene vendt frem i starten.",
+    "instructions": [
+      "Stå oppreist med manualene langs siden og håndflatene vendt frem.",
+      "Hold overarmene inntil kroppen og bøy albuene for å løfte manualene.",
+      "Senk manualene kontrollert til armene er nesten strake."
+    ],
+    "tips": [
+      "Hold overkroppen i ro mens du løfter."
+    ],
+    "english": {
+      "summary": "A standing curl with a dumbbell in each hand and the palms facing forward at the start.",
+      "instructions": [
+        "Stand tall with the dumbbells by your sides and your palms facing forward.",
+        "Keep your upper arms by your sides and bend your elbows to raise the weights.",
+        "Lower the weights under control until your arms are nearly straight."
+      ],
+      "tips": [
+        "Keep your torso still as the weights rise."
+      ]
+    }
+  },
+  "athlth-native-dumbbell-shoulder-press": {
+    "summary": "Press over hodet med en manual i hver hånd. Bildene viser stående variant.",
+    "instructions": [
+      "Start med en manual ved hver skulder og håndleddene over albuene.",
+      "Press begge manualene opp til armene er nesten strake og vektene er over skuldrene.",
+      "Senk manualene kontrollert til skulderhøyde."
+    ],
+    "tips": [
+      "Hold brystkassen over bekkenet gjennom hele presset."
+    ],
+    "english": {
+      "summary": "An overhead press with a dumbbell in each hand. The pictures show the standing variant.",
+      "instructions": [
+        "Start with a dumbbell by each shoulder and your wrists above your elbows.",
+        "Press both dumbbells upward until your arms are almost straight and the weights are above your shoulders.",
+        "Lower the dumbbells under control to shoulder height."
+      ],
+      "tips": [
+        "Keep your ribs over your pelvis throughout the press."
       ]
     }
   },
@@ -395,6 +483,72 @@
       ]
     }
   },
+  "athlth-native-lying-leg-curl": {
+    "summary": "Liggende lårcurl i apparat for musklene på baksiden av låret.",
+    "instructions": [
+      "Juster apparatet slik at knærne er på linje med dreiepunktet og den bevegelige puten ligger like over anklene.",
+      "Bøy knærne og trekk hælene mot setet mens du holder hoftene mot benken.",
+      "Strekk beina rolig ut til startposisjonen."
+    ],
+    "tips": [
+      "Hold hoftene i kontakt med benken gjennom hele øvelsen."
+    ],
+    "english": {
+      "summary": "Lying leg curl on a machine for the muscles at the back of the thigh.",
+      "instructions": [
+        "Adjust the machine so your knees line up with the pivot and the moving pad rests just above your ankles.",
+        "Bend your knees and lift your heels toward your glutes while keeping your hips against the bench.",
+        "Straighten your legs slowly until you reach the start position."
+      ],
+      "tips": [
+        "Keep your hips in contact with the bench throughout the curl."
+      ]
+    }
+  },
+  "athlth-native-mountain-climber": {
+    "summary": "Høy planke der du trekker knærne vekselvis mot brystet.",
+    "instructions": [
+      "Start i høy planke med hendene under skuldrene.",
+      "Trekk det ene kneet mot brystet mens det andre beinet holdes strakt.",
+      "Før beinet tilbake til planken og trekk frem det andre kneet. Fortsett å veksle."
+    ],
+    "tips": [
+      "Velg et tempo der du kan holde hoftene stabile."
+    ],
+    "english": {
+      "summary": "A high plank with alternating knee drives toward the chest.",
+      "instructions": [
+        "Start in a high plank with your hands under your shoulders.",
+        "Bring one knee toward your chest, keeping the other leg extended.",
+        "Return that leg to the plank and bring the other knee forward. Keep alternating."
+      ],
+      "tips": [
+        "Use a pace that lets you keep your hips steady."
+      ]
+    }
+  },
+  "athlth-native-one-arm-dumbbell-row": {
+    "summary": "Roing med én manual og støtte på en flat benk.",
+    "instructions": [
+      "Sett én hånd og kneet på samme side på benken. Hold den andre foten i gulvet og la manualen henge i den frie armen.",
+      "Trekk albuen mot hofta og før manualen mot de nederste ribbeina.",
+      "Senk manualen rolig til armen er strak. Gjenta på motsatt side."
+    ],
+    "tips": [
+      "Hold skuldrene i samme høyde mens du trekker."
+    ],
+    "english": {
+      "summary": "A one-arm dumbbell row supported by a flat bench.",
+      "instructions": [
+        "Plant one hand and the knee on the same side on the bench. Keep your other foot on the floor and let the dumbbell hang from your free arm.",
+        "Pull your elbow toward your hip to bring the dumbbell toward your lower ribs.",
+        "Lower the dumbbell slowly until your arm is straight. Repeat on the other side."
+      ],
+      "tips": [
+        "Keep your shoulders level as you pull."
+      ]
+    }
+  },
   "athlth-native-overhead-press": {
     "summary": "Stående skulderpress der du fører stangen fra øvre del av brystet til over hodet.",
     "instructions": [
@@ -436,6 +590,28 @@
       ],
       "tips": [
         "Keep your ribs over your pelvis as you lower the weight."
+      ]
+    }
+  },
+  "athlth-native-pallof-press": {
+    "summary": "Stående press i kabel som trener kjernen til å motstå rotasjon.",
+    "instructions": [
+      "Still trinsen i brysthøyde. Stå med siden mot apparatet og hold håndtaket ved brystbeinet med begge hender.",
+      "Spenn magen og press håndtaket rett frem uten å vri deg mot apparatet.",
+      "Før håndtaket rolig tilbake til brystet. Gjenta med den andre siden mot apparatet."
+    ],
+    "tips": [
+      "Velg en belastning som utfordrer deg uten at hofter eller skuldre vrir seg."
+    ],
+    "english": {
+      "summary": "A standing cable press that trains the trunk to resist rotation.",
+      "instructions": [
+        "Set the pulley at chest height. Stand side-on and hold the handle at your sternum with both hands.",
+        "Brace your trunk and press the handle straight in front of you without turning toward the pulley.",
+        "Bring the handle slowly back to your chest. Repeat with the other side facing the machine."
+      ],
+      "tips": [
+        "Choose enough tension to feel the pull while keeping your hips and shoulders square."
       ]
     }
   },
@@ -590,6 +766,28 @@
       ],
       "tips": [
         "Keep a small, steady bend in your knees."
+      ]
+    }
+  },
+  "athlth-native-step-up": {
+    "summary": "Oppsteg på kasse med en manual i hver hånd.",
+    "instructions": [
+      "Hold en manual i hver hånd langs siden. Sett hele fremre fot på en stabil kasse.",
+      "Press gjennom fremre fot og gå opp. Stå oppreist med begge føttene på kassen.",
+      "Gå kontrollert ned. Gjenta med det andre beinet."
+    ],
+    "tips": [
+      "Velg en kassehøyde som lar deg gå opp uten å skyve fra med bakerste fot."
+    ],
+    "english": {
+      "summary": "A box step-up with a dumbbell in each hand.",
+      "instructions": [
+        "Hold one dumbbell at each side. Place your whole lead foot on a stable box.",
+        "Press through your lead foot to step up. Stand tall with both feet on the box.",
+        "Step down with control. Repeat on the other side."
+      ],
+      "tips": [
+        "Choose a box height that lets you step up without pushing off the back foot."
       ]
     }
   },
@@ -934,6 +1132,28 @@
       ]
     }
   },
+  "bicep-curl": {
+    "summary": "Stående bicepscurl med en manual i hver hånd og håndflatene vendt frem i starten.",
+    "instructions": [
+      "Stå oppreist med manualene langs siden og håndflatene vendt frem.",
+      "Hold overarmene inntil kroppen og bøy albuene for å løfte manualene.",
+      "Senk manualene kontrollert til armene er nesten strake."
+    ],
+    "tips": [
+      "Hold overkroppen i ro mens du løfter."
+    ],
+    "english": {
+      "summary": "A standing curl with a dumbbell in each hand and the palms facing forward at the start.",
+      "instructions": [
+        "Stand tall with the dumbbells by your sides and your palms facing forward.",
+        "Keep your upper arms by your sides and bend your elbows to raise the weights.",
+        "Lower the weights under control until your arms are nearly straight."
+      ],
+      "tips": [
+        "Keep your torso still as the weights rise."
+      ]
+    }
+  },
   "bicycle-crunch": {
     "summary": "En crunch med rotasjon og vekslende beinbevegelse.",
     "instructions": [
@@ -1044,6 +1264,28 @@
       ]
     }
   },
+  "bodyweight-reverse-lunge": {
+    "summary": "Bakoverutfall uten ekstra vekt.",
+    "instructions": [
+      "Stå oppreist med føttene omtrent i hoftebredde.",
+      "Ta et steg bakover og bøy begge knærne til det bakre kneet er nær gulvet.",
+      "Press fra med hele fremre fot og reis deg. Gjenta med det andre beinet."
+    ],
+    "tips": [
+      "Hold fremre hæl i gulvet gjennom hele repetisjonen."
+    ],
+    "english": {
+      "summary": "A reverse lunge performed without added weight.",
+      "instructions": [
+        "Stand upright with your feet about hip-width apart.",
+        "Step back and bend both knees until the rear knee is close to the floor.",
+        "Push through the whole front foot to return to standing. Repeat with the other leg."
+      ],
+      "tips": [
+        "Keep your front heel on the floor throughout the rep."
+      ]
+    }
+  },
   "bodyweight-squat": {
     "summary": "Knebøy uten ekstra belastning trener lår og sete.",
     "instructions": [
@@ -1088,6 +1330,28 @@
       ]
     }
   },
+  "cable-crunch": {
+    "summary": "Knestående magecrunch vendt mot kabelapparatet, med tau i den øvre trinsen.",
+    "instructions": [
+      "Stå på knærne vendt mot trinsen. Hold tauet på hver side av hodet.",
+      "Pust ut og trekk ribbeina mot bekkenet mens du holder hoftene i ro.",
+      "Rett overkroppen rolig tilbake til startposisjonen."
+    ],
+    "tips": [
+      "La bevegelsen i overkroppen trekke kabelen, og hold hendene ved hodet."
+    ],
+    "english": {
+      "summary": "A kneeling crunch facing the cable machine with a rope on the high pulley.",
+      "instructions": [
+        "Kneel facing the pulley. Hold the rope beside your head with both hands.",
+        "Breathe out and curl your ribs toward your pelvis, keeping your hips in place.",
+        "Return slowly until your torso reaches the starting position."
+      ],
+      "tips": [
+        "Let your trunk move the cable and keep your hands beside your head."
+      ]
+    }
+  },
   "cable-curl": {
     "summary": "Hold albuene stabile og bøy armene kontrollert mot kabelmotstanden.",
     "instructions": [
@@ -1129,6 +1393,28 @@
       ],
       "tips": [
         "Keep your elbows softly bent through the entire arc."
+      ]
+    }
+  },
+  "cable-pallof-press": {
+    "summary": "Stående press i kabel som trener kjernen til å motstå rotasjon.",
+    "instructions": [
+      "Still trinsen i brysthøyde. Stå med siden mot apparatet og hold håndtaket ved brystbeinet med begge hender.",
+      "Spenn magen og press håndtaket rett frem uten å vri deg mot apparatet.",
+      "Før håndtaket rolig tilbake til brystet. Gjenta med den andre siden mot apparatet."
+    ],
+    "tips": [
+      "Velg en belastning som utfordrer deg uten at hofter eller skuldre vrir seg."
+    ],
+    "english": {
+      "summary": "A standing cable press that trains the trunk to resist rotation.",
+      "instructions": [
+        "Set the pulley at chest height. Stand side-on and hold the handle at your sternum with both hands.",
+        "Brace your trunk and press the handle straight in front of you without turning toward the pulley.",
+        "Bring the handle slowly back to your chest. Repeat with the other side facing the machine."
+      ],
+      "tips": [
+        "Choose enough tension to feel the pull while keeping your hips and shoulders square."
       ]
     }
   },
@@ -1286,6 +1572,28 @@
       ]
     }
   },
+  "db-bench-press": {
+    "summary": "Brystpress med to manualer på flat benk.",
+    "instructions": [
+      "Legg deg på benken med begge føttene i gulvet. Start med en manual på hver side av brystet.",
+      "Press begge manualene opp over skuldrene med håndleddene over albuene.",
+      "Senk vektene rolig til hver side av brystet."
+    ],
+    "tips": [
+      "Hold føttene i gulvet og senk begge manualene i samme tempo."
+    ],
+    "english": {
+      "summary": "A chest press with two dumbbells on a flat bench.",
+      "instructions": [
+        "Lie back with both feet on the floor. Start with a dumbbell beside each side of your chest.",
+        "Press both dumbbells over your shoulders with your wrists stacked above your elbows.",
+        "Lower the weights slowly to the sides of your chest."
+      ],
+      "tips": [
+        "Keep your feet planted and lower both weights at the same speed."
+      ]
+    }
+  },
   "db-goblet-squat": {
     "summary": "Knebøy med én manual holdt loddrett inntil brystet.",
     "instructions": [
@@ -1371,6 +1679,28 @@
       ],
       "tips": [
         "Finish tall with your ribs stacked over your pelvis."
+      ]
+    }
+  },
+  "dumbbell-shoulder-press": {
+    "summary": "Press over hodet med en manual i hver hånd. Bildene viser stående variant.",
+    "instructions": [
+      "Start med en manual ved hver skulder og håndleddene over albuene.",
+      "Press begge manualene opp til armene er nesten strake og vektene er over skuldrene.",
+      "Senk manualene kontrollert til skulderhøyde."
+    ],
+    "tips": [
+      "Hold brystkassen over bekkenet gjennom hele presset."
+    ],
+    "english": {
+      "summary": "An overhead press with a dumbbell in each hand. The pictures show the standing variant.",
+      "instructions": [
+        "Start with a dumbbell by each shoulder and your wrists above your elbows.",
+        "Press both dumbbells upward until your arms are almost straight and the weights are above your shoulders.",
+        "Lower the dumbbells under control to shoulder height."
+      ],
+      "tips": [
+        "Keep your ribs over your pelvis throughout the press."
       ]
     }
   },
@@ -1594,6 +1924,28 @@
       ]
     }
   },
+  "incline-db-curl": {
+    "summary": "Bicepscurl med manualer og ryggen støttet på en skråbenk.",
+    "instructions": [
+      "Still benken på omtrent 45 grader. Sitt med hode og rygg støttet, og la manualene henge med håndflatene frem.",
+      "Bøy begge albuene og løft manualene mot skuldrene mens overarmene holdes i ro.",
+      "Senk manualene sakte til armene er nesten strake."
+    ],
+    "tips": [
+      "Juster vinkelen på benken så skuldrene har det komfortabelt i bunnposisjonen."
+    ],
+    "english": {
+      "summary": "A dumbbell curl with the back supported on an incline bench.",
+      "instructions": [
+        "Set the bench to about 45 degrees. Sit with your head and back supported and let the dumbbells hang with your palms forward.",
+        "Bend both elbows to curl the weights toward your shoulders while keeping your upper arms still.",
+        "Lower the dumbbells slowly until your arms are nearly straight."
+      ],
+      "tips": [
+        "Adjust the incline so your shoulders are comfortable at the bottom."
+      ]
+    }
+  },
   "incline-db-press": {
     "summary": "Press med manualer på skråbenk som trener øvre bryst, skuldre og triceps.",
     "instructions": [
@@ -1613,6 +1965,28 @@
       ],
       "tips": [
         "Keep your head and upper back on the bench as you press."
+      ]
+    }
+  },
+  "kettlebell-reverse-lunge": {
+    "summary": "Bakoverutfall med én kettlebell holdt foran brystet.",
+    "instructions": [
+      "Stå oppreist og hold kettlebellen foran brystet med begge hender.",
+      "Ta et steg bakover og bøy begge knærne til det bakre kneet er like over gulvet.",
+      "Press fra med fremre fot og reis deg kontrollert. Gjenta på den andre siden."
+    ],
+    "tips": [
+      "Hold hele fremre fot i gulvet mens du senker deg."
+    ],
+    "english": {
+      "summary": "A reverse lunge with one kettlebell held in front of the chest.",
+      "instructions": [
+        "Stand tall holding the kettlebell at your chest with both hands.",
+        "Step back and bend both knees until the rear knee is just above the floor.",
+        "Push through the front foot to stand with control. Repeat on the other side."
+      ],
+      "tips": [
+        "Keep the whole front foot planted as you descend."
       ]
     }
   },
@@ -1723,6 +2097,28 @@
       ],
       "tips": [
         "Start with a smaller lowering range if you need it."
+      ]
+    }
+  },
+  "mountain-climbers": {
+    "summary": "Høy planke der du trekker knærne vekselvis mot brystet.",
+    "instructions": [
+      "Start i høy planke med hendene under skuldrene.",
+      "Trekk det ene kneet mot brystet mens det andre beinet holdes strakt.",
+      "Før beinet tilbake til planken og trekk frem det andre kneet. Fortsett å veksle."
+    ],
+    "tips": [
+      "Velg et tempo der du kan holde hoftene stabile."
+    ],
+    "english": {
+      "summary": "A high plank with alternating knee drives toward the chest.",
+      "instructions": [
+        "Start in a high plank with your hands under your shoulders.",
+        "Bring one knee toward your chest, keeping the other leg extended.",
+        "Return that leg to the plank and bring the other knee forward. Keep alternating."
+      ],
+      "tips": [
+        "Use a pace that lets you keep your hips steady."
       ]
     }
   },
@@ -2251,6 +2647,28 @@
       ],
       "tips": [
         "Keep the supporting shoulder directly over the elbow."
+      ]
+    }
+  },
+  "single-arm-db-row": {
+    "summary": "Roing med én manual og støtte på en flat benk.",
+    "instructions": [
+      "Sett én hånd og kneet på samme side på benken. Hold den andre foten i gulvet og la manualen henge i den frie armen.",
+      "Trekk albuen mot hofta og før manualen mot de nederste ribbeina.",
+      "Senk manualen rolig til armen er strak. Gjenta på motsatt side."
+    ],
+    "tips": [
+      "Hold skuldrene i samme høyde mens du trekker."
+    ],
+    "english": {
+      "summary": "A one-arm dumbbell row supported by a flat bench.",
+      "instructions": [
+        "Plant one hand and the knee on the same side on the bench. Keep your other foot on the floor and let the dumbbell hang from your free arm.",
+        "Pull your elbow toward your hip to bring the dumbbell toward your lower ribs.",
+        "Lower the dumbbell slowly until your arm is straight. Repeat on the other side."
+      ],
+      "tips": [
+        "Keep your shoulders level as you pull."
       ]
     }
   },

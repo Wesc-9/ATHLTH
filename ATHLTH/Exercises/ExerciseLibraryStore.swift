@@ -1633,6 +1633,9 @@ final class ExerciseLibraryStore: ObservableObject {
             return originalArtworkPair(for: "v-ups", in: index)
         case "athlth-native-test-bodyweight-squat":
             return originalArtworkPair(for: "bodyweight-squat", in: index)
+        case "athlth-native-lying-leg-curl":
+            return originalArtworkPair(for: "leg-curl", in: index)
+                ?? originalArtworkPair(for: "athlth-native-leg-curl", in: index)
         case "athlth-native-back-squat":
             return originalArtworkPair(for: "squat", in: index)
         case "athlth-native-goblet-squat":
