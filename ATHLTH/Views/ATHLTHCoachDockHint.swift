@@ -34,3 +34,40 @@ struct ATHLTHCoachDockHint: View {
         ))
     }
 }
+
+
+// Conversation destinations can be pushed inside a main tab's NavigationStack.
+// Suppress the root overlay for their lifetime instead of covering it locally.
+private struct ATHLTHCoachDockSuppressionKey: EnvironmentKey {
+    static var defaultValue: Binding<Set<UUID>>? { nil }
+}
+
+extension EnvironmentValues {
+    var athlthCoachDockSuppression: Binding<Set<UUID>>? {
+        get { self[ATHLTHCoachDockSuppressionKey.self] }
+        set { self[ATHLTHCoachDockSuppressionKey.self] = newValue }
+    }
+}
+
+private struct ATHLTHHideCoachDockModifier: ViewModifier {
+    @Environment(\.athlthCoachDockSuppression) private var suppression
+    @State private var token = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                guard let suppression else { return }
+                suppression.wrappedValue.insert(token)
+            }
+            .onDisappear {
+                guard let suppression else { return }
+                suppression.wrappedValue.remove(token)
+            }
+    }
+}
+
+extension View {
+    func athlthHideCoachDock() -> some View {
+        modifier(ATHLTHHideCoachDockModifier())
+    }
+}
