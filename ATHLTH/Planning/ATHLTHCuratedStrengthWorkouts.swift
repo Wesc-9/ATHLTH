@@ -51,6 +51,26 @@ enum ATHLTHCuratedStrengthWorkouts {
 
     /// Titles are presentation only. Movement identity stays tied to the
     /// existing library entry even when the athlete uses Norwegian.
+    private static let coreCollectionNorwegianTitles: [String: String] = [
+        "athlth-native-garhammer-raise": "Garhammer-løft",
+        "athlth-native-face-away-cable-crunch": "Kabelcrunch med ryggen mot apparatet",
+        "athlth-native-ab-mat-crunch": "Crunch med magematte",
+        "athlth-native-plank-pull-through": "Planke med gjennomtrekk",
+        "athlth-native-weighted-decline-crunch": "Crunch med vekt på skråbenk",
+        "athlth-native-up-down-carry": "Asymmetrisk bæring",
+        "athlth-native-reverse-crunch-with-lift": "Omvendt crunch med bekkenløft",
+        "athlth-native-short-side-plank": "Sideplanke på knær",
+        "athlth-native-copenhagen-plank-leg-raise": "Københavnerplanke med beinløft",
+        "athlth-native-ab-mat-reverse-crunch": "Omvendt crunch med magematte",
+        "athlth-native-hanging-oblique-knee-raise": "Hengende skrå kneløft",
+        "athlth-native-trx-pike": "Pike i treningsslynge",
+        "athlth-native-trx-bosu-pike": "Pike i treningsslynge på BOSU",
+        "athlth-native-strict-toes-to-bar": "Hengende beinløft helt til stang",
+        "athlth-native-90-degree-crunch": "Crunch med 90 graders knevinkel",
+        "athlth-native-weighted-v-ups": "V-ups med vekt",
+        "athlth-native-v-ups": "V-ups"
+    ]
+
     private static func displayedMoveTitle(_ name: String) -> String {
         guard ATHLTHLocalization.isNorwegian,
               let identifier = ATHLTHExerciseReferenceResolver.exerciseSourceIdentifier(
@@ -59,7 +79,7 @@ enum ATHLTHCuratedStrengthWorkouts {
         if identifier == "athlth-native-hip-thrust" {
             return "Hip thrust med stang"
         }
-        return ExerciseLibraryStore.norwegianExerciseNames[identifier] ?? name
+        return coreCollectionNorwegianTitles[identifier] ?? ExerciseLibraryStore.norwegianExerciseNames[identifier] ?? name
     }
 
     private static func entry(
@@ -451,8 +471,8 @@ enum ATHLTHCuratedStrengthWorkouts {
                   minutes: 15, difficulty: "Beginner",
                   tags: ["core collection", "core", "kjerne", "abs", "mage", "no equipment"],
                   moves: [
-                    exercise("Dead Bug", 2, 8, 30, cue: tr("8 per side.", "8 på hver side.")),
-                    exercise("Bird Dog", 2, 8, 30, cue: tr("8 per side.", "8 på hver side.")),
+                    exercise("Dead Bug", 2, 16, 30, cue: tr("8 per side.", "8 på hver side.")),
+                    exercise("Bird Dog", 2, 16, 30, cue: tr("8 per side.", "8 på hver side.")),
                     exercise("90-Degree Crunch", 2, 10, 30),
                     timedExercise("Plank", 2, 20, 30)
                   ]),
@@ -462,8 +482,8 @@ enum ATHLTHCuratedStrengthWorkouts {
                   minutes: 20, difficulty: "Intermediate",
                   tags: ["core collection", "core", "kjerne", "abs", "mage", "no equipment", "circuit"],
                   moves: [
-                    exercise("Dead Bug", 3, 8, 10, cue: tr("8 per side.", "8 på hver side.")),
-                    exercise("Bird Dog", 3, 8, 10, cue: tr("8 per side.", "8 på hver side.")),
+                    exercise("Dead Bug", 3, 16, 10, cue: tr("8 per side.", "8 på hver side.")),
+                    exercise("Bird Dog", 3, 16, 10, cue: tr("8 per side.", "8 på hver side.")),
                     timedExercise("Hollow Body Hold", 3, 20, 10),
                     timedExercise("Side Plank", 3, 40, 60, cue: tr("20 seconds per side.", "20 sekunder per side."))
                   ],
@@ -476,15 +496,15 @@ enum ATHLTHCuratedStrengthWorkouts {
                     exercise("Cable Crunch", 3, 12, 75),
                     exercise("Hanging Knee Raise", 3, 12, 75),
                     exercise("Ab Wheel Rollout", 3, 8, 75),
-                    exercise("Pallof Press", 2, 12, 45, cue: tr("12 repetitions per side.", "12 repetisjoner på hver side."))
+                    exercise("Pallof Press", 2, 24, 45, cue: tr("12 repetitions per side.", "12 repetisjoner på hver side."))
                   ]),
             entry(104, "Runner's Core", "Kjerne for løpere",
                   "Controlled trunk stability.", "Kontrollert kjernestabilitet.",
                   minutes: 20, difficulty: "Beginner",
                   tags: ["core collection","core","kjerne","abs","mage","no equipment"],
                   moves: [
-                    exercise("Dead Bug", 2, 10, 30, cue: tr("10 repetitions per side.", "10 repetisjoner på hver side.")),
-                    exercise("Bird Dog", 2, 10, 30, cue: tr("10 repetitions per side.", "10 repetisjoner på hver side.")),
+                    exercise("Dead Bug", 2, 20, 30, cue: tr("10 repetitions per side.", "10 repetisjoner på hver side.")),
+                    exercise("Bird Dog", 2, 20, 30, cue: tr("10 repetitions per side.", "10 repetisjoner på hver side.")),
                     timedExercise("Side Plank", 2, 60, 30, cue: tr("Split the hold equally between sides.", "Fordel holdetiden likt mellom sidene.")),
                     timedExercise("Plank", 2, 30, 30)
                   ]),
@@ -513,7 +533,7 @@ enum ATHLTHCuratedStrengthWorkouts {
                   minutes: 15, difficulty: "Intermediate",
                   tags: ["core collection","core","kjerne","abs","mage","gym"],
                   moves: [
-                    exercise("Pallof Press", 3, 12, 45, cue: tr("12 repetitions per side.", "12 repetisjoner på hver side.")),
+                    exercise("Pallof Press", 3, 24, 45, cue: tr("12 repetitions per side.", "12 repetisjoner på hver side.")),
                     timedExercise("Up/Down Carry", 3, 60, 60, cue: tr("30 seconds per arm position.", "30 sekunder per armposisjon."))
                   ]),
             entry(108, "No Equipment Abs", "Mage uten utstyr",
@@ -543,9 +563,9 @@ enum ATHLTHCuratedStrengthWorkouts {
                   minutes: 25, difficulty: "Intermediate",
                   tags: ["core collection","core","kjerne","abs","mage","gym","superset"],
                   moves: [
-                    exercise("Pallof Press", 3, 10, 15, cue: tr("10 repetitions per side.", "10 repetisjoner på hver side.")),
-                    exercise("Dead Bug", 3, 10, 60, cue: tr("10 repetitions per side.", "10 repetisjoner på hver side.")),
-                    exercise("Bird Dog", 3, 10, 15, cue: tr("10 repetitions per side.", "10 repetisjoner på hver side.")),
+                    exercise("Pallof Press", 3, 20, 15, cue: tr("10 repetitions per side.", "10 repetisjoner på hver side.")),
+                    exercise("Dead Bug", 3, 20, 60, cue: tr("10 repetitions per side.", "10 repetisjoner på hver side.")),
+                    exercise("Bird Dog", 3, 20, 15, cue: tr("10 repetitions per side.", "10 repetisjoner på hver side.")),
                     timedExercise("Side Plank", 3, 40, 60, cue: tr("Split the hold equally between sides.", "Fordel holdetiden likt mellom sidene."))
                   ], groups: [group(1...2, .superset, rounds: 3), group(3...4, .superset, rounds: 3)]),
             entry(111, "Hollywood Core", "Hollywood – kjernestyrke",
