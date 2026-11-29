@@ -1297,6 +1297,50 @@
       ]
     }
   },
+  "ball-leg-curl": {
+    "summary": "Liggende lårcurl der hælene ruller en treningsball.",
+    "instructions": [
+      "Ligg på ryggen med hælene på ballen og armene ut til siden for balanse. Løft hoftene.",
+      "Hold hoftene oppe og bøy knærne for å rulle ballen mot deg.",
+      "Strekk beina rolig og rull ballen fra deg mens hoftene holdes oppe."
+    ],
+    "tips": [
+      "Rull ballen kortere hvis hoftene synker når du bøyer knærne."
+    ],
+    "english": {
+      "summary": "A lying hamstring curl with the heels rolling a stability ball.",
+      "instructions": [
+        "Lie on your back with your heels on the ball and your arms out for balance. Lift your hips.",
+        "Keep your hips up and bend your knees to roll the ball toward you.",
+        "Extend your legs slowly to roll the ball away without dropping your hips."
+      ],
+      "tips": [
+        "Start with a shorter roll if your hips drop as your knees bend."
+      ]
+    }
+  },
+  "barbell-box-squat": {
+    "summary": "Knebøy med stang på ryggen der en kasse eller benk gir en fast dybde.",
+    "instructions": [
+      "Sett en stabil kasse bak deg. Legg stangen på øvre del av ryggen og sett føttene stødig.",
+      "Spenn magen og sett deg kontrollert bakover til hoftene berører kassen.",
+      "Behold spennet og press fra med begge føttene for å reise deg."
+    ],
+    "tips": [
+      "Berør kassen rolig og behold spennet i den korte pausen."
+    ],
+    "english": {
+      "summary": "A barbell back squat that uses a box or bench to set the depth.",
+      "instructions": [
+        "Set a stable box behind you. Take the bar across your upper back and plant your feet.",
+        "Brace and sit back until your hips touch the box under control.",
+        "Keep tension and press through both feet to stand up."
+      ],
+      "tips": [
+        "Touch the box with control and stay braced during the brief pause."
+      ]
+    }
+  },
   "barbell-curl": {
     "summary": "Stående bicepscurl med stang og underhåndsgrep.",
     "instructions": [
@@ -1935,6 +1979,50 @@
       ]
     }
   },
+  "db-lunge": {
+    "summary": "Utfall fremover med en manual på hver side av kroppen.",
+    "instructions": [
+      "Stå oppreist med en manual ved hver hofte.",
+      "Ta et steg frem og bøy begge knærne til det bakre kneet er like over gulvet.",
+      "Press fra med fremre fot for å gå tilbake til start, og bytt så bein."
+    ],
+    "tips": [
+      "Hold hele fremre fot i gulvet mens du senker deg."
+    ],
+    "english": {
+      "summary": "A forward lunge with one dumbbell at each side.",
+      "instructions": [
+        "Stand tall holding one dumbbell by each hip.",
+        "Step forward and bend both knees until your back knee is just above the floor.",
+        "Push through the front foot to step back to the start, then switch legs."
+      ],
+      "tips": [
+        "Keep the whole front foot planted during the descent."
+      ]
+    }
+  },
+  "db-squat": {
+    "summary": "Knebøy med en manual hengende på hver side av kroppen.",
+    "instructions": [
+      "Stå med en manual i hver hånd, armene langs siden og føttene omtrent i skulderbredde.",
+      "Bøy i hofter og knær og senk deg kontrollert med manualene tett ved sidene.",
+      "Press fra med begge føttene og reis deg helt opp."
+    ],
+    "tips": [
+      "Velg en dybde du når med begge hælene i gulvet."
+    ],
+    "english": {
+      "summary": "A squat with a dumbbell hanging at each side.",
+      "instructions": [
+        "Stand with a dumbbell in each hand, arms by your sides and feet about shoulder-width apart.",
+        "Bend your hips and knees to lower under control, keeping the dumbbells close to your sides.",
+        "Press through both feet to stand tall again."
+      ],
+      "tips": [
+        "Use a depth you can reach with both heels planted."
+      ]
+    }
+  },
   "dead-bug": {
     "summary": "En ryggliggende kjerneøvelse der motsatt arm og bein beveges samtidig.",
     "instructions": [
@@ -1998,6 +2086,28 @@
       ],
       "tips": [
         "Finish tall with your ribs stacked over your pelvis."
+      ]
+    }
+  },
+  "deep-squat-hold": {
+    "summary": "En dyp knebøy som holdes i ro med begge hælene i gulvet.",
+    "instructions": [
+      "Stå litt bredere enn skulderbredde med tærne pekende lett utover.",
+      "Senk deg til en dyp knebøy med begge hælene i gulvet.",
+      "Hold posisjonen og pust jevnt. Press deretter fra med begge føttene og reis deg."
+    ],
+    "tips": [
+      "Velg en dybde du kan holde med stødig balanse og jevn pust."
+    ],
+    "english": {
+      "summary": "A stationary deep squat held with both heels on the floor.",
+      "instructions": [
+        "Stand with your feet a little wider than shoulder width and your toes pointing slightly out.",
+        "Lower into a deep squat while keeping both heels on the floor.",
+        "Hold the position and breathe steadily, then push through both feet to stand."
+      ],
+      "tips": [
+        "Choose a depth you can hold with steady balance and even breathing."
       ]
     }
   },
@@ -2108,6 +2218,50 @@
       ],
       "tips": [
         "Aim for even pressure through both feet."
+      ]
+    }
+  },
+  "goblet-squat": {
+    "summary": "Knebøy med en kettlebell holdt tett ved brystet med begge hender.",
+    "instructions": [
+      "Hold kettlebellen i håndtaket foran brystet og stå omtrent i skulderbredde.",
+      "Bøy i hofter og knær og sett deg ned mellom føttene. Hold vekten tett ved brystet.",
+      "Press fra med hele fotsålen og reis deg opp."
+    ],
+    "tips": [
+      "La knærne følge retningen til tærne."
+    ],
+    "english": {
+      "summary": "A squat with a kettlebell held close to the chest with both hands.",
+      "instructions": [
+        "Hold the kettlebell by the horns at your chest and stand with your feet about shoulder-width apart.",
+        "Bend your hips and knees to sit down between your feet. Keep the weight near your chest.",
+        "Push through your whole feet and stand tall."
+      ],
+      "tips": [
+        "Let your knees follow the direction of your toes."
+      ]
+    }
+  },
+  "hack-squat": {
+    "summary": "Knebøy i sledeapparat med støtte for rygg og skuldre.",
+    "instructions": [
+      "Len rygg og skuldre mot putene og sett begge føttene på platen.",
+      "Frigjør sikringen og bøy i hofter og knær for å senke sleden kontrollert.",
+      "Press fra med begge føttene for å løfte sleden. Sett på sikringen etter siste repetisjon."
+    ],
+    "tips": [
+      "Stopp senkingen før hoftene eller ryggen mister kontakt med puten."
+    ],
+    "english": {
+      "summary": "A squat on a sled machine with back and shoulder support.",
+      "instructions": [
+        "Place your back and shoulders against the pads and plant both feet on the platform.",
+        "Release the stops and bend your hips and knees to lower the sled under control.",
+        "Push through both feet to raise the sled and re-engage the stops after your last rep."
+      ],
+      "tips": [
+        "Stop the descent before your hips or back lose contact with the pad."
       ]
     }
   },
@@ -2881,6 +3035,28 @@
       ]
     }
   },
+  "side-lunge": {
+    "summary": "Et utfall med kroppsvekt der du flytter tyngden over på ett bein til siden.",
+    "instructions": [
+      "Stå oppreist og ta et bredt steg til siden.",
+      "Bøy kneet på beinet du tråkket ut med, og skyv hoftene tilbake mens det andre beinet holdes strakt.",
+      "Press fra med foten du tråkket ut med og gå tilbake til stående. Gjenta på motsatt side."
+    ],
+    "tips": [
+      "Hold hælen på det bøyde beinet i gulvet."
+    ],
+    "english": {
+      "summary": "A bodyweight lunge that shifts your weight onto one leg to the side.",
+      "instructions": [
+        "Stand tall and take a wide step to one side.",
+        "Bend the stepping knee and send your hips back while the other leg stays straight.",
+        "Push through the stepping foot to return to standing. Repeat on the other side."
+      ],
+      "tips": [
+        "Keep the heel of the bending leg on the floor."
+      ]
+    }
+  },
   "side-lying-hip-abduction": {
     "summary": "Et sideliggende løft av øverste bein som trener utsiden av hoften.",
     "instructions": [
@@ -3252,6 +3428,28 @@
       ],
       "tips": [
         "Use a load that lets you keep moving smoothly."
+      ]
+    }
+  },
+  "split-squat": {
+    "summary": "Splittknebøy med kroppsvekt der begge føttene blir på samme sted.",
+    "instructions": [
+      "Sett den ene foten foran den andre, med bakerste hæl løftet.",
+      "Bøy begge knærne og senk hoftene til det bakre kneet er like over gulvet.",
+      "Press fra med fremre fot og reis deg. Fullfør repetisjonene før du bytter side."
+    ],
+    "tips": [
+      "Ha litt sideveis avstand mellom føttene for bedre balanse."
+    ],
+    "english": {
+      "summary": "A stationary split squat with both feet staying in place.",
+      "instructions": [
+        "Set one foot forward and one back, with the back heel raised.",
+        "Bend both knees to lower your hips until the back knee is just above the floor.",
+        "Push through your front foot to stand. Complete your reps before switching sides."
+      ],
+      "tips": [
+        "Give your feet a little side-to-side space for balance."
       ]
     }
   },
