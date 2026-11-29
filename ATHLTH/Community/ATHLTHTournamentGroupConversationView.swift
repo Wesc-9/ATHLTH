@@ -86,6 +86,7 @@ struct ATHLTHTournamentGroupConversationView: View {
         .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
         .navigationTitle(displayed.title)
         .navigationBarTitleDisplayMode(.inline)
+        .athlthHideCoachDock()
         .safeAreaInset(edge: .bottom) {
             if accepted &&
                 (displayed.status == "inviting" || displayed.status == "active") {
