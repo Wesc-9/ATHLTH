@@ -368,8 +368,8 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 if exercise.isRunning {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(ATHLTHLocalization.choose(
-                            english: "My interval exercise history",
-                            norwegian: "Min intervallhistorikk"
+                            english: "My running exercise history",
+                            norwegian: "Min løpshistorikk"
                         ))
                         .font(.headline)
                         if let best = ATHLTHCompoundExerciseProgress.bestMeasured(
@@ -602,7 +602,9 @@ struct ATHLTHCompoundExerciseDetailView: View {
     private func stepSummary(_ step: WorkoutTemplateBlock) -> String {
         var parts: [String] = []
         if step.isRestOrActiveRecovery {
-            parts.append(ATHLTHLocalization.choose(english: "Recovery", norwegian: "Pause"))
+            parts.append(step.isActiveRecovery
+                ? ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause")
+                : ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"))
         }
         if let duration = step.durationSeconds, duration > 0 {
             let seconds = Int(duration.rounded())
@@ -621,7 +623,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
             let seconds = Int(pace.rounded())
             parts.append(String(format: "%d:%02d /km", seconds / 60, seconds % 60))
         }
-        if let incline = step.treadmillInclinePercent, incline.isFinite {
+        if let incline = step.treadmillInclinePercent ?? step.targetGradientPercent, incline.isFinite {
             parts.append(String(format: "%.1f %%", incline))
         }
         if let zone = step.targetHeartRateZone {
