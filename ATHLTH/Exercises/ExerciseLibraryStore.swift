@@ -1037,7 +1037,6 @@ final class ExerciseLibraryStore: ObservableObject {
         "athlth-native-weighted-decline-crunch",
         "athlth-native-tabletop-sit-up",
         "athlth-native-free-strength-training",
-        "athlth-native-test-bodyweight-squat",
         // Exact catalog references missing from the standard RepDB roster
         // must remain discoverable in Exercises even with RepDB installed.
         "athlth-native-cable-curl",
@@ -1052,13 +1051,14 @@ final class ExerciseLibraryStore: ObservableObject {
 
     /// Older workout plans may still reference these stable ATHLTH-native
     /// identifiers. Keep their underlying records for history and replay,
-    /// but remove the redundant NEW choices from the library. The licensed
-    /// RepDB originals are not modified or filtered by this policy.
+    /// but remove redundant new choices and the retired internal test squat
+    /// from the library. Licensed RepDB originals are not modified.
     static let retiredNativeDuplicateSlugs: Set<String> = [
         "athlth-native-weighted-russian-twist",
         "athlth-native-six-inch-hold",
         "athlth-native-incline-dumbbell-bench-press",
-        "athlth-native-hollow-body-hold"
+        "athlth-native-hollow-body-hold",
+        "athlth-native-test-bodyweight-squat"
     ]
 
     static func isRetiredNativeDuplicate(_ entry: ExerciseLibraryEntry) -> Bool {

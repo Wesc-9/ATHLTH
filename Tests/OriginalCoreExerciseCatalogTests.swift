@@ -95,6 +95,20 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
     }
 
     @MainActor
+    func testInternalTestSquatIsNotSelectableButHistoricalIDRemains() throws {
+        let library = ExerciseLibraryStore()
+        let prototype = try XCTUnwrap(library.athlthCatalogExercises.first {
+            $0.sourceIdentifier == "athlth-native-test-bodyweight-squat"
+        })
+        XCTAssertEqual(library.entry(withID: prototype.id)?.id, prototype.id)
+        XCTAssertFalse(library.selectableExercises.contains { $0.id == prototype.id })
+        XCTAssertFalse(library.search(query: "test").contains { $0.id == prototype.id })
+        XCTAssertTrue(library.selectableExercises.contains {
+            $0.source == .repDB && $0.sourceIdentifier == "bodyweight-squat"
+        })
+    }
+
+    @MainActor
     func testUnweightedVUpsUseOnePublicIdentityAndKeepWeightedVariant() throws {
         let library = ExerciseLibraryStore()
         let native = try XCTUnwrap(library.athlthCatalogExercises.first {
@@ -218,8 +232,7 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
         // referenced by bundled training plans.
         let originalFeatured: Set<String> = [
             "athlth-native-tabletop-sit-up",
-            "athlth-native-free-strength-training",
-            "athlth-native-test-bodyweight-squat"
+            "athlth-native-free-strength-training"
         ]
         XCTAssertTrue(featured.isSuperset(of: originalFeatured))
         XCTAssertTrue(featured.contains("athlth-native-cable-curl"))
@@ -231,7 +244,8 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
             "athlth-native-weighted-russian-twist",
             "athlth-native-six-inch-hold",
             "athlth-native-incline-dumbbell-bench-press",
-            "athlth-native-hollow-body-hold"
+            "athlth-native-hollow-body-hold",
+            "athlth-native-test-bodyweight-squat"
         ]))
         let catalog = library.allExercises
         let selectableIDs = Set(library.selectableExercises.map(\.id))
