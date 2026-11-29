@@ -413,6 +413,15 @@ enum AchievementEffectPreference:
     }
 }
 
+struct ATHLTHWorkoutSetupAccountRecord: Codable, Equatable {
+    let mode: String
+    let editedAt: Double
+
+    var valid: Bool {
+        WorkoutSetupPreference(rawValue: mode) != nil && editedAt.isFinite && editedAt >= 0
+    }
+}
+
 enum WorkoutSetupPreference: String, CaseIterable, Identifiable {
     case lastUsed
     case basic
@@ -1702,6 +1711,35 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(watchConnected, forKey: "settings.watchConnected")
         defaults.set(spotifyConnected, forKey: "settings.spotifyConnected")
         defaults.set(homeAssistantConnected, forKey: "settings.homeAssistantConnected")
+    }
+
+    // Account-scoped preference. Only an explicit user choice is authored;
+    // changing one workout's setup must not change the account default.
+    func selectAccountWorkoutSetup(_ preference: WorkoutSetupPreference, ownerID: UUID) {
+        let record = ATHLTHWorkoutSetupAccountRecord(
+            mode: preference.rawValue, editedAt: Date().timeIntervalSince1970
+        )
+        AccountLocalStorage.write(record, name: "workoutSetupAccountPreference", userID: ownerID)
+        workoutSetupPreference = preference
+    }
+
+    func accountWorkoutSetupRecord(ownerID: UUID) -> ATHLTHWorkoutSetupAccountRecord? {
+        AccountLocalStorage.read(ATHLTHWorkoutSetupAccountRecord.self,
+                                 name: "workoutSetupAccountPreference", userID: ownerID)
+    }
+
+    func applyAccountWorkoutSetup(_ record: ATHLTHWorkoutSetupAccountRecord, ownerID: UUID) {
+        guard let preference = WorkoutSetupPreference(rawValue: record.mode) else { return }
+        AccountLocalStorage.write(record, name: "workoutSetupAccountPreference", userID: ownerID)
+        if workoutSetupPreference != preference { workoutSetupPreference = preference }
+    }
+
+    func restoreAccountWorkoutSetup(ownerID: UUID) {
+        if let record = accountWorkoutSetupRecord(ownerID: ownerID) {
+            applyAccountWorkoutSetup(record, ownerID: ownerID)
+        } else if workoutSetupPreference != .lastUsed {
+            workoutSetupPreference = .lastUsed
+        }
     }
 
     func resolvedAdvancedSetup(
