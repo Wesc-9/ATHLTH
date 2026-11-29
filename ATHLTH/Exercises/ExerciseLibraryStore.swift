@@ -1896,6 +1896,8 @@ final class ExerciseLibraryStore: ObservableObject {
         "Be treningspartneren fjerne vektskiven før du senker knærne i gulvet."
     ]
     private static let coreCollectionTips: [String: (english: String, norwegian: String)] = [
+        "weighted-plank": ("Start with a light plate and have a partner remove it before you lower your knees.", "Start med en lett vektskive og be en treningspartner fjerne den før du senker knærne."),
+        "tabletop-sit-up": ("Lift only as far as you can keep your shins steady without swinging.", "Løft bare så langt at du kan holde leggene i ro uten å ta sats."),
         "v-ups": ("Bend your knees slightly if needed and avoid jerking your neck.", "Bøy knærne litt ved behov og unngå rykk i nakken."),
         "weighted-v-ups": ("Master unweighted V-ups first and start with a light plate.", "Mestre V-ups uten vekt først og start med en lett vektskive."),
         "garhammer-raise": ("Keep the knee angle fixed; avoid momentum.", "Hold knevinkelen stabil og unngå sving."),
@@ -1915,9 +1917,10 @@ final class ExerciseLibraryStore: ObservableObject {
         "90-degree-crunch": ("Keep your shins still and exhale as you curl up.", "Hold leggene i ro og pust ut når du løfter overkroppen.")
     ]
 
-    private static let coreCollectionNorwegianSummaries: [String: String] = Dictionary(uniqueKeysWithValues: nativeSeeds.filter { coreCollectionDifficulty[$0.slug] != nil }.map { ("athlth-native-" + $0.slug, $0.norwegianInstruction) })
+    private static let coreCollectionNorwegianSummaries: [String: String] = Dictionary(uniqueKeysWithValues: nativeSeeds.filter { coreCollectionDifficulty[$0.slug] != nil || $0.slug == "tabletop-sit-up" }.map { ("athlth-native-" + $0.slug, $0.norwegianInstruction) })
 
     private static let coreCollectionEnglishSteps: [String: [String]] = [
+        "tabletop-sit-up": ["Lie on your back with your hips and knees bent about 90 degrees and your shins parallel to the floor.", "Cross your arms over your chest and raise your torso while keeping your legs steady and your feet in the air.", "Lower your torso slowly to the floor before the next repetition."],
         "v-ups": ["Lie on your back with legs extended and arms overhead.","Raise your torso and legs together, reaching toward your feet.","Lower slowly to the starting position without swinging."],
         "weighted-v-ups": ["Lie on your back holding a light weight securely in both hands above your chest, legs extended.","Raise your torso and straight legs together, reaching the weight toward your feet.","Lower both slowly without swinging or letting the weight pull your shoulders back."],
         "90-degree-crunch": ["Lie on your back with hips and knees bent to 90 degrees, shins parallel to the floor.","Exhale and curl your shoulder blades off the floor while keeping your legs still.","Lower slowly without pulling on your neck or swinging your legs."],
@@ -1937,6 +1940,7 @@ final class ExerciseLibraryStore: ObservableObject {
         "weighted-decline-crunch": ["Secure your feet on a decline bench and hold a light plate against your chest.","Curl your ribcage toward your pelvis without sitting fully upright.","Lower slowly and avoid jerking or pulling with your hips."]
     ]
     private static let coreCollectionNorwegianSteps: [String: [String]] = [
+        "tabletop-sit-up": ["Ligg på ryggen med hofter og knær bøyd omtrent 90 grader og leggene vannrett.", "Kryss armene over brystet og løft overkroppen mens beina holdes i ro og føttene er i lufta.", "Senk overkroppen rolig helt ned før neste repetisjon."],
         "v-ups": ["Ligg på ryggen med strake bein og armene over hodet.","Løft overkroppen og beina samtidig og strekk hendene mot føttene.","Senk kontrollert tilbake uten svingmoment."],
         "weighted-v-ups": ["Ligg på ryggen med en lett vekt i begge hender over brystet og strake bein.","Løft overkroppen og beina samtidig og før vekten mot føttene.","Senk begge kontrollert uten sving eller at vekten trekker skuldrene bakover."],
         "90-degree-crunch": ["Ligg på ryggen med hofter og knær bøyd 90 grader og leggene parallelle med gulvet.","Pust ut og løft skulderbladene fra gulvet mens beina holdes i ro.","Senk rolig uten å dra i nakken eller svinge beina."],

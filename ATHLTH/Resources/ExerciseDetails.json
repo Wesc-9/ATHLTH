@@ -32,6 +32,28 @@
       "Unngå å overstrekkes i korsryggen på toppen."
     ]
   },
+  "bear-plank-hold": {
+    "summary": "Et lavt hold på hender og tær som trener kjernestabilitet.",
+    "instructions": [
+      "Stå på alle fire med hendene under skuldrene.",
+      "Sett tærne i gulvet og løft begge knær noen centimeter.",
+      "Pust mens du holder, og sett så knærne ned."
+    ],
+    "tips": [
+      "Hold hoftene i vater og ryggen lang."
+    ],
+    "english": {
+      "summary": "A low four-point hold that trains trunk stability.",
+      "instructions": [
+        "Start on hands and knees with hands under shoulders.",
+        "Tuck your toes and lift both knees a few centimeters.",
+        "Hold while breathing, then set your knees down."
+      ],
+      "tips": [
+        "Keep your hips level and your back long."
+      ]
+    }
+  },
   "bicycle-crunch": {
     "summary": "En crunch med rotasjon og vekslende beinbevegelse.",
     "instructions": [
@@ -73,6 +95,50 @@
       ],
       "tips": [
         "Keep your hips level when you reach."
+      ]
+    }
+  },
+  "bird-dog-hold": {
+    "summary": "Et hold med motsatt arm og bein strakt ut.",
+    "instructions": [
+      "Stå på alle fire med ryggen i nøytral stilling.",
+      "Strekk én arm frem og motsatt bein bakover.",
+      "Hold i planlagt tid, før begge tilbake og bytt side."
+    ],
+    "tips": [
+      "Hold linningen vannrett."
+    ],
+    "english": {
+      "summary": "A held reach with one arm and the opposite leg.",
+      "instructions": [
+        "Start on hands and knees with a neutral back.",
+        "Reach one arm forward and the opposite leg back.",
+        "Hold for the planned time, then return and switch sides."
+      ],
+      "tips": [
+        "Keep the waistband level."
+      ]
+    }
+  },
+  "boat-pose": {
+    "summary": "Et sittende balansehold med løftede bein.",
+    "instructions": [
+      "Sitt med bøyde knær og len deg bakover med lang rygg.",
+      "Løft føttene til leggene er omtrent vannrette, og strekk armene frem.",
+      "Hold og pust, og senk føttene rolig."
+    ],
+    "tips": [
+      "Behold bøyde knær hvis ryggen runder seg når du strekker beina."
+    ],
+    "english": {
+      "summary": "A seated balance hold with the legs raised.",
+      "instructions": [
+        "Sit with knees bent and lean back with a long spine.",
+        "Lift your feet until your shins are about horizontal, then reach your arms forward.",
+        "Hold and breathe, then lower your feet."
+      ],
+      "tips": [
+        "Keep the knees bent if straightening them makes your back round."
       ]
     }
   },
@@ -142,6 +208,72 @@
       ]
     }
   },
+  "clamshells": {
+    "summary": "En sideliggende hofterotasjon som trener utsiden av setet.",
+    "instructions": [
+      "Ligg på siden med bøyde knær og hælene samlet.",
+      "Løft øverste kne mens hælene fortsatt berører hverandre og bekkenet ligger i ro.",
+      "Senk kneet rolig og gjenta på begge sider."
+    ],
+    "tips": [
+      "Stopp løftet før øverste hofte ruller bakover."
+    ],
+    "english": {
+      "summary": "A side-lying hip rotation that trains the outer glutes.",
+      "instructions": [
+        "Lie on your side with knees bent and heels together.",
+        "Open the top knee while keeping the heels touching and the pelvis still.",
+        "Lower the knee slowly and repeat on both sides."
+      ],
+      "tips": [
+        "Stop the lift before your top hip rolls backward."
+      ]
+    }
+  },
+  "clamshells-hold": {
+    "summary": "Et hold i den åpne posisjonen av muslingøvelsen.",
+    "instructions": [
+      "Ligg på siden med hoftene stablet, knærne bøyd og hælene samlet.",
+      "Løft øverste kne uten å rulle øverste hofte bakover.",
+      "Pust mens du holder. Senk rolig og bytt side."
+    ],
+    "tips": [
+      "Åpne bare så langt at føttene fortsatt holder kontakt."
+    ],
+    "english": {
+      "summary": "A hold at the open position of a clamshell.",
+      "instructions": [
+        "Lie on your side with hips stacked, knees bent, and heels touching.",
+        "Lift the top knee without moving the top hip backward.",
+        "Hold while breathing, then lower and switch sides."
+      ],
+      "tips": [
+        "Use an opening you can hold with your feet still together."
+      ]
+    }
+  },
+  "cocoons": {
+    "summary": "En crunch der knær og hender føres mot hverandre.",
+    "instructions": [
+      "Ligg på ryggen med armene over hodet og beina litt over gulvet.",
+      "Løft skuldrene, trekk begge knær inn og før hendene mot leggene.",
+      "Strekk rolig ut igjen."
+    ],
+    "tips": [
+      "Bruk et utslag du kan kontrollere uten å ta sats."
+    ],
+    "english": {
+      "summary": "An abdominal curl that brings the knees and hands toward each other.",
+      "instructions": [
+        "Lie on your back with arms overhead and legs hovering slightly.",
+        "Curl your shoulders up, tuck both knees, and sweep your hands toward your shins.",
+        "Reverse slowly to the long position."
+      ],
+      "tips": [
+        "Keep the range small enough to avoid swinging."
+      ]
+    }
+  },
   "crunches": {
     "summary": "Et kort løft av øvre rygg som trener magemusklene.",
     "instructions": [
@@ -183,6 +315,72 @@
       ],
       "tips": [
         "Shorten the reach if your lower back begins to lift."
+      ]
+    }
+  },
+  "dead-bug-hold": {
+    "summary": "Et ryggliggende hold med motsatt arm og bein strakt ut.",
+    "instructions": [
+      "Ligg på ryggen med armene opp og hofter og knær bøyd omtrent 90 grader.",
+      "Før én arm over hodet og strekk motsatt bein mens korsryggen holder kontakt med gulvet.",
+      "Pust mens du holder. Før begge tilbake og bytt side."
+    ],
+    "tips": [
+      "Hold hælen litt høyere hvis korsryggen begynner å løfte seg."
+    ],
+    "english": {
+      "summary": "A supine hold with opposite limbs extended.",
+      "instructions": [
+        "Lie on your back with arms up and hips and knees bent about 90 degrees.",
+        "Reach one arm overhead and the opposite leg forward while the lower back stays against the floor.",
+        "Hold and breathe, then return and switch sides."
+      ],
+      "tips": [
+        "Keep the extended heel higher if your back starts lifting."
+      ]
+    }
+  },
+  "glute-bridge": {
+    "summary": "Et hofteløft fra gulvet som trener setemuskulaturen.",
+    "instructions": [
+      "Ligg på ryggen med bøyde knær og begge føttene flatt i gulvet.",
+      "Press gjennom føttene og løft hoftene til skuldre, hofter og knær ligger på linje.",
+      "Stans kort og senk hoftene rolig."
+    ],
+    "tips": [
+      "Hold ribbeina nede på toppen."
+    ],
+    "english": {
+      "summary": "A floor-based hip extension for the glutes.",
+      "instructions": [
+        "Lie on your back with both knees bent and both feet flat.",
+        "Press through your feet and raise your hips until shoulders, hips, and knees line up.",
+        "Pause, then lower the hips slowly."
+      ],
+      "tips": [
+        "Keep the ribs down at the top."
+      ]
+    }
+  },
+  "glute-bridge-hold": {
+    "summary": "Et statisk seteløft med begge føttene i gulvet.",
+    "instructions": [
+      "Ligg på ryggen med føttene flatt, knærne bøyd og armene langs sidene.",
+      "Løft hoftene til knær, hofter og skuldre ligger på linje.",
+      "Pust jevnt i holdet, og senk rolig."
+    ],
+    "tips": [
+      "Fordel trykket jevnt mellom føttene."
+    ],
+    "english": {
+      "summary": "A bridge hold with both feet grounded.",
+      "instructions": [
+        "Lie on your back with feet flat, knees bent, and arms at your sides.",
+        "Lift your hips until knees, hips, and shoulders line up.",
+        "Breathe in the raised position, then lower with control."
+      ],
+      "tips": [
+        "Aim for even pressure through both feet."
       ]
     }
   },
@@ -249,6 +447,28 @@
       ],
       "tips": [
         "Finish by squeezing the glutes with the ribs down."
+      ]
+    }
+  },
+  "hollow-body-hold": {
+    "summary": "Et lavt hold som trener kjernen til å motstå svai.",
+    "instructions": [
+      "Ligg på ryggen med armene over hodet og beina strake.",
+      "Press korsryggen mot gulvet og løft skuldre og hæler litt.",
+      "Pust mens du holder, og senk begge rolig etterpå."
+    ],
+    "tips": [
+      "Hold beina litt høyere hvis korsryggen begynner å svaie."
+    ],
+    "english": {
+      "summary": "A low hold that trains the trunk to resist arching.",
+      "instructions": [
+        "Lie on your back with arms overhead and legs straight.",
+        "Press your lower back into the floor and lift shoulders and heels slightly.",
+        "Hold and breathe, then lower both under control."
+      ],
+      "tips": [
+        "Raise your legs a little if the lower back starts arching."
       ]
     }
   },
@@ -362,6 +582,94 @@
       ]
     }
   },
+  "reverse-plank": {
+    "summary": "Et hold med strake bein og støtte på hender og hæler.",
+    "instructions": [
+      "Sitt med strake bein og håndflatene i gulvet bak deg.",
+      "Press gjennom hender og hæler og løft hoftene til kroppen danner en lang linje.",
+      "Pust mens du holder, og senk hoftene rolig."
+    ],
+    "tips": [
+      "Hold nakken i linje med overkroppen."
+    ],
+    "english": {
+      "summary": "A straight-leg hold supported by the hands and heels.",
+      "instructions": [
+        "Sit with legs extended and palms on the floor behind you.",
+        "Press into your palms and heels, then lift your hips into a long line.",
+        "Hold and breathe, then lower the hips slowly."
+      ],
+      "tips": [
+        "Keep the neck in line with your torso."
+      ]
+    }
+  },
+  "reverse-plank-dips": {
+    "summary": "En kort albuebøy og pressbevegelse fra omvendt planke med strake bein.",
+    "instructions": [
+      "Sett hendene og hælene i gulvet og løft til omvendt planke.",
+      "Bøy albuene et kort stykke bakover mens hoftene fortsatt er over gulvet.",
+      "Press kontrollert opp igjen og gjenta."
+    ],
+    "tips": [
+      "Bruk et lite utslag som lar deg holde skuldrene stabile."
+    ],
+    "english": {
+      "summary": "A small elbow bend and press from a straight-leg reverse plank.",
+      "instructions": [
+        "Plant your palms and heels and lift into a reverse plank.",
+        "Bend the elbows backward a short way while the hips stay off the floor.",
+        "Press back up with control and repeat."
+      ],
+      "tips": [
+        "Keep the range small enough to control the shoulders."
+      ]
+    }
+  },
+  "reverse-tabletop-hip-pulses": {
+    "summary": "Korte hoftebevegelser fra omvendt bordposisjon med strake armer.",
+    "instructions": [
+      "Sett begge hender og føtter i gulvet med bøyde knær. Løft hoftene til bordposisjon.",
+      "Hold albuene strake og senk hoftene noen centimeter.",
+      "Stram setet for å løfte tilbake til vannrett og gjenta den korte bevegelsen."
+    ],
+    "tips": [
+      "La føttene stå på samme sted hele tiden."
+    ],
+    "english": {
+      "summary": "Short hip movements from reverse tabletop with straight arms.",
+      "instructions": [
+        "Plant both palms and both feet with the knees bent, and lift your hips to tabletop.",
+        "Keep your elbows straight and lower the hips a few centimeters.",
+        "Squeeze your glutes to lift back to level and repeat the short movement."
+      ],
+      "tips": [
+        "Keep the feet in the same place throughout."
+      ]
+    }
+  },
+  "reverse-tabletop-hold": {
+    "summary": "Et statisk hold med bøyde knær og støtte på begge hender og føtter.",
+    "instructions": [
+      "Sitt med begge føttene flatt i gulvet og håndflatene bak deg.",
+      "Press hoftene opp til overkroppen og lårene danner et vannrett bord.",
+      "Hold med strake armer, og senk kontrollert."
+    ],
+    "tips": [
+      "Hold skuldrene unna ørene."
+    ],
+    "english": {
+      "summary": "A bent-knee hold supported by both palms and feet.",
+      "instructions": [
+        "Sit with both feet flat and both palms behind you.",
+        "Press the hips up until the torso and thighs form a level tabletop.",
+        "Hold with straight arms, then lower under control."
+      ],
+      "tips": [
+        "Keep the shoulders away from the ears."
+      ]
+    }
+  },
   "russian-twist": {
     "summary": "En sittende rotasjon med kroppsvekt som trener siden av overkroppen.",
     "instructions": [
@@ -381,6 +689,116 @@
       ],
       "tips": [
         "Start with a small range you can keep under control."
+      ]
+    }
+  },
+  "scissor-kicks": {
+    "summary": "En veksling der strake bein krysses lavt over gulvet.",
+    "instructions": [
+      "Ligg på ryggen med hendene under hoftene og løft begge strake bein litt.",
+      "Kryss én ankel over den andre, åpne igjen og bytt hvilket bein som går øverst.",
+      "Hold jevn rytme og senk begge beina når du er ferdig."
+    ],
+    "tips": [
+      "Hold beina litt høyere hvis korsryggen mister kontakt med gulvet."
+    ],
+    "english": {
+      "summary": "A low crisscross of straight legs that challenges the trunk.",
+      "instructions": [
+        "Lie on your back with hands beneath the hips and lift both straight legs slightly.",
+        "Cross one ankle over the other, uncross, and alternate which leg goes on top.",
+        "Keep a steady rhythm and lower both legs when finished."
+      ],
+      "tips": [
+        "Raise the legs a little if you cannot keep the lower back supported."
+      ]
+    }
+  },
+  "side-lying-hip-abduction": {
+    "summary": "Et sideliggende løft av øverste bein som trener utsiden av hoften.",
+    "instructions": [
+      "Ligg på siden med nederste kne litt bøyd og øverste bein strakt.",
+      "Løft øverste bein uten å rulle bekkenet bakover.",
+      "Senk kontrollert og bytt side etter planen."
+    ],
+    "tips": [
+      "La tærne på øverste fot peke fremover."
+    ],
+    "english": {
+      "summary": "A side-lying upper-leg lift for the outer hip.",
+      "instructions": [
+        "Lie on your side with the lower knee slightly bent and the top leg straight.",
+        "Raise the straight top leg without rolling the pelvis backward.",
+        "Lower under control, then switch sides as planned."
+      ],
+      "tips": [
+        "Keep the top toes facing forward."
+      ]
+    }
+  },
+  "side-lying-hip-abduction-hold": {
+    "summary": "Et hold med øverste bein strakt og løftet for å trene utsiden av hoften.",
+    "instructions": [
+      "Ligg på siden med strake, stablede bein og hodet støttet av nederste arm.",
+      "Løft øverste bein omtrent 30 til 45 grader uten å rulle bakover.",
+      "Pust mens du holder, senk og gjenta på motsatt side."
+    ],
+    "tips": [
+      "La tærne på øverste fot peke fremover."
+    ],
+    "english": {
+      "summary": "A hold with the straight upper leg raised to train the outer hip.",
+      "instructions": [
+        "Lie on your side with straight stacked legs and your head supported by the lower arm.",
+        "Raise the straight top leg to about 30 to 45 degrees without rolling backward.",
+        "Hold and breathe, then lower and repeat on the other side."
+      ],
+      "tips": [
+        "Keep the upper toes facing forward."
+      ]
+    }
+  },
+  "side-lying-hip-adduction": {
+    "summary": "Et sideliggende løft av nederste bein som trener innsiden av låret.",
+    "instructions": [
+      "Ligg på siden og sett øverste fot flatt i gulvet foran det strake nederste beinet.",
+      "Løft nederste bein litt mens øverste fot blir i gulvet.",
+      "Senk rolig og tren begge sider."
+    ],
+    "tips": [
+      "Hold hoftene stablet mens nederste bein beveger seg."
+    ],
+    "english": {
+      "summary": "A side-lying lower-leg lift that trains the inner thigh.",
+      "instructions": [
+        "Lie on your side and plant the top foot in front of the straight bottom leg.",
+        "Lift the straight bottom leg a short distance, keeping the top foot planted.",
+        "Lower slowly and complete both sides."
+      ],
+      "tips": [
+        "Keep the hips stacked as the lower leg moves."
+      ]
+    }
+  },
+  "side-lying-hip-adduction-hold": {
+    "summary": "Et statisk hold for innsiden av låret, med øverste fot i gulvet.",
+    "instructions": [
+      "Ligg på siden med støtte under hodet. Kryss det bøyde øverste beinet foran og sett foten flatt.",
+      "Løft nederste bein strakt uten å rulle bekkenet.",
+      "Pust mens du holder, senk og bytt side."
+    ],
+    "tips": [
+      "Bruk en høyde du kan holde uten å bøye nederste kne."
+    ],
+    "english": {
+      "summary": "A long-leg hold for the inner thigh with the top foot planted.",
+      "instructions": [
+        "Lie on your side, support your head, and cross the bent top leg in front with its foot flat.",
+        "Lift the straight bottom leg without rolling the pelvis.",
+        "Hold and breathe, then lower and switch sides."
+      ],
+      "tips": [
+        "Choose a height you can hold without bending the bottom knee."
       ]
     }
   },
@@ -406,6 +824,116 @@
       ]
     }
   },
+  "side-plank-leg-lift": {
+    "summary": "Sideplanke på underarmen med løft av øverste bein.",
+    "instructions": [
+      "Løft deg opp i sideplanke med albuen under skulderen.",
+      "Løft øverste bein strakt mens hoftene holder høyden og ligger over hverandre.",
+      "Senk beinet kontrollert og gjenta på begge sider."
+    ],
+    "tips": [
+      "Bruk et mindre løft hvis hoftene begynner å synke."
+    ],
+    "english": {
+      "summary": "A forearm side plank with a moving upper leg.",
+      "instructions": [
+        "Lift into side plank with your elbow below your shoulder.",
+        "Raise the straight upper leg while keeping the hips lifted and stacked.",
+        "Lower it with control and repeat on both sides."
+      ],
+      "tips": [
+        "Use a smaller lift if your hips start to drop."
+      ]
+    }
+  },
+  "side-plank-leg-lift-hold": {
+    "summary": "Et statisk hold i sideplanke med øverste bein løftet.",
+    "instructions": [
+      "Sett støttende albue under skulderen og løft hoftene.",
+      "Løft øverste bein strakt til en høyde du kan holde med tærne frem.",
+      "Pust jevnt. Senk beinet og hoftene før du bytter side."
+    ],
+    "tips": [
+      "Hold støtteskulderen rett over albuen."
+    ],
+    "english": {
+      "summary": "A forearm side-plank hold with the upper leg raised.",
+      "instructions": [
+        "Line up your supporting elbow under the shoulder and lift your hips.",
+        "Raise the straight upper leg to a position you can hold with the toes forward.",
+        "Breathe steadily, then lower the leg and hips before switching sides."
+      ],
+      "tips": [
+        "Keep the supporting shoulder directly over the elbow."
+      ]
+    }
+  },
+  "single-arm-plank": {
+    "summary": "Et høyt plankehold med støtte på én hånd og begge føttene.",
+    "instructions": [
+      "Start i høy planke med føttene litt bredere enn hoftebredde.",
+      "Flytt vekten til én hånd og legg den andre hånden på hoften eller korsryggen.",
+      "Hold med bryst og hofter mot gulvet. Sett hånden ned og bytt arm."
+    ],
+    "tips": [
+      "Stå bredere med føttene hvis hoftene roterer."
+    ],
+    "english": {
+      "summary": "A high-plank hold supported by one hand and both feet.",
+      "instructions": [
+        "Set up in a high plank with your feet a little wider than hip-width.",
+        "Shift weight to one hand and place the other hand on your hip or lower back.",
+        "Hold with your chest and hips facing the floor, then reset and switch arms."
+      ],
+      "tips": [
+        "Widen your foot stance if the hips rotate."
+      ]
+    }
+  },
+  "single-leg-glute-bridge": {
+    "summary": "Et seteløft på én fot med det frie beinet strakt.",
+    "instructions": [
+      "Ligg på ryggen, sett én fot i gulvet og strekk det andre beinet.",
+      "Press gjennom foten i gulvet til skulder, hofte og arbeidskne ligger på linje.",
+      "Senk kontrollert og gjenta på begge sider."
+    ],
+    "tips": [
+      "Hold bekkenet i vater uten å svaie i korsryggen."
+    ],
+    "english": {
+      "summary": "A glute bridge on one foot with the free leg extended.",
+      "instructions": [
+        "Lie on your back, plant one foot and extend the other leg.",
+        "Press through the planted foot until the shoulder, hip and working knee line up.",
+        "Lower under control and repeat on both sides."
+      ],
+      "tips": [
+        "Keep the pelvis level without arching your lower back."
+      ]
+    }
+  },
+  "single-leg-glute-bridge-hold": {
+    "summary": "Et statisk seteløft på én fot med det frie kneet bøyd.",
+    "instructions": [
+      "Ligg på ryggen, sett én fot i gulvet og løft det andre låret med kneet bøyd.",
+      "Press gjennom foten i gulvet og løft hoftene til det er en rett linje fra skulderen til arbeidskneet.",
+      "Pust mens du holder. Senk og bytt side."
+    ],
+    "tips": [
+      "Hold det frie kneet i ro og hoftene i vater."
+    ],
+    "english": {
+      "summary": "A one-foot bridge hold with the free knee bent.",
+      "instructions": [
+        "Lie on your back, plant one foot and raise the other thigh with the knee bent.",
+        "Press through the planted foot and lift the hips into a straight line from shoulder to working knee.",
+        "Hold while breathing, then lower and switch sides."
+      ],
+      "tips": [
+        "Keep the free knee still and the hips level."
+      ]
+    }
+  },
   "sit-ups": {
     "summary": "En øvelse der du løfter overkroppen fra liggende til sittende med bøyde knær.",
     "instructions": [
@@ -425,6 +953,28 @@
       ],
       "tips": [
         "Set your feet where you can keep them steady without pulling on your neck."
+      ]
+    }
+  },
+  "six-inch-hold": {
+    "summary": "Et lavt magehold med begge strake bein litt løftet.",
+    "instructions": [
+      "Ligg på ryggen med strake bein og armene langs sidene.",
+      "Stram magen og løft hode, skuldre og hæler litt mens korsryggen blir i gulvet.",
+      "Pust mens du holder, og senk rolig."
+    ],
+    "tips": [
+      "Hold beina litt høyere hvis korsryggen begynner å løfte seg."
+    ],
+    "english": {
+      "summary": "A low abdominal hold with both straight legs raised slightly.",
+      "instructions": [
+        "Lie on your back with straight legs and arms by your sides.",
+        "Brace and raise your head, shoulders and heels slightly while your lower back stays down.",
+        "Hold and breathe, then lower slowly."
+      ],
+      "tips": [
+        "Keep the legs a little higher if the lower back begins to lift."
       ]
     }
   },
@@ -513,6 +1063,50 @@
       ],
       "tips": [
         "Use a modest lift and keep your neck in line with your spine."
+      ]
+    }
+  },
+  "supine-windshield-wipers": {
+    "summary": "En ryggliggende rotasjon der de bøyde beina beveges sammen.",
+    "instructions": [
+      "Ligg på ryggen med armene ut til sidene og begge knærne bøyd over hoftene.",
+      "Senk beina samlet mot én side, og stopp før en skulder løfter seg.",
+      "Før beina tilbake til midten og gjenta på motsatt side."
+    ],
+    "tips": [
+      "Beveg deg rolig og hold begge skuldrene støttet mot gulvet."
+    ],
+    "english": {
+      "summary": "A supine trunk rotation with the legs moving together.",
+      "instructions": [
+        "Lie on your back with arms out to the sides and both knees bent over the hips.",
+        "Tip the bent legs together toward one side, stopping before a shoulder lifts.",
+        "Return to the center and repeat on the other side."
+      ],
+      "tips": [
+        "Move slowly and keep both shoulders supported."
+      ]
+    }
+  },
+  "v-sit": {
+    "summary": "Et sittende balansehold i V-form med strake bein.",
+    "instructions": [
+      "Sitt med strake bein og len deg litt bakover.",
+      "Løft begge beina og strekk armene frem mens du balanserer på sitteknutene.",
+      "Pust mens du holder, og senk beina kontrollert."
+    ],
+    "tips": [
+      "Velg en høyde der du klarer å holde brystet oppe."
+    ],
+    "english": {
+      "summary": "A seated V-shaped balance hold with straight legs.",
+      "instructions": [
+        "Sit with legs extended and lean back slightly.",
+        "Lift both legs and reach your arms forward while balancing on your sitting bones.",
+        "Hold and breathe, then lower your legs under control."
+      ],
+      "tips": [
+        "Use a height you can hold without collapsing through your chest."
       ]
     }
   },

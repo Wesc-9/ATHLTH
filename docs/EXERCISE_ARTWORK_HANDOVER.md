@@ -19,8 +19,8 @@
 
 ## Øvelsestekst på bokmål og engelsk
 
-- `ExerciseNames.json` og `ExerciseDetails.json` har gjennomgåtte tekster for 26 eksisterende RepDB-oppføringer, inkludert de tre nye bildeseriene. Hver oppføring har norsk navn og beskrivelse, tre steg og ett teknikktips på begge språk. Øvelses-ID-ene er uendret.
-- Engelsk original og eksisterende oversettelsesflyt brukes for oppføringer som ennå ikke er gjennomgått. Neste tekstpulje starter med øvrige illustrerte kjerneøvelser.
+- `ExerciseNames.json` og `ExerciseDetails.json` har gjennomgåtte tekster for alle 53 RepDB-oppføringene med egne ATHLTH-bilder, inkludert de tre nye bildeseriene. Hver oppføring har norsk navn og beskrivelse, tre steg og ett teknikktips på begge språk. Øvelses-ID-ene er uendret.
+- Engelsk original og eksisterende oversettelsesflyt brukes for oppføringer som ennå ikke er gjennomgått. Ved nye bildeleveranser gjennomgås også navn, beskrivelse, utførelse og tips på bokmål og engelsk.
 
 ## Bilder for den interne magekatalogen
 
