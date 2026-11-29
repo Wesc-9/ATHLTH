@@ -870,7 +870,7 @@ struct ATHLTHCoachRuleComposer: View {
                         Text(category.title)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(bronze)
-                        LazyVGrid(columns: commandColumns, alignment: .leading, spacing: 8) {
+                        VStack(spacing: 8) {
                             ForEach(choices) { metric in
                                 commandTile(metric)
                             }
@@ -886,24 +886,23 @@ struct ATHLTHCoachRuleComposer: View {
             metrics = ATHLTHCoachCommandSelection.adding(metric, to: metrics, multiple: target.isGroup)
             if metric == .ownMessage { showingOwnMessages = true }
         } label: {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack {
-                    Image(systemName: commandSymbol(metric))
-                        .font(.system(size: 19, weight: .medium))
-                    Spacer()
-                    Image(systemName: "plus")
-                        .font(.caption.weight(.semibold))
-                        .padding(7)
-                        .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
-                }
-                .foregroundStyle(bronze)
+            HStack(spacing: 14) {
+                Image(systemName: commandSymbol(metric))
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(bronze)
+                    .frame(width: 26)
                 Text(metric.title)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(ink)
                     .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Image(systemName: "plus")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(bronze)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 82, alignment: .topLeading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
             .contentShape(Rectangle())
         }
