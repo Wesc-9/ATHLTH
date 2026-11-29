@@ -56,11 +56,9 @@
 
 - Fronthev med vektstang (`barbell-front-raise`) har tre ATHLTH-bilder med svart løftepil i mellomposisjonen og oppdatert teknikkbeskrivelse på bokmål og engelsk.
 
-- Fronthev med EZ-stang (`ez-bar-front-raise`) har tre ATHLTH-bilder med den vinklede stangen og en svart løftepil i mellomposisjonen. Utførelsen og teknikktipset er oppdatert på bokmål og engelsk.
+- **Tekst ferdig, bilder gjenstår:** seks ytterligere skulderoppføringer (`ez-bar-front-raise`, `straight-bar-cable-front-raise`, `behind-the-back-barbell-shrug`, `chest-supported-dumbbell-shrug`, `dumbbell-upright-row`, `band-shoulder-external-rotation`) har nå gjennomgått bokmål og engelsk. Totalt 170 offentlige oppføringer med gjennomgått tekst; 164 med både bilder og gjennomgått tekst. Eksisterende bildefallback beholdes.
 
-- **Tekst ferdig, bilder gjenstår:** fem ytterligere skulderoppføringer (`straight-bar-cable-front-raise`, `behind-the-back-barbell-shrug`, `chest-supported-dumbbell-shrug`, `dumbbell-upright-row`, `band-shoulder-external-rotation`) har nå gjennomgått bokmål og engelsk. Totalt 170 offentlige oppføringer med gjennomgått tekst; 165 med både bilder og gjennomgått tekst. Eksisterende bildefallback beholdes.
-
-- **Tekst ferdig, bilder gjenstår:** 16 ytterligere armoppføringer (`cable-hammer-curl`, `barbell-preacher-curl`, `concentration-curl`, `cross-body-hammer-curl`, `ez-bar-curl`, `db-preacher-curl`, `db-reverse-curl`, `incline-hammer-curl`, `seated-dumbbell-curl`, `spider-curl`, `zottman-curl`, `machine-bicep-curl`, `cable-tricep-kickback`, `tricep-kickback`, `single-arm-tricep-pushdown`, `v-bar-tricep-pushdown`) har nå gjennomgått bokmål og engelsk. Totalt 186 offentlige oppføringer med gjennomgått tekst; 165 med både bilder og gjennomgått tekst. Eksisterende bildefallback beholdes.
+- **Tekst ferdig, bilder gjenstår:** 16 ytterligere armoppføringer (`cable-hammer-curl`, `barbell-preacher-curl`, `concentration-curl`, `cross-body-hammer-curl`, `ez-bar-curl`, `db-preacher-curl`, `db-reverse-curl`, `incline-hammer-curl`, `seated-dumbbell-curl`, `spider-curl`, `zottman-curl`, `machine-bicep-curl`, `cable-tricep-kickback`, `tricep-kickback`, `single-arm-tricep-pushdown`, `v-bar-tricep-pushdown`) har nå gjennomgått bokmål og engelsk. Totalt 186 offentlige oppføringer med gjennomgått tekst; 164 med både bilder og gjennomgått tekst. Eksisterende bildefallback beholdes.
 
 ## Bilder for den interne magekatalogen
 
