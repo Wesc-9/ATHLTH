@@ -463,4 +463,26 @@ final class WorkoutDeviceRelayClaimPolicyTests: XCTestCase {
             standaloneID: local, sharedSourceID: source))
     }
 
+
+    func testSharedStartExpiresWithoutReplayingOnReconnect() {
+        let local = UUID(), source = UUID(), lobby = UUID()
+        func shared(createdAt: Date?, expiresAt: Date, now: Date) -> Bool {
+            WorkoutDeviceRelayClaimPolicy.accepts(
+                source: "ipad", target: "apple_watch", kind: "run",
+                payloadTarget: "apple_watch", payloadKind: "run", payloadVersion: 3,
+                standaloneID: local, sharedSourceID: source, sharedSessionID: lobby,
+                createdAt: createdAt, expiresAt: expiresAt,
+                claimedDeviceID: "device-a", expectedDeviceID: "device-a",
+                completedAt: nil, failedAt: nil, now: now)
+        }
+        let expiry = now.addingTimeInterval(60)
+        XCTAssertTrue(shared(createdAt: now, expiresAt: expiry, now: now.addingTimeInterval(20)))
+        XCTAssertFalse(shared(createdAt: now, expiresAt: expiry, now: now.addingTimeInterval(60)))
+        XCTAssertFalse(shared(createdAt: now, expiresAt: now.addingTimeInterval(600), now: now.addingTimeInterval(90)))
+        XCTAssertFalse(shared(createdAt: now, expiresAt: now.addingTimeInterval(600), now: now))
+        XCTAssertFalse(shared(createdAt: nil, expiresAt: expiry, now: now))
+        XCTAssertFalse(shared(createdAt: now.addingTimeInterval(10), expiresAt: expiry, now: now))
+        XCTAssertFalse(shared(createdAt: Date(timeIntervalSince1970: .infinity), expiresAt: expiry, now: now))
+    }
+
 }

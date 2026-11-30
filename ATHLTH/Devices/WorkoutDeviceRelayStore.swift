@@ -175,11 +175,14 @@ private struct WorkoutDeviceRelayInsert:
     let commandKind: String
     let payload:
         WorkoutDeviceRelayEnvelope
+    // Omit for legacy commands to retain the established server default.
+    var expiresAt: Date? = nil
 
     enum CodingKeys:
         String,
         CodingKey
     {
+        case expiresAt = "expires_at"
         case userID = "user_id"
         case clientRequestID =
             "client_request_id"
@@ -243,6 +246,21 @@ private struct WorkoutDeviceRelayRecord:
 /// Validates the server-claimed envelope before any Watch/HealthKit side
 /// effects. Old or mismatched relay rows are never interpreted as starts.
 enum WorkoutDeviceRelayClaimPolicy {
+    /// A coordinated start is an interactive action, not a durable offline
+    /// job. Only a short reconnect window is allowed. Recorded results and
+    /// already-confirmed receipt reconciliation are not subject to this age.
+    static let sharedStartLifetime: TimeInterval = 60
+
+    static func isFreshSharedStart(createdAt: Date?, expiresAt: Date, now: Date) -> Bool {
+        guard let createdAt else { return false }
+        let age = now.timeIntervalSince(createdAt)
+        let lifetime = expiresAt.timeIntervalSince(createdAt)
+        return age.isFinite && lifetime.isFinite &&
+            age >= -5 && age < sharedStartLifetime &&
+            lifetime > 0 && lifetime <= sharedStartLifetime + 5 &&
+            expiresAt > now
+    }
+
     static func accepts(
         source: String,
         target: String,
@@ -253,6 +271,7 @@ enum WorkoutDeviceRelayClaimPolicy {
         standaloneID: UUID? = nil,
         sharedSourceID: UUID? = nil,
         sharedSessionID: UUID? = nil,
+        createdAt: Date? = nil,
         expiresAt: Date,
         claimedDeviceID: String?,
         expectedDeviceID: String,
@@ -267,7 +286,8 @@ enum WorkoutDeviceRelayClaimPolicy {
             expiresAt.timeIntervalSince1970.isFinite &&
             ((payloadVersion == 1 && standaloneID == nil && sharedSourceID == nil && sharedSessionID == nil) ||
                 (payloadVersion == 2 && standaloneID != nil && sharedSourceID == nil && sharedSessionID == nil && (kind == "run" || kind == "walk")) ||
-                (payloadVersion == 3 && standaloneID != nil && sharedSourceID != nil && ["run", "walk", "strength"].contains(kind))) &&
+                (payloadVersion == 3 && standaloneID != nil && sharedSourceID != nil && ["run", "walk", "strength"].contains(kind) &&
+                    isFreshSharedStart(createdAt: createdAt, expiresAt: expiresAt, now: now))) &&
             claimedDeviceID == expectedDeviceID &&
             !expectedDeviceID.isEmpty &&
             completedAt == nil && failedAt == nil
@@ -873,7 +893,9 @@ final class WorkoutDeviceRelayStore:
                     envelope
                         .kind
                         .rawValue,
-                payload: correlatedEnvelope
+                payload: correlatedEnvelope,
+                expiresAt: envelope.version == 3
+                    ? Date().addingTimeInterval(WorkoutDeviceRelayClaimPolicy.sharedStartLifetime) : nil
             )
 
         do {
@@ -1159,6 +1181,7 @@ final class WorkoutDeviceRelayStore:
                 standaloneID: record.payload.standaloneSessionID,
                 sharedSourceID: record.payload.sharedLobbySourceID,
                 sharedSessionID: record.payload.sharedLobbySessionID,
+                createdAt: record.createdAt,
                 expiresAt: record.expiresAt,
                 claimedDeviceID: record.claimedByDeviceID,
                 expectedDeviceID: ATHLTHDeviceRole.persistentDeviceID,
