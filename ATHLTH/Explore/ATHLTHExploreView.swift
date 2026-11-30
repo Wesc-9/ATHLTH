@@ -59,6 +59,7 @@ struct ExploreDiscoveryHubView: View {
                 .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity)
             }
+            .athlthScrollPhaseProbe(.explore)
             .background(ATHLTHPremiumCanvas())
             .navigationTitle("Discover")
             .navigationBarTitleDisplayMode(.inline)
