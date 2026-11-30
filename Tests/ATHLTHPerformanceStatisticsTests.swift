@@ -21,4 +21,16 @@ final class ATHLTHPerformanceStatisticsTests: XCTestCase {
         XCTAssertEqual(stats.median, 12)
         XCTAssertEqual(stats.p95, 12)
     }
+
+    func testNear120HzIntervalsAreCountedSeparatelyFrom60And80Hz() throws {
+        let intervals = [1.0 / 120, 1.0 / 120, 1.0 / 80, 1.0 / 60, 0.025]
+        let percent = try XCTUnwrap(ATHLTHRefreshCadenceStatistics.near120Percent(intervals))
+        XCTAssertEqual(percent, 40, accuracy: 0.001)
+    }
+
+    func testNear120HzDoesNotInventMeasurements() throws {
+        XCTAssertNil(ATHLTHRefreshCadenceStatistics.near120Percent([.nan, .infinity, 0, -1]))
+        XCTAssertEqual(try XCTUnwrap(ATHLTHRefreshCadenceStatistics.near120Percent([1.0 / 60])), 0)
+        XCTAssertEqual(try XCTUnwrap(ATHLTHRefreshCadenceStatistics.near120Percent([1.0 / 120])), 100)
+    }
 }
