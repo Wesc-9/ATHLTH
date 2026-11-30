@@ -1390,6 +1390,7 @@ struct AppRootView: View {
                 spotifyPlaylist: workout.spotifyPlaylist, spotifyAutoplay: workout.spotifyAutoplayOnStart ?? false,
                 friends: [], socialMode: .remote, gearIDs: Set(workout.gearIDs ?? []))
             configuration.advancedWorkout = workout
+            configuration.simplePresentation = envelope.simplePresentation
             try await WorkoutLaunchCoordinator.startRunQuick(configuration: configuration, session: appSession,
                 settings: settings, gear: gear, phoneWorkout: phoneWorkout, watchConnection: watchConnection,
                 spotify: spotifyPlayback, ghostRace: ghostRace, workoutMirroring: workoutMirroring,
@@ -1401,6 +1402,7 @@ struct AppRootView: View {
                 friends: [], socialMode: .remote, gearIDs: Set(workout.gearIDs ?? []))
             configuration.route = route
             configuration.advancedWorkout = workout
+            configuration.simplePresentation = envelope.simplePresentation
             try await WorkoutLaunchCoordinator.startWalkQuick(configuration: configuration, settings: settings,
                 gear: gear, phoneWorkout: phoneWorkout, watchConnection: watchConnection, spotify: spotifyPlayback,
                 workoutMirroring: workoutMirroring, session: appSession, standaloneSessionID: localID,

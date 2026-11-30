@@ -11,6 +11,7 @@ struct ATHLTHRunModePreviewView: View {
     let steps: [WorkoutTemplateBlock]
     let isGoalSelected: Bool
     let isGhostSelected: Bool
+    var showsUnselectedLocation = true
 
     private let ink = ATHLTHTrainDesign.ink
     private let bronze = ATHLTHTrainDesign.bronze
@@ -30,7 +31,7 @@ struct ATHLTHRunModePreviewView: View {
                     }
                     .font(.caption.weight(.medium))
                     .foregroundStyle(ink)
-                } else {
+                } else if showsUnselectedLocation {
                     // Use the device's map position if already authorized.
                     // Never infer a GPS trace before an unscripted run starts.
                     Map(initialPosition: .userLocation(fallback: .automatic)) {
@@ -57,7 +58,7 @@ struct ATHLTHRunModePreviewView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 15))
                     .accessibilityIdentifier("athlth-planned-run-location-map")
                 }
-            } else {
+            } else if showsUnselectedLocation {
                 Label(
                     ATHLTHLocalization.choose(
                         english: "Map preview is available for outdoor workouts",

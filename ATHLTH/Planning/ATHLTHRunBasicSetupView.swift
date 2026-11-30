@@ -27,6 +27,7 @@ struct ATHLTHRunBasicSetupView: View {
     /// Basic offers one simple coach toggle; Advanced owns the full rules.
     var audioCoachEnabled: Binding<Bool>? = nil
 
+    @State private var confirmFreeReset = false
     private let ink = ATHLTHTrainDesign.ink
     private let bronze = ATHLTHTrainDesign.bronze
 
@@ -62,8 +63,7 @@ struct ATHLTHRunBasicSetupView: View {
 
             if mode != .free || isGoalSelected || isGhostSelected {
                 Button(role: .destructive) {
-                    onChooseStandardMode?()
-                    mode = .free
+                    confirmFreeReset = true
                 } label: {
                     Label(ATHLTHLocalization.choose(
                         english: "Return to free running", norwegian: "Tilbake til fri løping"),
@@ -86,6 +86,15 @@ struct ATHLTHRunBasicSetupView: View {
                 .athlthTrainPaper()
                 .accessibilityIdentifier("athlth-basic-audio-coach")
             }
+        }
+        .confirmationDialog(ATHLTHLocalization.choose(
+            english: "Return to free training?", norwegian: "Gå tilbake til fri trening?"),
+            isPresented: $confirmFreeReset, titleVisibility: .visible) {
+            Button(ATHLTHLocalization.choose(english: "Remove workout content", norwegian: "Fjern øktinnhold"), role: .destructive) {
+                onChooseStandardMode?()
+                mode = .free
+            }
+            Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
         }
         .onChange(of: environment) { _, value in
             if value != .outdoor && mode == .route {
@@ -139,7 +148,8 @@ struct ATHLTHRunBasicSetupView: View {
                     workoutTitle: selectedWorkoutTitle,
                     steps: structuredSteps,
                     isGoalSelected: isGoalSelected,
-                    isGhostSelected: isGhostSelected
+                    isGhostSelected: isGhostSelected,
+                    showsUnselectedLocation: false
                 )
                 .accessibilityIdentifier("athlth-quick-run-map-preview")
             }

@@ -34,6 +34,33 @@ final class WorkoutDeviceRelayClaimPolicyTests: XCTestCase {
         )
     }
 
+    func testSimplePresentationSurvivesRelayWithoutChangingOriginalRecipe() throws {
+        let workout = PlannedSession(id: UUID(), title: "Walk", kind: .walking,
+            scheduledStart: nil, durationMinutes: 30, targetDistanceKilometers: nil,
+            targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
+        var envelope = WorkoutDeviceRelayEnvelope(
+            kind: .walk, target: .iPhone,
+            workoutPayload: SocialWorkoutInvitePayload(workout: workout),
+            watchAudioCoach: nil, ghostTargetDurationSeconds: nil, ghostUpdates: nil,
+            spotifyPlaylist: nil, spotifyAutoplay: false, gearIDs: [])
+        envelope.clientRequestID = UUID()
+        for simple in [true, false] {
+            envelope.simplePresentation = simple
+            let bytes = try JSONEncoder().encode(envelope)
+            let decoded = try JSONDecoder().decode(WorkoutDeviceRelayEnvelope.self, from: bytes)
+            XCTAssertEqual(decoded.simplePresentation, simple)
+            XCTAssertEqual(decoded.clientRequestID, envelope.clientRequestID)
+            XCTAssertEqual(decoded.workoutPayload.workout.id, workout.id)
+        }
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(envelope)) as? [String: Any])
+        legacy.removeValue(forKey: "simplePresentation")
+        let decoded = try JSONDecoder().decode(WorkoutDeviceRelayEnvelope.self,
+            from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertNil(decoded.simplePresentation)
+        XCTAssertEqual(decoded.clientRequestID, envelope.clientRequestID)
+    }
+
     func testValidIpadCommandIsAccepted() {
         XCTAssertTrue(accepts())
         XCTAssertTrue(accepts(target: "iphone", kind: "run",

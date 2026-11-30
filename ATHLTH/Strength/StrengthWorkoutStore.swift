@@ -3316,7 +3316,8 @@ final class StrengthWorkoutStore: ObservableObject {
             advancedConfiguration:
                 advancedConfiguration,
             allowsLiveExerciseBuilding:
-                true
+                true,
+            simplePresentation: trackingMode == .simple
         )
         startPhoneSensorCaptureIfEligible()
 
@@ -4083,6 +4084,7 @@ final class StrengthWorkoutStore: ObservableObject {
         Self.beginStrengthGroup(&launchedWorkout, selected: 0,
                                 at: launchStartedAt)
         launchedWorkout.relayRequestID = relayRequestID
+        launchedWorkout.simplePresentation = trackingMode == .simple
         launchedWorkout.sourceWorkoutTemplateID = session.workoutTemplateID
         launchedWorkout.plannedTrainingPlace = session.plannedTrainingPlace
         launchedWorkout.liveHeartRateTargetZone =

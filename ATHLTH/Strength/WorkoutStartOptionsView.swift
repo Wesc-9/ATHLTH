@@ -1102,6 +1102,12 @@ struct WorkoutStartOptionsView: View {
         }
         configured.gearIDs = Array(selectedGearIDs)
         configured.plannedTrainingPlace = selectedTrainingPlace
+        if trackingMode == .simple {
+            // Explicit per-workout choice, including opting out of inherited autoplay.
+            configured.spotifyPlaylist = spotify.isConnected ? selectedSpotifyPlaylist : nil
+            configured.spotifyAutoplayOnStart = spotify.isConnected &&
+                selectedSpotifyPlaylist != nil && spotifyAutoplay
+        }
         // A target selected before the workout is preserved for the Watch and
         // the strength log. Measured zones are computed only from actual HR.
         if targetHeartRateZone != session.targetAlertConfiguration?.heartRateZone {

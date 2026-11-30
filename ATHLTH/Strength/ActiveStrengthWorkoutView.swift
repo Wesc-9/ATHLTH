@@ -111,7 +111,7 @@ struct ActiveStrengthWorkoutView: View {
                         ScrollView {
                             VStack(spacing: 18) {
                                 TrainTogetherStatusStrip()
-                                if workout.trackingMode == .advanced && settings.resolvedAdvancedSetup(for: .strength) {
+                                if !usesSimplePresentation(workout) {
                                     addExerciseCard(workout)
                                 } else {
                                     simpleFreeStrengthCard(workout: workout)
@@ -2175,10 +2175,15 @@ struct ActiveStrengthWorkoutView: View {
         return appSession.updateSavedWorkoutTemplate(source, id: source.id)
     }
 
+    private func usesSimplePresentation(_ workout: StrengthWorkoutLog) -> Bool {
+        workout.simplePresentation ?? (workout.trackingMode == .simple ||
+            !settings.resolvedAdvancedSetup(for: .strength))
+    }
+
     private func strengthResultCard(
         _ workout: StrengthWorkoutLog, awaitingWatch: Bool
     ) -> some View {
-        let simple = workout.trackingMode == .simple || !settings.resolvedAdvancedSetup(for: .strength)
+        let simple = usesSimplePresentation(workout)
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Label(
@@ -2352,7 +2357,7 @@ struct ActiveStrengthWorkoutView: View {
                 onContinue: {
                     showingFinishConfirmation = false
                 },
-                simpleMode: workout.trackingMode == .simple || !settings.resolvedAdvancedSetup(for: .strength)
+                simpleMode: usesSimplePresentation(workout)
             )
         }
     }
@@ -4608,7 +4613,7 @@ struct ActiveStrengthWorkoutView: View {
                             ).clockDuration,
                             systemImage: "clock"
                         )
-                        .font(settings.resolvedAdvancedSetup(for: .strength)
+                        .font(!usesSimplePresentation(workout)
                               ? .system(size: 15, weight: .bold, design: .rounded)
                               : .title2.weight(.semibold))
                         .monospacedDigit()

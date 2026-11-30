@@ -202,6 +202,13 @@ struct ATHLTHQuickRunStartFooter: View {
             }
             .foregroundStyle(ATHLTHTrainDesign.bronze)
 
+            if !canStart && !starting {
+                Label(ATHLTHLocalization.choose(
+                    english: "Choose the missing workout content before starting.",
+                    norwegian: "Velg manglende øktinnhold før du starter."), systemImage: "info.circle")
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
             if !simpleDeviceAvailable {
                 Label(ATHLTHLocalization.choose(
                     english: "Apple Watch unavailable. Choose iPhone or reconnect your watch.",

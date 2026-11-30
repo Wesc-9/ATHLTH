@@ -2706,14 +2706,14 @@ struct RunQuickStartSheet: View {
                         PerWorkoutAudioCoachView(
                             draft: $audioCoachDraft,
                             showRouteOptions: selectedRoute != nil,
-                            showStructuredOptions: (mode == .structured && (selectedWorkout != nil || advancedWorkout != nil)) || plannedSession != nil,
+                            showStructuredOptions: (mode == .structured && (basicGoalSelected || selectedWorkout != nil || advancedWorkout != nil)) || plannedSession != nil,
                             triggerAvailability: selectedWorkout.map {
                                 ATHLTHCoachTriggerAvailability.running(
                                     steps: watchRunningWorkoutTransfer(from: $0).steps,
                                     hasRoute: guidanceRoute != nil,
                                     isOutdoor: environment == .outdoor)
                             } ?? .basicCoach(activity: .running, hasRoute: guidanceRoute != nil,
-                                structured: (mode == .structured && advancedWorkout != nil) || plannedSession != nil),
+                                structured: (mode == .structured && (basicGoalSelected || advancedWorkout != nil)) || plannedSession != nil),
                             simpleMode: true
                         )
                     } label: {
@@ -3621,7 +3621,7 @@ struct RunQuickStartSheet: View {
         var routeAlerts =
             routeGuardianDraft
                 .configuration
-        if !isAdvancedSetup {
+        if environment != .outdoor || (!isAdvancedSetup && guidanceRoute == nil) {
             routeAlerts.enabled = false
         }
 
@@ -3730,6 +3730,9 @@ struct RunQuickStartSheet: View {
                 liveSharing.prepareOneWorkoutSharing(false)
                 launchFailure = failure
             } else {
+                if plannedSession == nil && mode == .free && !forceBasicSetup && !isAdvancedSetup {
+                    settings.defaultFreeRunEnvironment = runEnvironment
+                }
                 dismiss()
             }
         }

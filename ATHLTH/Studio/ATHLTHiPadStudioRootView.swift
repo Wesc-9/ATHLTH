@@ -1716,6 +1716,10 @@ struct ATHLTHiPadStudioRootView: View {
                     workoutPayload: SocialWorkoutInvitePayload(workout: TrainTogetherLiveDraftStore.invitationSnapshot(workout)),
                     watchAudioCoach: nil, ghostTargetDurationSeconds: nil, ghostUpdates: nil,
                     spotifyPlaylist: nil, spotifyAutoplay: false, gearIDs: [])
+                if kind == .run || kind == .walk {
+                    envelope.simplePresentation = !settings.resolvedAdvancedSetup(
+                        for: kind == .walk ? .walking : .running)
+                }
                 envelope.version = 3
                 envelope.standaloneSessionID = workout.id
                 envelope.sharedLobbySourceID = source

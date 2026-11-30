@@ -868,6 +868,8 @@ struct StrengthWorkoutLog: Identifiable, Codable, Hashable {
     /// The same optional planned venue can be shown in preparation, live
     /// training and the saved strength summary, without claiming GPS check-in.
     var plannedTrainingPlace: ATHLTHTrainingPlace? = nil
+    /// Stable presentation choice; adding sets need not change the UI mode.
+    var simplePresentation: Bool? = nil
 
     /// One pure elapsed clock for live strength, hybrid, summary and
     /// recovery. Only explicit checkpoint downtime is excluded; ordinary
