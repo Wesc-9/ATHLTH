@@ -381,6 +381,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
                 let week = home.week
                 let width = geometry.size.width
                 let split = width >= 730 && !dynamicTypeSize.isAccessibilitySize
+                let threeCards = width >= 960 && !dynamicTypeSize.isAccessibilitySize
 
                 // Keep the mountain hero fixed while the cards scroll in
                 // their own content area. The existing plan button stays live.
@@ -401,17 +402,21 @@ struct ATHLTHStudioEditorialDashboardView: View {
                             ATHLTHiPadLiveWorkoutStatusCard()
                             let upcoming = nextWorkouts(from: home.upcoming)
 
-                            if split {
-                                StudioHomeEqualCardRow(spacing: 18,
-                                    rightWidth: min(390, max(270, min(width, 1500) * 0.30))) {
+                            if threeCards {
+                                let rowWidth = min(width, 1500) - 44
+                                let readinessWidth = min(330, max(240, rowWidth * 0.27))
+                                let calendarWidth = min(340, max(205, rowWidth * 0.26))
+                                let workoutWidth = max(0, rowWidth - readinessWidth - calendarWidth - 36)
+                                StudioHomeThreeCardRow(spacing: 18, centerWidth: calendarWidth, rightWidth: readinessWidth) {
+                                    nextWorkoutCard(upcoming, availableWidth: max(0, workoutWidth - 32))
                                     ATHLTHStudioHomeAgendaCard(onOpenWorkout: onOpenWorkout)
                                     compactReadinessCard
                                 }
                             } else {
+                                nextWorkoutCard(upcoming, availableWidth: max(280, width - 64))
                                 ATHLTHStudioHomeAgendaCard(onOpenWorkout: onOpenWorkout)
                                 compactReadinessCard
                             }
-                            nextWorkoutCard(upcoming, availableWidth: max(280, min(width, 1500) - 64))
 
                             weekCard(week, width: width)
                             progressCard(wide: split, data: home.analytics, week: week)
@@ -1955,5 +1960,37 @@ private struct ATHLTHStudioHomeAgendaCard: View {
             else { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary) }
         }.foregroundStyle(ATHLTHStudioStyle.ink).padding(9)
             .background(ATHLTHStudioStyle.canvas, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+
+/// Preserve the featured workout on the left and readiness on the right.
+/// The agenda occupies its own center column; all three share their row height.
+private struct StudioHomeThreeCardRow: Layout {
+    let spacing: CGFloat
+    let centerWidth: CGFloat
+    let rightWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews,
+                      cache: inout ()) -> CGSize {
+        guard subviews.count == 3 else { return .zero }
+        let width = proposal.width ?? (subviews[0].sizeThatFits(.unspecified).width + centerWidth + rightWidth + spacing * 2)
+        let widths = [max(0, width - centerWidth - rightWidth - spacing * 2), centerWidth, rightWidth]
+        let height = widths.indices.map { index in
+            subviews[index].sizeThatFits(.init(width: widths[index], height: nil)).height
+        }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize,
+                       subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else { return }
+        let widths = [max(0, bounds.width - centerWidth - rightWidth - spacing * 2), centerWidth, rightWidth]
+        var x = bounds.minX
+        for index in widths.indices {
+            subviews[index].place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading,
+                                  proposal: .init(width: widths[index], height: bounds.height))
+            x += widths[index] + spacing
+        }
     }
 }
