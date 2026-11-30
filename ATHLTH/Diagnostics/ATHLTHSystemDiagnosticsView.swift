@@ -73,7 +73,7 @@ struct ATHLTHSystemDiagnosticsView: View {
                     }
                 }
                 .disabled(scrollProbe.running)
-                Toggle(ATHLTHLocalization.choose(english: "120 Hz request (test only)", norwegian: "120 Hz-forespørsel (kun test)"), isOn: $requestHighCadence)
+                Toggle(ATHLTHLocalization.choose(english: "Request 120 Hz during scrolling (test only)", norwegian: "Be om 120 Hz under scrolling (kun test)"), isOn: $requestHighCadence)
                     .disabled(scrollProbe.running)
                 Button {
                     scrollProbe.start(area: testArea, highCadence: requestHighCadence)
@@ -86,7 +86,7 @@ struct ATHLTHSystemDiagnosticsView: View {
                         scrollProbe.stop()
                     }
                 }
-                Text(ATHLTHLocalization.choose(english: "Select Home or Library, start, and scroll continuously. Active scroll phases include deceleration on instrumented views. Other areas are manually labelled. Display-link callbacks and target intervals are not rendered FPS. Compare the adaptive and high-rate-request tests. Turn off Low Power Mode and Settings > Accessibility > Motion > Limit Frame Rate.", norwegian: "Velg Hjem eller Bibliotek, start og scroll sammenhengende. Aktiv scrolling inkluderer etterrulling i instrumenterte visninger. Andre områder merkes manuelt. Skjermsignaler og målintervaller er ikke faktisk rendret FPS. Sammenlign adaptiv test og høyfrekvenstest. Slå av strømsparing og Innstillinger > Tilgjengelighet > Bevegelse > Begrens bildefrekvens."))
+                Text(ATHLTHLocalization.choose(english: "Select an instrumented area, start, and scroll continuously. The explicit high-rate request is active only while scrolling, including deceleration; idle uses a lower cadence. Synchronization is manually labelled. Display-link callbacks and target intervals are not rendered FPS. Compare the adaptive and high-rate-request tests. Turn off Low Power Mode and Settings > Accessibility > Motion > Limit Frame Rate.", norwegian: "Velg et instrumentert område, start og scroll sammenhengende. Høyfrekvensforespørselen brukes kun under scrolling, inkludert etterrulling; i hvile brukes lavere frekvens. Synkronisering merkes manuelt. Skjermsignaler og målintervaller er ikke faktisk rendret FPS. Sammenlign adaptiv test og høyfrekvenstest. Slå av strømsparing og Innstillinger > Tilgjengelighet > Bevegelse > Begrens bildefrekvens."))
                     .font(.caption)
                 if scrollProbe.running {
                     Text(ATHLTHLocalization.choose(english: "Measuring…", norwegian: "Måler…"))
@@ -374,7 +374,7 @@ struct ATHLTHSystemDiagnosticsView: View {
 
 
 enum ATHLTHPerformanceArea: String, CaseIterable, Codable {
-    case home, library, training, routes, community, synchronization
+    case home, library, training, routes, community, insights, explore, profile, synchronization
 
     var title: String {
         switch self {
@@ -383,6 +383,9 @@ enum ATHLTHPerformanceArea: String, CaseIterable, Codable {
         case .training: return ATHLTHLocalization.choose(english: "Training engine", norwegian: "Treningsmotor")
         case .routes: return ATHLTHLocalization.choose(english: "Maps and routes", norwegian: "Kart og ruter")
         case .community: return "Community"
+        case .insights: return ATHLTHLocalization.choose(english: "Insights", norwegian: "Innsikt")
+        case .explore: return ATHLTHLocalization.choose(english: "Explore", norwegian: "Utforsk")
+        case .profile: return ATHLTHLocalization.choose(english: "Profile", norwegian: "Profil")
         case .synchronization: return ATHLTHLocalization.choose(english: "Device synchronization", norwegian: "Enhetssynkronisering")
         }
     }
@@ -476,6 +479,7 @@ final class ATHLTHScrollProbe: NSObject, ObservableObject {
     private var area: ATHLTHPerformanceArea = .library
     private var highCadence = false
     private var highRequestApplied = false
+    private var requestingHighRate = false
     private var scrollingSources: Set<UUID> = []
     private var previousScrolling = false
     private var scrollIntervals: [Double] = []
@@ -492,11 +496,31 @@ final class ATHLTHScrollProbe: NSObject, ObservableObject {
     private func setScrolling(area: ATHLTHPerformanceArea, source: UUID, active: Bool) {
         guard running, self.area == area else { return }
         if active { scrollingSources.insert(source) } else { scrollingSources.remove(source) }
+        updateFrameRateRequest()
         if scrollingSources.isEmpty {
             previousScrolling = false
             scrollWindowDuration = 0
             scrollWindowCount = 0
         }
+    }
+
+    private func updateFrameRateRequest() {
+        guard highCadence, let link else { return }
+        let shouldRequest = !scrollingSources.isEmpty && (maximum ?? 0) >= 120 &&
+            ATHLTHSystemResourcePolicy.current == .normal &&
+            UIApplication.shared.applicationState == .active
+        guard shouldRequest != requestingHighRate else { return }
+        requestingHighRate = shouldRequest
+        if shouldRequest {
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+            highRequestApplied = true
+        } else {
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 60, preferred: 30)
+        }
+    }
+
+    @objc private func resourceConditionsChanged(_ notification: Notification) {
+        updateFrameRateRequest()
     }
 
     override init() {
@@ -549,6 +573,7 @@ final class ATHLTHScrollProbe: NSObject, ObservableObject {
         scrollWindowCount = 0
         fastestSustained = nil
         highRequestApplied = false
+        requestingHighRate = false
         startTime = CACurrentMediaTime()
         lastMemoryTime = startTime
         baseline = Self.memoryMiB()
@@ -557,10 +582,11 @@ final class ATHLTHScrollProbe: NSObject, ObservableObject {
         Self.activeProbe = self
         NotificationCenter.default.addObserver(self, selector: #selector(interrupted(_:)), name: UIApplication.willResignActiveNotification, object: nil)
         let displayLink = CADisplayLink(target: self, selector: #selector(tick(_:)))
-        if highCadence, let maximum, maximum > 60, ATHLTHSystemResourcePolicy.current == .normal {
-            // Deliberate capability test only. The OS can still decline this hint.
-            displayLink.preferredFrameRateRange = CAFrameRateRange(minimum: Float(maximum), maximum: Float(maximum), preferred: Float(maximum))
-            highRequestApplied = true
+        if highCadence {
+            // Start quietly; phase changes alone request the higher cadence.
+            displayLink.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 60, preferred: 30)
+            NotificationCenter.default.addObserver(self, selector: #selector(resourceConditionsChanged(_:)), name: ProcessInfo.powerStateDidChangeNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(resourceConditionsChanged(_:)), name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
         }
         displayLink.add(to: .main, forMode: .common)
         link = displayLink
@@ -622,6 +648,8 @@ final class ATHLTHScrollProbe: NSObject, ObservableObject {
         deadline?.cancel()
         deadline = nil
         NotificationCenter.default.removeObserver(self, name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: ProcessInfo.powerStateDidChangeNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
         let end = Self.memoryMiB()
         if let end { peak = max(peak ?? end, end) }
         func cadence(_ values: [Double]) -> Double? {
@@ -668,10 +696,12 @@ private struct ATHLTHScrollPhaseProbeModifier: ViewModifier {
         if let area {
             content
                 .onScrollPhaseChange { _, phase in
-                    ATHLTHScrollProbe.noteScrolling(area: area, source: source,
-                        active: phase == .interacting || phase == .decelerating || phase == .animating)
+                    let active = phase == .interacting || phase == .decelerating || phase == .animating
+                    ATHLTHOptionalScrollWork.setScrolling(source: source, active: active)
+                    ATHLTHScrollProbe.noteScrolling(area: area, source: source, active: active)
                 }
                 .onDisappear {
+                    ATHLTHOptionalScrollWork.setScrolling(source: source, active: false)
                     ATHLTHScrollProbe.noteScrolling(area: area, source: source, active: false)
                 }
         } else {
