@@ -1000,60 +1000,6 @@ private struct QuickStartSpotifyCard: View {
     }
 }
 
-private struct QuickStartAutoPauseCard: View {
-    @Binding var preference: WorkoutAutoPausePreference
-    let appDefaultEnabled: Bool
-
-    var body: some View {
-        ATHLTHCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label(
-                        ATHLTHLocalization.choose(
-                            english: "Auto-pause",
-                            norwegian: "Auto-pause"
-                        ),
-                        systemImage: "pause.circle.fill"
-                    )
-                    .font(.subheadline.weight(.semibold))
-
-                    Spacer()
-
-                    Text(
-                        appDefaultEnabled
-                            ? ATHLTHLocalization.choose(english: "Default: On", norwegian: "Standard: På")
-                            : ATHLTHLocalization.choose(english: "Default: Off", norwegian: "Standard: Av")
-                    )
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                }
-
-                Picker(
-                    ATHLTHLocalization.choose(
-                        english: "Auto-pause",
-                        norwegian: "Auto-pause"
-                    ),
-                    selection: $preference
-                ) {
-                    ForEach(WorkoutAutoPausePreference.allCases) { option in
-                        Text(option.title).tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
-
-                Text(
-                    ATHLTHLocalization.choose(
-                        english: "Pauses the workout after sustained stillness and resumes when movement returns. Manual pause always takes priority.",
-                        norwegian: "Pauser økten etter vedvarende stillstand og fortsetter når bevegelsen starter igjen. Manuell pause har alltid prioritet."
-                    )
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
 struct QuickTrainingHeroCard: View {
     let imageName: String
     let title: String
@@ -1442,7 +1388,10 @@ private struct ATHLTHRunQuickStartPlanPreview: View {
         let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: recipe,
             defaultActivity: plannedSession?.kind == .walking ? .walking : .running)
         return ATHLTHPlanSurface(density: .compact) {
-            header(title: title)
+            Text(tr("YOUR SESSION", "DETTE SKAL DU GJØRE"))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .accessibilityAddTraits(.isHeader)
             HStack(spacing: 11) {
                 Label("\(stages.flatMap(\.items).count) " + tr("parts", "deler"), systemImage: "list.number")
                 if let duration, duration > 0 {
@@ -1885,7 +1834,8 @@ struct RunQuickStartSheet: View {
                         ATHLTHQuickStartSimpleDetailsCard(
                             activity: .running,
                             summary: simpleRunSummary,
-                            environment: $environment
+                            environment: $environment,
+                            plannedContext: plannedSession
                         )
                     }
                     if environment == .treadmill {
@@ -1906,7 +1856,9 @@ struct RunQuickStartSheet: View {
                     }
 
                     if let plannedSession {
-                        PlannedQuickStartContextCard(workout: plannedSession)
+                        if isAdvancedSetup {
+                            PlannedQuickStartContextCard(workout: plannedSession)
+                        }
                         ATHLTHRunQuickStartPlanPreview(
                             workout: nil, plannedSession: plannedSession,
                             compactBasic: !isAdvancedSetup
@@ -2755,7 +2707,8 @@ struct RunQuickStartSheet: View {
             ATHLTHPlanSurface(density: .compact) {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(advancedWorkout?.title ?? selectedWorkout?.title ?? "")
+                        Text(ATHLTHLocalization.choose(
+                            english: "Selected workout", norwegian: "Valgt økt"))
                             .font(.headline)
                             .foregroundStyle(ATHLTHPlanDesign.ink)
                         if let summary = selectedWorkout?.summary, !summary.isEmpty {
@@ -4335,7 +4288,8 @@ struct WalkQuickStartSheet: View {
                                 ATHLTHLocalization.choose(
                                     english: "Ready for a free walk",
                                     norwegian: "Klar for fri gåing"
-                                )
+                                ),
+                            plannedContext: plannedSession
                         )
                     }
 
@@ -4365,7 +4319,8 @@ struct WalkQuickStartSheet: View {
                                 Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
                                     .foregroundStyle(ATHLTHTrainDesign.bronze)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(route.title)
+                                    Text(isAdvancedSetup ? route.title : ATHLTHLocalization.choose(
+                                        english: "Selected route", norwegian: "Valgt rute"))
                                         .font(.subheadline.weight(.semibold))
                                         .lineLimit(1)
                                     Text(String(format: "%.1f km", route.distanceKilometers))
@@ -4410,7 +4365,9 @@ struct WalkQuickStartSheet: View {
                     }
 
                     if let plannedSession {
-                        PlannedQuickStartContextCard(workout: plannedSession)
+                        if isAdvancedSetup {
+                            PlannedQuickStartContextCard(workout: plannedSession)
+                        }
                         if !isAdvancedSetup {
                             ATHLTHRunQuickStartPlanPreview(workout: nil, plannedSession: plannedSession, compactBasic: true)
                         }

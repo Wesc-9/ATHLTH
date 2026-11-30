@@ -368,6 +368,22 @@ struct ATHLTHQuickStartSimpleDetailsCard: View {
     let activity: ATHLTHQuickStartActivity
     let summary: String
     var environment: Binding<RunEnvironment>? = nil
+    var plannedContext: PlannedSession? = nil
+
+    var body: some View {
+        ATHLTHSimpleWorkoutIdentityCard(
+            title: activity.title, summary: summary, symbol: activity.symbol,
+            environment: environment, plannedContext: plannedContext)
+    }
+}
+
+/// One common identity card for all free and configured workout entry flows.
+struct ATHLTHSimpleWorkoutIdentityCard: View {
+    let title: String
+    let summary: String
+    let symbol: String
+    var environment: Binding<RunEnvironment>? = nil
+    var plannedContext: PlannedSession? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -378,7 +394,7 @@ struct ATHLTHQuickStartSimpleDetailsCard: View {
                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
             HStack(alignment: .center, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(activity.title)
+                    Text(title)
                         .font(.largeTitle.weight(.semibold))
                         .foregroundStyle(ATHLTHPlanDesign.ink)
                         .accessibilityAddTraits(.isHeader)
@@ -388,10 +404,28 @@ struct ATHLTHQuickStartSimpleDetailsCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: activity.symbol)
+                Image(systemName: symbol)
                     .font(.largeTitle)
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                     .accessibilityHidden(true)
+            }
+            if let plannedContext {
+                Divider()
+                Label(ATHLTHLocalization.choose(
+                    english: "From your training plan", norwegian: "Fra treningsplanen"),
+                    systemImage: "calendar.badge.clock")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                if let minutes = plannedContext.durationMinutes, minutes > 0 {
+                    Label("\(minutes) min", systemImage: "clock")
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                Text(ATHLTHLocalization.choose(
+                    english: "iPhone workouts link to this plan after they are saved in Apple Health.",
+                    norwegian: "iPhone-økter knyttes til planen når de er lagret i Apple Health."))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
             if let environment {
                 ATHLTHRunEnvironmentDetailRow(environment: environment)

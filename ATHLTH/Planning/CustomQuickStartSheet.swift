@@ -344,25 +344,22 @@ struct CustomQuickStartSheet: View {
                     if simpleFreeTraining {
                         freeTrainingIntro
                     } else {
-                    ATHLTHWorkoutDetailsCard(
-                        activityTitle: activity.localizedTitle,
+                    ATHLTHSimpleWorkoutIdentityCard(
+                        title: previewConfiguration.title,
+                        summary: method.localizedSubtitle,
                         symbol: activity.systemImage
-                    ) {
-                        Label(method.localizedTitle, systemImage: method.systemImage)
-                            .font(.subheadline)
-                            .foregroundStyle(ATHLTHTrainDesign.ink)
-                    }
+                    )
 
-                    ATHLTHBasicActivityHero(
-                        title: freeWorkoutTitle,
-                        subtitle: tr(
-                            "Start freely with your selected activity. Add timing and coaching only if you want.",
-                            "Start fritt i valgt aktivitet. Legg til tid og veiledning hvis du ønsker."
-                        ),
-                        symbol: activity.systemImage,
-                        isSelected: method == .open
-                    ) {
-                        method = .open
+                    if method != .open {
+                        Button {
+                            method = .open
+                        } label: {
+                            Label(tr("Return to free training", "Tilbake til fri trening"),
+                                  systemImage: "arrow.uturn.backward")
+                                .font(.subheadline.weight(.medium))
+                                .frame(minHeight: 44)
+                        }
+                        .tint(ATHLTHTrainDesign.bronze)
                     }
 
                     sectionTitle(tr("Other ways to train", "Andre måter å trene på"))
@@ -427,8 +424,6 @@ struct CustomQuickStartSheet: View {
                         .background(.white, in: RoundedRectangle(cornerRadius: 17))
                     }
 
-                    workoutPreview
-
                     if !recordedWorkouts.isEmpty {
                         recentRecordings
                     }
@@ -452,6 +447,16 @@ struct CustomQuickStartSheet: View {
                     if !simpleFreeTraining {
                         ATHLTHLiveWorkoutPrestartToggle(isOn: $shareThisWorkoutOnIPad)
                     }
+                    if simpleFreeTraining {
+                        ATHLTHSimpleDeviceStartBar(
+                            watchAvailable: canUseWatch, starting: false,
+                            preferWatch: canUseWatch && !ATHLTHDeviceRole.isIPad
+                        ) { device in
+                            liveSharing.prepareOneWorkoutSharing(shareThisWorkoutOnIPad)
+                            onStart(previewConfiguration, device == .appleWatch ? .watch : .phoneTimer)
+                            dismiss()
+                        }
+                    } else {
                     ATHLTHQuickStartDeviceLaunchBar(
                         watchAvailable: canUseWatch,
                         onIPhone: {
@@ -477,6 +482,7 @@ struct CustomQuickStartSheet: View {
                             )
                             : nil
                     )
+                    }
 
                     if !simpleFreeTraining {
                     Button {
@@ -536,68 +542,20 @@ struct CustomQuickStartSheet: View {
     }
 
     private var freeTrainingIntro: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            ATHLTHWorkoutDetailsCard(
-                activityTitle: activity == .sports ? activity.localizedTitle : tr("Free training", "Fri trening"),
-                symbol: activity == .sports ? activity.systemImage : "figure.cross.training"
-            ) {
-                Text(activity == .sports
-                    ? tr("Play or practice without a distance or time goal. Stop whenever you are done.",
-                         "Kamp eller trening uten distanse- eller tidsmål. Avslutt når du er ferdig.")
-                    : tr("No plan. No targets. Just go train.",
-                         "Ingen plan eller mål. Bare dra og tren."))
-                .font(.subheadline)
-                .foregroundStyle(muted)
-            }
-
-            Label(
-                activity == .sports
-                    ? tr("iPhone measures time. Apple Watch can also record heart rate and calories when available.",
-                         "iPhone måler tid. Apple Watch kan også registrere puls og kalorier når tilgjengelig.")
-                    : tr("Start on your iPhone or Apple Watch. Stop when you're done.",
-                         "Start på iPhone eller Apple Watch. Avslutt når du er ferdig."),
-                systemImage: "play.circle"
-            )
-            .font(.subheadline)
-            .foregroundStyle(ink)
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white, in: RoundedRectangle(cornerRadius: 17))
-        }
+        ATHLTHSimpleWorkoutIdentityCard(
+            title: activity == .sports ? activity.localizedTitle : tr("Free training", "Fri trening"),
+            summary: activity == .sports
+                ? tr("Play or practice. iPhone measures time; Apple Watch can also record heart rate and calories when available.",
+                     "Kamp eller trening. iPhone måler tid; Apple Watch kan også registrere puls og kalorier når tilgjengelig.")
+                : tr("No plan or targets. Start training and stop whenever you are done.",
+                     "Ingen plan eller mål. Start treningen og avslutt når du er ferdig."),
+            symbol: activity == .sports ? activity.systemImage : "figure.cross.training"
+        )
         .accessibilityIdentifier("athlth-free-training-quick-start")
     }
 
     private var availableMethods: [CustomQuickWorkoutMethod] {
         ATHLTHBasicCustomActivityModePolicy.methods(for: activity)
-    }
-
-    private var freeWorkoutTitle: String {
-        switch activity {
-        case .cycling: return tr("Free cycling", "Fri sykling")
-        case .mobility: return tr("Free mobility", "Fri mobilitet")
-        case .yoga: return tr("Free yoga", "Fri yoga")
-        case .rowing: return tr("Free rowing", "Fri roing")
-        case .stairClimber: return tr("Free stairs", "Frie trapper")
-        case .sports: return tr("Free sport", "Fri idrett")
-        case .hiit: return tr("Free HIIT", "Fri HIIT")
-        case .circuit: return tr("Free circuit", "Fri sirkel")
-        case .functional: return tr("Free functional training", "Fri funksjonell trening")
-        case .other: return tr("Free workout", "Fri trening")
-        }
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(tr("Your workout. Your way.", "Din økt. Ditt oppsett."))
-                .font(.system(size: 27, weight: .bold, design: .rounded))
-                .foregroundStyle(ink)
-            Text(tr(
-                "Choose an activity and setup. Use an iPhone timer or Apple Watch, or record the workout afterwards.",
-                "Velg aktivitet og oppsett. Ta tiden på iPhone eller Apple Watch, eller registrer økten i etterkant."
-            ))
-            .font(.subheadline)
-            .foregroundStyle(muted)
-        }
     }
 
     private func activityTile(_ kind: CustomQuickWorkoutActivity) -> some View {
@@ -642,39 +600,6 @@ struct CustomQuickStartSheet: View {
             .overlay {
                 RoundedRectangle(cornerRadius: 17)
                     .strokeBorder(selected ? accent.opacity(0.32)
-                                           : ATHLTHTheme.border, lineWidth: 1)
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func methodTile(_ choice: CustomQuickWorkoutMethod) -> some View {
-        let selected = choice == method
-        return Button {
-            method = choice
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 7) {
-                    Image(systemName: choice.systemImage)
-                    Text(choice.localizedTitle)
-                        .lineLimit(1)
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(selected ? accent : ink)
-                Text(choice.localizedSubtitle)
-                    .font(.caption2)
-                    .foregroundStyle(muted)
-                    .lineLimit(1)
-            }
-            .frame(width: 132, alignment: .leading)
-            .padding(12)
-            .background(
-                selected ? ATHLTHTheme.accentSoft.opacity(0.60) : .white,
-                in: RoundedRectangle(cornerRadius: 15)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 15)
-                    .strokeBorder(selected ? accent.opacity(0.35)
                                            : ATHLTHTheme.border, lineWidth: 1)
             }
         }
@@ -730,28 +655,6 @@ struct CustomQuickStartSheet: View {
             .padding(15)
             .background(.white, in: RoundedRectangle(cornerRadius: 20))
         }
-    }
-
-    private var workoutPreview: some View {
-        HStack(spacing: 12) {
-            Image(systemName: activity.systemImage)
-                .font(.title3)
-                .foregroundStyle(accent)
-                .frame(width: 46, height: 46)
-                .background(ATHLTHTheme.accentSoft,
-                            in: RoundedRectangle(cornerRadius: 13))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(previewConfiguration.title)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(ink)
-                Text(method.localizedSubtitle)
-                    .font(.caption)
-                    .foregroundStyle(muted)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .background(.white, in: RoundedRectangle(cornerRadius: 19))
     }
 
     private var recentRecordings: some View {

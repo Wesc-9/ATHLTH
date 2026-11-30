@@ -197,7 +197,9 @@ struct WorkoutStartOptionsView: View {
                                 Image(systemName: "list.bullet.clipboard")
                                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(chosenStrengthTemplate?.title ?? session.title)
+                                    Text(trackingMode == .simple
+                                         ? ATHLTHLocalization.choose(english: "Selected workout", norwegian: "Valgt økt")
+                                         : (chosenStrengthTemplate?.title ?? session.title))
                                         .font(.subheadline.weight(.semibold))
                                     Text(ATHLTHLocalization.choose(
                                         english: "Uses the workout's saved exercises and sets",
