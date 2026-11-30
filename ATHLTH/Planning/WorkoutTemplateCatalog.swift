@@ -6738,7 +6738,7 @@ struct WorkoutTemplateBuilderView: View {
                         Label(tr("Build mode", "Byggemodus"),
                               systemImage: "slider.horizontal.3")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .foregroundStyle((usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHPlanDesign.accentInk))
                         Spacer(minLength: 8)
                         if compactPlanWorkoutSettings {
                             AnyView(compactLibrarySaveButton)
@@ -6755,7 +6755,7 @@ struct WorkoutTemplateBuilderView: View {
                     .disabled(quickStartBusy)
                     .background(studioBackground)
                     .overlay(alignment: .bottom) {
-                        ATHLTHPlanDesign.outline.opacity(0.35)
+                        (usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline).opacity(0.35)
                             .frame(height: 0.6)
                             .allowsHitTesting(false)
                     }
@@ -9933,7 +9933,9 @@ struct WorkoutTemplateBuilderView: View {
         .padding(.vertical, 10)
         .frame(maxWidth: studioFullscreenEditing && isPlannedWorkout ? 1010 : .infinity)
         .frame(maxWidth: .infinity)
-        .background(.regularMaterial)
+        .background {
+            if usesAdvancedColors { ATHLTHAdvancedWorkoutPalette.canvas } else { Rectangle().fill(.regularMaterial) }
+        }
         .overlay(alignment: .top) {
             (usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline).frame(height: 1)
         }

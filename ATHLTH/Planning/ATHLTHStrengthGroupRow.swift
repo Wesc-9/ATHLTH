@@ -2,6 +2,7 @@ import SwiftUI
 
 /// One exercise on the main timeline, with optional directly editable sets.
 struct ATHLTHStrengthGroupRow: View {
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     @Binding var block: WorkoutTemplateBlock
     let canMoveUp: Bool
     let canMoveDown: Bool
@@ -32,8 +33,8 @@ struct ATHLTHStrengthGroupRow: View {
     private struct SetSelection: Identifiable {
         let id: Int
     }
-    private let ink = ATHLTHTrainDesign.ink
-    private let bronze = ATHLTHTrainDesign.bronze
+    private var ink: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink }
+    private var bronze: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze }
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -185,7 +186,7 @@ struct ATHLTHStrengthGroupRow: View {
                     .font(.system(size: 15))
                     .foregroundStyle(bronze)
                     .frame(width: 35, height: 35)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                    .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface), in: Circle())
 
                 Button(action: onEdit) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -278,7 +279,7 @@ struct ATHLTHStrengthGroupRow: View {
             }
         }
         .padding(10)
-        .background(ATHLTHPlanDesign.canvas,
+        .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas),
                     in: RoundedRectangle(cornerRadius: 16))
         .overlay {
             RoundedRectangle(cornerRadius: 16)

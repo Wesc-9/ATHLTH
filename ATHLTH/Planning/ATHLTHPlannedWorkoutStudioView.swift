@@ -1938,12 +1938,13 @@ struct ATHLTHPlannedWorkoutStudioView: View {
 /// Scope the library's publications and search state to the iPad panel.
 /// The main timeline must not observe library refreshes when it doesn't use them.
 private struct ATHLTHStudioDragExerciseLibrary: View {
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @State private var showingDragLibrary = false
     @State private var dragLibraryQuery = ""
     let onSelect: (UUID) -> Void
-    private let bronze = ATHLTHTrainDesign.bronze
-    private let ink = ATHLTHTrainDesign.ink
+    private var bronze: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze }
+    private var ink: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1990,7 +1991,7 @@ private struct ATHLTHStudioDragExerciseLibrary: View {
                                 }
                                 .frame(width: 116, height: 62, alignment: .leading)
                                 .padding(9)
-                                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
+                                .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface), in: RoundedRectangle(cornerRadius: 12))
                             }
                             .buttonStyle(.plain)
                             .draggable("athlth-exercise:\(entry.id.uuidString)")

@@ -4,6 +4,7 @@ import SwiftUI
 /// athlete actually modifies are propagated; changing the repetition count
 /// alone must not silently erase per-effort or per-recovery overrides.
 struct ATHLTHIntervalGroupAdjustmentView: View {
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     @Environment(\.dismiss) private var dismiss
 
     let groupID: UUID
@@ -18,8 +19,8 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
     @State private var showingEffort = true
     @State private var showingRecovery = false
 
-    private let bronze = ATHLTHTrainDesign.bronze
-    private let ink = ATHLTHTrainDesign.ink
+    private var bronze: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze }
+    private var ink: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink }
 
     init(
         groupID: UUID,
@@ -288,7 +289,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                 }
                 .padding(17)
             }
-            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas).ignoresSafeArea())
             .navigationTitle(tr("Adjust interval", "Juster intervall"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -308,9 +309,9 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                     Label(tr("Save interval changes", "Lagre intervalljusteringer"),
                           systemImage: "checkmark.circle.fill")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : Color.white)
                         .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(bronze.gradient,
+                        .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.gold : bronze).gradient,
                                     in: RoundedRectangle(cornerRadius: 15))
                 }
                 .padding(.horizontal, 16)
@@ -329,11 +330,11 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         VStack(alignment: .leading, spacing: 13, content: content)
             .padding(15)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ATHLTHPlanDesign.surface,
+            .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface),
                         in: RoundedRectangle(cornerRadius: 18))
             .overlay {
                 RoundedRectangle(cornerRadius: 18)
-                    .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
+                    .strokeBorder((advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline), lineWidth: 0.7)
             }
     }
 }
