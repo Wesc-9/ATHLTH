@@ -770,7 +770,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 action: action, secondsPerKm: seconds)
             try await SupabaseEnvironment.client.from("social_workout_lobby_pace_proposals").insert(input).execute()
             await refreshPace()
-            return true
+            return paceLoaded
         } catch {
             await refreshPace()
             paceError = tr("The pace proposal could not be saved. Check the latest proposal and try again.", "Tempoforslaget kunne ikke lagres. Sjekk siste forslag og prøv igjen.")
@@ -905,6 +905,10 @@ struct TrainTogetherLiveDraftRoomView: View {
             paceError = nil
         } catch {
             guard !Task.isCancelled else { return }
+            // Do not retain another athlete's previously visible pace if
+            // their visibility has changed and refresh cannot be verified.
+            paceGoals = []
+            paceProposal = nil
             paceLoaded = false
             paceGate = .unavailable
             paceError = tr("Pace goals unavailable. Pull to refresh.", "Måltempo er ikke tilgjengelig. Dra ned for å oppdatere.")
@@ -925,7 +929,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             try await SupabaseEnvironment.client.from("social_workout_lobby_pace_goals")
                 .upsert(row, onConflict: "source_workout_id,user_id").execute()
             await refreshPace()
-            return true
+            return paceLoaded
         } catch {
             paceError = tr("Could not save your target pace.", "Kunne ikke lagre måltempoet ditt.")
             return false

@@ -6898,7 +6898,13 @@ struct ATHLTHTrainView: View {
             } else if current.kind == .strength {
                 selectedStrengthSession = current
             } else if current.kind == .running || current.kind == .walking {
-                startTrainStandalonePhoneEndurance(current)
+                let account = session.profile.userID
+                let local = await LobbyPaceGoal.localLaunchWorkout(current, userID: account, routes: session.savedRoutes)
+                guard !Task.isCancelled, session.profile.userID == account,
+                      !hasOngoingTrainWorkout,
+                      session.standalonePlannedSessions.contains(where: { $0.id == current.id && $0.cancelledAt == nil }),
+                      session.recordedTimes(for: current.id)?.endedAt == nil else { return }
+                startTrainStandalonePhoneEndurance(local)
             } else {
                 watchTransferError = ATHLTHLocalization.choose(
                     english: "No compatible recorder for this scheduled workout.",
