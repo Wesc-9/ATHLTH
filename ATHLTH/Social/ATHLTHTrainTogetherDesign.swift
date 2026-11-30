@@ -264,3 +264,92 @@ struct ATHLTHLobbyParticipantTile: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+
+/// Shared presentation state; the feature-specific backend remains authoritative.
+enum ATHLTHLobbyPhase: Equatable {
+    case waitingAcceptance, waitingApproval, waitingReady, ready, waitingExecution, training, completed, cancelled
+
+    static func resolve(total: Int, accepted: Int, approved: Int, ready: Int,
+                        started: Bool, training: Bool, completed: Bool, cancelled: Bool) -> Self {
+        if cancelled { return .cancelled }
+        if completed { return .completed }
+        if training { return .training }
+        if started { return .waitingExecution }
+        if total < 2 || accepted < total { return .waitingAcceptance }
+        if approved < total { return .waitingApproval }
+        if ready < total { return .waitingReady }
+        return .ready
+    }
+
+    var title: String {
+        switch self {
+        case .waitingAcceptance: return tr("Waiting for acceptance", "Venter på aksept")
+        case .waitingApproval: return tr("Waiting for approval", "Venter på godkjenning")
+        case .waitingReady: return tr("Waiting for Ready", "Venter på Klar")
+        case .ready: return tr("Ready to start", "Klar til oppstart")
+        case .waitingExecution: return tr("Waiting for workout", "Venter på utførelse")
+        case .training: return tr("Workout in progress", "Pågående trening")
+        case .completed: return tr("Completed", "Fullført")
+        case .cancelled: return tr("Cancelled", "Avlyst")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .waitingAcceptance: return "envelope"
+        case .waitingApproval: return "checkmark.shield"
+        case .waitingReady: return "clock"
+        case .ready: return "flag.checkered"
+        case .waitingExecution: return "hourglass"
+        case .training: return "figure.run"
+        case .completed: return "checkmark.circle.fill"
+        case .cancelled: return "xmark.circle"
+        }
+    }
+    func count(total: Int, accepted: Int, approved: Int, ready: Int) -> (Int, String)? {
+        switch self {
+        case .waitingAcceptance: return (accepted, tr("accepted", "bekreftet"))
+        case .waitingApproval: return (approved, tr("approved", "godkjent"))
+        case .waitingReady, .ready: return (ready, tr("ready", "klare"))
+        default: return nil
+        }
+    }
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+}
+
+struct ATHLTHLobbyStatusCard: View {
+    let phase: ATHLTHLobbyPhase
+    let total: Int
+    let accepted: Int
+    let approved: Int
+    let ready: Int
+    var detail: String? = nil
+
+    var body: some View {
+        ATHLTHTrainTogetherSurface(spacing: 12) {
+            HStack {
+                Text(phase.title).font(.headline)
+                Spacer()
+                Image(systemName: phase.symbol).font(.title2)
+                    .foregroundStyle(phase == .cancelled ? Color.red : ATHLTHTrainTogetherDesign.accent)
+            }
+            if let count = phase.count(total: total, accepted: accepted, approved: approved, ready: ready), total > 0 {
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Text("\(min(max(0, count.0), total))/\(total)")
+                        .font(.system(size: 35, weight: .medium, design: .rounded)).monospacedDigit()
+                    Text(count.1).font(.subheadline).foregroundStyle(.secondary)
+                }
+                ProgressView(value: Double(min(max(0, count.0), total)), total: Double(total))
+                    .tint(ATHLTHTrainTogetherDesign.accent)
+                    .accessibilityLabel(phase.title)
+            }
+            if let detail, !detail.isEmpty {
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+        .accessibilityIdentifier("athlth-universal-lobby-status")
+    }
+}
