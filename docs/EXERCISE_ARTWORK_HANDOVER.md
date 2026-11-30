@@ -11,6 +11,7 @@
 - Skuldertrekk med stang bak ryggen (`behind-the-back-barbell-shrug`), bryststøttet skuldertrekk med manualer (`chest-supported-dumbbell-shrug`) og utoverrotasjon i skulder med strikk (`band-shoulder-external-rotation`) har tre ATHLTH-bilder hver.
 - Omvendt håndleddscurl med manualer (`db-reverse-wrist-curl`) og hammercurl med kettlebells (`kettlebell-hammer-curl`) har tre ATHLTH-bilder hver og gjennomgått øvelsestekst på bokmål og engelsk.
 - Håndleddscurl med manual (`dumbbell-wrist-curl`) har tre ATHLTH-bilder som viser enarmsvarianten med håndflaten opp og underarmen støttet på låret, og gjennomgått tekst på bokmål og engelsk.
+- Tåhev med manualer (`dumbbell-calf-raise`), tåhev på ett bein (`single-leg-calf-raise`) og tåhev med stang bak kroppen i Smith-maskin (`smith-machine-calf-raise`) har tre ATHLTH-bilder hver og øvelsestekst på bokmål og engelsk.
 - Bruk samme krembakgrunn og de godkjente figurene. Mannen har ermeløs svart overdel med den hvite detaljen fra referansen. Bruk det originale ATHLTH-symbolet fra `ATHLTH-logo.png` på overdel og sko for begge, og på mannens shorts. Kvinnens tights er uten logo, og brystlogoen hennes følger størrelsen i referansen for brystpress i apparat. Bevegelsespilen er svart og ligger direkte på krembakgrunnen.
 
 ## Gjeldende bildestandard for release/v3.0.8

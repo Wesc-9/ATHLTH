@@ -2837,6 +2837,28 @@
       ]
     }
   },
+  "dumbbell-calf-raise": {
+    "summary": "Stående tåhev med én manual i hver hånd.",
+    "instructions": [
+      "Stå med begge føttene i gulvet og hold én manual i hver hånd langs siden.",
+      "Press gjennom forfoten og løft begge hælene kontrollert.",
+      "Senk hælene rolig tilbake til gulvet."
+    ],
+    "tips": [
+      "Hold overkroppen rolig gjennom hele bevegelsen."
+    ],
+    "english": {
+      "summary": "A standing calf raise with a dumbbell in each hand.",
+      "instructions": [
+        "Stand with both feet on the floor, holding a dumbbell at each side.",
+        "Press through the balls of your feet and raise both heels under control.",
+        "Lower your heels slowly to the floor."
+      ],
+      "tips": [
+        "Keep your torso still throughout the movement."
+      ]
+    }
+  },
   "dumbbell-front-raise": {
     "summary": "Skulderøvelse der du løfter manualene rett frem foran kroppen.",
     "instructions": [
@@ -4597,6 +4619,28 @@
       ]
     }
   },
+  "single-leg-calf-raise": {
+    "summary": "Stående tåhev på ett bein med kroppsvekt.",
+    "instructions": [
+      "Stå på én fot og bøy kneet på det andre beinet. Bruk lett støtte ved behov.",
+      "Press gjennom forfoten og løft hælen på beinet du står på.",
+      "Senk hælen kontrollert og gjenta på den andre siden."
+    ],
+    "tips": [
+      "La det frie beinet følge kroppen uten å skyve fra gulvet."
+    ],
+    "english": {
+      "summary": "A standing bodyweight calf raise performed on one leg.",
+      "instructions": [
+        "Stand on one foot and bend the other knee. Use light support if needed.",
+        "Press through the ball of your standing foot and raise your heel.",
+        "Lower under control and repeat on the other side."
+      ],
+      "tips": [
+        "Keep the free foot off the floor throughout the movement."
+      ]
+    }
+  },
   "single-leg-glute-bridge": {
     "summary": "Et seteløft på én fot med det frie beinet strakt.",
     "instructions": [
@@ -4858,6 +4902,28 @@
       ],
       "tips": [
         "Set the safety stops before starting your set."
+      ]
+    }
+  },
+  "smith-machine-calf-raise": {
+    "summary": "Tåhev med den førte stangen holdt bak lårene.",
+    "instructions": [
+      "Still stangen like under hoftehøyde og stå med ryggen mot stangen. Grip den bak lårene med strake armer.",
+      "Løsne stangen og press gjennom forfoten for å løfte begge hælene kontrollert.",
+      "Senk hælene rolig til gulvet og lås stangen når du er ferdig."
+    ],
+    "tips": [
+      "Still inn sikkerhetsstoppene og hold stangen fri av lårene."
+    ],
+    "english": {
+      "summary": "A standing calf raise with the Smith machine bar held behind the thighs.",
+      "instructions": [
+        "Set the bar just below hip height and stand with your back to it. Grip it behind your thighs with your arms straight.",
+        "Unrack the bar, press through the balls of your feet and raise both heels under control.",
+        "Lower your heels slowly to the floor and secure the bar when finished."
+      ],
+      "tips": [
+        "Set the safety stops and keep the bar clear of your thighs."
       ]
     }
   },
