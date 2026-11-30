@@ -3,12 +3,12 @@
 create table public.social_workout_lobby_pace_goals (
   source_workout_id uuid not null references public.social_workout_draft_lobbies(source_workout_id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
-  choice text not null check (choice in ('shared','personal','none')),
+  choice text not null check (choice in ('shared','personal','hidden','none')),
   seconds_per_km double precision,
   primary key (source_workout_id,user_id),
   constraint lobby_pace_valid check (
     (choice = 'none' and seconds_per_km is null) or
-    (choice in ('shared','personal') and seconds_per_km is not null and seconds_per_km between 60 and 3600)
+    (choice in ('shared','personal','hidden') and seconds_per_km is not null and seconds_per_km between 60 and 3600)
   )
 );
 alter table public.social_workout_lobby_pace_goals enable row level security;
@@ -21,6 +21,7 @@ for select to authenticated using (
     where d.source_workout_id = social_workout_lobby_pace_goals.source_workout_id
       and (select auth.uid()) in (d.owner_id,d.partner_id)
       and social_workout_lobby_pace_goals.user_id in (d.owner_id,d.partner_id)
+      and (social_workout_lobby_pace_goals.user_id = (select auth.uid()) or social_workout_lobby_pace_goals.choice = 'shared' or social_workout_lobby_pace_goals.choice = 'personal' or social_workout_lobby_pace_goals.choice = 'none')
       and d.cancelled_at is null)
 );
 create policy lobby_pace_own_insert on public.social_workout_lobby_pace_goals
