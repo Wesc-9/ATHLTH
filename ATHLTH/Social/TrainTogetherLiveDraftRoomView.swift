@@ -358,8 +358,12 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         }
     }
 
-    func approve() async {
+    func approve(basedOn revision: Int? = nil) async {
         guard let current = draft, !isWorking, current.proposedStart == nil else { return }
+        guard revision == nil || revision == current.revision else {
+            errorMessage = "Økten er endret. Oppdater før du godkjenner."
+            return
+        }
         isWorking = true
         defer { isWorking = false }
         do {
@@ -430,6 +434,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var paceEditorRevision = 0
     @State private var paceLoaded = false
     @State private var paceSaving = false
+    @State private var acceptingAll = false
     @State private var paceError: String?
     @State private var editingPace = false
     @State private var personalPaceSeconds = 330
@@ -527,6 +532,18 @@ struct TrainTogetherLiveDraftRoomView: View {
                             }
                             Divider()
                             scheduleCard(workout, draft: draft)
+                            if let proposal = paceProposal, canAcceptTogether(draft, proposal: proposal) {
+                                Divider()
+                                Button {
+                                    Task { await acceptDisplayedProposals(draft, proposal: proposal) }
+                                } label: {
+                                    Label(tr("Accept all displayed proposals", "Godta alle viste forslag"),
+                                          systemImage: "checkmark.circle.fill")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.borderedProminent).tint(accent)
+                                .disabled(acceptingAll || live.isWorking || paceSaving)
+                            }
                         }
                         workoutContent(workout, draft: draft)
                         if draft.isPhysical, workout.meetingPoint != nil { meetingCard(workout) }
@@ -1247,6 +1264,57 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .buttonStyle(.bordered).tint(accent)
                     .disabled(live.isWorking)
                 }
+            }
+        }
+    }
+
+    private func canAcceptTogether(_ draft: TrainTogetherLiveDraft, proposal: ATHLTHLobbyPaceProposal) -> Bool {
+        let me = session.profile.userID
+        guard draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID),
+              me == draft.ownerID || me == draft.partnerID,
+              matchingSession?.coordinatedStartAt == nil,
+              matchingSession?.resolvedWorkoutPhase != .completed,
+              paceMode == "shared", paceLoaded, proposal.needsResponse(from: me) else { return false }
+        if draft.proposedStart != nil {
+            return matchingSession == nil && draft.proposedStartBy != me &&
+                draft.proposedDate.map { $0 > Date() } == true
+        }
+        return !(isOwner ? draft.ownerApproved : draft.partnerApproved)
+    }
+
+    /// Existing revision-checked RPCs remain authoritative. A partial failure
+    /// must not claim that every proposal was accepted. A date edit creates
+    /// a new workout revision and must be reviewed independently.
+    @MainActor private func acceptDisplayedProposals(_ displayed: TrainTogetherLiveDraft,
+                                                       proposal: ATHLTHLobbyPaceProposal) async {
+        guard !acceptingAll, !live.isWorking, !paceSaving,
+              live.draft?.revision == displayed.revision,
+              paceProposal?.revision == proposal.revision,
+              canAcceptTogether(displayed, proposal: proposal) else { return }
+        acceptingAll = true
+        defer { acceptingAll = false }
+        let acceptedPace = await submitPaceProposal(action: "accept", seconds: proposal.secondsPerKm,
+                                                     expectedRevision: proposal.revision)
+        guard acceptedPace else { return }
+        guard !Task.isCancelled, live.draft?.revision == displayed.revision else {
+            roomDataError = tr("Pace accepted. Review the updated workout.", "Tempoet er godtatt. Sjekk den oppdaterte økten.")
+            return
+        }
+        if displayed.proposedStart != nil {
+            if await live.negotiateStart(nil, accept: true, basedOn: displayed.revision) {
+                roomDataError = tr("Pace and date accepted. Review the new workout revision.",
+                                   "Tempo og dato er godtatt. Se over den nye øktversjonen.")
+            } else {
+                roomDataError = tr("Pace accepted, but the date was not saved.", "Tempoet er godtatt, men datoen ble ikke lagret.")
+            }
+        } else {
+            await live.approve(basedOn: displayed.revision)
+            if let updated = live.draft,
+               updated.revision == displayed.revision,
+               isOwner ? updated.ownerApproved : updated.partnerApproved {
+                roomDataError = nil
+            } else {
+                roomDataError = tr("Pace accepted. Check workout approval.", "Tempoet er godtatt. Kontroller godkjenningen av økten.")
             }
         }
     }
