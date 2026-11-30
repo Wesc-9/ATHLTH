@@ -1904,6 +1904,9 @@ struct RunQuickStartSheet: View {
                         watchStartingScreenCard
                     }
                     quickStartTypePicker
+                    if !isAdvancedSetup && plannedSession == nil {
+                        simpleRunGoalActions
+                    }
                     if mode == .free && plannedSession == nil {
                         buildOwnRunButton
                     }
@@ -1947,6 +1950,7 @@ struct RunQuickStartSheet: View {
                         // Installation detection must be verified before
                         // offering a remote live-sharing control.
                         iPadAvailable: ATHLTHDeviceRole.isIPhone && registeredIPad.hasRegisteredIPad,
+                        activeTools: simpleActiveRunTools,
                         detail: { tool in runStartToolDetail(tool) }
                     )
 
@@ -2420,7 +2424,7 @@ struct RunQuickStartSheet: View {
 
     @ViewBuilder
     private var quickStartTypePicker: some View {
-        if hasSelectedRunContent && !showingAllRunTypes {
+        if isAdvancedSetup && hasSelectedRunContent && !showingAllRunTypes {
             HStack(spacing: 12) {
                 Image(systemName: builtOwnWorkout ? "slider.horizontal.3" : chosenRunType.symbol)
                     .font(.headline)
@@ -2484,6 +2488,26 @@ struct RunQuickStartSheet: View {
                 .font(.caption.weight(.semibold))
                 .tint(ATHLTHPlanDesign.accentInk)
                 .frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+    }
+
+    private var simpleRunGoalActions: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // A goal recipe must never silently overwrite a selected workout.
+            if mode == .free && !basicGoalSelected {
+                ATHLTHQuickStartBuildButton(title: ATHLTHLocalization.choose(
+                    english: "Set a goal", norwegian: "Sett et mål")) {
+                    basicGoalSelected = true
+                    mode = .structured
+                }
+            }
+            if mode == .route && selectedRoute != nil && environment == .outdoor {
+                Toggle("Ghost Race", isOn: $basicGhostSelected)
+                    .tint(ATHLTHPlanDesign.accentInk)
+                    .padding(12)
+                    .frame(minHeight: 44)
+                    .athlthTrainPaper()
             }
         }
     }
@@ -2586,6 +2610,16 @@ struct RunQuickStartSheet: View {
         if builtOwnWorkout { showingDetailedWorkoutBuilder = true }
         else if selectedExerciseSource { showingRunningExercises = true }
         else { showingRunningLibrary = true }
+    }
+
+    private var simpleActiveRunTools: Set<ATHLTHQuickStartTool> {
+        var tools: Set<ATHLTHQuickStartTool> = []
+        if audioCoachDraft.enabled || (selectedRoute != nil && routeGuardianDraft.enabled) { tools.insert(.guidance) }
+        if selectedSpotifyPlaylist != nil { tools.insert(.spotify) }
+        if !selectedGearIDs.isEmpty { tools.insert(.equipment) }
+        if !selectedPetIDs.isEmpty { tools.insert(.companion) }
+        if !selectedFriendIDs.isEmpty { tools.insert(.partner) }
+        return tools
     }
 
     @ViewBuilder
@@ -4304,6 +4338,7 @@ struct WalkQuickStartSheet: View {
                         advanced: isAdvancedSetup,
                         showOnIPad: $shareThisWorkoutOnIPad,
                         iPadAvailable: ATHLTHDeviceRole.isIPhone && registeredIPad.hasRegisteredIPad,
+                        activeTools: simpleActiveWalkTools,
                         detail: { tool in walkStartToolDetail(tool) }
                     )
 
@@ -4492,7 +4527,7 @@ struct WalkQuickStartSheet: View {
 
     @ViewBuilder
     private var walkTypeSelector: some View {
-        if (selectedWalkingRoute != nil || customWalk != nil) && !showingAllWalkTypes {
+        if isAdvancedSetup && (selectedWalkingRoute != nil || customWalk != nil) && !showingAllWalkTypes {
             ATHLTHQuickStartChosenTypeRow(
                 title: customWalk != nil
                     ? ATHLTHLocalization.choose(english: "Custom walk", norwegian: "Egen gåøkt")
@@ -4514,7 +4549,7 @@ struct WalkQuickStartSheet: View {
                 case .competition, .workout, .exercises: break
                 }
             }
-            if selectedWalkingRoute != nil || customWalk != nil {
+            if isAdvancedSetup && (selectedWalkingRoute != nil || customWalk != nil) {
                 Button(ATHLTHLocalization.choose(english: "Keep current type", norwegian: "Behold valgt type")) {
                     showingAllWalkTypes = false
                 }
@@ -4523,6 +4558,16 @@ struct WalkQuickStartSheet: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
         }
+    }
+
+    private var simpleActiveWalkTools: Set<ATHLTHQuickStartTool> {
+        var tools: Set<ATHLTHQuickStartTool> = []
+        if audioCoachDraft.enabled { tools.insert(.guidance) }
+        if selectedSpotifyPlaylist != nil { tools.insert(.spotify) }
+        if !selectedGearIDs.isEmpty { tools.insert(.equipment) }
+        if !selectedPetIDs.isEmpty { tools.insert(.companion) }
+        if !selectedFriendIDs.isEmpty { tools.insert(.partner) }
+        return tools
     }
 
     @ViewBuilder
