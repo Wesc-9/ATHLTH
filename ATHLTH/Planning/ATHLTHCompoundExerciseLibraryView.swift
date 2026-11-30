@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// One browser for full main-section exercises: public curated prescriptions
-/// and private sections captured from the athlete's own saved workouts.
+/// and explicitly saved private exercises, not automatic workout snapshots.
 struct ATHLTHCompoundExerciseLibraryView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: AppSessionStore
@@ -39,18 +39,18 @@ struct ATHLTHCompoundExerciseLibraryView: View {
         if runningOnly {
             return [.intervals, .threshold, .hills, .fartlek, .running]
         }
-        return ATHLTHCompoundExercise.Category.allCases
+        return ATHLTHCompoundExercise.Category.allCases.filter { $0 != .strength && $0 != .hybrid && $0 != .other }
     }
 
     private func refresh() {
-        let mySections = ATHLTHWorkoutMainSectionLibrary.load(
+        let mySections = ATHLTHWorkoutMainSectionLibrary.explicitExercises(
             userID: session.profile.userID
         )
         savedSectionIDs = Set(mySections.map(\.id))
         // Build once on source revisions rather than hashing every exercise
         // on each search keystroke and SwiftUI view publication.
         records = ATHLTHCompoundExerciseCatalog.build(
-            running: runningLibrary.allTemplates,
+            running: RunningWorkoutLibraryStore.builtInTemplates,
             workoutCatalog: catalog.entries,
             saved: mySections
         )
@@ -61,7 +61,7 @@ struct ATHLTHCompoundExerciseLibraryView: View {
         for id in owned {
             // This only removes cached main-section entries. It never
             // deletes the original workout or the athlete's recordings.
-            ATHLTHWorkoutMainSectionLibrary.delete(
+            ATHLTHWorkoutMainSectionLibrary.removeExplicitExercise(
                 id, userID: session.profile.userID
             )
         }
@@ -121,8 +121,8 @@ struct ATHLTHCompoundExerciseLibraryView: View {
                     ),
                     systemImage: "figure.run",
                     description: Text(ATHLTHLocalization.choose(
-                        english: "Try another category, or save a training session to keep its main section privately.",
-                        norwegian: "Prøv en annen kategori, eller lagre en treningsøkt for å beholde hoveddelen privat."
+                        english: "Try another category, or explicitly save a main exercise from its detail page.",
+                        norwegian: "Prøv en annen kategori, eller velg å lagre en hovedøvelse fra detaljsiden."
                     ))
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -191,7 +191,9 @@ struct ATHLTHCompoundExerciseLibraryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: refresh)
         .onChange(of: catalog.entries) { _, _ in refresh() }
-        .onReceive(runningLibrary.$customTemplates) { _ in refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: .athlthTrainingDataDidChange)) { notification in
+            if notification.object as? UUID == session.profile.userID { refresh() }
+        }
         .onChange(of: session.profile.userID) { _, _ in refresh() }
         .task { await catalog.refresh() }
     }
@@ -223,10 +225,14 @@ struct ATHLTHCompoundExerciseDetailView: View {
     var insertionPhase: WorkoutPhaseKind = .main
     var onSelect: (([WorkoutTemplateBlock]) -> Void)? = nil
 
+    @State private var savedPersonalCopy = false
     @State private var measuredIntervalResults: [ATHLTHCompoundExerciseProgress.Result] = []
     @State private var fourByFourResults: [ATHLTHFourByFourRecords.Result] = []
 
     private func reloadHistory() {
+        savedPersonalCopy = ATHLTHWorkoutMainSectionLibrary.explicitExercises(
+            userID: session.profile.userID
+        ).contains { $0.originCompoundExerciseID == exercise.id }
         guard exercise.isRunning else {
             measuredIntervalResults = []
             fourByFourResults = []
@@ -419,6 +425,21 @@ struct ATHLTHCompoundExerciseDetailView: View {
                     }
                     .padding(16)
                     .athlthPlanCard(radius: 19)
+                }
+                if !exercise.isPersonal, session.signedIn, onSelect == nil {
+                    Button {
+                        savedPersonalCopy = ATHLTHWorkoutMainSectionLibrary.saveExerciseCopy(
+                            exercise, userID: session.profile.userID
+                        )
+                    } label: {
+                        Label(savedPersonalCopy
+                            ? ATHLTHLocalization.choose(english: "Saved to Mine", norwegian: "Lagret i Mine")
+                            : ATHLTHLocalization.choose(english: "Save as my exercise", norwegian: "Lagre som min øvelse"),
+                            systemImage: savedPersonalCopy ? "checkmark.circle" : "plus.circle")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(savedPersonalCopy)
                 }
                 if exercise.isPersonal {
                     Label(
