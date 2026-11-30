@@ -294,4 +294,21 @@ final class ATHLTHStudioAnalyticsTests: XCTestCase {
         XCTAssertTrue(projection.recordings(account: owner, health: [], strength: [], endurance: []).isEmpty)
     }
 
+
+    func testCompletedPhoneWorkoutUsesHealthIdentityAndActiveDuration() throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let healthID = UUID()
+        let phone = PhoneWorkout(walking: false, start: start, end: start.addingTimeInterval(300),
+            accumulatedSeconds: 240, lastCheckpoint: start.addingTimeInterval(300),
+            distanceMeters: 1000, healthID: healthID)
+        let summary = try XCTUnwrap(WorkoutSummary(localPhoneWorkout: phone))
+        XCTAssertEqual(summary.id, healthID)
+        XCTAssertEqual(summary.activity, .running)
+        XCTAssertEqual(summary.distanceMeters, 1000)
+        XCTAssertEqual(summary.duration, 240)
+        var unfinished = phone
+        unfinished.end = nil
+        XCTAssertNil(WorkoutSummary(localPhoneWorkout: unfinished))
+    }
+
 }

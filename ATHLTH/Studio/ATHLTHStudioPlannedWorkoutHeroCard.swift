@@ -260,7 +260,6 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder
     private func checkInButton(action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(checkedIn ? tr("Checked in", "Innsjekket") : tr("Check in", "Innsjekk"),
@@ -273,6 +272,7 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
         }.buttonStyle(.plain)
     }
 
+    @ViewBuilder
     private var workoutButtons: some View {
                 if canStart {
                     Button(action: ATHLTHStudioSharedWorkoutStatus.isShared(workout) ? onOpen : onStart) {

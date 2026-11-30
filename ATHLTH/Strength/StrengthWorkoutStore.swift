@@ -270,6 +270,7 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     private var accountID: UUID?
+    var recordingAccountID: UUID? { accountID }
     private var loadingAccount = false
     @Published private(set) var activeGhostReferences: [UUID: ATHLTHExerciseProgress.GhostReference] = [:]
 

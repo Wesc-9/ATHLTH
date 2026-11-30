@@ -447,4 +447,20 @@ final class WorkoutDeviceRelayClaimPolicyTests: XCTestCase {
         ))
     }
 
+
+    func testSharedRelayRequiresExactSourceAndStandaloneIdentity() {
+        let local = UUID(), source = UUID(), lobby = UUID()
+        XCTAssertTrue(ATHLTHDeviceRelayPlanLinkPolicy.allowsEnvelope(
+            version: 3, kind: .strength, planID: nil, sessionID: nil,
+            standaloneID: local, sharedSourceID: source, sharedSessionID: lobby))
+        XCTAssertFalse(ATHLTHDeviceRelayPlanLinkPolicy.allowsEnvelope(
+            version: 3, kind: .run, planID: nil, sessionID: nil, standaloneID: local))
+        XCTAssertFalse(ATHLTHDeviceRelayPlanLinkPolicy.allowsEnvelope(
+            version: 2, kind: .run, planID: nil, sessionID: nil,
+            standaloneID: local, sharedSourceID: source, sharedSessionID: lobby))
+        XCTAssertFalse(ATHLTHDeviceRelayPlanLinkPolicy.allowsEnvelope(
+            version: 3, kind: .run, planID: UUID(), sessionID: UUID(),
+            standaloneID: local, sharedSourceID: source))
+    }
+
 }

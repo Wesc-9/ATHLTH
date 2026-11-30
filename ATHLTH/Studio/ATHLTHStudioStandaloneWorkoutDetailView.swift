@@ -514,7 +514,8 @@ private final class ATHLTHStudioApprovalReader {
         let task = Task { @MainActor in
             let store = TrainTogetherLiveDraftStore()
             await store.refresh(source)
-            let draft = store.errorMessage == nil ? store.draft : nil
+            let draft = !Task.isCancelled && SupabaseEnvironment.client.auth.currentUser?.id == account &&
+                store.errorMessage == nil ? store.draft : nil
             let status = draft.map {
                 DraftStatus(ownerID: $0.ownerID, partnerID: $0.partnerID,
                     ownerApproved: $0.ownerApproved, partnerApproved: $0.partnerApproved,
@@ -530,7 +531,8 @@ private final class ATHLTHStudioApprovalReader {
         }
         inFlight[source] = task
         let result = await task.value
-        guard owner == account, SupabaseEnvironment.client.auth.currentUser?.id == account else { return nil }
+        guard !task.isCancelled, owner == account,
+              SupabaseEnvironment.client.auth.currentUser?.id == account else { return nil }
         inFlight[source] = nil
         cache[source] = result
         if cache.count > 64 {

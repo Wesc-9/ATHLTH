@@ -15,7 +15,7 @@ struct ATHLTHStudioInsightsView: View {
         return recordingProjection.recordings(
             account: session.profile.userID,
             health: health.healthDataAvailable && health.hasRequestedAuthorization ? health.workouts : [],
-            strength: strength.workoutHistory,
+            strength: strength.recordingAccountID == session.profile.userID ? strength.workoutHistory : [],
             endurance: phone.recordingAccountID == session.profile.userID
                 ? phone.history.compactMap { WorkoutSummary(localPhoneWorkout: $0) } : []
         )

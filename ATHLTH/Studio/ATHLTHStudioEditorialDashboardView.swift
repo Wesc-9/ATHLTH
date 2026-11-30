@@ -244,7 +244,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
         return recordingProjection.recordings(
             account: session.profile.userID,
             health: hasHealth ? health.workouts : [],
-            strength: strength.workoutHistory,
+            strength: strength.recordingAccountID == session.profile.userID ? strength.workoutHistory : [],
             endurance: recordedPhone.recordingAccountID == session.profile.userID
                 ? recordedPhone.history.compactMap { WorkoutSummary(localPhoneWorkout: $0) } : []
         )
