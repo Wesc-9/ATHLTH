@@ -1363,6 +1363,28 @@
       ]
     }
   },
+  "balance-dome-step-up": {
+    "summary": "Oppsteg med begge føtter i sluttposisjonen på en balansepute med kuppelen opp.",
+    "instructions": [
+      "Sett balanseputen på flatt gulv med kuppelen opp. Plasser arbeidsfoten nær midten, med hele fotsålen mot puten.",
+      "Press deg rolig opp og sett den andre foten ved siden av den første. Stå oppreist et øyeblikk med vekten sentrert.",
+      "Sett den andre foten rolig ned på gulvet først, deretter arbeidsfoten. Fullfør repetisjonene på én side før du bytter."
+    ],
+    "tips": [
+      "Bruk lett håndstøtte til du kan gå kontrollert opp og ned."
+    ],
+    "english": {
+      "summary": "A step-up onto a balance dome with both feet on the dome at the top.",
+      "instructions": [
+        "Place the dome side up on a level floor. Plant your working foot near the center with the whole sole supported.",
+        "Press up slowly and bring your other foot beside the first. Stand tall briefly with your weight centered.",
+        "Lower the other foot to the floor first, followed by the working foot. Finish your reps on one side before switching."
+      ],
+      "tips": [
+        "Use light hand support until you can step up and down with control."
+      ]
+    }
+  },
   "ball-leg-curl": {
     "summary": "Liggende lårcurl der hælene ruller en treningsball.",
     "instructions": [
@@ -2705,6 +2727,28 @@
       ]
     }
   },
+  "db-step-up-to-balance": {
+    "summary": "Oppsteg med en manual i hver hånd og kneløft i toppen.",
+    "instructions": [
+      "Hold en manual i hver hånd med armene langs sidene. Sett hele arbeidsfoten på en lav, stabil kasse.",
+      "Press gjennom fotsålen på kassen. Reis deg og løft det frie kneet til omtrent hoftehøyde.",
+      "Hold balansen et øyeblikk. Senk den frie foten rolig til gulvet, og fullfør repetisjonene på én side før du bytter."
+    ],
+    "tips": [
+      "La manualene henge rolig og hold bekkenet vannrett i balanseposisjonen."
+    ],
+    "english": {
+      "summary": "A step-up with a dumbbell in each hand and a knee drive at the top.",
+      "instructions": [
+        "Hold a dumbbell in each hand with your arms at your sides. Plant your whole working foot on a low, stable step.",
+        "Press through the foot on the step. Stand up and raise the free knee to about hip height.",
+        "Balance briefly. Lower the free foot to the floor with control and finish your reps on one side before switching."
+      ],
+      "tips": [
+        "Let the dumbbells hang still and keep your hips level during the balance hold."
+      ]
+    }
+  },
   "dead-bug": {
     "summary": "En ryggliggende kjerneøvelse der motsatt arm og bein beveges samtidig.",
     "instructions": [
@@ -3604,6 +3648,28 @@
       ],
       "tips": [
         "Raise the bar for a more upright, lighter variation."
+      ]
+    }
+  },
+  "kb-step-up-to-balance": {
+    "summary": "Oppsteg med en kettlebell i hver hånd og kneløft i toppen.",
+    "instructions": [
+      "Hold en kettlebell i hver hånd med armene langs sidene. Sett hele arbeidsfoten på en lav, stabil kasse.",
+      "Press gjennom fotsålen på kassen. Reis deg og løft det frie kneet til omtrent hoftehøyde.",
+      "Hold balansen et øyeblikk. Senk den frie foten rolig til gulvet, og fullfør repetisjonene på én side før du bytter."
+    ],
+    "tips": [
+      "La vektene henge rolig og behold en oppreist overkropp i balanseposisjonen."
+    ],
+    "english": {
+      "summary": "A step-up with a kettlebell in each hand and a knee drive at the top.",
+      "instructions": [
+        "Hold a kettlebell in each hand with your arms at your sides. Plant your whole working foot on a low, stable step.",
+        "Press through the foot on the step. Stand up and lift the free knee to about hip height.",
+        "Balance briefly. Lower the free foot to the floor with control and finish your reps on one side before switching."
+      ],
+      "tips": [
+        "Let the kettlebells hang still and stay upright during the balance hold."
       ]
     }
   },
@@ -5342,6 +5408,28 @@
       ],
       "tips": [
         "Shorten the stance if your rear heel lifts."
+      ]
+    }
+  },
+  "step-up-to-balance": {
+    "summary": "Oppsteg på en lav kasse med kneløft og en kort balansepause på toppen.",
+    "instructions": [
+      "Stå foran en lav, stabil kasse. Sett hele arbeidsfoten på kassen og la den andre foten stå på gulvet.",
+      "Press gjennom foten på kassen til arbeidsbeinet er nesten strakt. Løft det frie kneet frem til omtrent hoftehøyde.",
+      "Hold balansen et øyeblikk, og før den frie foten rolig ned til gulvet. Fullfør repetisjonene før du bytter bein."
+    ],
+    "tips": [
+      "Hold hoftene på samme høyde i toppen. Velg en lavere kasse hvis du må ta sats."
+    ],
+    "english": {
+      "summary": "A low step-up with a knee drive and a brief balance hold at the top.",
+      "instructions": [
+        "Face a low, stable step. Plant your whole working foot on the step and leave the other foot on the floor.",
+        "Press through the foot on the step until your working leg is nearly straight. Drive the free knee forward to about hip height.",
+        "Pause briefly to balance, then lower the free foot to the floor with control. Finish the reps before switching legs."
+      ],
+      "tips": [
+        "Keep your hips level at the top. Choose a lower step if you need to hop."
       ]
     }
   },
