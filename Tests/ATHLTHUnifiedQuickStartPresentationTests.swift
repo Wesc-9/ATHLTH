@@ -18,6 +18,30 @@ final class ATHLTHUnifiedQuickStartPresentationTests: XCTestCase {
                        [.free, .workout, .exercises])
     }
 
+    func testSimpleOnlyOffersOptionalContentAndKeepsFreeAsDefault() {
+        XCTAssertEqual(ATHLTHQuickStartActivity.running.simpleContentTypes,
+                       [.route, .workout, .exercises])
+        XCTAssertEqual(ATHLTHQuickStartActivity.walking.simpleContentTypes, [.route])
+        XCTAssertEqual(ATHLTHQuickStartActivity.strength.simpleContentTypes,
+                       [.workout, .exercises])
+        for activity in [ATHLTHQuickStartActivity.running, .walking, .strength] {
+            XCTAssertEqual(activity.types.first, .free)
+            XCTAssertFalse(activity.simpleContentTypes.contains(.free))
+        }
+    }
+
+    func testSimpleActiveFeaturesExcludeUnavailableTools() {
+        XCTAssertEqual(ATHLTHQuickStartActivity.strength.activeSimpleTools(
+            configured: [.guidance, .companion, .equipment, .iPad],
+            registeredIPad: false, showOnIPad: true),
+            [.guidance, .equipment])
+        XCTAssertEqual(ATHLTHQuickStartActivity.walking.activeSimpleTools(
+            configured: [.spotify], registeredIPad: true, showOnIPad: true),
+            [.spotify, .iPad])
+        XCTAssertTrue(ATHLTHQuickStartActivity.running.activeSimpleTools(
+            configured: [], registeredIPad: true, showOnIPad: false).isEmpty)
+    }
+
     func testRouteCanBeSeededInAnyRunningPhase() {
         let routeID = UUID()
         for phase in [WorkoutPhaseKind.warmup, .main, .cooldown] {
