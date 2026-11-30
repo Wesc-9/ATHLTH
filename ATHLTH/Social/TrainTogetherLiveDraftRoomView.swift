@@ -168,7 +168,8 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         result.kind = edited.kind
         result.durationMinutes = edited.durationMinutes
         result.targetDistanceKilometers = edited.targetDistanceKilometers
-        result.targetPaceSecondsPerKilometer = edited.targetPaceSecondsPerKilometer
+        // Individual pace lives outside the revisioned shared workout.
+        result.targetPaceSecondsPerKilometer = nil
         result.routeID = edited.routeID
         result.workoutCategory = edited.workoutCategory
         result.workoutBlocks = edited.workoutBlocks
@@ -178,8 +179,8 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         result.runningWorkouts = edited.runningWorkouts
         result.audioCoachConfiguration = edited.audioCoachConfiguration
         result.routeAlertConfiguration = edited.routeAlertConfiguration
-        result.ghostTargetDurationSeconds = edited.ghostTargetDurationSeconds
-        result.ghostUpdates = edited.ghostUpdates
+        result.ghostTargetDurationSeconds = nil
+        result.ghostUpdates = nil
         return result
     }
 
@@ -396,6 +397,10 @@ struct TrainTogetherLiveDraftRoomView: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var messaging: MessagingStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmingLobbyCancellation = false
+    @State private var cancellingLobby = false
     @StateObject private var live = TrainTogetherLiveDraftStore()
     @StateObject private var lobbyCompanion = SocialWorkoutCompanionStore()
     @State private var editor: EditorSelection?
@@ -541,11 +546,35 @@ struct TrainTogetherLiveDraftRoomView: View {
         .refreshable { await live.refresh(sourceWorkoutID); await refreshPace() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { Task { await live.refresh(sourceWorkoutID) } } label: {
-                    Image(systemName: "arrow.clockwise").foregroundStyle(accent)
+                if isOwner, live.draft != nil,
+                   matchingSession?.coordinatedStartAt == nil,
+                   matchingSession?.resolvedWorkoutPhase != .completed {
+                    Button(tr("Cancel", "Avlys"), role: .destructive) {
+                        confirmingLobbyCancellation = true
+                    }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.red)
+                    .disabled(cancellingLobby)
+                } else {
+                    Button { Task { await live.refresh(sourceWorkoutID); await refreshPace() } } label: {
+                        Image(systemName: "arrow.clockwise").foregroundStyle(accent)
+                    }
+                    .accessibilityLabel(tr("Refresh workout", "Oppdater økten"))
                 }
-                .accessibilityLabel(tr("Refresh workout", "Oppdater økten"))
             }
+        }
+        .confirmationDialog(tr("Cancel the shared workout?", "Avlyse fellesøkten?"), isPresented: $confirmingLobbyCancellation, titleVisibility: .visible) {
+            Button(tr("Cancel for everyone", "Avlys for alle"), role: .destructive) {
+                Task {
+                    guard isOwner, !cancellingLobby else { return }
+                    cancellingLobby = true
+                    defer { cancellingLobby = false }
+                    do {
+                        try await messaging.withdrawPlannedWorkout(sourceID: sourceWorkoutID, session: session, social: social)
+                        dismiss()
+                    } catch { roomDataError = error.localizedDescription }
+                }
+            }
+            Button(tr("Keep workout", "Behold økten"), role: .cancel) {}
         }
         .sheet(item: $editor) { selection in
             sharedEditor(selection)
@@ -616,6 +645,9 @@ struct TrainTogetherLiveDraftRoomView: View {
                 copy.spotifyPlaylist = local.spotifyPlaylist
                 copy.spotifyAutoplayOnStart = local.spotifyAutoplayOnStart
                 copy.spotifyIntervalTrack = local.spotifyIntervalTrack
+                copy.targetPaceSecondsPerKilometer = local.targetPaceSecondsPerKilometer
+                copy.ghostTargetDurationSeconds = local.ghostTargetDurationSeconds
+                copy.ghostUpdates = local.ghostUpdates
                 session.updateStandalonePlannedSession(copy)
             } else if local.scheduledStart != updated.scheduledStart {
                 var copy = local
