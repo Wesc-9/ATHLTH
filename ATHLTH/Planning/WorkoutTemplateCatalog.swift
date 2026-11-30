@@ -5988,8 +5988,10 @@ struct WorkoutTemplateBuilderView: View {
             showsNavigation: activeRouteID != nil,
             showsExpandedLabel: !compactPlanWorkoutSettings && isPlannedWorkout &&
                 !studioAdvanced,
-            showsPlanWithFriend: !compactPlanWorkoutSettings ||
-                (onSaveSharedRevision == nil && onFinalizeSharedWorkout == nil),
+            showsPlanWithFriend: isPlannedWorkout && !studioAdvanced
+                ? (onSaveSharedRevision == nil && onFinalizeSharedWorkout == nil)
+                : (!compactPlanWorkoutSettings ||
+                    (onSaveSharedRevision == nil && onFinalizeSharedWorkout == nil)),
             showsGhostRace: isPlannedWorkout && !studioAdvanced
                 ? initialActivity == .running
                 : (!compactPlanWorkoutSettings || initialActivity == .running)
