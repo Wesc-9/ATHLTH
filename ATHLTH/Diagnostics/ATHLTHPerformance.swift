@@ -288,3 +288,29 @@ final class ATHLTHMetricDeliveryObserver: NSObject, MXMetricManagerSubscriber, @
         ATHLTHPerformance.event("MetricKitDiagnosticsReceived")
     }
 }
+
+
+/// Phase-only, process-wide hint for OPTIONAL work. Never gate recording,
+/// persistence, explicit user operations, or device synchronization here.
+@MainActor
+enum ATHLTHOptionalScrollWork {
+    private static var activeSources: Set<UUID> = []
+
+    static func setScrolling(source: UUID, active: Bool) {
+        if active { activeSources.insert(source) }
+        else { activeSources.remove(source) }
+    }
+
+    static var isScrolling: Bool { !activeSources.isEmpty }
+
+    /// At most one second of delay; callers may discard speculative work,
+    /// or proceed with non-speculative work after the bounded delay.
+    static func waitForQuiet() async -> Bool {
+        for _ in 0..<5 {
+            guard !Task.isCancelled else { return false }
+            if !isScrolling { return true }
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return false }
+        }
+        return !Task.isCancelled && !isScrolling
+    }
+}
