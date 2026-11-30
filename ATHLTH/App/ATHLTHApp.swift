@@ -1774,6 +1774,18 @@ struct AppRootView: View {
             )
         }
         .onAppear {
+            if ATHLTHDeviceRole.isIPhone {
+                watchConnection.sharedLobbyRequestHandler = { [weak social, weak appSession] request in
+                    guard let social, let appSession, appSession.signedIn,
+                          appSession.profile.userID == request.ownerID else { return .unavailable(request) }
+                    let workout = appSession.standalonePlannedSessions.first {
+                        ($0.id == request.sourceWorkoutID || $0.sharedSourceSessionID == request.sourceWorkoutID) &&
+                        $0.cancelledAt == nil && !$0.isExplicitRestDay &&
+                        appSession.recordedTimes(for: $0.id)?.endedAt == nil
+                    }
+                    return await social.handleWatchLobbyRequest(request, localWorkoutID: workout?.id)
+                }
+            }
             crossDeviceWorkout.setSceneActive(
                 scenePhase == .active, sceneID: ipadLiveSceneID
             )

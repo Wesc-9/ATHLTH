@@ -4113,7 +4113,15 @@ struct ATHLTHHomeView: View {
         let dashboard = WatchHomeDashboardTransfer(ownerID: owner, favorites: Array(favorites),
             favoriteRouteIDs: routeIDs, recommendationTitle: advice?.suggestedTitle,
             recommendationDetail: advice?.suggestedDetail, recommendation: recommended, updatedAt: Date(),
-            dailyForm: watchDailyFormSnapshot())
+            dailyForm: watchDailyFormSnapshot(),
+            sharedLobbies: session.standalonePlannedSessions.filter {
+                $0.cancelledAt == nil && !$0.isExplicitRestDay &&
+                session.recordedTimes(for: $0.id)?.endedAt == nil &&
+                ($0.trainTogetherMode != nil || $0.invitedPartnerID != nil)
+            }.prefix(24).map {
+                WatchSharedLobbyReference(sourceWorkoutID: $0.sharedSourceSessionID ?? $0.id,
+                    title: $0.title, scheduledStart: $0.scheduledStart)
+            })
         watchConnection.sendTodayWorkouts(transfers, dashboard: dashboard)
     }
 
@@ -8092,7 +8100,9 @@ struct ATHLTHTrainView: View {
                     : nil,
                 plannedPlanID: planID,
                 plannedSessionID: workout.id,
-                updatedAt: Date()
+                updatedAt: Date(),
+                sharedLobbySourceID: (workout.trainTogetherMode != nil || workout.invitedPartnerID != nil)
+                    ? (workout.sharedSourceSessionID ?? workout.id) : nil
             )
         )
         watchTransferMessage = ATHLTHLocalization.choose(

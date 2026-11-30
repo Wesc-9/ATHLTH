@@ -1462,6 +1462,8 @@ struct WatchPreparedWorkoutTransfer: Codable, Hashable {
     var plannedSessionID: UUID? = nil
     var updatedAt: Date
     var ownerID: UUID? = nil
+    // Shared workouts require the authenticated lobby, never a free local start.
+    var sharedLobbySourceID: UUID? = nil
 }
 
 /// A planned Watch transfer must contain the complete original link;
@@ -1687,6 +1689,7 @@ struct WatchHomeDashboardTransfer: Codable, Hashable {
     var recommendation: WatchPreparedWorkoutTransfer?
     var updatedAt: Date
     var dailyForm: WatchDailyFormTransfer? = nil
+    var sharedLobbies: [WatchSharedLobbyReference]? = nil
 
     func isCurrent(for owner: UUID?, now: Date = Date()) -> Bool {
         owner == ownerID && Calendar.current.isDate(updatedAt, inSameDayAs: now)
@@ -3047,4 +3050,47 @@ struct WatchSharedWorkoutProgress: Codable, Hashable {
     let ownStartedAt: Date
     let updatedAt: Date
     let people: [Person]
+}
+
+
+// Minimal pre-start card. No partner pace, health data or editable settings.
+struct WatchSharedLobbyReference: Codable, Hashable, Identifiable, Sendable {
+    let sourceWorkoutID: UUID
+    let title: String
+    let scheduledStart: Date?
+    var id: UUID { sourceWorkoutID }
+}
+
+struct WatchSharedLobbyRequest: Codable, Sendable {
+    static let transportKind = "sharedLobbyRequest"
+    enum Action: String, Codable, Sendable { case status, ready, start }
+    let id: UUID
+    let ownerID: UUID
+    let sourceWorkoutID: UUID
+    let action: Action
+    let sentAt: Date
+}
+
+struct WatchSharedLobbyReply: Codable, Sendable {
+    struct Person: Codable, Hashable, Identifiable, Sendable {
+        let id: UUID
+        let name: String
+        let ready: Bool
+    }
+    enum Phase: String, Codable, Sendable {
+        case unavailable, needsPhone, needsApproval, ready, waiting, start, countdown, launching
+    }
+    let requestID: UUID
+    let ownerID: UUID
+    let sourceWorkoutID: UUID
+    let title: String
+    let physical: Bool?
+    let people: [Person]
+    let phase: Phase
+    let startAt: Date?
+
+    static func unavailable(_ request: WatchSharedLobbyRequest, phase: Phase = .unavailable) -> Self {
+        .init(requestID: request.id, ownerID: request.ownerID, sourceWorkoutID: request.sourceWorkoutID,
+              title: "", physical: nil, people: [], phase: phase, startAt: nil)
+    }
 }

@@ -41,6 +41,8 @@ final class SocialStore: ObservableObject {
     private var creatorIndependentStartRequestedID: UUID?
     private var participantIndependentStartRequestedIDs: Set<UUID> = []
     private var creatorCaptureDevices: [UUID: WorkoutCaptureDevice] = [:]
+    private var watchLobbyRequestInFlight = false
+    private var watchLobbyLaunchClaims: Set<UUID> = []
     @Published private(set) var privacy: SocialPrivacySettings?
     @Published private(set) var workoutMedia: [WorkoutMediaRecord] = []
     @Published private(set) var isRefreshing = false
@@ -1507,6 +1509,99 @@ final class SocialStore: ObservableObject {
         }
     }
 
+    /// The Watch controls the existing authenticated lobby, not a second recording.
+    /// A live lobby must already exist; creation and draft editing remain on iPhone.
+    func handleWatchLobbyRequest(_ request: WatchSharedLobbyRequest, localWorkoutID: UUID?) async -> WatchSharedLobbyReply {
+        guard currentUserID == request.ownerID, !watchLobbyRequestInFlight,
+              abs(request.sentAt.timeIntervalSinceNow) <= 30 else { return .unavailable(request) }
+        watchLobbyRequestInFlight = true
+        defer { watchLobbyRequestInFlight = false }
+        guard let localWorkoutID else { return .unavailable(request, phase: .needsPhone) }
+        let candidates = workoutSessions.filter {
+            $0.status == .active && $0.invitePayload?.workout.id == request.sourceWorkoutID
+        }
+        guard let match = candidates.sorted(by: { $0.createdAt > $1.createdAt }).first else {
+            return .unavailable(request, phase: .needsPhone)
+        }
+        let id = match.id
+        do {
+            try await refreshWorkoutLobby(sessionID: id, promoteToActive: false)
+            guard currentUserID == request.ownerID, !Task.isCancelled,
+                  let live = workoutSessions.first(where: { $0.id == id }),
+                  live.status == .active, live.invitePayload?.workout.id == request.sourceWorkoutID,
+                  let mine = workoutParticipants.first(where: { $0.sessionID == id && $0.userID == request.ownerID }),
+                  mine.state == .creator || mine.state == .accepted,
+                  mine.workoutFinishedAt == nil, mine.launchFailedAt == nil else { return .unavailable(request, phase: .needsApproval) }
+            let people = workoutParticipants.filter { $0.sessionID == id && $0.state != .declined }
+            func result(_ phase: WatchSharedLobbyReply.Phase, _ start: Date? = nil) -> WatchSharedLobbyReply {
+                .init(requestID: request.id, ownerID: request.ownerID, sourceWorkoutID: request.sourceWorkoutID,
+                      title: live.title, physical: live.invitePayload.map { $0.resolvedParticipationMode == .physical },
+                      people: people.prefix(8).map { .init(id: $0.userID, name: String($0.displayNameSnapshot.prefix(40)), ready: $0.isReady) },
+                      phase: phase, startAt: start)
+            }
+            if mine.workoutStartedAt != nil || currentJoinedWorkoutSessionID == id || watchLobbyLaunchClaims.contains(id) {
+                return result(.launching)
+            }
+            guard currentJoinedWorkoutSessionID == nil,
+                  recordingWorkoutSessionID == nil,
+                  coordinatedLobbySessionID == nil || coordinatedLobbySessionID == id else { return result(.unavailable) }
+
+            // Revalidate the current shared draft and pace response before Ready/Start.
+            // Older live invitations without a shared draft keep their existing gate.
+            let draftStore = TrainTogetherLiveDraftStore()
+            await draftStore.refresh(request.sourceWorkoutID)
+            guard currentUserID == request.ownerID, !Task.isCancelled, draftStore.errorMessage == nil,
+                  !draftStore.isWithdrawn(request.sourceWorkoutID) else { return result(.unavailable) }
+            if let draft = draftStore.draft {
+                guard draft.bothApproved,
+                      (try? await ATHLTHLobbyPaceGate.load(request.sourceWorkoutID)) == .ready else {
+                    return result(.needsApproval)
+                }
+            }
+            guard currentUserID == request.ownerID, !Task.isCancelled else { return result(.unavailable) }
+
+            let independent = live.invitePayload?.startIndependently == true
+            let isOwner = live.creatorID == request.ownerID
+            let readyOnWatch = mine.isReady && mine.captureDevice == "apple_watch"
+            if let startAt = live.coordinatedStartAt {
+                guard readyOnWatch else { return result(.needsPhone) }
+                if independent && !isOwner && request.action != .start { return result(.start) }
+                if startAt > Date() { return result(.countdown, startAt) }
+                if isOwner && coordinatedLobbySessionID == id {
+                    // The existing creator waiter owns the canonical launch.
+                    return result(.launching)
+                }
+                guard currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil,
+                      watchLobbyLaunchClaims.insert(id).inserted else { return result(.launching) }
+                currentJoinedWorkoutSessionID = id
+                requestSharedRoomLaunch(workoutID: localWorkoutID, sessionID: id, device: .appleWatch)
+                return result(.launching)
+            }
+
+            if !readyOnWatch {
+                if request.action == .ready {
+                    guard await markCurrentUserReady(sessionID: id, captureDevice: .appleWatch),
+                          currentUserID == request.ownerID else { return result(.unavailable) }
+                    return result(.waiting)
+                }
+                return result(.ready)
+            }
+            let allReady = people.count > 1 && people.allSatisfy {
+                ($0.state == .creator || $0.state == .accepted) && $0.isReady
+            }
+            if isOwner && (allReady || independent) {
+                if request.action == .start {
+                    let started = independent
+                        ? await enableIndependentWorkoutStart(sessionID: id)
+                        : await scheduleCoordinatedWorkoutStart(sessionID: id, countdownSeconds: 3)
+                    return result(started ? .waiting : .unavailable)
+                }
+                return result(.start)
+            }
+            return result(.waiting)
+        } catch { return .unavailable(request) }
+    }
+
     func minimizeCoordinatedLobby() {
         guard coordinatedLobbySessionID != nil else {
             return
@@ -1849,6 +1944,10 @@ final class SocialStore: ObservableObject {
                     return false
                 }
 
+                // A Watch-originated launch may already own this exact session.
+                // Never let a second waiting iPhone view start another recorder.
+                if watchLobbyLaunchClaims.contains(sessionID) { return false }
+
                 if session.invitePayload?
                     .startIndependently == true,
                    session.coordinatedStartAt != nil,
@@ -1881,6 +1980,7 @@ final class SocialStore: ObservableObject {
                     }
 
                     guard canContinueCreatorWorkoutWait(sessionID: sessionID),
+                          !watchLobbyLaunchClaims.contains(sessionID),
                           currentParticipant.readyAt != nil
                     else {
                         return false
@@ -3856,6 +3956,7 @@ final class SocialStore: ObservableObject {
         workoutSessions = []
         workoutParticipants = []
         workoutInvites = []
+        watchLobbyLaunchClaims = []
         activeWorkoutSession = nil
         activeWorkoutParticipants = []
         coordinatedLobbySessionID = nil

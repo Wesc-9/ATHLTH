@@ -582,7 +582,8 @@ final class WatchRouteStore: NSObject, ObservableObject {
         manager: WatchWorkoutManager,
         initiatedByIPhone: Bool = false
     ) async -> Bool {
-        guard manager.canAcceptPreparedWorkout(),
+        guard (initiatedByIPhone || workout.sharedLobbySourceID == nil),
+              manager.canAcceptPreparedWorkout(),
               ATHLTHWatchPreparedPlanIdentityPolicy.allows(
                   planID: workout.plannedPlanID,
                   sessionID: workout.plannedSessionID
@@ -693,6 +694,28 @@ final class WatchRouteStore: NSObject, ObservableObject {
 
     // Called by WatchHomeView on appear as well as by WCSession activation.
     // Keep transport internals private, but expose this idempotent request.
+    func requestSharedLobby(_ reference: WatchSharedLobbyReference,
+                            action: WatchSharedLobbyRequest.Action) async -> WatchSharedLobbyReply? {
+        guard let owner = companionAccountID, WCSession.isSupported(),
+              WCSession.default.activationState == .activated, WCSession.default.isReachable else { return nil }
+        let request = WatchSharedLobbyRequest(id: UUID(), ownerID: owner,
+            sourceWorkoutID: reference.sourceWorkoutID, action: action, sentAt: Date())
+        guard let data = try? JSONEncoder().encode(request) else { return nil }
+        let response: WatchSharedLobbyReply? = await withCheckedContinuation { continuation in
+            WCSession.default.sendMessage([
+                WatchTransferMetadataKey.kind: WatchSharedLobbyRequest.transportKind,
+                WatchTransferMetadataKey.payload: data
+            ], replyHandler: { response in
+                let bytes = response[WatchTransferMetadataKey.payload] as? Data
+                continuation.resume(returning: bytes.flatMap { try? JSONDecoder().decode(WatchSharedLobbyReply.self, from: $0) })
+            }, errorHandler: { _ in continuation.resume(returning: nil) })
+        }
+        guard !Task.isCancelled, companionAccountID == owner,
+              response?.requestID == request.id, response?.ownerID == owner,
+              response?.sourceWorkoutID == reference.sourceWorkoutID else { return nil }
+        return response
+    }
+
     func requestTodayWorkoutSnapshot() {
         guard WCSession.isSupported(),
               WCSession.default.isCompanionAppInstalled,

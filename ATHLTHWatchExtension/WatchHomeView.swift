@@ -9,6 +9,7 @@ struct WatchHomeView: View {
     @EnvironmentObject private var workoutManager: WatchWorkoutManager
     @State private var shortcutPath: [WatchShortcutDestination] = []
     @State private var launchError: String?
+    @State private var selectedSharedLobby: WatchSharedLobbyReference?
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -117,7 +118,12 @@ struct WatchHomeView: View {
             get: { launchError != nil },
             set: { if !$0 { launchError = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(launchError ?? "") }
+        .sheet(item: $selectedSharedLobby) { reference in
+            WatchMinimalSharedLobby(reference: reference)
+                .environmentObject(routeStore)
+        }
         .onChange(of: workoutManager.state) { _, state in
+            if state == .running || state == .paused { selectedSharedLobby = nil }
             if state == .completed || state == .idle { shortcutPath.removeAll() }
         }
         .fullScreenCover(isPresented: Binding(
@@ -273,6 +279,10 @@ struct WatchHomeView: View {
     }
 
     private func launch(_ recipe: WatchPreparedWorkoutTransfer) {
+        if let source = recipe.sharedLobbySourceID {
+            selectedSharedLobby = .init(sourceWorkoutID: source, title: recipe.title, scheduledStart: nil)
+            return
+        }
         Task {
             if await routeStore.launchPreparedWorkout(recipe, manager: workoutManager) {
                 shortcutPath.removeAll()
@@ -297,7 +307,7 @@ struct WatchHomeView: View {
                 Image(systemName: ready ? "play.circle.fill" : "arrow.triangle.2.circlepath")
             }.padding(9).watchSurface(radius: 12)
         }.buttonStyle(.plain).disabled(!ready).opacity(ready ? 1 : 0.6)
-            if ATHLTHWorkoutKitExportPolicy.canExport(recipe) {
+            if recipe.sharedLobbySourceID == nil && ATHLTHWorkoutKitExportPolicy.canExport(recipe) {
                 WatchWorkoutKitExportButton(recipe: recipe, canOpen: {
                     routeStore.companionAccountID != nil &&
                     (recipe.ownerID == nil || recipe.ownerID == routeStore.companionAccountID) &&
@@ -322,7 +332,19 @@ struct WatchHomeView: View {
 
     private var plannedPage: some View {
         page(tr("Upcoming", "Planlagte økter")) {
-            if upcoming.isEmpty { empty(tr("No upcoming Watch-ready workouts.", "Ingen kommende økter klare for Watch.")) }
+            let shared = dashboard?.sharedLobbies ?? []
+            if upcoming.isEmpty && shared.isEmpty { empty(tr("No upcoming Watch-ready workouts.", "Ingen kommende økter klare for Watch.")) }
+            ForEach(shared) { reference in
+                Button { selectedSharedLobby = reference } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(reference.title, systemImage: "person.2").font(.headline).lineLimit(2)
+                        if let date = reference.scheduledStart {
+                            Text(date.formatted(date: .abbreviated, time: .shortened)).font(.caption2)
+                        }
+                        Text(tr("Shared workout", "Fellesøkt")).font(.caption2)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(9).watchSurface(radius: 12)
+                }.buttonStyle(.plain)
+            }
             ForEach(upcoming, id: \.workoutID) { workout in
                 if let recipe = ATHLTHWatchTodayLaunchAdapter.prepared(from: workout) {
                     if let date = workout.scheduledStart {
@@ -681,5 +703,82 @@ private struct ATHLTHWatchNavigationHandler: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+
+/// Only Ready/Start are actionable. All invitation edits remain on iPhone/iPad.
+private struct WatchMinimalSharedLobby: View {
+    @EnvironmentObject private var routeStore: WatchRouteStore
+    let reference: WatchSharedLobbyReference
+    @State private var response: WatchSharedLobbyReply?
+    @State private var busy = false
+    @State private var disconnected = false
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(response.map { $0.title.isEmpty ? reference.title : $0.title } ?? reference.title)
+                    .font(.headline).lineLimit(3)
+                if let physical = response?.physical {
+                    Label(physical ? tr("Together in person", "Fysisk sammen") : tr("Separate locations", "Hver for dere"),
+                          systemImage: physical ? "person.2" : "location").font(.caption2)
+                }
+                ForEach(response?.people ?? []) { person in
+                    HStack {
+                        Text(person.name).lineLimit(1)
+                        Spacer()
+                        Image(systemName: person.ready ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(person.ready ? Color.green : Color.secondary)
+                    }.font(.caption)
+                }
+                if disconnected {
+                    Text(tr("Connect to your iPhone to check the lobby.", "Koble til iPhone for å sjekke lobbyen.")).font(.caption)
+                } else if let response {
+                    switch response.phase {
+                    case .ready:
+                        Button(tr("Ready", "Klar")) { Task { await load(.ready) } }.buttonStyle(.borderedProminent).disabled(busy)
+                    case .start:
+                        Button(tr("Start", "Start")) { Task { await load(.start) } }.buttonStyle(.borderedProminent).disabled(busy)
+                    case .waiting:
+                        Label(tr("Waiting for others", "Venter på de andre"), systemImage: "clock").font(.caption)
+                    case .countdown:
+                        if let start = response.startAt {
+                            TimelineView(.periodic(from: .now, by: 1)) { context in
+                                Text(String(max(0, Int(ceil(start.timeIntervalSince(context.date)))))).font(.largeTitle.monospacedDigit())
+                            }
+                        }
+                    case .launching:
+                        Label(tr("Starting workout…", "Starter økten…"), systemImage: "figure.run").font(.caption)
+                    case .needsApproval:
+                        Text(tr("Resolve the invitation on iPhone first.", "Avklar invitasjonen på iPhone først.")).font(.caption)
+                    case .needsPhone:
+                        Text(tr("Open the shared lobby on iPhone first.", "Åpne felleslobbyen på iPhone først.")).font(.caption)
+                    case .unavailable:
+                        Text(tr("Lobby unavailable. Checking again…", "Lobby ikke tilgjengelig. Sjekker på nytt…")).font(.caption)
+                    }
+                } else { ProgressView() }
+            }.padding(8)
+        }
+        .task {
+            while !Task.isCancelled {
+                await load(.status)
+                do { try await Task.sleep(for: .seconds(3)) } catch { break }
+            }
+        }
+    }
+
+    @MainActor private func load(_ action: WatchSharedLobbyRequest.Action) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        let reply = await routeStore.requestSharedLobby(reference, action: action)
+        guard !Task.isCancelled else { return }
+        disconnected = reply == nil
+        response = reply
     }
 }
