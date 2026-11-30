@@ -1170,11 +1170,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     ) -> some View {
         let members = groups.members[id] ?? []
         let summary = groups.intervalSummary(id)
-        let compact = summary.map {
-            ATHLTHStudioPhaseRenderRows.CompactInterval(
-                summary: $0, members: members.map(\.element)
-            )
-        }
+        let compact = groups.compactInterval(id)
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 9) {
@@ -1186,8 +1182,9 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 Button {
                     intervalDetails = IntervalSelection(id: id)
                 } label: {
+                    HStack(spacing: 9) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(compact?.title ?? summary?.displayName ?? ATHLTHLocalization.choose(
+                        Text(compact?.displayTitle ?? summary?.displayName ?? ATHLTHLocalization.choose(
                             english: "Interval sequence", norwegian: "Intervallrekke"
                         ))
                         .font(.subheadline.weight(.semibold))
@@ -1209,9 +1206,15 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ink)
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .frame(minHeight: 44)
+                .accessibilityIdentifier("athlth-interval-full-sequence")
+                .accessibilityHint(ATHLTHLocalization.choose(
+                    english: "Open the complete interval sequence", norwegian: "Åpne hele intervalloppsettet"
+                ))
 
                 Menu {
                     Button {
@@ -1280,7 +1283,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                         symbol: "figure.run", value: compact.effort, label: "A1"
                     ) { intervalToAdjust = IntervalSelection(id: id) }
                     intervalCompactRow(
-                        title: compact.recoveryTitle, symbol: "pause.fill",
+                        title: compact.recoveryTitle,
+                        symbol: compact.recoveryTitle == ATHLTHLocalization.choose(
+                            english: "Active recovery", norwegian: "Aktiv pause"
+                        ) ? "figure.walk" : "pause.fill",
                         value: compact.recovery, label: "A2"
                     ) { intervalToAdjust = IntervalSelection(id: id) }
                 }
@@ -1291,25 +1297,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(summary)
                 )
             }
-            Button {
-                intervalDetails = IntervalSelection(id: id)
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "list.bullet")
-                    Text(ATHLTHLocalization.choose(
-                        english: "View all efforts and recoveries",
-                        norwegian: "Se alle drag og pauser"
-                    ))
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(workoutGoldInk)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("athlth-interval-full-sequence")
+
         }
         .padding(10)
         .background(groupGoldSurface,
@@ -1351,6 +1339,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             .padding(.horizontal, 9)
             .frame(minHeight: 44)
             .background(paper, in: RoundedRectangle(cornerRadius: 11))
+            .overlay {
+                RoundedRectangle(cornerRadius: 11)
+                    .strokeBorder(workoutGold.opacity(0.22), lineWidth: 0.7)
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1360,11 +1352,19 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     }
 
     private func intervalDetailSheet(_ id: UUID) -> some View {
+        let classified = ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(
+            for: blocks, visiblePhases: visiblePhases
+        )
+        let phaseRows = Dictionary(grouping: zip(blocks, classified), by: { $0.1 })
+            .mapValues { $0.map(\.0) }
         let members = blocks.filter { $0.groupID == id }
-        let summary = ATHLTHIntervalRecipeEditing.summary(for: id, in: blocks)
-        let compact = summary.map {
-            ATHLTHStudioPhaseRenderRows.CompactInterval(summary: $0, members: members)
-        }
+        let phase = zip(blocks, classified).first { $0.0.groupID == id }?.1 ?? .main
+        let rows = phaseRows[phase] ?? []
+        let positions = Dictionary(rows.enumerated().map { ($0.element.editorDragID, $0.offset + 1) },
+                                   uniquingKeysWith: { first, _ in first })
+        let index = ATHLTHStudioPhaseRenderRows.GroupIndex(members)
+        let summary = index.intervalSummary(id)
+        let compact = index.compactInterval(id)
         return NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
@@ -1375,12 +1375,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                         )
                     }
                     ForEach(Array(members.enumerated()), id: \.element.editorDragID) { index, member in
-                        let phase = presentationPhase(for: member)
-                        let phaseRows = entries(in: phase)
-                        let position = phaseRows.firstIndex(where: {
-                            $0.editorDragID == member.editorDragID
-                        }).map { $0 + 1 } ?? (index + 1)
-                        stepRow(member, position: position, phase: phase, phaseRows: phaseRows,
+                        let position = positions[member.editorDragID] ?? (index + 1)
+                        stepRow(member, position: position, phase: phase, phaseRows: rows,
                                 editOverride: {
                                     intervalStepAfterDismiss = member.editorDragID
                                     intervalDetails = nil
@@ -1391,7 +1387,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 .coordinateSpace(name: "athlthWorkoutStudio")
             }
             .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
-            .navigationTitle(compact?.title ?? ATHLTHLocalization.choose(
+            .navigationTitle(compact?.displayTitle ?? ATHLTHLocalization.choose(
                 english: "Interval details", norwegian: "Intervalldetaljer"
             ))
             .navigationBarTitleDisplayMode(.inline)

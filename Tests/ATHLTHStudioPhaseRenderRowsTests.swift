@@ -238,6 +238,34 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
         XCTAssertEqual(changed.map(\.editorDragID), source.map(\.editorDragID))
     }
 
+    func testCompactProjectionCachesLongIntervalAndPreservesOriginalOrder() throws {
+        let id = UUID()
+        var recipe: [WorkoutTemplateBlock] = []
+        for round in 0..<20 {
+            var effort = block("Drag", kind: .run, group: id, groupKind: .intervals)
+            effort.durationSeconds = 30
+            recipe.append(effort)
+            if round < 19 {
+                var rest = block("Pause", kind: .rest, group: id, groupKind: .intervals)
+                rest.durationSeconds = 30
+                rest = ATHLTHActiveRecovery.convert(rest, active: true)
+                recipe.append(rest)
+            }
+        }
+        let index = ATHLTHStudioPhaseRenderRows.GroupIndex(recipe)
+        let compact = try XCTUnwrap(index.compactInterval(id))
+        XCTAssertEqual(compact.title, "30/30")
+        XCTAssertEqual(compact.effort, "20 × " + ATHLTHLocalization.choose(english: "30 sec", norwegian: "30 sek"))
+        XCTAssertEqual(compact.recoveryTitle, ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause"))
+        XCTAssertEqual(index.members[id]?.map { $0.element.editorDragID }, recipe.map(\.editorDragID))
+        XCTAssertEqual(ATHLTHStudioPhaseRenderRows.make(from: recipe).count, 1)
+        XCTAssertEqual(index.intervalSummary(id)?.recoveryCount, 19)
+        var mixed = recipe
+        mixed[1] = ATHLTHActiveRecovery.convert(mixed[1], active: false)
+        XCTAssertEqual(ATHLTHStudioPhaseRenderRows.GroupIndex(mixed).compactInterval(id)?.recoveryTitle,
+                       ATHLTHLocalization.choose(english: "Mixed recovery", norwegian: "Variert pause"))
+    }
+
     func testIncompleteIntervalKeepsAllIndividuallyEditableSteps() {
         let group = UUID()
         let steps = [

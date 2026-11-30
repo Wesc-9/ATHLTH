@@ -5771,29 +5771,26 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var hasIncompleteStrengthGroup: Bool {
-        let groups = Set(blocks.compactMap { block -> UUID? in
-            guard block.groupKind?.isStrengthGroup == true else { return nil }
-            return block.groupID
-        })
-        return groups.contains { id in
-            guard let kind = blocks.first(where: { $0.groupID == id })?.groupKind
-            else { return false }
-            return blocks.filter {
-                $0.groupID == id && $0.kind == .exercise
-            }.count < kind.minimumStrengthExercises
+        var groups: [UUID: (kind: WorkoutBlockGroupKind, count: Int)] = [:]
+        for block in blocks {
+            guard let id = block.groupID, let kind = block.groupKind,
+                  kind.isStrengthGroup else { continue }
+            if groups[id] == nil { groups[id] = (kind, 0) }
+            if block.kind == .exercise { groups[id]?.count += 1 }
         }
+        return groups.values.contains { $0.count < $0.kind.minimumStrengthExercises }
     }
 
     /// A drop set must have strictly decreasing *planned* weights.
     /// Do not silently invent load values or treat identical weights as a drop.
     private var hasInvalidDropSetWeights: Bool {
-        let ids = Set(blocks.compactMap { block -> UUID? in
-            block.groupKind == .dropSet ? block.groupID : nil
-        })
-        return ids.contains { id in
-            let stages = blocks.filter {
-                $0.groupID == id && $0.kind == .exercise
-            }
+        var groups: [UUID: [WorkoutTemplateBlock]] = [:]
+        for block in blocks {
+            guard block.groupKind == .dropSet, let id = block.groupID else { continue }
+            if groups[id] == nil { groups[id] = [] }
+            if block.kind == .exercise { groups[id, default: []].append(block) }
+        }
+        return groups.values.contains { stages in
             guard stages.count >= 2 else { return true }
             let loads = stages.compactMap(\.targetWeightKilograms)
             guard loads.count == stages.count,
@@ -5923,7 +5920,8 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var activeRoute: TrainingRoute? {
-        session.savedRoutes.first { $0.id == activeRouteID }
+        guard let id = activeRouteID else { return nil }
+        return session.savedRoutes.first { $0.id == id }
     }
 
     private var resolvedDurationMinutes: Int? {

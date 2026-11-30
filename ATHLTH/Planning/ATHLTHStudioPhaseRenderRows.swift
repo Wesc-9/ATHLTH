@@ -52,6 +52,8 @@ enum ATHLTHStudioPhaseRenderRows {
         }
 
         let members: [UUID: [Member]]
+        private let intervalSummaries: [UUID: ATHLTHIntervalRecipeEditing.Summary]
+        private let compactIntervals: [UUID: CompactInterval]
 
         init(_ blocks: [WorkoutTemplateBlock]) {
             var groups: [UUID: [Member]] = [:]
@@ -61,13 +63,28 @@ enum ATHLTHStudioPhaseRenderRows {
                 }
             }
             members = groups
+            var summaries: [UUID: ATHLTHIntervalRecipeEditing.Summary] = [:]
+            var compact: [UUID: CompactInterval] = [:]
+            for (id, group) in groups {
+                guard let first = group.first, let last = group.last,
+                      first.element.groupKind == .intervals,
+                      group.count == last.offset - first.offset + 1 else { continue }
+                let recipe = group.map(\.element)
+                guard let summary = ATHLTHIntervalRecipeEditing.summary(for: id, in: recipe)
+                else { continue }
+                summaries[id] = summary
+                compact[id] = CompactInterval(summary: summary, members: recipe)
+            }
+            intervalSummaries = summaries
+            compactIntervals = compact
         }
 
         func intervalSummary(_ id: UUID) -> ATHLTHIntervalRecipeEditing.Summary? {
-            guard let group = members[id],
-                  let first = group.first, let last = group.last,
-                  group.count == last.offset - first.offset + 1 else { return nil }
-            return ATHLTHIntervalRecipeEditing.summary(for: id, in: group.map(\.element))
+            intervalSummaries[id]
+        }
+
+        func compactInterval(_ id: UUID) -> CompactInterval? {
+            compactIntervals[id]
         }
     }
 
@@ -103,9 +120,13 @@ enum ATHLTHStudioPhaseRenderRows {
             effort = Self.line(efforts)
             hasRecovery = !rests.isEmpty
             recovery = rests.isEmpty ? Self.tr("None", "Ingen") : Self.line(rests)
-            recoveryTitle = !rests.isEmpty && rests.allSatisfy(\.isActiveRecovery)
-                ? Self.tr("Active recovery", "Aktiv pause")
-                : Self.tr("Recovery", "Pause")
+            if !rests.isEmpty && rests.allSatisfy(\.isActiveRecovery) {
+                recoveryTitle = Self.tr("Active recovery", "Aktiv pause")
+            } else if rests.contains(where: \.isActiveRecovery) {
+                recoveryTitle = Self.tr("Mixed recovery", "Variert pause")
+            } else {
+                recoveryTitle = Self.tr("Recovery", "Pause")
+            }
         }
 
         private static func tr(_ en: String, _ no: String) -> String {
@@ -143,6 +164,11 @@ enum ATHLTHStudioPhaseRenderRows {
                 measures = tr("Varied", "Varierer")
             }
             return "\(items.count) × " + measures
+        }
+
+        var displayTitle: String {
+            title == "4 × 4" || title == "30/30" || title == "45/15"
+                ? title + " " + Self.tr("intervals", "intervaller") : title
         }
     }
 
