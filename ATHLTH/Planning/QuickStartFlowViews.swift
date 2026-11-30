@@ -1879,21 +1879,7 @@ struct RunQuickStartSheet: View {
                     } else {
                         ATHLTHQuickStartSimpleDetailsCard(
                             activity: .running,
-                            summary: mode == .free
-                                ? ATHLTHLocalization.choose(
-                                    english: "Ready for a free run",
-                                    norwegian: "Klar for fri løping"
-                                )
-                                : mode == .route
-                                    ? selectedRoute?.title ?? ATHLTHLocalization.choose(
-                                        english: "Choose a route",
-                                        norwegian: "Velg en rute"
-                                    )
-                                    : advancedWorkout?.title ?? selectedWorkout?.title ??
-                                        ATHLTHLocalization.choose(
-                                            english: "Choose a workout",
-                                            norwegian: "Velg en treningsøkt"
-                                        ),
+                            summary: simpleRunSummary,
                             environment: $environment
                         )
                     }
@@ -2490,6 +2476,24 @@ struct RunQuickStartSheet: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
         }
+    }
+
+    private var simpleRunSummary: String {
+        if let plannedSession { return plannedSession.title }
+        if basicGoalSelected {
+            return ATHLTHLocalization.choose(
+                english: "Run with a goal", norwegian: "Løping med mål")
+        }
+        if basicGhostSelected, let selectedRoute {
+            return "Ghost Race · " + selectedRoute.title
+        }
+        if mode == .route, let selectedRoute { return selectedRoute.title }
+        if mode == .structured,
+           let title = advancedWorkout?.title ?? selectedWorkout?.title {
+            return title
+        }
+        return ATHLTHLocalization.choose(
+            english: "Run at your own pace", norwegian: "Løp i ditt eget tempo")
     }
 
     private var simpleRunGoalActions: some View {
@@ -3447,6 +3451,18 @@ struct RunQuickStartSheet: View {
                         value: $basicGoalHeartRateZone, in: 1...5
                     )
                 }
+                if basicGoals.contains(.distance) && basicGoals.contains(.time) &&
+                    basicGoals.contains(.pace) &&
+                    abs(basicGoalDistanceKilometers * basicGoalPaceSecondsPerKilometer -
+                        basicGoalTimeMinutes * 60) > 60 {
+                    Label(ATHLTHLocalization.choose(
+                        english: "Your distance, time and pace do not match. Adjust a target to make them consistent.",
+                        norwegian: "Distanse, tid og tempo stemmer ikke overens. Juster et mål slik at de passer sammen."),
+                        systemImage: "exclamationmark.triangle")
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if basicGoals.contains(.distance) && basicGoals.contains(.time) {
                     Text(ATHLTHLocalization.choose(
                         english: "Distance completes the run phase; time is a target to aim for.",
@@ -3604,13 +3620,15 @@ struct RunQuickStartSheet: View {
                     settings.autoPauseOutdoorWorkouts,
                 spotifyPlaylist:
                     (isAdvancedSetup ||
-                     selectedWorkout?.launchSpotifyAutoplayOnStart == true) &&
+                     selectedWorkout?.launchSpotifyAutoplayOnStart == true ||
+                     (captureDevice == .iPhone && spotify.isConnected)) &&
                     spotifyAutoplay
                         ? selectedSpotifyPlaylist
                         : nil,
                 spotifyAutoplay:
                     (isAdvancedSetup ||
-                     selectedWorkout?.launchSpotifyAutoplayOnStart == true) &&
+                     selectedWorkout?.launchSpotifyAutoplayOnStart == true ||
+                     (captureDevice == .iPhone && spotify.isConnected)) &&
                     spotifyAutoplay &&
                     selectedSpotifyPlaylist != nil,
                 friends: friends,
@@ -4251,7 +4269,7 @@ struct WalkQuickStartSheet: View {
                     } else {
                         ATHLTHQuickStartSimpleDetailsCard(
                             activity: .walking,
-                            summary: customWalk?.title ?? selectedWalkingRoute?.title ??
+                            summary: plannedSession?.title ?? customWalk?.title ?? selectedWalkingRoute?.title ??
                                 ATHLTHLocalization.choose(
                                     english: "Ready for a free walk",
                                     norwegian: "Klar for fri gåing"
@@ -4537,7 +4555,11 @@ struct WalkQuickStartSheet: View {
         } else {
             ATHLTHQuickStartTypeSelector(
                 activity: .walking, advanced: isAdvancedSetup,
-                selection: Binding(get: { selectedWalkingRoute == nil ? .free : .route }, set: { _ in })
+                selection: Binding(get: {
+                    if selectedWalkingRoute != nil { return .route }
+                    if customWalk != nil { return .workout }
+                    return .free
+                }, set: { _ in })
             ) { chosen in
                 switch chosen {
                 case .free:
@@ -4650,12 +4672,12 @@ struct WalkQuickStartSheet: View {
                 autoPauseEnabled:
                     settings.autoPauseOutdoorWorkouts,
                 spotifyPlaylist:
-                    isAdvancedSetup &&
+                    (isAdvancedSetup || (device == .iPhone && spotify.isConnected)) &&
                     spotifyAutoplay
                         ? selectedSpotifyPlaylist
                         : nil,
                 spotifyAutoplay:
-                    isAdvancedSetup &&
+                    (isAdvancedSetup || (device == .iPhone && spotify.isConnected)) &&
                     spotifyAutoplay &&
                     selectedSpotifyPlaylist != nil,
                 friends:
