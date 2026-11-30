@@ -38,6 +38,7 @@ private struct ATHLTHIntervalPairConnector: Shape {
 /// No parallel workout model: every row is a real editable WorkoutTemplateBlock.
 /// Phases are optional; an empty scratch workout has no preset sections.
 struct ATHLTHPlannedWorkoutStudioView: View {
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     @Environment(\.locale) private var locale
     @AppStorage("settings.measurement") private var measurementRaw = "metric"
     @Binding var blocks: [WorkoutTemplateBlock]
@@ -140,14 +141,13 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     @State private var dragFingerOffsetY: CGFloat = 0
     @State private var dragGeometry = ATHLTHStudioScrollFrameCache()
 
-    private let ink = ATHLTHTrainDesign.ink
-    private let bronze = ATHLTHTrainDesign.bronze
-    private let paper = ATHLTHPlanDesign.surface
-    // Local palette: do not recolor Basic, live workout or other app cards.
-    private let workoutGold = Color(red: 0.88, green: 0.70, blue: 0.36)
-    private let workoutGoldInk = Color(red: 0.40, green: 0.28, blue: 0.10)
-    private var groupGoldSurface: Color { workoutGold.opacity(0.095) }
-    private var groupGoldIcon: Color { workoutGold.opacity(0.22) }
+    private var ink: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink }
+    private var bronze: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze }
+    private var paper: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface }
+    private var workoutGold: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.gold : Color(red: 0.88, green: 0.70, blue: 0.36) }
+    private var workoutGoldInk: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : Color(red: 0.40, green: 0.28, blue: 0.10) }
+    private var groupGoldSurface: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.groupSurface : workoutGold.opacity(0.095) }
+    private var groupGoldIcon: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : workoutGold.opacity(0.22) }
 
     private var phases: [WorkoutPhaseKind] {
         ATHLTHWorkoutPhaseDeletionPolicy.orderedVisiblePhases(
@@ -349,7 +349,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity)
                 }
-                .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+                .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas).ignoresSafeArea())
                 .navigationTitle(ATHLTHLocalization.choose(
                     english: addPage == .runningMode ? "Running mode" : addPage == .strengthMode ? "Strength mode" : addPage == .recovery ? "Recovery" : addPage == .freeCardio ? "Free walking or running" : "Add to workout",
                     norwegian: addPage == .runningMode ? "Løpemodus" : addPage == .strengthMode ? "Styrkemodus" : addPage == .recovery ? "Pause" : addPage == .freeCardio ? "Fri gå eller løping" : "Legg til i økten"
@@ -483,7 +483,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     onReorderEnd: {}
                 )
                 .frame(width: frame.width, height: frame.height)
-                .background(ATHLTHPlanDesign.surface,
+                .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface),
                             in: RoundedRectangle(cornerRadius: 13))
                 .scaleEffect(1.035)
                 .shadow(color: .black.opacity(0.19), radius: 12, y: 7)
@@ -522,7 +522,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(bronze)
                             .frame(width: 36, height: 36)
-                            .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                            .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface), in: Circle())
                         Text(phase.title)
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(ink)
@@ -532,7 +532,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                                 plannedSeconds
                             ))
                             .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHPlanDesign.secondaryInk))
                         }
                     }
 
@@ -541,7 +541,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                             english: "Nothing added yet", norwegian: "Ingen deler lagt til"
                         ))
                         .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHPlanDesign.secondaryInk))
                     } else {
                         ForEach(Array(items.prefix(3))) { item in
                             HStack(spacing: 9) {
@@ -556,7 +556,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                                     if !item.detail.isEmpty {
                                         Text(item.detail)
                                             .font(.caption)
-                                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                            .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHPlanDesign.secondaryInk))
                                     }
                                 }
                                 Spacer(minLength: 0)
@@ -586,7 +586,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     norwegian: "Vil du endre tempo, pauser, mål eller enkeltdrag? Bytt til Avansert. Økten beholdes som den er."
                 ))
                 .font(.caption)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHPlanDesign.secondaryInk))
                 .padding(.horizontal, 5)
             }
         }
@@ -647,7 +647,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             .foregroundStyle(bronze)
             .frame(maxWidth: .infinity, minHeight: 43)
             .background(
-                ATHLTHPlanDesign.selectedSurface,
+                (advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface),
                 in: RoundedRectangle(cornerRadius: 12)
             )
         }
@@ -717,7 +717,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             .foregroundStyle(bronze)
             .frame(maxWidth: .infinity, minHeight: 46)
             .padding(.horizontal, 5)
-            .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
+            .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -742,10 +742,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 english: "Add category", norwegian: "Legg til kategori"
             ), systemImage: "plus.circle.fill")
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : Color.white)
             .padding(.horizontal, 13)
             .frame(minHeight: 44)
-            .background(bronze.gradient, in: Capsule())
+            .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.gold : bronze).gradient, in: Capsule())
         }
     }
 
@@ -1119,7 +1119,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(bronze)
                         .frame(maxWidth: .infinity, minHeight: 42)
-                        .background(ATHLTHPlanDesign.selectedSurface,
+                        .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface),
                                     in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
@@ -1479,7 +1479,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     .foregroundStyle(ink)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 5)
-                    .background(ATHLTHPlanDesign.warmSurface, in: Capsule())
+                    .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.neutralSurface : ATHLTHPlanDesign.warmSurface), in: Capsule())
             }
         }
     }
@@ -1520,7 +1520,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 .padding(16)
                 .coordinateSpace(name: "athlthWorkoutStudio")
             }
-            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas).ignoresSafeArea())
             .accessibilityIdentifier("athlth-interval-detail-scroll")
             .navigationTitle(compact?.displayTitle ?? ATHLTHLocalization.choose(
                 english: "Interval details", norwegian: "Intervalldetaljer"
@@ -1549,7 +1549,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         .foregroundStyle(workoutGoldInk)
         .padding(.horizontal, 10)
         .padding(.vertical, 9)
-        .background(workoutGold.opacity(0.22), in: RoundedRectangle(cornerRadius: 10))
+        .background(groupGoldIcon, in: RoundedRectangle(cornerRadius: 10))
         .accessibilityElement(children: .combine)
     }
 
@@ -1748,7 +1748,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             .font(.subheadline.weight(.medium))
             .foregroundStyle(bronze)
             .frame(maxWidth: .infinity, minHeight: 45)
-            .background(ATHLTHPlanDesign.selectedSurface,
+            .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface),
                         in: RoundedRectangle(cornerRadius: 13))
         }
         .buttonStyle(.plain)

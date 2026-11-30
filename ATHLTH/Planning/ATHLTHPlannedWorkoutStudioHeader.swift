@@ -3,6 +3,7 @@ import SwiftUI
 /// Train-style workout identity and editable schedule in one compact surface.
 /// The timeline remains the source of truth for duration and intensity.
 struct ATHLTHPlannedWorkoutStudioHeader: View {
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     @Environment(\.locale) private var locale
     @Binding var workoutName: String
     let activity: ATHLTHPlannedWorkoutType?
@@ -105,8 +106,8 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         }
     }
 
-    private let ink = ATHLTHTrainDesign.ink
-    private let bronze = ATHLTHTrainDesign.bronze
+    private var ink: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink }
+    private var bronze: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze }
 
     private var defaultCardioActivity: WorkoutCardioActivity {
         activity == .walking ? .walking : .running
@@ -250,7 +251,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                             .foregroundStyle(bronze)
                             .frame(width: 38, height: 38)
                             .background(
-                                ATHLTHPlanDesign.selectedSurface,
+                                (advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface),
                                 in: RoundedRectangle(cornerRadius: 12)
                             )
 
@@ -300,13 +301,13 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                             }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(collaborationInviteSent
-                                             ? bronze : .white)
+                                             ? bronze : (advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : .white))
                             .padding(.horizontal, 13)
                             .frame(maxWidth: .infinity, minHeight: 45)
                             .background(
                                 collaborationInviteSent
-                                    ? ATHLTHPlanDesign.selectedSurface
-                                    : bronze,
+                                    ? (advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface)
+                                    : (advancedColors ? ATHLTHAdvancedWorkoutPalette.gold : bronze),
                                 in: RoundedRectangle(cornerRadius: 12)
                             )
                         }
@@ -321,7 +322,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     }
-                    Divider().overlay(ATHLTHPlanDesign.outline.opacity(0.5))
+                    Divider().overlay((advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline).opacity(0.5))
                 }
                 if let runningLocationText {
                     HStack(spacing: 6) {
@@ -363,7 +364,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                         ), String(blocks.count))
                     }
                     .padding(10)
-                    .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65),
+                    .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface).opacity(0.65),
                                 in: RoundedRectangle(cornerRadius: 12))
                 } else {
                 HStack(spacing: 0) {
@@ -409,7 +410,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                         norwegian: "Distanse estimeres fra tilgjengelig tid og intensitet. Tempo vises først når du setter et måltempo."
                     ))
                     .font(.system(size: 10))
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHPlanDesign.secondaryInk))
                 }
 
                 if !readOnly, activity == .running, let runningEnvironment {
@@ -430,7 +431,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 9)
-                        .background(ATHLTHPlanDesign.selectedSurface,
+                        .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface),
                                     in: RoundedRectangle(cornerRadius: 12))
                         .accessibilityIdentifier("athlth-focused-workout-start-time")
                     } else {

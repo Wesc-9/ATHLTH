@@ -5636,16 +5636,20 @@ struct WorkoutTemplateBuilderView: View {
             advanced: studioAdvanced, planned: isPlannedWorkout
         )
     }
+    private var usesAdvancedColors: Bool { isPlannedWorkout && studioAdvanced }
     private var studioInk: Color {
-        isPlannedWorkout ? ATHLTHTrainDesign.ink
+        if usesAdvancedColors { return ATHLTHAdvancedWorkoutPalette.ink }
+        return isPlannedWorkout ? ATHLTHTrainDesign.ink
             : Color(red: 0.17, green: 0.17, blue: 0.18)
     }
     private var studioAccent: Color {
-        isPlannedWorkout ? ATHLTHTrainDesign.bronze
+        if usesAdvancedColors { return ATHLTHAdvancedWorkoutPalette.accentInk }
+        return isPlannedWorkout ? ATHLTHTrainDesign.bronze
             : Color(red: 0.65, green: 0.53, blue: 0.37)
     }
     private var studioBackground: Color {
-        isPlannedWorkout ? ATHLTHTrainDesign.canvas
+        if usesAdvancedColors { return ATHLTHAdvancedWorkoutPalette.canvas }
+        return isPlannedWorkout ? ATHLTHTrainDesign.canvas
             : Color(red: 0.986, green: 0.978, blue: 0.964)
     }
 
@@ -6218,6 +6222,7 @@ struct WorkoutTemplateBuilderView: View {
         NavigationStack {
             editorWithDraftLifecycle
         }
+        .environment(\.athlthAdvancedWorkoutColors, usesAdvancedColors)
         .interactiveDismissDisabled((onSaveSharedRevision != nil || onFinalizeSharedWorkout != nil) && collaborationInviteSending)
         .sheet(isPresented: $showingWorkoutReview) {
             ATHLTHWorkoutReviewSheet(
@@ -9804,9 +9809,9 @@ struct WorkoutTemplateBuilderView: View {
             Image(systemName: savedToMyWorkouts
                   ? "checkmark.circle.fill" : "square.and.arrow.down")
                 .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .foregroundStyle(studioAccent)
                 .frame(width: 44, height: 44)
-                .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                .background((usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface), in: Circle())
                 .contentShape(Circle())
                 .opacity(canSave && !blocks.isEmpty && !savedToMyWorkouts ? 1 : 0.45)
         }
@@ -9833,7 +9838,7 @@ struct WorkoutTemplateBuilderView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
-                    .background(ATHLTHPlanDesign.selectedSurface,
+                    .background((usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface),
                                 in: RoundedRectangle(cornerRadius: 10))
                     .accessibilityIdentifier("athlth-focused-workout-save-notice")
                     .accessibilityAddTraits(.updatesFrequently)
@@ -9875,11 +9880,11 @@ struct WorkoutTemplateBuilderView: View {
                     .foregroundStyle(studioInk)
                     .frame(maxWidth: .infinity)
                     .frame(height: 44)
-                    .background(ATHLTHPlanDesign.surface,
+                    .background((usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface),
                                 in: RoundedRectangle(cornerRadius: ATHLTHPlanDesign.fieldRadius))
                     .overlay {
                         RoundedRectangle(cornerRadius: ATHLTHPlanDesign.fieldRadius)
-                            .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
+                            .strokeBorder((usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline), lineWidth: 0.8)
                     }
                     .opacity(canSave && !savedToMyWorkouts ? 1 : 0.55)
                 }
@@ -9897,11 +9902,11 @@ struct WorkoutTemplateBuilderView: View {
                             .foregroundStyle(studioInk)
                             .frame(maxWidth: .infinity)
                             .frame(height: 48)
-                            .background(ATHLTHPlanDesign.surface,
+                            .background((usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface),
                                         in: RoundedRectangle(cornerRadius: ATHLTHPlanDesign.fieldRadius))
                             .overlay {
                                 RoundedRectangle(cornerRadius: ATHLTHPlanDesign.fieldRadius)
-                                    .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
+                                    .strokeBorder((usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline), lineWidth: 0.8)
                             }
                     }
                 }
@@ -9913,10 +9918,10 @@ struct WorkoutTemplateBuilderView: View {
                         : tr("Save workout", "Lagre treningsøkt")),
                           systemImage: "checkmark.circle.fill")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.ink : Color.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
-                        .background(studioAccent,
+                        .background(usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.gold : studioAccent,
                                     in: RoundedRectangle(cornerRadius: ATHLTHPlanDesign.fieldRadius))
                         .opacity(canSave ? 1 : 0.48)
                 }
@@ -9930,7 +9935,7 @@ struct WorkoutTemplateBuilderView: View {
         .frame(maxWidth: .infinity)
         .background(.regularMaterial)
         .overlay(alignment: .top) {
-            ATHLTHPlanDesign.outline.frame(height: 1)
+            (usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline).frame(height: 1)
         }
     }
 

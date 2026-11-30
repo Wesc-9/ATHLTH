@@ -1,5 +1,31 @@
 import SwiftUI
 
+/// Local advanced editor palette; shared UI opts in through environment.
+enum ATHLTHAdvancedWorkoutPalette {
+    static let canvas = Color(red: 250.0 / 255, green: 248.0 / 255, blue: 244.0 / 255)
+    static let paper = Color.white
+    static let gold = Color(red: 197.0 / 255, green: 160.0 / 255, blue: 91.0 / 255)
+    static let paleGold = Color(red: 245.0 / 255, green: 231.0 / 255, blue: 203.0 / 255)
+    static let rule = Color(red: 228.0 / 255, green: 214.0 / 255, blue: 184.0 / 255)
+    static let accentInk = Color(red: 128.0 / 255, green: 96.0 / 255, blue: 43.0 / 255)
+    static let ink = Color(red: 32.0 / 255, green: 32.0 / 255, blue: 32.0 / 255)
+    static let secondary = Color(red: 105.0 / 255, green: 99.0 / 255, blue: 89.0 / 255)
+    static let groupSurface = Color(red: 252.0 / 255, green: 249.0 / 255, blue: 242.0 / 255)
+    static let neutralSurface = Color(red: 240.0 / 255, green: 237.0 / 255, blue: 231.0 / 255)
+}
+
+private struct ATHLTHAdvancedWorkoutColorsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var athlthAdvancedWorkoutColors: Bool {
+        get { self[ATHLTHAdvancedWorkoutColorsKey.self] }
+        set { self[ATHLTHAdvancedWorkoutColorsKey.self] = newValue }
+    }
+}
+
+
 /// Train's editorial identity. Gold marks structure and selection; dark bronze
 /// carries small text. These tokens are scoped to Train, not the global app.
 enum ATHLTHTrainDesign {
@@ -89,6 +115,7 @@ extension View {
 /// A fine metallic edge, warm paper and two restrained shadows establish depth
 /// without stacking material cards or obscuring the workout's content.
 struct ATHLTHTrainPaper: ViewModifier {
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     var emphasized = false
 
     func body(content: Content) -> some View {
@@ -96,21 +123,21 @@ struct ATHLTHTrainPaper: ViewModifier {
             .background {
                 RoundedRectangle(cornerRadius: ATHLTHTrainDesign.radius, style: .continuous)
                     .fill(LinearGradient(
-                        colors: [ATHLTHTrainDesign.paper, .white,
-                                 ATHLTHTrainDesign.paleGold.opacity(emphasized ? 0.35 : 0.12)],
+                        colors: [(advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHTrainDesign.paper), .white,
+                                 (advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHTrainDesign.paleGold).opacity(emphasized ? 0.35 : 0.12)],
                         startPoint: .topLeading, endPoint: .bottomTrailing))
             }
             .overlay {
                 RoundedRectangle(cornerRadius: ATHLTHTrainDesign.radius, style: .continuous)
                     .strokeBorder(LinearGradient(
-                        colors: [.white, ATHLTHTrainDesign.gold.opacity(emphasized ? 0.70 : 0.24),
-                                 ATHLTHTrainDesign.rule.opacity(0.45)],
+                        colors: [.white, (advancedColors ? ATHLTHAdvancedWorkoutPalette.gold : ATHLTHTrainDesign.gold).opacity(emphasized ? 0.70 : 0.24),
+                                 (advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHTrainDesign.rule).opacity(0.45)],
                         startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
                     .allowsHitTesting(false)
             }
-            .shadow(color: ATHLTHTrainDesign.bronze.opacity(emphasized ? 0.10 : 0.045),
+            .shadow(color: (advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze).opacity(emphasized ? 0.10 : 0.045),
                     radius: emphasized ? 22 : 12, x: 0, y: emphasized ? 10 : 5)
-            .shadow(color: ATHLTHTrainDesign.ink.opacity(0.025), radius: 1, x: 0, y: 1)
+            .shadow(color: (advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink).opacity(0.025), radius: 1, x: 0, y: 1)
     }
 }
 

@@ -4,6 +4,7 @@ import SwiftUI
 /// supply their scheduled date; immediate sessions show a compact, read-only
 /// start-now label instead of date/time pickers.
 struct ATHLTHWorkoutDetailsCard<Details: View>: View {
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     let activityTitle: String
     let symbol: String
     var name: Binding<String>? = nil
@@ -35,10 +36,10 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
             HStack(alignment: .top, spacing: 9) {
                 Image(systemName: symbol)
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
                     .frame(width: 44, height: 44)
                     .background(
-                        ATHLTHTrainDesign.paleGold.opacity(0.45),
+                        (advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHTrainDesign.paleGold).opacity(0.45),
                         in: RoundedRectangle(cornerRadius: 13)
                     )
 
@@ -48,10 +49,10 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                     ))
                     .font(.system(size: 10, weight: .bold))
                     .tracking(1.8)
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
                     Text(activityTitle)
                         .font(.system(size: 22, weight: .semibold, design: .serif))
-                        .foregroundStyle(ATHLTHTrainDesign.ink)
+                        .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
                 }
                 Spacer(minLength: 4)
                 if showsTimingLabel {
@@ -62,7 +63,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                         ))
                         .font(.system(size: 9, weight: .bold))
                         .tracking(0.8)
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
                         if let scheduledAt {
                             Text(scheduledAt.wrappedValue,
                                  format: .dateTime.day().month(.abbreviated).hour().minute())
@@ -72,7 +73,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                                 .font(.caption.weight(.semibold))
                         }
                     }
-                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 }
@@ -85,14 +86,14 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                         english: "Workout name (optional)",
                         norwegian: "Øktnavn (valgfritt)"
                     ))
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk.opacity(0.90))
+                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHPlanDesign.secondaryInk).opacity(0.90))
                 )
                 .font(.subheadline.weight(.medium))
-                .tint(ATHLTHTrainDesign.bronze)
+                .tint((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
                 .textInputAutocapitalization(.sentences)
                 .frame(minHeight: 43)
                 .padding(.horizontal, 13)
-                .background(ATHLTHPlanDesign.canvas,
+                .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas),
                             in: RoundedRectangle(cornerRadius: 12))
             }
 
