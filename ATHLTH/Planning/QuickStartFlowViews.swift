@@ -663,6 +663,8 @@ struct RunQuickStartConfiguration {
         SocialWorkoutParticipationMode
     let gearIDs: Set<UUID>
     var petIDs: Set<UUID> = []
+    /// Local live layout choice, independent of the recording recipe.
+    var simplePresentation: Bool? = nil
     var watchStartMode: WatchWorkoutStartMode = .immediate
     var routeWarmup: ATHLTHRouteWarmupConfiguration = .disabled
     var ghostPacingStrategy: GhostTargetPacingStrategy = .even
@@ -705,6 +707,8 @@ struct WalkQuickStartConfiguration {
         SocialWorkoutParticipationMode
     let gearIDs: Set<UUID>
     var petIDs: Set<UUID> = []
+    /// Local live layout choice, independent of the recording recipe.
+    var simplePresentation: Bool? = nil
     /// A walking course is optional; free walks continue to work as before.
     var route: TrainingRoute? = nil
     /// Explicitly clearing a planned route should not silently restore it
@@ -3641,6 +3645,7 @@ struct RunQuickStartSheet: View {
                     advancedWorkout != nil ? nil : quickWorkoutName
             )
         configuration.petIDs = selectedPetIDs
+        configuration.simplePresentation = !isAdvancedSetup
         configuration.advancedWorkout = mode == .structured
             ? launchAdvancedWorkout.map {
                 ATHLTHQuickRunTimelineAdapter.withEnvironment(
@@ -4702,6 +4707,7 @@ struct WalkQuickStartSheet: View {
                 gearIDs: selectedGearIDs
             )
         configuration.petIDs = selectedPetIDs
+        configuration.simplePresentation = !isAdvancedSetup
         configuration.advancedWorkout = customWalk
         configuration.route = selectedWalkingRoute ?? customWalk?.routeID.flatMap { id in
             session.savedRoutes.first { $0.id == id }
