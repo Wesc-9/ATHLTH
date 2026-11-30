@@ -379,6 +379,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore
     @StateObject private var live = TrainTogetherLiveDraftStore()
+    @StateObject private var lobbyCompanion = SocialWorkoutCompanionStore()
     @State private var editor: EditorSelection?
     @State private var selectedTab: RoomTab = .workout
     @State private var presence: [RoomPresence] = []
@@ -469,7 +470,6 @@ struct TrainTogetherLiveDraftRoomView: View {
                 if let draft = live.draft, let workout = live.workout {
                     lobbyOverview(workout, draft: draft)
                     lobbyStatus(draft)
-                    participantOverview(draft)
                     tabBar
                     if selectedTab == .workout {
                         approvalCard(draft)
@@ -644,7 +644,17 @@ struct TrainTogetherLiveDraftRoomView: View {
             completed: current?.resolvedWorkoutPhase == .completed || (people.count == 2 && people.allSatisfy { $0.workoutFinishedAt != nil }),
             cancelled: draft.cancelledAt != nil
         )
-        return ATHLTHLobbyStatusCard(phase: phase, total: 2, accepted: accepted, approved: approvals, ready: ready)
+        let target = live.workout?.targetDistanceKilometers
+        let markers = [draft.ownerID, draft.partnerID].map { id -> ATHLTHLobbyTrackMarker in
+            if let person = people.first(where: { $0.userID == id }) {
+                let state = lobbyCompanion.liveStates.first { $0.sessionID == current?.id && $0.userID == id }
+                return .workout(person: person, profile: social.profile(for: id), state: state, targetKilometers: target)
+            }
+            return .init(id: id, name: name(id), profile: social.profile(for: id),
+                         accepted: id == draft.ownerID || draft.partnerApproved, fraction: 0)
+        }
+        return ATHLTHLobbyStatusCard(phase: phase, total: 2, accepted: accepted, approved: approvals, ready: ready,
+                                     markers: markers, finishLabel: target.map { $0.formatted(.number.precision(.fractionLength(0...1))) + " km" })
     }
 
     private func participantOverview(_ draft: TrainTogetherLiveDraft) -> some View {
@@ -904,6 +914,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             roomDataError = nil
             if let sessionID = matchingSession?.id {
                 try await social.refreshWorkoutLobby(sessionID: sessionID)
+                await lobbyCompanion.refresh(sessionID: sessionID)
             } else {
                 await social.refresh()
             }
