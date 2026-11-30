@@ -5086,6 +5086,10 @@ struct WorkoutTemplateBuilderView: View {
     private let onSwitchToBasic: ((PlannedSession) -> Void)?
     private let onValidateSave: ((PlannedSession) -> String?)?
     private let saveButtonTitle: String?
+    private let quickStartFooter: ((Bool, Bool, @escaping () -> PlannedSession?) -> AnyView)?
+    private let quickStartCompleted: Binding<Bool>?
+    private let quickStartBusy: Bool
+    private let onQuickStartOptions: (() -> Void)?
     /// An embedded iPad inspector closes itself, not the surrounding plan.
     /// All iPhone callers keep their existing sheet dismissal.
     private let onCloseInline: (() -> Void)?
@@ -5143,7 +5147,12 @@ struct WorkoutTemplateBuilderView: View {
         focusedPlannerDay: Date? = nil,
         draftDestinationDate: Date? = nil,
         onSaveSharedRevision: ((PlannedSession) async -> String?)? = nil,
-        onFinalizeSharedWorkout: ((PlannedSession) async -> String?)? = nil
+        onFinalizeSharedWorkout: ((PlannedSession) async -> String?)? = nil,
+        initialRunEnvironment: RunEnvironment? = nil,
+        quickStartFooter: ((Bool, Bool, @escaping () -> PlannedSession?) -> AnyView)? = nil,
+        quickStartCompleted: Binding<Bool>? = nil,
+        quickStartBusy: Bool = false,
+        onQuickStartOptions: (() -> Void)? = nil
     ) {
         let startBlank = ATHLTHWorkoutDraftRecoveryPolicy.beginsNewStandaloneScratch(
             initialTitle: initialTitle,
@@ -5232,9 +5241,9 @@ struct WorkoutTemplateBuilderView: View {
         )
         let firstRun = initialRecipe.first { $0.kind == .run }
         _studioBasicRunEnvironment = State(initialValue:
-            firstRun?.isIndoor == true
+            initialRunEnvironment ?? (firstRun?.isIndoor == true
                 ? (firstRun?.treadmillInclinePercent != nil ? .treadmill : .indoor)
-                : .outdoor
+                : .outdoor)
         )
         _studioBasicDate = State(initialValue:
             (plannedDate?.timeIntervalSinceReferenceDate ?? 0) > 0
@@ -5257,6 +5266,10 @@ struct WorkoutTemplateBuilderView: View {
         self.onSwitchToBasic = onSwitchToBasic
         self.onValidateSave = onValidateSave
         self.saveButtonTitle = saveButtonTitle
+        self.quickStartFooter = quickStartFooter
+        self.quickStartCompleted = quickStartCompleted
+        self.quickStartBusy = quickStartBusy
+        self.onQuickStartOptions = onQuickStartOptions
         self.onCloseInline = onCloseInline
         self.compactPlanWorkoutSettings = compactPlanWorkoutSettings
         self.usesDirectTrainTogetherSetup = usesDirectTrainTogetherSetup
@@ -5540,6 +5553,13 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func persistWorkoutDraft() {
+        if quickStartCompleted?.wrappedValue == true {
+            draftFinished = true
+            pendingDraftCheckpoint?.cancel()
+            pendingDraftCheckpoint = nil
+            UserDefaults.standard.removeObject(forKey: draftStorageKey)
+            return
+        }
         guard draftActive, !draftFinished else { return }
         pendingDraftCheckpoint?.cancel()
         pendingDraftCheckpoint = nil
@@ -5604,7 +5624,7 @@ struct WorkoutTemplateBuilderView: View {
     // Standalone workout creation keeps its established palette. When opened
     // from the plan, use the same tokens as the first plan-creation screen.
     private var isPlannedWorkout: Bool {
-        onSaveToPlan != nil || onAddStandalone != nil || onSaveSharedRevision != nil
+        onSaveToPlan != nil || onAddStandalone != nil || onSaveSharedRevision != nil || quickStartFooter != nil
     }
 
     // Advanced planned sessions support mixed recipes. Do not silently
@@ -6007,7 +6027,8 @@ struct WorkoutTemplateBuilderView: View {
                 ? initialActivity == .running
                 : (!compactPlanWorkoutSettings || initialActivity == .running),
             watchStartingScreen: draftContext.hasPrefix("quick-run-")
-                ? $quickRunWatchCompetitionStart : nil
+                ? $quickRunWatchCompetitionStart : nil,
+            onQuickStartOptions: onQuickStartOptions
         )
     }
 
@@ -6663,7 +6684,7 @@ struct WorkoutTemplateBuilderView: View {
                         durationSettings
                         timeline
                     }
-                    if !compactPlanWorkoutSettings && !usesDirectTrainTogetherSetup {
+                    if !compactPlanWorkoutSettings && !usesDirectTrainTogetherSetup && quickStartFooter == nil {
                         if isPlannedWorkout && !studioAdvanced {
                             AnyView(workoutExtrasMenu)
                                 .accessibilityIdentifier("athlth-workout-extra-settings")
@@ -6701,6 +6722,7 @@ struct WorkoutTemplateBuilderView: View {
 
     private var editorWithPresentation: some View {
             editorScrollContent
+            .disabled(quickStartBusy)
             // Mode choice belongs to the shared workout editor rather than
             // either Basic or Advanced content. Keep it pinned while scrolling
             // so the user can switch modes at any point without leaving
@@ -6716,7 +6738,7 @@ struct WorkoutTemplateBuilderView: View {
                         if compactPlanWorkoutSettings {
                             AnyView(compactLibrarySaveButton)
                         }
-                        if !usesDirectTrainTogetherSetup && (compactPlanWorkoutSettings || studioAdvanced) {
+                        if !usesDirectTrainTogetherSetup && (compactPlanWorkoutSettings || studioAdvanced || quickStartFooter != nil) {
                             AnyView(workoutExtrasMenu)
                                 .accessibilityIdentifier("athlth-ipad-plan-workout-settings")
                         }
@@ -7068,22 +7090,37 @@ struct WorkoutTemplateBuilderView: View {
                 copyPickerSheet
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                saveBar
+                if let quickStartFooter {
+                    VStack(spacing: 4) {
+                        if let actionNotice {
+                            Text(actionNotice)
+                                .font(.caption)
+                                .foregroundStyle(studioAccent)
+                                .padding(.horizontal, 12)
+                        }
+                        quickStartFooter(canSave, studioAdvanced, prepareQuickStartSnapshot)
+                    }
+                } else {
+                    saveBar
+                }
             }
-            .navigationTitle(onSaveToPlan == nil
-                ? tr("Create Workout", "Lag treningsøkt")
-                : tr("Build planned workout", "Bygg planlagt økt"))
+            .navigationTitle(quickStartFooter != nil
+                ? tr("Start workout", "Start treningsøkt")
+                : onSaveToPlan == nil
+                    ? tr("Create Workout", "Lag treningsøkt")
+                    : tr("Build planned workout", "Bygg planlagt økt"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if isPlannedWorkout && !studioFullscreenEditing {
                     ToolbarItem(placement: .confirmationAction) {
                         HStack(spacing: 6) {
-                            if studioAdvanced && !usesDirectTrainTogetherSetup {
+                            if (studioAdvanced || quickStartFooter != nil) && !usesDirectTrainTogetherSetup {
                                 AnyView(workoutExtrasMenu)
                                     .accessibilityIdentifier("athlth-workout-extra-settings")
                             }
                             ATHLTHPlannerModeSwitch(advanced: $studioAdvanced)
                         }
+                        .disabled(quickStartBusy)
                     }
                 }
                 ToolbarItem(placement: .cancellationAction) {
@@ -10298,7 +10335,8 @@ struct WorkoutTemplateBuilderView: View {
         workout.routeAlertConfiguration = hasOutdoorCardio && routeIsCustomized &&
             activeRoute != nil ? routeGuardianDraft.configuration : nil
         workout.ghostTargetDurationSeconds = hasOutdoorCardio &&
-            activeRoute != nil ? ghostDraft.targetDuration : nil
+            activeRoute != nil && (quickStartFooter == nil || ghostDraft.enabled)
+            ? ghostDraft.targetDuration : nil
         workout.ghostUpdates = workout.ghostTargetDurationSeconds != nil
             ? ghostDraft.resolvedUpdates(
                 fallback: settings.ghostRaceAudioConfiguration
@@ -10314,6 +10352,17 @@ struct WorkoutTemplateBuilderView: View {
         } else {
             workout.workoutCategory = category
         }
+        return workout
+    }
+
+    private func prepareQuickStartSnapshot() -> PlannedSession? {
+        actionNotice = nil
+        guard canSave, let workout = libraryBoundSnapshot() else { return nil }
+        if let issue = onValidateSave?(workout) {
+            actionNotice = issue
+            return nil
+        }
+        persistWorkoutDraft()
         return workout
     }
 

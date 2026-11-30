@@ -16,6 +16,7 @@ struct ATHLTHWorkoutExtrasMenu: View {
     var showsPlanWithFriend = true
     var showsGhostRace = true
     var watchStartingScreen: Binding<Bool>? = nil
+    var onQuickStartOptions: (() -> Void)? = nil
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -32,6 +33,12 @@ struct ATHLTHWorkoutExtrasMenu: View {
                 } label: {
                     Label(tr("Apple Watch starting screen", "Startskjerm på Apple Watch"),
                           systemImage: "applewatch")
+                }
+            }
+            if let onQuickStartOptions {
+                Button(action: onQuickStartOptions) {
+                    Label(tr("Start options", "Oppstartsinnstillinger"),
+                          systemImage: "slider.horizontal.3")
                 }
             }
             Button(action: onGear) {

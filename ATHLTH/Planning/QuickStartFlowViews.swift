@@ -1811,6 +1811,9 @@ struct RunQuickStartSheet: View {
     @State private var didLoadGuidanceDefaults = false
     @State private var didResolveSetupMode = false
     @State private var isAdvancedSetup = false
+    @State private var showingDirectRunOptions = false
+    @State private var directRunLaunchCompleted = false
+    @State private var directRunSimplePresentation = false
     @State private var autoPausePreference:
         WorkoutAutoPausePreference = .appDefault
     @State private var selectedSpotifyPlaylist:
@@ -1819,7 +1822,62 @@ struct RunQuickStartSheet: View {
     @State private var showingSpotifyPicker = false
     @StateObject private var registeredIPad = ATHLTHRegisteredIPadAvailability()
 
+    // The legacy setup remains only for Basic and plan-linked launches
+    // until their authoritative plan admission can be migrated separately.
+    private var usesDirectRunStudio: Bool {
+        didResolveSetupMode && isAdvancedSetup && !forceBasicSetup &&
+            plannedSession == nil && !routeWarmup.enabled &&
+            !showingDetailedWorkoutBuilder
+    }
+
     var body: some View {
+        Group {
+            if !didResolveSetupMode {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(ATHLTHPlanDesign.canvas)
+            } else if usesDirectRunStudio {
+                AnyView(directRunStudio)
+            } else {
+                AnyView(legacyRunSetup)
+            }
+        }
+        .sheet(isPresented: $showingDirectRunOptions) {
+            NavigationStack {
+                directRunOptions
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")) {
+                                showingDirectRunOptions = false
+                            }
+                        }
+                    }
+            }
+        }
+        .sheet(isPresented: $showingTreadmillQuickSpeeds) {
+            TreadmillSpeedEditorView(
+                initialValue: treadmillInitialSpeed ?? 0,
+                onSave: { treadmillInitialSpeed = $0 },
+                onHistorySave: { treadmillInitialSpeed = $0 }
+            )
+            .presentationDetents([.large])
+        }
+        .task { await loadRunSetup() }
+        .onDisappear {
+            cancelPendingQuickRun()
+            guard captureDevice == .iPhone,
+                  phoneWorkout.active != nil,
+                  !phoneWorkout.isUserMinimized else { return }
+            Task { @MainActor in
+                await Task.yield()
+                try? await Task.sleep(for: .milliseconds(120))
+                phoneWorkout.presentWorkout()
+            }
+        }
+        .onChange(of: scenePhase) { _, _ in firePendingQuickRun() }
+    }
+
+    private var legacyRunSetup: some View {
         NavigationStack {
             ScrollView {
                 if ATHLTHScratchComposerPresentationPolicy.showsQuickSetupBehindComposer(
@@ -2075,14 +2133,6 @@ struct RunQuickStartSheet: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             }
-            .sheet(isPresented: $showingTreadmillQuickSpeeds) {
-                TreadmillSpeedEditorView(
-                    initialValue: treadmillInitialSpeed ?? 0,
-                    onSave: { treadmillInitialSpeed = $0 },
-                    onHistorySave: { treadmillInitialSpeed = $0 }
-                )
-                .presentationDetents([.large])
-            }
             .sheet(isPresented: $showingSpotifyPicker) {
                 SpotifyPlaylistPickerView(
                     title:
@@ -2096,99 +2146,6 @@ struct RunQuickStartSheet: View {
                 .onDisappear {
                     spotifyAutoplay =
                         selectedSpotifyPlaylist != nil
-                }
-            }
-            .task {
-                if let invited = social.takePreparedQuickTrainFriends() {
-                    selectedFriendIDs = invited
-                }
-
-                if !didResolveSetupMode {
-                    isAdvancedSetup = forceBasicSetup
-                        ? false
-                        : settings.resolvedAdvancedSetup(for: .running)
-                    // Only a new free run uses the preferred environment.
-                    // Routes, templates and planned/competition sessions retain their own configuration.
-                    if plannedSession == nil && mode == .free && selectedRoute == nil &&
-                        selectedWorkout == nil && advancedWorkout == nil {
-                        environment = settings.defaultFreeRunEnvironment
-                    }
-                    didResolveSetupMode = true
-                }
-
-                if !didLoadAudioCoachDefaults {
-                    audioCoachDraft.load(from: settings, standardActivity: .running)
-                    // Plan/individual workout choices supersede global defaults.
-                    // Never write these session-scoped overrides back to Settings.
-                    if let savedCoach = selectedWorkout?.launchAudioCoachConfiguration ??
-                        plannedSession?.audioCoachConfiguration {
-                        audioCoachDraft.load(configuration: savedCoach)
-                    }
-                    didLoadAudioCoachDefaults = true
-                }
-
-                // Quick workouts are session-local. Re-read the
-                // Settings default every time this sheet is presented so a
-                // playlist chosen for the previous workout is never carried
-                // into a new one unless it is explicitly the global default.
-                selectedSpotifyPlaylist =
-                    selectedWorkout?.launchSpotifyPlaylist ??
-                    settings.spotifyDefaultPlaylist
-                spotifyAutoplay =
-                    selectedWorkout?.launchSpotifyAutoplayOnStart ??
-                    (settings.spotifyAutoplayLinkedPlaylists &&
-                     selectedSpotifyPlaylist != nil)
-
-                if spotify.isConnected &&
-                    spotify.playlists.isEmpty {
-                    await spotify.refreshPlaylists()
-                }
-
-                if !didLoadGuidanceDefaults {
-                    routeGuardianDraft.load(
-                        from: settings
-                    )
-                    ghostDraft.load(
-                        route: guidanceRoute,
-                        settings: settings
-                    )
-                    didLoadGuidanceDefaults = true
-                }
-
-                await registeredIPad.refresh(for: session.profile.userID)
-
-                if social.trainingPartners.isEmpty {
-                    await social.refresh()
-                }
-
-                if gear.items.isEmpty {
-                    await gear.refresh()
-                }
-
-                if selectedGearIDs.isEmpty {
-                    selectedGearIDs =
-                        gear.initialGearSelection(
-                            for: .running
-                        )
-                }
-
-                routeLocationProbe.refresh()
-            }
-            .onDisappear {
-                cancelPendingQuickRun()
-                guard captureDevice == .iPhone,
-                      phoneWorkout.active != nil,
-                      !phoneWorkout.isUserMinimized
-                else {
-                    return
-                }
-
-                Task { @MainActor in
-                    await Task.yield()
-                    try? await Task.sleep(
-                        for: .milliseconds(120)
-                    )
-                    phoneWorkout.presentWorkout()
                 }
             }
             .onChange(
@@ -2216,9 +2173,6 @@ struct RunQuickStartSheet: View {
                     route: guidanceRoute,
                     settings: settings
                 )
-            }
-            .onChange(of: scenePhase) { _, _ in
-                firePendingQuickRun()
             }
             .onChange(of: mode) { _, selected in
                 if selected != .structured {
@@ -2254,6 +2208,182 @@ struct RunQuickStartSheet: View {
                 }
             }
         }
+    }
+
+    @MainActor
+    private func loadRunSetup() async {
+        guard !didResolveSetupMode else { return }
+        if let invited = social.takePreparedQuickTrainFriends() {
+            selectedFriendIDs = invited
+        }
+
+        if !didResolveSetupMode {
+            isAdvancedSetup = forceBasicSetup
+                ? false
+                : settings.resolvedAdvancedSetup(for: .running)
+            // Only a new free run uses the preferred environment.
+            // Routes, templates and planned/competition sessions retain their own configuration.
+            if plannedSession == nil && mode == .free && selectedRoute == nil &&
+                selectedWorkout == nil && advancedWorkout == nil {
+                environment = settings.defaultFreeRunEnvironment
+            }
+
+        }
+
+        if !didLoadAudioCoachDefaults {
+            audioCoachDraft.load(from: settings, standardActivity: .running)
+            // Plan/individual workout choices supersede global defaults.
+            // Never write these session-scoped overrides back to Settings.
+            if let savedCoach = selectedWorkout?.launchAudioCoachConfiguration ??
+                plannedSession?.audioCoachConfiguration {
+                audioCoachDraft.load(configuration: savedCoach)
+            }
+            didLoadAudioCoachDefaults = true
+        }
+
+        // Quick workouts are session-local. Re-read the
+        // Settings default every time this sheet is presented so a
+        // playlist chosen for the previous workout is never carried
+        // into a new one unless it is explicitly the global default.
+        selectedSpotifyPlaylist =
+            selectedWorkout?.launchSpotifyPlaylist ??
+            settings.spotifyDefaultPlaylist
+        spotifyAutoplay =
+            selectedWorkout?.launchSpotifyAutoplayOnStart ??
+            (settings.spotifyAutoplayLinkedPlaylists &&
+             selectedSpotifyPlaylist != nil)
+
+        if !didLoadGuidanceDefaults {
+            routeGuardianDraft.load(
+                from: settings
+            )
+            ghostDraft.load(
+                route: guidanceRoute,
+                settings: settings
+            )
+            didLoadGuidanceDefaults = true
+        }
+
+        // Seed all synchronous settings before the shared editor mounts.
+        if selectedGearIDs.isEmpty {
+            selectedGearIDs = gear.initialGearSelection(for: .running)
+        }
+        didResolveSetupMode = true
+
+        if spotify.isConnected && spotify.playlists.isEmpty {
+            await spotify.refreshPlaylists()
+        }
+        await registeredIPad.refresh(for: session.profile.userID)
+
+        if social.trainingPartners.isEmpty {
+            await social.refresh()
+        }
+
+        if gear.items.isEmpty {
+            await gear.refresh()
+        }
+
+        if selectedGearIDs.isEmpty {
+            selectedGearIDs =
+                gear.initialGearSelection(
+                    for: .running
+                )
+        }
+
+        routeLocationProbe.refresh()
+    }
+
+    private var directRunInitialBlocks: [WorkoutTemplateBlock] {
+        if let route = selectedRoute, mode == .route {
+            return [ATHLTHQuickRunTimelineAdapter.routeBlock(
+                routeID: route.id, title: route.title,
+                distanceMeters: route.distanceKilometers * 1_000, phase: .main)]
+        }
+        return runBuilderInitialBlocks
+    }
+
+    private var directRunInitialExtras: ATHLTHWorkoutPlannerExtras {
+        ATHLTHWorkoutPlannerExtras(
+            gearIDs: advancedWorkout?.gearIDs ?? (selectedGearIDs.isEmpty ? nil : Array(selectedGearIDs)),
+            spotifyPlaylist: advancedWorkout?.spotifyPlaylist ?? selectedSpotifyPlaylist,
+            spotifyAutoplayOnStart: advancedWorkout?.spotifyAutoplayOnStart ?? spotifyAutoplay,
+            spotifyIntervalTrack: advancedWorkout?.spotifyIntervalTrack,
+            audioCoachConfiguration: advancedWorkout?.audioCoachConfiguration ?? audioCoachConfiguration,
+            routeAlertConfiguration: advancedWorkout?.routeAlertConfiguration ?? routeGuardianDraft.configuration,
+            ghostTargetDurationSeconds: advancedWorkout?.ghostTargetDurationSeconds ??
+                (ghostDraft.enabled ? ghostDraft.targetDuration : nil),
+            ghostUpdates: advancedWorkout?.ghostUpdates,
+            intervalGhostConfiguration: advancedWorkout?.resolvedWorkoutBlocks.compactMap(\.intervalGhostConfiguration).first
+        )
+    }
+
+    private var directRunStudio: some View {
+        WorkoutTemplateBuilderView(
+            initialTitle: advancedWorkout?.title ?? selectedWorkout?.title ?? selectedRoute?.title ?? quickWorkoutName,
+            initialBlocks: directRunInitialBlocks,
+            initialRouteID: advancedWorkout?.routeID ?? selectedWorkout?.routeID ?? selectedRoute?.id,
+            initialExtras: directRunInitialExtras,
+            draftContext: "quick-run-advanced",
+            initialActivity: .running,
+            initialStudioAdvanced: true,
+            onValidateSave: { ATHLTHQuickRunTimelineAdapter.validationError(for: $0) },
+            initialRunEnvironment: environment,
+            quickStartFooter: { canStart, advanced, snapshot in
+                AnyView(runStartBar(canStartOverride: canStart, prepare: {
+                    guard let workout = snapshot() else { return false }
+                    return prepareDirectRun(workout, advanced: advanced)
+                }, simpleOverride: !advanced))
+            },
+            quickStartCompleted: $directRunLaunchCompleted,
+            quickStartBusy: launchInProgress || pendingStartDate != nil,
+            onQuickStartOptions: { showingDirectRunOptions = true }
+        )
+    }
+
+    private var directRunOptions: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                WorkoutFriendPicker(selectedFriendIDs: $selectedFriendIDs)
+                if !selectedFriendIDs.isEmpty {
+                    WorkoutSocialModePicker(mode: $socialMode)
+                }
+                ATHLTHQuickWorkoutPetPicker(selectedPetIDs: $selectedPetIDs)
+                if ATHLTHDeviceRole.isIPhone && registeredIPad.hasRegisteredIPad {
+                    Toggle(ATHLTHLocalization.choose(
+                        english: "Show workout on iPad", norwegian: "Vis økten på iPad"
+                    ), isOn: $shareThisWorkoutOnIPad)
+                }
+                treadmillQuickSpeedCard
+            }
+            .padding()
+        }
+        .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+        .navigationTitle(ATHLTHLocalization.choose(
+            english: "Start options", norwegian: "Oppstartsinnstillinger"
+        ))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Freeze the validated editor snapshot at the explicit start or delay
+    /// action. Never record from a stale preview or save a library copy.
+    private func prepareDirectRun(_ workout: PlannedSession, advanced: Bool) -> Bool {
+        guard !launchInProgress else { return false }
+        if let issue = ATHLTHQuickRunTimelineAdapter.validationError(for: workout) {
+            launchFailure = issue
+            return false
+        }
+        directRunSimplePresentation = !advanced
+        settings.recordAdvancedSetup(advanced, for: .running)
+        advancedWorkout = workout
+        basicGoalSelected = false
+        basicGhostSelected = false
+        selectedWorkout = nil
+        selectedRoute = nil
+        quickWorkoutName = workout.title
+        environment = ATHLTHQuickRunTimelineAdapter.environment(for: workout)
+        mode = .structured
+        launchFailure = nil
+        return true
     }
 
     /// Advanced reuses the Basic workout-details hierarchy, but keeps
@@ -3261,6 +3391,14 @@ struct RunQuickStartSheet: View {
     }
 
     private var runStickyStartBar: some View {
+        runStartBar()
+    }
+
+    private func runStartBar(
+        canStartOverride: Bool? = nil,
+        prepare: (() -> Bool)? = nil,
+        simpleOverride: Bool? = nil
+    ) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             if let launchFailure {
                 ATHLTHQuickWatchLaunchNotice(message: launchFailure) {
@@ -3305,41 +3443,52 @@ struct RunQuickStartSheet: View {
             } else {
             ATHLTHQuickRunStartFooter(
                 watchAvailable: watchConnected || ATHLTHDeviceRole.isIPad,
-                canStart: canSubmitQuickRun(captureDevice: .iPhone),
+                canStart: canStartOverride ?? canSubmitQuickRun(captureDevice: .iPhone),
                 starting: launchInProgress,
                 scheduledDate: pendingStartDate,
                 defaultCountdownSeconds: settings.quickRunStartCountdown.rawValue,
-                onIPhonePreferred: { startWithPreferredCountdown(device: .iPhone) },
-                onWatchPreferred: { startWithPreferredCountdown(device: .appleWatch) },
+                onIPhonePreferred: {
+                    guard (prepare?() ?? true) else { return }
+                    startWithPreferredCountdown(device: .iPhone)
+                },
+                onWatchPreferred: {
+                    guard (prepare?() ?? true) else { return }
+                    startWithPreferredCountdown(device: .appleWatch)
+                },
                 onIPhoneNow: {
+                    guard (prepare?() ?? true) else { return }
                     cancelPendingQuickRun()
                     captureDevice = .iPhone
                     watchStartMode = .immediate
                     submitQuickRun(captureDevice: .iPhone)
                 },
                 onWatchNow: {
+                    guard (prepare?() ?? true) else { return }
                     cancelPendingQuickRun()
                     captureDevice = .appleWatch
                     watchStartMode = .immediate
                     submitQuickRun(captureDevice: .appleWatch)
                 },
                 onWatchCountDown: {
+                    guard (prepare?() ?? true) else { return }
                     cancelPendingQuickRun()
                     captureDevice = .appleWatch
                     watchStartMode = .afterThirtySeconds
                     submitQuickRun(captureDevice: .appleWatch)
                 },
                 onWatchManual: {
+                    guard (prepare?() ?? true) else { return }
                     cancelPendingQuickRun()
                     captureDevice = .appleWatch
                     watchStartMode = .onWatch
                     submitQuickRun(captureDevice: .appleWatch)
                 },
                 onDelay: { device, seconds in
+                    guard (prepare?() ?? true) else { return }
                     scheduleQuickRun(device: device, after: seconds)
                 },
                 onCancelDelay: cancelPendingQuickRun,
-                simpleMode: !isAdvancedSetup
+                simpleMode: simpleOverride ?? !isAdvancedSetup
             )
             }
         }
@@ -3620,6 +3769,13 @@ struct RunQuickStartSheet: View {
         let runEnvironment = environment
         let launchAdvancedWorkout: PlannedSession? =
             basicGoalSelected ? basicGoalWorkout : advancedWorkout
+        // A direct Studio launch owns its session settings. Parent defaults
+        // remain a fallback only for settings without an explicit override.
+        let direct = usesDirectRunStudio ? launchAdvancedWorkout : nil
+        if let direct {
+            routeAlerts = direct.routeAlertConfiguration ?? routeAlerts
+            if environment != .outdoor || direct.routeID == nil { routeAlerts.enabled = false }
+        }
         let basicGhostTarget: TimeInterval? = basicGhostSelected &&
             mode == .route && guidanceRoute != nil && environment == .outdoor
             ? TimeInterval(basicGhostTargetMinutes * 60) : nil
@@ -3642,19 +3798,19 @@ struct RunQuickStartSheet: View {
                             .first(where: { $0.kind == .run })?
                             .treadmillInclinePercent ?? 0
                         : nil,
-                audioCoach:
-                    audioCoachDraft.enabled
-                        ? audioCoachConfiguration
-                        : .disabled,
+                audioCoach: session.canAccess(.audioCoach)
+                    ? (direct?.audioCoachConfiguration ??
+                        (audioCoachDraft.enabled ? audioCoachConfiguration : .disabled))
+                    : .disabled,
                 routeAlerts:
                     routeAlerts,
                 ghostTargetDurationSeconds:
-                    basicGhostTarget ?? (
+                    direct != nil ? direct?.ghostTargetDurationSeconds : basicGhostTarget ?? (
                         isAdvancedSetup && ghostDraft.enabled &&
                         guidanceRoute != nil ? ghostDraft.targetDuration : nil
                     ),
                 ghostUpdates:
-                    basicGhostTarget != nil
+                    direct != nil ? direct?.ghostUpdates : basicGhostTarget != nil
                         ? settings.ghostRaceAudioConfiguration
                         : (isAdvancedSetup && guidanceRoute != nil &&
                            ghostDraft.enabled && ghostDraft.targetDuration != nil
@@ -3665,6 +3821,7 @@ struct RunQuickStartSheet: View {
                     runEnvironment == .outdoor &&
                     settings.autoPauseOutdoorWorkouts,
                 spotifyPlaylist:
+                    direct != nil ? (direct?.spotifyAutoplayOnStart == true ? direct?.spotifyPlaylist : nil) :
                     (isAdvancedSetup ||
                      selectedWorkout?.launchSpotifyAutoplayOnStart == true ||
                      (captureDevice == .iPhone && spotify.isConnected)) &&
@@ -3672,6 +3829,7 @@ struct RunQuickStartSheet: View {
                         ? selectedSpotifyPlaylist
                         : nil,
                 spotifyAutoplay:
+                    direct != nil ? (direct?.spotifyAutoplayOnStart == true && direct?.spotifyPlaylist != nil) :
                     (isAdvancedSetup ||
                      selectedWorkout?.launchSpotifyAutoplayOnStart == true ||
                      (captureDevice == .iPhone && spotify.isConnected)) &&
@@ -3680,13 +3838,13 @@ struct RunQuickStartSheet: View {
                 friends: friends,
                 socialMode:
                     socialMode,
-                gearIDs: selectedGearIDs,
+                gearIDs: direct?.gearIDs.map { Set($0) } ?? selectedGearIDs,
                 watchStartMode: watchStartMode,
                 customWorkoutTitle: mode == .structured &&
                     advancedWorkout != nil ? nil : quickWorkoutName
             )
         configuration.petIDs = selectedPetIDs
-        configuration.simplePresentation = !isAdvancedSetup
+        configuration.simplePresentation = direct != nil ? directRunSimplePresentation : !isAdvancedSetup
         configuration.advancedWorkout = mode == .structured
             ? launchAdvancedWorkout.map {
                 ATHLTHQuickRunTimelineAdapter.withEnvironment(
@@ -3719,6 +3877,7 @@ struct RunQuickStartSheet: View {
                 liveSharing.prepareOneWorkoutSharing(false)
                 launchFailure = failure
             } else {
+                if direct != nil { directRunLaunchCompleted = true }
                 if plannedSession == nil && mode == .free && !forceBasicSetup && !isAdvancedSetup {
                     settings.defaultFreeRunEnvironment = runEnvironment
                 }
