@@ -1399,6 +1399,10 @@ struct ATHLTHiPadStudioRootView: View {
 
     private func openStudioWorkoutStart(_ item: ATHLTHStudioSchedule.Occurrence) {
         guard !studioLaunchInProgress else { return }
+        if ATHLTHStudioSharedWorkoutStatus.isShared(item.workout), item.planID == nil {
+            selectedStandaloneWorkout = item.workout
+            return
+        }
         guard localStudioRecipe(item.workout) != nil ||
               canRelayStudioWorkout(item, device: .iPhone) ||
               canRelayStudioWorkout(item, device: .appleWatch) else {

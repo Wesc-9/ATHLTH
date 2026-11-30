@@ -8,7 +8,7 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
     @EnvironmentObject private var session: AppSessionStore
 
     let workoutID: UUID
-    @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @State private var showingCheckIn = false
     @State private var showingLobby = false
     @State private var dailyEntry: RecoverySorenessEntry?
@@ -173,21 +173,46 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
                 }
             }
 
-            if let route = workout.routeID.flatMap({ id in session.savedRoutes.first { $0.id == id || $0.sharedSourceRouteID == id } }) {
+            let routeIDs = ([workout.routeID].compactMap { $0 } + workout.resolvedWorkoutBlocks.compactMap(\.routeID))
+            let routes = routeIDs.reduce(into: [TrainingRoute]()) { result, id in
+                if let route = session.savedRoutes.first(where: { $0.id == id || $0.sharedSourceRouteID == id }),
+                   !result.contains(where: { $0.id == route.id }) { result.append(route) }
+            }
+            ForEach(routes) { route in
                 VStack(alignment: .leading, spacing: 10) {
                     Text(tr("Route", "Rute")).font(.headline)
                     RouteMapSnapshotThumbnail(route: route, height: 250)
                         .clipShape(RoundedRectangle(cornerRadius: 15))
-                    Text(route.name).font(.headline)
+                    Text(route.title).font(.headline)
                     Text(String(format: "%.1f km", route.distanceKilometers)).font(.subheadline).foregroundStyle(.secondary)
                 }.padding(18).background(.white, in: RoundedRectangle(cornerRadius: 20))
-            } else if workout.routeID != nil {
+            }
+            if !routeIDs.isEmpty && routes.isEmpty {
                 Label(tr("Route map not available yet", "Rutekart ikke tilgjengelig ennå"), systemImage: "map")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
 
             let blocks = workout.resolvedWorkoutBlocks.isEmpty
                 ? ATHLTHUnifiedWorkout.editorBlocks(from: workout) : workout.resolvedWorkoutBlocks
+            let illustrated = blocks.compactMap { block in
+                ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.allExercises)
+            }
+            if !illustrated.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(tr("Exercises", "Øvelser")).font(.headline)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 12)], spacing: 12) {
+                        ForEach(Array(illustrated.enumerated()), id: \.offset) { _, entry in
+                            VStack(alignment: .leading, spacing: 6) {
+                                ExerciseArtwork(entry: entry, size: 108)
+                                    .frame(maxWidth: .infinity)
+                                Text(exerciseLibrary.localizedExerciseName(entry)).font(.caption.weight(.medium))
+                                    .lineLimit(2)
+                            }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                                .background(ATHLTHStudioStyle.canvas, in: RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
+                }.padding(18).background(.white, in: RoundedRectangle(cornerRadius: 20))
+            }
             if !blocks.isEmpty {
                 ATHLTHWorkoutRecipePreview(title: workout.title, summary: "",
                     category: workout.workoutCategory ?? (workout.kind == .strength ? "strength" : "running"),
@@ -391,9 +416,10 @@ struct ATHLTHStudioSharedWorkoutStatus: View {
             if draft.proposedStart != nil { return (tr("Waiting for time approval", "Venter på godkjenning av tidspunkt"), "clock", .orange) }
             return (tr("Waiting for approval", "Venter på godkjenning"), "clock", .orange)
         }
+        if loaded && store.errorMessage != nil { return (tr("Status unavailable", "Status ikke tilgjengelig"), "clock", .orange) }
         if people.contains(where: { $0.state == .declined }) { return (tr("Invitation declined", "Invitasjon avvist"), "xmark.circle", .red) }
         if people.contains(where: { $0.state == .invited }) { return (tr("Waiting for approval", "Venter på godkjenning"), "clock", .orange) }
-        if !people.isEmpty && people.allSatisfy({ $0.state == .accepted || $0.state == .creator }) {
+        if loaded && people.count > 1 && people.allSatisfy({ $0.state == .accepted || $0.state == .creator }) {
             return (tr("Invitation accepted", "Invitasjon godtatt"), "checkmark.circle", .green)
         }
         return (loaded && store.errorMessage != nil ? tr("Status unavailable", "Status ikke tilgjengelig") : tr("Approval not confirmed", "Godkjenning ikke bekreftet"), "clock", .orange)

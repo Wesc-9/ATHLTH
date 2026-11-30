@@ -959,12 +959,15 @@ struct ATHLTHStudioEditorialDashboardView: View {
                         title: entry.workout.title,
                         time: entry.workout.scheduledStart?.formatted(date: .omitted, time: .shortened),
                         duration: entry.workout.durationMinutes.map { "\($0) min" },
-                        status: isPast ? tr("Not completed", "Ikke fullført") : tr("Planned", "Planlagt"),
+                        status: isPast ? tr("Not completed", "Ikke fullført") : ATHLTHStudioSharedWorkoutStatus.isShared(entry.workout) ? tr("Shared workout", "Fellesøkt") : tr("Planned", "Planlagt"),
                         symbol: entry.workout.kind.systemImage,
                         action: { onOpenWorkout(entry) }
                     )
                     .accessibilityIdentifier("athlth-ipad-planned-workout-\(entry.id)")
                     .contextMenu { workoutActions(entry) }
+                    if ATHLTHStudioSharedWorkoutStatus.isShared(entry.workout) {
+                        ATHLTHStudioSharedWorkoutStatus(workout: entry.workout)
+                    }
                     if canStart(entry, alreadyCompleted: false) {
                         Button {
                             onStartWorkout(entry)
@@ -1910,9 +1913,14 @@ private struct ATHLTHStudioHomeAgendaCard: View {
                 let occurrence = ATHLTHStudioSchedule.Occurrence(id: "agenda-\(workout.id)", workout: workout, date: entry.day, planTitle: nil, planID: planID)
                 if inSheet { pending = occurrence; all = false } else { onOpenWorkout(occurrence) }
             } label: {
-                line(workout.title, time: end ?? workout.scheduledStart,
-                     symbol: end == nil ? workout.kind.systemImage : "checkmark.circle.fill",
-                     cancelled: end == nil && workout.cancelledAt != nil)
+                VStack(alignment: .leading, spacing: 3) {
+                    line(workout.title, time: end ?? workout.scheduledStart,
+                         symbol: end == nil ? workout.kind.systemImage : "checkmark.circle.fill",
+                         cancelled: end == nil && workout.cancelledAt != nil)
+                    if end == nil && workout.cancelledAt == nil && ATHLTHStudioSharedWorkoutStatus.isShared(workout) {
+                        ATHLTHStudioSharedWorkoutStatus(workout: workout).padding(.leading, 9)
+                    }
+                }
             }.buttonStyle(.plain).disabled(end == nil && workout.cancelledAt != nil)
         case .recorded(let workout):
             NavigationLink { WorkoutHistoryDetailView(workout: workout) } label: {

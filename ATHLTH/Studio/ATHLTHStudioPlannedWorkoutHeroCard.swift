@@ -67,6 +67,10 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
                 text: String(format: "%d:%02d /km", seconds / 60, seconds % 60)
             ))
         }
+        if onCheckIn != nil && values.count < 3 {
+            values.append(Fact(id: "format", icon: "person.2",
+                text: ATHLTHStudioSharedWorkoutStatus.isShared(workout) ? tr("Shared workout", "Fellesøkt") : tr("Individual", "Egen økt")))
+        }
         let zones = Set(workout.resolvedWorkoutBlocks.compactMap {
             $0.targetHeartRateZone
         }.filter { (1...5).contains($0) }).sorted()
@@ -267,8 +271,8 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
     @ViewBuilder
     private var workoutButtons: some View {
                 if canStart {
-                    Button(action: onStart) {
-                        Label(tr("Start training", "Start trening"),
+                    Button(action: ATHLTHStudioSharedWorkoutStatus.isShared(workout) ? onOpen : onStart) {
+                        Label(ATHLTHStudioSharedWorkoutStatus.isShared(workout) ? tr("Open lobby", "Åpne lobby") : tr("Start training", "Start trening"),
                               systemImage: "play.fill")
                             .frame(minHeight: 38)
                             .padding(.horizontal, 13)
