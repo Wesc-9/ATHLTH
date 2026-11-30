@@ -207,6 +207,7 @@ struct ATHLTHStudioInsightsView: View {
             .frame(maxWidth: 1600)
             .frame(maxWidth: .infinity)
             }
+            .athlthScrollPhaseProbe(.insights)
         }
         .onChange(of: session.profile.userID) { _, _ in closePersonalSheets() }
         .onChange(of: session.signedIn) { _, signedIn in if !signedIn { closePersonalSheets() } }
