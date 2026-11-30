@@ -137,8 +137,8 @@ struct ATHLTHQuickStartSetupModeButton: View {
     }
 }
 
-/// A consistent type selector, with a compact Basic layout and a more
-/// descriptive Advanced layout. Source pickers stay owned by each activity.
+/// Advanced retains its existing type list. Simple training starts free and
+/// exposes optional content through compact actions, not a second type list.
 struct ATHLTHQuickStartTypeSelector: View {
     let activity: ATHLTHQuickStartActivity
     let advanced: Bool
@@ -146,9 +146,74 @@ struct ATHLTHQuickStartTypeSelector: View {
     var routeAllowed = true
     let onChoose: (ATHLTHQuickStartType) -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private var types: [ATHLTHQuickStartType] { activity.types }
 
     var body: some View {
+        if advanced {
+            advancedTypeList
+        } else {
+            simpleContentActions
+        }
+    }
+
+    private var simpleContentActions: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(ATHLTHLocalization.choose(
+                english: "Make it yours", norwegian: "Gjør økten til din"))
+                .font(.headline)
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 240 : 105), spacing: 8)], spacing: 8) {
+                ForEach(types.filter { $0 != .free }) { type in
+                    let unavailable = type == .route && !routeAllowed
+                    Button {
+                        guard !unavailable else { return }
+                        // The caller commits a new recipe only after its picker succeeds.
+                        onChoose(type)
+                    } label: {
+                        VStack(spacing: 8) {
+                            Image(systemName: type.symbol)
+                                .font(.title2)
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                .accessibilityHidden(true)
+                            Text(type.title(for: activity))
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, minHeight: 80)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 16)
+                                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(unavailable)
+                    .opacity(unavailable ? 0.45 : 1)
+                    .accessibilityIdentifier("athlth-quick-type-\(type.rawValue)")
+                }
+            }
+            if selection != .free {
+                Button(role: .destructive) {
+                    onChoose(.free)
+                } label: {
+                    Label(ATHLTHLocalization.choose(
+                        english: "Return to free training", norwegian: "Tilbake til fri trening"),
+                          systemImage: "arrow.uturn.backward")
+                        .font(.subheadline)
+                        .frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("athlth-quick-type-free")
+            }
+        }
+    }
+
+    private var advancedTypeList: some View {
         VStack(alignment: .leading, spacing: advanced ? 10 : 8) {
             HStack {
                 Text(ATHLTHLocalization.choose(
@@ -267,36 +332,43 @@ struct ATHLTHQuickStartBuildButton: View {
     }
 }
 
-/// Basic deliberately omits the full editable name, environment and detailed
-/// prescriptions card. Advanced keeps the established workout details view.
+/// Simple training's single introductory card. It is a projection of the
+/// selected recipe, not a separate workout or recording model.
 struct ATHLTHQuickStartSimpleDetailsCard: View {
     let activity: ATHLTHQuickStartActivity
     let summary: String
 
     var body: some View {
-        HStack(spacing: 13) {
-            Image(systemName: activity.symbol)
-                .font(.title3.weight(.medium))
+        VStack(alignment: .leading, spacing: 12) {
+            Text(ATHLTHLocalization.choose(
+                english: "YOUR WORKOUT", norwegian: "DIN TRENINGSØKT"))
+                .font(.caption.weight(.semibold))
+                .tracking(1)
                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                .frame(width: 46, height: 46)
-                .background(ATHLTHPlanDesign.selectedSurface,
-                            in: RoundedRectangle(cornerRadius: 14))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(activity.title)
-                    .font(.system(size: 22, weight: .semibold, design: .serif))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                Text(summary)
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    .lineLimit(2)
+            HStack(alignment: .center, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(activity.title)
+                        .font(.largeTitle.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(summary)
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: activity.symbol)
+                    .font(.largeTitle)
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .accessibilityHidden(true)
             }
-            Spacer(minLength: 0)
         }
-        .padding(15)
-        .background(.white, in: RoundedRectangle(cornerRadius: 20))
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white, in: RoundedRectangle(cornerRadius: 24))
         .overlay {
-            RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.75)
+            RoundedRectangle(cornerRadius: 24)
+                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
         }
         .accessibilityIdentifier("athlth-quick-basic-details")
     }
@@ -365,10 +437,10 @@ struct ATHLTHQuickStartToolsRow<Detail: View>: View {
                     }
                 } label: {
                     HStack {
-                        Image(systemName: "slider.horizontal.3")
+                        Image(systemName: "plus.circle")
                             .foregroundStyle(ATHLTHPlanDesign.accentInk)
                         Text(ATHLTHLocalization.choose(
-                            english: "More settings", norwegian: "Flere innstillinger"))
+                            english: "Add feature", norwegian: "Legg til funksjon"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ATHLTHPlanDesign.ink)
                         Spacer()
