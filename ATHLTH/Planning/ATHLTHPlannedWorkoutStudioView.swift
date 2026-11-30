@@ -114,6 +114,11 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     private let ink = ATHLTHTrainDesign.ink
     private let bronze = ATHLTHTrainDesign.bronze
     private let paper = ATHLTHPlanDesign.surface
+    // Local palette: do not recolor Basic, live workout or other app cards.
+    private let workoutGold = Color(red: 0.88, green: 0.70, blue: 0.36)
+    private let workoutGoldInk = Color(red: 0.40, green: 0.28, blue: 0.10)
+    private var groupGoldSurface: Color { workoutGold.opacity(0.095) }
+    private var groupGoldIcon: Color { workoutGold.opacity(0.22) }
 
     private var phases: [WorkoutPhaseKind] {
         ATHLTHWorkoutPhaseDeletionPolicy.orderedVisiblePhases(
@@ -736,7 +741,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(bronze)
                     .frame(width: 39, height: 39)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                    .background(groupGoldIcon, in: RoundedRectangle(cornerRadius: 11))
 
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) {
@@ -860,8 +865,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             RoundedRectangle(cornerRadius: 21)
                 .strokeBorder(
                     libraryDropPhase == phase ? bronze :
-                        (selectedPhase == phase ? bronze.opacity(0.43)
-                        : ATHLTHPlanDesign.outline), lineWidth: libraryDropPhase == phase ? 2 : 1
+                        (selectedPhase == phase ? workoutGold.opacity(0.70)
+                        : workoutGold.opacity(0.27)), lineWidth: libraryDropPhase == phase ? 2 : 1
                 )
         }
         .dropDestination(for: String.self) { values, _ in
@@ -892,7 +897,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         let kind = indexedMembers.first?.element.groupKind ?? .superset
         let members = indexedMembers.map(\.element).filter { $0.groupKind == kind }
         let exercises = members.filter { $0.kind == .exercise }
-        let rounds = members.first?.groupRounds ?? 3
+        let rounds = min(max(members.first?.groupRounds ?? 1, 1), 20)
         let clock = members.first?.groupClockSeconds
         let transition = Int(members.first?.restBetweenSetsSeconds ?? 0)
         let collapsed = collapsedSupersetGroups.contains(id)
@@ -903,7 +908,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(bronze)
                     .frame(width: 38, height: 38)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                    .background(groupGoldIcon, in: RoundedRectangle(cornerRadius: 11))
 
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) {
@@ -1023,28 +1028,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
-                if kind == .dropSet {
-                    Label(ATHLTHLocalization.choose(
-                        english: "Set a positive weight for every stage, with each weight lower than the previous one. Tap a stage to edit repetitions and kg.",
-                        norwegian: "Angi vekt for hvert trinn. Vekten må være lavere enn i forrige trinn. Trykk på et trinn for å justere repetisjoner og kg."
-                    ), systemImage: "arrow.down.right")
-                    .font(.caption)
-                    .foregroundStyle(bronze)
-                } else if kind == .emom {
-                    Label(ATHLTHLocalization.choose(
-                        english: "Each station starts on a new minute. Remaining seconds become rest.",
-                        norwegian: "Hver stasjon starter på et nytt minutt. Resterende sekunder blir pause."
-                    ), systemImage: "clock")
-                    .font(.caption)
-                    .foregroundStyle(bronze)
-                } else if kind == .amrap {
-                    Label(ATHLTHLocalization.choose(
-                        english: "Select the total time in the options menu, then finish as many rounds as possible.",
-                        norwegian: "Velg totaltiden i menyen, og gjennomfør så mange runder du rekker."
-                    ), systemImage: "timer")
-                    .font(.caption)
-                    .foregroundStyle(bronze)
-                }
                 if exercises.count < kind.minimumStrengthExercises {
                     Label(ATHLTHLocalization.choose(
                         english: kind == .circuit
@@ -1069,6 +1052,13 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                         )
                     }
                 }
+
+                groupExplanationLine(
+                    title: kind.title,
+                    detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(
+                        kind: kind, members: members
+                    )
+                )
 
                 if kind.allowsAdditionalStations || kind == .dropSet {
                     Button {
@@ -1121,11 +1111,11 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             }
         }
         .padding(11)
-        .background(ATHLTHPlanDesign.canvas,
+        .background(groupGoldSurface,
                     in: RoundedRectangle(cornerRadius: 16))
         .overlay {
             RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(bronze.opacity(0.23), lineWidth: 0.8)
+                .strokeBorder(workoutGold.opacity(0.40), lineWidth: 0.8)
         }
     }
 
@@ -1173,7 +1163,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(bronze)
                     .frame(width: 37, height: 37)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                    .background(groupGoldIcon, in: RoundedRectangle(cornerRadius: 11))
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) {
                         if isExpanded { expandedIntervalGroups.remove(id) }
@@ -1297,15 +1287,38 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 }
                 .buttonStyle(.plain)
             }
+            if let summary {
+                groupExplanationLine(
+                    title: summary.displayName,
+                    detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(summary)
+                )
+            }
         }
         .padding(10)
-        .background(ATHLTHPlanDesign.canvas,
+        .background(groupGoldSurface,
                     in: RoundedRectangle(cornerRadius: 16))
         .overlay {
             RoundedRectangle(cornerRadius: 16).strokeBorder(
-                bronze.opacity(0.23), lineWidth: 0.8
+                workoutGold.opacity(0.40), lineWidth: 0.8
             )
         }
+    }
+
+    private func groupExplanationLine(title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 13, weight: .semibold))
+                .accessibilityHidden(true)
+            (Text(title + ": ").fontWeight(.semibold) + Text(detail))
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(workoutGoldInk)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .background(workoutGold.opacity(0.22), in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
     }
 
     private func stepRow(

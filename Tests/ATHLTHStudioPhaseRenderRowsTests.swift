@@ -146,6 +146,70 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
         XCTAssertEqual(ATHLTHStudioPhaseRenderRows.projection(for: collapsed).rows.count, 1)
     }
 
+    func testIntervalExplanationTracksFinalRecovery() throws {
+        let id = UUID()
+        let effort = block("Effort", kind: .run, group: id, groupKind: .intervals)
+        let rest = block("Rest", kind: .rest, group: id, groupKind: .intervals)
+        let without = try XCTUnwrap(ATHLTHIntervalRecipeEditing.summary(
+            for: id, in: [effort, rest, effort, rest, effort, rest, effort]
+        ))
+        let with = try XCTUnwrap(ATHLTHIntervalRecipeEditing.summary(
+            for: id, in: [effort, rest, effort, rest, effort, rest, effort, rest]
+        ))
+        let first = ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(without)
+        let second = ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(with)
+        XCTAssertTrue(first.contains("4"))
+        XCTAssertTrue(second.contains("4"))
+        XCTAssertTrue(first.contains(ATHLTHLocalization.choose(
+            english: "without a final recovery", norwegian: "uten avsluttende pause"
+        )))
+        XCTAssertTrue(second.contains(ATHLTHLocalization.choose(
+            english: "including the last", norwegian: "også det siste"
+        )))
+        XCTAssertNotEqual(first, second)
+    }
+
+    func testStrengthExplanationUsesRoundsAndExplicitRest() {
+        let id = UUID()
+        var a = block("Bench", group: id, groupKind: .superset)
+        var b = block("Row", group: id, groupKind: .superset)
+        var rest = block("Pause", kind: .rest, group: id, groupKind: .superset)
+        a.groupRounds = 4
+        b.groupRounds = 4
+        rest.groupRounds = 4
+        rest.durationSeconds = 75
+        let summary = ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(
+            kind: .superset, members: [a, b, rest]
+        )
+        XCTAssertTrue(summary.contains("75"))
+        XCTAssertTrue(summary.contains("4"))
+        let noRest = ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(
+            kind: .superset, members: [a, b]
+        )
+        XCTAssertFalse(noRest.contains("75"))
+        a.groupRounds = 2
+        let changed = ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(
+            kind: .superset, members: [a, b, rest]
+        )
+        XCTAssertNotEqual(summary, changed)
+    }
+
+    func testTimedStrengthExplanationUsesConfiguredClock() {
+        var station = block("Squat", group: UUID(), groupKind: .emom)
+        station.groupClockSeconds = 90
+        station.groupRounds = 8
+        let emom = ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(
+            kind: .emom, members: [station]
+        )
+        XCTAssertTrue(emom.contains("90"))
+        XCTAssertTrue(emom.contains("8"))
+        station.groupClockSeconds = 900
+        let amrap = ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(
+            kind: .amrap, members: [station]
+        )
+        XCTAssertTrue(amrap.contains("15 min"))
+    }
+
     func testIncompleteIntervalKeepsAllIndividuallyEditableSteps() {
         let group = UUID()
         let steps = [

@@ -71,6 +71,95 @@ enum ATHLTHStudioPhaseRenderRows {
         }
     }
 
+    /// Presentation only. Use the actual recipe, including the final
+    /// recovery flag, rather than describing a synthetic repeat template.
+    enum GroupExplanation {
+        private static func tr(_ en: String, _ no: String) -> String {
+            ATHLTHLocalization.choose(english: en, norwegian: no)
+        }
+
+        static func interval(_ summary: ATHLTHIntervalRecipeEditing.Summary) -> String {
+            let count = summary.rounds
+            if count == 1 {
+                return summary.hasFinalRecovery
+                    ? tr("Complete the effort, then the recovery.", "Gjennomfør draget, og avslutt med den planlagte pausen.")
+                    : tr("Complete one effort without a final recovery.", "Gjennomfør ett drag uten avsluttende pause.")
+            }
+            if summary.hasFinalRecovery {
+                return tr(
+                    "Complete \(count) efforts with recovery after each effort, including the last.",
+                    "Gjennomfør \(count) drag med pause etter hvert drag, også det siste."
+                )
+            }
+            return tr(
+                "Complete \(count) efforts with recovery between efforts. Finish after the last effort, without a final recovery.",
+                "Gjennomfør \(count) drag med pause mellom dragene. Avslutt etter siste drag, uten avsluttende pause."
+            )
+        }
+
+        private static func duration(_ seconds: TimeInterval) -> String? {
+            guard seconds.isFinite, seconds > 0, seconds <= 86_400 else { return nil }
+            let value = max(1, Int(seconds.rounded()))
+            if value.isMultiple(of: 60) { return "\(value / 60) min" }
+            return "\(value) " + tr("sec", "sek")
+        }
+
+        static func strength(kind: WorkoutBlockGroupKind, members: [WorkoutTemplateBlock]) -> String {
+            let stations = members.filter { $0.kind == .exercise }.count
+            let rounds = min(max(members.first?.groupRounds ?? 1, 1), 20)
+            if stations < kind.minimumStrengthExercises {
+                return tr("Add the remaining exercises to complete the group.",
+                          "Legg til de resterende øvelsene for å fullføre gruppen.")
+            }
+            switch kind {
+            case .superset, .circuit:
+                let transition = duration(members.first?.restBetweenSetsSeconds ?? 0)
+                let rest = members.last.flatMap { $0.isRestOrActiveRecovery ? $0 : nil }
+                let restText = rest?.durationSeconds.flatMap { duration($0) }
+                var result = tr(
+                    "Complete all \(stations) exercises in order",
+                    "Gjennomfør alle \(stations) øvelsene i rekkefølge"
+                )
+                if let transition {
+                    result += tr(" with \(transition) between exercises.", " med \(transition) pause ved øvelsesbytte.")
+                } else {
+                    result += tr(" consecutively.", " rett etter hverandre.")
+                }
+                if rounds > 1 {
+                    if let restText {
+                        result += tr(" Rest for \(restText) between rounds.", " Hvil i \(restText) mellom rundene.")
+                    } else if rest != nil {
+                        result += tr(" Take the planned recovery between rounds.", " Ta den planlagte pausen mellom rundene.")
+                    }
+                    result += tr(" Complete \(rounds) rounds in total.", " Gjennomfør totalt \(rounds) runder.")
+                } else {
+                    result += tr(" Complete one round.", " Gjennomfør én runde.")
+                }
+                return result
+            case .dropSet:
+                return tr(
+                    "Complete each of the \(stations) stages in order without rest. Reduce the weight at each stage; tap a stage to adjust reps and load.",
+                    "Gjennomfør de \(stations) vekttrinnene uten pause. Reduser vekten for hvert trinn. Trykk på et trinn for å justere repetisjoner og belastning."
+                )
+            case .emom:
+                let clock = duration(members.first?.groupClockSeconds ?? 60) ?? "1 min"
+                return tr(
+                    "Start a station every \(clock). Use the remaining time for recovery. Complete \(rounds) cycles.",
+                    "Start en stasjon hvert \(clock). Bruk tiden som gjenstår til pause. Gjennomfør \(rounds) sykluser."
+                )
+            case .amrap:
+                let clock = duration(members.first?.groupClockSeconds ?? 720) ?? "12 min"
+                return tr(
+                    "Complete as many rounds of the \(stations) exercises as possible within \(clock).",
+                    "Gjennomfør så mange runder av de \(stations) øvelsene som mulig i løpet av \(clock)."
+                )
+            case .intervals:
+                return tr("Complete the efforts and recoveries in the displayed order.",
+                          "Gjennomfør dragene og pausene i den viste rekkefølgen.")
+            }
+        }
+    }
+
     struct Projection {
         let rows: [WorkoutTemplateBlock]
         let durationSeconds: TimeInterval?
