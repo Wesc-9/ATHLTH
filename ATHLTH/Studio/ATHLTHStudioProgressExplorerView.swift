@@ -6,6 +6,14 @@ import Charts
 struct ATHLTHStudioProgressExplorerView: View {
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @State private var recordingProjection = ATHLTHRecordedWorkoutProjection()
+
+    private var ownStrengthHistory: [StrengthWorkoutLog] {
+        guard session.signedIn, strength.recordingAccountID == session.profile.userID else { return [] }
+        return strength.workoutHistory
+    }
 
     @State private var selectedMode = Mode.running
     @State private var selectedDays = 90
@@ -42,7 +50,7 @@ struct ATHLTHStudioProgressExplorerView: View {
     }
 
     private var exercises: [String] {
-        let names = strength.workoutHistory
+        let names = ownStrengthHistory
             .filter(\.isFinished)
             .flatMap(\.exercises)
             .filter { exercise in
@@ -69,7 +77,7 @@ struct ATHLTHStudioProgressExplorerView: View {
     private var points: [ProgressPoint] {
         switch selectedMode {
         case .running:
-            return health.workouts.compactMap { workout in
+            return recordingProjection.recordings(session: session, health: health, strength: strength, phone: phone).compactMap { workout in
                 guard workout.activity == .running,
                       workout.startDate >= rangeStart,
                       workout.startDate <= .now,
@@ -89,7 +97,7 @@ struct ATHLTHStudioProgressExplorerView: View {
         case .strength:
             let chosen = selectedExerciseName
             guard !chosen.isEmpty else { return [] }
-            return strength.workoutHistory.filter {
+            return ownStrengthHistory.filter {
                 $0.isFinished && $0.startedAt >= rangeStart &&
                 $0.startedAt <= .now
             }.flatMap { workout -> [ProgressPoint] in

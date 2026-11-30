@@ -167,6 +167,10 @@ enum ATHLTHStudioReportRenderer {
 /// Health data are never included in a PDF without an explicit export action.
 struct ATHLTHStudioReportExportView: View {
     @EnvironmentObject private var health: HealthKitManager
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @State private var recordingProjection = ATHLTHRecordedWorkoutProjection()
     @Environment(\.dismiss) private var dismiss
     @State private var periodDays = 90
     @State private var includeDetails = false
@@ -205,8 +209,8 @@ struct ATHLTHStudioReportExportView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     Text(tr(
-                        "A missing workout might mean HealthKit access was not granted; an empty report is not proof of zero training.",
-                        "Manglende økter kan skyldes HealthKit-tilgang. En tom rapport betyr ikke nødvendigvis at du ikke har trent."
+                        "The report includes completed ATHLTH and Apple Health workouts available on this device. Missing access or synchronization may mean some recordings are absent.",
+                        "Rapporten inkluderer gjennomførte ATHLTH- og Apple Health-økter tilgjengelig på denne enheten. Manglende tilgang eller synkronisering kan bety at noen økter mangler."
                     ))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -214,7 +218,7 @@ struct ATHLTHStudioReportExportView: View {
                 Section {
                     Button {
                         let data = ATHLTHStudioReportRenderer.make(
-                            workouts: health.workouts, days: periodDays,
+                            workouts: recordingProjection.recordings(session: session, health: health, strength: strength, phone: phone), days: periodDays,
                             includeDetails: includeDetails,
                             includeEnergy: includeEnergy
                         )
@@ -235,6 +239,11 @@ struct ATHLTHStudioReportExportView: View {
                     Button(tr("Done", "Ferdig")) { dismiss() }
                 }
             }
+        }
+        .onChange(of: session.profile.userID) { _, _ in
+            showingExporter = false
+            exportedFile = nil
+            exportError = nil
         }
         .fileExporter(
             isPresented: $showingExporter,

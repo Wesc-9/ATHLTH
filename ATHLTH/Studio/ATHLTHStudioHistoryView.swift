@@ -10,14 +10,7 @@ struct ATHLTHStudioHistoryView: View {
     @State private var recordingProjection = ATHLTHRecordedWorkoutProjection()
 
     private var recordings: [WorkoutSummary] {
-        guard session.signedIn else { return [] }
-        return recordingProjection.recordings(
-            account: session.profile.userID,
-            health: health.healthDataAvailable && health.hasRequestedAuthorization ? health.workouts : [],
-            strength: strength.recordingAccountID == session.profile.userID ? strength.workoutHistory : [],
-            endurance: phone.recordingAccountID == session.profile.userID
-                ? phone.history.compactMap { WorkoutSummary(localPhoneWorkout: $0) } : []
-        )
+        recordingProjection.recordings(session: session, health: health, strength: strength, phone: phone)
     }
     let onInspect: (WorkoutSummary) -> Void
     @State private var searchText = ""
@@ -155,6 +148,12 @@ struct ATHLTHStudioHistoryView: View {
             }
         }
         .background(ATHLTHStudioStyle.canvas)
+        .onChange(of: session.profile.userID) { _, _ in
+            compared.removeAll()
+            showingWorkoutLab = false
+            comparisonMessage = nil
+            searchText = ""
+        }
         .sheet(isPresented: $showingWorkoutLab) {
             if compared.count == 2 {
                 ATHLTHStudioWorkoutComparisonLabView(workouts: compared)

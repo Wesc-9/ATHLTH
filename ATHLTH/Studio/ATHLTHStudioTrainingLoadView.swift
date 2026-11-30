@@ -1,12 +1,14 @@
 import Charts
 import SwiftUI
 
-/// Compares *observed* HealthKit training with *scheduled* activity.
+/// Compares observed ATHLTH and HealthKit recordings with scheduled activity.
 /// A duration chart is not a cardiovascular or injury-risk prediction.
 struct ATHLTHStudioTrainingLoadView: View {
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @State private var recordingProjection = ATHLTHRecordedWorkoutProjection()
     @State private var showsTrainingSignals = false
 
     private struct MuscleSetCount: Identifiable {
@@ -29,7 +31,7 @@ struct ATHLTHStudioTrainingLoadView: View {
         let start = Calendar.current.date(
             byAdding: .day, value: -7, to: .now
         ) ?? .distantPast
-        return health.workouts.filter {
+        return recordingProjection.recordings(session: session, health: health, strength: strength, phone: phone).filter {
             $0.startDate >= start && $0.startDate <= .now &&
             $0.duration.isFinite && $0.duration > 0
         }
@@ -61,6 +63,7 @@ struct ATHLTHStudioTrainingLoadView: View {
         let start = Calendar.current.date(
             byAdding: .day, value: -7, to: .now
         ) ?? .distantPast
+        guard session.signedIn, strength.recordingAccountID == session.profile.userID else { return [] }
         var counts: [String: Int] = [:]
         for workout in strength.workoutHistory where workout.isFinished &&
             workout.startedAt >= start &&
@@ -90,11 +93,13 @@ struct ATHLTHStudioTrainingLoadView: View {
             tr("Strength", "Styrke"),
             tr("Other", "Annet")
         ]
+        let actualWorkouts = observed
+        let plannedWorkouts = scheduled
         return categories.flatMap { name in
-            let recorded = observed.filter {
+            let recorded = actualWorkouts.filter {
                 category($0.activity) == name
             }.reduce(0.0) { $0 + max(0, $1.duration) / 60 }
-            let planned = scheduled.filter {
+            let planned = plannedWorkouts.filter {
                 category($0.workout.kind) == name
             }.reduce(0.0) {
                 $0 + Double(max(0, $1.workout.durationMinutes ?? 0))

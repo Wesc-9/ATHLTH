@@ -136,3 +136,20 @@ final class ATHLTHRecordedWorkoutProjection {
         }
     }
 }
+
+
+extension ATHLTHRecordedWorkoutProjection {
+    /// One account-scoped input policy for all Studio read-only analytics.
+    /// No new recording is created and no HealthKit authorization is inferred.
+    @MainActor
+    func recordings(session: AppSessionStore, health: HealthKitManager,
+                    strength: StrengthWorkoutStore, phone: IPhoneWorkoutStore) -> [WorkoutSummary] {
+        guard session.signedIn else { return [] }
+        let account = session.profile.userID
+        return recordings(account: account,
+            health: health.healthDataAvailable && health.hasRequestedAuthorization ? health.workouts : [],
+            strength: strength.recordingAccountID == account ? strength.workoutHistory : [],
+            endurance: phone.recordingAccountID == account
+                ? phone.history.compactMap { WorkoutSummary(localPhoneWorkout: $0) } : [])
+    }
+}
