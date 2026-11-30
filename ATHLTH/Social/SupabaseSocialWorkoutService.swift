@@ -14,6 +14,20 @@ extension SupabaseSocialService {
             throw SocialServiceError.notAuthenticated
         }
 
+        if let payload = invitePayload, friends.count == 1, let partner = friends.first {
+            let drafts: [TrainTogetherLiveDraft] = try await client.from("social_workout_draft_lobbies")
+                .select().eq("source_workout_id", value: payload.workout.id).limit(1).execute().value
+            if let draft = drafts.first {
+                guard draft.ownerID == currentUserID, draft.partnerID == partner.userID,
+                      draft.bothApproved else { throw SocialServiceError.notAuthenticated }
+                let params = OpenApprovedSharedLobbyParams(source: payload.workout.id, payload: payload,
+                    creatorName: creatorName, creatorUsername: creatorUsername,
+                    partnerID: partner.userID, partnerName: partner.resolvedName, partnerUsername: partner.username)
+                let id: UUID = try await client.rpc("open_approved_shared_workout_lobby", params: params).execute().value
+                return try await loadWorkoutLobby(sessionID: id).0
+            }
+        }
+
         let now = Date()
         let session = SocialWorkoutSessionRecord(
             id: UUID(),
@@ -714,5 +728,31 @@ private struct WorkoutParticipantArrivalWrite: Encodable {
         } else {
             try container.encodeNil(forKey: .arrivalStatus)
         }
+    }
+}
+
+
+private struct OpenApprovedSharedLobbyParams: Encodable {
+    let source: UUID
+    let payload: SocialWorkoutInvitePayload
+    let creatorName: String
+    let creatorUsername: String?
+    let partnerID: UUID
+    let partnerName: String
+    let partnerUsername: String?
+    enum CodingKeys: String, CodingKey {
+        case source = "p_source", payload = "p_payload", creatorName = "p_creator_name"
+        case creatorUsername = "p_creator_username", partnerID = "p_partner_id"
+        case partnerName = "p_partner_name", partnerUsername = "p_partner_username"
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(source, forKey: .source)
+        try c.encode(payload, forKey: .payload)
+        try c.encode(creatorName, forKey: .creatorName)
+        try c.encode(creatorUsername, forKey: .creatorUsername)
+        try c.encode(partnerID, forKey: .partnerID)
+        try c.encode(partnerName, forKey: .partnerName)
+        try c.encode(partnerUsername, forKey: .partnerUsername)
     }
 }

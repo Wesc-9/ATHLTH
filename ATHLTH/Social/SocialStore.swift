@@ -1509,28 +1509,75 @@ final class SocialStore: ObservableObject {
         }
     }
 
-    /// The Watch controls the existing authenticated lobby, not a second recording.
-    /// A live lobby must already exist; creation and draft editing remain on iPhone.
-    func handleWatchLobbyRequest(_ request: WatchSharedLobbyRequest, localWorkoutID: UUID?) async -> WatchSharedLobbyReply {
+    /// One shared server lobby for iPhone, iPad and Watch. A Watch Ready
+    /// tap may open an approved owner draft, but cannot approve a changed draft.
+    func handleWatchLobbyRequest(_ request: WatchSharedLobbyRequest, localWorkout: PlannedSession?,
+                                 creatorName: String, creatorUsername: String?,
+                                 routes: [TrainingRoute]) async -> WatchSharedLobbyReply {
         guard currentUserID == request.ownerID, !watchLobbyRequestInFlight,
               abs(request.sentAt.timeIntervalSinceNow) <= 30 else { return .unavailable(request) }
         watchLobbyRequestInFlight = true
         defer { watchLobbyRequestInFlight = false }
-        guard let localWorkoutID else { return .unavailable(request, phase: .needsPhone) }
-        let candidates = workoutSessions.filter {
-            $0.status == .active && $0.invitePayload?.workout.id == request.sourceWorkoutID
-        }
-        guard let match = candidates.sorted(by: { $0.createdAt > $1.createdAt }).first else {
-            return .unavailable(request, phase: .needsPhone)
-        }
-        let id = match.id
+        guard let localWorkout else { return .unavailable(request, phase: .needsPhone) }
         do {
+            let draftStore = TrainTogetherLiveDraftStore()
+            await draftStore.refresh(request.sourceWorkoutID)
+            guard currentUserID == request.ownerID, !Task.isCancelled, draftStore.errorMessage == nil,
+                  !draftStore.isWithdrawn(request.sourceWorkoutID) else { return .unavailable(request) }
+            let draft = draftStore.draft
+            if let draft {
+                guard draft.bothApproved,
+                      (try? await ATHLTHLobbyPaceGate.load(request.sourceWorkoutID)) == .ready else {
+                    return .unavailable(request, phase: .needsApproval)
+                }
+            }
+            guard currentUserID == request.ownerID, !Task.isCancelled else { return .unavailable(request) }
+            var match = workoutSessions.filter {
+                $0.status == .active && $0.invitePayload?.workout.id == request.sourceWorkoutID
+            }.max(by: { $0.createdAt < $1.createdAt })
+            // A partner may have opened the lobby on a different device.
+            if match == nil {
+                match = try await service.loadWorkoutSessions().filter {
+                    $0.status == .active && $0.invitePayload?.workout.id == request.sourceWorkoutID
+                }.max(by: { $0.createdAt < $1.createdAt })
+            }
+            guard currentUserID == request.ownerID, !Task.isCancelled else { return .unavailable(request) }
+            if match == nil {
+                guard let draft, let approved = draft.workout,
+                      draft.ownerID == request.ownerID || draft.partnerID == request.ownerID else {
+                    return .unavailable(request, phase: .needsPhone)
+                }
+                let owner = draft.ownerID == request.ownerID
+                let people: [WatchSharedLobbyReply.Person] = [draft.ownerID, draft.partnerID].map { id in
+                    .init(id: id, name: id == request.ownerID ? creatorName :
+                        (profile(for: id)?.resolvedName ?? ATHLTHLocalization.choose(english: "Training partner", norwegian: "Treningspartner")), ready: false)
+                }
+                func draftResult(_ phase: WatchSharedLobbyReply.Phase) -> WatchSharedLobbyReply {
+                    .init(requestID: request.id, ownerID: request.ownerID, sourceWorkoutID: request.sourceWorkoutID,
+                          title: approved.title, physical: draft.isPhysical, people: people, phase: phase, startAt: nil)
+                }
+                guard currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil,
+                      coordinatedLobbySessionID == nil else { return draftResult(.unavailable) }
+                guard owner else { return draftResult(.waiting) }
+                guard request.action == .ready else { return draftResult(.ready) }
+                guard let friend = trainingPartners.first(where: { $0.userID == draft.partnerID }) else {
+                    return draftResult(.needsPhone)
+                }
+                let route = approved.routeID.flatMap { id in routes.first { $0.id == id || $0.sharedSourceRouteID == id } }
+                guard approved.routeID == nil || route != nil else { return draftResult(.needsPhone) }
+                match = try await service.createWorkoutSession(title: approved.title, workoutKind: approved.kind,
+                    creatorName: creatorName, creatorUsername: creatorUsername, friends: [friend],
+                    invitePayload: SocialWorkoutInvitePayload(workout: approved, route: route,
+                        participationMode: draft.isPhysical ? .physical : .remote,
+                        maxParticipants: 2, startIndependently: false))
+            }
+            guard currentUserID == request.ownerID, !Task.isCancelled, let match else { return .unavailable(request) }
+            let id = match.id
             try await refreshWorkoutLobby(sessionID: id, promoteToActive: false)
             guard currentUserID == request.ownerID, !Task.isCancelled,
                   let live = workoutSessions.first(where: { $0.id == id }),
                   live.status == .active, live.invitePayload?.workout.id == request.sourceWorkoutID,
                   let mine = workoutParticipants.first(where: { $0.sessionID == id && $0.userID == request.ownerID }),
-                  mine.state == .creator || mine.state == .accepted,
                   mine.workoutFinishedAt == nil, mine.launchFailedAt == nil else { return .unavailable(request, phase: .needsApproval) }
             let people = workoutParticipants.filter { $0.sessionID == id && $0.state != .declined }
             func result(_ phase: WatchSharedLobbyReply.Phase, _ start: Date? = nil) -> WatchSharedLobbyReply {
@@ -1542,23 +1589,20 @@ final class SocialStore: ObservableObject {
             if mine.workoutStartedAt != nil || currentJoinedWorkoutSessionID == id || watchLobbyLaunchClaims.contains(id) {
                 return result(.launching)
             }
-            guard currentJoinedWorkoutSessionID == nil,
-                  recordingWorkoutSessionID == nil,
+            guard currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil,
                   coordinatedLobbySessionID == nil || coordinatedLobbySessionID == id else { return result(.unavailable) }
-
-            // Revalidate the current shared draft and pace response before Ready/Start.
-            // Older live invitations without a shared draft keep their existing gate.
-            let draftStore = TrainTogetherLiveDraftStore()
-            await draftStore.refresh(request.sourceWorkoutID)
-            guard currentUserID == request.ownerID, !Task.isCancelled, draftStore.errorMessage == nil,
-                  !draftStore.isWithdrawn(request.sourceWorkoutID) else { return result(.unavailable) }
-            if let draft = draftStore.draft {
-                guard draft.bothApproved,
-                      (try? await ATHLTHLobbyPaceGate.load(request.sourceWorkoutID)) == .ready else {
-                    return result(.needsApproval)
+            // The already-approved draft remains the only invitation the athlete
+            // needs to review. A deliberate Ready tap can join its live instance.
+            if mine.state == .invited, let draft, draft.partnerID == request.ownerID, draft.bothApproved {
+                if request.action == .ready {
+                    guard await acceptWorkoutInvite(.init(session: live, participant: mine, creator: profile(for: live.creatorID))),
+                          currentUserID == request.ownerID,
+                          await markCurrentUserReady(sessionID: id, captureDevice: .appleWatch) else { return result(.unavailable) }
+                    return result(.waiting)
                 }
+                return result(.ready)
             }
-            guard currentUserID == request.ownerID, !Task.isCancelled else { return result(.unavailable) }
+            guard mine.state == .creator || mine.state == .accepted else { return result(.needsApproval) }
 
             let independent = live.invitePayload?.startIndependently == true
             let isOwner = live.creatorID == request.ownerID
@@ -1574,7 +1618,7 @@ final class SocialStore: ObservableObject {
                 guard currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil,
                       watchLobbyLaunchClaims.insert(id).inserted else { return result(.launching) }
                 currentJoinedWorkoutSessionID = id
-                requestSharedRoomLaunch(workoutID: localWorkoutID, sessionID: id, device: .appleWatch)
+                requestSharedRoomLaunch(workoutID: localWorkout.id, sessionID: id, device: .appleWatch)
                 return result(.launching)
             }
 

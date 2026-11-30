@@ -5,7 +5,8 @@ import Foundation
 /// route, ghost, strength work or manual timing configuration.
 enum ATHLTHWorkoutKitExportPolicy {
     static func canExport(_ recipe: WatchPreparedWorkoutTransfer) -> Bool {
-        guard recipe.kind == .running || recipe.kind == .walking,
+        guard recipe.sharedLobbySourceID == nil,
+              recipe.kind == .running || recipe.kind == .walking,
               recipe.routeID == nil, recipe.ghostRace == nil,
               recipe.strengthWorkout == nil, let workout = recipe.runningWorkout,
               !workout.steps.isEmpty, workout.steps.count <= 64,

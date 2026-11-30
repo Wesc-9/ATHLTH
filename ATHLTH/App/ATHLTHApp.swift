@@ -1783,7 +1783,9 @@ struct AppRootView: View {
                         $0.cancelledAt == nil && !$0.isExplicitRestDay &&
                         appSession.recordedTimes(for: $0.id)?.endedAt == nil
                     }
-                    return await social.handleWatchLobbyRequest(request, localWorkoutID: workout?.id)
+                    return await social.handleWatchLobbyRequest(request, localWorkout: workout,
+                        creatorName: appSession.profile.displayName, creatorUsername: appSession.profile.username,
+                        routes: appSession.savedRoutes)
                 }
             }
             crossDeviceWorkout.setSceneActive(

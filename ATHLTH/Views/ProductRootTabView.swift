@@ -4144,7 +4144,9 @@ struct ATHLTHHomeView: View {
             summary: homeSessionSummary(workout), kind: kind, routeID: route?.id,
             runningWorkout: running, audioCoach: PlannedWorkoutWatchBuilder.audioCoachConfiguration(
                 for: workout, selectedRoute: route, defaultConfiguration: settings.defaultAudioCoachConfiguration(for: workout)),
-            indoor: nil, startMode: .onWatch, strengthWorkout: strength, updatedAt: Date())
+            indoor: nil, startMode: .onWatch, strengthWorkout: strength, updatedAt: Date(),
+            sharedLobbySourceID: (workout.trainTogetherMode != nil || workout.invitedPartnerID != nil)
+                ? (workout.sharedSourceSessionID ?? workout.id) : nil)
     }
 
     private func homeStrengthWatchSnapshot(

@@ -41,6 +41,13 @@ struct WatchHomeView: View {
         }.sorted { ($0.scheduledStart ?? start) < ($1.scheduledStart ?? start) }
     }
 
+    private var sharedLobbies: [WatchSharedLobbyReference] {
+        var seen = Set<UUID>()
+        return (dashboard?.sharedLobbies ?? []).filter {
+            seen.insert($0.sourceWorkoutID).inserted
+        }.sorted { ($0.scheduledStart ?? .distantFuture) < ($1.scheduledStart ?? .distantFuture) }
+    }
+
     private var sent: [WatchPreparedWorkoutTransfer] {
         WatchHomeSentQueue.visible(routeStore.sentWorkouts, owner: routeStore.companionAccountID)
             .filter { $0.plannedSessionID.map { routeStore.canLaunchTodayWorkout($0) } ?? true }
@@ -201,7 +208,7 @@ struct WatchHomeView: View {
                             Image(systemName: "calendar").font(.system(size: 8))
                             Text(tr("NEXT WORKOUT", "NESTE ØKT")).font(.system(size: 7, weight: .semibold)).tracking(0.5)
                         }.foregroundStyle(Color(red: 0.99, green: 0.88, blue: 0.68))
-                        Text(next?.title ?? tr("No planned workout", "Ingen planlagt økt"))
+                        Text(next?.title ?? sharedLobbies.first?.title ?? tr("No planned workout", "Ingen planlagt økt"))
                             .font(.system(size: 12, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8)
                         if let next {
                             if let date = next.scheduledStart {
@@ -214,6 +221,9 @@ struct WatchHomeView: View {
                                 Spacer(minLength: 0)
                                 Image(systemName: "play.circle.fill").font(.system(size: 19))
                             }
+                        } else if let shared = sharedLobbies.first {
+                            Text(shared.scheduledStart.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("Shared workout", "Fellesøkt"))
+                                .font(.system(size: 8)).lineLimit(1)
                         } else {
                             Text(tr("Open schedule", "Se kalender")).font(.system(size: 8))
                         }
@@ -332,7 +342,7 @@ struct WatchHomeView: View {
 
     private var plannedPage: some View {
         page(tr("Upcoming", "Planlagte økter")) {
-            let shared = dashboard?.sharedLobbies ?? []
+            let shared = sharedLobbies
             if upcoming.isEmpty && shared.isEmpty { empty(tr("No upcoming Watch-ready workouts.", "Ingen kommende økter klare for Watch.")) }
             ForEach(shared) { reference in
                 Button { selectedSharedLobby = reference } label: {
