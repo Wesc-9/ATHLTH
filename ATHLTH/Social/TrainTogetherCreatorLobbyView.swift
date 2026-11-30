@@ -81,10 +81,6 @@ struct TrainTogetherCreatorLobbyView: View {
                     lobbyStatus
                     participantCard
 
-                    if !companion.liveStates.isEmpty {
-                        liveParticipantsCard
-                    }
-
                     if let startAt =
                             session?
                                 .coordinatedStartAt {
@@ -201,8 +197,15 @@ struct TrainTogetherCreatorLobbyView: View {
                 (!relevant.isEmpty && relevant.allSatisfy { $0.workoutFinishedAt != nil }),
             cancelled: session?.resolvedWorkoutPhase == .cancelled
         )
+        let target = session?.invitePayload?.workout.targetDistanceKilometers
+        let markers = relevant.map { person in
+            ATHLTHLobbyTrackMarker.workout(person: person, profile: social.profile(for: person.userID),
+                state: companion.liveStates.first { $0.sessionID == sessionID && $0.userID == person.userID },
+                targetKilometers: target)
+        }
         return ATHLTHLobbyStatusCard(phase: phase, total: relevant.count, accepted: accepted,
-                                     approved: accepted, ready: ready)
+                                     approved: accepted, ready: ready, markers: markers,
+                                     finishLabel: target.map { $0.formatted(.number.precision(.fractionLength(0...1))) + " km" })
     }
 
     private var headerCard: some View {
