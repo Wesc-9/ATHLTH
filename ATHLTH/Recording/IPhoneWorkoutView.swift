@@ -1359,7 +1359,7 @@ struct IPhoneWorkoutView: View {
                                 settings
                                     .measurementPreference ==
                                 .metric,
-                            simpleMode: !settings.resolvedAdvancedSetup(
+                            simpleMode: workout.simplePresentation ?? !settings.resolvedAdvancedSetup(
                                 for: workout.walking ? .walking : .running)
                         )
                         .frame(maxWidth: 720)
