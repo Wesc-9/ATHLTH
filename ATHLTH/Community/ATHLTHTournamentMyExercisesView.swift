@@ -10,6 +10,8 @@ struct ATHLTHTournamentMyExercisesView: View {
     @State private var candidates: [ATHLTHTournamentExerciseCandidateRemote] = []
     @State private var exerciseNames: [UUID: String] = [:]
     @State private var exerciseMetrics: [UUID: String] = [:]
+    @State private var exerciseDetails: [UUID: ATHLTHTournamentExerciseSearchResult] = [:]
+    @State private var effectivePaces: [ATHLTHCompetitionEffectiveExercisePace] = []
     @State private var slots: [ATHLTHTournamentMatchExerciseRemote] = []
     @State private var completions: [ATHLTHTournamentExerciseCompletionRemote] = []
     @State private var reportSlot: ATHLTHTournamentMatchExerciseRemote?
@@ -55,7 +57,7 @@ struct ATHLTHTournamentMyExercisesView: View {
                 .foregroundStyle(ATHLTHArenaV3Style.secondary)
                 .fixedSize(horizontal: false,vertical: true)
 
-            if ATHLTHCompetitionAutoReporting.supports(tournament) {
+            if tournament.status == "active", ATHLTHCompetitionAutoReporting.supports(tournament) {
                 VStack(alignment: .leading, spacing: 6) {
                     Toggle("Send gjennomføring automatisk", isOn: Binding(
                         get: { autoReporting },
@@ -261,8 +263,37 @@ struct ATHLTHTournamentMyExercisesView: View {
                 .background(ATHLTHArenaV3Style.cream,
                     in: RoundedRectangle(cornerRadius: 11))
             }
+            if let candidate, let detail = exerciseDetails[candidate.lookupID], detail.activity == .running {
+                runningPaceResults(slot: slot, detail: detail, opponentID: opponentID)
+            }
             Divider().opacity(0.45)
 
+        }
+    }
+
+    @ViewBuilder
+    private func runningPaceResults(slot: ATHLTHTournamentMatchExerciseRemote,
+                                    detail: ATHLTHTournamentExerciseSearchResult, opponentID: UUID?) -> some View {
+        let ownTarget = effectivePaces.first { $0.candidateID == slot.candidateID && $0.userID == userID }?.secondsPerKm
+        let approved = completions.filter { $0.matchExerciseID == slot.id && $0.reviewStatus == "approved" }
+        let ownPace = ATHLTHSharedEventExerciseRow.runningPace(metric: detail.metric, target: detail.targetValue,
+            score: approved.first { $0.userID == userID }?.measuredScore)
+        let opponentTarget = effectivePaces.first { $0.candidateID == slot.candidateID && $0.userID == opponentID }?.secondsPerKm
+        let opponentPace = ATHLTHSharedEventExerciseRow.runningPace(metric: detail.metric, target: detail.targetValue,
+            score: approved.first { $0.userID == opponentID }?.measuredScore)
+        if ownTarget != nil || ownPace != nil || opponentTarget != nil || opponentPace != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                if ownTarget != nil || ownPace != nil {
+                    Text("Du").font(.caption.weight(.semibold))
+                    ATHLTHLobbyPaceComparisonRow(target: ownTarget, reported: ownPace, reportedLabel: "Godkjent tempo")
+                }
+                if opponentTarget != nil || opponentPace != nil {
+                    Text("Motstander").font(.caption.weight(.semibold))
+                    ATHLTHLobbyPaceComparisonRow(target: opponentTarget, reported: opponentPace, reportedLabel: "Godkjent tempo")
+                }
+            }
+            .padding(8)
+            .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 10))
         }
     }
 
@@ -302,8 +333,15 @@ struct ATHLTHTournamentMyExercisesView: View {
             if tournament.raceRules.scoringMode != nil {
                 exerciseMetrics = try await cloud.exerciseMetrics(ids: newCandidates.map(\.lookupID))
             }
+            let details = (try? await cloud.competitionExerciseDetails(ids: Array(Set(newCandidates.map(\.lookupID))))) ?? []
+            let paces = (try? await ATHLTHCompetitionEffectiveExercisePace.load(tournamentID: tournament.id)) ?? []
+            guard !Task.isCancelled else { return }
+            exerciseDetails = Dictionary(details.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            effectivePaces = paces
             errorMessage = nil
         } catch {
+            effectivePaces = []
+            exerciseDetails = [:]
             errorMessage = "Kunne ikke hente øvelsesfrister: " +
                 error.localizedDescription
         }

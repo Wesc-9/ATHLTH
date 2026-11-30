@@ -156,8 +156,8 @@ struct ATHLTHTournamentLiveDetailView: View {
                             singleEventSection
                         } else {
                         VStack(alignment: .leading,spacing: 18) {
-                            if current.status == "active",
-                               confirmedEntries.contains(where: { $0.userID == userID }) {
+                            if ["active", "completed"].contains(current.status),
+                               confirmedEntries.contains(where: { $0.userID == userID && $0.removedAt == nil }) {
                                 ATHLTHTournamentMyExercisesView(
                                     tournament: current,
                                     matches: matches,
@@ -1835,7 +1835,7 @@ private struct ATHLTHCompetitionPaceExercise: Identifiable {
     let name: String
 }
 
-private struct ATHLTHCompetitionEffectiveExercisePace: Decodable, Identifiable {
+struct ATHLTHCompetitionEffectiveExercisePace: Decodable, Identifiable {
     let candidateID: UUID
     let userID: UUID
     let secondsPerKm: Double?
@@ -1849,6 +1849,13 @@ private struct ATHLTHCompetitionEffectiveExercisePace: Decodable, Identifiable {
 
 private struct ATHLTHCompetitionEffectivePaceParams: Encodable {
     let p_tournament: UUID
+}
+
+extension ATHLTHCompetitionEffectiveExercisePace {
+    @MainActor static func load(tournamentID: UUID) async throws -> [Self] {
+        try await SupabaseEnvironment.client.rpc("competition_effective_exercise_paces",
+            params: ATHLTHCompetitionEffectivePaceParams(p_tournament: tournamentID)).execute().value
+    }
 }
 
 private struct ATHLTHCompetitionExercisePaceGoal: Codable, Identifiable {
