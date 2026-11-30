@@ -613,56 +613,16 @@ struct TrainTogetherLiveDraftRoomView: View {
                 .font(.system(.largeTitle, design: .serif, weight: .semibold))
                 .foregroundStyle(ink)
                 .fixedSize(horizontal: false, vertical: true)
-            ATHLTHTrainTogetherSurface(spacing: 12) {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 21, weight: .medium))
-                        .foregroundStyle(accent)
-                        .frame(width: 44, height: 44)
-                        .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 13))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tr("WHEN", "NÅR")).font(.caption2.weight(.semibold)).tracking(1.1).foregroundStyle(.secondary)
-                        if let start = workout.scheduledStart {
-                            Text(start.formatted(date: .abbreviated, time: .omitted))
-                                .font(.headline)
-                            Text(start.formatted(date: .omitted, time: .shortened))
-                                .font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(ink)
-                        } else {
-                            Text(tr("Not scheduled", "Ikke avtalt")).font(.headline)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                Divider()
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: draft.isPhysical ? "mappin.and.ellipse" : "network")
-                        .font(.system(size: 21, weight: .medium)).foregroundStyle(accent)
-                        .frame(width: 44, height: 44)
-                        .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 13))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tr("WHERE", "HVOR")).font(.caption2.weight(.semibold)).tracking(1.1).foregroundStyle(.secondary)
-                        if draft.isPhysical {
-                            Text(workout.meetingPoint?.name ?? tr("Meeting point not set", "Møtested ikke valgt")).font(.headline)
-                            if let meeting = workout.meetingPoint, !meeting.address.isEmpty {
-                                Text(meeting.address).font(.caption).foregroundStyle(.secondary)
-                            }
-                        } else {
-                            Text(tr("Train separately", "Hver for dere")).font(.headline)
-                        }
-                        if let indoor = workout.trainTogetherIndoor {
-                            Text(indoor ? tr("Indoors", "Innendørs") : tr("Outdoors", "Utendørs"))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                if let proposed = draft.proposedDate {
-                    Divider()
-                    Label(tr("New time proposed", "Nytt tidspunkt foreslått") + " · " + proposed.formatted(date: .abbreviated, time: .shortened),
-                          systemImage: "calendar.badge.clock")
-                        .font(.caption.weight(.semibold)).foregroundStyle(accent)
-                }
-            }
+            ATHLTHLobbyScheduleCard(
+                date: workout.scheduledStart,
+                unscheduledText: tr("Not scheduled", "Ikke avtalt"),
+                place: draft.isPhysical ? (workout.meetingPoint?.name ?? tr("Meeting point not set", "Møtested ikke valgt")) : tr("Train separately", "Hver for dere"),
+                placeDetail: [draft.isPhysical ? workout.meetingPoint?.address : nil,
+                              workout.trainTogetherIndoor.map { $0 ? tr("Indoors", "Innendørs") : tr("Outdoors", "Utendørs") }]
+                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
+                placeIcon: draft.isPhysical ? "mappin.and.ellipse" : "network",
+                pendingDate: draft.proposedDate
+            )
         }
     }
 
@@ -709,35 +669,12 @@ struct TrainTogetherLiveDraftRoomView: View {
             }
             return approved ? tr("Approved", "Godkjent") : (isHost ? tr("Not approved", "Ikke godkjent") : tr("Awaiting response", "Venter på svar"))
         }()
-        return VStack(spacing: 5) {
-            Group {
-                if let profile = social.profile(for: id) {
-                    SocialAvatar(profile: profile, size: 60)
-                } else {
-                    Text(String(name(id).prefix(1)).uppercased())
-                        .font(.title2.weight(.semibold)).foregroundStyle(accent)
-                        .frame(width: 60, height: 60)
-                        .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
-                }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if ready || (!hasReadyLobby && approved) {
-                    Image(systemName: "checkmark.circle.fill").font(.title3)
-                        .foregroundStyle(accent).background(.white, in: Circle())
-                }
-            }
-            Text(name(id)).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
-            Text(isHost ? tr("Host", "Arrangør") : tr("Participant", "Deltaker"))
-                .font(.caption2).foregroundStyle(.secondary)
-            Text(label).font(.caption.weight(.semibold))
-                .foregroundStyle(ready || (!hasReadyLobby && approved) ? accent : ATHLTHTrainTogetherDesign.secondary)
-                .multilineTextAlignment(.center)
-            if status == "editing" || status == "viewing" {
-                Text(status == "editing" ? tr("Editing", "Redigerer") : tr("In the room", "I rommet"))
-                    .font(.caption2).foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity)
+        return ATHLTHLobbyParticipantTile(
+            name: name(id), profile: social.profile(for: id),
+            role: isHost ? tr("Host", "Arrangør") : tr("Participant", "Deltaker"),
+            status: label, confirmed: ready || (!hasReadyLobby && approved),
+            presence: status == "editing" ? tr("Editing", "Redigerer") : status == "viewing" ? tr("In the room", "I rommet") : nil
+        )
     }
 
     private var lobbyPreviewRoutes: [TrainingRoute] {
