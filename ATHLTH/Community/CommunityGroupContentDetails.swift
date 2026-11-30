@@ -14,6 +14,7 @@ struct CommunityGroupEventDetailView: View {
     let event: CommunityGroupEventRecord
 
     @State private var showingEdit = false
+    @State private var confirmingEventCancellation = false
     @State private var actionMessage: String?
 
     private var current:
@@ -39,34 +40,26 @@ struct CommunityGroupEventDetailView: View {
     }
 
     var body: some View {
-        ZStack {
-            ATHLTHPlanDesign.canvas.ignoresSafeArea()
-
-            ScrollView {
-                LazyVStack(spacing: 16) {
-                    ATHLTHCommunityContextRibbon(
-                        kind: .event,
-                        groupName: group.name
-                    )
-                    cover
-                    titleBlock
-                    organizerCard
-                    scheduleCard
-                    activityCard
-                    participationCard
-                    systemActionsCard
-                    ATHLTHLobbyMeetingMapCard(name: current.meetingName, latitude: current.meetingLatitude, longitude: current.meetingLongitude)
-                    CommunityGroupDiscussionSection(
-                        store: advanced,
-                        group: group,
-                        contentType: "event",
-                        contentID: current.id
-                    )
-                }
-                .padding()
-                .frame(maxWidth: 760)
-                .frame(maxWidth: .infinity)
-            }
+        ATHLTHLobbyPage(maxWidth: 760) {
+            ATHLTHCommunityContextRibbon(kind: .event, groupName: group.name)
+            ATHLTHLobbyEventStatusCard(status: current.resolvedStatus == .cancelled ? "cancelled" :
+                current.resolvedStatus == .completed ? "completed" :
+                current.resolvedStatus == .live ? "live" :
+                current.resolvedStatus == .draft ? "draft" : "upcoming",
+                registered: advanced.eventRSVPs.filter { $0.status == "going" }.count,
+                capacity: current.capacity,
+                waiting: advanced.eventRSVPs.filter { $0.status == "waitlist" }.count)
+            cover
+            titleBlock
+            organizerCard
+            scheduleCard
+            activityCard
+            participationCard
+            systemActionsCard
+            CommunityGroupDiscussionSection(
+                store: advanced, group: group, contentType: "event", contentID: current.id
+            )
+            ATHLTHLobbyMeetingMapCard(name: current.meetingName, latitude: current.meetingLatitude, longitude: current.meetingLongitude)
         }
         .navigationTitle(ATHLTHLocalization.choose(
             english: "Event", norwegian: "Arrangement"
@@ -114,28 +107,31 @@ struct CommunityGroupEventDetailView: View {
                             )
                         }
 
-                        if current.status !=
-                            "cancelled" {
-                            Button(
-                                "Cancel Event",
-                                role: .destructive
-                            ) {
-                                Task {
-                                    if await advanced
-                                        .cancelEvent(
-                                            event: current
-                                        ) {
-                                        actionMessage =
-                                            "Event cancelled."
-                                    }
-                                }
-                            }
-                        }
+
                     } label: {
-                        Image(systemName: "ellipsis")
+                        Text(ATHLTHLocalization.choose(english: "Manage", norwegian: "Administrer"))
                     }
                 }
             }
+            if canManageContent && current.resolvedStatus != .cancelled && current.resolvedStatus != .completed {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avlys"), role: .destructive) {
+                        confirmingEventCancellation = true
+                    }
+                    .foregroundStyle(.red).font(.subheadline.weight(.semibold))
+                }
+            }
+        }
+        .confirmationDialog(ATHLTHLocalization.choose(english: "Cancel the event?", norwegian: "Avlyse arrangementet?"),
+                            isPresented: $confirmingEventCancellation, titleVisibility: .visible) {
+            Button(ATHLTHLocalization.choose(english: "Cancel event", norwegian: "Avlys arrangementet"), role: .destructive) {
+                Task {
+                    if await advanced.cancelEvent(event: current) {
+                        actionMessage = ATHLTHLocalization.choose(english: "Event cancelled.", norwegian: "Arrangementet er avlyst.")
+                    }
+                }
+            }
+            Button(ATHLTHLocalization.choose(english: "Keep event", norwegian: "Behold arrangementet"), role: .cancel) {}
         }
         .sheet(isPresented: $showingEdit) {
             CommunityGroupEventEditView(

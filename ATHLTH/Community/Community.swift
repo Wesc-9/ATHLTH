@@ -2384,30 +2384,18 @@ struct CommunityEventDetailView: View {
         CLLocationDistance?
 
     var body: some View {
-        ScrollView {
+        ATHLTHLobbyPage(pinnedViews: [.sectionHeaders]) {
             if let item = community.item(id: eventID) {
-                LazyVStack(
-                    alignment: .leading,
-                    spacing: 16,
-                    pinnedViews: [.sectionHeaders]
-                ) {
-                    ATHLTHCommunityContextRibbon(
-                        kind: .publicEvent,
-                        groupName: "ATHLTH"
-                    )
-                    eventHero(item)
-
-                    Section {
-                        detailTabContent(item)
-                            .padding(.top, 2)
-                    } header: {
-                        eventTabBar(item)
-                            .padding(.vertical, 4)
-                    }
+                ATHLTHCommunityContextRibbon(kind: .publicEvent, groupName: "ATHLTH")
+                ATHLTHLobbyEventStatusCard(status: item.event.status, registered: item.participantCount,
+                                          capacity: item.event.maxParticipants, checkedIn: item.checkedInCount)
+                eventHero(item)
+                Section {
+                    detailTabContent(item).padding(.top, 2)
+                } header: {
+                    eventTabBar(item).padding(.vertical, 4)
+                        .background(ATHLTHTrainTogetherDesign.canvas)
                 }
-                .padding(.horizontal)
-                .padding(.top, 8)
-                .padding(.bottom, 30)
             } else {
                 ContentUnavailableView(
                     "Event unavailable",
@@ -2452,6 +2440,17 @@ struct CommunityEventDetailView: View {
                             norwegian: "Del arrangement"
                         )
                     )
+                }
+            }
+            if let item = community.item(id: eventID),
+               item.event.creatorID == session.profile.userID,
+               item.event.status != "cancelled", item.event.status != "completed" {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avlys"), role: .destructive) {
+                        showingCancelConfirmation = true
+                    }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.red)
+                    .disabled(isCancellingEvent)
                 }
             }
         }
@@ -2621,92 +2620,9 @@ struct CommunityEventDetailView: View {
         }
     }
 
-    private func eventTabBar(
-        _ item: CommunityEventItem
-    ) -> some View {
-        let tabs = availableTabs(
-            for: item
-        )
-
-        return HStack(spacing: 4) {
-            ForEach(tabs) { tab in
-                Button {
-                    withAnimation(
-                        .easeInOut(
-                            duration: 0.18
-                        )
-                    ) {
-                        selectedTab = tab
-                    }
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(
-                            systemName:
-                                tab.systemImage
-                        )
-                        .font(
-                            .subheadline
-                                .weight(
-                                    .semibold
-                                )
-                        )
-
-                        Text(tab.title)
-                            .font(
-                                .caption2
-                                    .weight(
-                                        .semibold
-                                    )
-                            )
-                            .lineLimit(1)
-                            .minimumScaleFactor(
-                                0.78
-                            )
-                    }
-                    .foregroundStyle(
-                        selectedTab == tab
-                            ? ATHLTHTheme
-                                .vitality
-                            : ATHLTHTheme
-                                .mutedText
-                    )
-                    .frame(
-                        maxWidth: .infinity,
-                        minHeight: 46
-                    )
-                    .background(
-                        selectedTab == tab
-                            ? ATHLTHTheme.vitality.opacity(0.15)
-                            : Color.clear,
-                        in: RoundedRectangle(
-                            cornerRadius: 14,
-                            style: .continuous
-                        )
-                    )
-                    .overlay {
-                        if selectedTab == tab {
-                            RoundedRectangle(
-                                cornerRadius: 14,
-                                style: .continuous
-                            )
-                            .strokeBorder(
-                                Color.white.opacity(0.9),
-                                lineWidth: 0.9
-                            )
-                        }
-                    }
-                    .contentShape(
-                        Rectangle()
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(
-                    tab.title
-                )
-            }
-        }
-        .padding(5)
-        .modifier(CommunityEventGhostSurface(cornerRadius: 19))
+    private func eventTabBar(_ item: CommunityEventItem) -> some View {
+        ATHLTHLobbyTabs(tabs: availableTabs(for: item), selection: $selectedTab,
+                        title: { $0.title }, icon: { $0.systemImage })
     }
 
     @ViewBuilder
@@ -2733,14 +2649,6 @@ struct CommunityEventDetailView: View {
                     adminLifecycleCard(item)
                 }
 
-                if item.event.creatorID ==
-                    session.profile.userID &&
-                    item.event.status !=
-                    "cancelled" &&
-                    item.event.status !=
-                    "completed" {
-                    cancelEventButton(item)
-                }
                 ATHLTHLobbyMeetingMapCard(name: item.event.meetingName, latitude: item.event.latitude, longitude: item.event.longitude)
             }
 
@@ -5995,80 +5903,6 @@ struct CommunityEventDetailView: View {
         }
     }
 
-    private func cancelEventButton(
-        _ item: CommunityEventItem
-    ) -> some View {
-        VStack(spacing: 8) {
-            Button(role: .destructive) {
-                showingCancelConfirmation =
-                    true
-            } label: {
-                HStack(spacing: 8) {
-                    if isCancellingEvent {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Image(
-                            systemName:
-                                "xmark.circle"
-                        )
-                    }
-
-                    Text(
-                        isCancellingEvent
-                            ? ATHLTHLocalization.choose(
-                                english:
-                                    "Cancelling…",
-                                norwegian:
-                                    "Avlyser…"
-                            )
-                            : ATHLTHLocalization.choose(
-                                english:
-                                    "Cancel Event",
-                                norwegian:
-                                    "Avlys arrangement"
-                            )
-                    )
-                }
-                .font(
-                    .subheadline.weight(
-                        .semibold
-                    )
-                )
-                .frame(
-                    maxWidth: .infinity,
-                    minHeight: 46
-                )
-            }
-            .buttonStyle(.bordered)
-            .tint(.red)
-            .disabled(isCancellingEvent)
-            .accessibilityHint(
-                ATHLTHLocalization.choose(
-                    english:
-                        "Moves this event to cancelled.",
-                    norwegian:
-                        "Flytter arrangementet til avlyst."
-                )
-            )
-
-            if let eventActionMessage {
-                Label(
-                    eventActionMessage,
-                    systemImage:
-                        "exclamationmark.triangle.fill"
-                )
-                .font(.caption)
-                .foregroundStyle(.red)
-                .frame(
-                    maxWidth: .infinity,
-                    alignment: .leading
-                )
-            }
-        }
-        .padding(.top, 2)
-        .padding(.bottom, 8)
-    }
 
     private func eventRoute(
         _ item:

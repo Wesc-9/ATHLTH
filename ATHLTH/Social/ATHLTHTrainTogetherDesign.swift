@@ -611,11 +611,12 @@ struct ATHLTHLobbyMeetingMapCard: View {
 /// authorization, networking and actions; none of those are duplicated here.
 struct ATHLTHLobbyPage<Content: View>: View {
     var maxWidth: CGFloat = 720
+    var pinnedViews: PinnedScrollableViews = []
     @ViewBuilder let content: Content
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            LazyVStack(alignment: .leading, spacing: 16, pinnedViews: pinnedViews) {
                 content
             }
             .padding(.horizontal, 16)
@@ -744,5 +745,57 @@ struct ATHLTHLobbyParticipantManagement<Content: View>: View {
             }
             .tint(ATHLTHTrainTogetherDesign.accent)
         }
+    }
+}
+
+
+/// Open events use registration/check-in totals, not fictional two-person
+/// acceptance or workout percentages. Existing attendance remains authoritative.
+struct ATHLTHLobbyEventStatusCard: View {
+    let status: String
+    let registered: Int
+    var capacity: Int? = nil
+    var checkedIn: Int? = nil
+    var waiting: Int? = nil
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+    private var presentation: (String, String) {
+        switch status {
+        case "draft": return (tr("Draft", "Utkast"), "pencil")
+        case "upcoming": return (tr("Upcoming event", "Kommende arrangement"), "calendar")
+        case "live": return (tr("Event in progress", "Arrangement pågår"), "figure.run")
+        case "completed": return (tr("Completed", "Fullført"), "checkmark.circle")
+        case "cancelled": return (tr("Cancelled", "Avlyst"), "xmark.circle")
+        default: return (tr("Event status", "Arrangementsstatus"), "info.circle")
+        }
+    }
+    var body: some View {
+        ATHLTHTrainTogetherSurface {
+            HStack {
+                Text(presentation.0).font(.headline)
+                Spacer()
+                Image(systemName: presentation.1).font(.title2)
+                    .foregroundStyle(status == "cancelled" ? Color.red : ATHLTHTrainTogetherDesign.accent)
+            }
+            HStack(alignment: .top, spacing: 16) {
+                metric(capacity.map { "\(registered)/\($0)" } ?? "\(registered)", tr("Registered", "Påmeldte"))
+                if let checkedIn {
+                    metric("\(checkedIn)", tr("Checked in", "Innsjekket"))
+                }
+                if let waiting, waiting > 0 {
+                    metric("\(waiting)", tr("Waitlist", "Venteliste"))
+                }
+            }
+        }
+        .accessibilityIdentifier("athlth-lobby-event-status")
+    }
+    private func metric(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).font(.title2.weight(.semibold).monospacedDigit())
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
