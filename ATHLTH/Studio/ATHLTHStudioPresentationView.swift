@@ -6,13 +6,17 @@ import SwiftUI
 /// per-workout health values. Does not open a second UIWindowScene.
 struct ATHLTHStudioPresentationView: View {
     @EnvironmentObject private var health: HealthKitManager
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @State private var recordingProjection = ATHLTHRecordedWorkoutProjection()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var periodDays = 28
 
     private var data: ATHLTHStudioAnalytics.Snapshot {
         ATHLTHStudioAnalytics.snapshot(
-            from: health.workouts, days: periodDays
+            from: recordingProjection.recordings(session: session, health: health, strength: strength, phone: phone), days: periodDays
         )
     }
     private func tr(_ en: String, _ no: String) -> String {
@@ -126,8 +130,8 @@ struct ATHLTHStudioPresentationView: View {
                     .background(.white, in: RoundedRectangle(cornerRadius: 24))
 
                     Text(tr(
-                        "Projection uses local Apple Health workout summaries. It is a read-only presentation, not a live heart-rate or GPS feed.",
-                        "Visningen bruker lokale øktsammendrag fra Apple Health. Dette er en skrivebeskyttet presentasjon, ikke en live-strøm av puls eller GPS."
+                        "Projection uses available local ATHLTH and Apple Health workout summaries. It is a read-only presentation, not a live heart-rate or GPS feed.",
+                        "Visningen bruker tilgjengelige lokale øktsammendrag fra ATHLTH og Apple Health. Dette er en skrivebeskyttet presentasjon, ikke en live-strøm av puls eller GPS."
                     ))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -138,6 +142,8 @@ struct ATHLTHStudioPresentationView: View {
             }
             .background(ATHLTHStudioStyle.canvas.ignoresSafeArea())
         }
+        .onChange(of: session.profile.userID) { _, _ in dismiss() }
+        .onChange(of: session.signedIn) { _, signedIn in if !signedIn { dismiss() } }
         .onChange(of: scenePhase) { _, phase in
             // Stop public projection if the application leaves foreground.
             if phase != .active { dismiss() }

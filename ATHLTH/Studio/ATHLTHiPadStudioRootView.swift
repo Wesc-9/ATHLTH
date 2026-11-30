@@ -838,12 +838,14 @@ struct ATHLTHiPadStudioRootView: View {
                             sidebarPage == nil
                     ) { openStudio(.explore) }
                     .accessibilityIdentifier("athlth-ipad-sidebar-explore")
+                    .keyboardShortcut("5", modifiers: [.command])
 
                     sidebarAction(
                         ATHLTHLocalization.choose(english: "Train Together", norwegian: "Tren sammen"),
                         symbol: "person.2",
                         selected: sidebarPage == .trainTogether
                     ) { openSidebarPage(.trainTogether) }
+                    .keyboardShortcut("6", modifiers: [.command])
 
                     sidebarAction(
                         ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse"), symbol: "trophy",
@@ -851,6 +853,7 @@ struct ATHLTHiPadStudioRootView: View {
                     ) {
                         openSidebarPage(.arena)
                     }
+                    .keyboardShortcut("7", modifiers: [.command])
 
                     sidebarAction(
                         ATHLTHLocalization.choose(english: "Clubs", norwegian: "Klubber"),
@@ -891,6 +894,7 @@ struct ATHLTHiPadStudioRootView: View {
                                        libraryPage == nil && sidebarPage == nil) {
                         openStudio(.coach)
                     }
+                    .keyboardShortcut("8", modifiers: [.command])
 
                 }
                 .padding(.horizontal, 11)
@@ -1057,6 +1061,7 @@ struct ATHLTHiPadStudioRootView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("athlth-ipad-training-library-open")
+                .keyboardShortcut("4", modifiers: [.command])
 
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) {

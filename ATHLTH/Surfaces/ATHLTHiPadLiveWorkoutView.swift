@@ -58,6 +58,7 @@ struct ATHLTHiPadLiveWorkoutView: View {
     @EnvironmentObject private var liveSharing: ATHLTHCrossDeviceWorkoutStore
     @State private var confirmingRemoteEnd = false
     @State private var gymMode = false
+    @State private var gymControlsLocked = false
     private var screenAwake: Bool { (keepAwake || gymMode) && scenePhase == .active }
 
     private var liveMaximumBPM: Double? {
@@ -251,6 +252,7 @@ struct ATHLTHiPadLiveWorkoutView: View {
             }
         }
         .accessibilityIdentifier("athlth-ipad-live-workout-fullscreen")
+        .interactiveDismissDisabled(gymControlsLocked)
         .confirmationDialog(
             tr("End this workout?", "Avslutte denne økten?"),
             isPresented: $confirmingRemoteEnd, titleVisibility: .visible
@@ -267,6 +269,13 @@ struct ATHLTHiPadLiveWorkoutView: View {
             ATHLTHiPadKeepAwakeCoordinator.setEnabled(
                 screenAwake, for: keepAwakeWindowID
             )
+        }
+        .onChange(of: snapshot.id) { _, _ in
+            gymControlsLocked = false
+            confirmingRemoteEnd = false
+        }
+        .onChange(of: gymMode) { _, enabled in
+            if !enabled { gymControlsLocked = false }
         }
         .onChange(of: screenAwake) { _, enabled in
             ATHLTHiPadKeepAwakeCoordinator.setEnabled(enabled, for: keepAwakeWindowID)
@@ -285,6 +294,7 @@ struct ATHLTHiPadLiveWorkoutView: View {
                     Label("GYM MODE", systemImage: "display")
                         .font(.caption.weight(.bold)).tracking(2)
                     Spacer()
+                    ATHLTHGymControlLockButton(locked: $gymControlsLocked)
                     Button {
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) { gymMode = false }
                     } label: {
@@ -293,12 +303,14 @@ struct ATHLTHiPadLiveWorkoutView: View {
                     }
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("athlth-gym-exit")
+                    .disabled(gymControlsLocked)
                     Button(action: onMinimize) {
                         Image(systemName: "arrow.down.right.and.arrow.up.left")
                             .frame(width: 48, height: 48)
                     }
                     .buttonStyle(.bordered)
                     .accessibilityLabel(tr("Minimize", "Minimer"))
+                    .disabled(gymControlsLocked)
                 }
                 .foregroundStyle(ATHLTHGymModeDisplay.gold)
                 ATHLTHGymModeSplitView(guide: snapshot.gymExerciseGuide ?? legacyGymGuide, localBlock: nil) {
@@ -322,6 +334,7 @@ struct ATHLTHiPadLiveWorkoutView: View {
         .scrollIndicators(.hidden)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             remoteControlPanel
+                .disabled(gymControlsLocked)
                 .environment(\.colorScheme, .light)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 8)
@@ -341,6 +354,7 @@ struct ATHLTHiPadLiveWorkoutView: View {
     }
 
     private func sendRemoteAction(_ action: ATHLTHRemoteWorkoutAction) {
+        guard !gymControlsLocked else { return }
         Task {
             await liveSharing.enqueueRemoteControl(action, snapshot: snapshot,
                                                    accountID: session.profile.userID)
@@ -1522,5 +1536,35 @@ private struct ATHLTHGymLoopVideo: View {
                 looper = nil
                 player.removeAllItems()
             }
+    }
+}
+
+
+/// View-local touch protection. Neither the lock nor its release changes the
+/// workout clock, recording owner, permissions or persisted workout state.
+struct ATHLTHGymControlLockButton: View {
+    @Binding var locked: Bool
+    @State private var confirmingUnlock = false
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+    var body: some View {
+        Button {
+            if locked { confirmingUnlock = true } else { locked = true }
+        } label: {
+            Label(locked ? tr("Locked", "Låst") : tr("Lock controls", "Lås betjening"),
+                  systemImage: locked ? "lock.fill" : "lock.open")
+                .font(.caption.weight(.semibold))
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.bordered)
+        .tint(ATHLTHGymModeDisplay.gold)
+        .accessibilityLabel(locked ? tr("Unlock workout controls", "Lås opp øktstyring") : tr("Lock workout controls", "Lås øktstyring"))
+        .accessibilityIdentifier("athlth-gym-control-lock")
+        .confirmationDialog(tr("Unlock workout controls?", "Låse opp øktstyringen?"),
+                            isPresented: $confirmingUnlock, titleVisibility: .visible) {
+            Button(tr("Unlock", "Lås opp")) { locked = false }
+            Button(tr("Cancel", "Avbryt"), role: .cancel) {}
+        }
     }
 }

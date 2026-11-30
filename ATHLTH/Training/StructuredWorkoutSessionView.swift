@@ -256,6 +256,7 @@ struct StructuredWorkoutSessionView: View {
     @State private var restoringCheckpoint = false
     @State private var persistenceErrorMessage: String?
     @State private var gymMode = false
+    @State private var gymControlsLocked = false
     @Environment(\.accessibilityReduceMotion) private var gymReduceMotion
 
     private var checkpointName: String {
@@ -375,6 +376,7 @@ struct StructuredWorkoutSessionView: View {
                         completionConfirmation
                     }
                 }
+                .disabled(gymControlsLocked && !savedCompletion)
                 .padding(18)
                 .padding(.bottom, 110)
                 .frame(maxWidth: gymMode && !savedCompletion ? 1320 : 720)
@@ -387,7 +389,20 @@ struct StructuredWorkoutSessionView: View {
                     ATHLTHPremiumCanvas(accent: Color.orange.opacity(0.14))
                 }
             }
-            .onChange(of: gymMode) { _, _ in
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if gymMode && !savedCompletion && ATHLTHDeviceRole.isIPad {
+                    HStack {
+                        Spacer()
+                        ATHLTHGymControlLockButton(locked: $gymControlsLocked)
+                    }
+                    .padding(.horizontal, 18)
+                    .background(ATHLTHGymModeDisplay.canvas)
+                    .environment(\.colorScheme, .dark)
+                }
+            }
+            .interactiveDismissDisabled(gymControlsLocked && !savedCompletion)
+            .onChange(of: gymMode) { _, enabled in
+                if !enabled { gymControlsLocked = false }
                 updateScreenAwakeState()
             }
             .navigationTitle(workout.title)
@@ -405,6 +420,7 @@ struct StructuredWorkoutSessionView: View {
                             showingDiscardConfirmation = true
                         }
                     }
+                    .disabled(gymControlsLocked && !savedCompletion)
                 }
             }
             .confirmationDialog(
@@ -440,7 +456,7 @@ struct StructuredWorkoutSessionView: View {
                 ))
             }
             .safeAreaInset(edge: .bottom) {
-                bottomControls
+                bottomControls.disabled(gymControlsLocked && !savedCompletion)
             }
             .alert(
                 ATHLTHLocalization.choose(
@@ -596,7 +612,8 @@ struct StructuredWorkoutSessionView: View {
             }
             .onChange(
                 of: savedCompletion
-            ) { _, _ in
+            ) { _, finished in
+                if finished { gymControlsLocked = false }
                 updateScreenAwakeState()
             }
             .onChange(of: currentIndex) { _, _ in
