@@ -396,6 +396,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var paceError: String?
     @State private var editingPace = false
     @State private var personalPaceSeconds = 330
+    @State private var paceEditorChoice = "personal"
 
     private struct LobbyPaceGoal: Codable {
         let sourceWorkoutID: UUID
@@ -686,15 +687,30 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
     }
 
+    private func suggestedPace(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> Double? {
+        if let owner = paceGoals.first(where: { $0.userID == draft.ownerID }) {
+            return owner.choice == "shared" ? owner.secondsPerKm : nil
+        }
+        return workout.targetPaceSecondsPerKilometer
+    }
+
     private func paceControls(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
-        ATHLTHTrainTogetherSurface(spacing: 8) {
-            if let proposed = workout.targetPaceSecondsPerKilometer, proposed.isFinite, (60...3600).contains(proposed) {
+        let suggestion = suggestedPace(workout, draft: draft)
+        return ATHLTHTrainTogetherSurface(spacing: 8) {
+            if let proposed = suggestion, proposed.isFinite, (60...3600).contains(proposed) {
                 Label(tr("Suggested pace", "Foreslått tempo") + ": " + ATHLTHLobbyGoalLine.pace(proposed), systemImage: "speedometer")
                     .font(.subheadline.weight(.semibold))
             }
             if matchingSession?.coordinatedStartAt == nil && matchingSession?.resolvedWorkoutPhase != .completed {
                 Menu {
-                    if let proposed = workout.targetPaceSecondsPerKilometer, proposed.isFinite, (60...3600).contains(proposed) {
+                    if isOwner {
+                        Button(tr("Suggest a shared pace", "Foreslå felles måltempo")) {
+                            personalPaceSeconds = Int(min(3600, max(60, suggestion ?? 330)))
+                            paceEditorChoice = "shared"
+                            editingPace = true
+                        }
+                    }
+                    if !isOwner, let proposed = suggestion, proposed.isFinite, (60...3600).contains(proposed) {
                         Button(tr("Accept suggested pace", "Godta foreslått tempo")) {
                             Task { await savePace(choice: "shared", seconds: proposed) }
                         }
@@ -702,6 +718,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                     Button(tr("Choose my own pace", "Sett eget måltempo")) {
                         let own = paceGoals.first { $0.userID == session.profile.userID }?.secondsPerKm
                         personalPaceSeconds = Int(min(3600, max(60, own ?? 330)))
+                        paceEditorChoice = "personal"
                         editingPace = true
                     }
                     Button(tr("No target pace", "Uten måltempo")) {
@@ -721,7 +738,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 Form {
                     Stepper(ATHLTHLobbyGoalLine.pace(Double(personalPaceSeconds)), value: $personalPaceSeconds, in: 60...3600, step: 5)
                 }
-                .navigationTitle(tr("My target pace", "Mitt måltempo"))
+                .navigationTitle(paceEditorChoice == "shared" ? tr("Shared target pace", "Felles måltempo") : tr("My target pace", "Mitt måltempo"))
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(tr("Cancel", "Avbryt")) { editingPace = false }
@@ -729,7 +746,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(tr("Save", "Lagre")) {
                             Task {
-                                if await savePace(choice: "personal", seconds: Double(personalPaceSeconds)) {
+                                if await savePace(choice: paceEditorChoice, seconds: Double(personalPaceSeconds)) {
                                     editingPace = false
                                 }
                             }
