@@ -295,10 +295,19 @@ final class ATHLTHMetricDeliveryObserver: NSObject, MXMetricManagerSubscriber, @
 @MainActor
 enum ATHLTHOptionalScrollWork {
     private static var activeSources: Set<UUID> = []
+    private static var scrollSignpost: OSSignpostID?
 
     static func setScrolling(source: UUID, active: Bool) {
+        let wasScrolling = !activeSources.isEmpty
         if active { activeSources.insert(source) }
         else { activeSources.remove(source) }
+        let nowScrolling = !activeSources.isEmpty
+        if !wasScrolling && nowScrolling {
+            scrollSignpost = ATHLTHPerformance.begin("InteractiveScroll")
+        } else if wasScrolling && !nowScrolling, let signpost = scrollSignpost {
+            ATHLTHPerformance.end("InteractiveScroll", id: signpost)
+            scrollSignpost = nil
+        }
     }
 
     static var isScrolling: Bool { !activeSources.isEmpty }
