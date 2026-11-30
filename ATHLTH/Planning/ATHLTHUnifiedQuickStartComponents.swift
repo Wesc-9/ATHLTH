@@ -31,6 +31,20 @@ enum ATHLTHQuickStartActivity: Hashable, Identifiable {
         }
     }
 
+    var simpleContentTypes: [ATHLTHQuickStartType] {
+        types.filter { $0 != .free }
+    }
+
+    func activeSimpleTools(
+        configured: Set<ATHLTHQuickStartTool>,
+        registeredIPad: Bool,
+        showOnIPad: Bool
+    ) -> [ATHLTHQuickStartTool] {
+        availableTools(registeredIPad: registeredIPad).filter { tool in
+            tool == .iPad ? showOnIPad : configured.contains(tool)
+        }
+    }
+
     func availableTools(registeredIPad: Bool) -> [ATHLTHQuickStartTool] {
         ATHLTHQuickStartTool.allCases.filter {
             if $0 == .companion && self == .strength { return false }
@@ -166,7 +180,7 @@ struct ATHLTHQuickStartTypeSelector: View {
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 240 : 105), spacing: 8)], spacing: 8) {
-                ForEach(types.filter { $0 != .free }) { type in
+                ForEach(activity.simpleContentTypes) { type in
                     let unavailable = type == .route && !routeAllowed
                     Button {
                         guard !unavailable else { return }
@@ -565,7 +579,9 @@ struct ATHLTHQuickStartToolsRow<Detail: View>: View {
 
     @ViewBuilder
     private var simpleActiveTools: some View {
-        let active = available.filter { isActive($0) }
+        let active = activity.activeSimpleTools(
+            configured: activeTools, registeredIPad: iPadAvailable,
+            showOnIPad: showOnIPad)
         if !active.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text(ATHLTHLocalization.choose(
