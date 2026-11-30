@@ -195,6 +195,8 @@ struct IPhoneWorkoutLiveRouteMetrics: Equatable {
 private struct IPhoneWorkoutLiveMetricsPanel: View {
     let workout: PhoneWorkout
     let isMetric: Bool
+    let simpleMode: Bool
+    @ScaledMetric(relativeTo: .largeTitle) private var simpleHeroSize = 54.0
 
     @State private var routeMetrics =
         IPhoneWorkoutLiveRouteMetrics()
@@ -235,7 +237,17 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
             // Manual belt speed is clearly a user-entered target, not GPS.
             let displayedPace = currentPace
 
-            if workout.walking {
+            if simpleMode {
+                simpleMetricsPanel(
+                    distance: distance,
+                    elapsed: elapsed,
+                    currentPace: displayedPace,
+                    averagePace: measuredAveragePace,
+                    isIndoor: isIndoor,
+                    isTreadmill: isTreadmill,
+                    at: context.date
+                )
+            } else if workout.walking {
                 walkingMetricsPanel(
                     distance: distance,
                     elapsed: elapsed,
@@ -376,8 +388,109 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
         }
     }
 
-    /// Walking uses a deliberately simpler Basic layout. Same recording
-    /// values, one stable compact card, no redundant running pace hero.
+    /// Simple is a presentation of the same clock and recorded distance.
+    /// Keep the structured-step footer and every recording control intact.
+    private func simpleMetricsPanel(
+        distance: Double,
+        elapsed: TimeInterval,
+        currentPace: Double?,
+        averagePace: Double?,
+        isIndoor: Bool,
+        isTreadmill: Bool,
+        at date: Date
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label(ATHLTHLocalization.choose(
+                english: "YOUR WORKOUT", norwegian: "DIN TRENINGSØKT"),
+                systemImage: workout.walking ? "figure.walk" : "figure.run")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+            Text(ATHLTHLocalization.choose(
+                english: "Active time", norwegian: "Aktiv tid"))
+                .font(.subheadline)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            Text(elapsedText(elapsed))
+                .font(.system(size: simpleHeroSize, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .accessibilityLabel(ATHLTHLocalization.choose(
+                    english: "Active time", norwegian: "Aktiv tid"))
+                .accessibilityValue(elapsedText(elapsed))
+            Divider()
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 16) {
+                    simpleDistanceMetric(distance)
+                    simplePaceMetric(current: currentPace, average: averagePace,
+                                     isIndoor: isIndoor, isTreadmill: isTreadmill)
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    simpleDistanceMetric(distance)
+                    simplePaceMetric(current: currentPace, average: averagePace,
+                                     isIndoor: isIndoor, isTreadmill: isTreadmill)
+                }
+            }
+            stepFooter(at: date)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .athlthPlanCard(radius: 24)
+        .transaction { $0.animation = nil }
+        .accessibilityIdentifier("athlth-simple-live-endurance")
+    }
+
+    private func simpleDistanceMetric(_ distance: Double) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"))
+                .font(.subheadline)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            Text(String(format: "%.2f", distance) + (isMetric ? " km" : " mi"))
+                .font(.title.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func simplePaceMetric(
+        current: Double?, average: Double?, isIndoor: Bool, isTreadmill: Bool
+    ) -> some View {
+        let value = workout.walking ? average : current
+        let title = workout.walking
+            ? ATHLTHLocalization.choose(english: "Average pace", norwegian: "Snittempo")
+            : isTreadmill
+                ? ATHLTHLocalization.choose(english: "Belt pace", norwegian: "Mølletempo")
+                : ATHLTHLocalization.choose(english: "Current pace", norwegian: "Tempo nå")
+        return VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            Text(paceValue(value) + (value == nil ? "" : (isMetric ? " /km" : " /mi")))
+                .font(.title.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .fixedSize(horizontal: true, vertical: false)
+            if !workout.walking, let average {
+                Text(ATHLTHLocalization.choose(english: "Avg.", norwegian: "Snitt") +
+                     " " + paceValue(average) + (isMetric ? " /km" : " /mi"))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            if isIndoor && !isTreadmill && !workout.walking {
+                Text(ATHLTHLocalization.choose(
+                    english: "Pace unavailable indoors", norwegian: "Tempo ikke tilgjengelig innendørs"))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The existing detailed walking layout remains available in Advanced.
     private func walkingMetricsPanel(
         distance: Double,
         elapsed: TimeInterval,
@@ -1245,7 +1358,9 @@ struct IPhoneWorkoutView: View {
                             isMetric:
                                 settings
                                     .measurementPreference ==
-                                .metric
+                                .metric,
+                            simpleMode: !settings.resolvedAdvancedSetup(
+                                for: workout.walking ? .walking : .running)
                         )
                         .frame(maxWidth: 720)
                         .frame(maxWidth: .infinity)
