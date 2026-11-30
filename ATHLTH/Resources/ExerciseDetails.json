@@ -3189,6 +3189,28 @@
       ]
     }
   },
+  "hack-squat-calf-raise": {
+    "summary": "Tåhev i et skråstilt hack squat-apparat med skulderstøtter.",
+    "instructions": [
+      "Plasser ryggen mot puten og skuldrene under støttene. Sett forføttene på nedre kant av fotplaten med hælene utenfor.",
+      "Hold knærne lett bøyd og press gjennom forføttene for å løfte hælene.",
+      "Senk hælene rolig tilbake og lås sleden når du er ferdig."
+    ],
+    "tips": [
+      "Behold samme knevinkel gjennom bevegelsen."
+    ],
+    "english": {
+      "summary": "A calf raise on an inclined hack squat machine with shoulder pads.",
+      "instructions": [
+        "Rest your back against the pad and place your shoulders under the supports. Set the balls of your feet on the lower edge of the footplate with your heels overhanging.",
+        "Keep a soft bend in your knees and press through the balls of your feet to lift your heels.",
+        "Lower your heels under control and secure the sled when finished."
+      ],
+      "tips": [
+        "Keep the same knee angle throughout the movement."
+      ]
+    }
+  },
   "hammer-curl": {
     "summary": "Stående bicepscurl med manualer der håndflatene vender mot hverandre hele veien.",
     "instructions": [
@@ -3736,6 +3758,28 @@
       ],
       "tips": [
         "Fit the machine to your body and avoid slamming the weight stack."
+      ]
+    }
+  },
+  "machine-calf-raise": {
+    "summary": "Stående tåhev i apparat med skulderputer og fast fotplattform.",
+    "instructions": [
+      "Sett forføttene på kanten av plattformen og plasser skuldrene under putene.",
+      "Press gjennom forføttene og løft hælene mens du holder en jevn knevinkel.",
+      "Senk hælene kontrollert til et komfortabelt utslag."
+    ],
+    "tips": [
+      "Hold forføttene i kontakt med plattformen gjennom hele bevegelsen."
+    ],
+    "english": {
+      "summary": "A standing calf raise on a machine with shoulder pads and a fixed platform.",
+      "instructions": [
+        "Set the balls of your feet on the edge of the platform and position your shoulders under the pads.",
+        "Press through the balls of your feet and lift your heels while keeping a steady knee angle.",
+        "Lower your heels under control through a comfortable range."
+      ],
+      "tips": [
+        "Keep the balls of your feet in contact with the platform throughout the movement."
       ]
     }
   },
@@ -4616,6 +4660,28 @@
       ],
       "tips": [
         "Choose a load you can press without turning your torso."
+      ]
+    }
+  },
+  "single-arm-hammer-curl": {
+    "summary": "Stående curl med én manual og nøytralt grep.",
+    "instructions": [
+      "Stå oppreist med en manual langs siden og håndflaten vendt inn mot kroppen.",
+      "Bøy albuen og løft manualen mot skulderen på samme side. La overarmen bli ved siden av kroppen.",
+      "Senk manualen kontrollert og gjenta på den andre siden."
+    ],
+    "tips": [
+      "Behold grepet og hold overkroppen i ro."
+    ],
+    "english": {
+      "summary": "A standing curl with one dumbbell and a neutral grip.",
+      "instructions": [
+        "Stand tall with a dumbbell at your side and your palm facing your body.",
+        "Bend your elbow and raise the dumbbell toward the shoulder on the same side. Keep your upper arm beside your torso.",
+        "Lower the dumbbell under control and repeat on the other side."
+      ],
+      "tips": [
+        "Keep the same grip and keep your torso still."
       ]
     }
   },
