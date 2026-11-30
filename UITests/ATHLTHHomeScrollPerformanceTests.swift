@@ -33,8 +33,8 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         options.iterationCount = 3
         measure(metrics: [XCTApplicationLaunchMetric()], options: options) {
             app.launch()
-            app.terminate()
         }
+        app.terminate()
     }
 
     // Separate workload for Instruments. Do not mix profiler overhead into
