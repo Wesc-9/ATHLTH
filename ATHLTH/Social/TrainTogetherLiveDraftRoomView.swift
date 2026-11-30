@@ -200,22 +200,40 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         return text
     }
 
+    static func invitationSnapshot(_ workout: PlannedSession) -> PlannedSession {
+        var copy = privateSnapshot(workout)
+        // A personal target is not the shared recipe or an official result.
+        copy.targetPaceSecondsPerKilometer = nil
+        copy.ghostTargetDurationSeconds = nil
+        copy.ghostUpdates = nil
+        return copy
+    }
+
     func create(
         workout: PlannedSession,
         partnerID: UUID,
         isCollaborative: Bool,
-        isPhysical: Bool
+        isPhysical: Bool,
+        paceMode: String = "none",
+        paceSeconds: Double? = nil
     ) async throws {
         let parameters = TrainTogetherCreateDraftParameters(
             sourceID: workout.id,
             partnerID: partnerID,
             editMode: isCollaborative ? "collaborative" : "view_only",
             participationMode: isPhysical ? "physical" : "remote",
-            snapshot: try Self.encode(workout)
+            snapshot: try Self.encode(Self.invitationSnapshot(workout))
         )
         try await client.rpc(
             "create_social_workout_draft", params: parameters
         ).execute()
+        guard let owner = client.auth.currentUser?.id else { throw CocoaError(.userCancelled) }
+        let mode = ["shared", "hidden"].contains(paceMode) ? paceMode : "none"
+        let options = LobbyPaceOption(sourceWorkoutID: workout.id, mode: mode)
+        try await client.from("social_workout_lobby_pace_options").upsert(options, onConflict: "source_workout_id").execute()
+        let seconds = mode != "none" ? paceSeconds.flatMap { $0.isFinite && (60...3600).contains($0) ? $0 : nil } : nil
+        let goal = LobbyPaceGoal(sourceWorkoutID: workout.id, userID: owner, choice: seconds == nil ? "none" : mode, secondsPerKm: seconds)
+        try await client.from("social_workout_lobby_pace_goals").upsert(goal, onConflict: "source_workout_id,user_id").execute()
     }
 
     func refresh(_ sourceID: UUID, quiet: Bool = false) async {
@@ -398,25 +416,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var personalPaceSeconds = 330
     @State private var paceEditorChoice = "personal"
 
-    private struct LobbyPaceGoal: Codable {
-        let sourceWorkoutID: UUID
-        let userID: UUID
-        let choice: String
-        let secondsPerKm: Double?
-        enum CodingKeys: String, CodingKey {
-            case sourceWorkoutID = "source_workout_id"
-            case userID = "user_id"
-            case choice
-            case secondsPerKm = "seconds_per_km"
-        }
-        func encode(to encoder: Encoder) throws {
-            var values = encoder.container(keyedBy: CodingKeys.self)
-            try values.encode(sourceWorkoutID, forKey: .sourceWorkoutID)
-            try values.encode(userID, forKey: .userID)
-            try values.encode(choice, forKey: .choice)
-            try values.encode(secondsPerKm, forKey: .secondsPerKm)
-        }
-    }
+    @State private var paceMode = "none"
 
     let sourceWorkoutID: UUID
     var fallbackWorkout: PlannedSession? = nil
@@ -654,9 +654,9 @@ struct TrainTogetherLiveDraftRoomView: View {
                 pendingDate: draft.proposedDate,
                 workoutTitle: workout.title,
                 environment: workout.trainTogetherIndoor.map { $0 ? tr("Indoors", "Innendørs") : tr("Outdoors", "Utendørs") } ?? tr("Not specified", "Ikke oppgitt"),
-                goals: paceLines(workout, draft: draft)
+                goals: paceMode == "none" ? [] : paceLines(workout, draft: draft)
             )
-            if workout.kind == .running || workout.kind == .walking {
+            if (workout.kind == .running || workout.kind == .walking) && paceMode != "none" {
                 paceControls(workout, draft: draft)
             }
             if draft.isPhysical && workout.meetingPoint == nil && isOwner && canEdit {
@@ -673,7 +673,7 @@ struct TrainTogetherLiveDraftRoomView: View {
 
     private func paceLines(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> [ATHLTHLobbyGoalLine] {
         guard workout.kind == .running || workout.kind == .walking else { return [] }
-        return [draft.ownerID, draft.partnerID].map { id in
+        return [draft.ownerID, draft.partnerID].filter { paceMode != "hidden" || $0 == session.profile.userID }.map { id in
             let goal = paceGoals.first { $0.userID == id }
             let value: String
             if let goal {
@@ -688,6 +688,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     private func suggestedPace(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> Double? {
+        guard paceMode == "shared" else { return nil }
         if let owner = paceGoals.first(where: { $0.userID == draft.ownerID }) {
             return owner.choice == "shared" ? owner.secondsPerKm : nil
         }
@@ -697,13 +698,17 @@ struct TrainTogetherLiveDraftRoomView: View {
     private func paceControls(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
         let suggestion = suggestedPace(workout, draft: draft)
         return ATHLTHTrainTogetherSurface(spacing: 8) {
+            if paceMode == "hidden" {
+                Label(tr("Personal pace is private", "Måltempo er skjult for den andre"), systemImage: "lock")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if let proposed = suggestion, proposed.isFinite, (60...3600).contains(proposed) {
                 Label(tr("Suggested pace", "Foreslått tempo") + ": " + ATHLTHLobbyGoalLine.pace(proposed), systemImage: "speedometer")
                     .font(.subheadline.weight(.semibold))
             }
             if matchingSession?.coordinatedStartAt == nil && matchingSession?.resolvedWorkoutPhase != .completed {
                 Menu {
-                    if isOwner {
+                    if isOwner && paceMode == "shared" {
                         Button(tr("Suggest a shared pace", "Foreslå felles måltempo")) {
                             personalPaceSeconds = Int(min(3600, max(60, suggestion ?? 330)))
                             paceEditorChoice = "shared"
@@ -718,7 +723,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                     Button(tr("Choose my own pace", "Sett eget måltempo")) {
                         let own = paceGoals.first { $0.userID == session.profile.userID }?.secondsPerKm
                         personalPaceSeconds = Int(min(3600, max(60, own ?? 330)))
-                        paceEditorChoice = "personal"
+                        paceEditorChoice = paceMode == "hidden" ? "hidden" : "personal"
                         editingPace = true
                     }
                     Button(tr("No target pace", "Uten måltempo")) {
@@ -760,10 +765,13 @@ struct TrainTogetherLiveDraftRoomView: View {
 
     @MainActor private func refreshPace() async {
         do {
+            let options: [LobbyPaceOption] = try await SupabaseEnvironment.client.from("social_workout_lobby_pace_options")
+                .select().eq("source_workout_id", value: sourceWorkoutID).execute().value
             let rows: [LobbyPaceGoal] = try await SupabaseEnvironment.client.from("social_workout_lobby_pace_goals")
                 .select().eq("source_workout_id", value: sourceWorkoutID).execute().value
             guard !Task.isCancelled else { return }
             paceGoals = rows
+            paceMode = options.first?.mode ?? (live.workout?.targetPaceSecondsPerKilometer != nil ? "shared" : "none")
             paceLoaded = true
             paceError = nil
         } catch {
@@ -779,7 +787,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         paceSaving = true
         defer { paceSaving = false }
         do {
-            let row = LobbyPaceGoal(sourceWorkoutID: sourceWorkoutID, userID: session.profile.userID, choice: choice, secondsPerKm: seconds)
+            let row = LobbyPaceGoal(sourceWorkoutID: sourceWorkoutID, userID: session.profile.userID, choice: paceMode == "hidden" && choice != "none" ? "hidden" : choice, secondsPerKm: seconds)
             try await SupabaseEnvironment.client.from("social_workout_lobby_pace_goals")
                 .upsert(row, onConflict: "source_workout_id,user_id").execute()
             await refreshPace()
@@ -1613,5 +1621,34 @@ struct TrainTogetherRoomChat: View {
             input = ""
             await refresh()
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+
+struct LobbyPaceGoal: Codable {
+        let sourceWorkoutID: UUID
+        let userID: UUID
+        let choice: String
+        let secondsPerKm: Double?
+        enum CodingKeys: String, CodingKey {
+            case sourceWorkoutID = "source_workout_id"
+            case userID = "user_id"
+            case choice
+            case secondsPerKm = "seconds_per_km"
+        }
+        func encode(to encoder: Encoder) throws {
+            var values = encoder.container(keyedBy: CodingKeys.self)
+            try values.encode(sourceWorkoutID, forKey: .sourceWorkoutID)
+            try values.encode(userID, forKey: .userID)
+            try values.encode(choice, forKey: .choice)
+            try values.encode(secondsPerKm, forKey: .secondsPerKm)
+        }
+    }
+struct LobbyPaceOption: Codable {
+    let sourceWorkoutID: UUID
+    let mode: String
+    enum CodingKeys: String, CodingKey {
+        case sourceWorkoutID = "source_workout_id"
+        case mode
     }
 }
