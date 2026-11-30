@@ -1,6 +1,17 @@
 name: ATHLTH Home and Library Scroll Performance
 on:
   workflow_dispatch:
+    inputs:
+      instruments_profile:
+        description: "Optional separate simulator trace (not a physical FPS test)"
+        type: choice
+        options: [none, time-profiler, hitches, allocations, leaks]
+        default: none
+      instruments_area:
+        description: "Workload for optional trace"
+        type: choice
+        options: [home, library]
+        default: home
   push:
     branches: [release/v3.0.9]
     paths:
@@ -11,6 +22,7 @@ on:
       - ATHLTH/Recording/**
       - scripts/select_iphone_simulators.py
       - scripts/select_ipad_simulators.py
+      - scripts/profile_athlth.py
       - ATHLTH/Home/**
       - ATHLTH/Diagnostics/**
       - ATHLTH/Exercises/**
@@ -76,6 +88,8 @@ jobs:
       - name: Measure Home and library scrolling (${{ matrix.device }})
         env:
           DEVICE_FAMILY: ${{ matrix.device }}
+          INSTRUMENTS_PROFILE: ${{ inputs.instruments_profile || 'none' }}
+          INSTRUMENTS_AREA: ${{ inputs.instruments_area || 'home' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -171,8 +185,60 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/HybridDerivedData" \
             -resultBundlePath "$RUNNER_TEMP/HomeScroll.xcresult" \
             -only-testing:ATHLTHTests/ATHLTHPerformanceStatisticsTests \
-            -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests \
+            -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testHomeScrollingPerformance \
+            -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testExerciseLibraryScrollingPerformance \
+            -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testHomeLaunchPerformance \
             test CODE_SIGNING_ALLOWED=NO
+
+          # Optional Instruments capture runs AFTER baseline measurement and
+          # uses a separately launched workload with its own result bundle.
+          if [ "$INSTRUMENTS_PROFILE" != none ]; then
+            PROFILE_DIR="$RUNNER_TEMP/ATHLTHInstruments"
+            mkdir -p "$PROFILE_DIR"
+            xcrun simctl terminate "$UDID" com.wesc9.athlth || true
+            case "$INSTRUMENTS_AREA" in
+              home) PROFILE_TEST=testInstrumentsHomeWorkload ;;
+              library) PROFILE_TEST=testInstrumentsLibraryWorkload ;;
+              *) exit 2 ;;
+            esac
+            xcodebuild \
+              -project ATHLTH.xcodeproj -scheme ATHLTH \
+              -clonedSourcePackagesDirPath "$RUNNER_TEMP/ATHLTHSourcePackages" \
+              -configuration Debug -sdk iphonesimulator \
+              -destination "platform=iOS Simulator,id=$UDID" \
+              -parallel-testing-enabled NO \
+              -maximum-concurrent-test-simulator-destinations 1 \
+              -derivedDataPath "$RUNNER_TEMP/HybridDerivedData" \
+              -resultBundlePath "$PROFILE_DIR/workload.xcresult" \
+              -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/"$PROFILE_TEST" \
+              test-without-building CODE_SIGNING_ALLOWED=NO > "$PROFILE_DIR/workload.log" 2>&1 &
+            TEST_PID=$!
+            # Match the exact app executable in this job-owned simulator.
+            # Never attach to another runner's ATHLTH or a test runner.
+            APP_PID=""
+            for attempt in $(seq 1 120); do
+              APP_CONTAINER=$(xcrun simctl get_app_container "$UDID" com.wesc9.athlth app 2>/dev/null || true)
+              if [ -n "$APP_CONTAINER" ]; then
+                APP_PID=$(ps -axo pid=,comm= | awk -v target="$APP_CONTAINER/ATHLTH" '{pid=$1; $1=""; sub(/^ +/,""); if ($0==target) print pid}' | head -1)
+              fi
+              if [ -n "$APP_PID" ]; then break; fi
+              if ! kill -0 "$TEST_PID" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            TRACE_STATUS=0
+            if [ -z "$APP_PID" ]; then
+              echo "::error::Could not locate job-owned ATHLTH process for Instruments."
+              TRACE_STATUS=1
+            else
+              python3 scripts/profile_athlth.py --device "$UDID" --target-kind simulator \
+                --profile "$INSTRUMENTS_PROFILE" --attach "$APP_PID" --seconds 45 \
+                --scenario "$INSTRUMENTS_AREA" --output "$PROFILE_DIR/trace" || TRACE_STATUS=$?
+            fi
+            TEST_STATUS=0
+            wait "$TEST_PID" || TEST_STATUS=$?
+            test "$TRACE_STATUS" -eq 0
+            test "$TEST_STATUS" -eq 0
+          fi
 
       - name: Verify packaged ProMotion configuration
         if: success()
@@ -189,8 +255,40 @@ jobs:
               raise SystemExit("Packaged app is missing the Boolean ProMotion opt-in")
           print("Verified packaged ProMotion opt-in; physical refresh rate still requires device testing.")
           PY
+      - name: Export machine-readable baseline results
+        if: always()
+        shell: bash
+        env:
+          DEVICE_FAMILY: ${{ matrix.device }}
+        run: |
+          set -euo pipefail
+          RESULT="$RUNNER_TEMP/HomeScroll.xcresult"
+          OUT="$RUNNER_TEMP/ATHLTHPerformanceReport"
+          mkdir -p "$OUT"
+          xcodebuild -version > "$OUT/xcode-version.txt"
+          xcrun simctl list devices available -j > "$OUT/simulator-inventory.json"
+          printf '%s\n' "$GITHUB_SHA" > "$OUT/commit.txt"
+          printf '%s\n' "$DEVICE_FAMILY" > "$OUT/device-family.txt"
+          if [ ! -d "$RESULT" ]; then
+            echo "::error::No baseline xcresult; performance metrics unavailable."
+            exit 1
+          fi
+          xcrun xcresulttool get test-results summary --path "$RESULT" > "$OUT/summary.json"
+          xcrun xcresulttool get test-results metrics --path "$RESULT" > "$OUT/metrics.json"
+          python3 -m json.tool "$OUT/metrics.json" >/dev/null
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: home-library-scroll-${{ matrix.device }}-xcresult
           path: ${{ runner.temp }}/HomeScroll.xcresult
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-report-${{ matrix.device }}
+          path: ${{ runner.temp }}/ATHLTHPerformanceReport
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.instruments_profile != '' && inputs.instruments_profile != 'none'
+        with:
+          name: instruments-${{ matrix.device }}-${{ inputs.instruments_profile }}-${{ inputs.instruments_area }}
+          path: ${{ runner.temp }}/ATHLTHInstruments
+          retention-days: 7
