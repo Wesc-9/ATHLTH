@@ -181,6 +181,7 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         result.routeAlertConfiguration = edited.routeAlertConfiguration
         result.ghostTargetDurationSeconds = nil
         result.ghostUpdates = nil
+        result.lobbyRouteFreeGhostEnabled = nil
         return result
     }
 
@@ -190,6 +191,7 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         copy.spotifyPlaylist = nil
         copy.spotifyAutoplayOnStart = false
         copy.spotifyIntervalTrack = nil
+        copy.lobbyRouteFreeGhostEnabled = nil
         return copy
     }
 
@@ -827,8 +829,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                     }.font(.subheadline)
                 }
                 .disabled(paceSaving || matchingSession?.coordinatedStartAt != nil)
-                if let route = lobbyRoute(workout.routeID), workout.trainTogetherIndoor != true,
-                   let duration = ATHLTHGhostPaceTimeConversion.targetDuration(paceText: ATHLTHLobbyGoalLine.pace(pace), distanceKilometers: route.distanceKilometers) {
+                if workout.trainTogetherIndoor != true {
+                    let route = lobbyRoute(workout.routeID)
                     Toggle(isOn: Binding(
                         get: { own.ghostEnabled },
                         set: { enabled in
@@ -837,13 +839,15 @@ struct TrainTogetherLiveDraftRoomView: View {
                     )) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Ghost race").font(.subheadline.weight(.semibold))
-                            Text(ATHLTHLobbyGoalLine.pace(pace) + " · " + (duration / 60).formatted(.number.precision(.fractionLength(0...1))) + " min")
+                            Text(ATHLTHLobbyGoalLine.pace(pace) + (route == nil
+                                ? tr(" · Virtual runner", " · Virtuell løper")
+                                : tr(" · Route", " · Rute")))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .disabled(paceSaving || matchingSession?.coordinatedStartAt != nil)
                 } else {
-                    Text(tr("Ghost at this pace requires an available outdoor route.", "Ghost med dette tempoet krever en tilgjengelig utendørsrute."))
+                    Text(tr("Ghost is available for outdoor runs.", "Ghost er tilgjengelig for utendørsløping."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -1710,19 +1714,31 @@ extension LobbyPaceGoal {
             let rows: [LobbyPaceGoal] = try await client.from("social_workout_lobby_pace_goals")
                 .select().eq("source_workout_id", value: source).eq("user_id", value: userID).execute().value
             guard !Task.isCancelled, client.auth.currentUser?.id == userID, let goal = rows.first else { return workout }
-            var copy = workout
-            copy.targetPaceSecondsPerKilometer = goal.secondsPerKm
-            copy.ghostTargetDurationSeconds = nil
-            if goal.ghostEnabled, let pace = goal.secondsPerKm, workout.trainTogetherIndoor != true,
-               let routeID = workout.routeID,
-               let route = routes.first(where: { $0.id == routeID || $0.sharedSourceRouteID == routeID }) {
-                copy.ghostTargetDurationSeconds = ATHLTHGhostPaceTimeConversion.targetDuration(paceText: ATHLTHLobbyGoalLine.pace(pace), distanceKilometers: route.distanceKilometers)
-            }
-            return copy
+            return applyingLocalGoal(goal, to: workout, routes: routes)
         } catch {
             return workout
         }
     }
+
+    static func applyingLocalGoal(_ goal: LobbyPaceGoal, to workout: PlannedSession, routes: [TrainingRoute]) -> PlannedSession {
+        var copy = workout
+        copy.targetPaceSecondsPerKilometer = goal.secondsPerKm
+        copy.ghostTargetDurationSeconds = nil
+        copy.lobbyRouteFreeGhostEnabled = nil
+        guard goal.ghostEnabled, let pace = goal.secondsPerKm, pace.isFinite,
+              (60...3600).contains(pace), workout.kind == .running,
+              RunEnvironment.forPlannedSession(workout) != .treadmill else { return copy }
+        if let routeID = workout.routeID {
+            if let route = routes.first(where: { $0.id == routeID || $0.sharedSourceRouteID == routeID }) {
+                copy.ghostTargetDurationSeconds = ATHLTHGhostPaceTimeConversion.targetDuration(
+                    paceText: ATHLTHLobbyGoalLine.pace(pace), distanceKilometers: route.distanceKilometers)
+            }
+        } else {
+            copy.lobbyRouteFreeGhostEnabled = true
+        }
+        return copy
+    }
+
 }
 
 

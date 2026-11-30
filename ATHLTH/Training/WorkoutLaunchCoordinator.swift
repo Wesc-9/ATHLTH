@@ -346,8 +346,19 @@ struct PlannedWorkoutWatchBuilder {
         autoPauseEnabled: Bool? = nil
     ) -> WatchRunningWorkoutTransfer {
         let editedBlocks = workout.resolvedWorkoutBlocks
-        let intervalGhost = editedBlocks.compactMap(\.intervalGhostConfiguration)
+        let recipeGhost = editedBlocks.compactMap(\.intervalGhostConfiguration)
             .first.flatMap { $0.isEnabled && $0.isValid ? $0 : nil }
+        let intervalGhost: ATHLTHIntervalGhostPacer.WorkoutConfiguration? = {
+            guard workout.kind == .running, workout.lobbyRouteFreeGhostEnabled == true,
+                  let pace = workout.targetPaceSecondsPerKilometer,
+                  pace.isFinite, (60...3600).contains(pace),
+                  RunEnvironment.forPlannedSession(workout) != .treadmill else { return recipeGhost }
+            var configuration = ATHLTHIntervalGhostPacer.WorkoutConfiguration()
+            configuration.isEnabled = true
+            configuration.defaultPaceSecondsPerKilometer = pace
+            configuration.coverage = .entireWorkout
+            return configuration
+        }()
         if (workout.kind == .running || workout.kind == .walking),
            !editedBlocks.isEmpty,
            editedBlocks.contains(where: { $0.kind == .run }),

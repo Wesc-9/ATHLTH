@@ -1263,6 +1263,8 @@ struct PlannedSession: Identifiable, Codable, Hashable {
         TimeInterval? = nil
     var ghostUpdates:
         WatchGhostRaceAudioConfiguration? = nil
+    // Local launch preference, never included in a shared invitation snapshot.
+    var lobbyRouteFreeGhostEnabled: Bool? = nil
 
     // Unified workout hierarchy. Optional so all existing plans and saved
     // workouts continue to decode unchanged.

@@ -233,4 +233,33 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertFalse(ATHLTHLobbyPaceGate.unavailable.permitsCoordinatedStart)
     }
 
+
+    func testRouteFreeLobbyGhostUsesOriginalWorkoutAndPrivateOptIn() {
+        var original = workout(kind: .running)
+        original.targetDistanceKilometers = 4
+        let goal = LobbyPaceGoal(sourceWorkoutID: original.id, userID: UUID(),
+            choice: "personal", secondsPerKm: 330, ghostEnabled: true, visibility: "private")
+        let local = LobbyPaceGoal.applyingLocalGoal(goal, to: original, routes: [])
+        XCTAssertEqual(local.id, original.id)
+        XCTAssertEqual(local.targetDistanceKilometers, 4)
+        XCTAssertEqual(local.targetPaceSecondsPerKilometer, 330)
+        XCTAssertNil(local.ghostTargetDurationSeconds)
+        XCTAssertEqual(local.lobbyRouteFreeGhostEnabled, true)
+        let transfer = PlannedWorkoutWatchBuilder.runningTransfer(from: local, routeAlerts: .standard)
+        XCTAssertEqual(transfer.sourceWorkoutID, original.id)
+        XCTAssertEqual(transfer.intervalGhostConfiguration?.defaultPaceSecondsPerKilometer, 330)
+        XCTAssertEqual(transfer.intervalGhostConfiguration?.isEnabled, true)
+        XCTAssertNotEqual(original.lobbyRouteFreeGhostEnabled, true)
+    }
+
+    @MainActor
+    func testRouteFreeLobbyGhostIsNotIncludedInSharedSnapshot() {
+        var original = workout(kind: .running)
+        original.lobbyRouteFreeGhostEnabled = true
+        original.targetPaceSecondsPerKilometer = 330
+        let snapshot = TrainTogetherLiveDraftStore.invitationSnapshot(original)
+        XCTAssertNil(snapshot.lobbyRouteFreeGhostEnabled)
+        XCTAssertNil(snapshot.targetPaceSecondsPerKilometer)
+    }
+
 }
