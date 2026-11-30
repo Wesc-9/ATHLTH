@@ -901,6 +901,8 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     @MainActor private func refreshPace() async {
+        let trace = ATHLTHPerformance.begin("LobbyPaceRefresh")
+        defer { ATHLTHPerformance.end("LobbyPaceRefresh", id: trace) }
         do {
             let options: [LobbyPaceOption] = try await SupabaseEnvironment.client.from("social_workout_lobby_pace_options")
                 .select().eq("source_workout_id", value: sourceWorkoutID).execute().value
@@ -915,12 +917,15 @@ struct TrainTogetherLiveDraftRoomView: View {
             } else { proposals = [] }
             let gate = try await ATHLTHLobbyPaceGate.load(sourceWorkoutID)
             guard !Task.isCancelled else { return }
-            paceGoals = rows
+            // Preserve server freshness and permissions, but avoid publishing
+            // unchanged goal rows and status values at the polling cadence.
+            let orderedGoals = rows.sorted { $0.userID.uuidString < $1.userID.uuidString }
+            if paceGoals != orderedGoals { paceGoals = orderedGoals }
             paceGate = gate
             paceProposal = proposals.first
-            paceMode = mode
-            paceLoaded = true
-            paceError = nil
+            if paceMode != mode { paceMode = mode }
+            if !paceLoaded { paceLoaded = true }
+            if paceError != nil { paceError = nil }
         } catch {
             guard !Task.isCancelled else { return }
             // Do not retain another athlete's previously visible pace if
@@ -1133,13 +1138,13 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
     }
 
-    private struct RoomPresence: Decodable {
+    private struct RoomPresence: Decodable, Equatable {
         let userID: UUID
         let status: String
         let updatedAt: Date
         enum CodingKeys: String, CodingKey { case status; case userID = "user_id"; case updatedAt = "updated_at" }
     }
-    private struct RoomRevision: Decodable, Identifiable {
+    private struct RoomRevision: Decodable, Identifiable, Equatable {
         let revision: Int
         let actorID: UUID
         let changedFields: [String]
@@ -1163,6 +1168,8 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     @MainActor private func refreshRoomData() async {
+        let trace = ATHLTHPerformance.begin("LobbyRoomRefresh")
+        defer { ATHLTHPerformance.end("LobbyRoomRefresh", id: trace) }
         do {
             let client = SupabaseEnvironment.client
             let updatedPresence: [RoomPresence] = try await client.from("social_workout_room_presence").select()
@@ -1170,9 +1177,11 @@ struct TrainTogetherLiveDraftRoomView: View {
             let updatedHistory: [RoomRevision] = try await client.from("social_workout_room_history").select()
                 .eq("source_workout_id", value: sourceWorkoutID).order("revision", ascending: false).limit(100).execute().value
             guard !Task.isCancelled else { return }
-            presence = updatedPresence
-            history = updatedHistory
-            roomDataError = nil
+            // Freshness timestamps remain part of the equality check.
+            let orderedPresence = updatedPresence.sorted { $0.userID.uuidString < $1.userID.uuidString }
+            if presence != orderedPresence { presence = orderedPresence }
+            if history != updatedHistory { history = updatedHistory }
+            if roomDataError != nil { roomDataError = nil }
             if let sessionID = matchingSession?.id {
                 try await social.refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
                 await lobbyCompanion.refresh(sessionID: sessionID)
@@ -1745,7 +1754,8 @@ struct TrainTogetherRoomChat: View {
                 .order("created_at", ascending: false)
                 .limit(limit).execute().value
             guard !Task.isCancelled else { return }
-            messages = Array(rows.reversed())
+            let updated = Array(rows.reversed())
+            if messages != updated { messages = updated }
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
     }
@@ -1768,7 +1778,7 @@ struct TrainTogetherRoomChat: View {
 }
 
 
-struct LobbyPaceGoal: Codable {
+struct LobbyPaceGoal: Codable, Equatable {
         let sourceWorkoutID: UUID
         let userID: UUID
         let choice: String
