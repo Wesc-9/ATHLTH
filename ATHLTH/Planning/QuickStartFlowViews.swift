@@ -4381,6 +4381,7 @@ struct WalkQuickStartSheet: View {
                         .font(.caption)
                         .padding(.horizontal, 18)
                     }
+                    if isAdvancedSetup {
                     ATHLTHQuickStartDeviceLaunchBar(
                     watchAvailable: watchConnected || ATHLTHDeviceRole.isIPad,
                     onIPhone: { startWalk(using: .iPhone) },
@@ -4395,6 +4396,19 @@ struct WalkQuickStartSheet: View {
                 )
                     .allowsHitTesting(!launchInProgress)
                     .opacity(launchInProgress ? 0.65 : 1)
+                    } else {
+                        ATHLTHSimpleDeviceStartBar(
+                            watchAvailable: watchConnected || ATHLTHDeviceRole.isIPad,
+                            starting: launchInProgress,
+                            preferWatch: watchConnected && !ATHLTHDeviceRole.isIPad,
+                            supportingText: ATHLTHDeviceRole.isIPad
+                                ? ATHLTHLocalization.choose(
+                                    english: "Sent via your signed-in iPhone.",
+                                    norwegian: "Sendes via innlogget iPhone.")
+                                : nil,
+                            onStart: { device in startWalk(using: device) }
+                        )
+                    }
                 }
             }
             .navigationTitle("Start Walk")
