@@ -3293,7 +3293,8 @@ struct RunQuickStartSheet: View {
                 onDelay: { device, seconds in
                     scheduleQuickRun(device: device, after: seconds)
                 },
-                onCancelDelay: cancelPendingQuickRun
+                onCancelDelay: cancelPendingQuickRun,
+                simpleMode: !isAdvancedSetup
             )
             }
         }
