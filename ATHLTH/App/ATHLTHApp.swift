@@ -3260,6 +3260,14 @@ struct AppRootView: View {
             .onAppear {
                 if let timing = reviewPresentationTiming, timing.id == workout.id {
                     ATHLTHPerformance.recordDuration("WorkoutReviewPresentation", since: timing.started)
+                    if appSession.signedIn,
+                       phoneWorkout.recordingAccountID == appSession.profile.userID,
+                       let ready = phoneWorkout.reviewReadyWorkout,
+                       let finish = phoneWorkout.reviewReadyFinishTiming,
+                       finish.id == ready.id,
+                       SocialPublishableWorkout(phoneWorkout: ready).id == workout.id {
+                        ATHLTHPerformance.recordDuration("PhoneFinishToReviewAppearance", since: finish.started)
+                    }
                     reviewPresentationTiming = nil
                 }
             }
