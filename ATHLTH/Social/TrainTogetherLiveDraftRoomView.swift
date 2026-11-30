@@ -468,6 +468,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             VStack(alignment: .leading, spacing: 15) {
                 if let draft = live.draft, let workout = live.workout {
                     lobbyOverview(workout, draft: draft)
+                    lobbyStatus(draft)
                     participantOverview(draft)
                     tabBar
                     if selectedTab == .workout {
@@ -624,6 +625,26 @@ struct TrainTogetherLiveDraftRoomView: View {
                 pendingDate: draft.proposedDate
             )
         }
+    }
+
+    private func lobbyStatus(_ draft: TrainTogetherLiveDraft) -> some View {
+        let records = social.activeWorkoutParticipants + social.workoutParticipants
+        let current = matchingSession
+        let people = [draft.ownerID, draft.partnerID].compactMap { id in
+            current.flatMap { match in records.first { $0.sessionID == match.id && $0.userID == id } }
+        }
+        let approvals = (draft.ownerApproved ? 1 : 0) + (draft.partnerApproved ? 1 : 0)
+        let accepted = current == nil ? 1 + (draft.partnerApproved ? 1 : 0)
+            : people.filter { $0.state == .accepted || $0.state == .creator }.count
+        let ready = people.filter(\.isReady).count
+        let phase = ATHLTHLobbyPhase.resolve(
+            total: 2, accepted: accepted, approved: draft.proposedStart == nil ? approvals : 0,
+            ready: ready, started: current?.coordinatedStartAt != nil,
+            training: people.contains(where: \.isTraining),
+            completed: current?.resolvedWorkoutPhase == .completed || (people.count == 2 && people.allSatisfy { $0.workoutFinishedAt != nil }),
+            cancelled: draft.cancelledAt != nil
+        )
+        return ATHLTHLobbyStatusCard(phase: phase, total: 2, accepted: accepted, approved: approvals, ready: ready)
     }
 
     private func participantOverview(_ draft: TrainTogetherLiveDraft) -> some View {
