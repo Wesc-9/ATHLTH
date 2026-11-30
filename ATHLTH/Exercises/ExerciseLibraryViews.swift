@@ -387,6 +387,8 @@ struct ExerciseLibraryView: View {
     @State private var visibleLimit = ATHLTHLibraryPagination.pageSize
     @Environment(\.displayScale) private var libraryDisplayScale
     @State private var artworkPrefetch: Task<Void, Never>?
+    @State private var pendingProjectionRefresh: Task<Void, Never>?
+    @State private var pendingHistoryRefresh = false
 
     // A tapped letter changes the 50-row window, not the number of mounted rows.
     @State private var visibleStartIndex = 0
@@ -486,6 +488,29 @@ struct ExerciseLibraryView: View {
                     bodyPart: entry.bodyPart) == browseActivity
             return sourceMatches && isExercise && activityMatches
         }
+    }
+
+    /// Background notifications may arrive during a gesture. Coalesce them
+    /// into one current-account projection pass after a bounded quiet wait.
+    /// Explicit refresh, account changes and initial appearance remain immediate.
+    private func scheduleProjectionRefresh(includeHistory: Bool = false) {
+        pendingHistoryRefresh = pendingHistoryRefresh || includeHistory
+        guard pendingProjectionRefresh == nil else { return }
+        let owner = session.profile.userID
+        pendingProjectionRefresh = Task { @MainActor in
+            _ = await ATHLTHOptionalScrollWork.waitForQuiet()
+            guard !Task.isCancelled, owner == session.profile.userID else { return }
+            if pendingHistoryRefresh { refreshExerciseHistory() }
+            refreshCompoundRecords()
+            pendingHistoryRefresh = false
+            pendingProjectionRefresh = nil
+        }
+    }
+
+    private func cancelProjectionRefresh() {
+        pendingProjectionRefresh?.cancel()
+        pendingProjectionRefresh = nil
+        pendingHistoryRefresh = false
     }
 
     private func refreshCompoundRecords() {
@@ -1269,7 +1294,10 @@ struct ExerciseLibraryView: View {
             visibleStartIndex = 0
             visibleLimit = ATHLTHLibraryPagination.pageSize
         }
-        .onDisappear { artworkPrefetch?.cancel() }
+        .onDisappear {
+            artworkPrefetch?.cancel()
+            cancelProjectionRefresh()
+        }
         .onChange(of: selectedSection) { _, section in
             equipmentFilterPresentation = nil
             if section == .mine, scannerResultsActive {
@@ -1287,9 +1315,10 @@ struct ExerciseLibraryView: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
             libraryViewWidth = width
         }
-        .onChange(of: workoutCatalog.entries) { _, _ in refreshCompoundRecords() }
-        .onReceive(runningLibrary.$customTemplates.dropFirst()) { _ in refreshCompoundRecords() }
+        .onChange(of: workoutCatalog.entries) { _, _ in scheduleProjectionRefresh() }
+        .onReceive(runningLibrary.$customTemplates.dropFirst()) { _ in scheduleProjectionRefresh() }
         .onChange(of: session.profile.userID) { _, userID in
+            cancelProjectionRefresh()
             compoundRecords = []
             refreshCompoundRecords()
             strengthHistoryIndex = .empty
@@ -1311,8 +1340,7 @@ struct ExerciseLibraryView: View {
             .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
         ) { owner in
             guard owner == session.profile.userID else { return }
-            refreshExerciseHistory()
-            refreshCompoundRecords()
+            scheduleProjectionRefresh(includeHistory: true)
         }
         // Debounce typing so long catalog scans do not run for each key.
         .task(id: queryInput) {
