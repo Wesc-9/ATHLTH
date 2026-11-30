@@ -29,6 +29,7 @@ struct ATHLTHTournamentLobbyView: View {
     let names: [UUID: String]
     let matches: [ATHLTHTournamentRemoteMatch]
     var openChatInitially = false
+    var paceGate: ATHLTHCompetitionPaceGate = .unavailable
     let onChange: @MainActor () async -> Void
 
     @State private var tab: ATHLTHTournamentLobbyTab = .rules
@@ -244,9 +245,17 @@ struct ATHLTHTournamentLobbyView: View {
                 Button {
                     Task {
                         await perform {
+                            let goingReady = !(myEntry?.isReady ?? false)
+                            if goingReady {
+                                let gate = try await ATHLTHCompetitionPaceGate.load(tournament.id)
+                                guard gate.permitsOwnReady else {
+                                    errorMessage = gate.detail
+                                    return
+                                }
+                            }
                             try await cloud.ready(
                                 tournamentID: tournament.id,
-                                value: !(myEntry?.isReady ?? false)
+                                value: goingReady
                             )
                             await onChange()
                         }
@@ -275,7 +284,7 @@ struct ATHLTHTournamentLobbyView: View {
                                 in: RoundedRectangle(cornerRadius: 19))
                 }
                 .buttonStyle(.plain)
-                .disabled(!finalized || !hasAcceptedRules || busy)
+                .disabled((myEntry?.isReady != true && !paceGate.permitsOwnReady) || !finalized || !hasAcceptedRules || busy)
                 .opacity(finalized && hasAcceptedRules ? 1 : 0.55)
             }
 

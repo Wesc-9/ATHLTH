@@ -141,4 +141,16 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
         XCTAssertNil(ATHLTHSharedEventExerciseRow.runningPace(metric: "distance", target: 5000, score: .infinity))
     }
 
+
+    func testCompetitionPaceGateSeparatesOwnReadyFromGroupStart() {
+        XCTAssertFalse(ATHLTHCompetitionPaceGate.unavailable.permitsOwnReady)
+        let waiting = ATHLTHCompetitionPaceGate(available: true, remaining: 1, myPending: false)
+        XCTAssertTrue(waiting.permitsOwnReady)
+        XCTAssertFalse(waiting.permitsStart)
+        let mine = ATHLTHCompetitionPaceGate(available: true, remaining: 1, myPending: true)
+        XCTAssertFalse(mine.permitsOwnReady)
+        XCTAssertFalse(mine.permitsStart)
+        XCTAssertTrue(ATHLTHCompetitionPaceGate(available: true, remaining: 0, myPending: false).permitsStart)
+    }
+
 }

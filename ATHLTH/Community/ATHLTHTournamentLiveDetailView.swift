@@ -37,6 +37,7 @@ struct ATHLTHTournamentLiveDetailView: View {
     @State private var exerciseNames: [UUID: String] = [:]
     @State private var exerciseActivities: [UUID: ATHLTHTournamentActivity] = [:]
     @State private var exerciseLoadFailed = false
+    @State private var paceGate: ATHLTHCompetitionPaceGate = .unavailable
     @State private var selection: ATHLTHTournamentDetailTab = .overview
     @State private var showingMatchReport: ATHLTHTournamentRemoteMatch?
     @State private var editingExerciseDeadlines: ATHLTHTournamentRemoteMatch?
@@ -81,7 +82,7 @@ struct ATHLTHTournamentLiveDetailView: View {
             $0.isReady && $0.agreedRuleVersion == current.ruleVersion
         } &&
         current.rulesConfirmedAt != nil &&
-        current.exerciseSelectionFinalizedAt != nil
+        current.exerciseSelectionFinalizedAt != nil && paceGate.permitsStart
     }
     private var visibleRoundComplete: Bool {
         matches.contains { match in
@@ -120,6 +121,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                         names: names,
                         acceptedIDs: Set(confirmedEntries.filter { $0.removedAt == nil }.map(\.userID)),
                         results: lobbyExerciseProgress,
+                        onGateChange: { paceGate = $0 },
                         runningExercises: exerciseCandidates.filter {
                             $0.selectedPosition != nil && exerciseActivities[$0.lookupID] == .running
                         }.sorted { ($0.selectedPosition ?? 0) < ($1.selectedPosition ?? 0) }.map {
@@ -143,7 +145,8 @@ struct ATHLTHTournamentLiveDetailView: View {
                             entries: entries,
                             names: names,
                             matches: matches,
-                            openChatInitially: openChatInitially
+                            openChatInitially: openChatInitially,
+                            paceGate: paceGate
                         ) {
                             await reload()
                         }
@@ -502,8 +505,10 @@ struct ATHLTHTournamentLiveDetailView: View {
         let approved = current.rulesConfirmedAt == nil || current.exerciseSelectionFinalizedAt == nil
             ? 0 : accepted.filter { $0.agreedRuleVersion == current.ruleVersion }.count
         let ready = accepted.filter { $0.isReady && $0.agreedRuleVersion == current.ruleVersion }.count
+        let effectiveApproved = current.status == "inviting" && !paceGate.permitsStart
+            ? min(approved, max(0, accepted.count - 1)) : approved
         let phase = ATHLTHLobbyPhase.resolve(
-            total: total, accepted: accepted.count, approved: approved, ready: ready,
+            total: total, accepted: accepted.count, approved: effectiveApproved, ready: ready,
             started: current.status == "active",
             training: current.status == "active" && athleteProgress.contains { $0.phase == "training" },
             completed: current.status == "completed", cancelled: current.status == "cancelled"
@@ -521,7 +526,8 @@ struct ATHLTHTournamentLiveDetailView: View {
                          accepted: entry.response == "accepted", fraction: fraction,
                          metric: exerciseTotal > 0 ? "\(done)/\(exerciseTotal)" : activity?.label)
         }
-        return ATHLTHLobbyStatusCard(phase: phase, total: total, accepted: accepted.count, approved: approved, ready: ready,
+        return ATHLTHLobbyStatusCard(phase: phase, total: total, accepted: accepted.count, approved: effectiveApproved, ready: ready,
+                                     detail: current.status == "inviting" && myEntry?.response == "accepted" ? paceGate.detail : nil,
                                      markers: markers)
     }
 
@@ -607,6 +613,10 @@ struct ATHLTHTournamentLiveDetailView: View {
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
                 }
             }
+            if myEntry?.response == "accepted", let detail = paceGate.detail {
+                Label(detail, systemImage: "speedometer")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if myEntry?.response == "accepted" &&
                myEntry?.isReady == false && !current.simpleMode {
                 if current.rulesConfirmedAt != nil &&
@@ -623,7 +633,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(ATHLTHArenaV3Style.ink, in: Capsule())
                     }
-                    .disabled(busy)
+                    .disabled(busy || !paceGate.permitsOwnReady)
                 } else {
                     Button("Se og godta reglene før du trykker Klar") {
                         selection = .lobby
@@ -1389,6 +1399,11 @@ struct ATHLTHTournamentLiveDetailView: View {
                 $0.raceRules.previousCompetitionID == current.id && $0.status != "cancelled"
             }
             entries = newEntries
+            if current.status == "inviting", newEntries.contains(where: { $0.userID == userID && $0.removedAt == nil && ["accepted", "invited"].contains($0.response) }) {
+                paceGate = (try? await ATHLTHCompetitionPaceGate.load(current.id)) ?? .unavailable
+            } else {
+                paceGate = .unavailable
+            }
             matches = newMatches
             confirmedStandings = updatedRankings
             athleteProgress = statuses
@@ -1498,6 +1513,8 @@ struct ATHLTHTournamentLiveDetailView: View {
         busy = true
         defer { busy = false }
         do {
+            paceGate = try await ATHLTHCompetitionPaceGate.load(current.id)
+            guard paceGate.permitsOwnReady else { errorMessage = paceGate.detail; return }
             try await ATHLTHTournamentLobbyCloudService()
                 .ready(tournamentID: current.id, value: true)
             await reload()
@@ -1529,6 +1546,8 @@ struct ATHLTHTournamentLiveDetailView: View {
         busy = true
         defer { busy = false }
         do {
+            paceGate = try await ATHLTHCompetitionPaceGate.load(current.id)
+            guard paceGate.permitsStart else { errorMessage = paceGate.detail; return }
             try await cloud.start(tournamentID: current.id)
             await reload()
         } catch { errorMessage = error.localizedDescription }
@@ -1865,6 +1884,7 @@ private struct ATHLTHCompetitionPaceCard: View {
     let names: [UUID: String]
     let acceptedIDs: Set<UUID>
     let results: [ATHLTHSharedEventExerciseRow]
+    let onGateChange: (ATHLTHCompetitionPaceGate) -> Void
     let runningExercises: [ATHLTHCompetitionPaceExercise]
     @State private var exerciseGoals: [ATHLTHCompetitionExercisePaceGoal] = []
     @State private var effectiveExercisePaces: [ATHLTHCompetitionEffectiveExercisePace] = []
@@ -2047,7 +2067,9 @@ private struct ATHLTHCompetitionPaceCard: View {
                         .eq("tournament_id", value: tournamentID).eq("revision", value: latest.revision).execute().value
                 }
             }
-            guard !Task.isCancelled else { return }
+            let gate = canEdit ? (try? await ATHLTHCompetitionPaceGate.load(tournamentID)) ?? .unavailable : .unavailable
+            guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
+            onGateChange(gate)
             option = options.first
             goals = rows
             exerciseGoals = overrides
@@ -2060,6 +2082,9 @@ private struct ATHLTHCompetitionPaceCard: View {
                 effectiveExercisePaces = []
                 exerciseGoals = []
                 goals = []
+                sharedProposal = nil
+                responses = []
+                onGateChange(.unavailable)
                 loadFailed = true
             }
         }
@@ -2209,5 +2234,35 @@ private struct ATHLTHCompetitionPaceCard: View {
             await refresh()
             return !loadFailed
         } catch { loadFailed = true; return false }
+    }
+}
+
+
+/// Response-only gate: counts are visible to members, never private target values.
+struct ATHLTHCompetitionPaceGate: Decodable, Equatable {
+    let available: Bool
+    let remaining: Int
+    let myPending: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case available, remaining
+        case myPending = "my_pending"
+    }
+
+    static let unavailable = Self(available: false, remaining: 0, myPending: false)
+    var permitsOwnReady: Bool { available && !myPending }
+    var permitsStart: Bool { available && remaining == 0 }
+    var detail: String? {
+        if !available { return ATHLTHLocalization.choose(english: "Checking pace responses", norwegian: "Kontrollerer tempovalg") }
+        if myPending { return ATHLTHLocalization.choose(english: "Respond to the pace choice first", norwegian: "Svar på tempovalget først") }
+        if remaining > 0 {
+            return ATHLTHLocalization.choose(english: "\(remaining) participants have not responded to pace", norwegian: "\(remaining) deltakere har ikke svart på tempovalget")
+        }
+        return nil
+    }
+
+    private struct Parameters: Encodable { let p_tournament: UUID }
+    @MainActor static func load(_ id: UUID) async throws -> Self {
+        try await SupabaseEnvironment.client.rpc("competition_pace_gate", params: Parameters(p_tournament: id)).execute().value
     }
 }
