@@ -14,4 +14,26 @@ final class ATHLTHWatchLaunchPolicyTests: XCTestCase {
         XCTAssertNil(ATHLTHWatchLaunchPolicy.resolve(preference: .garmin, apple: true, garmin: false))
         XCTAssertNil(ATHLTHWatchLaunchPolicy.resolve(preference: .appleWatch, apple: false, garmin: true))
     }
+
+    func testSharedLobbyStartRequiresReadyAndScheduledStart() {
+        let now = Date(timeIntervalSince1970: 1000)
+        XCTAssertFalse(WatchSharedLobbyStartPolicy.permitsRecording(ready: false, independent: false, explicitStart: true, scheduledAt: now, now: now))
+        XCTAssertFalse(WatchSharedLobbyStartPolicy.permitsRecording(ready: true, independent: false, explicitStart: true, scheduledAt: nil, now: now))
+        XCTAssertFalse(WatchSharedLobbyStartPolicy.permitsRecording(ready: true, independent: false, explicitStart: true, scheduledAt: now.addingTimeInterval(1), now: now))
+        XCTAssertTrue(WatchSharedLobbyStartPolicy.permitsRecording(ready: true, independent: false, explicitStart: false, scheduledAt: now, now: now))
+    }
+
+    func testIndependentSharedStartRequiresExplicitStartEvenAfterCountdown() {
+        let now = Date(timeIntervalSince1970: 1000)
+        XCTAssertFalse(WatchSharedLobbyStartPolicy.permitsRecording(ready: true, independent: true, explicitStart: false, scheduledAt: now, now: now))
+        XCTAssertTrue(WatchSharedLobbyStartPolicy.permitsRecording(ready: true, independent: true, explicitStart: true, scheduledAt: now, now: now))
+    }
+
+    func testRejectsReplayedWatchLobbyCommands() {
+        let now = Date(timeIntervalSince1970: 1000)
+        XCTAssertTrue(WatchSharedLobbyStartPolicy.accepts(sentAt: now, now: now))
+        XCTAssertFalse(WatchSharedLobbyStartPolicy.accepts(sentAt: now.addingTimeInterval(-21), now: now))
+        XCTAssertFalse(WatchSharedLobbyStartPolicy.accepts(sentAt: now.addingTimeInterval(30), now: now))
+    }
+
 }

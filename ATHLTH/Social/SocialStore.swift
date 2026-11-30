@@ -1515,7 +1515,7 @@ final class SocialStore: ObservableObject {
                                  creatorName: String, creatorUsername: String?,
                                  routes: [TrainingRoute]) async -> WatchSharedLobbyReply {
         guard currentUserID == request.ownerID, !watchLobbyRequestInFlight,
-              abs(request.sentAt.timeIntervalSinceNow) <= 30 else { return .unavailable(request) }
+              WatchSharedLobbyStartPolicy.accepts(sentAt: request.sentAt) else { return .unavailable(request) }
         watchLobbyRequestInFlight = true
         defer { watchLobbyRequestInFlight = false }
         guard let localWorkout else { return .unavailable(request, phase: .needsPhone) }
@@ -1576,9 +1576,9 @@ final class SocialStore: ObservableObject {
             try await refreshWorkoutLobby(sessionID: id, promoteToActive: false)
             guard currentUserID == request.ownerID, !Task.isCancelled,
                   let live = workoutSessions.first(where: { $0.id == id }),
-                  live.status == .active, live.invitePayload?.workout.id == request.sourceWorkoutID,
+                  live.invitePayload?.workout.id == request.sourceWorkoutID,
                   let mine = workoutParticipants.first(where: { $0.sessionID == id && $0.userID == request.ownerID }),
-                  mine.workoutFinishedAt == nil, mine.launchFailedAt == nil else { return .unavailable(request, phase: .needsApproval) }
+                  mine.state != .declined else { return .unavailable(request, phase: .needsApproval) }
             let people = workoutParticipants.filter { $0.sessionID == id && $0.state != .declined }
             func result(_ phase: WatchSharedLobbyReply.Phase, _ start: Date? = nil) -> WatchSharedLobbyReply {
                 .init(requestID: request.id, ownerID: request.ownerID, sourceWorkoutID: request.sourceWorkoutID,
@@ -1586,17 +1586,23 @@ final class SocialStore: ObservableObject {
                       people: people.prefix(8).map { .init(id: $0.userID, name: String($0.displayNameSnapshot.prefix(40)), ready: $0.isReady) },
                       phase: phase, startAt: start)
             }
+            if live.status != .active || mine.workoutFinishedAt != nil { return result(.ended) }
+            if mine.launchFailedAt != nil { return result(.failed) }
             if mine.workoutStartedAt != nil || currentJoinedWorkoutSessionID == id || watchLobbyLaunchClaims.contains(id) {
                 return result(.launching)
             }
+            guard WatchSharedLobbyStartPolicy.accepts(sentAt: request.sentAt) else { return result(.unavailable) }
             guard currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil,
                   coordinatedLobbySessionID == nil || coordinatedLobbySessionID == id else { return result(.unavailable) }
             // The already-approved draft remains the only invitation the athlete
             // needs to review. A deliberate Ready tap can join its live instance.
             if mine.state == .invited, let draft, draft.partnerID == request.ownerID, draft.bothApproved {
                 if request.action == .ready {
+                    // Join the existing live invitation; never replay a stale
+                    // Ready tap after an account switch or network delay.
                     guard await acceptWorkoutInvite(.init(session: live, participant: mine, creator: profile(for: live.creatorID))),
                           currentUserID == request.ownerID,
+                          WatchSharedLobbyStartPolicy.accepts(sentAt: request.sentAt),
                           await markCurrentUserReady(sessionID: id, captureDevice: .appleWatch) else { return result(.unavailable) }
                     return result(.waiting)
                 }
@@ -1611,6 +1617,10 @@ final class SocialStore: ObservableObject {
                 guard readyOnWatch else { return result(.needsPhone) }
                 if independent && !isOwner && request.action != .start { return result(.start) }
                 if startAt > Date() { return result(.countdown, startAt) }
+                guard WatchSharedLobbyStartPolicy.permitsRecording(
+                    ready: readyOnWatch, independent: independent,
+                    explicitStart: isOwner || request.action == .start, scheduledAt: startAt)
+                else { return result(.waiting) }
                 if isOwner && coordinatedLobbySessionID == id {
                     // The existing creator waiter owns the canonical launch.
                     return result(.launching)
@@ -1716,20 +1726,19 @@ final class SocialStore: ObservableObject {
         sessionID: UUID,
         captureDevice: WorkoutCaptureDevice
     ) async -> Bool {
+        guard let account = currentUserID else { return false }
         do {
             try await refreshWorkoutLobby(
                 sessionID: sessionID
             )
-            guard let currentUserID,
+            guard currentUserID == account,
+                  let live = workoutSessions.first(where: { $0.id == sessionID }),
+                  live.status == .active, live.coordinatedStartAt == nil,
                   let participant = workoutParticipants.first(
-                    where: {
-                        $0.sessionID == sessionID &&
-                        $0.userID == currentUserID
-                    }
-                  )
-            else {
-                return false
-            }
+                    where: { $0.sessionID == sessionID && $0.userID == account }
+                  ), (participant.state == .creator || participant.state == .accepted),
+                  participant.workoutStartedAt == nil, participant.launchFailedAt == nil
+            else { return false }
 
             try await service.setWorkoutReady(
                 participantID: participant.id,
@@ -1737,14 +1746,17 @@ final class SocialStore: ObservableObject {
             )
             // Keep the recording-device choice made inside the ready
             // lobby for the actual scheduled-workout launch.
+            guard currentUserID == account else { return false }
             if workoutSessions.first(where: { $0.id == sessionID })?
-                .creatorID == currentUserID {
+                .creatorID == account {
                 creatorCaptureDevices[sessionID] = captureDevice
             }
-            try await refreshWorkoutLobby(
-                sessionID: sessionID
-            )
-            return true
+            try await refreshWorkoutLobby(sessionID: sessionID)
+            let expected = captureDevice == .appleWatch ? "apple_watch" : "iphone"
+            return currentUserID == account && workoutParticipants.contains {
+                $0.sessionID == sessionID && $0.userID == account &&
+                $0.isReady && $0.captureDevice == expected
+            }
         } catch {
             errorMessage = error.localizedDescription
             return false
@@ -1995,13 +2007,13 @@ final class SocialStore: ObservableObject {
                 // Never let a second waiting iPhone view start another recorder.
                 if watchLobbyLaunchClaims.contains(sessionID) { return false }
 
-                if session.invitePayload?
-                    .startIndependently == true,
-                   session.coordinatedStartAt != nil,
-                   currentParticipant.readyAt != nil,
-                   (session.creatorID == currentUserID
+                let independent = session.invitePayload?.startIndependently == true
+                let explicitStart = session.creatorID == currentUserID
                     ? creatorIndependentStartRequestedID == sessionID
-                    : participantIndependentStartRequestedIDs.contains(sessionID)) {
+                    : participantIndependentStartRequestedIDs.contains(sessionID)
+                if independent, WatchSharedLobbyStartPolicy.permitsRecording(
+                    ready: currentParticipant.isReady, independent: true,
+                    explicitStart: explicitStart, scheduledAt: session.coordinatedStartAt) {
                     currentJoinedWorkoutSessionID =
                         sessionID
                     creatorIndependentStartRequestedID = nil
@@ -2016,7 +2028,9 @@ final class SocialStore: ObservableObject {
                     return true
                 }
 
-                if let startAt = session.coordinatedStartAt {
+                // An independently starting invitee must explicitly press
+                // Start; never fall through to the synchronized countdown.
+                if !independent, let startAt = session.coordinatedStartAt {
                     let delay = startAt.timeIntervalSinceNow
                     if delay > 0 {
                         try await Task.sleep(
@@ -2028,6 +2042,7 @@ final class SocialStore: ObservableObject {
 
                     guard canContinueCreatorWorkoutWait(sessionID: sessionID),
                           !watchLobbyLaunchClaims.contains(sessionID),
+                          currentJoinedWorkoutSessionID == nil,
                           currentParticipant.readyAt != nil
                     else {
                         return false

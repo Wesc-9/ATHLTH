@@ -725,6 +725,7 @@ private struct WatchMinimalSharedLobby: View {
     @State private var response: WatchSharedLobbyReply?
     @State private var busy = false
     @State private var disconnected = false
+    @State private var launchingSince: Date?
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -764,7 +765,15 @@ private struct WatchMinimalSharedLobby: View {
                             }
                         }
                     case .launching:
-                        Label(tr("Starting workout…", "Starter økten…"), systemImage: "figure.run").font(.caption)
+                        if let launchingSince, Date().timeIntervalSince(launchingSince) > 20 {
+                            Text(tr("Check the workout on your iPhone before trying again.", "Kontroller økten på iPhone før du prøver igjen.")).font(.caption)
+                        } else {
+                            Label(tr("Starting workout…", "Starter økten…"), systemImage: "figure.run").font(.caption)
+                        }
+                    case .failed:
+                        Text(tr("Workout could not start. Check your iPhone.", "Økten kunne ikke starte. Sjekk iPhone.")).font(.caption)
+                    case .ended:
+                        Label(tr("Workout ended", "Økten er avsluttet"), systemImage: "checkmark.circle").font(.caption)
                     case .needsApproval:
                         Text(tr("Resolve the invitation on iPhone first.", "Avklar invitasjonen på iPhone først.")).font(.caption)
                     case .needsPhone:
@@ -778,7 +787,11 @@ private struct WatchMinimalSharedLobby: View {
         .task {
             while !Task.isCancelled {
                 await load(.status)
-                do { try await Task.sleep(for: .seconds(3)) } catch { break }
+                if response?.phase == .failed || response?.phase == .ended { break }
+                // Poll only while the lobby is visible. Close to the actual
+                // start time, use a shorter cadence to reduce relay latency.
+                let delay = response?.phase == .countdown ? 1 : 3
+                do { try await Task.sleep(for: .seconds(delay)) } catch { break }
             }
         }
     }
@@ -790,6 +803,11 @@ private struct WatchMinimalSharedLobby: View {
         let reply = await routeStore.requestSharedLobby(reference, action: action)
         guard !Task.isCancelled else { return }
         disconnected = reply == nil
+        if reply?.phase == .launching {
+            if launchingSince == nil { launchingSince = Date() }
+        } else if reply != nil {
+            launchingSince = nil
+        }
         response = reply
     }
 }

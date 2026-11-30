@@ -3080,7 +3080,7 @@ struct WatchSharedLobbyReply: Codable, Sendable {
         let ready: Bool
     }
     enum Phase: String, Codable, Sendable {
-        case unavailable, needsPhone, needsApproval, ready, waiting, start, countdown, launching
+        case unavailable, needsPhone, needsApproval, ready, waiting, start, countdown, launching, failed, ended
     }
     let requestID: UUID
     let ownerID: UUID
@@ -3094,5 +3094,24 @@ struct WatchSharedLobbyReply: Codable, Sendable {
     static func unavailable(_ request: WatchSharedLobbyRequest, phase: Phase = .unavailable) -> Self {
         .init(requestID: request.id, ownerID: request.ownerID, sourceWorkoutID: request.sourceWorkoutID,
               title: "", physical: nil, people: [], phase: phase, startAt: nil)
+    }
+}
+
+
+/// Shared lobby commands are interactive only and never replayed from a
+/// durable transport queue. A synchronized start and an independent start
+/// have different authorization rules.
+enum WatchSharedLobbyStartPolicy {
+    static func accepts(sentAt: Date, now: Date = Date()) -> Bool {
+        let age = now.timeIntervalSince(sentAt)
+        return age.isFinite && age >= -2 && age <= 20
+    }
+
+    static func permitsRecording(ready: Bool, independent: Bool,
+                                 explicitStart: Bool, scheduledAt: Date?,
+                                 now: Date = Date()) -> Bool {
+        guard ready, let scheduledAt, scheduledAt.timeIntervalSince1970.isFinite,
+              scheduledAt <= now else { return false }
+        return !independent || explicitStart
     }
 }

@@ -2093,7 +2093,7 @@ extension AppleWatchConnectionStore: WCSessionDelegate {
             let reply = SharedLobbyConnectivityReply(replyHandler)
             Task { @MainActor [weak self] in
                 guard let self, currentATHLTHAccountID == request.ownerID,
-                      abs(request.sentAt.timeIntervalSinceNow) <= 30,
+                      WatchSharedLobbyStartPolicy.accepts(sentAt: request.sentAt),
                       let handler = sharedLobbyRequestHandler else {
                     reply.send(.unavailable(request)); return
                 }
