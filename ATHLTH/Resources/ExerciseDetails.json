@@ -2376,24 +2376,24 @@
     }
   },
   "close-stance-leg-press": {
-    "summary": "Beinpress i skrått apparat med smal fotstilling.",
+    "summary": "Beinpress med føttene tett sammen på sleden i et skråstilt apparat.",
     "instructions": [
-      "Sitt med ryggen mot puten, plasser føttene tett sammen midt på fotplaten og ta tak i håndtakene.",
-      "Press sleden opp med hele foten til beina er nesten strake. La knærne følge tærnes retning.",
-      "Senk sleden kontrollert mens ryggen hviler mot puten."
+      "Sett føttene tett sammen midt på fotplaten og ta tak i håndtakene. Start med bøyde knær, korsryggen mot ryggputen og setet på puten.",
+      "Press sleden opp med hele fotsålen. La knærne følge retningen til tærne.",
+      "Stopp rett før beina er helt strake. Senk sleden kontrollert tilbake til start."
     ],
     "tips": [
-      "Hold hælene mot fotplaten gjennom hele bevegelsen."
+      "Hold begge hælene mot fotplaten. Begrens dybden hvis korsryggen løfter seg fra puten."
     ],
     "english": {
-      "summary": "A narrow-stance leg press on an angled sled machine.",
+      "summary": "An angled sled leg press with your feet close together on the footplate.",
       "instructions": [
-        "Sit with your back against the pad, place your feet close together near the center of the footplate, and grasp the handles.",
-        "Press through your whole feet until your legs are nearly straight, keeping your knees in line with your toes.",
-        "Lower the sled under control with your back supported by the pad."
+        "Set your feet close together near the center of the footplate and grip the handles. Start with your knees bent, lower back against the backrest, and hips on the seat.",
+        "Press the sled up through the full soles of both feet. Keep your knees tracking in the direction of your toes.",
+        "Stop just before your legs are fully straight. Lower the sled back to the starting position with control."
       ],
       "tips": [
-        "Keep your heels in contact with the footplate throughout the movement."
+        "Keep both heels on the footplate. Reduce the depth if your lower back lifts away from the pad."
       ]
     }
   },

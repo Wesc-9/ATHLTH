@@ -2,6 +2,9 @@
 
 ## Videreføring på release/v3.0.9
 
+- Horisontal beinpress (`horizontal-leg-press`) og foroverbøyd tåhev i skivebelastet apparat (`plate-loaded-donkey-calf-raise`) har hver tre ATHLTH-bilder fra den tidligere godkjente puljen.
+- Beinpress med smal fotstilling (`close-stance-leg-press`) har tre ATHLTH-bilder med gjennomgått tekst på bokmål og engelsk. Figuren har helsvart, ankellang tights uten logo. Vinkelen viser den smale fotstillingen og samme sidepanel på skoen gjennom hele løftet. Beinpress med bred fotstilling (`wide-stance-leg-press`) bruker fortsatt de eldre RepDB-bildene.
+
 - Godkjent pulje med tre ATHLTH-bilder per øvelse og eksisterende, gjennomgått tekst på bokmål og engelsk. Enarms hammercurl med manual (`single-arm-hammer-curl`), Zottman-curl med manualer (`zottman-curl`), tåhev på ett bein (`single-leg-calf-raise`), tåhev med manualer (`dumbbell-calf-raise`), tåhev med vektstang (`barbell-calf-raise`) og foroverbøyd tåhev med hendene i gulvet (`donkey-calf-raise`). Foroverbøyd tåhev vises uten logo på baksiden av shortsen i alle tre fasene. Offline-sjekken bekrefter at de seks seriene erstatter de gamle bildene. Etter puljen har 513 av 708 RepDB-oppføringer fortsatt eldre illustrasjoner, med komplette bildepar og fungerende bildealiaser tatt med.
 
 - Konsentrasjonscurl med manual (`concentration-curl`) og hammercurl med tau i kabel (`cable-hammer-curl`) har tre ATHLTH-bilder hver og bruker de eksisterende tekstene på bokmål og engelsk.
