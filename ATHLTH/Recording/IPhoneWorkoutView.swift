@@ -1359,8 +1359,7 @@ struct IPhoneWorkoutView: View {
                                 settings
                                     .measurementPreference ==
                                 .metric,
-                            simpleMode: workout.simplePresentation ?? !settings.resolvedAdvancedSetup(
-                                for: workout.walking ? .walking : .running)
+                            simpleMode: usesSimplePresentation(workout)
                         )
                         .frame(maxWidth: 720)
                         .frame(maxWidth: .infinity)
@@ -1698,6 +1697,11 @@ struct IPhoneWorkoutView: View {
                         )
 
                     if let workout = recorder.lastCompletedWorkout,
+                       workout.end != nil, usesSimplePresentation(workout) {
+                        simpleCompletedWorkoutCard(workout)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    } else if let workout = recorder.lastCompletedWorkout,
                        workout.measuredActiveCalories != nil || workout.measuredAverageHeartRate != nil || workout.measuredMaximumHeartRate != nil {
                         Section(ATHLTHLocalization.choose(english: "Measured workout metrics", norwegian: "Målte treningsdata")) {
                             HStack {
@@ -2332,7 +2336,8 @@ struct IPhoneWorkoutView: View {
                                 await realtime.leaveCurrentLiveWorkout()
                             }
                         },
-                        onContinue: { confirmFinish = false }
+                        onContinue: { confirmFinish = false },
+                        simpleMode: usesSimplePresentation(active)
                     )
                 }
             }
@@ -2542,6 +2547,64 @@ struct IPhoneWorkoutView: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    private func usesSimplePresentation(_ workout: PhoneWorkout) -> Bool {
+        workout.simplePresentation ?? !settings.resolvedAdvancedSetup(
+            for: workout.walking ? .walking : .running)
+    }
+
+    private func simpleCompletedWorkoutCard(_ workout: PhoneWorkout) -> some View {
+        let elapsed = workout.elapsed(at: workout.end ?? Date())
+        let metricUnits = settings.measurementPreference == .metric
+        let distance = workout.distanceMeters / (metricUnits ? 1000 : 1609.344)
+        var metrics = [
+            ATHLTHWorkoutDisplayMetric(icon: "clock",
+                label: ATHLTHLocalization.choose(english: "Active time", norwegian: "Aktiv tid"),
+                value: ATHLTHRunStepCountdown.display(max(0, elapsed))),
+            ATHLTHWorkoutDisplayMetric(icon: workout.walking ? "figure.walk" : "figure.run",
+                label: ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"),
+                value: String(format: "%.2f %@", max(0, distance), metricUnits ? "km" : "mi"))
+        ]
+        if let value = workout.measuredAverageHeartRate, value.isFinite, value > 0 {
+            metrics.append(.init(icon: "heart",
+                label: ATHLTHLocalization.choose(english: "Average heart rate", norwegian: "Snittpuls"),
+                value: String(format: "%.0f bpm", value)))
+        }
+        if let value = workout.measuredMaximumHeartRate, value.isFinite, value > 0 {
+            metrics.append(.init(icon: "heart.fill",
+                label: ATHLTHLocalization.choose(english: "Max heart rate", norwegian: "Makspuls"),
+                value: String(format: "%.0f bpm", value)))
+        }
+        if let value = workout.measuredActiveCalories, value.isFinite, value >= 0 {
+            metrics.append(.init(icon: "flame",
+                label: ATHLTHLocalization.choose(english: "Active calories", norwegian: "Aktive kalorier"),
+                value: String(format: "%.0f kcal", value)))
+        }
+        return VStack(alignment: .leading, spacing: 14) {
+            Label(ATHLTHLocalization.choose(english: "Workout completed", norwegian: "Økt fullført"),
+                  systemImage: "checkmark.circle.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            Text(workout.title)
+                .font(.title.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .accessibilityAddTraits(.isHeader)
+            ATHLTHWorkoutMetricGrid(metrics: metrics)
+            Button {
+                dismiss()
+            } label: {
+                Text(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig"))
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(ATHLTHTrainDesign.ink, in: RoundedRectangle(cornerRadius: 15))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(18)
+        .athlthPlanCard(radius: 24)
+        .accessibilityIdentifier("athlth-simple-endurance-result")
     }
 
     private func premiumWorkoutHeader(
