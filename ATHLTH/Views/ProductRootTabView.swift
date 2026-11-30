@@ -4261,11 +4261,11 @@ struct ATHLTHHomeView: View {
             let planID = HomeWeeklyProgressCalendar.containingPlanID(
                 for: workout, in: session.activePlan
             )
-            let persisted = session.standalonePlannedSessions.first(
+            let storedWorkout = session.standalonePlannedSessions.first(
                 where: { $0.id == workout.id }
             ) ?? session.activePlan?.weeks.flatMap(\.days)
                 .flatMap(\.sessions).first(where: { $0.id == workout.id })
-            guard let persisted, !persisted.isExplicitRestDay, persisted.cancelledAt == nil,
+            guard let persisted = storedWorkout, !persisted.isExplicitRestDay, persisted.cancelledAt == nil,
                   session.recordedTimes(for: persisted.id)?.endedAt == nil,
                   planID.map({ !session.isPlanSessionSkipped(
                       planID: $0, sessionID: persisted.id
@@ -4312,12 +4312,14 @@ struct ATHLTHHomeView: View {
                 return
             }
 
+            let launchWorkout = await LobbyPaceGoal.localLaunchWorkout(persisted, userID: session.profile.userID, routes: session.savedRoutes)
+            guard !Task.isCancelled, !universalRecordingOccupied else { return }
             switch ATHLTHPlannedWorkoutCaptureRoute.resolve(
-                persisted, device: device
+                launchWorkout, device: device
             ) {
             case .phoneHybridStrength, .watchHybridStrength:
                 guard let parts = ATHLTHHybridWorkoutLaunchPlan.parts(
-                    for: persisted, allowOutdoorGPS: device == .appleWatch
+                    for: launchWorkout, allowOutdoorGPS: device == .appleWatch
                 ) else {
                     homeWatchTransferError = ATHLTHLocalization.choose(
                         english: "This mixed workout requires a compatible recorder.",
@@ -4326,26 +4328,26 @@ struct ATHLTHHomeView: View {
                     return
                 }
                 startHomePlannedStrengthWorkout(
-                    persisted, device: device, hybridParts: parts
+                    launchWorkout, device: device, hybridParts: parts
                 )
             case .phoneEndurance:
                 startHomeStandalonePhoneEndurance(
-                    persisted, planID: planID
+                    launchWorkout, planID: planID
                 )
             case .watchEndurance:
                 startHomePlannedWorkoutOnWatch(
-                    persisted, startMode: watchStartMode
+                    launchWorkout, startMode: watchStartMode
                 )
             case .phoneStrength, .watchStrength:
-                startHomePlannedStrengthWorkout(persisted, device: device)
+                startHomePlannedStrengthWorkout(launchWorkout, device: device)
             case .phoneStructuredManual:
                 selectedHomeStructuredWorkout =
                     ATHLTHUnifiedWorkout.timedNonCardioProjection(
-                        from: persisted
-                    ) ?? persisted
+                        from: launchWorkout
+                    ) ?? launchWorkout
             case .watchSport:
                 prepareHomeCalendarWorkoutForWatch(
-                    persisted, mode: .onWatch
+                    launchWorkout, mode: .onWatch
                 )
             case .unavailable:
                 await social.markCurrentJoinedWorkoutLaunchFailed()
