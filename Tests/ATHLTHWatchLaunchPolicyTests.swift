@@ -36,4 +36,12 @@ final class ATHLTHWatchLaunchPolicyTests: XCTestCase {
         XCTAssertFalse(WatchSharedLobbyStartPolicy.accepts(sentAt: now.addingTimeInterval(30), now: now))
     }
 
+
+    func testIndependentParticipantMayBecomeReadyAfterHostStarts() {
+        let start = Date(timeIntervalSince1970: 1000)
+        XCTAssertTrue(WatchSharedLobbyStartPolicy.permitsReady(independent: true, scheduledAt: start))
+        XCTAssertFalse(WatchSharedLobbyStartPolicy.permitsReady(independent: false, scheduledAt: start))
+        XCTAssertTrue(WatchSharedLobbyStartPolicy.permitsReady(independent: false, scheduledAt: nil))
+    }
+
 }

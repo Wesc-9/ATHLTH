@@ -1614,7 +1614,15 @@ final class SocialStore: ObservableObject {
             let isOwner = live.creatorID == request.ownerID
             let readyOnWatch = mine.isReady && mine.captureDevice == "apple_watch"
             if let startAt = live.coordinatedStartAt {
-                guard readyOnWatch else { return result(.needsPhone) }
+                if !readyOnWatch {
+                    guard independent else { return result(.needsPhone) }
+                    if request.action == .ready {
+                        guard await markCurrentUserReady(sessionID: id, captureDevice: .appleWatch),
+                              currentUserID == request.ownerID else { return result(.unavailable) }
+                        return result(.start)
+                    }
+                    return result(.ready)
+                }
                 if independent && !isOwner && request.action != .start { return result(.start) }
                 if startAt > Date() { return result(.countdown, startAt) }
                 guard WatchSharedLobbyStartPolicy.permitsRecording(
@@ -1733,7 +1741,10 @@ final class SocialStore: ObservableObject {
             )
             guard currentUserID == account,
                   let live = workoutSessions.first(where: { $0.id == sessionID }),
-                  live.status == .active, live.coordinatedStartAt == nil,
+                  live.status == .active,
+                  WatchSharedLobbyStartPolicy.permitsReady(
+                    independent: live.invitePayload?.startIndependently == true,
+                    scheduledAt: live.coordinatedStartAt),
                   let participant = workoutParticipants.first(
                     where: { $0.sessionID == sessionID && $0.userID == account }
                   ), (participant.state == .creator || participant.state == .accepted),

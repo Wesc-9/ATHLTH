@@ -3107,6 +3107,12 @@ enum WatchSharedLobbyStartPolicy {
         return age.isFinite && age >= -2 && age <= 20
     }
 
+    static func permitsReady(independent: Bool, scheduledAt: Date?) -> Bool {
+        // An independent athlete may join after the host has started.
+        // A synchronized countdown locks the capture-device choice.
+        scheduledAt == nil || independent
+    }
+
     static func permitsRecording(ready: Bool, independent: Bool,
                                  explicitStart: Bool, scheduledAt: Date?,
                                  now: Date = Date()) -> Bool {
