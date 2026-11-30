@@ -19,7 +19,8 @@ struct WatchRunWorkoutExperienceView: View {
     // Free workouts prioritize controls. Structured and social workouts
     // retain their existing metric, competition and interval page order.
     private var isFreeEnduranceWorkout: Bool {
-        workoutManager.structuredRunningWorkout == nil &&
+        workoutManager.simplePresentation != false &&
+        workoutManager.structuredRunningWorkout?.steps.isEmpty != false &&
         workoutManager.plannedRoute == nil &&
         workoutManager.ghostRaceTitle == nil &&
         workoutManager.liveSurfaceContext.liveGhost == nil &&

@@ -97,6 +97,7 @@ struct WatchPersistedWorkoutState: Codable {
     /// Original calendar workout, not a transient prepared Watch card.
     /// Optional for recovery checkpoints created by older versions.
     var plannedCalendarSessionID: UUID? = nil
+    var simplePresentation: Bool? = nil
     var plannedRoute: WatchRouteTransfer?
     var audioCoach: WatchAudioCoachConfiguration
     var structuredRunningWorkout: WatchRunningWorkoutTransfer?

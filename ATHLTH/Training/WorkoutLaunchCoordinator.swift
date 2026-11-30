@@ -1376,6 +1376,8 @@ enum WorkoutLaunchCoordinator {
                     ? configuration.watchStartMode : .immediate,
                 updatedAt: Date()
             )
+        preparedWatchWorkout.simplePresentation = configuration.simplePresentation ??
+            !settings.resolvedAdvancedSetup(for: .running)
         preparedWatchWorkout.plannedPlanID = plannedPlanID
         preparedWatchWorkout.plannedSessionID = standaloneSessionID ?? plannedSessionID
         watchConnection.sendPreparedWorkout(preparedWatchWorkout)
@@ -1662,6 +1664,8 @@ enum WorkoutLaunchCoordinator {
             startMode: .immediate,
             updatedAt: Date()
         )
+        preparedWalking.simplePresentation = configuration.simplePresentation ??
+            !settings.resolvedAdvancedSetup(for: .walking)
         preparedWalking.plannedPlanID = plannedPlanID
         preparedWalking.plannedSessionID = standaloneSessionID ?? plannedSessionID
         watchConnection.sendPreparedWorkout(preparedWalking)

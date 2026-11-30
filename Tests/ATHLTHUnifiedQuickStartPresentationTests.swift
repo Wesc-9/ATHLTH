@@ -42,6 +42,29 @@ final class ATHLTHUnifiedQuickStartPresentationTests: XCTestCase {
             configured: [], registeredIPad: true, showOnIPad: false).isEmpty)
     }
 
+    func testWatchPreparedPresentationIsOptionalAndSurvivesTransfer() throws {
+        let owner = UUID()
+        var workout = WatchPreparedWorkoutTransfer(
+            id: UUID(), title: "Walk", summary: "", kind: .walking,
+            routeID: nil, runningWorkout: nil, audioCoach: nil,
+            updatedAt: Date(), ownerID: owner)
+        for simple in [true, false] {
+            workout.simplePresentation = simple
+            let data = try JSONEncoder().encode(workout)
+            let decoded = try JSONDecoder().decode(WatchPreparedWorkoutTransfer.self, from: data)
+            XCTAssertEqual(decoded.simplePresentation, simple)
+            XCTAssertEqual(decoded.id, workout.id)
+            XCTAssertEqual(decoded.ownerID, owner)
+        }
+        let data = try JSONEncoder().encode(workout)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        legacy.removeValue(forKey: "simplePresentation")
+        let decoded = try JSONDecoder().decode(WatchPreparedWorkoutTransfer.self,
+            from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertNil(decoded.simplePresentation)
+        XCTAssertEqual(decoded.id, workout.id)
+    }
+
     func testRouteCanBeSeededInAnyRunningPhase() {
         let routeID = UUID()
         for phase in [WorkoutPhaseKind.warmup, .main, .cooldown] {

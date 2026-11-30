@@ -1454,6 +1454,8 @@ struct WatchPreparedWorkoutTransfer: Codable, Hashable {
     var indoor: Bool? = nil
     // Optional for backwards-compatible decoding of transfers from older builds.
     var startMode: WatchWorkoutStartMode? = nil
+    /// Optional UI preference, independent of recording and plan identity.
+    var simplePresentation: Bool? = nil
     // Optional and backwards-compatible: full planned strength prescription.
     var strengthWorkout: WatchStrengthSessionSnapshot? = nil
     // The original plan/session identities, never the temporary prepared-card

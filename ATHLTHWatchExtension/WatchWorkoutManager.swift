@@ -203,6 +203,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     }
     // Set only by a named planned card, never guessed from a workout title.
     private var plannedCalendarSessionID: UUID?
+    @Published private(set) var simplePresentation: Bool? = nil
     /// Immutable within one HealthKit workout, even if iPhone changes user.
     private var workoutOwnerID: UUID?
     private var finishing = false
@@ -4149,7 +4150,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         kind: WatchWorkoutKind,
         route: WatchRouteTransfer? = nil,
         indoor: Bool? = nil,
-        initiatedByIPhone: Bool = false
+        initiatedByIPhone: Bool = false,
+        simplePresentation: Bool? = nil
     ) async -> UUID? {
         guard ATHLTHWatchStartPreflightAdmissionPolicy.canReserve(
             pendingID: pendingWorkoutStartAdmissionID
@@ -4188,6 +4190,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         ) else { return nil }
 
 
+        self.simplePresentation = simplePresentation
         workoutInitiatedLocallyOnWatch =
             ATHLTHWatchPreparedLaunchOriginPolicy.startedLocallyOnWatch(
                 initiatedByIPhone: initiatedByIPhone
@@ -4235,6 +4238,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 initiatedLocallyOnWatch: workoutInitiatedLocallyOnWatch,
                 relayRequestID: activeRelayRequestID,
                 plannedCalendarSessionID: plannedCalendarSessionID,
+                simplePresentation: simplePresentation,
                 plannedRoute: plannedRoute,
                 audioCoach:
                     audioCoachConfiguration,
@@ -4332,6 +4336,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             snapshot.initiatedLocallyOnWatch ?? false
         activeRelayRequestID = snapshot.relayRequestID
         plannedCalendarSessionID = snapshot.plannedCalendarSessionID
+        simplePresentation = snapshot.simplePresentation
         switchedIndoorVenue = snapshot.indoorVenue
         if let venue = snapshot.indoorVenue {
             indoorPromptedInThisWorkout = true
@@ -4499,6 +4504,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     }
 
     private func prepareForLocalWorkoutStart() {
+        simplePresentation = nil
         plannedCalendarSessionID = nil
         ghostRaceConfiguration = nil
         returningToRouteStart = false
@@ -4561,6 +4567,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
 
         workoutInitiatedLocallyOnWatch = false
+        simplePresentation = nil
         let resolvedKind = kind(for: configuration.activityType)
         await start(
             configuration: configuration,
@@ -4691,6 +4698,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         startedAt = nil
         universalWorkoutID = nil
         plannedCalendarSessionID = nil
+        simplePresentation = nil
         workoutOwnerID = nil
         resetIndoorProbeForNewWorkout()
         finishing = false

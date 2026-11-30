@@ -645,7 +645,8 @@ final class WatchRouteStore: NSObject, ObservableObject {
             kind: workout.kind,
             route: route,
             indoor: workout.indoor,
-            initiatedByIPhone: initiatedByIPhone
+            initiatedByIPhone: initiatedByIPhone,
+            simplePresentation: workout.simplePresentation
         )
 
         // An unrelated session may have started during the asynchronous
