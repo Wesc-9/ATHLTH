@@ -429,6 +429,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
                     }
                     .scrollIndicators(.hidden)
                     .accessibilityIdentifier("athlth-ipad-home-scroll")
+                    .athlthScrollPhaseProbe(.home)
                     .background(cream)
                     .onChange(of: scrollToTopRequest) { _, _ in
                         withAnimation(.easeOut(duration: 0.20)) {
