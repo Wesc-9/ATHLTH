@@ -27,8 +27,6 @@ struct ATHLTHRunBasicSetupView: View {
     /// Basic offers one simple coach toggle; Advanced owns the full rules.
     var audioCoachEnabled: Binding<Bool>? = nil
 
-    @State private var showsBasicCoachSettings = false
-
     private let ink = ATHLTHTrainDesign.ink
     private let bronze = ATHLTHTrainDesign.bronze
 
@@ -50,107 +48,43 @@ struct ATHLTHRunBasicSetupView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            sectionHeading(ATHLTHLocalization.choose(
-                english: "Running", norwegian: "Løping"
-            ))
+        VStack(alignment: .leading, spacing: 16) {
+            simpleRunCard
 
-            if scheduleEditable {
-                plannedRunSummary
-            }
-
-            ATHLTHBasicActivityHero(
-                title: ATHLTHLocalization.choose(
-                    english: "Free running", norwegian: "Fri løping"
-                ),
-                subtitle: ATHLTHLocalization.choose(
-                    english: "Start without a plan. Add goals and coaching if you want.",
-                    norwegian: "Start uten plan. Legg til mål og veiledning hvis du ønsker."
-                ),
-                symbol: "figure.run",
-                isSelected: mode == .free && !isGoalSelected && !isGhostSelected,
-                showsAction: false
-            ) {
-                onChooseStandardMode?()
-                mode = .free
-            }
-
-            sectionHeading(ATHLTHLocalization.choose(
-                english: "Choose running mode", norwegian: "Velg løpemodus"
-            ))
-            LazyVGrid(
-                columns: [GridItem(.flexible(), spacing: 10),
-                          GridItem(.flexible(), spacing: 10)],
-                spacing: 10
-            ) {
+            Text(ATHLTHLocalization.choose(
+                english: "Make it yours", norwegian: "Gjør økten til din"))
+                .font(.headline)
+                .foregroundStyle(ink)
+                .accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) {
                 runTiles
             }
 
-            // Planned scratch work has its own editable details. In Quick
-            // Train the parent renders the identical Basic/Advanced card.
-            if scheduleEditable {
-                ATHLTHRunEnvironmentDetailRow(environment: $environment)
-                    .padding(12)
-                    .athlthTrainPaper()
-            } else {
-                // The same small map and workout outline used in planning.
-                ATHLTHRunModePreviewView(
-                    mode: mode,
-                    environment: environment,
-                    route: selectedRoute,
-                    workoutTitle: selectedWorkoutTitle,
-                    steps: structuredSteps,
-                    isGoalSelected: isGoalSelected,
-                    isGhostSelected: isGhostSelected
-                )
-                .padding(12)
-                .athlthTrainPaper()
-                .accessibilityIdentifier("athlth-quick-run-map-preview")
-            }
-
-            if !scheduleEditable, let onEditWorkout {
-                Button(action: onEditWorkout) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "slider.horizontal.3")
-                            .frame(width: 26)
-                        Text(ATHLTHLocalization.choose(
-                            english: "Edit workout", norwegian: "Rediger økten"
-                        ))
-                        Spacer(minLength: 4)
-                        Image(systemName: "chevron.right")
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(bronze)
-                    .frame(minHeight: 46)
-                    .padding(.horizontal, 14)
-                    .athlthTrainPaper()
+            if mode != .free || isGoalSelected || isGhostSelected {
+                Button(role: .destructive) {
+                    onChooseStandardMode?()
+                    mode = .free
+                } label: {
+                    Label(ATHLTHLocalization.choose(
+                        english: "Return to free running", norwegian: "Tilbake til fri løping"),
+                          systemImage: "arrow.uturn.backward")
+                        .font(.subheadline)
+                        .frame(minHeight: 44)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("athlth-basic-run-edit-workout")
+                .accessibilityIdentifier("athlth-basic-free-hero")
             }
 
             if let audioCoachEnabled {
-                DisclosureGroup(isExpanded: $showsBasicCoachSettings) {
-                    Toggle(isOn: audioCoachEnabled) {
-                        Label("Audio Coach", systemImage: "waveform")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(ink)
-                    }
-                    .tint(bronze)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("athlth-basic-audio-coach")
-                    .padding(.top, 10)
-                } label: {
-                    Label(ATHLTHLocalization.choose(
-                        english: "Audio Coach settings",
-                        norwegian: "Audio Coach-innstillinger"
-                    ), systemImage: "waveform")
+                Toggle(isOn: audioCoachEnabled) {
+                    Label("ATHLTH Coach", systemImage: "waveform")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(ink)
                 }
                 .tint(bronze)
-                .padding(14)
+                .frame(minHeight: 44)
+                .padding(.horizontal, 14)
                 .athlthTrainPaper()
+                .accessibilityIdentifier("athlth-basic-audio-coach")
             }
         }
         .onChange(of: environment) { _, value in
@@ -161,116 +95,96 @@ struct ATHLTHRunBasicSetupView: View {
         }
     }
 
-    /// The scheduling summary used to live in the *parent* editor after
-    /// Save and continue. Keep it here so a free run uses one cohesive sheet.
-    private var plannedRunSummary: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                Image(systemName: "figure.run")
-                    .font(.system(size: 21, weight: .medium))
-                    .foregroundStyle(bronze)
-                    .frame(width: 35, height: 39)
-                    .accessibilityHidden(true)
-                Text(workoutName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                     ? suggestedName : workoutName)
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(ink)
-                    .lineLimit(2)
+    private var simpleRunCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(ATHLTHLocalization.choose(
+                english: "YOUR WORKOUT", norwegian: "DIN TRENINGSØKT"))
+                .font(.caption.weight(.semibold))
+                .tracking(1)
+                .foregroundStyle(bronze)
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(workoutName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                         ? suggestedName : workoutName)
+                        .font(.largeTitle.weight(.semibold))
+                        .foregroundStyle(ink)
+                        .accessibilityAddTraits(.isHeader)
+                    if mode == .free && !isGoalSelected && !isGhostSelected {
+                        Text(ATHLTHLocalization.choose(
+                            english: "Run at your own pace.", norwegian: "Løp i ditt eget tempo."))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else if workoutStepCount > 0 {
+                        Text(ATHLTHLocalization.format(
+                            english: "%d steps", norwegian: "%d deløkter", workoutStepCount))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Spacer(minLength: 4)
-                Text(ATHLTHLocalization.format(
-                    english: "%d steps", norwegian: "%d deløkter",
-                    workoutStepCount
-                ))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                Image(systemName: "figure.run")
+                    .font(.largeTitle)
+                    .foregroundStyle(bronze)
+                    .accessibilityHidden(true)
             }
-            .frame(minHeight: 49)
 
-            Divider()
+            ATHLTHRunEnvironmentDetailRow(environment: $environment)
 
-            ATHLTHRunModePreviewView(
-                mode: mode,
-                environment: environment,
-                route: selectedRoute,
-                workoutTitle: selectedWorkoutTitle,
-                steps: structuredSteps,
-                isGoalSelected: isGoalSelected,
-                isGhostSelected: isGhostSelected
-            )
-            .padding(.vertical, 9)
+            if selectedRoute != nil || !structuredSteps.isEmpty || isGoalSelected || isGhostSelected || mode != .free {
+                Divider()
+                ATHLTHRunModePreviewView(
+                    mode: mode,
+                    environment: environment,
+                    route: selectedRoute,
+                    workoutTitle: selectedWorkoutTitle,
+                    steps: structuredSteps,
+                    isGoalSelected: isGoalSelected,
+                    isGhostSelected: isGhostSelected
+                )
+                .accessibilityIdentifier("athlth-quick-run-map-preview")
+            }
 
-            Divider()
-
-            HStack(spacing: 10) {
-                Text(ATHLTHLocalization.choose(
-                    english: "Date and time", norwegian: "Dato og tid"
-                ))
-                .font(.subheadline)
-                .foregroundStyle(ink)
-                .layoutPriority(1)
-
-                Spacer(minLength: 3)
-
+            if scheduleEditable {
+                Divider()
                 DatePicker(
                     ATHLTHLocalization.choose(english: "Date", norwegian: "Dato"),
                     selection: $date,
                     displayedComponents: .date
                 )
-                .labelsHidden()
                 .datePickerStyle(.compact)
                 .accessibilityIdentifier("athlth-basic-run-planned-date")
-
                 DatePicker(
                     ATHLTHLocalization.choose(english: "Time", norwegian: "Tid"),
                     selection: $date,
                     displayedComponents: .hourAndMinute
                 )
-                .labelsHidden()
                 .datePickerStyle(.compact)
                 .accessibilityIdentifier("athlth-basic-run-planned-time")
             }
-            .frame(minHeight: 55)
 
             if let onEditWorkout {
-                Divider()
                 Button(action: onEditWorkout) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "slider.horizontal.3")
-                            .foregroundStyle(bronze)
-                            .frame(width: 30)
-                        Text(ATHLTHLocalization.choose(
-                            english: "Edit workout",
-                            norwegian: "Rediger økten"
-                        ))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(bronze)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(bronze.opacity(0.75))
-                    }
-                    .frame(minHeight: 52)
-                    .contentShape(Rectangle())
+                    Label(
+                        ATHLTHLocalization.choose(
+                            english: "Edit workout", norwegian: "Rediger økten"),
+                        systemImage: "square.and.pencil"
+                    )
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(bronze)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("athlth-basic-run-edit-workout")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 7)
-        .background(.white, in: RoundedRectangle(cornerRadius: 20))
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white, in: RoundedRectangle(cornerRadius: 24))
         .overlay {
-            RoundedRectangle(cornerRadius: 20)
+            RoundedRectangle(cornerRadius: 24)
                 .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
         }
         .accessibilityIdentifier("athlth-basic-run-summary")
-    }
-
-    private func sectionHeading(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 16, weight: .semibold, design: .rounded))
-            .foregroundStyle(ink)
-            .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder
