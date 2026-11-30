@@ -49,6 +49,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
     private var acknowledgements: [String: ATHLTHStudioPlanSyncDecision.Acknowledgement] = [:]
     private var scheduledTask: Task<Void, Never>?
     private var pendingSync = false
+    private var accountGeneration = UUID()
     private static let standaloneTable = "studio_standalone_workout_documents"
     private static let planTable = "studio_plan_documents"
 
@@ -57,6 +58,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
         scheduledTask?.cancel()
         scheduledTask = nil
         pendingSync = false
+        accountGeneration = UUID()
         accountID = userID
         conflicts = []
         verifiedRemotePlanIDs = nil
@@ -109,7 +111,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
     }
 
     func scheduleSync(session: AppSessionStore) {
-        guard session.signedIn else { return }
+        guard session.signedIn, !session.previewModeEnabled else { return }
         switchAccount(session.profile.userID)
         if isBusy { pendingSync = true; return }
         scheduledTask?.cancel()
@@ -121,7 +123,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
     }
 
     func sync(session: AppSessionStore) async {
-        guard !isBusy, session.signedIn,
+        guard !isBusy, session.signedIn, !session.previewModeEnabled,
               let userID = accountID, userID == session.profile.userID
         else { return }
 
@@ -144,17 +146,23 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
             )
             return
         }
+        let generation = accountGeneration
         Self.accountsWithNetworkMutation.insert(userID)
         isBusy = true
         defer {
             Self.accountsWithNetworkMutation.remove(userID)
-            if accountID == userID {
+            if accountGeneration == generation {
                 isBusy = false
                 if pendingSync {
                     pendingSync = false
                     scheduleSync(session: session)
                 }
             }
+        }
+        func ownsSync() -> Bool {
+            !Task.isCancelled && accountGeneration == generation && accountID == userID &&
+                session.signedIn && !session.previewModeEnabled &&
+                session.profile.userID == userID && client.auth.currentUser?.id == userID
         }
         var unresolved: [Conflict] = []
         var hasNewLocalEdits = false
@@ -164,7 +172,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
             // acknowledges the change. New accounts need no separate opt-in.
             let preferences: [ConsentWrite] = try await client.from("studio_plan_sync_consents")
                 .select("user_id,enabled").eq("user_id", value: userID).limit(1).execute().value
-            guard accountID == userID else { return }
+            guard ownsSync() else { return }
             if preferences.first?.enabled == false ||
                 AccountLocalStorage.read(
                     Bool.self, name: "studioPlanSyncConsent", userID: userID
@@ -191,7 +199,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
                         .order("plan_id")
                         .range(from: offset, to: offset + pageSize - 1)
                         .execute().value
-                    guard enabled, accountID == userID else { return }
+                    guard enabled, ownsSync() else { return }
                     for row in page {
                         guard let document = try decode(row.body_base64, owner: userID, id: row.plan_id),
                               document.tags.contains("sync:standalone") == (table == Self.standaloneTable)
@@ -203,7 +211,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
                 }
             }
 
-            guard enabled, accountID == userID else { return }
+            guard enabled, ownsSync() else { return }
 
             guard Set(remoteRows.map(\.plan_id)).count == remoteRows.count else {
                 throw NSError(domain: "ATHLTH.PlanSync", code: 6)
@@ -237,7 +245,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
                 let left = priority[$0] ?? 1, right = priority[$1] ?? 1
                 return left == right ? $0.uuidString < $1.uuidString : left < right
             }) {
-                guard enabled, accountID == userID else { return }
+                guard enabled, ownsSync() else { return }
 
                 // Earlier imports in this pass can automatically deactivate
                 // overlapping plans; reconcile their current state.
@@ -289,7 +297,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
                             continue
                         }
                         let revision = try await save(local, expected: expected)
-                        guard accountID == userID else { return }
+                        guard ownsSync() else { return }
                         remoteIDs.insert(planID)
                         // Acknowledging the uploaded snapshot is safe, but it
                         // must not imply newer local edits were uploaded too.
@@ -345,7 +353,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
                             .eq("plan_id", value: planID)
                             .eq("revision", value: String(expected))
                             .select("plan_id").execute().value
-                        guard accountID == userID, session.profile.userID == userID else { return }
+                        guard ownsSync() else { return }
                         guard removed.count == 1 else {
                             unresolved.append(Conflict(id: planID, title: remotePlan.title))
                             continue
@@ -382,13 +390,12 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
 
             // An account switch during the final network request must never
             // publish the previous account's plan identities on the new one.
-            guard enabled, accountID == userID, session.signedIn,
-                  session.profile.userID == userID else { return }
+            guard enabled, ownsSync() else { return }
             // Only claim cloud presence after the server has returned the
             // document or acknowledged a successful upload for this account.
             verifiedRemotePlanIDs = remoteIDs
             conflicts = unresolved
-            lastSuccessfulSync = Date()
+            if unresolved.isEmpty && !hasNewLocalEdits { lastSuccessfulSync = Date() }
             if hasNewLocalEdits {
                 status = ATHLTHLocalization.choose(
                     english: "A newer local plan edit is waiting to sync.",
@@ -408,7 +415,8 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
                   )
             }
         } catch {
-            if accountID == userID {
+            if ownsSync() {
+                verifiedRemotePlanIDs = nil
                 status = ATHLTHLocalization.choose(
                     english: "Could not sync plans. Local changes remain safe: ",
                     norwegian: "Kunne ikke synkronisere. Lokale endringer er bevart: "
@@ -425,7 +433,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
     ) async {
         guard enabled, !isBusy,
               let userID = accountID,
-              userID == session.profile.userID, session.signedIn,
+              userID == session.profile.userID, session.signedIn, !session.previewModeEnabled,
               client.auth.currentUser?.id == userID
         else { return }
         // A historic opt-out also blocks conflict resolution.
@@ -440,17 +448,23 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
             )
             return
         }
+        let generation = accountGeneration
         Self.accountsWithNetworkMutation.insert(userID)
         isBusy = true
         defer {
             Self.accountsWithNetworkMutation.remove(userID)
-            if accountID == userID {
+            if accountGeneration == generation {
                 isBusy = false
                 if pendingSync {
                     pendingSync = false
                     scheduleSync(session: session)
                 }
             }
+        }
+        func ownsSync() -> Bool {
+            !Task.isCancelled && accountGeneration == generation && accountID == userID &&
+                session.signedIn && !session.previewModeEnabled &&
+                session.profile.userID == userID && client.auth.currentUser?.id == userID
         }
         do {
             // Capture the exact document the athlete reviewed. A later
@@ -463,6 +477,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
                 .eq("user_id", value: userID)
                 .eq("plan_id", value: planID)
                 .limit(1).execute().value
+            guard ownsSync() else { return }
             if rows.isEmpty && reviewedLocal == nil {
                 table = Self.standaloneTable
                 rows = try await client.from(table)
@@ -471,8 +486,8 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
                     .eq("plan_id", value: planID)
                     .limit(1).execute().value
             }
-            guard accountID == userID, enabled,
-                  session.accountSyncDocument(withID: planID) == reviewedLocal else {
+            guard ownsSync(), enabled else { return }
+            guard session.accountSyncDocument(withID: planID) == reviewedLocal else {
                 status = ATHLTHLocalization.choose(
                     english: "The plan changed while reviewing. Check the current version before deciding.",
                     norwegian: "Planen ble endret under gjennomgangen. Kontroller den oppdaterte versjonen før du velger."
@@ -482,6 +497,9 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
             if let row = rows.first {
                 if preferRemote {
                     guard let decoded = try decode(row.body_base64, owner: userID, id: planID),
+                          try archiveIfDiverged(reviewedLocal,
+                            fingerprint: try reviewedLocal.map { try fingerprint(for: $0) },
+                            acknowledged: nil, owner: userID),
                           session.importAccountSyncDocument(
                               Self.restoringDeviceOnlyFields(
                                   from: session.accountSyncDocument(withID: planID),
@@ -499,7 +517,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
                 } else if let local = reviewedLocal {
                     let uploadedFingerprint = try fingerprint(for: local)
                     let revision = try await save(local, expected: row.revision)
-                    guard accountID == userID else { return }
+                    guard ownsSync() else { return }
                     acknowledge(planID, revision: revision,
                                 fingerprint: uploadedFingerprint, owner: userID)
                     if try Self.needsResyncAfterUpload(
@@ -524,6 +542,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
                         .eq("revision", value: String(row.revision))
                         .select("plan_id")
                         .execute().value
+                    guard ownsSync() else { return }
                     guard removed.count == 1 else {
                         throw NSError(domain: "ATHLTH.PlanSync", code: 409,
                             userInfo: [NSLocalizedDescriptionKey: "Remote revision changed."])
@@ -534,8 +553,11 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
             } else if preferRemote {
                 // Conflicting remote absence requires explicit review. An unchanged
                 // acknowledged copy can also be removed during normal sync.
-                if session.accountSyncDocument(withID: planID) != nil {
+                if let reviewedLocal {
+                    guard try archiveIfDiverged(reviewedLocal, fingerprint: try fingerprint(for: reviewedLocal),
+                                                acknowledged: nil, owner: userID) else { return }
                     session.deleteAccountSyncDocument(planID)
+                    guard session.checkpointTrainingContent() else { return }
                 }
                 acknowledgements.removeValue(forKey: planID.uuidString)
                 persistAcknowledgements(for: userID)
@@ -544,7 +566,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
                 // athlete explicitly chooses to keep their local plan.
                 let uploadedFingerprint = try fingerprint(for: local)
                 let revision = try await save(local, expected: 0)
-                guard accountID == userID else { return }
+                guard ownsSync() else { return }
                 acknowledge(planID, revision: revision,
                             fingerprint: uploadedFingerprint, owner: userID)
                 if try Self.needsResyncAfterUpload(
@@ -565,7 +587,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
                 )
                 return
             }
-            guard accountID == userID else { return }
+            guard ownsSync() else { return }
             conflicts.removeAll { $0.id == planID }
             // The resolved document may have been uploaded, downloaded or
             // explicitly deleted. Refresh the remote presence before Home
@@ -576,6 +598,8 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
                 english: "Plan conflict resolved.", norwegian: "Plankonflikten er løst."
             )
         } catch {
+            guard ownsSync() else { return }
+            verifiedRemotePlanIDs = nil
             status = ATHLTHLocalization.choose(
                 english: "Conflict changed while resolving. Sync again: ",
                 norwegian: "Konflikten endret seg under lagring. Synkroniser igjen: "
@@ -723,7 +747,8 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
     private func save(_ plan: TrainingPlan, expected: Int64) async throws -> Int64 {
         // All upload paths, including conflict resolution, use the same
         // privacy-preserving account projection.
-        guard enabled, accountID == plan.ownerID else {
+        guard enabled, accountID == plan.ownerID, !Task.isCancelled,
+              client.auth.currentUser?.id == plan.ownerID else {
             throw NSError(domain: "ATHLTH.PlanSync", code: 1)
         }
         let encoded = try JSONEncoder().encode(Self.accountCopy(of: plan))
