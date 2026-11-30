@@ -111,7 +111,7 @@ struct ActiveStrengthWorkoutView: View {
                         ScrollView {
                             VStack(spacing: 18) {
                                 TrainTogetherStatusStrip()
-                                if settings.resolvedAdvancedSetup(for: .strength) {
+                                if workout.trackingMode == .advanced && settings.resolvedAdvancedSetup(for: .strength) {
                                     addExerciseCard(workout)
                                 } else {
                                     simpleFreeStrengthCard(workout: workout)
