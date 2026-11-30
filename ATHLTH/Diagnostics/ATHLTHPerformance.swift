@@ -290,18 +290,27 @@ final class ATHLTHMetricDeliveryObserver: NSObject, MXMetricManagerSubscriber, @
 }
 
 
+struct ATHLTHScrollPhaseState {
+    private var activeSources: Set<UUID> = []
+    var isScrolling: Bool { !activeSources.isEmpty }
+
+    mutating func set(source: UUID, active: Bool) {
+        if active { activeSources.insert(source) }
+        else { activeSources.remove(source) }
+    }
+}
+
 /// Phase-only, process-wide hint for OPTIONAL work. Never gate recording,
 /// persistence, explicit user operations, or device synchronization here.
 @MainActor
 enum ATHLTHOptionalScrollWork {
-    private static var activeSources: Set<UUID> = []
+    private static var phaseState = ATHLTHScrollPhaseState()
     private static var scrollSignpost: OSSignpostID?
 
     static func setScrolling(source: UUID, active: Bool) {
-        let wasScrolling = !activeSources.isEmpty
-        if active { activeSources.insert(source) }
-        else { activeSources.remove(source) }
-        let nowScrolling = !activeSources.isEmpty
+        let wasScrolling = phaseState.isScrolling
+        phaseState.set(source: source, active: active)
+        let nowScrolling = phaseState.isScrolling
         if !wasScrolling && nowScrolling {
             scrollSignpost = ATHLTHPerformance.begin("InteractiveScroll")
         } else if wasScrolling && !nowScrolling, let signpost = scrollSignpost {
@@ -310,7 +319,7 @@ enum ATHLTHOptionalScrollWork {
         }
     }
 
-    static var isScrolling: Bool { !activeSources.isEmpty }
+    static var isScrolling: Bool { phaseState.isScrolling }
 
     /// At most one second of delay; callers may discard speculative work,
     /// or proceed with non-speculative work after the bounded delay.
