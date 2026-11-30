@@ -799,3 +799,95 @@ struct ATHLTHLobbyEventStatusCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
+
+
+/// A common goal is a versioned, explicitly shared proposal, not a private
+/// pace preference. Other approval items and competition results are independent.
+struct ATHLTHLobbyPaceProposal: Decodable, Equatable {
+    let revision: Int
+    let actorID: UUID
+    let proposerID: UUID
+    let action: String
+    let secondsPerKm: Double
+
+    enum CodingKeys: String, CodingKey {
+        case revision, action
+        case actorID = "actor_id"
+        case proposerID = "proposer_id"
+        case secondsPerKm = "seconds_per_km"
+    }
+
+    func needsResponse(from userID: UUID) -> Bool {
+        action == "propose" && proposerID != userID
+    }
+}
+
+struct ATHLTHLobbyPaceProposalInput: Encodable {
+    let sourceWorkoutID: UUID
+    let expectedRevision: Int
+    let actorID: UUID
+    let proposerID: UUID
+    let action: String
+    let secondsPerKm: Double
+
+    enum CodingKeys: String, CodingKey {
+        case action
+        case sourceWorkoutID = "source_workout_id"
+        case expectedRevision = "expected_revision"
+        case actorID = "actor_id"
+        case proposerID = "proposer_id"
+        case secondsPerKm = "seconds_per_km"
+    }
+}
+
+struct ATHLTHLobbyPaceApprovalSection: View {
+    let proposal: ATHLTHLobbyPaceProposal?
+    let userID: UUID
+    let proposerName: String?
+    let canEdit: Bool
+    let onRespond: (String) -> Void
+    let onPropose: () -> Void
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(tr("Shared target pace", "Felles måltempo"), systemImage: "speedometer")
+                .font(.subheadline.weight(.semibold))
+            if let proposal {
+                Text(ATHLTHLobbyGoalLine.pace(proposal.secondsPerKm))
+                    .font(.title2.weight(.semibold).monospacedDigit())
+                Text(proposal.action == "accept" ? tr("Accepted", "Godkjent") :
+                    proposal.action == "decline" ? tr("Declined · individual goals are optional", "Avvist · individuelle mål er valgfrie") :
+                    proposal.needsResponse(from: userID) ? tr("Your response is needed", "Venter på ditt svar") :
+                    tr("Waiting for your partner", "Venter på treningspartner"))
+                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                if let proposerName {
+                    Text(tr("Proposed by ", "Foreslått av ") + proposerName)
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if canEdit && proposal.needsResponse(from: userID) {
+                    HStack {
+                        Button(tr("Accept", "Godta")) { onRespond("accept") }
+                            .buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
+                        Button(tr("Change", "Endre")) { onPropose() }.buttonStyle(.bordered)
+                        Button(tr("Decline", "Avvis"), role: .destructive) { onRespond("decline") }
+                            .buttonStyle(.bordered)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                } else if canEdit {
+                    Button(tr("New proposal", "Nytt forslag"), action: onPropose)
+                        .buttonStyle(.bordered)
+                }
+            } else if canEdit {
+                Button(tr("Propose a shared pace", "Foreslå felles måltempo"), action: onPropose)
+                    .buttonStyle(.bordered)
+            }
+            Text(tr("Declining the pace does not decline the workout.", "Å avvise tempoet er ikke å avvise økten."))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityIdentifier("athlth-lobby-pace-approval")
+    }
+}

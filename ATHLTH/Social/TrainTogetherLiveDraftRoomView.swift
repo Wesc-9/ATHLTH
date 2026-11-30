@@ -235,6 +235,15 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         let seconds = mode != "none" ? paceSeconds.flatMap { $0.isFinite && (60...3600).contains($0) ? $0 : nil } : nil
         let goal = LobbyPaceGoal(sourceWorkoutID: workout.id, userID: owner, choice: seconds == nil ? "none" : mode == "open" ? "personal" : mode, secondsPerKm: seconds, visibility: mode == "hidden" ? "after_finish" : "visible")
         try await client.from("social_workout_lobby_pace_goals").upsert(goal, onConflict: "source_workout_id,user_id").execute()
+        if mode == "shared", let seconds {
+            let proposals: [ATHLTHLobbyPaceProposal] = try await client.from("social_workout_lobby_pace_proposals")
+                .select().eq("source_workout_id", value: workout.id).order("revision", ascending: false).limit(1).execute().value
+            if proposals.isEmpty {
+                let input = ATHLTHLobbyPaceProposalInput(sourceWorkoutID: workout.id, expectedRevision: 0,
+                    actorID: owner, proposerID: owner, action: "propose", secondsPerKm: seconds)
+                try await client.from("social_workout_lobby_pace_proposals").insert(input).execute()
+            }
+        }
     }
 
     func refresh(_ sourceID: UUID, quiet: Bool = false) async {
@@ -414,6 +423,8 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var dateProposalRevision: Int?
     @State private var dateProposal = Date().addingTimeInterval(3600)
     @State private var paceGoals: [LobbyPaceGoal] = []
+    @State private var paceProposal: ATHLTHLobbyPaceProposal?
+    @State private var paceEditorRevision = 0
     @State private var paceLoaded = false
     @State private var paceSaving = false
     @State private var paceError: String?
@@ -507,6 +518,10 @@ struct TrainTogetherLiveDraftRoomView: View {
                     if selectedTab == .workout {
                         ATHLTHLobbyApprovalCard(resolved: (draft.ownerApproved ? 1 : 0) + (draft.partnerApproved ? 1 : 0), total: 2) {
                             approvalCard(draft)
+                            if paceMode == "shared", let workout = live.workout, workout.kind == .running {
+                                Divider()
+                                sharedPaceApproval
+                            }
                             Divider()
                             scheduleCard(workout, draft: draft)
                         }
@@ -705,8 +720,8 @@ struct TrainTogetherLiveDraftRoomView: View {
             let value: String
             if let goal {
                 value = ATHLTHLobbyGoalLine.pace(goal.secondsPerKm)
-            } else if id == draft.ownerID {
-                value = ATHLTHLobbyGoalLine.pace(workout.targetPaceSecondsPerKilometer)
+            } else if id == session.profile.userID && id == draft.ownerID && !paceLoaded {
+                value = "–"
             } else {
                 value = paceLoaded ? tr("Not chosen", "Ikke valgt") : "–"
             }
@@ -714,39 +729,59 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
     }
 
-    private func suggestedPace(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> Double? {
-        guard paceMode == "shared" else { return nil }
-        if let owner = paceGoals.first(where: { $0.userID == draft.ownerID }) {
-            return owner.choice == "shared" ? owner.secondsPerKm : nil
+    private var sharedPaceApproval: some View {
+        ATHLTHLobbyPaceApprovalSection(
+            proposal: paceProposal,
+            userID: session.profile.userID,
+            proposerName: paceProposal.map { name($0.proposerID) },
+            canEdit: paceLoaded && !paceSaving && matchingSession?.coordinatedStartAt == nil &&
+                matchingSession?.resolvedWorkoutPhase != .completed &&
+                !(matchingSession?.resolvedWorkoutPhase == .cancelled),
+            onRespond: { action in
+                guard let proposal = paceProposal else { return }
+                Task { await submitPaceProposal(action: action, seconds: proposal.secondsPerKm, expectedRevision: proposal.revision) }
+            },
+            onPropose: {
+                let value = paceProposal?.secondsPerKm ?? paceGoals.first { $0.userID == session.profile.userID }?.secondsPerKm ?? 330
+                personalPaceSeconds = Int(min(3600, max(60, value)))
+                paceEditorChoice = "shared"
+                paceEditorRevision = paceProposal?.revision ?? 0
+                editingPace = true
+            }
+        )
+    }
+
+    @discardableResult @MainActor
+    private func submitPaceProposal(action: String, seconds: Double, expectedRevision: Int) async -> Bool {
+        guard paceMode == "shared", paceLoaded, !paceSaving, live.draft != nil,
+              matchingSession?.coordinatedStartAt == nil,
+              matchingSession?.resolvedWorkoutPhase != .completed else { return false }
+        paceSaving = true
+        defer { paceSaving = false }
+        do {
+            let userID = session.profile.userID
+            let input = ATHLTHLobbyPaceProposalInput(sourceWorkoutID: sourceWorkoutID,
+                expectedRevision: expectedRevision, actorID: userID,
+                proposerID: action == "propose" ? userID : (paceProposal?.proposerID ?? userID),
+                action: action, secondsPerKm: seconds)
+            try await SupabaseEnvironment.client.from("social_workout_lobby_pace_proposals").insert(input).execute()
+            await refreshPace()
+            return true
+        } catch {
+            await refreshPace()
+            paceError = tr("The pace proposal could not be saved. Check the latest proposal and try again.", "Tempoforslaget kunne ikke lagres. Sjekk siste forslag og prøv igjen.")
+            return false
         }
-        return workout.targetPaceSecondsPerKilometer
     }
 
     private func paceControls(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
-        let suggestion = suggestedPace(workout, draft: draft)
         return ATHLTHTrainTogetherSurface(spacing: 8) {
             if paceMode == "hidden" {
                 Label(tr("Personal pace is private", "Måltempo er skjult for den andre"), systemImage: "lock")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            if let proposed = suggestion, proposed.isFinite, (60...3600).contains(proposed) {
-                Label(tr("Suggested pace", "Foreslått tempo") + ": " + ATHLTHLobbyGoalLine.pace(proposed), systemImage: "speedometer")
-                    .font(.subheadline.weight(.semibold))
-            }
             if matchingSession?.coordinatedStartAt == nil && matchingSession?.resolvedWorkoutPhase != .completed {
                 Menu {
-                    if isOwner && paceMode == "shared" {
-                        Button(tr("Suggest a shared pace", "Foreslå felles måltempo")) {
-                            personalPaceSeconds = Int(min(3600, max(60, suggestion ?? 330)))
-                            paceEditorChoice = "shared"
-                            editingPace = true
-                        }
-                    }
-                    if !isOwner, let proposed = suggestion, proposed.isFinite, (60...3600).contains(proposed) {
-                        Button(tr("Accept suggested pace", "Godta foreslått tempo")) {
-                            Task { await savePace(choice: "shared", seconds: proposed) }
-                        }
-                    }
                     Button(tr("Choose my own pace", "Sett eget måltempo")) {
                         let own = paceGoals.first { $0.userID == session.profile.userID }?.secondsPerKm
                         personalPaceSeconds = Int(min(3600, max(60, own ?? 330)))
@@ -821,9 +856,13 @@ struct TrainTogetherLiveDraftRoomView: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(tr("Save", "Lagre")) {
                             Task {
-                                if await savePace(choice: paceEditorChoice, seconds: Double(personalPaceSeconds)) {
-                                    editingPace = false
+                                let saved: Bool
+                                if paceEditorChoice == "shared" {
+                                    saved = await submitPaceProposal(action: "propose", seconds: Double(personalPaceSeconds), expectedRevision: paceEditorRevision)
+                                } else {
+                                    saved = await savePace(choice: paceEditorChoice, seconds: Double(personalPaceSeconds))
                                 }
+                                if saved { editingPace = false }
                             }
                         }.disabled(paceSaving)
                     }
@@ -839,13 +878,22 @@ struct TrainTogetherLiveDraftRoomView: View {
                 .select().eq("source_workout_id", value: sourceWorkoutID).execute().value
             let rows: [LobbyPaceGoal] = try await SupabaseEnvironment.client.from("social_workout_lobby_pace_goals")
                 .select().eq("source_workout_id", value: sourceWorkoutID).execute().value
+            let mode = options.first?.mode ?? "none"
+            let proposals: [ATHLTHLobbyPaceProposal]
+            if mode == "shared" {
+                proposals = try await SupabaseEnvironment.client.from("social_workout_lobby_pace_proposals")
+                    .select().eq("source_workout_id", value: sourceWorkoutID)
+                    .order("revision", ascending: false).limit(1).execute().value
+            } else { proposals = [] }
             guard !Task.isCancelled else { return }
             paceGoals = rows
-            paceMode = options.first?.mode ?? (live.workout?.targetPaceSecondsPerKilometer != nil ? "shared" : "none")
+            paceProposal = proposals.first
+            paceMode = mode
             paceLoaded = true
             paceError = nil
         } catch {
             guard !Task.isCancelled else { return }
+            paceLoaded = false
             paceError = tr("Pace goals unavailable. Pull to refresh.", "Måltempo er ikke tilgjengelig. Dra ned for å oppdatere.")
         }
     }
@@ -1069,7 +1117,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             history = updatedHistory
             roomDataError = nil
             if let sessionID = matchingSession?.id {
-                try await social.refreshWorkoutLobby(sessionID: sessionID)
+                try await social.refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
                 await lobbyCompanion.refresh(sessionID: sessionID)
             } else {
                 await social.refresh()

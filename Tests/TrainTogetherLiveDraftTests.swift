@@ -211,4 +211,18 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertTrue(decoded.ghostEnabled)
     }
 
+
+    func testSharedPaceProposalRequiresOnlyOtherAthleteResponse() {
+        let owner = UUID(), partner = UUID()
+        let first = ATHLTHLobbyPaceProposal(revision: 1, actorID: owner, proposerID: owner, action: "propose", secondsPerKm: 330)
+        XCTAssertFalse(first.needsResponse(from: owner))
+        XCTAssertTrue(first.needsResponse(from: partner))
+        let counter = ATHLTHLobbyPaceProposal(revision: 2, actorID: partner, proposerID: partner, action: "propose", secondsPerKm: 345)
+        XCTAssertTrue(counter.needsResponse(from: owner))
+        XCTAssertFalse(counter.needsResponse(from: partner))
+        let accepted = ATHLTHLobbyPaceProposal(revision: 3, actorID: owner, proposerID: partner, action: "accept", secondsPerKm: 345)
+        XCTAssertFalse(accepted.needsResponse(from: owner))
+        XCTAssertFalse(accepted.needsResponse(from: partner))
+    }
+
 }
