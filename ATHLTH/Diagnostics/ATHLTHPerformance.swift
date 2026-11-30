@@ -33,9 +33,36 @@ enum ATHLTHPerformance {
         )
     }
 
-    // Bounded, process-local timing samples. No disk writes, polling or
-    // account/health identifiers. Only explicit lifecycle boundaries use this.
-    @MainActor private static var timings: [String: [Double]] = [:]
+    // Bounded, build-scoped local timing aggregates. No identifiers, workout
+    // details, network telemetry or writes at frame cadence.
+    @MainActor private static let timingStorageKey = "athlth.diagnostics.timings.v2"
+    @MainActor private static var buildIdentity: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        return version + " (" + build + ")"
+    }
+
+    private struct TimingHistory: Codable {
+        let build: String
+        let samples: [String: [Double]]
+    }
+
+    @MainActor private static var timings: [String: [Double]] = {
+        guard let data = UserDefaults.standard.data(forKey: timingStorageKey),
+              let history = try? JSONDecoder().decode(TimingHistory.self, from: data),
+              history.build == buildIdentity else { return [:] }
+        return history.samples.mapValues { Array($0.filter { $0.isFinite && $0 >= 0 }.suffix(32)) }
+    }()
+
+    static func statistics(_ samples: [Double]) -> (median: Double, p95: Double)? {
+        let sorted = samples.filter { $0.isFinite && $0 >= 0 }.sorted()
+        guard !sorted.isEmpty else { return nil }
+        let middle = sorted.count / 2
+        let median = sorted.count.isMultiple(of: 2)
+            ? sorted[middle - 1] / 2 + sorted[middle] / 2
+            : sorted[middle]
+        return (median, sorted[max(0, Int(ceil(Double(sorted.count) * 0.95)) - 1)])
+    }
 
     @MainActor static func recordDuration(_ name: String, since start: TimeInterval) {
         let milliseconds = (ProcessInfo.processInfo.systemUptime - start) * 1_000
@@ -44,14 +71,14 @@ enum ATHLTHPerformance {
         samples.append(milliseconds)
         if samples.count > 32 { samples.removeFirst(samples.count - 32) }
         timings[name] = samples
+        if let data = try? JSONEncoder().encode(TimingHistory(build: buildIdentity, samples: timings)) {
+            UserDefaults.standard.set(data, forKey: timingStorageKey)
+        }
     }
 
     @MainActor static func timingSummary(_ name: String) -> String {
-        guard let samples = timings[name], !samples.isEmpty else { return "—" }
-        let sorted = samples.sorted()
-        let median = sorted[sorted.count / 2]
-        let p95 = sorted[max(0, Int(ceil(Double(sorted.count) * 0.95)) - 1)]
-        return String(format: "%.0f / %.0f ms (n=%d)", median, p95, samples.count)
+        guard let samples = timings[name], let stats = statistics(samples) else { return "—" }
+        return String(format: "%.0f / %.0f ms (n=%d)", stats.median, stats.p95, samples.count)
     }
 
     static func event(
@@ -215,6 +242,10 @@ final class ATHLTHMetricDeliveryObserver: NSObject, MXMetricManagerSubscriber, @
     private static let hangKey = "athlth.diagnostics.metricKit.lastHangCount"
     private static let memoryKey = "athlth.diagnostics.metricKit.lastPeakMemoryMB"
     private static let cpuKey = "athlth.diagnostics.metricKit.lastCPUSeconds"
+    private static let metricStartKey = "athlth.diagnostics.metricKit.lastMetricStart"
+    private static let metricVersionKey = "athlth.diagnostics.metricKit.lastMetricVersion"
+    private static let metricBuildKey = "athlth.diagnostics.metricKit.lastMetricBuild"
+    private static let mixedVersionsKey = "athlth.diagnostics.metricKit.mixedVersions"
 
     @MainActor static func install() {
         guard !installed else { return }
@@ -223,6 +254,10 @@ final class ATHLTHMetricDeliveryObserver: NSObject, MXMetricManagerSubscriber, @
     }
 
     static var lastMetricDate: Date? { UserDefaults.standard.object(forKey: metricDateKey) as? Date }
+    static var lastMetricStart: Date? { UserDefaults.standard.object(forKey: metricStartKey) as? Date }
+    static var lastMetricVersion: String? { UserDefaults.standard.string(forKey: metricVersionKey) }
+    static var lastMetricBuild: String? { UserDefaults.standard.string(forKey: metricBuildKey) }
+    static var mixedMetricVersions: Bool? { UserDefaults.standard.object(forKey: mixedVersionsKey) as? Bool }
     static var lastDiagnosticDate: Date? { UserDefaults.standard.object(forKey: diagnosticDateKey) as? Date }
     static var lastCrashCount: Int { UserDefaults.standard.integer(forKey: crashKey) }
     static var lastHangCount: Int { UserDefaults.standard.integer(forKey: hangKey) }
@@ -233,6 +268,11 @@ final class ATHLTHMetricDeliveryObserver: NSObject, MXMetricManagerSubscriber, @
     func didReceive(_ payloads: [MXMetricPayload]) {
         guard let latest = payloads.max(by: { $0.timeStampEnd < $1.timeStampEnd }) else { return }
         let defaults = UserDefaults.standard
+        if let previous = Self.lastMetricDate, latest.timeStampEnd < previous { return }
+        defaults.set(latest.timeStampBegin, forKey: Self.metricStartKey)
+        defaults.set(latest.latestApplicationVersion, forKey: Self.metricVersionKey)
+        defaults.set(latest.metaData?.applicationBuildVersion, forKey: Self.metricBuildKey)
+        defaults.set(latest.includesMultipleApplicationVersions, forKey: Self.mixedVersionsKey)
         defaults.set(latest.memoryMetrics?.peakMemoryUsage.converted(to: .megabytes).value, forKey: Self.memoryKey)
         defaults.set(latest.cpuMetrics?.cumulativeCPUTime.converted(to: .seconds).value, forKey: Self.cpuKey)
         defaults.set(latest.timeStampEnd, forKey: Self.metricDateKey)
