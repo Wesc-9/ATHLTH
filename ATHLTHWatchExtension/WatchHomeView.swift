@@ -303,7 +303,7 @@ struct WatchHomeView: View {
     }
 
     private func recipeRow(_ recipe: WatchPreparedWorkoutTransfer) -> some View {
-        let ready = (recipe.routeID == nil || recipe.routeID.flatMap { routeStore.route(with: $0) } != nil)
+        let ready = (recipe.sharedLobbySourceID != nil || recipe.routeID == nil || recipe.routeID.flatMap { routeStore.route(with: $0) } != nil)
             && routeStore.automaticStartCountdownSeconds == nil && workoutManager.canAcceptPreparedWorkout()
         return VStack(spacing: 3) {
         Button { launch(recipe) } label: {
@@ -311,7 +311,8 @@ struct WatchHomeView: View {
                 Image(systemName: recipe.kind.systemImage).foregroundStyle(WatchTheme.planAccent)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(recipe.title).font(.headline).lineLimit(2)
-                    Text(recipe.summary).font(.caption2).foregroundStyle(WatchTheme.planSecondary)
+                    Text(recipe.sharedLobbySourceID == nil ? recipe.summary : tr("Shared workout", "Fellesøkt"))
+                        .font(.caption2).foregroundStyle(WatchTheme.planSecondary)
                 }
                 Spacer(minLength: 2)
                 Image(systemName: ready ? "play.circle.fill" : "arrow.triangle.2.circlepath")

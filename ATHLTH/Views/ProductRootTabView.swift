@@ -4057,7 +4057,8 @@ struct ATHLTHHomeView: View {
                         distanceKilometers: workout.targetDistanceKilometers,
                         routeID: recipe.routeID, runningWorkout: recipe.runningWorkout,
                         audioCoach: recipe.audioCoach, strengthWorkout: recipe.strengthWorkout,
-                        indoor: recipe.indoor, updatedAt: Date()
+                        indoor: recipe.indoor, updatedAt: Date(),
+                        sharedLobbySourceID: recipe.sharedLobbySourceID
                     ))
                 }
             }

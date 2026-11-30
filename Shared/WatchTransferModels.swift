@@ -1547,6 +1547,7 @@ struct WatchTodayWorkoutTransfer: Codable, Hashable {
     /// Optional, preserving the exact indoor intent when the phone sends it.
     var indoor: Bool? = nil
     var updatedAt: Date
+    var sharedLobbySourceID: UUID? = nil
 }
 
 /// One canonical launch adapter for the Watch's Today and prepared cards.
@@ -1570,7 +1571,8 @@ enum ATHLTHWatchTodayLaunchAdapter {
             strengthWorkout: today.strengthWorkout,
             plannedPlanID: today.planID,
             plannedSessionID: today.workoutID,
-            updatedAt: today.updatedAt
+            updatedAt: today.updatedAt,
+            sharedLobbySourceID: today.sharedLobbySourceID
         )
     }
 }

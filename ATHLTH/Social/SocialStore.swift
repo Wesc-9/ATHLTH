@@ -1638,7 +1638,10 @@ final class SocialStore: ObservableObject {
                     let started = independent
                         ? await enableIndependentWorkoutStart(sessionID: id)
                         : await scheduleCoordinatedWorkoutStart(sessionID: id, countdownSeconds: 3)
-                    return result(started ? .waiting : .unavailable)
+                    guard started else { return result(.unavailable) }
+                    if let scheduled = workoutSessions.first(where: { $0.id == id })?.coordinatedStartAt,
+                       scheduled > Date() { return result(.countdown, scheduled) }
+                    return result(.waiting)
                 }
                 return result(.start)
             }
