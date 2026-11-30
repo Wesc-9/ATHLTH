@@ -319,6 +319,50 @@ enum ATHLTHLobbyPhase: Equatable {
     }
 }
 
+struct ATHLTHLobbyTrackMarker: Identifiable {
+    let id: UUID
+    let name: String
+    let profile: SocialProfileCard?
+    let accepted: Bool
+    var fraction: Double? = nil
+    var metric: String? = nil
+
+    // First quarter is the invitation stage. Remaining track is measured training.
+    var position: Double? {
+        guard accepted else { return 0 }
+        guard let fraction, fraction.isFinite else { return nil }
+        return 0.25 + 0.75 * min(1, max(0, fraction))
+    }
+
+    static func workout(person: SocialWorkoutParticipantRecord, profile: SocialProfileCard?,
+                        state: SocialWorkoutLiveStateRecord?, targetKilometers: Double?) -> Self {
+        let accepted = person.state == .creator || person.state == .accepted
+        var fraction: Double? = person.workoutStartedAt == nil ? 0 : nil
+        var metric: String?
+        if let targetKilometers, targetKilometers.isFinite, targetKilometers > 0,
+           let meters = state?.payload.distanceMeters, meters.isFinite, meters >= 0 {
+            fraction = meters / (targetKilometers * 1000)
+            metric = (meters / 1000).formatted(.number.precision(.fractionLength(1))) + " km"
+        } else if let payload = state?.payload,
+                  let progress = payload.progress ?? payload.exercises.flatMap(SocialWorkoutProgress.strength),
+                  progress.total > 0 {
+            fraction = progress.fraction
+            metric = "\(progress.completed)/\(progress.total)"
+        } else if let seconds = state?.payload.elapsedSeconds, seconds.isFinite, seconds >= 0 {
+            metric = "\(Int(seconds / 60)) min"
+        }
+        if person.workoutFinishedAt != nil {
+            fraction = 1
+            metric = ATHLTHLocalization.choose(english: "Done", norwegian: "Fullført")
+        }
+        if let state, Date().timeIntervalSince(state.updatedAt) > 20, person.isTraining {
+            metric = (metric ?? "") + " · " + ATHLTHLocalization.choose(english: "Last known", norwegian: "Sist kjent")
+        }
+        return Self(id: person.userID, name: person.displayNameSnapshot, profile: profile,
+                    accepted: accepted, fraction: fraction, metric: metric)
+    }
+}
+
 struct ATHLTHLobbyStatusCard: View {
     let phase: ATHLTHLobbyPhase
     let total: Int
@@ -326,24 +370,75 @@ struct ATHLTHLobbyStatusCard: View {
     let approved: Int
     let ready: Int
     var detail: String? = nil
+    var markers: [ATHLTHLobbyTrackMarker] = []
+    var finishLabel: String? = nil
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
 
     var body: some View {
-        ATHLTHTrainTogetherSurface(spacing: 12) {
+        ATHLTHTrainTogetherSurface(spacing: 10) {
             HStack {
                 Text(phase.title).font(.headline)
                 Spacer()
                 Image(systemName: phase.symbol).font(.title2)
                     .foregroundStyle(phase == .cancelled ? Color.red : ATHLTHTrainTogetherDesign.accent)
             }
-            if let count = phase.count(total: total, accepted: accepted, approved: approved, ready: ready), total > 0 {
-                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Text("\(min(max(0, count.0), total))/\(total)")
-                        .font(.system(size: 35, weight: .medium, design: .rounded)).monospacedDigit()
-                    Text(count.1).font(.subheadline).foregroundStyle(.secondary)
+            if phase != .cancelled {
+                let visible = Array(markers.prefix(8))
+                let positioned = visible.filter { $0.position != nil }
+                let unknown = visible.filter { $0.position == nil }
+                GeometryReader { geometry in
+                    let inset: CGFloat = 19
+                    let width = max(0, geometry.size.width - 2 * inset)
+                    let trackY = CGFloat(max(1, positioned.count)) * 38 + 5
+                    let invitation = total > 0 ? min(1, max(0, Double(accepted) / Double(total))) * 0.25 : 0
+                    let fill = max(invitation, positioned.compactMap(\.position).max() ?? 0)
+                    ZStack(alignment: .topLeading) {
+                        Capsule().fill(Color.secondary.opacity(0.19))
+                            .frame(width: width, height: 5).offset(x: inset, y: trackY)
+                        Capsule().fill(ATHLTHTrainTogetherDesign.accent)
+                            .frame(width: width * CGFloat(fill), height: 5).offset(x: inset, y: trackY)
+                        Rectangle().fill(Color.white).frame(width: 2, height: 9)
+                            .offset(x: inset + width * 0.25, y: trackY - 2)
+                        ForEach(Array(positioned.enumerated()), id: \.element.id) { index, marker in
+                            let x = inset + width * CGFloat(marker.position ?? 0)
+                            let y = CGFloat(index) * 38
+                            Rectangle().fill(ATHLTHTrainTogetherDesign.accent.opacity(0.35))
+                                .frame(width: 1, height: max(1, trackY - y - 30))
+                                .offset(x: x, y: y + 30)
+                            avatar(marker).offset(x: x - 15, y: y)
+                        }
+                    }
                 }
-                ProgressView(value: Double(min(max(0, count.0), total)), total: Double(total))
-                    .tint(ATHLTHTrainTogetherDesign.accent)
-                    .accessibilityLabel(phase.title)
+                .frame(height: CGFloat(max(1, positioned.count)) * 38 + 12)
+                GeometryReader { geometry in
+                    let width = max(0, geometry.size.width - 38)
+                    ZStack(alignment: .leading) {
+                        Text(tr("Invited", "Invitert")).fixedSize()
+                        Text(tr("Accepted", "Godtatt")).fixedSize()
+                            .position(x: 19 + width * 0.25, y: 8)
+                        HStack { Spacer(); Text(finishLabel ?? tr("Finish", "Mål")) }
+                    }
+                }.frame(height: 16)
+                    .font(.caption2).foregroundStyle(.secondary)
+                if !unknown.isEmpty {
+                    HStack(spacing: 5) {
+                        ForEach(unknown) { marker in avatar(marker) }
+                        Text(tr("Progress unavailable", "Fremdrift ikke tilgjengelig"))
+                            .font(.caption2).foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                    }
+                }
+                if markers.count > visible.count {
+                    Text("+\(markers.count - visible.count) " + tr("participants", "deltakere"))
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            if let count = phase.count(total: total, accepted: accepted, approved: approved, ready: ready), total > 0 {
+                Text("\(min(max(0, count.0), total))/\(total) " + count.1)
+                    .font(.caption).foregroundStyle(.secondary)
             }
             if let detail, !detail.isEmpty {
                 Text(detail).font(.caption).foregroundStyle(.secondary)
@@ -351,5 +446,20 @@ struct ATHLTHLobbyStatusCard: View {
         }
         .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
         .accessibilityIdentifier("athlth-universal-lobby-status")
+    }
+
+    private func avatar(_ marker: ATHLTHLobbyTrackMarker) -> some View {
+        Group {
+            if let profile = marker.profile {
+                SocialAvatar(profile: profile, size: 30)
+            } else {
+                Text(String(marker.name.prefix(2)).uppercased())
+                    .font(.caption2.weight(.semibold))
+                    .frame(width: 30, height: 30)
+                    .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
+            }
+        }
+        .overlay { Circle().strokeBorder(Color.white, lineWidth: 2) }
+        .accessibilityLabel(marker.name + (marker.metric.map { ", " + $0 } ?? ""))
     }
 }
