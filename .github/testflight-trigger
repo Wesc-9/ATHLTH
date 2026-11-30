@@ -394,3 +394,4 @@ ATHLTH 3.0.8 build 148 — user-authorized TestFlight upload, 2026-11-29.
 
 ATHLTH 3.0.9 build 149 — user-authorized TestFlight upload 2026-11-30; require all exact-commit release gates before signing and upload.
 ATHLTH 3.0.9 build 149 — authorized retry after transient GitHub API JSON failure; retain all exact-commit release checks.
+ATHLTH 3.0.9 build 149 — retry after canonical main-section capture fix; all release gates required.
