@@ -103,7 +103,7 @@ enum ATHLTHWorkoutMainSectionLibrary {
     static func captureAll(_ workouts: [PlannedSession], userID: UUID) -> Int {
         var saved = load(userID: userID)
         var lookup: [UUID: Int] = [:]
-        for (index, item) in saved.enumerated() where lookup[item.sourceWorkoutID] == nil {
+        for (index, item) in saved.enumerated() where item.explicitlySavedAsExercise != true && lookup[item.sourceWorkoutID] == nil {
             lookup[item.sourceWorkoutID] = index
         }
         var changed = false
@@ -113,7 +113,7 @@ enum ATHLTHWorkoutMainSectionLibrary {
             // Presentation keeps recovery rows with the preceding active
             // main phase, even when historic data tags them as .recovery.
             let main = ATHLTHWorkoutTimelinePresentation.sections(
-                for: workout.resolvedWorkoutBlocks
+                for: ATHLTHUnifiedWorkout.editorBlocks(from: workout)
             ).filter { $0.phase == .main }.flatMap(\.blocks)
             guard !main.isEmpty else { continue }
 
