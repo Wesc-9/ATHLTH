@@ -116,6 +116,8 @@ struct WorkoutDeviceRelayEnvelope:
         TimeInterval?
     let ghostUpdates:
         WatchGhostRaceAudioConfiguration?
+    /// Presentation only; older queued commands decode without this field.
+    var simplePresentation: Bool? = nil
     var runEnvironment: RunEnvironment? = nil
     var treadmillInclinePercent: Double? = nil
     let spotifyPlaylist:

@@ -926,6 +926,8 @@ enum WorkoutLaunchCoordinator {
                             configuration.gearIDs
                         )
                 )
+            envelope.simplePresentation = configuration.simplePresentation ??
+                !settings.resolvedAdvancedSetup(for: .running)
             envelope.plannedPlanID = plannedPlanID
             envelope.plannedSessionID = plannedSessionID
             envelope.standaloneSessionID = standaloneSessionID
@@ -1485,6 +1487,8 @@ enum WorkoutLaunchCoordinator {
                             configuration.gearIDs
                         )
                 )
+            envelope.simplePresentation = configuration.simplePresentation ??
+                !settings.resolvedAdvancedSetup(for: .walking)
             envelope.plannedPlanID = plannedPlanID
             envelope.plannedSessionID = plannedSessionID
             envelope.standaloneSessionID = standaloneSessionID

@@ -3,6 +3,7 @@ import SwiftUI
 struct WorkoutStartOptionsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var favorites: LibraryFavoritesStore
     @EnvironmentObject private var appSession: AppSessionStore
     @EnvironmentObject private var settings: AppSettingsStore
     @EnvironmentObject private var spotify: SpotifyPlaybackStore
@@ -178,6 +179,9 @@ struct WorkoutStartOptionsView: View {
                         )
                     }
 
+                    if trackingMode == .simple && startType == .free {
+                        simpleStrengthFavorites
+                    }
                     strengthTypeSelector
                     ATHLTHQuickStartBuildButton(title: startType == .free
                         ? ATHLTHLocalization.choose(english: "Build your own workout", norwegian: "Bygg egen økt")
@@ -219,6 +223,7 @@ struct WorkoutStartOptionsView: View {
                         advanced: trackingMode == .advanced,
                         showOnIPad: $showOnIPad,
                         iPadAvailable: ATHLTHDeviceRole.isIPhone && registeredIPad.hasRegisteredIPad,
+                        activeTools: simpleActiveStrengthTools,
                         detail: { tool in strengthStartToolDetail(tool) }
                     )
 
@@ -302,7 +307,7 @@ struct WorkoutStartOptionsView: View {
                     initialBlocks: startType == .free ? [] : ATHLTHUnifiedWorkout.editorBlocks(from: configuredSession),
                     draftContext: "quick-strength-compose-\(strengthDraftID.uuidString)",
                     initialActivity: .strength,
-                    initialStudioAdvanced: true,
+                    initialStudioAdvanced: trackingMode == .advanced,
                     onAddStandalone: { workout in
                         chosenStrengthTemplate = workout
                         customStrength = true
@@ -597,6 +602,19 @@ struct WorkoutStartOptionsView: View {
                 }
                 .padding(.horizontal, 18)
             }
+            if trackingMode == .simple {
+                ATHLTHSimpleDeviceStartBar(
+                    watchAvailable: appleWatchSelectable,
+                    starting: launchInProgress,
+                    preferWatch: watchConnected && !ATHLTHDeviceRole.isIPad,
+                    supportingText: ATHLTHDeviceRole.isIPad
+                        ? ATHLTHLocalization.choose(
+                            english: "Starts via your signed-in iPhone.",
+                            norwegian: "Startes via din innloggede iPhone.")
+                        : nil,
+                    onStart: { startStrength(using: $0) }
+                )
+            } else {
             ATHLTHQuickStartDeviceLaunchBar(
                 watchAvailable: appleWatchSelectable,
                 onIPhone: { startStrength(using: .iPhone) },
@@ -611,6 +629,7 @@ struct WorkoutStartOptionsView: View {
             )
             .allowsHitTesting(!launchInProgress)
             .opacity(launchInProgress ? 0.65 : 1)
+            }
         }
     }
 
@@ -957,9 +976,61 @@ struct WorkoutStartOptionsView: View {
         }
     }
 
+    private var simpleActiveStrengthTools: Set<ATHLTHQuickStartTool> {
+        var tools: Set<ATHLTHQuickStartTool> = []
+        if audioCoachDraft.enabled { tools.insert(.guidance) }
+        if spotify.isConnected && selectedSpotifyPlaylist != nil { tools.insert(.spotify) }
+        if !selectedGearIDs.isEmpty || selectedTrainingPlace != nil { tools.insert(.equipment) }
+        if !selectedFriendIDs.isEmpty { tools.insert(.partner) }
+        return tools
+    }
+
+    @ViewBuilder
+    private var simpleStrengthFavorites: some View {
+        let records = favorites.favorites.filter {
+            $0.userID == appSession.profile.userID && $0.itemType == .workout
+        }
+        let templates = records.compactMap { record in
+            UUID(uuidString: record.itemID).flatMap { id in
+                appSession.savedWorkoutTemplates.first {
+                    $0.id == id && $0.kind == .strength
+                }
+            }
+        }
+        if !templates.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(ATHLTHLocalization.choose(
+                    english: "Your favorites", norwegian: "Dine favoritter"))
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(Array(templates.prefix(3))) { template in
+                    Button {
+                        chosenStrengthTemplate = template
+                        customStrength = false
+                        showingAllStrengthTypes = false
+                        startType = .workout
+                    } label: {
+                        HStack {
+                            Label(template.title, systemImage: "dumbbell")
+                                .font(.subheadline.weight(.medium))
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .accessibilityHidden(true)
+                        }
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .padding(12)
+                        .frame(minHeight: 48)
+                        .athlthTrainPaper()
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private var strengthTypeSelector: some View {
-        if startType != .free && !showingAllStrengthTypes {
+        if trackingMode == .advanced && startType != .free && !showingAllStrengthTypes {
             ATHLTHQuickStartChosenTypeRow(
                 title: customStrength
                     ? ATHLTHLocalization.choose(english: "Custom strength workout", norwegian: "Egen styrkeøkt")
@@ -987,7 +1058,7 @@ struct WorkoutStartOptionsView: View {
                 case .competition, .route: break
                 }
             }
-            if startType != .free {
+            if trackingMode == .advanced && startType != .free {
                 Button(ATHLTHLocalization.choose(english: "Keep current type", norwegian: "Behold valgt type")) {
                     showingAllStrengthTypes = false
                 }

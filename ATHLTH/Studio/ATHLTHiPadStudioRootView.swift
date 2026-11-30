@@ -1665,6 +1665,8 @@ struct ATHLTHiPadStudioRootView: View {
                         spotifyAutoplay: workout.spotifyAutoplayOnStart ?? false,
                         gearIDs: workout.gearIDs ?? []
                     )
+                    envelope.simplePresentation = !settings.resolvedAdvancedSetup(
+                        for: workout.kind == .walking ? .walking : .running)
                     if let planID = item.planID {
                         envelope.plannedPlanID = planID
                         envelope.plannedSessionID = workout.id

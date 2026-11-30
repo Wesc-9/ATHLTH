@@ -1194,6 +1194,7 @@ struct AppRootView: View {
                         Set(envelope.gearIDs)
                 )
             configuration.advancedWorkout = advancedWorkout
+            configuration.simplePresentation = envelope.simplePresentation
 
             try await WorkoutLaunchCoordinator
                 .startRunQuick(
@@ -1246,6 +1247,7 @@ struct AppRootView: View {
                 )
 
             configuration.route = payload.route
+            configuration.simplePresentation = envelope.simplePresentation
             if payload.workout.isStructuredWorkout {
                 configuration.advancedWorkout = payload.workout
             }
