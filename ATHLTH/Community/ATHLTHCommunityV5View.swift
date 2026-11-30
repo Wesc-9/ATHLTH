@@ -203,6 +203,7 @@ struct ATHLTHCommunityV5View: View {
                 }
                 .ignoresSafeArea(.container, edges: extendsToTop ? .top : [])
                 .scrollIndicators(.hidden)
+                .athlthScrollPhaseProbe(.community)
                 .scrollDismissesKeyboard(.interactively)
                 .background(CommunityReferenceStyle.canvas.ignoresSafeArea())
             }
