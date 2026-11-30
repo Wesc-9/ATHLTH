@@ -343,7 +343,7 @@ private struct ATHLTHCompactOutlineArtwork: View {
 
     var body: some View {
         Group {
-            if let id = block.routeID, let route = routes.first(where: { $0.id == id }) {
+            if let id = block.routeID, let route = routes.first(where: { $0.id == id || $0.sharedSourceRouteID == id }) {
                 RouteMapSnapshotThumbnail(route: route, height: 54)
                     .frame(width: 65, height: 54)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
