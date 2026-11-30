@@ -211,6 +211,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
     /// a different week; reopening must not silently jump back to today.
     @SceneStorage("athlth.studio.homeFollowsToday") private var followsToday = true
     @State private var showingReadinessExplanation = false
+    @State private var showingDailyCheckIn = false
     @State private var dailyFormEntry: RecoverySorenessEntry?
 
     private var dailyFormAssessment: ATHLTHDailyFormPolicy.Assessment {
@@ -401,21 +402,16 @@ struct ATHLTHStudioEditorialDashboardView: View {
                             let upcoming = nextWorkouts(from: home.upcoming)
 
                             if split {
-                                StudioHomeEqualCardRow(
-                                    spacing: 18,
-                                    rightWidth: min(390, max(270, min(width, 1500) * 0.30))
-                                ) {
-                                    nextWorkoutCard(
-                                        upcoming,
-                                        availableWidth: max(280, min(width, 1500) - 44 - 18 -
-                                            min(390, max(270, min(width, 1500) * 0.30)) - 32)
-                                    )
+                                StudioHomeEqualCardRow(spacing: 18,
+                                    rightWidth: min(390, max(270, min(width, 1500) * 0.30))) {
+                                    ATHLTHStudioHomeAgendaCard(onOpenWorkout: onOpenWorkout)
                                     compactReadinessCard
                                 }
                             } else {
-                                nextWorkoutCard(upcoming, availableWidth: max(280, width - 64))
+                                ATHLTHStudioHomeAgendaCard(onOpenWorkout: onOpenWorkout)
                                 compactReadinessCard
                             }
+                            nextWorkoutCard(upcoming, availableWidth: max(280, min(width, 1500) - 64))
 
                             weekCard(week, width: width)
                             progressCard(wide: split, data: home.analytics, week: week)
@@ -524,6 +520,9 @@ struct ATHLTHStudioEditorialDashboardView: View {
         }
         .onDisappear {
             pendingProjectionTask?.cancel()
+        }
+        .sheet(isPresented: $showingDailyCheckIn) {
+            NavigationStack { RecoverySorenessLogView(store: RecoverySorenessStore(accountID: session.profile.userID)) }
         }
         .sheet(isPresented: $showingReadinessExplanation) {
             ATHLTHReadinessExplanationSheet(
@@ -720,7 +719,9 @@ struct ATHLTHStudioEditorialDashboardView: View {
                     canStart: canStart(item),
                     onOpen: { onOpenWorkout(item) },
                     onStart: { onStartWorkout(item) },
-                    featured: true
+                    featured: true,
+                    onCheckIn: Calendar.current.isDateInToday(item.date) ? { showingDailyCheckIn = true } : nil,
+                    checkedIn: dailyFormEntry != nil
                 )
                 .contextMenu { workoutActions(item) }
             } else {
@@ -1792,5 +1793,159 @@ struct ATHLTHStudioEditorialDashboardView: View {
         let weekIndex = max(0, min(plan.weeks.count - 1, days / 7))
         return tr("Week \(weekIndex + 1) of \(plan.weeks.count)",
                   "Uke \(weekIndex + 1) av \(plan.weeks.count)")
+    }
+}
+
+
+/// Studio uses the same agenda window, entries and ordering as iPhone Home.
+private struct ATHLTHStudioHomeAgendaCard: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var health: HealthKitManager
+    @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @EnvironmentObject private var community: CommunityEventStore
+    @EnvironmentObject private var groups: CommunityGroupStore
+    @EnvironmentObject private var tournaments: ATHLTHTournamentCalendarStore
+    @Environment(\.scenePhase) private var scenePhase
+    let onOpenWorkout: (ATHLTHStudioSchedule.Occurrence) -> Void
+    @State private var all = false
+    @State private var pending: ATHLTHStudioSchedule.Occurrence?
+    @State private var completed: [SocialPublishableWorkout] = []
+    private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+
+    private var entries: [HomeAgendaEntry] {
+        let personal = community.events.filter { item in
+            item.event.status == "upcoming" && (item.event.creatorID == session.profile.userID ||
+                item.participantRows.contains { $0.userID == session.profile.userID && ($0.attendanceStatus == .going || $0.attendanceStatus == .maybe) })
+        }
+        let groupSnapshot = groups.homeCalendarContent(in: HomeTodayCalendarSchedule.upcomingInterval())
+        let accepted = Set(groupSnapshot.responses.filter { $0.status == "going" || $0.status == "maybe" }.map(\.eventID))
+        let club = groupSnapshot.events.filter {
+            $0.status != "cancelled" && $0.status != "draft" && ($0.creatorID == session.profile.userID || accepted.contains($0.id))
+        }
+        let plannedStarts = HomeTodayCalendarSchedule.workouts(plan: session.activePlan, standalone: session.standalonePlannedSessions)
+            .compactMap { session.recordedTimes(for: $0.id)?.startedAt }
+        let recorded = completed.filter {
+            HomeTodayRecordedWorkoutPolicy.shouldShow(startedAt: $0.startDate, endedAt: $0.endDate,
+                plannedRecordedStarts: plannedStarts, today: Date())
+        }
+        return ATHLTHSharedHomeAgenda.entries(session: session, completedToday: recorded,
+            personal: personal, club: club, tournamentCalendar: tournaments, groups: groups)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(tr("Calendar", "Kalender")).font(.system(size: 23, weight: .medium, design: .serif))
+                Spacer()
+                Button { all = true } label: {
+                    Label(tr("See all", "Se alle"), systemImage: "chevron.right")
+                        .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHStudioStyle.gold)
+                }.buttonStyle(.plain)
+            }
+            if entries.isEmpty {
+                Label(tr("Nothing on the calendar", "Ingen aktiviteter i kalenderen"), systemImage: "calendar")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 130)
+            } else {
+                agenda(Array(entries.prefix(4)), inSheet: false)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 222, maxHeight: .infinity, alignment: .topLeading)
+        .background(.white, in: RoundedRectangle(cornerRadius: 20))
+        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(ATHLTHStudioStyle.outline.opacity(0.5), lineWidth: 0.7).allowsHitTesting(false) }
+        .sheet(isPresented: $all, onDismiss: {
+            if let pending { self.pending = nil; onOpenWorkout(pending) }
+        }) {
+            NavigationStack {
+                ScrollView { agenda(entries, inSheet: true).padding(20) }
+                    .navigationTitle(tr("Calendar", "Kalender"))
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close", "Lukk")) { all = false } } }
+            }.presentationSizing(.page)
+        }
+        .task(id: "\(session.profile.userID)-\(scenePhase == .active)") {
+            completed = []
+            guard session.signedIn, scenePhase == .active else { return }
+            reloadRecordings()
+            let owner = session.profile.userID
+            async let personal: Void = community.refresh()
+            async let group: Void = refreshGroups()
+            _ = await tournaments.refresh(for: owner)
+            _ = await (personal, group)
+        }
+        .onReceive(health.$workouts) { _ in reloadRecordings() }
+        .onReceive(strength.$workoutHistory) { _ in reloadRecordings() }
+        .onChange(of: phone.historyRevision) { _, _ in reloadRecordings() }
+    }
+    private func refreshGroups() async {
+        await groups.refresh()
+        guard !Task.isCancelled else { return }
+        await groups.refreshHomeCalendar(in: HomeTodayCalendarSchedule.upcomingInterval())
+    }
+    private func reloadRecordings() {
+        guard session.signedIn else { completed = []; return }
+        completed = HomePersonalWorkoutCatalog.mergeRecent(healthSummaries: health.workouts,
+            strengthHistory: strength.workoutHistory, phoneHistory: phone.recordingAccountID == session.profile.userID ? phone.history : [])
+    }
+    private func agenda(_ rows: [HomeAgendaEntry], inSheet: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
+                if index == 0 || rows[index - 1].day != entry.day {
+                    Text((Calendar.current.isDateInToday(entry.day) ? tr("Today", "I dag") : entry.day.formatted(.dateTime.weekday(.wide)).capitalized)
+                         + " · " + entry.day.formatted(.dateTime.day().month(.abbreviated)))
+                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                }
+                row(entry, inSheet: inSheet)
+            }
+        }
+    }
+    @ViewBuilder private func row(_ entry: HomeAgendaEntry, inSheet: Bool) -> some View {
+        switch entry.payload {
+        case .planned(let workout):
+            let end = session.recordedTimes(for: workout.id)?.endedAt
+            Button {
+                let planID = HomeWeeklyProgressCalendar.containingPlanID(for: workout, in: session.activePlan)
+                let occurrence = ATHLTHStudioSchedule.Occurrence(id: "agenda-\(workout.id)", workout: workout, date: entry.day, planTitle: nil, planID: planID)
+                if inSheet { pending = occurrence; all = false } else { onOpenWorkout(occurrence) }
+            } label: {
+                line(workout.title, time: end ?? workout.scheduledStart,
+                     symbol: end == nil ? workout.kind.systemImage : "checkmark.circle.fill",
+                     cancelled: end == nil && workout.cancelledAt != nil)
+            }.buttonStyle(.plain).disabled(end == nil && workout.cancelledAt != nil)
+        case .recorded(let workout):
+            NavigationLink { WorkoutHistoryDetailView(workout: workout) } label: {
+                line(workout.title, time: workout.endDate, symbol: "checkmark.circle.fill")
+            }.buttonStyle(.plain)
+        case .tournament(let item):
+            if let tournament = tournaments.tournament(for: item.tournamentID) {
+                NavigationLink { ATHLTHTournamentLiveDetailView(tournament: tournament) } label: {
+                    line(item.exerciseTitle, time: entry.time, symbol: "trophy")
+                }.buttonStyle(.plain)
+            }
+        case .personal(let event):
+            NavigationLink { CommunityEventDetailView(eventID: event.id) } label: {
+                line(event.event.title, time: entry.time, symbol: event.event.activityType.systemImage)
+            }.buttonStyle(.plain)
+        case .club(let event):
+            if let group = groups.group(for: event.groupID) {
+                NavigationLink { CommunityGroupEventDetailView(group: group, event: event) } label: {
+                    line(event.title, time: entry.time, symbol: "person.3")
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+    private func line(_ title: String, time: Date?, symbol: String, cancelled: Bool = false) -> some View {
+        HStack(spacing: 9) {
+            Text(time?.formatted(date: .omitted, time: .shortened) ?? "—")
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 46, alignment: .leading)
+            Image(systemName: symbol).foregroundStyle(ATHLTHStudioStyle.gold).frame(width: 20)
+            Text(title).font(.subheadline.weight(.medium)).strikethrough(cancelled).lineLimit(2)
+            Spacer(minLength: 4)
+            if cancelled { Text(tr("Cancelled", "Avlyst")).font(.caption2).foregroundStyle(.secondary) }
+            else { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary) }
+        }.foregroundStyle(ATHLTHStudioStyle.ink).padding(9)
+            .background(ATHLTHStudioStyle.canvas, in: RoundedRectangle(cornerRadius: 10))
     }
 }

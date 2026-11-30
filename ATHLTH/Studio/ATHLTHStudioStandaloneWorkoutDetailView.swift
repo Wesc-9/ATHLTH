@@ -8,6 +8,11 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
     @EnvironmentObject private var session: AppSessionStore
 
     let workoutID: UUID
+    @EnvironmentObject private var social: SocialStore
+    @State private var showingCheckIn = false
+    @State private var showingLobby = false
+    @State private var dailyEntry: RecoverySorenessEntry?
+    private var shared: Bool { workout.map(ATHLTHStudioSharedWorkoutStatus.isShared) ?? false }
 
     @State private var editing = false
     @State private var original: PlannedSession?
@@ -45,7 +50,7 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
                         }
                     }
                     .padding(24)
-                    .frame(maxWidth: 630)
+                    .frame(maxWidth: 1100)
                     .frame(maxWidth: .infinity)
                 } else {
                     ContentUnavailableView(
@@ -72,14 +77,26 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
                             Button(tr("Save", "Lagre")) { save() }
                                 .fontWeight(.semibold)
                         } else {
-                            Button(tr("Edit", "Rediger")) { beginEdit() }
+                            Button(tr("Edit", "Rediger")) {
+                                if shared { showingLobby = true } else { beginEdit() }
+                            }
                         }
                     }
                 }
             }
         }
-        .frame(minWidth: 320, idealWidth: 620, maxWidth: 720)
-        .frame(minHeight: 460, idealHeight: 675)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: session.profile.userID) { reloadCheckIn() }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("athlth.dailyCheckInDidUpdate"))) { _ in reloadCheckIn() }
+        .sheet(isPresented: $showingCheckIn) {
+            NavigationStack { RecoverySorenessLogView(store: RecoverySorenessStore(accountID: session.profile.userID)) }
+        }
+        .sheet(isPresented: $showingLobby) {
+            if let workout {
+                PlannedWorkoutLobbyView(workout: workout)
+                    .presentationDetents([.large])
+            }
+        }
         .alert(
             tr("Workout not saved", "Økten ble ikke lagret"),
             isPresented: Binding(
@@ -97,7 +114,7 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label(
-                    tr("INDEPENDENT WORKOUT", "FRITTSTÅENDE ØKT"),
+                    shared ? tr("SHARED WORKOUT", "FELLESØKT") : tr("INDEPENDENT WORKOUT", "FRITTSTÅENDE ØKT"),
                     systemImage: workout.kind.systemImage
                 )
                 .font(.caption.weight(.semibold))
@@ -118,7 +135,7 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             }
-            Text(tr(
+            Text(shared ? tr("Train together", "Tren sammen") : tr(
                 "Scheduled separately from training programs",
                 "Planlagt utenfor treningsprogrammene"
             ))
@@ -132,61 +149,50 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
 
     private func overview(_ workout: PlannedSession) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                summaryMetric(
-                    title: tr("Activity", "Aktivitet"),
-                    value: workout.kind.title,
-                    symbol: workout.kind.systemImage
-                )
-                summaryMetric(
-                    title: tr("Duration", "Varighet"),
-                    value: workout.durationMinutes.map { "\($0) min" } ?? "—",
-                    symbol: "clock"
-                )
-                if let distance = workout.targetDistanceKilometers {
-                    summaryMetric(
-                        title: tr("Distance", "Distanse"),
-                        value: String(format: "%.1f km", distance),
-                        symbol: "point.bottomleft.forward.to.point.topright.scurvepath"
-                    )
+            if shared {
+                ATHLTHStudioSharedWorkoutStatus(workout: workout, showsPeople: true)
+                    .padding(18)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 20))
+                Button { showingLobby = true } label: {
+                    Label(tr("Open lobby", "Åpne lobby"), systemImage: "person.2")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }.buttonStyle(.borderedProminent).tint(ATHLTHStudioStyle.gold)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 12)], spacing: 12) {
+                summaryMetric(title: tr("Activity", "Aktivitet"), value: workout.kind.title, symbol: workout.kind.systemImage)
+                summaryMetric(title: tr("Duration", "Varighet"), value: ATHLTHPlannedWorkoutPresentation.duration(for: workout) ?? "—", symbol: "clock")
+                summaryMetric(title: tr("Distance / format", "Distanse / format"),
+                    value: workout.targetDistanceKilometers.map { String(format: "%.1f km", $0) }
+                        ?? (shared ? tr("Train together", "Tren sammen") : tr("Individual", "Egen økt")), symbol: "map")
+                if let start = workout.scheduledStart, Calendar.current.isDateInToday(start) {
+                    Button { showingCheckIn = true } label: {
+                        summaryMetric(title: tr("Check-in", "Innsjekk"), value: dailyEntry == nil ? tr("Check in", "Sjekk inn") : tr("Completed", "Registrert"),
+                                      symbol: dailyEntry == nil ? "heart.text.square" : "checkmark.circle.fill")
+                    }.buttonStyle(.plain)
                 }
             }
 
-            if !workout.resolvedWorkoutBlocks.isEmpty || !workout.exercises.isEmpty {
-                VStack(alignment: .leading, spacing: 11) {
-                    Text(tr("Workout structure", "Øktens oppbygning"))
-                        .font(.headline)
-                        .foregroundStyle(ATHLTHStudioStyle.ink)
+            if let route = workout.routeID.flatMap({ id in session.savedRoutes.first { $0.id == id || $0.sharedSourceRouteID == id } }) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(tr("Route", "Rute")).font(.headline)
+                    RouteMapSnapshotThumbnail(route: route, height: 250)
+                        .clipShape(RoundedRectangle(cornerRadius: 15))
+                    Text(route.name).font(.headline)
+                    Text(String(format: "%.1f km", route.distanceKilometers)).font(.subheadline).foregroundStyle(.secondary)
+                }.padding(18).background(.white, in: RoundedRectangle(cornerRadius: 20))
+            } else if workout.routeID != nil {
+                Label(tr("Route map not available yet", "Rutekart ikke tilgjengelig ennå"), systemImage: "map")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
 
-                    if let summary = ATHLTHWorkoutContentSummary.text(for: workout) {
-                        Text(summary)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(
-                        Array(workout.resolvedWorkoutBlocks.enumerated()),
-                        id: \.offset
-                    ) { _, block in
-                        Label(block.title, systemImage: "circle.dotted")
-                            .font(.subheadline)
-                            .foregroundStyle(ATHLTHStudioStyle.ink)
-                    }
-                    ForEach(workout.exercises) { exercise in
-                        HStack(spacing: 10) {
-                            Image(systemName: "dumbbell")
-                                .foregroundStyle(ATHLTHStudioStyle.gold)
-                            Text(exercise.embeddedExercise.displayName)
-                                .font(.subheadline)
-                            Spacer()
-                            Text("\(exercise.sets) " + tr("sets", "sett"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(19)
-                .background(.white, in: RoundedRectangle(cornerRadius: 20))
+            let blocks = workout.resolvedWorkoutBlocks.isEmpty
+                ? ATHLTHUnifiedWorkout.editorBlocks(from: workout) : workout.resolvedWorkoutBlocks
+            if !blocks.isEmpty {
+                ATHLTHWorkoutRecipePreview(title: workout.title, summary: "",
+                    category: workout.workoutCategory ?? (workout.kind == .strength ? "strength" : "running"),
+                    symbol: workout.kind.systemImage, difficulty: nil, durationMinutes: workout.durationMinutes,
+                    blocks: blocks, embeddedInDetails: true)
             }
 
             if let notes = workout.notes, !notes.isEmpty {
@@ -211,6 +217,10 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
+    }
+
+    private func reloadCheckIn() {
+        dailyEntry = session.signedIn ? RecoverySorenessStore(accountID: session.profile.userID).todayEntry : nil
     }
 
     private func summaryMetric(
@@ -341,5 +351,91 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
 
         original = update
         editing = false
+    }
+}
+
+
+/// Read the actual shared draft revision rather than inferring approval
+/// from the calendar's planned flag. Missing data never implies approval.
+struct ATHLTHStudioSharedWorkoutStatus: View {
+    let workout: PlannedSession
+    var showsPeople = false
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var social: SocialStore
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var store = TrainTogetherLiveDraftStore()
+    @State private var loaded = false
+    @State private var loadedAccount: UUID?
+    private var source: UUID { workout.sharedSourceSessionID ?? workout.id }
+    static func isShared(_ workout: PlannedSession) -> Bool {
+        workout.trainTogetherMode != nil || workout.invitedPartnerID != nil || workout.sharedSourceSessionID != nil
+    }
+    private var draft: TrainTogetherLiveDraft? {
+        guard loadedAccount == session.profile.userID, store.errorMessage == nil, store.draft?.sourceWorkoutID == source else { return nil }
+        return store.draft
+    }
+    private var live: SocialWorkoutSessionRecord? {
+        social.workoutSessions.filter { $0.invitePayload?.workout.id == source }
+            .max(by: { $0.createdAt < $1.createdAt })
+    }
+    private var people: [SocialWorkoutParticipantRecord] {
+        guard let live else { return [] }
+        return social.workoutParticipants.filter { $0.sessionID == live.id }
+    }
+    private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+    private var status: (String, String, Color) {
+        if workout.cancelledAt != nil || draft?.cancelledAt != nil || live?.status == .cancelled { return (tr("Cancelled", "Avlyst"), "xmark.circle", .red) }
+        if live?.status == .completed { return (tr("Completed", "Fullført"), "checkmark.circle", .secondary) }
+        if let draft {
+            if draft.bothApproved { return (tr("Workout approved", "Økt godkjent"), "checkmark.circle", .green) }
+            if draft.proposedStart != nil { return (tr("Waiting for time approval", "Venter på godkjenning av tidspunkt"), "clock", .orange) }
+            return (tr("Waiting for approval", "Venter på godkjenning"), "clock", .orange)
+        }
+        if people.contains(where: { $0.state == .declined }) { return (tr("Invitation declined", "Invitasjon avvist"), "xmark.circle", .red) }
+        if people.contains(where: { $0.state == .invited }) { return (tr("Waiting for approval", "Venter på godkjenning"), "clock", .orange) }
+        if !people.isEmpty && people.allSatisfy({ $0.state == .accepted || $0.state == .creator }) {
+            return (tr("Invitation accepted", "Invitasjon godtatt"), "checkmark.circle", .green)
+        }
+        return (loaded && store.errorMessage != nil ? tr("Status unavailable", "Status ikke tilgjengelig") : tr("Approval not confirmed", "Godkjenning ikke bekreftet"), "clock", .orange)
+    }
+    var body: some View {
+        if Self.isShared(workout) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(status.0, systemImage: status.1).font(showsPeople ? .headline : .caption.weight(.semibold)).foregroundStyle(status.2)
+                if showsPeople, let draft {
+                    Text("\((draft.ownerApproved ? 1 : 0) + (draft.partnerApproved ? 1 : 0))/2 " + tr("approved", "har godkjent")).font(.caption).foregroundStyle(.secondary)
+                    Label(draft.isPhysical ? tr("Together in person", "Fysisk sammen") : tr("Separate locations", "Hver for dere"), systemImage: "person.2").font(.subheadline)
+                    ForEach([draft.ownerID, draft.partnerID], id: \.self) { id in
+                        HStack {
+                            Text(id == session.profile.userID ? tr("You", "Du") : social.profile(for: id)?.resolvedName ?? tr("Training partner", "Treningspartner"))
+                            Spacer()
+                            let approved = id == draft.ownerID ? draft.ownerApproved : draft.partnerApproved
+                            Text(approved ? tr("Approved", "Godkjent") : tr("Waiting", "Venter")).foregroundStyle(approved ? Color.green : Color.orange)
+                        }.font(.subheadline)
+                    }
+                } else if showsPeople {
+                    ForEach(people) { person in
+                        HStack {
+                            Text(person.displayNameSnapshot)
+                            Spacer()
+                            Text(person.state == .invited ? tr("Waiting", "Venter") : person.state == .declined ? tr("Declined", "Avvist") : tr("Accepted", "Godtatt"))
+                        }.font(.subheadline)
+                    }
+                }
+            }
+            .task(id: "\(source)-\(session.profile.userID)-\(scenePhase == .active)") {
+                guard session.signedIn, scenePhase == .active else { return }
+                loaded = false
+                loadedAccount = nil
+                let account = session.profile.userID
+                while !Task.isCancelled {
+                    await store.refresh(source)
+                    guard !Task.isCancelled, account == session.profile.userID else { return }
+                    loadedAccount = account
+                    loaded = true
+                    do { try await Task.sleep(for: .seconds(20)) } catch { return }
+                }
+            }
+        }
     }
 }

@@ -416,6 +416,9 @@ struct ATHLTHiPadStudioRootView: View {
         }
         .sheet(item: $selectedStandaloneWorkout) { workout in
             ATHLTHStudioStandaloneWorkoutDetailView(workoutID: workout.id)
+                .presentationSizing(.page)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
         // Keep goal sync live while Studio is foregrounded, as on iPhone.
         .task(id: "\(session.profile.userID.uuidString)|\(session.signedIn)|\(String(describing: scenePhase))") {

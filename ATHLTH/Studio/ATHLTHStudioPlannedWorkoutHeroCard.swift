@@ -13,6 +13,8 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
     let onStart: () -> Void
     var compact: Bool = false
     var featured: Bool = false
+    var onCheckIn: (() -> Void)? = nil
+    var checkedIn = false
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -200,6 +202,10 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
 
+            if ATHLTHStudioSharedWorkoutStatus.isShared(workout), !isCompleted, !isSkipped {
+                ATHLTHStudioSharedWorkoutStatus(workout: workout)
+            }
+
             if let summary = workoutSummary {
                 Text(summary)
                     .font(.system(size: 12))
@@ -223,6 +229,17 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
                                alignment: .leading)
                         .padding(.horizontal, 8)
                         .background(canvas, in: RoundedRectangle(cornerRadius: 8))
+                }
+                if let onCheckIn {
+                    Button(action: onCheckIn) {
+                        Label(checkedIn ? tr("Checked in", "Innsjekket") : tr("Check in", "Innsjekk"),
+                              systemImage: checkedIn ? "checkmark.circle.fill" : "heart.text.square")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(gold)
+                            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                            .padding(.horizontal, 8)
+                            .background(canvas, in: RoundedRectangle(cornerRadius: 8))
+                    }.buttonStyle(.plain)
                 }
             }
 

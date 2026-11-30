@@ -2817,21 +2817,6 @@ struct ATHLTHHomeView: View {
         }
     }
 
-    private enum HomeAgendaPayload {
-        case planned(PlannedSession)
-        case recorded(SocialPublishableWorkout)
-        case tournament(ATHLTHTournamentCalendarItem)
-        case personal(CommunityEventItem)
-        case club(CommunityGroupEventRecord)
-    }
-
-    private struct HomeAgendaEntry: Identifiable {
-        let id: String
-        let day: Date
-        let time: Date?
-        let payload: HomeAgendaPayload
-    }
-
     private var homeAgendaInterval: DateInterval {
         HomeTodayCalendarSchedule.upcomingInterval()
     }
@@ -2844,52 +2829,8 @@ struct ATHLTHHomeView: View {
     }
 
     private var homeAgendaEntries: [HomeAgendaEntry] {
-        let calendar = Calendar.current
-        let days = HomeTodayCalendarSchedule.upcomingDays(calendar: calendar)
-        let completedToday = homeCompletedWorkoutsToday
-        let personal = homeUserCommunityEvents
-        let club = homeUserGroupEvents
-        var entries: [HomeAgendaEntry] = []
-        var seenTournamentIDs = Set<UUID>()
-        for day in days {
-            let planned = HomeTodayCalendarSchedule.workouts(
-                plan: session.activePlan, standalone: session.standalonePlannedSessions,
-                on: day, calendar: calendar
-            )
-            for workout in planned where !workout.isExplicitRestDay {
-                let time = session.recordedTimes(for: workout.id)?.endedAt ?? workout.scheduledStart
-                entries.append(.init(id: "plan-\(workout.id)", day: day, time: time, payload: .planned(workout)))
-            }
-            if calendar.isDateInToday(day) {
-                for workout in completedToday {
-                    entries.append(.init(id: "recorded-\(workout.id)", day: day,
-                                         time: workout.endDate, payload: .recorded(workout)))
-                }
-            }
-            for item in tournamentCalendar.events(on: day) {
-                // An ongoing competition occupies one preview slot, not
-                // a slot for each day of its eligibility window.
-                guard tournamentCalendar.tournament(for: item.tournamentID) != nil,
-                      seenTournamentIDs.insert(item.id).inserted else { continue }
-                entries.append(.init(id: "tournament-\(item.id)", day: day,
-                    time: item.relevantDate(on: day), payload: .tournament(item)))
-            }
-            for event in personal where calendar.isDate(event.event.startsAt, inSameDayAs: day) {
-                entries.append(.init(id: "personal-\(event.id)", day: day,
-                    time: event.event.startsAt, payload: .personal(event)))
-            }
-            for event in club where calendar.isDate(event.startsAt, inSameDayAs: day) {
-                guard groups.group(for: event.groupID) != nil else { continue }
-                entries.append(.init(id: "club-\(event.id)", day: day,
-                    time: event.startsAt, payload: .club(event)))
-            }
-        }
-        return entries.sorted {
-            if $0.day != $1.day { return $0.day < $1.day }
-            let left = $0.time ?? .distantFuture
-            let right = $1.time ?? .distantFuture
-            return left == right ? $0.id < $1.id : left < right
-        }
+        ATHLTHSharedHomeAgenda.entries(session: session, completedToday: homeCompletedWorkoutsToday,
+            personal: homeUserCommunityEvents, club: homeUserGroupEvents, tournamentCalendar: tournamentCalendar, groups: groups)
     }
 
     private func homeAgendaDateLabel(_ date: Date) -> String {
@@ -12981,4 +12922,70 @@ private struct ATHLTHCoordinatedLobbyPresentation: ViewModifier {
                 }
             }
     }
+}
+
+enum HomeAgendaPayload {
+        case planned(PlannedSession)
+        case recorded(SocialPublishableWorkout)
+        case tournament(ATHLTHTournamentCalendarItem)
+        case personal(CommunityEventItem)
+        case club(CommunityGroupEventRecord)
+    }
+
+struct HomeAgendaEntry: Identifiable {
+        let id: String
+        let day: Date
+        let time: Date?
+        let payload: HomeAgendaPayload
+    }
+
+
+@MainActor
+enum ATHLTHSharedHomeAgenda {
+    static func entries(session: AppSessionStore, completedToday: [SocialPublishableWorkout], personal: [CommunityEventItem], club: [CommunityGroupEventRecord], tournamentCalendar: ATHLTHTournamentCalendarStore, groups: CommunityGroupStore) -> [HomeAgendaEntry] {
+        let calendar = Calendar.current
+        let days = HomeTodayCalendarSchedule.upcomingDays(calendar: calendar)
+        var entries: [HomeAgendaEntry] = []
+        var seenTournamentIDs = Set<UUID>()
+        for day in days {
+            let planned = HomeTodayCalendarSchedule.workouts(
+                plan: session.activePlan, standalone: session.standalonePlannedSessions,
+                on: day, calendar: calendar
+            )
+            for workout in planned where !workout.isExplicitRestDay {
+                let time = session.recordedTimes(for: workout.id)?.endedAt ?? workout.scheduledStart
+                entries.append(.init(id: "plan-\(workout.id)", day: day, time: time, payload: .planned(workout)))
+            }
+            if calendar.isDateInToday(day) {
+                for workout in completedToday {
+                    entries.append(.init(id: "recorded-\(workout.id)", day: day,
+                                         time: workout.endDate, payload: .recorded(workout)))
+                }
+            }
+            for item in tournamentCalendar.events(on: day) {
+                // An ongoing competition occupies one preview slot, not
+                // a slot for each day of its eligibility window.
+                guard tournamentCalendar.tournament(for: item.tournamentID) != nil,
+                      seenTournamentIDs.insert(item.id).inserted else { continue }
+                entries.append(.init(id: "tournament-\(item.id)", day: day,
+                    time: item.relevantDate(on: day), payload: .tournament(item)))
+            }
+            for event in personal where calendar.isDate(event.event.startsAt, inSameDayAs: day) {
+                entries.append(.init(id: "personal-\(event.id)", day: day,
+                    time: event.event.startsAt, payload: .personal(event)))
+            }
+            for event in club where calendar.isDate(event.startsAt, inSameDayAs: day) {
+                guard groups.group(for: event.groupID) != nil else { continue }
+                entries.append(.init(id: "club-\(event.id)", day: day,
+                    time: event.startsAt, payload: .club(event)))
+            }
+        }
+        return entries.sorted {
+            if $0.day != $1.day { return $0.day < $1.day }
+            let left = $0.time ?? .distantFuture
+            let right = $1.time ?? .distantFuture
+            return left == right ? $0.id < $1.id : left < right
+        }
+    }
+
 }
