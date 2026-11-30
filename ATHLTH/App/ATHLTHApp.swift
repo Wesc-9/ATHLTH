@@ -529,13 +529,12 @@ private struct ATHLTHSceneRootView: View {
         )) { _ in
             guard appSession.signedIn, scenePhase == .active else { return }
             Task { await accountService.syncWorkoutSetup(session: appSession, settings: settings) }
-            // StoreKit, Cloud Backup and Studio plan sync each retain their
-            // own permission/account checks. Offline saves are never gated
-            // on these network operations.
-            studioPlanSync.scheduleSync(session: appSession)
-            audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)
-            strengthAccountSync.scheduleSync(
-                session: appSession, strength: strengthWorkout
+            // All account domains, including goals, retry on reconnect.
+            // Their local journals and permission checks remain authoritative.
+            ATHLTHAccountTrainingSyncCoordinator.schedule(
+                session: appSession, settings: settings, goals: goals, strength: strengthWorkout,
+                plans: studioPlanSync, goalSync: goalAccountSync,
+                audio: audioCoachAccountSync, history: strengthAccountSync
             )
             notifications.scheduleAccountSync()
             Task { await messaging.refreshPreferences() }

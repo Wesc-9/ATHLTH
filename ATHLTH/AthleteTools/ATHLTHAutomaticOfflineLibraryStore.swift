@@ -11,6 +11,7 @@ enum ATHLTHOfflineLibraryPreparationPolicy {
         let sessions = plan.weeks.flatMap(\.days).flatMap(\.sessions)
         return Set(
             sessions.compactMap(\.routeID) +
+            sessions.flatMap(\.resolvedWorkoutBlocks).compactMap(\.routeID) +
             sessions.compactMap { $0.runningWorkout?.routeID } +
             sessions.flatMap { $0.runningWorkouts ?? [] }.compactMap(\.routeID)
         )
@@ -20,7 +21,9 @@ enum ATHLTHOfflineLibraryPreparationPolicy {
         for plan: TrainingPlan, from routes: [TrainingRoute]
     ) -> [TrainingRoute] {
         let referenced = routeIDs(in: plan)
-        return routes.filter { referenced.contains($0.id) }
+        return routes.filter { route in
+            referenced.contains(route.id) || route.sharedSourceRouteID.map { referenced.contains($0) } == true
+        }
     }
 
     static func needsLocalSnapshot(
@@ -91,6 +94,7 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
     private var latestRoutes: [TrainingRoute] = []
     private var active = false
     private var work: Task<Void, Never>?
+    private var pendingPreparation = false
     private var lastMediaAttemptByPlan: [UUID: Date] = [:]
 
     init() {
@@ -128,7 +132,7 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
     ) {
         if signedInAccountID != userID {
             work?.cancel()
-            work = nil
+            pendingPreparation = false
             signedInAccountID = userID
             lastMediaAttemptByPlan = [:]
             if let userID {
@@ -143,19 +147,28 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
         if active {
             schedule()
         } else {
+            pendingPreparation = false
             work?.cancel()
-            work = nil
         }
     }
 
     private func schedule() {
         guard active, signedInAccountID != nil else { return }
-        work?.cancel()
+        // Do not start a second preparation while the pack store is busy.
+        // A changed plan is processed as soon as the prior pass unwinds.
+        if work != nil { pendingPreparation = true; return }
         work = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.work = nil
+                if self.pendingPreparation {
+                    self.pendingPreparation = false
+                    self.schedule()
+                }
+            }
             do {
                 try await Task.sleep(for: .milliseconds(550))
             } catch { return }
-            guard let self else { return }
             await self.prepareCurrentLibrary()
         }
     }
@@ -197,6 +210,5 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
                 includeMedia: true
             )
         }
-        work = nil
     }
 }

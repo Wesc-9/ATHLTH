@@ -147,12 +147,16 @@ final class ATHLTHGoalAccountSyncStore: ObservableObject {
     private var accountID: UUID?
     private var scheduledTask: Task<Void, Never>?
     private var acknowledgement: Acknowledgement?
+    private var accountGeneration = UUID()
+    private var pendingSync = false
 
     func switchAccount(_ userID: UUID?) {
         guard accountID != userID else { return }
         scheduledTask?.cancel()
         scheduledTask = nil
         accountID = userID
+        accountGeneration = UUID()
+        pendingSync = false
         isSyncing = false
         conflictingGoalIDs = []
         conflictingMeasurementIDs = []
@@ -170,8 +174,9 @@ final class ATHLTHGoalAccountSyncStore: ObservableObject {
     }
 
     func scheduleSync(session: AppSessionStore, goals: GoalStore) {
-        guard session.signedIn else { return }
+        guard session.signedIn, !session.previewModeEnabled else { return }
         switchAccount(session.profile.userID)
+        if isSyncing { pendingSync = true; return }
         // Debounce high-frequency updates, including automatic milestone writes.
         scheduledTask?.cancel()
         scheduledTask = Task { [weak self, weak session, weak goals] in
@@ -187,17 +192,29 @@ final class ATHLTHGoalAccountSyncStore: ObservableObject {
         session: AppSessionStore,
         goals: GoalStore
     ) async {
-        guard !isSyncing, session.signedIn,
+        guard !isSyncing, session.signedIn, !session.previewModeEnabled,
               let userID = accountID, userID == session.profile.userID,
               goals.ownerAccountID == userID,
               client.auth.currentUser?.id == userID
         else { return }
         guard !Self.activeAccounts.contains(userID) else { return }
+        let generation = accountGeneration
         Self.activeAccounts.insert(userID)
         isSyncing = true
         defer {
             Self.activeAccounts.remove(userID)
-            isSyncing = false
+            if accountGeneration == generation {
+                isSyncing = false
+                if pendingSync {
+                    pendingSync = false
+                    scheduleSync(session: session, goals: goals)
+                }
+            }
+        }
+        func ownsSync() -> Bool {
+            !Task.isCancelled && accountGeneration == generation && accountID == userID &&
+                session.signedIn && !session.previewModeEnabled && session.profile.userID == userID &&
+                goals.ownerAccountID == userID && client.auth.currentUser?.id == userID
         }
 
         let capturedLocalGoals = goals.goals
@@ -212,9 +229,7 @@ final class ATHLTHGoalAccountSyncStore: ObservableObject {
                 .eq("user_id", value: userID)
                 .limit(1)
                 .execute().value
-            guard accountID == userID, session.profile.userID == userID,
-                  goals.ownerAccountID == userID,
-                  client.auth.currentUser?.id == userID else { return }
+            guard ownsSync() else { return }
 
             let remoteRevision = rows.first?.revision ?? 0
             let document = try rows.first.map { try Self.decode($0.body_base64) }
@@ -253,9 +268,7 @@ final class ATHLTHGoalAccountSyncStore: ObservableObject {
                     .execute().value
                 didUpload = true
             }
-            guard accountID == userID, session.profile.userID == userID,
-                  goals.ownerAccountID == userID,
-                  client.auth.currentUser?.id == userID else { return }
+            guard ownsSync() else { return }
 
             // Do not replace a more recent edit made during the upload.
             guard goals.goals == capturedLocalGoals else {
@@ -288,7 +301,7 @@ final class ATHLTHGoalAccountSyncStore: ObservableObject {
                 norwegian: "Målene dine er synkronisert."
             )
         } catch {
-            guard accountID == userID else { return }
+            guard ownsSync() else { return }
             lastSyncError = error.localizedDescription
             status = ATHLTHLocalization.choose(
                 english: "Goals are safe offline. Sync failed: ",

@@ -216,4 +216,23 @@ final class ATHLTHOfflineLibraryPreparationTests: XCTestCase {
         })
         XCTAssertTrue(ATHLTHOfflineRouteTraceGeometry.normalizedPoints([]).isEmpty)
     }
+
+    func testOfflinePlanResolvesImportedRouteByOriginalSharedIdentity() {
+        var saved = plan()
+        let source = UUID()
+        saved.weeks[0].days[0].sessions.append(PlannedSession(
+            id: UUID(), title: "Shared route", kind: .running,
+            scheduledStart: nil, durationMinutes: 30, targetDistanceKilometers: nil,
+            targetPaceSecondsPerKilometer: nil, routeID: source,
+            exercises: [], notes: nil
+        ))
+        var route = TrainingRoute(
+            id: UUID(), ownerID: saved.ownerID, title: "Imported route",
+            visibility: .privateOnly, coordinates: [], distanceKilometers: 1,
+            elevationGainMeters: nil, importedFilename: nil, createdAt: Date()
+        )
+        route.sharedSourceRouteID = source
+        XCTAssertEqual(ATHLTHOfflineLibraryPreparationPolicy.relatedRoutes(for: saved, from: [route]).map(\.id), [route.id])
+    }
+
 }

@@ -104,6 +104,7 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
     private var task: Task<Void, Never>?
     private var lastSyncedLocalIDs: Set<UUID>?
     private var accountGeneration = UUID()
+    private var pendingSync = false
 
     // Append-only synchronization: identity, rather than count, determines
     // whether a completed recording has been considered by the last read.
@@ -118,6 +119,7 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
         task = nil
         accountID = id
         accountGeneration = UUID()
+        pendingSync = false
         isBusy = false
         lastSuccessfulSync = nil
         lastSyncedLocalIDs = nil
@@ -129,6 +131,7 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
         guard session.signedIn, !session.previewModeEnabled else { return }
         let id = session.profile.userID
         switchAccount(id)
+        if isBusy { pendingSync = true; return }
         task?.cancel()
         task = Task { [weak self, weak session, weak strength] in
             do { try await Task.sleep(for: .milliseconds(1000)) }
@@ -145,6 +148,7 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
               let owner = accountID,
               session.profile.userID == owner,
               client.auth.currentUser?.id == owner,
+              strength.recordingAccountID == owner,
               !isBusy, !Self.syncingAccounts.contains(owner) else { return }
         // Periodic foreground checks are cheap when nothing changed. Local
         // completed workouts bypass this delay and publish promptly.
@@ -159,13 +163,19 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
         isBusy = true
         defer {
             Self.syncingAccounts.remove(owner)
-            if accountGeneration == generation { isBusy = false }
+            if accountGeneration == generation {
+                isBusy = false
+                if pendingSync {
+                    pendingSync = false
+                    scheduleSync(session: session, strength: strength)
+                }
+            }
         }
 
         func ownsSync() -> Bool {
             !Task.isCancelled && accountGeneration == generation &&
                 accountID == owner && session.signedIn &&
-                session.profile.userID == owner && client.auth.currentUser?.id == owner
+                session.profile.userID == owner && strength.recordingAccountID == owner && client.auth.currentUser?.id == owner
         }
 
         do {
@@ -179,6 +189,7 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
                     .select("user_id,workout_id,started_at,ended_at,document")
                     .eq("user_id", value: owner)
                     .order("ended_at", ascending: false)
+                    .order("workout_id", ascending: true)
                     .range(from: remote.count, to: remote.count + pageSize - 1)
                     .execute().value
                 guard ownsSync() else { return }

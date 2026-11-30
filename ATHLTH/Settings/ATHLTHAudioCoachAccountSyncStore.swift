@@ -65,12 +65,17 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
     private let client = SupabaseEnvironment.client
     private var accountID: UUID?
     private var task: Task<Void, Never>?
+    private var accountGeneration = UUID()
+    private var pendingSync = false
 
     func switchAccount(_ userID: UUID?) {
         guard accountID != userID else { return }
         task?.cancel()
         task = nil
         accountID = userID
+        accountGeneration = UUID()
+        pendingSync = false
+        isBusy = false
         lastSuccessfulSync = nil
         status = userID == nil ? "" : ATHLTHLocalization.choose(
             english: "Voice settings will sync through your account.",
@@ -79,8 +84,9 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
     }
 
     func scheduleSync(session: AppSessionStore, settings: AppSettingsStore) {
-        guard session.signedIn else { return }
+        guard session.signedIn, !session.previewModeEnabled else { return }
         switchAccount(session.profile.userID)
+        if isBusy { pendingSync = true; return }
         task?.cancel()
         task = Task { [weak self, weak session, weak settings] in
             do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
@@ -90,17 +96,29 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
     }
 
     func sync(session: AppSessionStore, settings: AppSettingsStore) async {
-        guard session.signedIn,
+        guard session.signedIn, !session.previewModeEnabled,
               let userID = accountID,
               userID == session.profile.userID,
               client.auth.currentUser?.id == userID,
               !isBusy, !Self.accountsBusy.contains(userID) else { return }
 
+        let generation = accountGeneration
         Self.accountsBusy.insert(userID)
         isBusy = true
         defer {
             Self.accountsBusy.remove(userID)
-            isBusy = false
+            if accountGeneration == generation {
+                isBusy = false
+                if pendingSync {
+                    pendingSync = false
+                    scheduleSync(session: session, settings: settings)
+                }
+            }
+        }
+        func ownsSync() -> Bool {
+            !Task.isCancelled && accountGeneration == generation && accountID == userID &&
+                session.signedIn && !session.previewModeEnabled &&
+                session.profile.userID == userID && client.auth.currentUser?.id == userID
         }
 
         do {
@@ -109,7 +127,7 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
                 .eq("user_id", value: userID)
                 .limit(1)
                 .execute().value
-            guard accountID == userID, client.auth.currentUser?.id == userID else { return }
+            guard ownsSync() else { return }
 
             let previousOwner = UserDefaults.standard.string(
                 forKey: "settings.audioCoach.accountOwner.v1"
@@ -158,7 +176,9 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
                         if acknowledged != remoteHash {
                             preserve(remote, name: "audioCoachSyncConflictRemote", userID: userID)
                         }
-                        try await upload(local, expected: row.revision, userID: userID)
+                        try await upload(local, expected: row.revision, userID: userID, generation: generation)
+                        guard ownsSync() else { return }
+                        if try fingerprint(ATHLTHAudioCoachAccountSnapshot(settings: settings)) != localHash { pendingSync = true }
                     }
                 }
             } else {
@@ -175,19 +195,26 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
                     local.editedAt = Date()
                     settings.applyAccountAudioCoach(local)
                 }
-                try await upload(local, expected: 0, userID: userID)
+                try await upload(local, expected: 0, userID: userID, generation: generation)
+                guard ownsSync() else { return }
+                if try fingerprint(ATHLTHAudioCoachAccountSnapshot(settings: settings)) != fingerprint(local) { pendingSync = true }
             }
-            guard accountID == userID else { return }
+            guard ownsSync() else { return }
             if UserDefaults.standard.string(forKey: "settings.audioCoach.accountOwner.v1") != userID.uuidString {
                 UserDefaults.standard.set(userID.uuidString, forKey: "settings.audioCoach.accountOwner.v1")
             }
-            lastSuccessfulSync = Date()
-            status = ATHLTHLocalization.choose(
-                english: "Audio Coach is synchronized.",
-                norwegian: "Audio Coach er synkronisert."
-            )
+            if pendingSync {
+                status = ATHLTHLocalization.choose(english: "New voice settings are waiting to sync.", norwegian: "Nye stemmeinnstillinger venter på synkronisering.")
+            } else {
+                lastSuccessfulSync = Date()
+                status = ATHLTHLocalization.choose(
+                    english: "Audio Coach is synchronized.",
+                    norwegian: "Audio Coach er synkronisert."
+                )
+            }
         } catch {
             // Offline or version-conflict failures do not overwrite local edits.
+            guard ownsSync() else { return }
             status = ATHLTHLocalization.choose(
                 english: "Voice sync is pending. Local edits are safe.",
                 norwegian: "Stemmesynkronisering venter. Lokale endringer er bevart."
@@ -197,10 +224,12 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
 
     private func upload(
         _ snapshot: ATHLTHAudioCoachAccountSnapshot,
-        expected: Int64, userID: UUID
+        expected: Int64, userID: UUID, generation: UUID
     ) async throws {
         let data = try JSONEncoder().encode(snapshot)
-        guard data.count <= 1_400_000, accountID == userID else {
+        guard data.count <= 1_400_000, accountID == userID,
+              accountGeneration == generation, !Task.isCancelled,
+              client.auth.currentUser?.id == userID else {
             throw NSError(domain: "ATHLTH.AudioCoachSync", code: 2)
         }
         let revision: Int64 = try await client.rpc(
@@ -210,7 +239,8 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
                 p_body_base64: data.base64EncodedString()
             )
         ).execute().value
-        guard revision > expected, accountID == userID else { return }
+        guard revision > expected, accountID == userID, accountGeneration == generation,
+              !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
         // Only acknowledge if no changes happened during the network request.
         let uploaded = try fingerprint(snapshot)
         acknowledge(uploaded, userID: userID)

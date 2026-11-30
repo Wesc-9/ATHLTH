@@ -179,8 +179,8 @@ final class AthleteOfflinePackStore: ObservableObject {
             staging = temporary
             try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
             let sessions = plan.weeks.flatMap(\.days).flatMap(\.sessions)
-            let routeIDs = Set(sessions.compactMap(\.routeID) + sessions.compactMap { $0.runningWorkout?.routeID } + sessions.flatMap { $0.runningWorkouts ?? [] }.compactMap(\.routeID))
-            let selectedRoutes = routes.filter { routeIDs.contains($0.id) }
+            let selectedRoutes = ATHLTHOfflineLibraryPreparationPolicy.relatedRoutes(for: plan, from: routes)
+            let routeIDs = Set(selectedRoutes.map(\.id))
             var pack = AthleteOfflinePack(plan: plan, routes: selectedRoutes, downloadedAt: Date(), mapRouteIDs: [], exerciseImageIDs: [], missingAssets: 0)
             // Reuse existing media before attempting network work. A save
             // should not redownload assets already safely on the device.
