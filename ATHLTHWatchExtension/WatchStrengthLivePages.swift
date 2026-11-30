@@ -3,6 +3,8 @@ import SwiftUI
 /// Free strength records HealthKit metrics without inventing a prescription.
 struct WatchFreeStrengthPage: View {
     @EnvironmentObject private var workout: WatchWorkoutManager
+    @ScaledMetric(relativeTo: .largeTitle) private var timeFontSize = 35.0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         ScrollView {
@@ -10,22 +12,31 @@ struct WatchFreeStrengthPage: View {
                 Text(ATHLTHLocalization.choose(english: "FREE STRENGTH", norwegian: "FRI STYRKEØKT"))
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(WatchTheme.textPrimary)
-                Text(ATHLTHLocalization.choose(english: "Train at your own pace", norwegian: "Tren i ditt eget tempo"))
-                    .font(.system(size: 10))
-                    .foregroundStyle(WatchTheme.muted)
+                Label(workout.state == .paused
+                      ? ATHLTHLocalization.choose(english: "Paused", norwegian: "Pause")
+                      : ATHLTHLocalization.choose(english: "Active time", norwegian: "Aktiv tid"),
+                      systemImage: workout.state == .paused ? "pause.circle" : "clock")
+                    .font(.caption2)
+                    .foregroundStyle(WatchTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(duration)
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .font(.system(size: timeFontSize, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(WatchTheme.textPrimary)
                     .lineLimit(1).minimumScaleFactor(0.7)
-                HStack(spacing: 7) {
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 7))
+                    : AnyLayout(HStackLayout(spacing: 7))
+                layout {
                     WatchStrengthReadout(
                         title: ATHLTHLocalization.choose(english: "PULSE", norwegian: "PULS"),
-                        value: workout.heartRate > 0 ? "\(Int(workout.heartRate.rounded()))" : "—",
+                        value: workout.hasFreshHeartRate && workout.heartRate.isFinite && workout.heartRate > 0
+                            ? "\(Int(workout.heartRate.rounded()))" : "—",
                         symbol: "heart.fill"
                     )
-                    WatchStrengthReadout(title: "KCAL", value: "\(Int(max(workout.activeCalories, 0).rounded()))", symbol: "flame.fill")
+                    WatchStrengthReadout(title: "KCAL",
+                        value: workout.activeCalories.isFinite ? "\(Int(max(workout.activeCalories, 0).rounded()))" : "—",
+                        symbol: "flame.fill")
                 }
             }
             .padding(.horizontal, 8)
@@ -33,6 +44,7 @@ struct WatchFreeStrengthPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
+        .accessibilityIdentifier("athlth-watch-simple-free-strength")
     }
 
     private var duration: String {
