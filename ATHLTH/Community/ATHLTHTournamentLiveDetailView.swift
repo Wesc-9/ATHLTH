@@ -35,6 +35,7 @@ struct ATHLTHTournamentLiveDetailView: View {
     @State private var names: [UUID: String] = [:]
     @State private var exerciseCandidates: [ATHLTHTournamentExerciseCandidateRemote] = []
     @State private var exerciseNames: [UUID: String] = [:]
+    @State private var exerciseActivities: [UUID: ATHLTHTournamentActivity] = [:]
     @State private var exerciseLoadFailed = false
     @State private var selection: ATHLTHTournamentDetailTab = .overview
     @State private var showingMatchReport: ATHLTHTournamentRemoteMatch?
@@ -117,7 +118,12 @@ struct ATHLTHTournamentLiveDetailView: View {
                     ATHLTHCompetitionPaceCard(tournamentID: current.id, userID: userID,
                         canEdit: current.status == "inviting",
                         names: names,
-                        acceptedIDs: Set(confirmedEntries.filter { $0.removedAt == nil }.map(\.userID)))
+                        acceptedIDs: Set(confirmedEntries.filter { $0.removedAt == nil }.map(\.userID)),
+                        runningExercises: exerciseCandidates.filter {
+                            $0.selectedPosition != nil && exerciseActivities[$0.lookupID] == .running
+                        }.sorted { ($0.selectedPosition ?? 0) < ($1.selectedPosition ?? 0) }.map {
+                            ATHLTHCompetitionPaceExercise(id: $0.id, name: exerciseNames[$0.lookupID] ?? "Løpeøvelse")
+                        })
                 }
                 if current.status == "active", current.raceRules.routeID != nil,
                    myEntry?.response == "accepted" {
@@ -1400,6 +1406,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                 let candidates = try await lobby.candidates(tournamentID: current.id)
                 exerciseCandidates = candidates
                 exerciseNames = try await lobby.candidateNames(candidates)
+                exerciseActivities = (try? await lobby.exerciseActivities(ids: candidates.map(\.lookupID))) ?? [:]
                 exerciseLoadFailed = false
             } catch {
                 if !Task.isCancelled { exerciseLoadFailed = true }
@@ -1803,12 +1810,47 @@ private struct ATHLTHCompetitionPaceAction: Encodable {
     }
 }
 
+private struct ATHLTHCompetitionPaceExercise: Identifiable {
+    let id: UUID
+    let name: String
+}
+
+private struct ATHLTHCompetitionExercisePaceGoal: Codable, Identifiable {
+    let tournamentID: UUID
+    let candidateID: UUID
+    let userID: UUID
+    let secondsPerKm: Double?
+    let visibility: String
+    var id: String { candidateID.uuidString + userID.uuidString }
+
+    enum CodingKeys: String, CodingKey {
+        case tournamentID = "tournament_id"
+        case candidateID = "candidate_id"
+        case userID = "user_id"
+        case secondsPerKm = "seconds_per_km"
+        case visibility
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(tournamentID, forKey: .tournamentID)
+        try c.encode(candidateID, forKey: .candidateID)
+        try c.encode(userID, forKey: .userID)
+        try c.encode(secondsPerKm, forKey: .secondsPerKm)
+        try c.encode(visibility, forKey: .visibility)
+    }
+}
+
 private struct ATHLTHCompetitionPaceCard: View {
     let tournamentID: UUID
     let userID: UUID
     let canEdit: Bool
     let names: [UUID: String]
     let acceptedIDs: Set<UUID>
+    let runningExercises: [ATHLTHCompetitionPaceExercise]
+    @State private var exerciseGoals: [ATHLTHCompetitionExercisePaceGoal] = []
+    @State private var editingExercise: ATHLTHCompetitionPaceExercise?
+    @State private var expandedExercises = false
     @State private var option: ATHLTHCompetitionPaceOption?
     @State private var sharedProposal: ATHLTHCompetitionPaceProposal?
     @State private var responses: [ATHLTHCompetitionPaceResponse] = []
@@ -1866,6 +1908,7 @@ private struct ATHLTHCompetitionPaceCard: View {
         pace = Int(sharedProposal?.secondsPerKm ?? own?.secondsPerKm ?? 330)
         proposalRevision = sharedProposal?.revision ?? 0
         proposing = true
+        editingExercise = nil
         editing = true
     }
 
@@ -1898,6 +1941,7 @@ private struct ATHLTHCompetitionPaceCard: View {
                         Menu {
                             Button("Sett eget måltempo") {
                                 proposing = false
+                                editingExercise = nil
                                 pace = Int(own?.secondsPerKm ?? sharedProposal?.secondsPerKm ?? 330)
                                 visibility = own?.visibility ?? (option.mode == "hidden" ? "after_finish" : "visible")
                                 editing = true
@@ -1909,6 +1953,10 @@ private struct ATHLTHCompetitionPaceCard: View {
                             Label("Mitt måltempo", systemImage: "slider.horizontal.3")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }.buttonStyle(.bordered).disabled(saving || loadFailed)
+                    }
+                    if !runningExercises.isEmpty {
+                        Divider()
+                        exercisePaceSection
                     }
                     if loadFailed {
                         Text("Kunne ikke oppdatere måltempo.").font(.caption).foregroundStyle(.secondary)
@@ -1927,16 +1975,21 @@ private struct ATHLTHCompetitionPaceCard: View {
                                 }
                             }
                         }
-                        .navigationTitle(proposing ? "Felles måltempo" : "Mitt måltempo")
+                        .navigationTitle(proposing ? "Felles måltempo" : editingExercise?.name ?? "Mitt måltempo")
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { editing = false } }
                             ToolbarItem(placement: .confirmationAction) {
                                 Button("Lagre") {
                                     Task {
-                                        let saved = proposing
-                                            ? await respond("propose", revision: proposalRevision, seconds: Double(pace))
-                                            : await save(Double(pace), visibility: visibility)
-                                        if saved { editing = false }
+                                        let saved: Bool
+                                        if proposing {
+                                            saved = await respond("propose", revision: proposalRevision, seconds: Double(pace))
+                                        } else if let exercise = editingExercise {
+                                            saved = await saveExercise(exercise.id, seconds: Double(pace), visibility: visibility)
+                                        } else {
+                                            saved = await save(Double(pace), visibility: visibility)
+                                        }
+                                        if saved { editing = false; editingExercise = nil }
                                     }
                                 }.disabled(saving)
                             }
@@ -1960,6 +2013,8 @@ private struct ATHLTHCompetitionPaceCard: View {
                 .select().eq("tournament_id", value: tournamentID).execute().value
             let rows: [ATHLTHCompetitionPaceGoal] = options.isEmpty ? [] : try await client.from("athlth_competition_pace_goals")
                 .select().eq("tournament_id", value: tournamentID).execute().value
+            let overrides: [ATHLTHCompetitionExercisePaceGoal] = options.isEmpty ? [] : try await client.from("athlth_competition_exercise_pace_goals")
+                .select().eq("tournament_id", value: tournamentID).execute().value
             var proposals: [ATHLTHCompetitionPaceProposal] = []
             var latestResponses: [ATHLTHCompetitionPaceResponse] = []
             if options.first?.mode == "shared" {
@@ -1973,6 +2028,7 @@ private struct ATHLTHCompetitionPaceCard: View {
             guard !Task.isCancelled else { return }
             option = options.first
             goals = rows
+            exerciseGoals = overrides
             sharedProposal = proposals.first
             responses = latestResponses
             loadFailed = false
@@ -1996,6 +2052,95 @@ private struct ATHLTHCompetitionPaceCard: View {
             actionError = "Kunne ikke lagre svaret. Sjekk om et nytt forslag er kommet."
             return false
         }
+    }
+
+    private var exercisePaceSection: some View {
+        DisclosureGroup("Måltempo per løpeøvelse", isExpanded: $expandedExercises) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Hver øvelse kan ha et eget måltempo. Uten en overstyring brukes ditt generelle måltempo.")
+                    .font(.caption).foregroundStyle(.secondary)
+                ForEach(runningExercises) { exercise in
+                    exercisePaceRow(exercise)
+                }
+            }.padding(.top, 8)
+        }
+        .font(.subheadline.weight(.semibold))
+        .tint(ATHLTHTrainTogetherDesign.accent)
+    }
+
+    private func exercisePaceRow(_ exercise: ATHLTHCompetitionPaceExercise) -> some View {
+        let goal = exerciseGoals.first { $0.candidateID == exercise.id && $0.userID == userID }
+        let value = goal == nil ? own?.secondsPerKm : goal?.secondsPerKm
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(exercise.name).font(.subheadline.weight(.semibold))
+                    Text(ATHLTHLobbyGoalLine.pace(value) + (goal == nil ? " · Generelt mål" : " · Eget valg"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if canEdit {
+                    Menu {
+                        Button("Sett eget måltempo") {
+                            proposing = false
+                            editingExercise = exercise
+                            pace = Int(value ?? 330)
+                            visibility = goal?.visibility ?? own?.visibility ?? (option?.mode == "hidden" ? "after_finish" : "visible")
+                            editing = true
+                        }
+                        Button("Uten måltempo") {
+                            Task { await saveExercise(exercise.id, seconds: nil, visibility: goal?.visibility ?? own?.visibility ?? (option?.mode == "hidden" ? "after_finish" : "visible")) }
+                        }
+                        if goal != nil {
+                            Button("Bruk generelt måltempo") {
+                                Task { await resetExercise(exercise.id) }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 44)
+                    }.disabled(saving || loadFailed)
+                    .accessibilityLabel("Endre måltempo for " + exercise.name)
+                }
+            }
+            ForEach(Array(exerciseGoals.filter { $0.candidateID == exercise.id && $0.userID != userID }.prefix(8))) { other in
+                HStack {
+                    Text(names[other.userID] ?? "Deltaker")
+                    Spacer()
+                    Text(ATHLTHLobbyGoalLine.pace(other.secondsPerKm)).monospacedDigit()
+                }.font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @discardableResult @MainActor
+    private func saveExercise(_ candidateID: UUID, seconds: Double?, visibility: String) async -> Bool {
+        guard !saving, canEdit, option != nil else { return false }
+        saving = true
+        actionError = nil
+        defer { saving = false }
+        do {
+            let goal = ATHLTHCompetitionExercisePaceGoal(tournamentID: tournamentID, candidateID: candidateID,
+                userID: userID, secondsPerKm: seconds, visibility: visibility)
+            try await SupabaseEnvironment.client.from("athlth_competition_exercise_pace_goals")
+                .upsert(goal, onConflict: "tournament_id,candidate_id,user_id").execute()
+            await refresh()
+            return !loadFailed
+        } catch {
+            actionError = "Kunne ikke lagre måltempo for øvelsen."
+            return false
+        }
+    }
+
+    @MainActor private func resetExercise(_ candidateID: UUID) async {
+        guard !saving, canEdit else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            try await SupabaseEnvironment.client.from("athlth_competition_exercise_pace_goals")
+                .delete().eq("tournament_id", value: tournamentID).eq("candidate_id", value: candidateID)
+                .eq("user_id", value: userID).execute()
+            await refresh()
+        } catch { actionError = "Kunne ikke gjenopprette generelt måltempo." }
     }
 
     @discardableResult @MainActor private func save(_ seconds: Double?, visibility: String) async -> Bool {
