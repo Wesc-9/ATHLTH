@@ -4270,30 +4270,6 @@ struct RunQuickStartSheet: View {
         }
     }
 
-    private var guidanceSummary: String {
-        var parts: [String] = []
-
-        if audioCoachDraft.enabled {
-            parts.append("Audio Coach")
-        }
-
-        if routeGuardianDraft.enabled,
-           guidanceRoute != nil {
-            parts.append(ATHLTHLocalization.choose(english: "Navigation", norwegian: "Navigasjon"))
-        }
-
-        if ghostDraft.enabled,
-           guidanceRoute != nil {
-            parts.append("Ghost Race")
-        }
-
-        return parts.isEmpty
-            ? "Tap to configure this workout"
-            : parts.joined(
-                separator: " · "
-            )
-    }
-
     private var audioCoachConfiguration:
         WatchAudioCoachConfiguration {
         guard session.canAccess(.audioCoach)
