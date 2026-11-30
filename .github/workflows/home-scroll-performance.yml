@@ -23,6 +23,7 @@ on:
       - scripts/select_iphone_simulators.py
       - scripts/select_ipad_simulators.py
       - scripts/profile_athlth.py
+      - scripts/test_profile_athlth.py
       - ATHLTH/Home/**
       - ATHLTH/Diagnostics/**
       - ATHLTH/Exercises/**
@@ -47,6 +48,9 @@ jobs:
         device: [iphone, ipad]
     steps:
       - uses: actions/checkout@v4
+
+      - name: Test Instruments recorder error handling
+        run: python3 -m unittest discover -s scripts -p test_profile_athlth.py
 
       - name: Select Xcode 27
         run: |
@@ -236,6 +240,10 @@ jobs:
             fi
             TEST_STATUS=0
             wait "$TEST_PID" || TEST_STATUS=$?
+            if [ -d "$PROFILE_DIR/trace/ATHLTH.trace" ]; then
+              ditto -c -k --keepParent "$PROFILE_DIR/trace/ATHLTH.trace" "$PROFILE_DIR/ATHLTH.trace.zip"
+              rm -rf "$PROFILE_DIR/trace/ATHLTH.trace"
+            fi
             test "$TRACE_STATUS" -eq 0
             test "$TEST_STATUS" -eq 0
           fi
