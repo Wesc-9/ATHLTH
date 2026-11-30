@@ -14,6 +14,16 @@ struct WatchRunWorkoutExperienceView: View {
     private var isLuminanceReduced
 
     @State private var selectedPage = 0
+
+    // Free workouts prioritize controls. Structured and social workouts
+    // retain their existing metric, competition and interval page order.
+    private var isFreeEnduranceWorkout: Bool {
+        workoutManager.structuredRunningWorkout == nil &&
+        workoutManager.plannedRoute == nil &&
+        workoutManager.ghostRaceTitle == nil &&
+        workoutManager.liveSurfaceContext.liveGhost == nil &&
+        workoutManager.liveSurfaceContext.challenge == nil
+    }
     @State private var beltSpeedDraft = 10.0
 
     private var prefersDistanceFirst: Bool {
@@ -57,6 +67,11 @@ struct WatchRunWorkoutExperienceView: View {
                     metricsPage
                         .tag(0)
 
+                    if isFreeEnduranceWorkout {
+                        controlsPage
+                            .tag(5)
+                    }
+
                     competitionPage
                         .tag(10)
 
@@ -97,8 +112,10 @@ struct WatchRunWorkoutExperienceView: View {
                     WatchSpotifyRemotePage()
                         .tag(4)
 
-                    controlsPage
-                        .tag(5)
+                    if !isFreeEnduranceWorkout {
+                        controlsPage
+                            .tag(5)
+                    }
 
                     workoutOptionsPage
                         .tag(11)
@@ -438,7 +455,8 @@ struct WatchRunWorkoutExperienceView: View {
                         .frame(width: 6, height: 6)
                     Text(workoutManager.state == .paused ||
                          workoutManager.automaticPauseActive
-                         ? "PAUSE" : "LIVE")
+                         ? ATHLTHLocalization.choose(english: "PAUSED", norwegian: "PAUSE")
+                         : ATHLTHLocalization.choose(english: "LIVE", norwegian: "PÅGÅR"))
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(WatchTheme.textSecondary)
 
@@ -447,7 +465,7 @@ struct WatchRunWorkoutExperienceView: View {
                     } label: {
                         Image(systemName: "stop.circle")
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(WatchTheme.textSecondary)
+                            .foregroundStyle(WatchTheme.danger)
                             .frame(width: 34, height: 34)
                             .contentShape(Rectangle())
                     }
