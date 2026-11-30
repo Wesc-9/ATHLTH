@@ -127,8 +127,10 @@ struct ATHLTHQuickRunStartFooter: View {
         }
     }
 
-    private var resolvedSimpleDevice: WorkoutCaptureDevice {
-        simpleDevice == .appleWatch && watchAvailable ? .appleWatch : .iPhone
+    private var resolvedSimpleDevice: WorkoutCaptureDevice { simpleDevice }
+
+    private var simpleDeviceAvailable: Bool {
+        simpleDevice == .iPhone || watchAvailable
     }
 
     private var simpleStartControls: some View {
@@ -196,9 +198,19 @@ struct ATHLTHQuickRunStartFooter: View {
                         .font(.subheadline)
                         .frame(minHeight: 44)
                 }
-                .disabled(!canStart || starting)
+                .disabled(!canStart || starting || !simpleDeviceAvailable)
             }
             .foregroundStyle(ATHLTHTrainDesign.bronze)
+
+            if !simpleDeviceAvailable {
+                Label(ATHLTHLocalization.choose(
+                    english: "Apple Watch unavailable. Choose iPhone or reconnect your watch.",
+                    norwegian: "Apple Watch er ikke tilgjengelig. Velg iPhone eller koble til klokken igjen."),
+                      systemImage: "exclamationmark.circle")
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Button {
                 if resolvedSimpleDevice == .appleWatch { onWatchPreferred() }
@@ -212,8 +224,8 @@ struct ATHLTHQuickRunStartFooter: View {
                     .background(ATHLTHTrainDesign.ink, in: RoundedRectangle(cornerRadius: 15))
             }
             .buttonStyle(.plain)
-            .disabled(!canStart || starting || scheduledDate != nil)
-            .opacity(canStart && !starting && scheduledDate == nil ? 1 : 0.45)
+            .disabled(!canStart || starting || scheduledDate != nil || !simpleDeviceAvailable)
+            .opacity(canStart && !starting && scheduledDate == nil && simpleDeviceAvailable ? 1 : 0.45)
             .accessibilityIdentifier("athlth-simple-run-start")
             if defaultCountdownSeconds > 0 && scheduledDate == nil {
                 Text(ATHLTHLocalization.choose(
