@@ -691,6 +691,7 @@ final class ATHLTHScrollProbe: NSObject, ObservableObject {
 private struct ATHLTHScrollPhaseProbeModifier: ViewModifier {
     let area: ATHLTHPerformanceArea?
     @State private var source = UUID()
+    @Environment(\.scenePhase) private var scenePhase
 
     func body(content: Content) -> some View {
         if let area {
@@ -700,13 +701,18 @@ private struct ATHLTHScrollPhaseProbeModifier: ViewModifier {
                     ATHLTHOptionalScrollWork.setScrolling(source: source, active: active)
                     ATHLTHScrollProbe.noteScrolling(area: area, source: source, active: active)
                 }
-                .onDisappear {
-                    ATHLTHOptionalScrollWork.setScrolling(source: source, active: false)
-                    ATHLTHScrollProbe.noteScrolling(area: area, source: source, active: false)
+                .onChange(of: scenePhase) { _, phase in
+                    if phase != .active { clearPhase(area) }
                 }
+                .onDisappear { clearPhase(area) }
         } else {
             content
         }
+    }
+
+    private func clearPhase(_ area: ATHLTHPerformanceArea) {
+        ATHLTHOptionalScrollWork.setScrolling(source: source, active: false)
+        ATHLTHScrollProbe.noteScrolling(area: area, source: source, active: false)
     }
 }
 
