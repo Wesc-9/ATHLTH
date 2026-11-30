@@ -27,7 +27,7 @@ def invoke(args, timeout=60):
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           timeout=timeout, check=False)
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", required=True, help="Explicit xctrace device UDID")
     parser.add_argument("--profile", choices=PROFILES, required=True)
@@ -38,7 +38,7 @@ def main():
     parser.add_argument("--all-processes", action="store_true",
                         help="System-wide trace; only use on dedicated test devices")
     parser.add_argument("--scenario", default="manual")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not 5 <= args.seconds <= 600:
         parser.error("duration must be 5–600 seconds")
     args.output.mkdir(parents=True, exist_ok=False)
