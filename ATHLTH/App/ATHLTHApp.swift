@@ -771,6 +771,10 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
         if ATHLTHDeviceRole.isIPad {
             ATHLTHiPadStudioRootView()
                 .environmentObject(ipadLiveScene)
+        } else if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-library=exercises") {
+            NavigationStack {
+                ExerciseLibraryView(source: .library)
+            }
         } else if ProcessInfo.processInfo.arguments.contains("--athlth-smoke-home-train-hop") {
             // Exercise the real native tab hierarchy for the transition test.
             // The standalone compatibility switch below cannot change tabs.
