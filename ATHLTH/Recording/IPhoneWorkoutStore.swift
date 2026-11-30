@@ -535,6 +535,8 @@ final class IPhoneWorkoutStore:
     }
     @Published private(set) var completionStartedWorkout: PhoneWorkout?
     @Published private(set) var reviewReadyWorkout: PhoneWorkout?
+    // Ephemeral, account-reset timing correlation; never written to disk.
+    private(set) var reviewReadyFinishTiming: (id: UUID, started: TimeInterval)?
     @Published private(set) var lastCompletedWorkout: PhoneWorkout?
     @Published private(set) var recoveredWorkoutLastCheckpoint:
         Date?
@@ -748,6 +750,7 @@ final class IPhoneWorkoutStore:
         lastRouteCompletion = nil
         completionStartedWorkout = nil
         reviewReadyWorkout = nil
+        reviewReadyFinishTiming = nil
         lastCompletedWorkout = nil
         active = userID.flatMap { AccountLocalStorage.read(PhoneWorkout.self, name: "phoneActive", userID: $0) }
         if var workout = active, workout.resumedAt != nil {
@@ -1944,12 +1947,7 @@ final class IPhoneWorkoutStore:
     }
 
     func finish() async {
-        let performanceID = ATHLTHPerformance.begin("PhoneWorkoutFinish")
         let finishTime = ProcessInfo.processInfo.systemUptime
-        defer {
-            ATHLTHPerformance.end("PhoneWorkoutFinish", id: performanceID)
-            ATHLTHPerformance.recordDuration("PhoneWorkoutFinish", since: finishTime)
-        }
         guard !saving, let current = active,
               let state = activeSessionState,
               ATHLTHUniversalWorkoutLifecycle.permits(
@@ -1959,6 +1957,8 @@ final class IPhoneWorkoutStore:
                   ),
                   expectedWorkoutID: current.id
               ) else { return }
+        let performanceID = ATHLTHPerformance.begin("PhoneWorkoutFinish")
+        defer { ATHLTHPerformance.end("PhoneWorkoutFinish", id: performanceID) }
         pause()
 
         guard var workout = active,
@@ -2145,6 +2145,8 @@ final class IPhoneWorkoutStore:
         // HealthKit workout identity when one is available.
         let finalWorkout = history.first(where: { $0.id == workout.id }) ?? workout
         ATHLTHRunningPerformanceHistory.savePhone(finalWorkout, userID: userID)
+        ATHLTHPerformance.recordDuration("PhoneWorkoutFinish", since: finishTime)
+        reviewReadyFinishTiming = (finalWorkout.id, finishTime)
         reviewReadyWorkout = finalWorkout
         lastCompletedWorkout = finalWorkout
     }
