@@ -1786,15 +1786,24 @@ private struct ATHLTHPreparedRemoteImage:
     let image: UIImage
 }
 
+// A scrolling burst must not decode many full-size source buffers concurrently.
+private actor ATHLTHRemoteArtworkDecodeQueue {
+    static let shared = ATHLTHRemoteArtworkDecodeQueue()
+    func decode(_ data: Data, maxPixelSize: Int) -> ATHLTHPreparedRemoteImage? {
+        guard !Task.isCancelled else { return nil }
+        return ATHLTHRemoteImageDecoder.decode(data, maxPixelSize: maxPixelSize)
+    }
+}
+
 private enum ATHLTHRemoteImageDecoder {
     static func decode(
         _ data: Data,
         maxPixelSize: Int
     ) -> ATHLTHPreparedRemoteImage? {
-        guard let source =
+        guard !Task.isCancelled, let source =
                 CGImageSourceCreateWithData(
                     data as CFData,
-                    nil
+                    [kCGImageSourceShouldCache: false] as CFDictionary
                 )
         else {
             return nil
@@ -1805,7 +1814,7 @@ private enum ATHLTHRemoteImageDecoder {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize:
                 maxPixelSize,
-            kCGImageSourceShouldCacheImmediately: false
+            kCGImageSourceShouldCacheImmediately: true
         ]
 
         guard let cgImage =
@@ -1829,10 +1838,16 @@ private final class ATHLTHRemoteArtworkCache {
     static let shared = ATHLTHRemoteArtworkCache()
 
     private let images = NSCache<NSString, UIImage>()
+    private(set) var generation: UInt64 = 0
 
     private init() {
-        images.countLimit = 28
-        images.totalCostLimit = 28 * 1_024 * 1_024
+        applyResourcePolicy(.normal)
+    }
+
+    func applyResourcePolicy(_ policy: ATHLTHSystemResourcePolicy) {
+        images.countLimit = policy == .normal ? 28 : 12
+        images.totalCostLimit = (policy == .normal ? 28 : 10) * 1_024 * 1_024
+        if policy != .normal { removeAll() }
     }
 
     func image(
@@ -1862,8 +1877,15 @@ private final class ATHLTHRemoteArtworkCache {
     }
 
     func removeAll() {
+        generation &+= 1
         images.removeAllObjects()
     }
+}
+
+private struct ATHLTHRemoteArtworkRequestID: Hashable {
+    let url: URL
+    let accountID: UUID?
+    let maxPixelSize: Int
 }
 
 private struct ATHLTHRemoteArtworkImage: View {
@@ -1873,7 +1895,11 @@ private struct ATHLTHRemoteArtworkImage: View {
     let maxPixelSize: Int
 
     @State private var image: UIImage?
-    @State private var loadedAccountID: UUID?
+    @State private var loadedRequest: ATHLTHRemoteArtworkRequestID?
+
+    private var requestID: ATHLTHRemoteArtworkRequestID {
+        ATHLTHRemoteArtworkRequestID(url: url, accountID: accountID, maxPixelSize: maxPixelSize)
+    }
 
     private var cacheKey: String {
         "\(maxPixelSize)|\(url.absoluteString)"
@@ -1881,7 +1907,7 @@ private struct ATHLTHRemoteArtworkImage: View {
 
     var body: some View {
         Group {
-            if loadedAccountID == accountID, let image {
+            if loadedRequest == requestID, let image {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -1891,20 +1917,25 @@ private struct ATHLTHRemoteArtworkImage: View {
                     .scaledToFill()
             }
         }
-        .task(id: ATHLTHImageRequestID(url: url, accountID: accountID)) {
+        .task(id: requestID) {
+            let requested = requestID
+            let key = cacheKey
+            let generation = ATHLTHRemoteArtworkCache.shared.generation
             image = nil
+            loadedRequest = nil
             let isPrivate = ATHLTHStorageImageURL.privateWorkoutPath(url) != nil
             if !isPrivate, let cached =
                     ATHLTHRemoteArtworkCache
                         .shared
-                        .image(for: cacheKey) {
+                        .image(for: key) {
                 image = cached
-                loadedAccountID = accountID
+                loadedRequest = requested
                 return
             }
 
             do {
                 let resolvedURL = try await ATHLTHStorageImageURL.resolve(url)
+                guard !Task.isCancelled else { return }
                 var request = URLRequest(url: resolvedURL)
                 if isPrivate {
                     request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -1914,16 +1945,10 @@ private struct ATHLTHRemoteArtworkImage: View {
                         for: request
                     )
 
-                let prepared =
-                    await Task.detached(
-                        priority: .utility
-                    ) {
-                        ATHLTHRemoteImageDecoder.decode(
-                            data,
-                            maxPixelSize: maxPixelSize
-                        )
-                    }
-                    .value
+                guard !Task.isCancelled else { return }
+                let prepared = await ATHLTHRemoteArtworkDecodeQueue.shared.decode(
+                    data, maxPixelSize: requested.maxPixelSize
+                )
 
                 guard !Task.isCancelled,
                       let prepared
@@ -1931,15 +1956,15 @@ private struct ATHLTHRemoteArtworkImage: View {
                     return
                 }
 
-                if !isPrivate {
+                if !isPrivate, ATHLTHRemoteArtworkCache.shared.generation == generation {
                     ATHLTHRemoteArtworkCache
                     .shared
                     .store(
                         prepared.image,
-                        for: cacheKey
+                        for: key
                     )
                 }
-                loadedAccountID = accountID
+                loadedRequest = requested
                 image = prepared.image
             } catch {
                 return
@@ -1952,6 +1977,11 @@ struct ATHLTHArtworkImage: View {
     let reference: String?
     var fallbackAssetName: String = "CommunityHero"
     var maxPixelSize: Int = 900
+
+    @MainActor
+    static func applyRemoteResourcePolicy(_ policy: ATHLTHSystemResourcePolicy) {
+        ATHLTHRemoteArtworkCache.shared.applyResourcePolicy(policy)
+    }
 
     @MainActor
     static func clearRemoteCache() {
