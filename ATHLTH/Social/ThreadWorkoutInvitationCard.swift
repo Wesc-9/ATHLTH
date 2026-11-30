@@ -1178,7 +1178,11 @@ struct PlannedWorkoutLobbyView: View {
               social.coordinatedLobbySessionID == nil else {
             return
         }
-        onStartWorkout?(persistedWorkout, device)
+        Task { @MainActor in
+            let local = await LobbyPaceGoal.localLaunchWorkout(persistedWorkout, userID: session.profile.userID, routes: session.savedRoutes)
+            guard !Task.isCancelled else { return }
+            onStartWorkout?(local, device)
+        }
     }
 
     @MainActor
@@ -1246,7 +1250,9 @@ struct PlannedWorkoutLobbyView: View {
         } else {
             recordingDevice = .iPhone
         }
-        onStartWorkout?(approvedWorkout, recordingDevice)
+        let localLaunch = await LobbyPaceGoal.localLaunchWorkout(approvedWorkout, userID: session.profile.userID, routes: session.savedRoutes)
+        guard !Task.isCancelled else { return }
+        onStartWorkout?(localLaunch, recordingDevice)
     }
 
     private var headerCard: some View {
