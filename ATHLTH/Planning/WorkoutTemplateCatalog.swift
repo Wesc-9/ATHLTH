@@ -5987,10 +5987,12 @@ struct WorkoutTemplateBuilderView: View {
             },
             showsNavigation: activeRouteID != nil,
             showsExpandedLabel: !compactPlanWorkoutSettings && isPlannedWorkout &&
-                !studioAdvanced && initialActivity == .running,
+                !studioAdvanced,
             showsPlanWithFriend: !compactPlanWorkoutSettings ||
                 (onSaveSharedRevision == nil && onFinalizeSharedWorkout == nil),
-            showsGhostRace: !compactPlanWorkoutSettings || initialActivity == .running
+            showsGhostRace: isPlannedWorkout && !studioAdvanced
+                ? initialActivity == .running
+                : (!compactPlanWorkoutSettings || initialActivity == .running)
         )
     }
 
@@ -6647,7 +6649,12 @@ struct WorkoutTemplateBuilderView: View {
                         timeline
                     }
                     if !compactPlanWorkoutSettings && !usesDirectTrainTogetherSetup {
-                        AnyView(workoutSettingsSection)
+                        if isPlannedWorkout && !studioAdvanced {
+                            AnyView(workoutExtrasMenu)
+                                .accessibilityIdentifier("athlth-workout-extra-settings")
+                        } else {
+                            AnyView(workoutSettingsSection)
+                        }
                     }
                     if draftNotice {
                         Label(tr("Recovered saved draft", "Gjenopprettet lagret utkast"),
@@ -7323,8 +7330,8 @@ struct WorkoutTemplateBuilderView: View {
         )
     }
 
-    /// Basic is a true two-action editor, not Advanced with panels hidden.
-    /// Both actions edit the SAME canonical blocks and save the same way.
+    /// Simple planning replaces the old stacked Basic action card.
+    /// Every action edits the same canonical recipe and draft as Advanced.
     private var simplePlannedWorkoutComposer: some View {
         VStack(alignment: .leading, spacing: 13) {
             studioPlanHeader
@@ -7335,8 +7342,13 @@ struct WorkoutTemplateBuilderView: View {
                 basicWorkoutContents
             }
 
-            VStack(spacing: 9) {
-                if initialActivity == .running {
+            Text(tr("Make it yours", "Gjør økten til din"))
+                .font(.headline)
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .accessibilityAddTraits(.isHeader)
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 8)], spacing: 8) {
+                if initialActivity == .running && !isBasicFreeRunningSelected {
                     basicAddAction(
                         title: tr("Free running", "Fri løping"),
                         detail: tr(
@@ -7425,17 +7437,14 @@ struct WorkoutTemplateBuilderView: View {
                         )
                         .font(.caption.weight(.medium))
                         .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(maxWidth: .infinity, minHeight: 37)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("athlth-basic-free-strength-45min")
                 }
             }
-            .padding(12)
-            .athlthPlanCard(radius: 20)
-
             // Keep the existing availability and gear behavior. Only the
-            // direct friend flow moves the route action into the add card.
+            // direct friend flow moves the route action into the action grid.
             if basicRouteEligible {
                 if basicShowsGearInsteadOfRoute {
                     Button {
@@ -7539,41 +7548,37 @@ struct WorkoutTemplateBuilderView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    .frame(width: 42, height: 42)
-                    .background(
-                        ATHLTHPlanDesign.canvas,
-                        in: RoundedRectangle(cornerRadius: 12)
-                    )
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Image(systemName: symbol)
+                        .font(.title2)
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 4)
+                    Image(systemName: selected ? "checkmark.circle.fill" : "plus")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        .lineLimit(2)
+                        .accessibilityHidden(true)
                 }
-                Spacer(minLength: 6)
-                Image(systemName: selected
-                      ? "checkmark.circle.fill" : "plus")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 68)
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
             .background(
-                emphasized
-                    ? ATHLTHPlanDesign.selectedSurface
-                    : ATHLTHPlanDesign.canvas,
-                in: RoundedRectangle(cornerRadius: 15)
+                emphasized ? ATHLTHPlanDesign.selectedSurface : .white,
+                in: RoundedRectangle(cornerRadius: 16)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 15))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
+        .accessibilityHint(detail)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// Only one compact list is visible in Basic: no phase cards, groups,
