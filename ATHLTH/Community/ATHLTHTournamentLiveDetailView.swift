@@ -185,8 +185,10 @@ struct ATHLTHTournamentLiveDetailView: View {
                     Button {
                         showingCancelConfirmation = true
                     } label: {
-                        Image(systemName: "ellipsis")
+                        Text(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avlys"))
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.red)
                     }
+                    .disabled(busy)
                     .accessibilityLabel("Avlys turnering")
                 }
             }
@@ -325,6 +327,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                 .font(.system(size: 33, weight: .regular, design: .serif))
                 .foregroundStyle(ATHLTHArenaV3Style.ink)
                 .fixedSize(horizontal: false, vertical: true)
+            if hasLoaded { lobbyStatus }
             ATHLTHLobbyScheduleCard(
                 date: current.startedAt ?? (current.startMode == "scheduled" ? current.plannedStartsAt : nil),
                 unscheduledText: current.startMode == "manual" ? "Når arrangøren starter" : "Når alle er klare",
@@ -481,6 +484,23 @@ struct ATHLTHTournamentLiveDetailView: View {
                 .foregroundStyle(ATHLTHArenaV3Style.secondary)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var lobbyStatus: some View {
+        let relevant = entries.filter { $0.removedAt == nil && ($0.response == "accepted" || $0.response == "invited") }
+        let total = relevant.count
+        let accepted = relevant.filter { $0.response == "accepted" }
+        let approved = current.rulesConfirmedAt == nil || current.exerciseSelectionFinalizedAt == nil
+            ? 0 : accepted.filter { $0.agreedRuleVersion == current.ruleVersion }.count
+        let ready = accepted.filter { $0.isReady && $0.agreedRuleVersion == current.ruleVersion }.count
+        let phase = ATHLTHLobbyPhase.resolve(
+            total: total, accepted: accepted.count, approved: approved, ready: ready,
+            started: current.status == "active",
+            training: current.status == "active" && athleteProgress.contains { $0.phase == "training" },
+            completed: current.status == "completed", cancelled: current.status == "cancelled"
+        )
+        return ATHLTHLobbyStatusCard(phase: phase, total: total, accepted: accepted.count, approved: approved, ready: ready,
+                                     detail: phase == .training ? ATHLTHLocalization.choose(english: "Participant activity is shown below.", norwegian: "Deltakerstatus vises nedenfor.") : nil)
     }
 
     private var lobbyParticipants: some View {
