@@ -119,6 +119,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                         canEdit: current.status == "inviting",
                         names: names,
                         acceptedIDs: Set(confirmedEntries.filter { $0.removedAt == nil }.map(\.userID)),
+                        results: lobbyExerciseProgress,
                         runningExercises: exerciseCandidates.filter {
                             $0.selectedPosition != nil && exerciseActivities[$0.lookupID] == .running
                         }.sorted { ($0.selectedPosition ?? 0) < ($1.selectedPosition ?? 0) }.map {
@@ -1847,6 +1848,7 @@ private struct ATHLTHCompetitionPaceCard: View {
     let canEdit: Bool
     let names: [UUID: String]
     let acceptedIDs: Set<UUID>
+    let results: [ATHLTHSharedEventExerciseRow]
     let runningExercises: [ATHLTHCompetitionPaceExercise]
     @State private var exerciseGoals: [ATHLTHCompetitionExercisePaceGoal] = []
     @State private var editingExercise: ATHLTHCompetitionPaceExercise?
@@ -2103,11 +2105,35 @@ private struct ATHLTHCompetitionPaceCard: View {
                 }
             }
             ForEach(Array(exerciseGoals.filter { $0.candidateID == exercise.id && $0.userID != userID }.prefix(8))) { other in
+                if !results.contains(where: { $0.candidateID == exercise.id && $0.userID == other.userID && $0.registeredRunningPace != nil }) {
+                    HStack {
+                        Text(names[other.userID] ?? "Deltaker")
+                        Spacer()
+                        Text(ATHLTHLobbyGoalLine.pace(other.secondsPerKm)).monospacedDigit()
+                    }.font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            let finished = results.filter { $0.candidateID == exercise.id && $0.registeredRunningPace != nil }
+            if !finished.isEmpty {
                 HStack {
-                    Text(names[other.userID] ?? "Deltaker")
+                    Text("Deltaker")
                     Spacer()
-                    Text(ATHLTHLobbyGoalLine.pace(other.secondsPerKm)).monospacedDigit()
-                }.font(.caption).foregroundStyle(.secondary)
+                    Text("Mål")
+                    Text("Registrert").frame(minWidth: 70, alignment: .trailing)
+                }.font(.caption2).foregroundStyle(.secondary)
+                ForEach(Array(finished.prefix(8))) { result in
+                    let explicit = exerciseGoals.first { $0.candidateID == exercise.id && $0.userID == result.userID }
+                    // A missing remote row could be private, so never infer an
+                    // opponent's effective target from their general goal.
+                    let target = result.userID == userID ? value : explicit?.secondsPerKm
+                    HStack {
+                        Text(result.userID == userID ? "Du" : names[result.userID] ?? "Deltaker").lineLimit(1)
+                        Spacer()
+                        Text(ATHLTHLobbyGoalLine.pace(target))
+                        Text(ATHLTHLobbyGoalLine.pace(result.registeredRunningPace))
+                            .frame(minWidth: 70, alignment: .trailing)
+                    }.font(.caption.monospacedDigit())
+                }
             }
         }
     }

@@ -131,4 +131,14 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
         XCTAssertTrue(restored.singleEventMode)
         XCTAssertEqual(restored.participants.count, 3)
     }
+
+    func testRunningResultPaceUsesOfficialMetricUnits() {
+        XCTAssertEqual(ATHLTHSharedEventExerciseRow.runningPace(metric: "distance", target: 5000, score: 1500), 300)
+        XCTAssertEqual(ATHLTHSharedEventExerciseRow.runningPace(metric: "duration", target: 1500, score: 5000), 300)
+        XCTAssertNil(ATHLTHSharedEventExerciseRow.runningPace(metric: "duration", target: 1500, score: 0))
+        XCTAssertNil(ATHLTHSharedEventExerciseRow.runningPace(metric: "repetitions", target: 10, score: 12))
+        XCTAssertNil(ATHLTHSharedEventExerciseRow.runningPace(metric: "distance", target: nil, score: 1500))
+        XCTAssertNil(ATHLTHSharedEventExerciseRow.runningPace(metric: "distance", target: 5000, score: .infinity))
+    }
+
 }

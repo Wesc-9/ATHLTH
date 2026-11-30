@@ -168,6 +168,24 @@ struct ATHLTHSharedEventExerciseRow: Decodable, Identifiable {
         default: "Ikke gjennomført"
         }
     }
+    /// Calculated only from official, accepted running results. The input
+    /// score can be a manually reported result, not necessarily GPS data.
+    var registeredRunningPace: Double? {
+        guard activity == "running", ["approved", "auto_approved"].contains(progress) else { return nil }
+        return Self.runningPace(metric: metric, target: targetValue, score: score)
+    }
+
+    static func runningPace(metric: String, target: Double?, score: Double?) -> Double? {
+        guard let target, let score, target.isFinite, score.isFinite, target > 0, score > 0 else { return nil }
+        let pace: Double
+        switch metric {
+        case "distance": pace = score / target * 1000
+        case "duration": pace = target / score * 1000
+        default: return nil
+        }
+        return pace.isFinite && (1...3600).contains(pace) ? pace : nil
+    }
+
     var canSubmit: Bool {
         (progress == "pending" || progress == "rejected") &&
         opensAt.map { $0 <= Date() } == true && deadlineAt.map { $0 > Date() } == true
