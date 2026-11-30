@@ -582,6 +582,8 @@ struct ATHLTHCoachRequestView: View {
 struct ATHLTHBasicAudioCoachView: View {
     @Binding var draft: AudioCoachDraft
     let availability: ATHLTHCoachTriggerAvailability
+    @State private var showDetailedStrengthCues = false
+    @State private var showCustomReminders = false
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
     private var intervalRule: ATHLTHAudioCoachRule {
         var rule = ATHLTHAudioCoachRule(trigger: .beforeEffort, metric: .motivation, interval: 10)
@@ -610,16 +612,32 @@ struct ATHLTHBasicAudioCoachView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 16) {
-                Toggle(isOn: $draft.enabled) { Label("Audio Coach", systemImage: "waveform").font(.title3.weight(.semibold)) }
-                Text(tr("Choose what to hear during exercise.", "Velg hva du vil høre mens du trener."))
+                Text(tr("YOUR TRAINING COMPANION", "DIN TRENINGSPARTNER"))
+                    .font(.caption.weight(.semibold))
+                    .tracking(1)
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                Toggle(isOn: $draft.enabled) {
+                    Label("ATHLTH Coach", systemImage: "waveform")
+                        .font(.title2.weight(.semibold))
+                }
+                .frame(minHeight: 44)
+                Text(tr("Choose what you want to hear. You can change it whenever you like.", "Velg hva du vil få beskjed om. Du kan endre det når du vil."))
                     .font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 if draft.enabled {
                     Divider()
                     if draft.strengthCues != nil {
-                        ATHLTHSharedStrengthCoachControls(draft: $draft)
+                        DisclosureGroup(isExpanded: $showDetailedStrengthCues) {
+                            ATHLTHSharedStrengthCoachControls(draft: $draft)
+                                .padding(.top, 10)
+                        } label: {
+                            Label(tr("Help with exercises and sets", "Hjelp med øvelser og sett"),
+                                  systemImage: "dumbbell")
+                                .font(.subheadline.weight(.medium))
+                                .frame(minHeight: 44)
+                        }
                         Divider()
                     }
-                    if availability.supportsDistance {
+                    if availability.supportsDistance && availability.workoutActivity != .strength {
                         Toggle(tr("How far I have gone", "Hvor langt jeg har kommet"), isOn: Binding(
                             get: { draft.distanceTriggerEnabled && draft.announceDistance },
                             set: { draft.distanceTriggerEnabled = $0; draft.announceDistance = $0 }))
@@ -631,7 +649,7 @@ struct ATHLTHBasicAudioCoachView: View {
                             }
                         }
                     }
-                    Toggle(tr("How long I have exercised", "Hvor lenge jeg har trent"), isOn: Binding(
+                    Toggle(tr("Tell me how long I have trained", "Fortell hvor lenge jeg har trent"), isOn: Binding(
                         get: { draft.timeTriggerEnabled && draft.announceElapsedTime },
                         set: { draft.timeTriggerEnabled = $0; draft.announceElapsedTime = $0 }))
                     if draft.timeTriggerEnabled && draft.announceElapsedTime {
@@ -643,7 +661,8 @@ struct ATHLTHBasicAudioCoachView: View {
                             }
                         }
                     }
-                    Toggle(tr("Encouragement along the way", "Litt oppmuntring underveis"), isOn: $draft.smartPrompts.motivationEnabled)
+                    Toggle(tr("Encourage me", "Gi meg litt motivasjon"), isOn: $draft.smartPrompts.motivationEnabled)
+                        .frame(minHeight: 44)
                     if availability.workoutActivity != .strength && availability.supports(.beforeEffort, for: availability.workoutActivity ?? .all) {
                         Toggle(tr("10 seconds before the next interval", "Si fra 10 sekunder før neste drag"), isOn: intervalBinding)
                             .disabled(draft.customRules.count >= 20 && !intervalBinding.wrappedValue)
@@ -659,10 +678,17 @@ struct ATHLTHBasicAudioCoachView: View {
             }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
                 .background(.white, in: RoundedRectangle(cornerRadius: 20))
             if draft.enabled {
-                DisclosureGroup(tr("Want another reminder?", "Ønsker du en annen beskjed?")) {
+                DisclosureGroup(isExpanded: $showCustomReminders) {
                     ATHLTHCoachRequestView(rules: $draft.customRules, availability: availability,
                         showSaved: true, protectedRuleIDs: Set(draft.coachGroups.flatMap(\.ruleIDs)))
-                }.padding(12)
+                        .padding(.top, 10)
+                } label: {
+                    Label(tr("Add another reminder", "Legg til en annen beskjed"), systemImage: "plus.circle")
+                        .font(.subheadline.weight(.medium))
+                        .frame(minHeight: 44)
+                }
+                .padding(.horizontal, 14)
+                .athlthTrainPaper()
             }
         }
         .foregroundStyle(ATHLTHPlanDesign.ink)
