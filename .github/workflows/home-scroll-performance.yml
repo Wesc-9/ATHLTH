@@ -1,10 +1,16 @@
-name: ATHLTH Home Scroll Performance
+name: ATHLTH Home and Library Scroll Performance
 on:
   workflow_dispatch:
   push:
     branches: [release/v3.0.9]
     paths:
       - UITests/**
+      - Tests/ATHLTHPerformanceStatisticsTests.swift
+      - ATHLTH/Studio/**
+      - ATHLTH/App/ATHLTHApp.swift
+      - ATHLTH/Recording/**
+      - scripts/select_iphone_simulators.py
+      - scripts/select_ipad_simulators.py
       - ATHLTH/Home/**
       - ATHLTH/Diagnostics/**
       - ATHLTH/Exercises/**
@@ -23,6 +29,10 @@ jobs:
   home-scroll:
     runs-on: xcode-27
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iphone, ipad]
     steps:
       - uses: actions/checkout@v4
 
@@ -63,14 +73,21 @@ jobs:
           PY
           xcodegen generate --spec project-hybrid-tests.yml
 
-      - name: Measure Home scrolling on iPhone Simulator
+      - name: Measure Home and library scrolling (${{ matrix.device }})
+        env:
+          DEVICE_FAMILY: ${{ matrix.device }}
         shell: bash
         run: |
           set -euo pipefail
           DEVICE_MATRIX="$RUNNER_TEMP/athlth-test-simulators.txt"
           DEVICE_JSON="$RUNNER_TEMP/athlth-test-registered-devices.json"
           xcrun simctl list devices available -j > "$DEVICE_JSON"
-          python3 scripts/select_iphone_simulators.py < "$DEVICE_JSON" > "$DEVICE_MATRIX"
+          if [ "$DEVICE_FAMILY" = ipad ]; then
+            IPAD_UDID=$(python3 scripts/select_ipad_simulators.py --size 11 < "$DEVICE_JSON")
+            printf 'ipad|%s|iPad 11-inch\n' "$IPAD_UDID" > "$DEVICE_MATRIX"
+          else
+            python3 scripts/select_iphone_simulators.py < "$DEVICE_JSON" > "$DEVICE_MATRIX"
+          fi
           test -s "$DEVICE_MATRIX"
           # Create a job-owned device using an actually registered runtime/type
           # pair; never reuse a pre-existing, potentially wedged simulator.
@@ -86,7 +103,7 @@ jobs:
               _, udid, label = row.split("|", 2)
               runtime, device_type = pairs[udid]
               if not device_type:
-                  raise SystemExit(f"Missing device type for registered iPhone {label}")
+                  raise SystemExit(f"Missing device type for registered {label}")
               print(f"{runtime}|{device_type}|{label}")
           PY
           test -s "$RUNNER_TEMP/athlth-test-device-types.txt"
@@ -102,9 +119,9 @@ jobs:
           simulator_ready=0
           while IFS='|' read -r runtime device_type label; do
             for attempt in 1 2 3; do
-              echo "::group::Fresh hybrid simulator: $label, attempt $attempt/3"
+              echo "::group::Fresh performance simulator: $label, attempt $attempt/3"
               cleanup_simulator
-              if UDID=$(perl -e 'alarm shift; exec @ARGV' 60 xcrun simctl create "ATHLTH-hybrid-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$attempt" "$device_type" "$runtime"); then
+              if UDID=$(perl -e 'alarm shift; exec @ARGV' 60 xcrun simctl create "ATHLTH-performance-${DEVICE_FAMILY}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$attempt" "$device_type" "$runtime"); then
                 if perl -e 'alarm shift; exec @ARGV' 90 xcrun simctl boot "$UDID"; then
                   # bootstatus may stall on a hosted runner even after launchd
                   # is responding. Require both Booted state and live services.
@@ -136,7 +153,7 @@ jobs:
             if [ "$simulator_ready" -eq 1 ]; then break; fi
           done < "$RUNNER_TEMP/athlth-test-device-types.txt"
           if [ "$simulator_ready" -ne 1 ]; then
-            echo "::error::SIMULATOR_STARTUP_FAILURE: no fresh compatible iPhone simulator became ready; XCTest was not executed."
+            echo "::error::SIMULATOR_STARTUP_FAILURE: no fresh compatible simulator became ready; XCTest was not executed."
             exit 1
           fi
           # Run the complete targeted suite exactly once on the ready device.
@@ -153,10 +170,11 @@ jobs:
             -jobs 3 \
             -derivedDataPath "$RUNNER_TEMP/HybridDerivedData" \
             -resultBundlePath "$RUNNER_TEMP/HomeScroll.xcresult" \
+            -only-testing:ATHLTHTests/ATHLTHPerformanceStatisticsTests \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests \
             test CODE_SIGNING_ALLOWED=NO
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: home-scroll-xcresult
+          name: home-library-scroll-${{ matrix.device }}-xcresult
           path: ${{ runner.temp }}/HomeScroll.xcresult
