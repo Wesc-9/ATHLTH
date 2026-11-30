@@ -108,9 +108,9 @@ struct ATHLTHUnifiedWorkoutsLibraryView: View {
 
             switch scope {
             case .athlth:
-                WorkoutTemplateLibraryView(onStartRunning: onStartRunning)
+                WorkoutTemplateLibraryView(onStartRunning: onStartRunning, publicOnly: true)
             case .mine:
-                LibrarySavedWorkoutsHubView(onStartRunning: onStartRunning)
+                MyWorkoutTemplatesView(onStartRunning: onStartRunning, showsFavoritesFilter: false)
             case .favorites:
                 LibraryFavoritesView(onStartRunning: onStartRunning, initialKind: .workout)
             }
