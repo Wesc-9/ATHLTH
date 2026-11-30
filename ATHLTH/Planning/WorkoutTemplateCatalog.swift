@@ -4999,6 +4999,8 @@ struct WorkoutTemplateBuilderView: View {
     @State private var studioStepEditorSelection: ATHLTHWorkoutStudioStepEditorSelection?
     @State private var showingStudioStepSongPicker = false
     @State private var selectedWorkoutExtra: ATHLTHWorkoutExtraDestination?
+    @AppStorage("athlth.watch.preferredQuickRunCompetition")
+    private var quickRunWatchCompetitionStart = false
     @State private var selectedBasicTargetBlockIDs: Set<UUID>?
     @State private var selectedBasicExerciseTitle = ""
     @State private var audioCoachDraft: AudioCoachDraft
@@ -6003,7 +6005,9 @@ struct WorkoutTemplateBuilderView: View {
                     (onSaveSharedRevision == nil && onFinalizeSharedWorkout == nil)),
             showsGhostRace: isPlannedWorkout && !studioAdvanced
                 ? initialActivity == .running
-                : (!compactPlanWorkoutSettings || initialActivity == .running)
+                : (!compactPlanWorkoutSettings || initialActivity == .running),
+            watchStartingScreen: draftContext.hasPrefix("quick-run-")
+                ? $quickRunWatchCompetitionStart : nil
         )
     }
 
@@ -6663,7 +6667,7 @@ struct WorkoutTemplateBuilderView: View {
                         if isPlannedWorkout && !studioAdvanced {
                             AnyView(workoutExtrasMenu)
                                 .accessibilityIdentifier("athlth-workout-extra-settings")
-                        } else {
+                        } else if !isPlannedWorkout {
                             AnyView(workoutSettingsSection)
                         }
                     }
@@ -6711,6 +6715,8 @@ struct WorkoutTemplateBuilderView: View {
                         Spacer(minLength: 8)
                         if compactPlanWorkoutSettings {
                             AnyView(compactLibrarySaveButton)
+                        }
+                        if !usesDirectTrainTogetherSetup && (compactPlanWorkoutSettings || studioAdvanced) {
                             AnyView(workoutExtrasMenu)
                                 .accessibilityIdentifier("athlth-ipad-plan-workout-settings")
                         }
@@ -7071,7 +7077,13 @@ struct WorkoutTemplateBuilderView: View {
             .toolbar {
                 if isPlannedWorkout && !studioFullscreenEditing {
                     ToolbarItem(placement: .confirmationAction) {
-                        ATHLTHPlannerModeSwitch(advanced: $studioAdvanced)
+                        HStack(spacing: 6) {
+                            if studioAdvanced && !usesDirectTrainTogetherSetup {
+                                AnyView(workoutExtrasMenu)
+                                    .accessibilityIdentifier("athlth-workout-extra-settings")
+                            }
+                            ATHLTHPlannerModeSwitch(advanced: $studioAdvanced)
+                        }
                     }
                 }
                 ToolbarItem(placement: .cancellationAction) {

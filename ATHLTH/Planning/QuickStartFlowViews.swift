@@ -1841,9 +1841,6 @@ struct RunQuickStartSheet: View {
                     if environment == .treadmill {
                         treadmillQuickSpeedCard
                     }
-                    if watchConnected && isAdvancedSetup {
-                        watchStartingScreenCard
-                    }
                     if !isAdvancedSetup && plannedSession == nil && mode == .free {
                         simpleRunFavorites
                     }
@@ -1889,16 +1886,9 @@ struct RunQuickStartSheet: View {
                         }
                     }
 
-                    ATHLTHQuickStartToolsRow(
-                        activity: .running,
-                        advanced: isAdvancedSetup,
-                        showOnIPad: $shareThisWorkoutOnIPad,
-                        // Installation detection must be verified before
-                        // offering a remote live-sharing control.
-                        iPadAvailable: ATHLTHDeviceRole.isIPhone && registeredIPad.hasRegisteredIPad,
-                        activeTools: simpleActiveRunTools,
-                        detail: { tool in runStartToolDetail(tool) }
-                    )
+                    if !isAdvancedSetup {
+                        runSetupToolsRow
+                    }
 
                     }
                     .padding()
@@ -1940,7 +1930,23 @@ struct RunQuickStartSheet: View {
                         .confirmationAction
                 ) {
                     if !forceBasicSetup {
-                        runSetupModeButton
+                        HStack(spacing: 6) {
+                            if isAdvancedSetup {
+                                NavigationLink {
+                                    runAdvancedSettings
+                                } label: {
+                                    Image(systemName: "gearshape")
+                                        .font(.system(size: 17, weight: .medium))
+                                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                        .frame(width: 44, height: 44)
+                                }
+                                .accessibilityLabel(ATHLTHLocalization.choose(
+                                    english: "Workout settings", norwegian: "Øktinnstillinger"
+                                ))
+                                .accessibilityIdentifier("athlth-quick-run-settings")
+                            }
+                            runSetupModeButton
+                        }
                     }
                 }
             }
@@ -2286,6 +2292,36 @@ struct RunQuickStartSheet: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    private var runSetupToolsRow: some View {
+        ATHLTHQuickStartToolsRow(
+            activity: .running,
+            advanced: isAdvancedSetup,
+            showOnIPad: $shareThisWorkoutOnIPad,
+            // Installation detection must be verified before
+            // offering a remote live-sharing control.
+            iPadAvailable: ATHLTHDeviceRole.isIPhone && registeredIPad.hasRegisteredIPad,
+            activeTools: simpleActiveRunTools,
+            detail: { tool in runStartToolDetail(tool) }
+        )
+    }
+
+    private var runAdvancedSettings: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                if watchConnected || ATHLTHDeviceRole.isIPad {
+                    watchStartingScreenCard
+                }
+                runSetupToolsRow
+            }
+            .padding()
+        }
+        .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+        .navigationTitle(ATHLTHLocalization.choose(
+            english: "Workout settings", norwegian: "Øktinnstillinger"
+        ))
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var watchStartingScreenCard: some View {
