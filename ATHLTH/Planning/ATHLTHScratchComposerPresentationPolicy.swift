@@ -3,6 +3,17 @@ import Foundation
 /// Routing rules for the shared workout builder when it is presented from
 /// the older standalone session editor. Kept pure for regression tests.
 enum ATHLTHScratchComposerPresentationPolicy {
+    /// The direct shared builder owns an unscheduled advanced run; linked
+    /// plans and legacy route-warmup prescriptions keep their launch contract
+    /// until their authoritative admission is migrated. Never stack editors.
+    static func usesDirectQuickRunStudio(
+        resolved: Bool, advanced: Bool, forceBasic: Bool,
+        planLinked: Bool, customRouteWarmup: Bool, childEditorPresented: Bool
+    ) -> Bool {
+        resolved && advanced && !forceBasic && !planLinked &&
+            !customRouteWarmup && !childEditorPresented
+    }
+
     /// Solo workouts can be committed from the new builder with their full
     /// session snapshot. Partner proposals and active-plan placement still
     /// require the parent editor's original confirmation.

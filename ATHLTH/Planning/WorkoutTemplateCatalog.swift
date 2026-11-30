@@ -5593,7 +5593,8 @@ struct WorkoutTemplateBuilderView: View {
             audioCoachConfiguration: currentAudioCoachConfiguration,
             routeAlertConfiguration: routeIsCustomized
                 ? routeGuardianDraft.configuration : nil,
-            ghostTargetDurationSeconds: ghostDraft.targetDuration,
+            ghostTargetDurationSeconds: quickStartFooter != nil && !ghostDraft.enabled
+                ? nil : ghostDraft.targetDuration,
             ghostUpdates: ghostDraft.enabled
                 ? ghostDraft.resolvedUpdates(
                     fallback: settings.ghostRaceAudioConfiguration
@@ -6747,6 +6748,7 @@ struct WorkoutTemplateBuilderView: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 7)
+                    .disabled(quickStartBusy)
                     .background(studioBackground)
                     .overlay(alignment: .bottom) {
                         ATHLTHPlanDesign.outline.opacity(0.35)
@@ -7137,6 +7139,7 @@ struct WorkoutTemplateBuilderView: View {
                             closeWorkoutEditor()
                         }
                     }
+                    .disabled(quickStartBusy)
                 }
             }
             .sheet(

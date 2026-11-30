@@ -1813,6 +1813,7 @@ struct RunQuickStartSheet: View {
     @State private var isAdvancedSetup = false
     @State private var showingDirectRunOptions = false
     @State private var directRunLaunchCompleted = false
+    @State private var directRunLaunchSnapshot: PlannedSession?
     @State private var directRunSimplePresentation = false
     @State private var autoPausePreference:
         WorkoutAutoPausePreference = .appDefault
@@ -1825,13 +1826,15 @@ struct RunQuickStartSheet: View {
     // The legacy setup remains only for Basic and plan-linked launches
     // until their authoritative plan admission can be migrated separately.
     private var usesDirectRunStudio: Bool {
-        didResolveSetupMode && isAdvancedSetup && !forceBasicSetup &&
-            plannedSession == nil && !routeWarmup.enabled &&
-            !showingDetailedWorkoutBuilder
+        ATHLTHScratchComposerPresentationPolicy.usesDirectQuickRunStudio(
+            resolved: didResolveSetupMode, advanced: isAdvancedSetup,
+            forceBasic: forceBasicSetup, planLinked: plannedSession != nil,
+            customRouteWarmup: routeWarmup.enabled, childEditorPresented: showingDetailedWorkoutBuilder
+        )
     }
 
     var body: some View {
-        Group {
+        ZStack {
             if !didResolveSetupMode {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1845,6 +1848,9 @@ struct RunQuickStartSheet: View {
         .sheet(isPresented: $showingDirectRunOptions) {
             NavigationStack {
                 directRunOptions
+                    .sheet(isPresented: $showingTreadmillQuickSpeeds) {
+                        runTreadmillSpeedEditor
+                    }
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")) {
@@ -1854,14 +1860,7 @@ struct RunQuickStartSheet: View {
                     }
             }
         }
-        .sheet(isPresented: $showingTreadmillQuickSpeeds) {
-            TreadmillSpeedEditorView(
-                initialValue: treadmillInitialSpeed ?? 0,
-                onSave: { treadmillInitialSpeed = $0 },
-                onHistorySave: { treadmillInitialSpeed = $0 }
-            )
-            .presentationDetents([.large])
-        }
+        .interactiveDismissDisabled(launchInProgress)
         .task { await loadRunSetup() }
         .onDisappear {
             cancelPendingQuickRun()
@@ -2133,6 +2132,9 @@ struct RunQuickStartSheet: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             }
+            .sheet(isPresented: $showingTreadmillQuickSpeeds) {
+                runTreadmillSpeedEditor
+            }
             .sheet(isPresented: $showingSpotifyPicker) {
                 SpotifyPlaylistPickerView(
                     title:
@@ -2340,6 +2342,15 @@ struct RunQuickStartSheet: View {
         )
     }
 
+    private var runTreadmillSpeedEditor: some View {
+        TreadmillSpeedEditorView(
+            initialValue: treadmillInitialSpeed ?? 0,
+            onSave: { treadmillInitialSpeed = $0 },
+            onHistorySave: { treadmillInitialSpeed = $0 }
+        )
+        .presentationDetents([.large])
+    }
+
     private var directRunOptions: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -2374,14 +2385,9 @@ struct RunQuickStartSheet: View {
         }
         directRunSimplePresentation = !advanced
         settings.recordAdvancedSetup(advanced, for: .running)
-        advancedWorkout = workout
-        basicGoalSelected = false
-        basicGhostSelected = false
-        selectedWorkout = nil
-        selectedRoute = nil
-        quickWorkoutName = workout.title
-        environment = ATHLTHQuickRunTimelineAdapter.environment(for: workout)
-        mode = .structured
+        // Do not replace the editor's source title, route or recipe.
+        // A failed launch must still reopen the same account-scoped draft.
+        directRunLaunchSnapshot = workout
         launchFailure = nil
         return true
     }
@@ -3731,6 +3737,7 @@ struct RunQuickStartSheet: View {
             return false
         }
 
+        if usesDirectRunStudio { return directRunLaunchSnapshot != nil }
         switch mode {
         case .free:
             return true
@@ -3766,15 +3773,16 @@ struct RunQuickStartSheet: View {
         launchFailure = nil
         // The environment chosen in Workout Details is authoritative.
         // A previously selected structured workout must not override it.
-        let runEnvironment = environment
+        let direct = usesDirectRunStudio ? directRunLaunchSnapshot : nil
+        let mode: RunQuickStartMode = direct != nil ? .structured : self.mode
+        let runEnvironment = direct.map { ATHLTHQuickRunTimelineAdapter.environment(for: $0) } ?? environment
         let launchAdvancedWorkout: PlannedSession? =
-            basicGoalSelected ? basicGoalWorkout : advancedWorkout
+            direct ?? (basicGoalSelected ? basicGoalWorkout : advancedWorkout)
         // A direct Studio launch owns its session settings. Parent defaults
         // remain a fallback only for settings without an explicit override.
-        let direct = usesDirectRunStudio ? launchAdvancedWorkout : nil
         if let direct {
             routeAlerts = direct.routeAlertConfiguration ?? routeAlerts
-            if environment != .outdoor || direct.routeID == nil { routeAlerts.enabled = false }
+            if runEnvironment != .outdoor || direct.routeID == nil { routeAlerts.enabled = false }
         }
         let basicGhostTarget: TimeInterval? = basicGhostSelected &&
             mode == .route && guidanceRoute != nil && environment == .outdoor
@@ -3786,7 +3794,7 @@ struct RunQuickStartSheet: View {
                         ? selectedRoute
                         : nil,
                 workout:
-                    mode == .structured
+                    mode == .structured && direct == nil
                         ? selectedWorkout
                         : nil,
                 captureDevice:

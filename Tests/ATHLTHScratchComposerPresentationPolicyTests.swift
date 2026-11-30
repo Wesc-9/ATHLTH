@@ -3,6 +3,30 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHScratchComposerPresentationPolicyTests: XCTestCase {
+    func testUnscheduledAdvancedQuickRunUsesOnlySharedStudio() {
+        XCTAssertTrue(ATHLTHScratchComposerPresentationPolicy.usesDirectQuickRunStudio(
+            resolved: true, advanced: true, forceBasic: false,
+            planLinked: false, customRouteWarmup: false, childEditorPresented: false
+        ))
+    }
+
+    func testDirectQuickRunDoesNotBypassExistingLaunchContracts() {
+        let blocked: [(Bool, Bool, Bool, Bool, Bool, Bool)] = [
+            (false, true, false, false, false, false),
+            (true, false, false, false, false, false),
+            (true, true, true, false, false, false),
+            (true, true, false, true, false, false),
+            (true, true, false, false, true, false),
+            (true, true, false, false, false, true)
+        ]
+        for entry in blocked {
+            XCTAssertFalse(ATHLTHScratchComposerPresentationPolicy.usesDirectQuickRunStudio(
+                resolved: entry.0, advanced: entry.1, forceBasic: entry.2,
+                planLinked: entry.3, customRouteWarmup: entry.4, childEditorPresented: entry.5
+            ))
+        }
+    }
+
     private struct DraftPointer: Encodable {
         let id: UUID
     }
