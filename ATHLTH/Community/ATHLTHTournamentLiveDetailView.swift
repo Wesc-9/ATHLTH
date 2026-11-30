@@ -339,7 +339,8 @@ struct ATHLTHTournamentLiveDetailView: View {
             )
             if hasLoaded {
                 ATHLTHLobbyPeopleCard(markers: entries.filter { $0.removedAt == nil && ($0.response == "accepted" || $0.response == "invited") }.map { entry in
-                    .init(id: entry.userID, name: name(entry.userID), profile: social.profile(for: entry.userID), accepted: entry.response == "accepted")
+                    .init(id: entry.userID, name: name(entry.userID), profile: social.profile(for: entry.userID), accepted: entry.response == "accepted",
+                          status: entry.response == "invited" ? "Invitert" : entry.isReady ? "Klar" : "Ikke klar")
                 })
             }
             if !current.isDuel { competitionSummary }
@@ -521,56 +522,6 @@ struct ATHLTHTournamentLiveDetailView: View {
         }
         return ATHLTHLobbyStatusCard(phase: phase, total: total, accepted: accepted.count, approved: approved, ready: ready,
                                      markers: markers)
-    }
-
-    private var lobbyParticipants: some View {
-        let athletes = entries.filter { $0.response == "accepted" || $0.response == "invited" }
-            .sorted {
-                if ($0.userID == current.ownerID) != ($1.userID == current.ownerID) {
-                    return $0.userID == current.ownerID
-                }
-                return $0.seed < $1.seed
-            }
-        let ready = athletes.filter { $0.response == "accepted" && $0.isReady }.count
-        return ATHLTHTrainTogetherSurface {
-            HStack {
-                Text("Deltakere").font(.headline)
-                Spacer()
-                Text("\(ready)/\(athletes.count) klare").font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-            }
-            if current.isDuel {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(Array(athletes.prefix(2).enumerated()), id: \.element.id) { index, entry in
-                        if index == 1 {
-                            Text("VS").font(.system(size: 15, weight: .semibold, design: .serif))
-                                .foregroundStyle(ATHLTHTrainTogetherDesign.accent).padding(.top, 24)
-                        }
-                        lobbyParticipant(entry)
-                    }
-                }
-            } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 14) {
-                    ForEach(Array(athletes.prefix(8))) { entry in
-                        lobbyParticipant(entry)
-                    }
-                }
-                if athletes.count > 8 {
-                    Button("Se alle \(athletes.count) deltakere") { selection = .lobby }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-                }
-            }
-        }
-    }
-
-    private func lobbyParticipant(_ entry: ATHLTHTournamentRemoteEntry) -> some View {
-        ATHLTHLobbyParticipantTile(
-            name: name(entry.userID), profile: social.profile(for: entry.userID),
-            role: entry.userID == current.ownerID ? "Arrangør" : "Deltaker",
-            status: entry.response == "invited" ? "Invitert" : entry.isReady ? "Klar" : "Ikke klar",
-            confirmed: entry.response == "accepted" && entry.isReady
-        )
     }
 
     private var statusLabel: String {
