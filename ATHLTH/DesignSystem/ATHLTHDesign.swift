@@ -1801,6 +1801,60 @@ private actor ATHLTHRemoteArtworkDecodeQueue {
     }
 }
 
+/// Limit the entire download/decode lifetime, not just decoding. This
+/// prevents many compressed source buffers accumulating behind the decoder.
+/// Keep the existing URLSession and request cache/privacy semantics.
+private actor ATHLTHRemoteArtworkPipeline {
+    static let shared = ATHLTHRemoteArtworkPipeline()
+    private var active = 0
+    private let limit = 3
+    private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
+
+    private func acquire() async throws {
+        try Task.checkCancellation()
+        if active < limit {
+            active += 1
+            return
+        }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                } else {
+                    waiters.append((id, continuation))
+                }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id) }
+        }
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: index).continuation.resume(throwing: CancellationError())
+    }
+
+    private func release() {
+        if waiters.isEmpty {
+            active -= 1
+        } else {
+            // Transfer the existing permit; active count stays unchanged.
+            waiters.removeFirst().continuation.resume()
+        }
+    }
+
+    func image(for request: URLRequest, maxPixelSize: Int) async throws -> ATHLTHPreparedRemoteImage? {
+        try await acquire()
+        defer { release() }
+        try Task.checkCancellation()
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try Task.checkCancellation()
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) { return nil }
+        return await ATHLTHRemoteArtworkDecodeQueue.shared.decode(data, maxPixelSize: maxPixelSize)
+    }
+}
+
 private enum ATHLTHRemoteImageDecoder {
     static func decode(
         _ data: Data,
@@ -1946,14 +2000,8 @@ private struct ATHLTHRemoteArtworkImage: View {
                 if isPrivate {
                     request.cachePolicy = .reloadIgnoringLocalCacheData
                 }
-                let (data, _) =
-                    try await URLSession.shared.data(
-                        for: request
-                    )
-
-                guard !Task.isCancelled else { return }
-                let prepared = await ATHLTHRemoteArtworkDecodeQueue.shared.decode(
-                    data, maxPixelSize: requested.maxPixelSize
+                let prepared = try await ATHLTHRemoteArtworkPipeline.shared.image(
+                    for: request, maxPixelSize: requested.maxPixelSize
                 )
 
                 guard !Task.isCancelled,
