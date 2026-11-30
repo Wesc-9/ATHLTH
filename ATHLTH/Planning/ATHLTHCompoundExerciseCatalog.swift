@@ -89,7 +89,7 @@ struct ATHLTHCompoundExercise: Identifiable {
 
 /// Canonical directory of extracted main sections from EVERY available
 /// built-in running workout, every published/offline workout catalog entry,
-/// the existing run exercise presets and athlete-owned saved main sections.
+/// the existing run exercise presets and explicitly saved personal exercises.
 /// Does not create duplicate strength movements in the ExerciseLibraryStore.
 @MainActor
 enum ATHLTHCompoundExerciseCatalog {
@@ -186,10 +186,10 @@ enum ATHLTHCompoundExerciseCatalog {
         isPersonal: Bool, preferredCategory: ATHLTHCompoundExercise.Category? = nil
     ) -> ATHLTHCompoundExercise? {
         let main = mainBlocks(source)
-        guard main.contains(where: {
-            $0.kind == .run || $0.kind == .exercise ||
-            ($0.kind == .note && $0.durationSeconds != nil)
-        }) else { return nil }
+        // A timed note (including free strength) is not an exercise recipe.
+        // Require an actual endurance effort; never expose strength workouts.
+        guard main.contains(where: { $0.kind == .run && !$0.isActiveRecovery }),
+              !main.contains(where: { $0.kind == .exercise }) else { return nil }
 
         let category = preferredCategory ?? category(title: title, blocks: main)
         // Strength and hybrid sessions belong in the workout library, not
@@ -227,10 +227,10 @@ enum ATHLTHCompoundExerciseCatalog {
         saved: [ATHLTHWorkoutMainSection]
     ) -> [ATHLTHCompoundExercise] {
         var found: [ATHLTHCompoundExercise] = []
-        for run in running {
+        for run in running where run.isBuiltIn {
             let blocks = ATHLTHUnifiedWorkout.editorBlocks(from: run.plannedSession())
             if let item = make(sourceID: run.id, title: run.title, source: blocks,
-                               isPersonal: !run.isBuiltIn) {
+                               isPersonal: false) {
                 found.append(item)
             }
         }
@@ -261,7 +261,7 @@ enum ATHLTHCompoundExerciseCatalog {
                 found.append(item)
             }
         }
-        for section in saved {
+        for section in saved where section.explicitlySavedAsExercise == true {
             if let item = make(sourceID: section.sourceWorkoutID,
                                title: section.title, source: section.blocks,
                                isPersonal: true) {
