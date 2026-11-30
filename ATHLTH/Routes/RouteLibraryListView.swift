@@ -260,7 +260,7 @@ struct RouteLibraryListView: View {
                 case .athlth:
                     databaseBrowseView
                 case .mine:
-                    SavedRoutesView()
+                    SavedRoutesView(showsFavoritesFilter: false)
                 case .favorites:
                     LibraryFavoritesView(initialKind: .route)
                 }
