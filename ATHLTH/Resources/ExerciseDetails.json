@@ -3299,6 +3299,28 @@
       ]
     }
   },
+  "high-foot-leg-press": {
+    "summary": "Beinpress i skrått apparat med begge føttene plassert høyt på fotplaten.",
+    "instructions": [
+      "Sett begge føttene høyt på fotplaten, omtrent i skulderbredde. Hold hele fotsålen mot platen og korsryggen mot ryggputen.",
+      "Start med bøyde knær. Press sleden opp til beina er nesten strake. La knærne følge tærnes retning.",
+      "Senk sleden rolig så langt du kan med setet og korsryggen støttet."
+    ],
+    "tips": [
+      "Hold hælene mot platen gjennom hele bevegelsen."
+    ],
+    "english": {
+      "summary": "An angled sled leg press with both feet placed high on the footplate.",
+      "instructions": [
+        "Place both feet high on the footplate, about shoulder-width apart. Keep your whole feet against the plate and your lower back against the pad.",
+        "Start with your knees bent. Press the sled up until your legs are nearly straight, letting your knees track in the direction of your toes.",
+        "Lower the sled slowly as far as you can while keeping your hips and lower back supported."
+      ],
+      "tips": [
+        "Keep your heels against the footplate throughout the movement."
+      ]
+    }
+  },
   "hip-abduction": {
     "summary": "Sittende øvelse i apparat der du presser lårene fra hverandre.",
     "instructions": [
@@ -4817,6 +4839,28 @@
       ]
     }
   },
+  "single-leg-extension": {
+    "summary": "Beinstrekk i apparat med ett bein om gangen.",
+    "instructions": [
+      "Juster setet så kneet på arbeidsbeinet er på linje med apparatets dreiepunkt. Legg rullen mot forsiden av leggen, like over ankelen.",
+      "Hold i håndtakene og strekk arbeidsbeinet til kneet er nesten strakt. La den andre foten hvile.",
+      "Senk beinet kontrollert tilbake. Fullfør repetisjonene på én side før du bytter."
+    ],
+    "tips": [
+      "Hold ryggen mot ryggputen og la låret hvile på setet gjennom hele løftet."
+    ],
+    "english": {
+      "summary": "A machine leg extension performed one leg at a time.",
+      "instructions": [
+        "Adjust the seat so your working knee aligns with the machine pivot. Set the roller against the front of your shin, just above the ankle.",
+        "Hold the handles and extend your working leg until your knee is nearly straight. Let the other foot rest.",
+        "Lower your leg with control. Finish the reps on one side before switching."
+      ],
+      "tips": [
+        "Keep your back against the pad and your thigh supported by the seat throughout the lift."
+      ]
+    }
+  },
   "single-leg-glute-bridge": {
     "summary": "Et seteløft på én fot med det frie beinet strakt.",
     "instructions": [
@@ -4924,6 +4968,28 @@
       ],
       "tips": [
         "Line up your working knee with the machine pivot."
+      ]
+    }
+  },
+  "single-leg-press": {
+    "summary": "Beinpress med én fot på fotplaten om gangen.",
+    "instructions": [
+      "Sitt med korsryggen mot ryggputen. Plasser arbeidsfoten midt på fotplaten og la den andre foten hvile på gulvet, utenfor sledens bane.",
+      "Start med bøyd kne og press sleden opp med hele fotsålen til beinet er nesten strakt.",
+      "Senk sleden rolig til utgangsstillingen. Fullfør repetisjonene på én side før du bytter."
+    ],
+    "tips": [
+      "Hold bekkenet rett mot puten og la kneet følge tærnes retning."
+    ],
+    "english": {
+      "summary": "A leg press performed with one foot on the footplate at a time.",
+      "instructions": [
+        "Sit with your lower back against the pad. Place your working foot near the center of the footplate and rest the other foot on the floor, clear of the sled.",
+        "Start with your working knee bent. Press through the whole foot until your leg is nearly straight.",
+        "Lower the sled slowly to the start. Finish the reps on one side before switching."
+      ],
+      "tips": [
+        "Keep your pelvis square against the pad and let your knee track in the direction of your toes."
       ]
     }
   },
@@ -5082,24 +5148,24 @@
     }
   },
   "smith-machine-calf-raise": {
-    "summary": "Tåhev med den førte stangen holdt bak lårene.",
+    "summary": "Stående tåhev med den førte stangen holdt bak lårene.",
     "instructions": [
-      "Still stangen like under hoftehøyde og stå med ryggen mot stangen. Grip den bak lårene med strake armer.",
-      "Løsne stangen og press gjennom forfoten for å løfte begge hælene kontrollert.",
-      "Senk hælene rolig til gulvet og lås stangen når du er ferdig."
+      "Still stangen like under hoftehøyde. Stå med ryggen mot stangen og grip den bak lårene med strake armer.",
+      "Løsne stangen og press gjennom begge forføttene. Løft hælene kontrollert og behold en liten bøy i knærne.",
+      "Senk hælene rolig tilbake til gulvet. Lås stangen etter siste repetisjon."
     ],
     "tips": [
-      "Still inn sikkerhetsstoppene og hold stangen fri av lårene."
+      "Still inn sikkerhetsstoppene og hold stangen fri av lårene under hele løftet."
     ],
     "english": {
-      "summary": "A standing calf raise with the Smith machine bar held behind the thighs.",
+      "summary": "A standing calf raise with the Smith machine bar held behind your thighs.",
       "instructions": [
-        "Set the bar just below hip height and stand with your back to it. Grip it behind your thighs with your arms straight.",
-        "Unrack the bar, press through the balls of your feet and raise both heels under control.",
-        "Lower your heels slowly to the floor and secure the bar when finished."
+        "Set the bar just below hip height. Stand with your back to the bar and grip it behind your thighs with your arms straight.",
+        "Unrack the bar and press through the balls of both feet. Lift your heels under control with a slight bend in your knees.",
+        "Lower your heels slowly to the floor. Re-rack the bar after the final rep."
       ],
       "tips": [
-        "Set the safety stops and keep the bar clear of your thighs."
+        "Set the safety stops and keep the bar clear of your thighs throughout the lift."
       ]
     }
   },
