@@ -39,6 +39,7 @@ on:
       - ATHLTH/Insights/**
       - ATHLTH/Routes/**
       - ATHLTH/AthleteTools/ATHLTHAutomaticOfflineLibraryStore.swift
+      - ATHLTH/Social/TrainTogetherLiveDraftRoomView.swift
       - ATHLTH/Views/ProductRootTabView.swift
       - project.yml
       - .github/workflows/home-scroll-performance.yml
