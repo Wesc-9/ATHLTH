@@ -284,10 +284,20 @@ final class ATHLTHStudioAnalyticsTests: XCTestCase {
     }
 
 
-    func testEnduranceProjectionDeduplicatesExactHealthIdentity() {
-        let log = WorkoutSummary(localStrengthWorkout: strength())
+    func testEnduranceProjectionDeduplicatesExactHealthIdentity() throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let healthID = UUID()
+        let phone = PhoneWorkout(
+            walking: false, start: start, end: start.addingTimeInterval(300),
+            accumulatedSeconds: 240, lastCheckpoint: start.addingTimeInterval(300),
+            distanceMeters: 1_000, healthID: healthID
+        )
+        let log = try XCTUnwrap(WorkoutSummary(localPhoneWorkout: phone))
+        XCTAssertEqual(log.id, healthID)
+        XCTAssertEqual(log.activity, .running)
         let result = ATHLTHStudioRecordedWorkouts.merged(health: [log], localStrength: [], localEndurance: [log, log])
         XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result.first?.id, healthID)
         let projection = ATHLTHRecordedWorkoutProjection()
         let owner = UUID()
         XCTAssertEqual(projection.recordings(account: owner, health: [], strength: [], endurance: [log]).count, 1)

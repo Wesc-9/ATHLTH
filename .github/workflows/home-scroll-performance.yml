@@ -16,7 +16,7 @@ on:
     branches: [release/v3.0.9]
     paths:
       - UITests/**
-      - Tests/ATHLTHPerformanceStatisticsTests.swift
+      - Tests/**
       - ATHLTH/Studio/**
       - ATHLTH/App/ATHLTHApp.swift
       - ATHLTH/Recording/**
@@ -189,6 +189,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/HybridDerivedData" \
             -resultBundlePath "$RUNNER_TEMP/HomeScroll.xcresult" \
             -only-testing:ATHLTHTests/ATHLTHPerformanceStatisticsTests \
+            -only-testing:ATHLTHTests/ATHLTHStudioAnalyticsTests/testEnduranceProjectionDeduplicatesExactHealthIdentity \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testHomeScrollingPerformance \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testExerciseLibraryScrollingPerformance \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testHomeLaunchPerformance \
