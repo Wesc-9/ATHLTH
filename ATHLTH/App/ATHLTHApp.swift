@@ -582,6 +582,7 @@ private struct ATHLTHSceneRootView: View {
         guard policy != lastAppliedResourcePolicy else { return false }
         lastAppliedResourcePolicy = policy
         ATHLTHSizedStorageImageCache.shared.applyResourcePolicy(policy)
+        ATHLTHArtworkImage.applyRemoteResourcePolicy(policy)
         Task { await ATHLTHLocalExerciseThumbnailLoader.shared.applyResourcePolicy(policy) }
         if policy == .critical {
             releaseTransientCaches()
@@ -1505,7 +1506,9 @@ struct AppRootView: View {
         let startupSignpost = ATHLTHPerformance.begin("LifecycleStartup")
         let startupTime = ProcessInfo.processInfo.systemUptime
         defer {
-            ATHLTHPerformance.recordDuration("LifecycleStartup", since: startupTime)
+            if !Task.isCancelled && !appSession.previewModeEnabled {
+                ATHLTHPerformance.recordDuration("LifecycleStartup", since: startupTime)
+            }
             ATHLTHPerformance.end("LifecycleStartup", id: startupSignpost)
         }
         // Compatibility preview is a CI-only rendering surface. Do not
@@ -1517,8 +1520,10 @@ struct AppRootView: View {
             return
         }
 
+        let authenticationStart = ProcessInfo.processInfo.systemUptime
         await resolveStartupAuthentication()
         guard !Task.isCancelled else { return }
+        ATHLTHPerformance.recordDuration("StartupAuthentication", since: authenticationStart)
         scheduleNotificationPermissionPrimerIfNeeded()
 
         // Give SwiftUI one render turn after authentication changes the
