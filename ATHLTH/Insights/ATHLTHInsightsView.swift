@@ -104,6 +104,7 @@ struct ATHLTHInsightsView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
+            .athlthScrollPhaseProbe(.insights)
             .ignoresSafeArea(.container, edges: .top)
             .background(ATHLTHInsightsStyle.canvas.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
