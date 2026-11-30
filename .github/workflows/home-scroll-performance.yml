@@ -173,6 +173,22 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHPerformanceStatisticsTests \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests \
             test CODE_SIGNING_ALLOWED=NO
+
+      - name: Verify packaged ProMotion configuration
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          PLIST="$RUNNER_TEMP/HybridDerivedData/Build/Products/Debug-iphonesimulator/ATHLTH.app/Info.plist"
+          test -f "$PLIST"
+          python3 - "$PLIST" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as source:
+              info = plistlib.load(source)
+          if info.get("CADisableMinimumFrameDurationOnPhone") is not True:
+              raise SystemExit("Packaged app is missing the Boolean ProMotion opt-in")
+          print("Verified packaged ProMotion opt-in; physical refresh rate still requires device testing.")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
