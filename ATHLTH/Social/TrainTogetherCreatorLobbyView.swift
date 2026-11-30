@@ -78,6 +78,7 @@ struct TrainTogetherCreatorLobbyView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     headerCard
+                    lobbyStatus
                     participantCard
 
                     if !companion.liveStates.isEmpty {
@@ -109,6 +110,17 @@ struct TrainTogetherCreatorLobbyView: View {
                 )
             )
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if !hasStarted && session?.coordinatedStartAt == nil && session?.creatorID == social.currentUserID {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avlys"), role: .destructive) {
+                            confirmingCancellation = true
+                        }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.red)
+                        .disabled(isStarting)
+                    }
+                }
+            }
             .interactiveDismissDisabled()
         }
         .sheet(item: $chatPartner) { profile in
@@ -175,6 +187,22 @@ struct TrainTogetherCreatorLobbyView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
+    }
+
+    private var lobbyStatus: some View {
+        let relevant = participants.filter { $0.state != .declined }
+        let accepted = relevant.filter { $0.state == .accepted || $0.state == .creator }.count
+        let ready = relevant.filter(\.isReady).count
+        let phase = ATHLTHLobbyPhase.resolve(
+            total: relevant.count, accepted: accepted, approved: accepted, ready: ready,
+            started: session?.coordinatedStartAt != nil || hasStarted,
+            training: relevant.contains(where: \.isTraining),
+            completed: session?.resolvedWorkoutPhase == .completed ||
+                (!relevant.isEmpty && relevant.allSatisfy { $0.workoutFinishedAt != nil }),
+            cancelled: session?.resolvedWorkoutPhase == .cancelled
+        )
+        return ATHLTHLobbyStatusCard(phase: phase, total: relevant.count, accepted: accepted,
+                                     approved: accepted, ready: ready)
     }
 
     private var headerCard: some View {
