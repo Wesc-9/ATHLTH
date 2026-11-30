@@ -1059,8 +1059,10 @@ struct ExerciseLibraryView: View {
                                     }
                                     let pixels = ATHLTHExerciseThumbnailSizing.pixels(points: 68, scale: libraryDisplayScale)
                                     artworkPrefetch = Task(priority: .background) {
+                                        // Visible thumbnails are unaffected; only speculative lookahead waits.
+                                        guard await ATHLTHOptionalScrollWork.waitForQuiet() else { return }
                                         for url in urls {
-                                            guard !Task.isCancelled else { return }
+                                            guard !Task.isCancelled, await ATHLTHOptionalScrollWork.waitForQuiet() else { return }
                                             _ = await ATHLTHLocalExerciseThumbnailLoader.shared.thumbnail(for: url, maxPixels: pixels)
                                             await Task.yield()
                                         }
