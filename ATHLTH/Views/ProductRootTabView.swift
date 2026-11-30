@@ -8012,6 +8012,24 @@ struct ATHLTHTrainView: View {
             return
         }
 
+        if workout.kind == .running, workout.trainTogetherMode != nil || workout.sharedSourceSessionID != nil {
+            let account = session.profile.userID
+            Task { @MainActor in
+                let local = await LobbyPaceGoal.localLaunchWorkout(workout, userID: account, routes: session.savedRoutes)
+                guard !Task.isCancelled, session.profile.userID == account,
+                      watchConnection.isReady, !hasOngoingTrainWorkout,
+                      session.recordedTimes(for: workout.id)?.endedAt == nil,
+                      session.standalonePlannedSessions.contains(where: { $0.id == workout.id && $0.cancelledAt == nil }) else { return }
+                sendTodayPreparedWorkout(local, planID: planID, watchKind: watchKind)
+            }
+        } else {
+            sendTodayPreparedWorkout(workout, planID: planID, watchKind: watchKind)
+        }
+    }
+
+    private func sendTodayPreparedWorkout(
+        _ workout: PlannedSession, planID: UUID?, watchKind: WatchWorkoutKind
+    ) {
         let indoor = workout.kind == .running
             && RunEnvironment.forPlannedSession(workout) == .treadmill
         let route = indoor ? nil : PlannedWorkoutWatchBuilder.route(
@@ -8032,6 +8050,19 @@ struct ATHLTHTrainView: View {
             }
         }
 
+        // The prepared card owns its Ghost transfer. Never carry a previous
+        // workout's Ghost into a new invitation or invent a route.
+        var ghostTransfer: WatchGhostRaceTransfer?
+        if !indoor, let duration = workout.ghostTargetDurationSeconds, let route {
+            do {
+                try ghostRace.prepareTarget(route: route, targetDurationSeconds: duration)
+                ghostTransfer = GhostRaceStartService.preparedTransfer(
+                    ghostRace: ghostRace, audio: workout.ghostUpdates ?? .disabled)
+            } catch {
+                watchTransferError = error.localizedDescription
+                return
+            }
+        }
         let running: WatchRunningWorkoutTransfer? =
             watchKind == .running || watchKind == .walking
             ? PlannedWorkoutWatchBuilder.runningTransfer(
@@ -8053,6 +8084,7 @@ struct ATHLTHTrainView: View {
                     for: workout,
                     selectedRoute: route,
                     defaultConfiguration: settings.defaultAudioCoachConfiguration(for: workout)),
+                ghostRace: ghostTransfer,
                 indoor: indoor,
                 startMode: .onWatch,
                 strengthWorkout: watchKind == .strength
