@@ -2,8 +2,6 @@
 
 ## Videreføring på release/v3.0.9
 
-- Beinpress med smal fotstilling (`close-stance-leg-press`) og bred fotstilling (`wide-stance-leg-press`) har tre ATHLTH-bilder hver og øvelsestekst på bokmål og engelsk. Skrå kameravinkel bakfra viser fotplasseringen; brystmerket er ute av syne fra denne vinkelen.
-
 - Konsentrasjonscurl med manual (`concentration-curl`) og hammercurl med tau i kabel (`cable-hammer-curl`) har tre ATHLTH-bilder hver og bruker de eksisterende tekstene på bokmål og engelsk.
 - Sittende bicepscurl med manualer (`seated-dumbbell-curl`) og bicepscurl med stang på Scott-benk (`barbell-preacher-curl`) har også tre ATHLTH-bilder hver og bruker de gjennomgåtte tekstene på begge språk.
 - Hammercurl på skrå over kroppen (`cross-body-hammer-curl`) og tricepsstrekk bakover med manual (`tricep-kickback`) har tre ATHLTH-bilder hver. Bruk korrekt armstilling for hver fase og behold samme kameravinkel gjennom serien. La kropp, klær og utstyr overlappe naturlig fra den vinkelen.
@@ -13,10 +11,7 @@
 - Skuldertrekk med stang bak ryggen (`behind-the-back-barbell-shrug`), bryststøttet skuldertrekk med manualer (`chest-supported-dumbbell-shrug`) og utoverrotasjon i skulder med strikk (`band-shoulder-external-rotation`) har tre ATHLTH-bilder hver.
 - Omvendt håndleddscurl med manualer (`db-reverse-wrist-curl`) og hammercurl med kettlebells (`kettlebell-hammer-curl`) har tre ATHLTH-bilder hver og gjennomgått øvelsestekst på bokmål og engelsk.
 - Håndleddscurl med manual (`dumbbell-wrist-curl`) har tre ATHLTH-bilder som viser enarmsvarianten med håndflaten opp og underarmen støttet på låret, og gjennomgått tekst på bokmål og engelsk.
-- Tåhev med manualer (`dumbbell-calf-raise`), tåhev på ett bein (`single-leg-calf-raise`) og tåhev med stang bak kroppen i Smith-maskin (`smith-machine-calf-raise`) har tre ATHLTH-bilder hver og øvelsestekst på bokmål og engelsk.
-- Tåhev med vektstang (`barbell-calf-raise`) og foroverbøyd tåhev med hendene i gulvet (`donkey-calf-raise`) har tre ATHLTH-bilder hver og øvelsestekst på bokmål og engelsk.
-- Tåhev i hack squat-apparat (`hack-squat-calf-raise`) og enarms hammercurl med manual (`single-arm-hammer-curl`) har tre ATHLTH-bilder hver. `machine-calf-raise` bruker de tre kontrollerte bildene fra stående tåhev i apparat (`standing-calf-raise`). Alle tre har øvelsestekst på bokmål og engelsk.
-- Foroverbøyd tåhev i skivebelastet apparat (`plate-loaded-donkey-calf-raise`) og horisontal beinpress (`horizontal-leg-press`) har tre ATHLTH-bilder hver og øvelsestekst på bokmål og engelsk.
+- `machine-calf-raise` bruker de tre eksisterende bildene fra stående tåhev i apparat (`standing-calf-raise`).
 - Bruk samme krembakgrunn og de godkjente figurene. Mannen har ermeløs svart overdel med den hvite detaljen fra referansen. Bruk det originale ATHLTH-symbolet fra `ATHLTH-logo.png` på overdel og sko for begge, og på mannens shorts. Kvinnens tights er uten logo, og brystlogoen hennes følger størrelsen i referansen for brystpress i apparat. Bevegelsespilen er svart og ligger direkte på krembakgrunnen.
 
 ## Gjeldende bildestandard for release/v3.0.8
