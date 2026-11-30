@@ -609,6 +609,10 @@ struct TrainTogetherLiveDraftRoomView: View {
                         .font(.caption.weight(.medium)).foregroundStyle(accent)
                 }
             }
+            Text(workout.title)
+                .font(.system(.largeTitle, design: .serif, weight: .semibold))
+                .foregroundStyle(ink)
+                .fixedSize(horizontal: false, vertical: true)
             ATHLTHTrainTogetherSurface(spacing: 12) {
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: "calendar")
@@ -736,6 +740,20 @@ struct TrainTogetherLiveDraftRoomView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private var lobbyPreviewRoutes: [TrainingRoute] {
+        var routes = session.savedRoutes
+        if let shared = matchingSession?.invitePayload?.route,
+           !routes.contains(where: { $0.id == shared.id }) {
+            routes.append(shared)
+        }
+        return routes
+    }
+
+    private func lobbyRoute(_ id: UUID?) -> TrainingRoute? {
+        guard let id else { return nil }
+        return lobbyPreviewRoutes.first { $0.id == id || $0.sharedSourceRouteID == id }
+    }
+
     private func details(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             ATHLTHPlannedWorkoutStudioHeader(
@@ -743,11 +761,11 @@ struct TrainTogetherLiveDraftRoomView: View {
                 activity: ATHLTHPlannedWorkoutType.from(workout),
                 blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
                 durationMinutes: workout.durationMinutes,
-                route: session.savedRoutes.first { $0.id == workout.routeID },
+                route: lobbyRoute(workout.routeID),
                 scheduledAt: workout.scheduledStart.map { Binding<Date>.constant($0) },
                 readOnly: true
             )
-            if let route = session.savedRoutes.first(where: { $0.id == workout.routeID }) {
+            if let route = lobbyRoute(workout.routeID) {
                 RouteMapSnapshotThumbnail(route: route, height: 150)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .accessibilityLabel(tr("Route preview", "Rutebilde"))
@@ -975,7 +993,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
                 isRunning: workout.kind == .running || workout.kind == .walking,
                 showsExerciseArtwork: true,
-                previewRoutes: session.savedRoutes
+                previewRoutes: lobbyPreviewRoutes
             )
             if canEdit {
                 Button {
@@ -1157,6 +1175,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             title: approved.title, kind: approved.kind, friends: [friend],
             creatorName: session.profile.displayName, creatorUsername: session.profile.username,
             invitePayload: SocialWorkoutInvitePayload(workout: approved,
+                route: lobbyRoute(approved.routeID),
                 participationMode: draft.isPhysical ? .physical : .remote,
                 maxParticipants: 2, startIndependently: false),
             creatorCaptureDevice: .iPhone
