@@ -1084,7 +1084,9 @@ enum WorkoutLaunchCoordinator {
                 plannedPlanID: plannedPlanID,
                 plannedSessionID: standaloneSessionID ?? plannedSessionID,
                 relayRequestID: relayRequestID,
-                admissionID: launchID
+                admissionID: launchID,
+                simplePresentation: configuration.simplePresentation ??
+                    !settings.resolvedAdvancedSetup(for: .running)
             )
             if let relayRequestID {
                 guard let recording = phoneWorkout.active,
@@ -1547,7 +1549,9 @@ enum WorkoutLaunchCoordinator {
                 plannedPlanID: plannedPlanID,
                 plannedSessionID: standaloneSessionID ?? plannedSessionID,
                 relayRequestID: relayRequestID,
-                admissionID: launchID
+                admissionID: launchID,
+                simplePresentation: configuration.simplePresentation ??
+                    !settings.resolvedAdvancedSetup(for: .walking)
             )
             if let relayRequestID {
                 guard let recording = phoneWorkout.active,
