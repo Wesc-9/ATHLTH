@@ -162,6 +162,8 @@ struct ATHLTHQuickStartTypeSelector: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    @State private var confirmFreeReset = false
+
     private var types: [ATHLTHQuickStartType] { activity.types }
 
     var body: some View {
@@ -180,10 +182,8 @@ struct ATHLTHQuickStartTypeSelector: View {
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 240 : 105), spacing: 8)], spacing: 8) {
-                ForEach(activity.simpleContentTypes) { type in
-                    let unavailable = type == .route && !routeAllowed
+                ForEach(activity.simpleContentTypes.filter { $0 != .route || routeAllowed }) { type in
                     Button {
-                        guard !unavailable else { return }
                         selection = type
                         onChoose(type)
                     } label: {
@@ -207,15 +207,12 @@ struct ATHLTHQuickStartTypeSelector: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    .disabled(unavailable)
-                    .opacity(unavailable ? 0.45 : 1)
                     .accessibilityIdentifier("athlth-quick-type-\(type.rawValue)")
                 }
             }
             if selection != .free {
                 Button(role: .destructive) {
-                    selection = .free
-                    onChoose(.free)
+                    confirmFreeReset = true
                 } label: {
                     Label(ATHLTHLocalization.choose(
                         english: "Return to free training", norwegian: "Tilbake til fri trening"),
@@ -225,6 +222,24 @@ struct ATHLTHQuickStartTypeSelector: View {
                 }
                 .accessibilityIdentifier("athlth-quick-type-free")
             }
+        }
+        .confirmationDialog(
+            ATHLTHLocalization.choose(
+                english: "Return to free training?", norwegian: "Gå tilbake til fri trening?"),
+            isPresented: $confirmFreeReset, titleVisibility: .visible
+        ) {
+            Button(ATHLTHLocalization.choose(
+                english: "Remove workout content", norwegian: "Fjern øktinnhold"),
+                   role: .destructive) {
+                selection = .free
+                onChoose(.free)
+            }
+            Button(ATHLTHLocalization.choose(
+                english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
+        } message: {
+            Text(ATHLTHLocalization.choose(
+                english: "This removes the selected route, goal or exercises from this draft, not from your library.",
+                norwegian: "Dette fjerner valgt rute, mål eller øvelser fra dette utkastet, ikke fra biblioteket."))
         }
     }
 
