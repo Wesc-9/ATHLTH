@@ -10,6 +10,9 @@ struct ATHLTHWorkoutMainSection: Codable, Identifiable {
     var kind: WorkoutKind
     var blocks: [WorkoutTemplateBlock]
     var savedAt: Date
+    // Missing on legacy automatic snapshots; only an explicit user action opts in.
+    var explicitlySavedAsExercise: Bool? = nil
+    var originCompoundExerciseID: String? = nil
 
     /// The running picker must remain running-only, while the shared library
     /// can also index strength, cycling, mobility and hybrid main sections.
@@ -50,6 +53,43 @@ enum ATHLTHWorkoutMainSectionLibrary {
             name: storageName,
             userID: userID
         ) ?? []).sorted { $0.savedAt > $1.savedAt }
+    }
+
+    static func explicitExercises(userID: UUID) -> [ATHLTHWorkoutMainSection] {
+        load(userID: userID).filter { $0.explicitlySavedAsExercise == true }
+    }
+
+    /// Saving a public exercise makes an independent private copy, not a
+    /// workout template and not a modification of a scheduled session.
+    @discardableResult
+    static func saveExerciseCopy(_ exercise: ATHLTHCompoundExercise, userID: UUID) -> Bool {
+        guard !exercise.isPersonal, exercise.blocks.contains(where: {
+            $0.kind == .run && !$0.isActiveRecovery
+        }), !exercise.blocks.contains(where: { $0.kind == .exercise }) else { return false }
+        var saved = load(userID: userID)
+        if saved.contains(where: {
+            $0.explicitlySavedAsExercise == true && $0.originCompoundExerciseID == exercise.id
+        }) { return true }
+        let id = UUID()
+        saved.append(ATHLTHWorkoutMainSection(
+            id: id, sourceWorkoutID: id, title: exercise.title,
+            kind: exercise.blocks.contains(where: {
+                $0.kind == .run && !$0.isActiveRecovery && $0.cardioActivity != .walking
+            }) ? .running : .walking,
+            blocks: exercise.blocks, savedAt: Date(),
+            explicitlySavedAsExercise: true, originCompoundExerciseID: exercise.id
+        ))
+        AccountLocalStorage.write(saved, name: storageName, userID: userID)
+        ATHLTHTrainingDataChangeSignal.post(userID: userID)
+        return true
+    }
+
+    static func removeExplicitExercise(_ id: UUID, userID: UUID) {
+        let saved = load(userID: userID)
+        let remaining = saved.filter { !($0.id == id && $0.explicitlySavedAsExercise == true) }
+        guard remaining.count != saved.count else { return }
+        AccountLocalStorage.write(remaining, name: storageName, userID: userID)
+        ATHLTHTrainingDataChangeSignal.post(userID: userID)
     }
 
     @discardableResult
