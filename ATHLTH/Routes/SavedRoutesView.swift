@@ -61,6 +61,7 @@ struct SavedRoutesView: View {
 
     let selectionTitle: String?
     let onSelect: ((TrainingRoute) -> Void)?
+    let showsFavoritesFilter: Bool
 
     @AppStorage("athlth.routes.picker.sort.v1") private var sortPreference = SavedRouteSort.nearest.rawValue
     @AppStorage("athlth.routes.picker.visibility.v1") private var visibilityPreference = SavedRouteFilter.all.rawValue
@@ -96,9 +97,10 @@ struct SavedRoutesView: View {
     @State private var snapshotScrollID = UUID()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(selectionTitle: String? = nil, onSelect: ((TrainingRoute) -> Void)? = nil) {
+    init(selectionTitle: String? = nil, onSelect: ((TrainingRoute) -> Void)? = nil, showsFavoritesFilter: Bool = true) {
         self.selectionTitle = selectionTitle
         self.onSelect = onSelect
+        self.showsFavoritesFilter = showsFavoritesFilter
     }
 
     private var sort: SavedRouteSort {
@@ -106,7 +108,8 @@ struct SavedRoutesView: View {
     }
 
     private var filter: SavedRouteFilter {
-        SavedRouteFilter(rawValue: visibilityPreference) ?? .all
+        let selected = SavedRouteFilter(rawValue: visibilityPreference) ?? .all
+        return !showsFavoritesFilter && selected == .favorites ? .all : selected
     }
 
     private var hasLocation: Bool { locationStore.location != nil }
@@ -459,7 +462,7 @@ struct SavedRoutesView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(SavedRouteFilter.allCases) { option in
+                    ForEach(SavedRouteFilter.allCases.filter { showsFavoritesFilter || $0 != .favorites }) { option in
                         Button { visibilityPreference = option.rawValue } label: {
                             Label(option.title, systemImage: option.icon)
                                 .font(.caption.weight(.semibold))
