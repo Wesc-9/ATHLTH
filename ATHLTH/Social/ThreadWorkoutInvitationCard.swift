@@ -611,6 +611,7 @@ struct PlannedWorkoutLobbyView: View {
     @State private var chatPartner: SocialProfileCard?
     @State private var reminderInFlight: Set<UUID> = []
     @StateObject private var sharedDraft = TrainTogetherLiveDraftStore()
+    @StateObject private var lobbyCompanion = SocialWorkoutCompanionStore()
 
     private let service = SupabaseMessagingService()
 
@@ -725,40 +726,131 @@ struct PlannedWorkoutLobbyView: View {
         return activeID
     }
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 17) {
-                headerCard
-                workoutCard
-                if sharedDraft.draft != nil {
-                    sharedPlanningCard
-                }
-                participantsCard
-                if hasCancelledInvitation || sharedDraft.isWithdrawn(sourceWorkoutID) {
-                    Label(ATHLTHLocalization.choose(english: "Invitation withdrawn", norwegian: "Invitasjonen er trukket tilbake"), systemImage: "xmark.circle")
-                } else {
-                    startOptionsCard
-                    if isOrganizer { organizerActions }
-                }
-                Text(ATHLTHLocalization.choose(
-                    english: "Your workout is in your calendar whether friends accept, decline or do not respond. You can train on your own.",
-                    norwegian: "Økten ligger i kalenderen din uansett om venner godtar, avslår eller ikke svarer. Du kan gjennomføre økten alene."
-                ))
-                .font(.caption)
-                .foregroundStyle(ATHLTHTheme.mutedText)
-                .padding(.horizontal, 5)
-            }
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
-            .padding(16)
+    private var displayedWorkout: PlannedSession { sharedDraft.workout ?? persistedWorkout ?? workout }
+
+    private var lobbySession: SocialWorkoutSessionRecord? {
+        if let active = social.activeWorkoutSession,
+           active.invitePayload?.workout.id == sourceWorkoutID { return active }
+        return social.workoutSessions.first {
+            $0.invitePayload?.workout.id == sourceWorkoutID && $0.resolvedWorkoutPhase != .cancelled
         }
-        .scrollIndicators(.hidden)
-        .background(ATHLTHTrainTogetherDesign.canvas.ignoresSafeArea())
-        .tint(ATHLTHTrainTogetherDesign.accent)
-        .navigationTitle(ATHLTHLocalization.choose(
-            english: "Workout lobby", norwegian: "Øktlobby"
-        ))
+    }
+
+    private var lobbyParticipants: [SocialWorkoutParticipantRecord] {
+        guard let id = lobbySession?.id else { return [] }
+        let active = social.activeWorkoutParticipants.filter { $0.sessionID == id }
+        return active.isEmpty ? social.workoutParticipants.filter { $0.sessionID == id } : active
+    }
+
+    private var lobbyRoutes: [TrainingRoute] {
+        var routes = session.savedRoutes
+        if let route = lobbySession?.invitePayload?.route,
+           !routes.contains(where: { $0.id == route.id }) { routes.append(route) }
+        return routes
+    }
+
+    private func lobbyName(_ id: UUID) -> String {
+        if id == session.profile.userID {
+            return ATHLTHLocalization.choose(english: "You", norwegian: "Du")
+        }
+        return social.profile(for: id)?.resolvedName ?? ATHLTHLocalization.choose(english: "Athlete", norwegian: "Deltaker")
+    }
+
+    private var lobbyMarkers: [ATHLTHLobbyTrackMarker] {
+        let people = lobbyParticipants.filter { $0.state != .declined }
+        if !people.isEmpty {
+            return people.map { person in
+                .workout(person: person, profile: social.profile(for: person.userID),
+                         state: lobbyCompanion.liveStates.first { $0.sessionID == person.sessionID && $0.userID == person.userID },
+                         targetKilometers: displayedWorkout.targetDistanceKilometers)
+            }
+        }
+        var markers: [ATHLTHLobbyTrackMarker] = [
+            .init(id: organizerID, name: lobbyName(organizerID), profile: social.profile(for: organizerID),
+                  accepted: true, fraction: 0, status: ATHLTHLocalization.choose(english: "Organizer", norwegian: "Arrangør"))
+        ]
+        for invite in invitedAthletes where invite.decision != .declined {
+            markers.append(.init(id: invite.id, name: lobbyName(invite.id), profile: social.profile(for: invite.id),
+                                 accepted: invite.decision == .accepted, fraction: 0,
+                                 status: invitationStatus(invite.decision).text))
+        }
+        return markers
+    }
+
+    private var lobbyStatus: some View {
+        let markers = lobbyMarkers
+        let accepted = markers.filter(\.accepted).count
+        let ready = lobbyParticipants.filter { $0.state != .declined && $0.isReady }.count
+        let approved = sharedDraft.draft.map { ($0.ownerApproved ? 1 : 0) + ($0.partnerApproved ? 1 : 0) } ?? accepted
+        let phase = ATHLTHLobbyPhase.resolve(total: markers.count, accepted: accepted, approved: approved,
+            ready: ready, started: lobbySession?.coordinatedStartAt != nil,
+            training: lobbyParticipants.contains(where: \.isTraining),
+            completed: lobbySession?.resolvedWorkoutPhase == .completed,
+            cancelled: hasCancelledInvitation || sharedDraft.isWithdrawn(sourceWorkoutID))
+        return ATHLTHLobbyStatusCard(phase: phase, total: markers.count, accepted: accepted,
+            approved: approved, ready: ready, markers: markers,
+            finishLabel: displayedWorkout.targetDistanceKilometers.map { $0.formatted(.number.precision(.fractionLength(0...1))) + " km" })
+    }
+
+    var body: some View {
+        ATHLTHLobbyPage(maxWidth: 720) {
+            if hasLoaded && loadError == nil { lobbyStatus }
+            ATHLTHLobbyScheduleCard(
+                date: displayedWorkout.scheduledStart,
+                unscheduledText: ATHLTHLocalization.choose(english: "Not scheduled", norwegian: "Ikke avtalt"),
+                place: displayedWorkout.trainTogetherMode == .physical ?
+                    (displayedWorkout.meetingPoint?.name ?? ATHLTHLocalization.choose(english: "Meeting point not set", norwegian: "Møtested ikke valgt")) :
+                    ATHLTHLocalization.choose(english: "Train wherever you like", norwegian: "Tren hvor du vil"),
+                placeDetail: displayedWorkout.trainTogetherMode == .physical ? displayedWorkout.meetingPoint?.address : nil,
+                workoutTitle: displayedWorkout.title,
+                environment: displayedWorkout.trainTogetherIndoor.map { $0 ? ATHLTHLocalization.choose(english: "Indoors", norwegian: "Innendørs") : ATHLTHLocalization.choose(english: "Outdoors", norwegian: "Utendørs") }
+            )
+            if hasLoaded { ATHLTHLobbyPeopleCard(markers: lobbyMarkers) }
+            if sharedDraft.draft != nil { sharedPlanningCard }
+            ATHLTHLobbyExerciseCard(workout: displayedWorkout, routes: lobbyRoutes) {
+                if let minutes = displayedWorkout.durationMinutes {
+                    Label("\(minutes) min", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            ATHLTHLobbyParticipantManagement { participantsCard }
+            if hasCancelledInvitation || sharedDraft.isWithdrawn(sourceWorkoutID) {
+                Label(ATHLTHLocalization.choose(english: "Invitation withdrawn", norwegian: "Invitasjonen er trukket tilbake"), systemImage: "xmark.circle")
+            } else {
+                startOptionsCard
+                if isOrganizer { organizerActions }
+            }
+            if displayedWorkout.trainTogetherMode == .physical, let meeting = displayedWorkout.meetingPoint {
+                ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
+            }
+            Text(ATHLTHLocalization.choose(
+                english: "Your workout is in your calendar whether friends accept, decline or do not respond. You can train on your own.",
+                norwegian: "Økten ligger i kalenderen din uansett om venner godtar, avslår eller ikke svarer. Du kan gjennomføre økten alene."
+            ))
+            .font(.caption).foregroundStyle(ATHLTHTheme.mutedText).padding(.horizontal, 5)
+        }
+        .navigationTitle(ATHLTHLocalization.choose(english: "Shared workout", norwegian: "Fellesøkt"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isOrganizer && !hasCancelledInvitation && !sharedDraft.isWithdrawn(sourceWorkoutID) && !lobbyParticipants.contains(where: { $0.workoutStartedAt != nil }) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avlys"), role: .destructive) {
+                        confirmingCancelWorkout = true
+                    }
+                    .foregroundStyle(.red).font(.subheadline.weight(.semibold)).disabled(isPublishingLifecycle)
+                }
+            }
+        }
+        .refreshable { await refresh(); await sharedDraft.refresh(sourceWorkoutID, quiet: true) }
+        .task(id: lobbySession?.id) {
+            guard let id = lobbySession?.id else { return }
+            while !Task.isCancelled {
+                if scenePhase == .active {
+                    try? await social.refreshWorkoutLobby(sessionID: id)
+                    await lobbyCompanion.refresh(sessionID: id)
+                }
+                do { try await Task.sleep(for: .seconds(5)) } catch { break }
+            }
+        }
         .tint(ATHLTHTrainTogetherDesign.accent)
         .sheet(item: $chatPartner) { profile in
             NavigationStack {
@@ -910,20 +1002,7 @@ struct PlannedWorkoutLobbyView: View {
                 .tint(ATHLTHTrainTogetherDesign.accent)
                 .disabled(isPublishingLifecycle)
 
-                Button {
-                    confirmingCancelWorkout = true
-                } label: {
-                    Label(
-                        ATHLTHLocalization.choose(
-                            english: "Cancel", norwegian: "Avlys"
-                        ),
-                        systemImage: "xmark.circle"
-                    )
-                    .frame(minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-                .tint(.red)
-                .disabled(isPublishingLifecycle)
+
             }
 
             if isPublishingLifecycle {
@@ -1253,99 +1332,6 @@ struct PlannedWorkoutLobbyView: View {
         let localLaunch = await LobbyPaceGoal.localLaunchWorkout(approvedWorkout, userID: session.profile.userID, routes: session.savedRoutes)
         guard !Task.isCancelled else { return }
         onStartWorkout?(localLaunch, recordingDevice)
-    }
-
-    private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            HStack {
-                Label(ATHLTHLocalization.choose(
-                    english: "TRAIN TOGETHER",
-                    norwegian: "TREN SAMMEN"
-                ), systemImage: "person.2.fill")
-                .font(.caption.weight(.bold))
-                .tracking(1.1)
-                .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-                Spacer()
-                Image(systemName: "person.2.circle.fill")
-                    .font(.system(size: 34))
-                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent.opacity(0.8))
-            }
-            Text(workout.title)
-                .font(.system(size: 27, weight: .semibold, design: .serif))
-                .foregroundStyle(ATHLTHTheme.primaryText)
-                .lineLimit(3)
-            Text(workout.trainTogetherMode == .sameWorkout
-                ? ATHLTHLocalization.choose(
-                    english: "Same workout · your own pace",
-                    norwegian: "Samme økt · eget tempo")
-                : ATHLTHLocalization.choose(
-                    english: "Meet and train in person",
-                    norwegian: "Møt opp og tren fysisk sammen"))
-                .font(.subheadline)
-                .foregroundStyle(ATHLTHTheme.mutedText)
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .athlthTrainTogetherCard(radius: 25)
-    }
-
-    private var workoutCard: some View {
-        ATHLTHTrainTogetherSurface {
-            VStack(alignment: .leading, spacing: 12) {
-                if let start = workout.scheduledStart {
-                    Label(start.formatted(date: .complete, time: .shortened),
-                          systemImage: "calendar")
-                }
-                if let minutes = workout.durationMinutes {
-                    Label("\(minutes) min", systemImage: "clock")
-                }
-                if workout.trainTogetherMode == .physical {
-                    if let meeting = workout.meetingPoint {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label(meeting.name, systemImage: "mappin.and.ellipse")
-                                .font(.subheadline.weight(.semibold))
-                            if !meeting.address.isEmpty {
-                                Text(meeting.address)
-                                    .font(.caption)
-                                    .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
-                            }
-                            if let url = URL(string:
-                                "https://maps.apple.com/?ll=\(meeting.latitude),\(meeting.longitude)") {
-                                Link(destination: url) {
-                                    Label(
-                                        ATHLTHLocalization.choose(
-                                            english: "Directions in Maps",
-                                            norwegian: "Veibeskrivelse i Kart"
-                                        ),
-                                        systemImage: "arrow.triangle.turn.up.right.diamond"
-                                    )
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-                                }
-                            }
-                        }
-                        .padding(12)
-                        .background(
-                            ATHLTHTrainTogetherDesign.accentSoft.opacity(0.45),
-                            in: RoundedRectangle(cornerRadius: 15)
-                        )
-                    } else {
-                        Label(
-                            ATHLTHLocalization.choose(
-                                english: "Meeting point not yet specified",
-                                norwegian: "Møtested er ikke oppgitt ennå"
-                            ),
-                            systemImage: "mappin.slash"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
-                    }
-                }
-            }
-            .font(.subheadline)
-            .foregroundStyle(ATHLTHTheme.primaryText)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
     }
 
     private var participantsCard: some View {
