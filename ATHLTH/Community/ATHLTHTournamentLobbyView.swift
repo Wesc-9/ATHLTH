@@ -206,64 +206,23 @@ struct ATHLTHTournamentLobbyView: View {
         }
     }
 
+    // Lifecycle is already shown by the universal status card above the tabs.
+    // Keep only the competition-specific selection information here.
     private var hero: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        ATHLTHTrainTogetherSurface(spacing: 8) {
             HStack {
-                Label("TURNERINGSLOBBY",systemImage: "person.3.sequence")
-                    .font(.system(size: 10,weight: .semibold))
-                    .tracking(1.6)
-                    .foregroundStyle(ATHLTHArenaV3Style.gold)
-                Spacer()
-                if tournament.status == "active" {
-                    Label("I gang",systemImage: "bolt")
-                        .font(.caption.weight(.medium))
-                } else if tournament.status == "inviting" {
-                    Text("Før oppstart")
-                        .font(.caption.weight(.medium))
-                }
-            }
-            HStack(alignment: .firstTextBaseline) {
-                Text("\(readyCount)/\(accepted.count)")
-                    .font(.system(size: 37,weight: .medium,design: .rounded))
-                    .monospacedDigit()
-                Text("klare")
-                    .font(.subheadline)
-                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
-                Spacer()
-                Image(systemName: "flag.checkered")
-                    .font(.system(size: 27,weight: .ultraLight))
-                    .foregroundStyle(ATHLTHArenaV3Style.gold)
-            }
-            .foregroundStyle(ATHLTHArenaV3Style.ink)
-
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(ATHLTHArenaV3Style.line)
-                    Capsule().fill(ATHLTHArenaV3Style.gold)
-                        .frame(width: geometry.size.width *
-                            CGFloat(readyCount) / CGFloat(max(1,accepted.count)))
-                }
-            }
-            .frame(height: 5)
-
-            HStack(alignment: .firstTextBaseline) {
-                Text(finalized
-                     ? "Øvelsene er bestemt"
-                     : tournament.exerciseMode == .vote
-                     ? "Forslag og avstemning"
-                     : "Øvelser under oppsett")
-                    .font(.subheadline.weight(.medium))
-                Spacer()
+                Label(finalized ? "Øvelsene er bestemt" :
+                      tournament.exerciseMode == .vote ? "Forslag og avstemning" : "Øvelser under oppsett",
+                      systemImage: finalized ? "checkmark.circle" : "list.bullet.rectangle")
+                    .font(.subheadline.weight(.semibold))
+                Spacer(minLength: 6)
                 Text(tournament.exerciseMode == .open && !finalized
                      ? "\(candidates.count) foreslått"
                      : "\(selectedCandidates.count)/\(tournament.exerciseCount) valgt")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                    .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
             }
-            .foregroundStyle(ATHLTHArenaV3Style.ink)
         }
-        .padding(17)
-        .background(ATHLTHArenaV3Style.panel())
     }
 
     private var participantsContent: some View {
