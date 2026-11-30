@@ -519,8 +519,8 @@ final class ATHLTHScrollProbe: NSObject, ObservableObject {
         }
     }
 
-    @objc private func resourceConditionsChanged(_ notification: Notification) {
-        updateFrameRateRequest()
+    @objc nonisolated private func resourceConditionsChanged(_ notification: Notification) {
+        Task { @MainActor [weak self] in self?.updateFrameRateRequest() }
     }
 
     override init() {
@@ -585,7 +585,7 @@ final class ATHLTHScrollProbe: NSObject, ObservableObject {
         if highCadence {
             // Start quietly; phase changes alone request the higher cadence.
             displayLink.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 60, preferred: 30)
-            NotificationCenter.default.addObserver(self, selector: #selector(resourceConditionsChanged(_:)), name: ProcessInfo.powerStateDidChangeNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(resourceConditionsChanged(_:)), name: .NSProcessInfoPowerStateDidChange, object: nil)
             NotificationCenter.default.addObserver(self, selector: #selector(resourceConditionsChanged(_:)), name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
         }
         displayLink.add(to: .main, forMode: .common)
@@ -648,7 +648,7 @@ final class ATHLTHScrollProbe: NSObject, ObservableObject {
         deadline?.cancel()
         deadline = nil
         NotificationCenter.default.removeObserver(self, name: UIApplication.willResignActiveNotification, object: nil)
-        NotificationCenter.default.removeObserver(self, name: ProcessInfo.powerStateDidChangeNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: .NSProcessInfoPowerStateDidChange, object: nil)
         NotificationCenter.default.removeObserver(self, name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
         let end = Self.memoryMiB()
         if let end { peak = max(peak ?? end, end) }
