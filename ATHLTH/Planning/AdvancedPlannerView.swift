@@ -5586,6 +5586,8 @@ struct SessionEditorView: View {
     @State private var partnerPlanningExpanded = false
     @State private var showingAllTrainingPartners = false
     @State private var allowInviteeExercises = false
+    @State private var invitationPaceMode = "none"
+    @State private var invitationPaceText = ""
     @State private var directPartnerID: UUID?
     @State private var directSetupName = ""
     @State private var directSetupIndoor = false
@@ -6701,15 +6703,14 @@ struct SessionEditorView: View {
                 workout: bound,
                 partnerID: partnerID,
                 isCollaborative: allowInviteeExercises,
-                isPhysical: physicalMeetup
+                isPhysical: physicalMeetup,
+                paceMode: bound.kind == .running ? invitationPaceMode : "none",
+                paceSeconds: ATHLTHGhostPaceTimeConversion.paceSeconds(from: invitationPaceText) ?? bound.targetPaceSecondsPerKilometer
             )
             let conversationID = try await messaging.openConversation(
                 with: partnerID
             )
-            var privateCopy = bound
-            privateCopy.gearIDs = []
-            privateCopy.spotifyPlaylist = nil
-            privateCopy.spotifyAutoplayOnStart = false
+            let privateCopy = TrainTogetherLiveDraftStore.invitationSnapshot(bound)
 
             let attachment = try MessageShareDraft(
                 kind: .workout,
@@ -7235,6 +7236,8 @@ struct SessionEditorView: View {
             allowInviteeExercises: $allowInviteeExercises,
             physicalMeetup: $physicalMeetup,
             directSetupIndoor: $directSetupIndoor,
+            invitationPaceMode: $invitationPaceMode,
+            invitationPaceText: $invitationPaceText,
             participants: lockedTrainingPartnerCard,
             onContinue: {
                 title = directSetupName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -7258,6 +7261,8 @@ struct SessionEditorView: View {
         @Binding var allowInviteeExercises: Bool
         @Binding var physicalMeetup: Bool
         @Binding var directSetupIndoor: Bool
+        @Binding var invitationPaceMode: String
+        @Binding var invitationPaceText: String
         let participants: Participants
         let onContinue: () -> Void
 
@@ -7294,6 +7299,9 @@ struct SessionEditorView: View {
                         }
                     }
                     participants
+                    ATHLTHPlanSurface {
+                        LobbyInvitationPacePicker(mode: $invitationPaceMode, paceText: $invitationPaceText)
+                    }
                     ATHLTHPlanSurface {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Oppsett av økten").font(.headline)
@@ -9520,6 +9528,9 @@ struct SessionEditorView: View {
 
     private var plannedWorkoutLogisticsSection: some View {
         Section {
+            if selectedPartnerID != nil && !collaborationInvitationSent {
+                LobbyInvitationPacePicker(mode: $invitationPaceMode, paceText: $invitationPaceText)
+            }
             if selectedPartnerID != nil && physicalMeetup {
                 Button {
                     showingMeetingPointPicker = true
@@ -11345,7 +11356,9 @@ struct SessionEditorView: View {
                     workout: workout,
                     partnerID: partnerID,
                     isCollaborative: workout.allowInviteeExercises == true,
-                    isPhysical: workout.trainTogetherMode != .sameWorkout
+                    isPhysical: workout.trainTogetherMode != .sameWorkout,
+                    paceMode: workout.kind == .running ? invitationPaceMode : "none",
+                    paceSeconds: ATHLTHGhostPaceTimeConversion.paceSeconds(from: invitationPaceText) ?? workout.targetPaceSecondsPerKilometer
                 )
                 let conversationID = try await messaging.openConversation(
                     with: partnerID
@@ -11356,11 +11369,7 @@ struct SessionEditorView: View {
                     english: "Time to be agreed",
                     norwegian: "Tidspunkt avtales"
                 )
-                var sharedWorkout = workout
-                // Device, personal gear and music never leave the sender.
-                sharedWorkout.gearIDs = []
-                sharedWorkout.spotifyPlaylist = nil
-                sharedWorkout.spotifyAutoplayOnStart = false
+                let sharedWorkout = TrainTogetherLiveDraftStore.invitationSnapshot(workout)
                 let attachment = try MessageShareDraft(
                     kind: .workout,
                     title: workout.title,
@@ -15024,6 +15033,35 @@ private struct ATHLTHReleasePlanTimeline: View {
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(paper, in: RoundedRectangle(cornerRadius: 18))
+        }
+    }
+}
+
+
+/// Optional invitation preference, independent of workout rules and recipe.
+private struct LobbyInvitationPacePicker: View {
+    @Binding var mode: String
+    @Binding var paceText: String
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tr("Target pace (running)", "Måltempo (løping)")).font(.headline)
+            Picker(tr("Target pace", "Måltempo"), selection: $mode) {
+                Text(tr("No shared goal", "Ikke del av invitasjonen")).tag("none")
+                Text(tr("Shared suggested pace", "Felles måltempo")).tag("shared")
+                Text(tr("Private pace · fastest runner", "Skjult måltempo · hvem løper raskest")).tag("hidden")
+            }
+            .pickerStyle(.menu)
+            if mode != "none" {
+                TextField(tr("e.g. 5:30 /km", "F.eks. 5:30 /km"), text: $paceText)
+                    .keyboardType(.numbersAndPunctuation)
+                    .font(.subheadline)
+                Text(mode == "hidden" ? tr("Each runner chooses a private goal. Only actual results are compared.", "Hver løper velger sitt eget skjulte mål. Bare faktiske resultater sammenlignes.") : tr("Your partner can accept the suggestion, choose another goal or run without a goal.", "Vennen kan godta forslaget, velge eget mål eller løpe uten mål."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 }
