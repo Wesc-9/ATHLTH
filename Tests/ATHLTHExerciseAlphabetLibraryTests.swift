@@ -245,7 +245,11 @@ final class ATHLTHExerciseAlphabetLibraryTests: XCTestCase {
         XCTAssertTrue(ExerciseLibraryStore.isRetiredNativeDuplicate(prototype))
         XCTAssertFalse(store.selectableExercises.contains { $0.id == prototype.id })
         XCTAssertEqual(store.entry(withID: prototype.id)?.id, prototype.id)
-        XCTAssertEqual(store.entry(withID: original.id)?.id, original.id)
+        let resolvedOriginal = try XCTUnwrap(store.entry(withID: original.id))
+        // The real barbell squat may resolve to its reviewed RepDB equivalent.
+        XCTAssertTrue(resolvedOriginal.id == original.id ||
+            ATHLTHExerciseReferenceResolver.areReviewedAliases(resolvedOriginal.id, original.id))
+        XCTAssertNotEqual(resolvedOriginal.id, prototype.id)
         XCTAssertEqual(original.name, "Barbell Back Squat")
     }
 
