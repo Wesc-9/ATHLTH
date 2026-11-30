@@ -14,19 +14,20 @@ struct ATHLTHSystemDiagnosticsView: View {
     @StateObject private var scrollProbe = ATHLTHScrollProbe.shared
     @State private var testArea: ATHLTHPerformanceArea = .library
     @State private var requestHighCadence = false
+    @State private var currentMemory: Double?
 
     @ObservedObject private var push = APNsPushManager.shared
 
     var body: some View {
         List {
-            Section("Build") {
+            Section(ATHLTHLocalization.choose(english: "Build", norwegian: "Versjon")) {
                 diagnosticRow(
                     "ATHLTH",
                     value: "\(appVersion) (\(buildNumber))",
                     icon: "app.badge"
                 )
                 diagnosticRow(
-                    "Environment",
+                    ATHLTHLocalization.choose(english: "Environment", norwegian: "Miljø"),
                     value: CapabilityProbe.runningOnSimulator
                         ? "Simulator"
                         : CapabilityProbe.osDescription,
@@ -42,7 +43,7 @@ struct ATHLTHSystemDiagnosticsView: View {
                 diagnosticRow(ATHLTHLocalization.choose(english: "Review request to appearance (median / p95)", norwegian: "Sammendragsforespørsel til visning (median / p95)"), value: ATHLTHPerformance.timingSummary("WorkoutReviewPresentation"), icon: "rectangle.on.rectangle")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Screen maximum", norwegian: "Skjermens maksfrekvens"), value: ATHLTHScrollProbe.screenMaximum.map { "\($0) Hz" } ?? "—", icon: "display")
                 diagnosticRow(ATHLTHLocalization.choose(english: "High frame rate configuration (iPhone)", norwegian: "Høy bildefrekvens konfigurert (iPhone)"), value: booleanText(Bundle.main.object(forInfoDictionaryKey: "CADisableMinimumFrameDurationOnPhone") as? Bool), icon: "waveform.path")
-                diagnosticRow(ATHLTHLocalization.choose(english: "Current process footprint", norwegian: "Nåværende prosessminne"), value: ATHLTHScrollProbe.memoryMiB().map { String(format: "%.1f MiB", $0) } ?? "—", icon: "memorychip")
+                diagnosticRow(ATHLTHLocalization.choose(english: "Current process footprint", norwegian: "Nåværende prosessminne"), value: currentMemory.map { String(format: "%.1f MiB", $0) } ?? "—", icon: "memorychip")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Resource policy", norwegian: "Ressursmodus"), value: ATHLTHSystemResourcePolicy.current.title, icon: "gauge.with.dots.needle.50percent")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Low Power Mode", norwegian: "Strømsparing"), value: booleanText(ProcessInfo.processInfo.isLowPowerModeEnabled), icon: "battery.50")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Last MetricKit report", norwegian: "Siste MetricKit-rapport"), value: ATHLTHMetricDeliveryObserver.lastMetricDate?.formatted(date: .abbreviated, time: .shortened) ?? "—", icon: "chart.bar")
@@ -89,9 +90,9 @@ struct ATHLTHSystemDiagnosticsView: View {
                     Text(ATHLTHLocalization.choose(english: "Measuring…", norwegian: "Måler…"))
                         .font(.caption)
                 }
-                ForEach(scrollProbe.history.filter { $0.area == testArea }) { result in
+                ForEach(scrollProbe.history) { result in
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(result.date.formatted(date: .abbreviated, time: .shortened) + " · " + result.build)
+                        Text(result.area.title + " · " + result.date.formatted(date: .abbreviated, time: .shortened) + " · " + result.build)
                             .font(.caption.weight(.semibold))
                         Text(result.summary).font(.caption.monospacedDigit())
                     }
@@ -103,76 +104,76 @@ struct ATHLTHSystemDiagnosticsView: View {
                 }
             }
 
-            Section("Account") {
+            Section(ATHLTHLocalization.choose(english: "Account", norwegian: "Konto")) {
                 diagnosticRow(
-                    "Signed in",
-                    value: session.signedIn ? "Yes" : "No",
+                    ATHLTHLocalization.choose(english: "Signed in", norwegian: "Innlogget"),
+                    value: session.signedIn ? ATHLTHLocalization.choose(english: "Yes", norwegian: "Ja") : ATHLTHLocalization.choose(english: "No", norwegian: "Nei"),
                     icon: "person.crop.circle"
                 )
                 diagnosticRow(
-                    "Role",
+                    ATHLTHLocalization.choose(english: "Role", norwegian: "Rolle"),
                     value: session.currentRole.title,
                     icon: "person.badge.key"
                 )
                 diagnosticRow(
-                    "Email",
-                    value: accountService.currentEmail ?? "Unavailable",
+                    ATHLTHLocalization.choose(english: "Email", norwegian: "E-post"),
+                    value: accountService.currentEmail ?? ATHLTHLocalization.choose(english: "Unavailable", norwegian: "Utilgjengelig"),
                     icon: "envelope"
                 )
             }
 
             Section("Apple Health") {
                 diagnosticRow(
-                    "Authorization requested",
-                    value: health.hasRequestedAuthorization ? "Yes" : "No",
+                    ATHLTHLocalization.choose(english: "Authorization requested", norwegian: "Tilgang forespurt"),
+                    value: health.hasRequestedAuthorization ? ATHLTHLocalization.choose(english: "Yes", norwegian: "Ja") : ATHLTHLocalization.choose(english: "No", norwegian: "Nei"),
                     icon: "heart.fill"
                 )
                 diagnosticRow(
-                    "Readable data",
-                    value: health.hasReadableHealthData ? "Available" : "No data yet",
+                    ATHLTHLocalization.choose(english: "Readable data", norwegian: "Lesbare data"),
+                    value: health.hasReadableHealthData ? ATHLTHLocalization.choose(english: "Available", norwegian: "Tilgjengelig") : ATHLTHLocalization.choose(english: "No data yet", norwegian: "Ingen data ennå"),
                     icon: "waveform.path.ecg"
                 )
                 diagnosticRow(
-                    "Last successful sync",
+                    ATHLTHLocalization.choose(english: "Last successful sync", norwegian: "Siste vellykkede synkronisering"),
                     value: health.lastSuccessfulRefreshAt?.formatted(
                         date: .abbreviated,
                         time: .standard
-                    ) ?? "Never",
+                    ) ?? ATHLTHLocalization.choose(english: "Never", norwegian: "Aldri"),
                     icon: "arrow.triangle.2.circlepath"
                 )
 
                 if let error = health.authorizationError, !error.isEmpty {
-                    diagnosticError("Health authorization", detail: error)
+                    diagnosticError(ATHLTHLocalization.choose(english: "Health authorization", norwegian: "Helsetilgang"), detail: error)
                 }
 
                 if let error = health.backgroundSyncError, !error.isEmpty {
-                    diagnosticError("Background sync", detail: error)
+                    diagnosticError(ATHLTHLocalization.choose(english: "Background sync", norwegian: "Bakgrunnssynkronisering"), detail: error)
                 }
             }
 
             Section("Apple Watch") {
                 diagnosticRow(
-                    "Connection",
+                    ATHLTHLocalization.choose(english: "Connection", norwegian: "Tilkobling"),
                     value: watchConnection.statusText,
                     icon: "applewatch"
                 )
                 diagnosticRow(
-                    "Paired",
+                    ATHLTHLocalization.choose(english: "Paired", norwegian: "Sammenkoblet"),
                     value: booleanText(watchConnection.paired),
                     icon: "link"
                 )
                 diagnosticRow(
-                    "Watch app",
+                    ATHLTHLocalization.choose(english: "Watch app", norwegian: "Klokkeapp"),
                     value: booleanText(
                         watchConnection.watchAppInstalled,
-                        yes: "Installed",
-                        no: "Not installed"
+                        yes: ATHLTHLocalization.choose(english: "Installed", norwegian: "Installert"),
+                        no: ATHLTHLocalization.choose(english: "Not installed", norwegian: "Ikke installert")
                     ),
                     icon: "square.stack.3d.up"
                 )
                 diagnosticRow(
-                    "Reachable now",
-                    value: watchConnection.reachable ? "Yes" : "No",
+                    ATHLTHLocalization.choose(english: "Reachable now", norwegian: "Tilgjengelig nå"),
+                    value: watchConnection.reachable ? ATHLTHLocalization.choose(english: "Yes", norwegian: "Ja") : ATHLTHLocalization.choose(english: "No", norwegian: "Nei"),
                     icon: "antenna.radiowaves.left.and.right"
                 )
                 diagnosticRow(
@@ -183,7 +184,7 @@ struct ATHLTHSystemDiagnosticsView: View {
 
                 if let verified = watchConnection.lastVerifiedAt {
                     diagnosticRow(
-                        "Last verified",
+                        ATHLTHLocalization.choose(english: "Last verified", norwegian: "Sist verifisert"),
                         value: verified.formatted(
                             date: .abbreviated,
                             time: .standard
@@ -194,41 +195,41 @@ struct ATHLTHSystemDiagnosticsView: View {
 
                 if let error = watchConnection.connectivityError,
                    !error.isEmpty {
-                    diagnosticError("Watch connectivity", detail: error)
+                    diagnosticError(ATHLTHLocalization.choose(english: "Watch connectivity", norwegian: "Klokketilkobling"), detail: error)
                 }
 
                 if let error = watchConnection.workoutLaunchError,
                    !error.isEmpty {
-                    diagnosticError("Workout launch", detail: error)
+                    diagnosticError(ATHLTHLocalization.choose(english: "Workout launch", norwegian: "Øktoppstart"), detail: error)
                 }
             }
 
-            Section("Notifications") {
+            Section(ATHLTHLocalization.choose(english: "Notifications", norwegian: "Varsler")) {
                 diagnosticRow(
-                    "iOS permission",
+                    ATHLTHLocalization.choose(english: "iOS permission", norwegian: "iOS-tillatelse"),
                     value: notificationAuthorizationTitle,
                     icon: "bell"
                 )
                 diagnosticRow(
-                    "APNs backend",
+                    ATHLTHLocalization.choose(english: "APNs backend", norwegian: "APNs-tjener"),
                     value: push.isRegisteredWithBackend
-                        ? "Registered"
-                        : "Not registered",
+                        ? ATHLTHLocalization.choose(english: "Registered", norwegian: "Registrert")
+                        : ATHLTHLocalization.choose(english: "Not registered", norwegian: "Ikke registrert"),
                     icon: "paperplane"
                 )
 
                 if let error = push.lastRegistrationError,
                    !error.isEmpty {
-                    diagnosticError("Push registration", detail: error)
+                    diagnosticError(ATHLTHLocalization.choose(english: "Push registration", norwegian: "Push-registrering"), detail: error)
                 }
             }
 
-            Section("Capabilities") {
+            Section(ATHLTHLocalization.choose(english: "Capabilities", norwegian: "Funksjonsstøtte")) {
                 diagnosticRow(
-                    "HealthKit entitlement",
+                    ATHLTHLocalization.choose(english: "HealthKit entitlement", norwegian: "HealthKit-rettighet"),
                     value: CapabilityProbe.healthKitEntitlementConfigured
-                        ? "Configured"
-                        : "Missing",
+                        ? ATHLTHLocalization.choose(english: "Configured", norwegian: "Konfigurert")
+                        : ATHLTHLocalization.choose(english: "Missing", norwegian: "Mangler"),
                     icon: "heart.text.square"
                 )
                 diagnosticRow(
@@ -246,21 +247,22 @@ struct ATHLTHSystemDiagnosticsView: View {
                 diagnosticRow(
                     "WorkoutKit",
                     value: CapabilityProbe.workoutKitFrameworkAvailable
-                        ? "Available"
-                        : "Unavailable",
+                        ? ATHLTHLocalization.choose(english: "Available", norwegian: "Tilgjengelig")
+                        : ATHLTHLocalization.choose(english: "Unavailable", norwegian: "Utilgjengelig"),
                     icon: "figure.run"
                 )
             }
 
             Section {
                 Button {
+                    currentMemory = ATHLTHScrollProbe.memoryMiB()
                     watchConnection.refreshStatus()
                     Task {
                         await notifications.refreshAuthorizationStatus()
                     }
                 } label: {
                     Label(
-                        "Refresh System Status",
+                        ATHLTHLocalization.choose(english: "Refresh System Status", norwegian: "Oppdater systemstatus"),
                         systemImage: "arrow.clockwise"
                     )
                 }
@@ -269,19 +271,23 @@ struct ATHLTHSystemDiagnosticsView: View {
                     CapabilityLabView()
                 } label: {
                     Label(
-                        "Open Capability Tests",
+                        ATHLTHLocalization.choose(english: "Open Capability Tests", norwegian: "Åpne funksjonstester"),
                         systemImage: "testtube.2"
                     )
                 }
             } footer: {
                 Text(
-                    "Diagnostics are read-only except for refreshing local connection status. No passwords, Health values or push tokens are displayed."
+                    ATHLTHLocalization.choose(english: "Connection status is read-only. Performance tests store bounded device-local aggregates, not passwords, health values or push tokens.", norwegian: "Tilkoblingsstatus er skrivebeskyttet. Ytelsestester lagrer begrensede lokale målinger, ikke passord, helseverdier eller push-tokener.")
                 )
             }
         }
-        .navigationTitle("System Diagnostics")
+        .navigationTitle(ATHLTHLocalization.choose(english: "System Diagnostics", norwegian: "Systemdiagnostikk"))
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: scrollProbe.running) { _, running in
+            if !running { currentMemory = ATHLTHScrollProbe.memoryMiB() }
+        }
         .task {
+            currentMemory = ATHLTHScrollProbe.memoryMiB()
             watchConnection.refreshStatus()
             await notifications.refreshAuthorizationStatus()
         }
@@ -302,27 +308,27 @@ struct ATHLTHSystemDiagnosticsView: View {
     private var notificationAuthorizationTitle: String {
         switch notifications.authorizationStatus {
         case .notDetermined:
-            return "Not requested"
+            return ATHLTHLocalization.choose(english: "Not requested", norwegian: "Ikke forespurt")
         case .denied:
-            return "Denied"
+            return ATHLTHLocalization.choose(english: "Denied", norwegian: "Avslått")
         case .authorized:
-            return "Authorized"
+            return ATHLTHLocalization.choose(english: "Authorized", norwegian: "Godkjent")
         case .provisional:
-            return "Provisional"
+            return ATHLTHLocalization.choose(english: "Provisional", norwegian: "Foreløpig")
         case .ephemeral:
-            return "Ephemeral"
+            return ATHLTHLocalization.choose(english: "Ephemeral", norwegian: "Midlertidig")
         @unknown default:
-            return "Unknown"
+            return ATHLTHLocalization.choose(english: "Unknown", norwegian: "Ukjent")
         }
     }
 
     private func booleanText(
         _ value: Bool?,
-        yes: String = "Yes",
-        no: String = "No"
+        yes: String? = nil,
+        no: String? = nil
     ) -> String {
-        guard let value else { return "Unknown" }
-        return value ? yes : no
+        guard let value else { return ATHLTHLocalization.choose(english: "Unknown", norwegian: "Ukjent") }
+        return value ? (yes ?? ATHLTHLocalization.choose(english: "Yes", norwegian: "Ja")) : (no ?? ATHLTHLocalization.choose(english: "No", norwegian: "Nei"))
     }
 
     private func diagnosticRow(
@@ -408,11 +414,15 @@ private struct ATHLTHScrollResult: Codable, Identifiable {
         let mode = requestedHighCadence
             ? ATHLTHLocalization.choose(english: "High-rate request", norwegian: "Høyfrekvensforespørsel")
             : ATHLTHLocalization.choose(english: "Adaptive", norwegian: "Adaptiv")
-        return status + " · " + format(duration) + " s · " + mode
-            + "\n" + ATHLTHLocalization.choose(english: "Screen maximum", norwegian: "Skjermmaks") + ": " + (screenMaximum.map { "\($0) Hz" } ?? "—")
-            + "\n" + ATHLTHLocalization.choose(english: "Display link (all)", norwegian: "Skjermsignal (alle)") + ": " + format(cadence) + " Hz · p95 " + format(p95) + " ms"
-            + "\n" + ATHLTHLocalization.choose(english: "Touch tracking only", norwegian: "Kun berøringssporing") + ": " + format(trackingCadence) + " Hz (" + format(trackingDuration) + " s)"
-            + "\n" + ATHLTHLocalization.choose(english: "Sampled memory (MiB)", norwegian: "Samplet minne (MiB)") + ": " + format(baseline) + " → " + format(peak) + " → " + format(end)
+        let screen = ATHLTHLocalization.choose(english: "Screen maximum", norwegian: "Skjermmaks")
+        let all = ATHLTHLocalization.choose(english: "Display-link callbacks (all)", norwegian: "Skjermsignal (alle)")
+        let touch = ATHLTHLocalization.choose(english: "Touch tracking only", norwegian: "Kun berøringssporing")
+        let memory = ATHLTHLocalization.choose(english: "Sampled memory (MiB)", norwegian: "Målt minne (MiB)")
+        let maximumText = screenMaximum.map { "\($0) Hz" } ?? "—"
+        let cadenceText = "\(all): \(format(cadence)) Hz · p95 \(format(p95)) ms"
+        let trackingText = "\(touch): \(format(trackingCadence)) Hz (\(format(trackingDuration)) s)"
+        let memoryText = "\(memory): \(format(baseline)) → \(format(peak)) → \(format(end))"
+        return ["\(status) · \(format(duration)) s · \(mode)", "\(screen): \(maximumText)", cadenceText, trackingText, memoryText].joined(separator: "\n")
     }
 }
 
