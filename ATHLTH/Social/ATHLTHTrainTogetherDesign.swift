@@ -409,6 +409,14 @@ struct ATHLTHLobbyStatusCard: View {
                                 .frame(width: 1, height: max(1, trackY - y - 30))
                                 .offset(x: x, y: y + 30)
                             avatar(marker).offset(x: x - 15, y: y)
+                            if let metric = marker.metric, !metric.isEmpty {
+                                let labelWidth = min(CGFloat(104), max(0, geometry.size.width - 38))
+                                Text(metric).font(.caption2.monospacedDigit())
+                                    .lineLimit(1).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                                    .frame(width: labelWidth, alignment: x > geometry.size.width / 2 ? .trailing : .leading)
+                                    .offset(x: x > geometry.size.width / 2 ? max(0, x - 18 - labelWidth) : min(geometry.size.width - labelWidth, x + 18), y: y + 7)
+                                    .accessibilityHidden(true)
+                            }
                         }
                     }
                 }
@@ -425,8 +433,15 @@ struct ATHLTHLobbyStatusCard: View {
                     .font(.caption2).foregroundStyle(.secondary)
                 if !unknown.isEmpty {
                     HStack(spacing: 5) {
-                        ForEach(unknown) { marker in avatar(marker) }
-                        Text(tr("Progress unavailable", "Fremdrift ikke tilgjengelig"))
+                        ForEach(unknown) { marker in
+                            VStack(spacing: 2) {
+                                avatar(marker)
+                                if let metric = marker.metric {
+                                    Text(metric).font(.caption2).lineLimit(1)
+                                }
+                            }
+                        }
+                        Text(tr("No measured position", "Ingen målt posisjon"))
                             .font(.caption2).foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                     }
