@@ -13,7 +13,7 @@ struct ATHLTHSystemDiagnosticsView: View {
 
     @StateObject private var scrollProbe = ATHLTHScrollProbe.shared
     @State private var testArea: ATHLTHPerformanceArea = .library
-    @State private var requestHighCadence = false
+    @State private var requestHighCadence = true
     @State private var currentMemory: Double?
 
     @ObservedObject private var push = APNsPushManager.shared
@@ -73,7 +73,7 @@ struct ATHLTHSystemDiagnosticsView: View {
                     }
                 }
                 .disabled(scrollProbe.running)
-                Toggle(ATHLTHLocalization.choose(english: "Request maximum refresh rate", norwegian: "Be om maksimal skjermfrekvens"), isOn: $requestHighCadence)
+                Toggle(ATHLTHLocalization.choose(english: "120 Hz request (test only)", norwegian: "120 Hz-forespørsel (kun test)"), isOn: $requestHighCadence)
                     .disabled(scrollProbe.running)
                 Button {
                     scrollProbe.start(area: testArea, highCadence: requestHighCadence)
@@ -86,7 +86,7 @@ struct ATHLTHSystemDiagnosticsView: View {
                         scrollProbe.stop()
                     }
                 }
-                Text(ATHLTHLocalization.choose(english: "Navigate to the selected area and exercise it. The area is manually labelled. Keep the app active. Tracking samples cover touch tracking only, not all deceleration. Display-link callbacks are not rendered FPS; the optional high-rate request changes the test conditions.", norwegian: "Gå til valgt område og bruk det. Området merkes manuelt. Hold appen aktiv. Berøringsmålingen dekker aktiv berøring, ikke all etterrulling. Skjermsignalet er ikke faktisk rendret FPS; en forespørsel om høy frekvens endrer testbetingelsene."))
+                Text(ATHLTHLocalization.choose(english: "Select Home or Library, start, and scroll continuously. Active scroll phases include deceleration on instrumented views. Other areas are manually labelled. Display-link callbacks and target intervals are not rendered FPS. Compare the adaptive and high-rate-request tests. Turn off Low Power Mode and Settings > Accessibility > Motion > Limit Frame Rate.", norwegian: "Velg Hjem eller Bibliotek, start og scroll sammenhengende. Aktiv scrolling inkluderer etterrulling i instrumenterte visninger. Andre områder merkes manuelt. Skjermsignaler og målintervaller er ikke faktisk rendret FPS. Sammenlign adaptiv test og høyfrekvenstest. Slå av strømsparing og Innstillinger > Tilgjengelighet > Bevegelse > Begrens bildefrekvens."))
                     .font(.caption)
                 if scrollProbe.running {
                     Text(ATHLTHLocalization.choose(english: "Measuring…", norwegian: "Måler…"))
@@ -373,7 +373,7 @@ struct ATHLTHSystemDiagnosticsView: View {
 }
 
 
-private enum ATHLTHPerformanceArea: String, CaseIterable, Codable {
+enum ATHLTHPerformanceArea: String, CaseIterable, Codable {
     case home, library, training, routes, community, synchronization
 
     var title: String {
@@ -404,6 +404,15 @@ private struct ATHLTHScrollResult: Codable, Identifiable {
     let baseline: Double?
     let peak: Double?
     let end: Double?
+    // Optional fields preserve previously saved test results.
+    var scrollCadence: Double?
+    var scrollSeconds: Double?
+    var scrollP95: Double?
+    var scrollNear120Percent: Double?
+    var scrollTargetNear120Percent: Double?
+    var scrollFastestSustainedHz: Double?
+    var allNear120Percent: Double?
+    var highRequestApplied: Bool?
 
     var summary: String {
         func format(_ value: Double?) -> String { value.map { String(format: "%.1f", $0) } ?? "—" }
@@ -424,16 +433,34 @@ private struct ATHLTHScrollResult: Codable, Identifiable {
         let cadenceText = "\(all): \(format(cadence)) Hz · p95 \(format(p95)) ms"
         let trackingText = "\(touch): \(format(trackingCadence)) Hz (\(format(trackingDuration)) s)"
         let memoryText = "\(memory): \(format(baseline)) → \(format(peak)) → \(format(end))"
-        return ["\(status) · \(format(duration)) s · \(mode)", "\(screen): \(maximumText)", cadenceText, trackingText, memoryText].joined(separator: "\n")
+        var lines = ["\(status) · \(format(duration)) s · \(mode)", "\(screen): \(maximumText)", cadenceText, trackingText, memoryText]
+        if let highRequestApplied, requestedHighCadence && !highRequestApplied {
+            lines.append(ATHLTHLocalization.choose(english: "High-rate request not applied (screen or resource limit)", norwegian: "Høyfrekvensforespørsel ikke brukt (skjerm- eller ressursgrense)"))
+        }
+        if let allNear120Percent {
+            let label = ATHLTHLocalization.choose(english: "Near 120 Hz callbacks (all)", norwegian: "Skjermsignaler nær 120 Hz (alle)")
+            lines.append("\(label): \(format(allNear120Percent)) %")
+        }
+        if let scrollSeconds, scrollSeconds > 0 {
+            let label = ATHLTHLocalization.choose(english: "Active scrolling incl. deceleration", norwegian: "Aktiv scrolling inkl. etterrulling")
+            let near = ATHLTHLocalization.choose(english: "Near 120 Hz callbacks / target intervals", norwegian: "Nær 120 Hz signaler / målintervaller")
+            let sustained = ATHLTHLocalization.choose(english: "Best sustained callback rate (~0.5 s)", norwegian: "Beste vedvarende signalfrekvens (~0,5 s)")
+            lines.append("\(label): \(format(scrollCadence)) Hz · p95 \(format(scrollP95)) ms · \(format(scrollSeconds)) s")
+            lines.append("\(near): \(format(scrollNear120Percent)) % / \(format(scrollTargetNear120Percent)) %")
+            lines.append("\(sustained): \(format(scrollFastestSustainedHz)) Hz")
+        } else if scrollSeconds != nil {
+            lines.append(ATHLTHLocalization.choose(english: "No instrumented active scrolling sampled", norwegian: "Ingen instrumentert aktiv scrolling målt"))
+        }
+        return lines.joined(separator: "\n")
     }
 }
 
 @MainActor
-private final class ATHLTHScrollProbe: NSObject, ObservableObject {
+final class ATHLTHScrollProbe: NSObject, ObservableObject {
     static let shared = ATHLTHScrollProbe()
     private static let historyKey = "athlth.diagnostics.scrollHistory.v2"
     @Published private(set) var running = false
-    @Published private(set) var history: [ATHLTHScrollResult] = []
+    @Published fileprivate var history: [ATHLTHScrollResult] = []
     private var link: CADisplayLink?
     private var deadline: Task<Void, Never>?
     private var startTime = 0.0
@@ -447,6 +474,24 @@ private final class ATHLTHScrollProbe: NSObject, ObservableObject {
     private var maximum: Int?
     private var area: ATHLTHPerformanceArea = .library
     private var highCadence = false
+    private var highRequestApplied = false
+    private var scrollingSources: Set<UUID> = []
+    private var previousScrolling = false
+    private var scrollIntervals: [Double] = []
+    private var scrollTargetIntervals: [Double] = []
+    private var scrollWindowDuration = 0.0
+    private var scrollWindowCount = 0
+    private var fastestSustained: Double?
+
+    func setScrolling(area: ATHLTHPerformanceArea, source: UUID, active: Bool) {
+        guard running, self.area == area else { return }
+        if active { scrollingSources.insert(source) } else { scrollingSources.remove(source) }
+        if scrollingSources.isEmpty {
+            previousScrolling = false
+            scrollWindowDuration = 0
+            scrollWindowCount = 0
+        }
+    }
 
     override init() {
         super.init()
@@ -490,6 +535,14 @@ private final class ATHLTHScrollProbe: NSObject, ObservableObject {
         trackingIntervals.removeAll(keepingCapacity: true)
         previous = 0
         previousTracking = false
+        scrollingSources.removeAll()
+        scrollIntervals.removeAll(keepingCapacity: true)
+        scrollTargetIntervals.removeAll(keepingCapacity: true)
+        previousScrolling = false
+        scrollWindowDuration = 0
+        scrollWindowCount = 0
+        fastestSustained = nil
+        highRequestApplied = false
         startTime = CACurrentMediaTime()
         lastMemoryTime = startTime
         baseline = Self.memoryMiB()
@@ -497,8 +550,10 @@ private final class ATHLTHScrollProbe: NSObject, ObservableObject {
         running = true
         NotificationCenter.default.addObserver(self, selector: #selector(interrupted(_:)), name: UIApplication.willResignActiveNotification, object: nil)
         let displayLink = CADisplayLink(target: self, selector: #selector(tick(_:)))
-        if highCadence, let maximum, maximum > 60 {
-            displayLink.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: Float(maximum), preferred: Float(maximum))
+        if highCadence, let maximum, maximum > 60, ATHLTHSystemResourcePolicy.current == .normal {
+            // Deliberate capability test only. The OS can still decline this hint.
+            displayLink.preferredFrameRateRange = CAFrameRateRange(minimum: Float(maximum), maximum: Float(maximum), preferred: Float(maximum))
+            highRequestApplied = true
         }
         displayLink.add(to: .main, forMode: .common)
         link = displayLink
@@ -521,13 +576,30 @@ private final class ATHLTHScrollProbe: NSObject, ObservableObject {
             return
         }
         let tracking = RunLoop.current.currentMode == .tracking
+        let scrolling = !scrollingSources.isEmpty
+        // Callback arrival intervals expose main-thread stalls; the target
+        // interval is the system's scheduling hint, not a rendered frame.
         if previous > 0 && now > previous && intervals.count < 14_400 {
             let interval = now - previous
             intervals.append(interval)
             if tracking && previousTracking { trackingIntervals.append(interval) }
+            if scrolling && previousScrolling {
+                scrollIntervals.append(interval)
+                let target = sender.targetTimestamp - sender.timestamp
+                if target.isFinite && target > 0 { scrollTargetIntervals.append(target) }
+                scrollWindowDuration += interval
+                scrollWindowCount += 1
+                if scrollWindowDuration >= 0.5 {
+                    let hz = Double(scrollWindowCount) / scrollWindowDuration
+                    fastestSustained = max(fastestSustained ?? hz, hz)
+                    scrollWindowDuration = 0
+                    scrollWindowCount = 0
+                }
+            }
         }
         previous = now
         previousTracking = tracking
+        previousScrolling = scrolling
         if now - lastMemoryTime >= 1 {
             lastMemoryTime = now
             if let memory = Self.memoryMiB() { peak = max(peak ?? memory, memory) }
@@ -551,18 +623,67 @@ private final class ATHLTHScrollProbe: NSObject, ObservableObject {
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        let result = ATHLTHScrollResult(id: UUID(), date: Date(), build: version + " (" + build + ")",
+        var result = ATHLTHScrollResult(id: UUID(), date: Date(), build: version + " (" + build + ")",
             area: area, duration: duration, reason: reason, screenMaximum: maximum,
             requestedHighCadence: highCadence, cadence: cadence(intervals),
             p95: ATHLTHPerformance.statistics(intervals).map { $0.p95 * 1_000 },
             trackingCadence: cadence(trackingIntervals), trackingDuration: trackingIntervals.reduce(0, +),
             baseline: baseline, peak: peak, end: end)
+        result.scrollCadence = cadence(scrollIntervals)
+        result.scrollSeconds = scrollIntervals.reduce(0, +)
+        result.scrollP95 = ATHLTHPerformance.statistics(scrollIntervals).map { $0.p95 * 1_000 }
+        result.scrollNear120Percent = ATHLTHRefreshCadenceStatistics.near120Percent(scrollIntervals)
+        result.scrollTargetNear120Percent = ATHLTHRefreshCadenceStatistics.near120Percent(scrollTargetIntervals)
+        result.scrollFastestSustainedHz = fastestSustained
+        result.allNear120Percent = ATHLTHRefreshCadenceStatistics.near120Percent(intervals)
+        result.highRequestApplied = highRequestApplied
         history = Array(([result] + history).prefix(24))
         if let data = try? JSONEncoder().encode(history) {
             UserDefaults.standard.set(data, forKey: Self.historyKey)
         }
         intervals.removeAll(keepingCapacity: false)
         trackingIntervals.removeAll(keepingCapacity: false)
+        scrollIntervals.removeAll(keepingCapacity: false)
+        scrollTargetIntervals.removeAll(keepingCapacity: false)
+        scrollingSources.removeAll()
         running = false
+    }
+}
+
+
+/// Only phase transitions are observed; no per-frame SwiftUI state changes.
+private struct ATHLTHScrollPhaseProbeModifier: ViewModifier {
+    let area: ATHLTHPerformanceArea?
+    @State private var source = UUID()
+
+    func body(content: Content) -> some View {
+        if let area {
+            content
+                .onScrollPhaseChange { _, phase in
+                    ATHLTHScrollProbe.shared.setScrolling(area: area, source: source,
+                        active: phase == .interacting || phase == .decelerating || phase == .animating)
+                }
+                .onDisappear {
+                    ATHLTHScrollProbe.shared.setScrolling(area: area, source: source, active: false)
+                }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func athlthScrollPhaseProbe(_ area: ATHLTHPerformanceArea?) -> some View {
+        modifier(ATHLTHScrollPhaseProbeModifier(area: area))
+    }
+}
+
+enum ATHLTHRefreshCadenceStatistics {
+    /// A callback interval within 7.5–9.5 ms is near the 120 Hz budget.
+    /// This is a tolerance band, not an assertion about physical scanout.
+    static func near120Percent(_ intervals: [Double]) -> Double? {
+        let valid = intervals.filter { $0.isFinite && $0 > 0 }
+        guard !valid.isEmpty else { return nil }
+        return Double(valid.filter { (0.0075...0.0095).contains($0) }.count) * 100 / Double(valid.count)
     }
 }
