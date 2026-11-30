@@ -492,20 +492,20 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 15) {
+        ATHLTHLobbyPage {
                 if let draft = live.draft, let workout = live.workout {
                     lobbyStatus(draft)
                     lobbyOverview(workout, draft: draft)
-                    ATHLTHLobbyPeopleCard(markers: [draft.ownerID, draft.partnerID].map { id in
-                        .init(id: id, name: name(id), profile: social.profile(for: id),
-                              accepted: id == draft.ownerID || draft.partnerApproved, fraction: 0)
-                    })
+                    ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
+                    if canEdit { presenceStrip(draft) }
                     tabBar
                     if selectedTab == .workout {
-                        approvalCard(draft)
+                        ATHLTHLobbyApprovalCard(resolved: (draft.ownerApproved ? 1 : 0) + (draft.partnerApproved ? 1 : 0), total: 2) {
+                            approvalCard(draft)
+                            Divider()
+                            scheduleCard(workout, draft: draft)
+                        }
                         workoutContent(workout, draft: draft)
-                        scheduleCard(workout, draft: draft)
                         if draft.isPhysical, workout.meetingPoint != nil { meetingCard(workout) }
                     } else if selectedTab == .history {
                         historyCard
@@ -535,12 +535,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(.red)
                 }
-            }
-            .frame(maxWidth: 680)
-            .padding(16)
-            .frame(maxWidth: .infinity)
         }
-        .background(ATHLTHTrainTogetherDesign.canvas.ignoresSafeArea())
         .navigationTitle(tr("Shared workout", "Fellesøkt"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await live.refresh(sourceWorkoutID); await refreshPace() }
@@ -852,55 +847,18 @@ struct TrainTogetherLiveDraftRoomView: View {
                                      markers: markers, finishLabel: target.map { $0.formatted(.number.precision(.fractionLength(0...1))) + " km" })
     }
 
-    private func participantOverview(_ draft: TrainTogetherLiveDraft) -> some View {
+    private func peopleMarkers(_ draft: TrainTogetherLiveDraft) -> [ATHLTHLobbyTrackMarker] {
         let records = social.activeWorkoutParticipants + social.workoutParticipants
-        let activeID = matchingSession?.id
-        let owner = activeID.flatMap { sessionID in records.first { $0.sessionID == sessionID && $0.userID == draft.ownerID } }
-        let partner = activeID.flatMap { sessionID in records.first { $0.sessionID == sessionID && $0.userID == draft.partnerID } }
-        return ATHLTHTrainTogetherSurface(spacing: 12) {
-            HStack {
-                Text(tr("Participants", "Deltakere")).font(.headline)
-                Spacer()
-                if activeID != nil {
-                    Text("\((owner?.isReady == true ? 1 : 0) + (partner?.isReady == true ? 1 : 0))/2 " + tr("ready", "klare"))
-                        .font(.caption.weight(.semibold)).foregroundStyle(accent)
-                } else {
-                    Text("\((draft.ownerApproved ? 1 : 0) + (draft.partnerApproved ? 1 : 0))/2 " + tr("approved", "godkjent"))
-                        .font(.caption.weight(.semibold)).foregroundStyle(accent)
-                }
+        return [draft.ownerID, draft.partnerID].map { id in
+            if let activeID = matchingSession?.id,
+               let person = records.first(where: { $0.sessionID == activeID && $0.userID == id }) {
+                return .workout(person: person, profile: social.profile(for: id), state: lobbyCompanion.liveStates.first { $0.sessionID == activeID && $0.userID == id }, targetKilometers: live.workout?.targetDistanceKilometers)
             }
-            HStack(alignment: .top, spacing: 14) {
-                participantTile(draft.ownerID, approved: draft.ownerApproved, participant: owner, isHost: true, hasReadyLobby: activeID != nil)
-                Image(systemName: "person.2")
-                    .font(.system(size: 19, weight: .light)).foregroundStyle(accent)
-                    .padding(.top, 23)
-                    .accessibilityHidden(true)
-                participantTile(draft.partnerID, approved: draft.partnerApproved, participant: partner, isHost: false, hasReadyLobby: activeID != nil)
-            }
+            let approved = id == draft.ownerID ? draft.ownerApproved : draft.partnerApproved
+            return .init(id: id, name: name(id), profile: social.profile(for: id),
+                         accepted: id == draft.ownerID || draft.partnerApproved, fraction: 0,
+                         status: approved ? tr("Approved", "Godkjent") : tr("Awaiting approval", "Venter på godkjenning"))
         }
-    }
-
-    private func participantTile(_ id: UUID, approved: Bool, participant: SocialWorkoutParticipantRecord?, isHost: Bool, hasReadyLobby: Bool) -> some View {
-        let record = presence.first { $0.userID == id }
-        let status = record.flatMap { $0.updatedAt.timeIntervalSinceNow >= -40 ? $0.status : nil }
-        let ready = participant?.isReady == true
-        let label: String = {
-            if participant?.workoutFinishedAt != nil { return tr("Completed", "Fullført") }
-            if participant?.isTraining == true { return tr("Training", "Trener") }
-            if participant?.state == .declined { return tr("Declined", "Avslått") }
-            if ready { return tr("Ready", "Klar") }
-            if hasReadyLobby {
-                if participant?.state == .invited { return tr("Invited", "Invitert") }
-                return tr("Not ready", "Ikke klar")
-            }
-            return approved ? tr("Approved", "Godkjent") : (isHost ? tr("Not approved", "Ikke godkjent") : tr("Awaiting response", "Venter på svar"))
-        }()
-        return ATHLTHLobbyParticipantTile(
-            name: name(id), profile: social.profile(for: id),
-            role: isHost ? tr("Host", "Arrangør") : tr("Participant", "Deltaker"),
-            status: label, confirmed: ready || (!hasReadyLobby && approved),
-            presence: status == "editing" ? tr("Editing", "Redigerer") : status == "viewing" ? tr("In the room", "I rommet") : nil
-        )
     }
 
     private var lobbyPreviewRoutes: [TrainingRoute] {
@@ -915,38 +873,6 @@ struct TrainTogetherLiveDraftRoomView: View {
     private func lobbyRoute(_ id: UUID?) -> TrainingRoute? {
         guard let id else { return nil }
         return lobbyPreviewRoutes.first { $0.id == id || $0.sharedSourceRouteID == id }
-    }
-
-    private func details(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            ATHLTHPlannedWorkoutStudioHeader(
-                workoutName: .constant(workout.title),
-                activity: ATHLTHPlannedWorkoutType.from(workout),
-                blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
-                durationMinutes: workout.durationMinutes,
-                route: lobbyRoute(workout.routeID),
-                scheduledAt: workout.scheduledStart.map { Binding<Date>.constant($0) },
-                readOnly: true
-            )
-            if let route = lobbyRoute(workout.routeID) {
-                RouteMapSnapshotThumbnail(route: route, height: 150)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .accessibilityLabel(tr("Route preview", "Rutebilde"))
-            } else if workout.routeID != nil {
-                Label(tr("Route preview unavailable on this device", "Rutebilde ikke tilgjengelig på denne enheten"), systemImage: "map")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 8) {
-                infoPill(draft.isPhysical ? tr("In person", "Fysisk sammen") : tr("Remote", "Hver for dere"),
-                         icon: draft.isPhysical ? "person.2.fill" : "network")
-                infoPill(draft.isCollaborative ? tr("Both edit", "Begge redigerer") : tr("Owner edits", "Arrangør redigerer"),
-                         icon: draft.isCollaborative ? "square.and.pencil" : "lock")
-                if let indoor = workout.trainTogetherIndoor {
-                    infoPill(indoor ? tr("Indoors", "Innendørs") : tr("Outdoors", "Utendørs"),
-                             icon: indoor ? "house" : "sun.max")
-                }
-            }
-        }
     }
 
     private func presenceStrip(_ draft: TrainTogetherLiveDraft) -> some View {
