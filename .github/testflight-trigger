@@ -391,3 +391,5 @@ ATHLTH 3.0.7 — authorized retry after sole failed XCTest in both main and hybr
 ATHLTH 3.0.7 — authorized retry after all five same-commit gates passed on 32109ea. Archive validation now requires the approved exact-ID ATHLTH image pairs, byte-for-byte, and all remaining RepDB fallback assets, including shared references. No rejected images, gate bypass, signing change or version bump.
 
 ATHLTH 3.0.8 build 148 — user-authorized TestFlight upload, 2026-11-29.
+
+ATHLTH 3.0.9 build 149 — user-authorized TestFlight upload 2026-11-30; require all exact-commit release gates before signing and upload.
