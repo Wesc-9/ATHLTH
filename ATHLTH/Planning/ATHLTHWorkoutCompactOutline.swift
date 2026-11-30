@@ -160,6 +160,8 @@ enum ATHLTHWorkoutCompactOutline {
 struct ATHLTHWorkoutCompactOutlineView: View {
     let blocks: [WorkoutTemplateBlock]
     let isRunning: Bool
+    var showsExerciseArtwork = false
+    var previewRoutes: [TrainingRoute] = []
 
     @State private var collapsedSections: Set<Int> = []
 
@@ -278,14 +280,19 @@ struct ATHLTHWorkoutCompactOutlineView: View {
 
     private func exerciseRow(_ row: ATHLTHWorkoutSelectionOverview.Row) -> some View {
         HStack(alignment: .top, spacing: 9) {
-            Image(systemName: row.isPause
-                  ? (row.first.isActiveRecovery ? "figure.walk" : "pause.fill")
-                  : row.first.kind.systemImage)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(tint)
-                .frame(width: 26, height: 26)
-                .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55), in: Circle())
-                .accessibilityHidden(true)
+            if showsExerciseArtwork && !row.isPause {
+                ATHLTHCompactOutlineArtwork(block: row.first, routes: previewRoutes)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: row.isPause
+                      ? (row.first.isActiveRecovery ? "figure.walk" : "pause.fill")
+                      : row.first.kind.systemImage)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(tint)
+                    .frame(width: 26, height: 26)
+                    .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55), in: Circle())
+                    .accessibilityHidden(true)
+            }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(row.title)
@@ -324,5 +331,31 @@ struct ATHLTHWorkoutCompactOutlineView: View {
         .padding(.vertical, 9)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("athlth-workout-outline-row-\(row.id)")
+    }
+}
+
+
+/// Uses the same cached thumbnail pipeline as the exercise and route libraries.
+private struct ATHLTHCompactOutlineArtwork: View {
+    @EnvironmentObject private var library: ExerciseLibraryStore
+    let block: WorkoutTemplateBlock
+    let routes: [TrainingRoute]
+
+    var body: some View {
+        Group {
+            if let id = block.routeID, let route = routes.first(where: { $0.id == id }) {
+                RouteMapSnapshotThumbnail(route: route, height: 54)
+                    .frame(width: 65, height: 54)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            } else if let id = block.exerciseID, let entry = library.entry(withID: id) {
+                ExerciseArtwork(entry: entry, size: 54).equatable()
+            } else {
+                Image(systemName: block.routeID != nil ? "map" : block.kind.systemImage)
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(width: 54, height: 54)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
     }
 }
