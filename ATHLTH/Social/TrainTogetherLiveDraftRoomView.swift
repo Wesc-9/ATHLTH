@@ -955,36 +955,17 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     private func meetingCard(_ workout: PlannedSession) -> some View {
-        ATHLTHTrainTogetherSurface {
-            Label(tr("Meeting point", "Møtested"), systemImage: "mappin.and.ellipse").font(.headline)
+        VStack(spacing: 8) {
             if let meeting = workout.meetingPoint {
-                let coordinate = CLLocationCoordinate2D(latitude: meeting.latitude, longitude: meeting.longitude)
-                Text(meeting.name).font(.subheadline.weight(.semibold))
-                if !meeting.address.isEmpty { Text(meeting.address).font(.caption).foregroundStyle(.secondary) }
-                if CLLocationCoordinate2DIsValid(coordinate) {
-                    Map(initialPosition: .region(MKCoordinateRegion(center: coordinate,
-                            span: MKCoordinateSpan(latitudeDelta: 0.008, longitudeDelta: 0.008)))) {
-                        Marker(meeting.name, coordinate: coordinate)
-                    }
-                    .frame(height: 150).clipShape(RoundedRectangle(cornerRadius: 13))
-                    if let url = URL(string: "https://maps.apple.com/?ll=\(meeting.latitude),\(meeting.longitude)") {
-                        Link(destination: url) {
-                            Label(tr("Directions in Maps", "Veibeskrivelse i Kart"), systemImage: "arrow.triangle.turn.up.right.diamond")
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(accent)
-                        }
-                    }
-                }
-            } else {
-                Text(tr("No meeting point specified.", "Ingen møtested er valgt.")).font(.caption).foregroundStyle(.secondary)
+                ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
             }
             if isOwner && canEdit, let draft = live.draft {
                 Button {
                     meetingEdit = MeetingEdit(workout: workout, revision: draft.revision)
                 } label: {
-                    Label(tr("Choose meeting point", "Velg møtested"), systemImage: "mappin.circle")
+                    Label(tr("Change meeting point", "Endre møtested"), systemImage: "mappin.circle")
                         .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.bordered).tint(accent)
+                }.buttonStyle(.bordered).tint(accent)
             }
         }
     }
