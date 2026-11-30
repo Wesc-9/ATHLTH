@@ -176,6 +176,33 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         XCTAssertFalse(entries.contains { $0.sourceIDs.contains(automatic.id) })
     }
 
+    func testExplicitSaveIsIdempotentAccountScopedAndDoesNotDeleteWorkoutSnapshot() throws {
+        let owner = UUID()
+        let other = UUID()
+        let source = try XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first)
+        let workout = source.plannedSession()
+        XCTAssertTrue(ATHLTHWorkoutMainSectionLibrary.capture(workout, userID: owner))
+        let snapshot = try XCTUnwrap(ATHLTHWorkoutMainSectionLibrary.load(userID: owner).first)
+        defer { ATHLTHWorkoutMainSectionLibrary.delete(snapshot.id, userID: owner) }
+        XCTAssertTrue(ATHLTHWorkoutMainSectionLibrary.explicitExercises(userID: owner).isEmpty)
+        let publicExercise = try XCTUnwrap(ATHLTHCompoundExerciseCatalog.build(
+            running: [source], workoutCatalog: [], saved: []
+        ).first { $0.sourceIDs.contains(source.id) })
+        XCTAssertTrue(ATHLTHWorkoutMainSectionLibrary.saveExerciseCopy(publicExercise, userID: owner))
+        let saved = try XCTUnwrap(ATHLTHWorkoutMainSectionLibrary.explicitExercises(userID: owner).first)
+        defer { ATHLTHWorkoutMainSectionLibrary.removeExplicitExercise(saved.id, userID: owner) }
+        XCTAssertTrue(ATHLTHWorkoutMainSectionLibrary.saveExerciseCopy(publicExercise, userID: owner))
+        XCTAssertEqual(ATHLTHWorkoutMainSectionLibrary.explicitExercises(userID: owner).count, 1)
+        XCTAssertTrue(ATHLTHWorkoutMainSectionLibrary.explicitExercises(userID: other).isEmpty)
+        XCTAssertNotEqual(saved.sourceWorkoutID, snapshot.sourceWorkoutID)
+        XCTAssertEqual(saved.blocks, publicExercise.blocks)
+        ATHLTHWorkoutMainSectionLibrary.removeExplicitExercise(snapshot.id, userID: owner)
+        XCTAssertTrue(ATHLTHWorkoutMainSectionLibrary.load(userID: owner).contains { $0.id == snapshot.id })
+        ATHLTHWorkoutMainSectionLibrary.removeExplicitExercise(saved.id, userID: owner)
+        XCTAssertTrue(ATHLTHWorkoutMainSectionLibrary.explicitExercises(userID: owner).isEmpty)
+        XCTAssertTrue(ATHLTHWorkoutMainSectionLibrary.load(userID: owner).contains { $0.id == snapshot.id })
+    }
+
     func testDuplicatePublishedMainsShareOneIdentityAndKeepBothSources() throws {
         let source = try XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first)
         let originalMain = ATHLTHCompoundExerciseCatalog.mainBlocks(
