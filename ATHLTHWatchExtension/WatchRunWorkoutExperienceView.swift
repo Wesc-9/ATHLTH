@@ -66,8 +66,14 @@ struct WatchRunWorkoutExperienceView: View {
                     selection:
                         $selectedPage
                 ) {
-                    metricsPage
-                        .tag(0)
+                    Group {
+                        if workoutManager.kind == .walking && workoutManager.simplePresentation == true {
+                            simpleWalkingReferencePage
+                        } else {
+                            metricsPage
+                        }
+                    }
+                    .tag(0)
 
                     if prioritizesFreeControls ?? isFreeEnduranceWorkout {
                         controlsPage
@@ -427,6 +433,74 @@ struct WatchRunWorkoutExperienceView: View {
     }
 
     // MARK: - Page 1: live metrics
+
+    private var simpleWalkingReferencePage: some View {
+        GeometryReader { viewport in
+            let gold = Color(red: 0.83, green: 0.66, blue: 0.33)
+            let zone = workoutManager.hasFreshHeartRate
+                ? ATHLTHHeartRateZones.measuredZone(
+                    heartRateBPM: workoutManager.heartRate,
+                    maximumBPM: workoutManager.liveZoneMaximumHeartRateBPM)
+                : nil
+            let progress = workoutManager.currentStructuredRunningStep.flatMap { step -> Double? in
+                step.measure == .open ? nil : currentStepProgress(step)
+            }
+            let diameter = min(viewport.size.width - 22, max(60, viewport.size.height - 54))
+            VStack(spacing: 3) {
+                HStack {
+                    ATHLTHMarkShape(strokeScale: 0.72)
+                        .fill(gold).frame(width: 25, height: 19)
+                        .accessibilityHidden(true)
+                    Spacer()
+                }
+                Label(ATHLTHLocalization.choose(english: "Walk", norwegian: "Gåtur"),
+                      systemImage: "figure.walk")
+                    .font(.system(size: 12, weight: .semibold))
+                ZStack {
+                    Circle().trim(from: 0, to: 0.75)
+                        .stroke(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        .rotationEffect(.degrees(135))
+                    if let progress {
+                        Circle().trim(from: 0, to: CGFloat(0.75 * progress))
+                            .stroke(gold, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                            .rotationEffect(.degrees(135))
+                    } else {
+                        Circle().trim(from: 0, to: 0.75)
+                            .stroke(gold.opacity(0.65), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                            .rotationEffect(.degrees(135))
+                            .accessibilityHidden(true)
+                    }
+                    VStack(spacing: 5) {
+                        Text(liveWorkoutElapsedLabel)
+                            .font(.system(size: diameter * 0.25, weight: .semibold))
+                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                        Text(zone.map { ATHLTHLocalization.choose(english: "Zone ", norwegian: "Sone ") + String($0) } ?? "—")
+                            .font(.system(size: 12, weight: .semibold))
+                            .padding(.horizontal, 12).padding(.vertical, 5)
+                            .background(gold.opacity(0.65), in: Capsule())
+                    }
+                    .padding(.horizontal, 10)
+                }
+                .frame(width: diameter, height: diameter * 0.83)
+                HStack(spacing: 4) {
+                    Image(systemName: "heart.fill").foregroundStyle(.red)
+                    Text(heartRateText).font(.system(size: 17, weight: .semibold)).monospacedDigit()
+                    Text(ATHLTHLocalization.choose(english: "bpm", norwegian: "slag/min"))
+                        .font(.system(size: 10))
+                }
+                if workoutManager.state == .paused || workoutManager.automaticPauseActive {
+                    Text(ATHLTHLocalization.choose(english: "Paused", norwegian: "Pause"))
+                        .font(.caption2).foregroundStyle(gold)
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .foregroundStyle(.white)
+            .background(Color.black)
+        }
+        .background(Color.black.ignoresSafeArea())
+        .accessibilityIdentifier("athlth-watch-simple-walking-reference")
+    }
 
     private var metricsPage: some View {
         GeometryReader { viewport in
