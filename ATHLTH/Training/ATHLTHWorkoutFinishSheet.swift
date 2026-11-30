@@ -18,6 +18,8 @@ struct ATHLTHWorkoutFinishSheet: View {
     let onFinish: () -> Void
     let onContinue: () -> Void
     var canFinish = true
+    var simpleMode = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         ScrollView {
@@ -35,7 +37,7 @@ struct ATHLTHWorkoutFinishSheet: View {
                             english: "Finish your workout?",
                             norwegian: "Avslutte treningsøkten?"
                         ))
-                        .font(.system(size: 27, weight: .semibold, design: .serif))
+                        .font(simpleMode ? .title.weight(.semibold) : .system(size: 27, weight: .semibold, design: .serif))
                         .foregroundStyle(ATHLTHTrainDesign.ink)
                         Text(ATHLTHLocalization.choose(
                             english: "Review your progress before saving.",
@@ -47,18 +49,17 @@ struct ATHLTHWorkoutFinishSheet: View {
                 }
 
                 VStack(alignment: .leading, spacing: 13) {
-                    HStack(spacing: 16) {
-                        ForEach(metrics) { metric in
-                            VStack(alignment: .leading, spacing: 7) {
-                                Label(metric.title, systemImage: metric.symbol)
-                                    .font(.caption)
-                                    .foregroundStyle(ATHLTHTrainDesign.secondary)
-                                Text(metric.value)
-                                    .font(.title3.weight(.semibold))
-                                    .foregroundStyle(ATHLTHTrainDesign.ink)
-                                    .monospacedDigit()
+                    if simpleMode {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 240 : 130), spacing: 12)], spacing: 14) {
+                            ForEach(metrics) { metric in
+                                metricCell(metric)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    } else {
+                        HStack(spacing: 16) {
+                            ForEach(metrics) { metric in
+                                metricCell(metric)
+                            }
                         }
                     }
                     if let progress {
@@ -113,10 +114,10 @@ struct ATHLTHWorkoutFinishSheet: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 54)
                     .background(
-                        LinearGradient(
+                        simpleMode ? AnyShapeStyle(ATHLTHTrainDesign.ink) : AnyShapeStyle(LinearGradient(
                             colors: [ATHLTHTrainDesign.bronze, ATHLTHTrainDesign.gold],
                             startPoint: .leading, endPoint: .trailing
-                        ),
+                        )),
                         in: RoundedRectangle(cornerRadius: 18)
                     )
                 }
@@ -129,7 +130,7 @@ struct ATHLTHWorkoutFinishSheet: View {
                     ))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHTrainDesign.ink)
-                    .frame(maxWidth: .infinity, minHeight: 43)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.plain)
                 .disabled(saving)
@@ -139,7 +140,23 @@ struct ATHLTHWorkoutFinishSheet: View {
             .padding(.bottom, 8)
             .background(ATHLTHTrainDesign.canvas)
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(simpleMode && dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
     }
+
+    private func metricCell(_ metric: ATHLTHWorkoutFinishMetric) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Label(metric.title, systemImage: metric.symbol)
+                .font(.caption)
+                .foregroundStyle(ATHLTHTrainDesign.secondary)
+            Text(metric.value)
+                .font(simpleMode ? .title.weight(.semibold) : .title3.weight(.semibold))
+                .foregroundStyle(ATHLTHTrainDesign.ink)
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
 }
