@@ -33,13 +33,11 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         )
         for template in templates {
             let main = ATHLTHCompoundExerciseCatalog.mainBlocks(template.blocks)
-            guard main.contains(where: {
-                $0.kind == .exercise || $0.kind == .run ||
-                ($0.kind == .note && $0.durationSeconds != nil)
-            }) else { continue }
+            let eligible = main.contains { $0.kind == .run && !$0.isActiveRecovery } &&
+                !main.contains { $0.kind == .exercise }
             XCTAssertEqual(indexed.filter {
                 $0.sourceIDs.contains(template.id)
-            }.count, main.contains(where: { $0.kind == .exercise }) ? 0 : 1,
+            }.count, eligible ? 1 : 0,
                 "Unexpected bundled main: \(template.title)")
         }
     }
@@ -113,7 +111,7 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         let privateMain = ATHLTHWorkoutMainSection(
             id: UUID(), sourceWorkoutID: UUID(),
             title: "Min intervall", kind: .running,
-            blocks: base, savedAt: Date()
+            blocks: base, savedAt: Date(), explicitlySavedAsExercise: true
         )
         let entries = ATHLTHCompoundExerciseCatalog.build(
             running: [source], workoutCatalog: [], saved: [privateMain]
@@ -143,12 +141,12 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         let first = ATHLTHWorkoutMainSection(
             id: UUID(), sourceWorkoutID: UUID(),
             title: "Min første", kind: .running,
-            blocks: base, savedAt: Date()
+            blocks: base, savedAt: Date(), explicitlySavedAsExercise: true
         )
         let second = ATHLTHWorkoutMainSection(
             id: UUID(), sourceWorkoutID: UUID(),
             title: "Min raskere", kind: .running,
-            blocks: faster, savedAt: Date()
+            blocks: faster, savedAt: Date(), explicitlySavedAsExercise: true
         )
         let entries = ATHLTHCompoundExerciseCatalog.build(
             running: [], workoutCatalog: [], saved: [first, second]
@@ -157,6 +155,25 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         XCTAssertEqual(Set(entries.map(\.id)).count, 2)
         XCTAssertTrue(entries.contains { $0.blocks == base })
         XCTAssertTrue(entries.contains { $0.blocks == faster })
+    }
+
+    func testAutomaticWorkoutSnapshotDoesNotBecomePersonalExercise() throws {
+        let source = try XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first)
+        let blocks = ATHLTHCompoundExerciseCatalog.mainBlocks(
+            ATHLTHUnifiedWorkout.editorBlocks(from: source.plannedSession())
+        )
+        let automatic = ATHLTHWorkoutMainSection(
+            id: UUID(), sourceWorkoutID: UUID(), title: "Terreng Fart",
+            kind: .running, blocks: blocks, savedAt: Date()
+        )
+        let decoded = try JSONDecoder().decode(ATHLTHWorkoutMainSection.self,
+            from: JSONEncoder().encode(automatic))
+        XCTAssertNil(decoded.explicitlySavedAsExercise)
+        let entries = ATHLTHCompoundExerciseCatalog.build(
+            running: [], workoutCatalog: [], saved: [decoded]
+        )
+        XCTAssertFalse(entries.contains(where: \.isPersonal))
+        XCTAssertFalse(entries.contains { $0.sourceIDs.contains(automatic.id) })
     }
 
     func testDuplicatePublishedMainsShareOneIdentityAndKeepBothSources() throws {
