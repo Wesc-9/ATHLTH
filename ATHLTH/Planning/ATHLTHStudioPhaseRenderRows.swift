@@ -91,11 +91,79 @@ enum ATHLTHStudioPhaseRenderRows {
     /// Compact display of an explicit interval sequence. No recipe rows
     /// are merged, synthesized or changed by this projection.
     struct CompactInterval {
+        enum Target<Value: Equatable>: Equatable {
+            case unset, varied, value(Value)
+
+            init(_ values: [Value?]) {
+                guard values.contains(where: { $0 != nil }) else {
+                    self = .unset
+                    return
+                }
+                if let first = values.first ?? nil,
+                   values.allSatisfy({ $0 == first }) {
+                    self = .value(first)
+                } else {
+                    self = .varied
+                }
+            }
+
+            var isSet: Bool { self != .unset }
+        }
+
+        struct RowTargets {
+            let zone: Target<String>
+            let pace: Target<Double>
+            let rpe: Target<Int>
+            let incline: Target<Double>
+            let treadmill: Bool
+            let activeRecoveryActivity: Target<WorkoutCardioActivity>
+
+            init(_ items: [WorkoutTemplateBlock]) {
+                zone = Target(items.map { block in
+                    guard block.kind == .run else { return nil }
+                    if let label = ATHLTHWorkoutStepTargetSummary.zoneLabel(for: block) {
+                        return label
+                    }
+                    // Only explicit heart-rate percentages, not inferred zones.
+                    if block.targetHeartRatePercentMin != nil,
+                       block.targetHeartRatePercentMax != nil,
+                       let range = ATHLTHWorkoutStepTargetSummary.percentRange(for: block) {
+                        return "\(range.lowerBound)–\(range.upperBound)%"
+                    }
+                    return nil
+                })
+                pace = Target(items.map {
+                    guard $0.kind == .run, let value = $0.targetPaceSecondsPerKilometer,
+                          value.isFinite, value > 0, value <= 86_400 else { return nil }
+                    return value
+                })
+                rpe = Target(items.map {
+                    guard $0.kind == .run, let value = $0.targetEffortRPE,
+                          (1...10).contains(value) else { return nil }
+                    return value
+                })
+                incline = Target(items.map {
+                    guard $0.kind == .run, let value = $0.treadmillInclinePercent,
+                          value.isFinite, value >= 0 else { return nil }
+                    return value
+                })
+                treadmill = !items.isEmpty && items.allSatisfy {
+                    $0.kind == .run && $0.treadmillInclinePercent != nil
+                }
+                activeRecoveryActivity = Target(items.map {
+                    $0.isActiveRecovery ? ($0.cardioActivity ?? .running) : nil
+                })
+            }
+        }
+
         let title: String
         let effort: String
         let recovery: String
         let recoveryTitle: String
         let hasRecovery: Bool
+        let effortTargets: RowTargets
+        let recoveryTargets: RowTargets
+        let effortTitle: String
 
         init(summary: ATHLTHIntervalRecipeEditing.Summary, members: [WorkoutTemplateBlock]) {
             let efforts = members.filter { $0.kind == .run && !$0.isActiveRecovery }
@@ -118,6 +186,11 @@ enum ATHLTHStudioPhaseRenderRows {
                 title = Self.tr("Intervals", "Intervaller")
             }
             effort = Self.line(efforts)
+            effortTargets = RowTargets(efforts)
+            recoveryTargets = RowTargets(rests)
+            effortTitle = !efforts.isEmpty && efforts.allSatisfy { $0.cardioActivity == .walking }
+                ? Self.tr("Walking interval", "Gåintervall")
+                : Self.tr("Run interval", "Løpeintervall")
             hasRecovery = !rests.isEmpty
             recovery = rests.isEmpty ? Self.tr("None", "Ingen") : Self.line(rests)
             if !rests.isEmpty && rests.allSatisfy(\.isActiveRecovery) {
@@ -188,13 +261,13 @@ enum ATHLTHStudioPhaseRenderRows {
             }
             if summary.hasFinalRecovery {
                 return tr(
-                    "Complete \(count) efforts with recovery after each effort, including the last.",
-                    "Gjennomfør \(count) drag med pause etter hvert drag, også det siste."
+                    "Complete \(count) efforts (A1) with recovery (A2) after each effort, including the last.",
+                    "Gjennomfør \(count) drag (A1) med pause (A2) etter hvert drag, også det siste."
                 )
             }
             return tr(
-                "Complete \(count) efforts with recovery between efforts. Finish after the last effort, without a final recovery.",
-                "Gjennomfør \(count) drag med pause mellom dragene. Avslutt etter siste drag, uten avsluttende pause."
+                "Complete \(count) efforts (A1) with recovery (A2) between efforts. Finish after the last effort, without a final recovery.",
+                "Gjennomfør \(count) drag (A1) med pause (A2) mellom dragene. Avslutt etter siste drag, uten avsluttende pause."
             )
         }
 

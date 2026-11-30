@@ -266,6 +266,53 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
                        ATHLTHLocalization.choose(english: "Mixed recovery", norwegian: "Variert pause"))
     }
 
+    func testCompactTargetsReflectOnlyConfiguredValuesAndOverrides() throws {
+        let id = UUID()
+        var effort = block("Effort", kind: .run, group: id, groupKind: .intervals)
+        effort.durationSeconds = 240
+        effort.targetHeartRateZone = 4
+        effort.targetPaceSecondsPerKilometer = 285
+        effort.treadmillInclinePercent = 2
+        effort.isIndoor = true
+        var rest = block("Rest", kind: .rest, group: id, groupKind: .intervals)
+        rest.durationSeconds = 120
+        rest = ATHLTHActiveRecovery.convert(rest, active: true)
+        let original = [effort, rest, effort]
+        let summary = try XCTUnwrap(ATHLTHIntervalRecipeEditing.summary(for: id, in: original))
+        let compact = ATHLTHStudioPhaseRenderRows.CompactInterval(summary: summary, members: original)
+        XCTAssertEqual(compact.effortTargets.zone, .value("Z4"))
+        XCTAssertEqual(compact.effortTargets.pace, .value(285))
+        XCTAssertEqual(compact.effortTargets.incline, .value(2))
+        XCTAssertEqual(compact.effortTargets.rpe, .unset)
+        XCTAssertTrue(compact.effortTargets.treadmill)
+        XCTAssertEqual(compact.recoveryTargets.pace, .unset)
+        XCTAssertEqual(compact.recoveryTargets.activeRecoveryActivity, .value(.running))
+
+        var changed = original
+        changed[2].targetPaceSecondsPerKilometer = 260
+        changed[2].targetHeartRateZone = nil
+        changed[2].treadmillInclinePercent = 1
+        let varied = ATHLTHStudioPhaseRenderRows.CompactInterval(summary: summary, members: changed)
+        XCTAssertEqual(varied.effortTargets.zone, .varied)
+        XCTAssertEqual(varied.effortTargets.pace, .varied)
+        XCTAssertEqual(varied.effortTargets.incline, .varied)
+        XCTAssertEqual(changed.map(\.editorDragID), original.map(\.editorDragID))
+    }
+
+    func testCompactTargetsOmitMissingValuesAndPassiveRecovery() throws {
+        let id = UUID()
+        let effort = block("Effort", kind: .run, group: id, groupKind: .intervals)
+        let rest = block("Rest", kind: .rest, group: id, groupKind: .intervals)
+        let source = [effort, rest, effort]
+        let summary = try XCTUnwrap(ATHLTHIntervalRecipeEditing.summary(for: id, in: source))
+        let compact = ATHLTHStudioPhaseRenderRows.CompactInterval(summary: summary, members: source)
+        XCTAssertEqual(compact.effortTargets.zone, .unset)
+        XCTAssertEqual(compact.effortTargets.pace, .unset)
+        XCTAssertEqual(compact.effortTargets.incline, .unset)
+        XCTAssertEqual(compact.recoveryTargets.activeRecoveryActivity, .unset)
+        XCTAssertFalse(compact.recoveryTargets.treadmill)
+    }
+
     func testIncompleteIntervalKeepsAllIndividuallyEditableSteps() {
         let group = UUID()
         let steps = [

@@ -24,6 +24,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
     init(
         groupID: UUID,
         blocks: [WorkoutTemplateBlock],
+        initiallyShowRecovery: Bool = false,
         onSave: @escaping (
             Int, Bool, WorkoutTemplateBlock?, WorkoutTemplateBlock?
         ) -> Void
@@ -51,6 +52,8 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         _finalRecovery = State(initialValue: summary?.hasFinalRecovery ?? false)
         _effort = State(initialValue: firstEffort)
         _recovery = State(initialValue: firstRecovery)
+        _showingEffort = State(initialValue: !initiallyShowRecovery)
+        _showingRecovery = State(initialValue: initiallyShowRecovery)
     }
 
     private func tr(_ en: String, _ no: String) -> String {
