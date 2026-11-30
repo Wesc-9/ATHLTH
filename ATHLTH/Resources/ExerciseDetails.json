@@ -1671,6 +1671,28 @@
       ]
     }
   },
+  "bench-calf-stretch": {
+    "summary": "Leggstrekk med forfoten på benkekanten og hælen fri.",
+    "instructions": [
+      "Stå vendt mot en stabil benk og plasser den ene forfoten på nærmeste kant. Ha den andre foten i gulvet.",
+      "Hold kneet på det hevede beinet nesten strakt. Senk hælen forsiktig til du kjenner en lett strekk i leggen.",
+      "Hold i 20–30 sekunder mens du puster rolig. Bytt side."
+    ],
+    "tips": [
+      "Bruk lett støtte for balansen ved behov."
+    ],
+    "english": {
+      "summary": "A calf stretch with the ball of one foot supported on the edge of a bench.",
+      "instructions": [
+        "Face a stable bench. Place the ball of one foot on the near edge and keep your other foot on the floor.",
+        "Keep the raised knee nearly straight and gently lower your heel until you feel a light calf stretch.",
+        "Hold for 20–30 seconds while breathing steadily, then switch sides."
+      ],
+      "tips": [
+        "Use light hand support for balance if needed."
+      ]
+    }
+  },
   "bench-press": {
     "summary": "Press med vektstang på flat benk som trener bryst, skuldre og triceps.",
     "instructions": [
@@ -3959,6 +3981,28 @@
       ]
     }
   },
+  "nordic-hamstring-curl": {
+    "summary": "Knelende øvelse for baksiden av lårene med anklene festet under en fast rulle.",
+    "instructions": [
+      "Knel på puten og fest begge anklene under rullen. Start oppreist med strake hofter og hendene klare foran deg.",
+      "Len kroppen rolig frem fra knærne. Hold en rett linje fra knærne gjennom hoftene til skuldrene.",
+      "Ta imot med hendene før du mister kontrollen. Hjelp deg tilbake med et lett fraskyv fra gulvet ved behov."
+    ],
+    "tips": [
+      "Senk deg bare så langt du klarer å holde hoftene strake."
+    ],
+    "english": {
+      "summary": "A kneeling hamstring exercise with both ankles secured under a fixed roller.",
+      "instructions": [
+        "Kneel on the pad and secure both ankles under the roller. Start upright with your hips extended and hands ready in front of you.",
+        "Lean forward slowly from the knees. Keep a straight line from your knees through your hips to your shoulders.",
+        "Catch yourself with your hands before you lose control. Use a light push from the floor to help return if needed."
+      ],
+      "tips": [
+        "Lower only as far as you can keep your hips extended."
+      ]
+    }
+  },
   "one-arm-dumbbell-shoulder-press": {
     "summary": "Stående press over hodet med én manual.",
     "instructions": [
@@ -5279,6 +5323,28 @@
       ]
     }
   },
+  "standing-calf-stretch": {
+    "summary": "Leggstrekk i stående skrittstilling med bakre hæl i gulvet.",
+    "instructions": [
+      "Ta et steg bakover med den ene foten. La begge føttene peke fremover.",
+      "Bøy fremre kne og flytt vekten frem til du kjenner en lett strekk i bakre legg. Hold bakre kne nesten strakt og hælen i gulvet.",
+      "Hold i 20–30 sekunder mens du puster rolig. Bytt side."
+    ],
+    "tips": [
+      "Gjør steget kortere hvis bakre hæl løfter seg."
+    ],
+    "english": {
+      "summary": "A standing calf stretch in a staggered stance with the rear heel on the floor.",
+      "instructions": [
+        "Step one foot back and point both feet forward.",
+        "Bend your front knee and shift your weight forward until you feel a light stretch in the rear calf. Keep your rear leg nearly straight and its heel on the floor.",
+        "Hold for 20–30 seconds while breathing steadily, then switch sides."
+      ],
+      "tips": [
+        "Shorten the stance if your rear heel lifts."
+      ]
+    }
+  },
   "step-ups": {
     "summary": "Oppsteg på kasse trener lår, sete og balanse på ett bein.",
     "instructions": [
@@ -5452,6 +5518,28 @@
       ],
       "tips": [
         "Start with a more upright body angle if you need a lighter load."
+      ]
+    }
+  },
+  "trx-hamstring-curl": {
+    "summary": "Lårcurl på ryggen med hælene i treningsslyngens fotløkker.",
+    "instructions": [
+      "Ligg på ryggen med hælene i hver sin fotløkke. Strekk beina nesten ut og løft hoftene fra gulvet.",
+      "Bøy begge knærne og trekk hælene mot setet. Hold skuldrene og armene i gulvet.",
+      "Strekk beina rolig tilbake mens du holder hoftene løftet."
+    ],
+    "tips": [
+      "Spenn magen lett og begrens utslaget hvis hoftene synker."
+    ],
+    "english": {
+      "summary": "A supine hamstring curl with the heels supported in a suspension trainer.",
+      "instructions": [
+        "Lie on your back with one heel in each foot cradle. Extend your legs until they are nearly straight and lift your hips off the floor.",
+        "Bend both knees and pull your heels toward your glutes. Keep your shoulders and arms on the floor.",
+        "Slowly extend your legs again while keeping your hips lifted."
+      ],
+      "tips": [
+        "Brace lightly and shorten the range if your hips drop."
       ]
     }
   },
