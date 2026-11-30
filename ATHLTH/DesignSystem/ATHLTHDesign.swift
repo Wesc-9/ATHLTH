@@ -1153,6 +1153,7 @@ struct ATHLTHPinnedHeroLayout<Hero: View, Content: View>: View {
     let transitionFadeHeightOverride: CGFloat?
     /// Per-screen fade adjustment; default preserves every existing tab.
     let fadeBridgeIntensity: Double
+    let performanceArea: ATHLTHPerformanceArea?
     private let hero: Hero
     private let content: Content
 
@@ -1204,6 +1205,7 @@ struct ATHLTHPinnedHeroLayout<Hero: View, Content: View>: View {
         sheetOverlapOverride: CGFloat? = nil,
         transitionFadeHeightOverride: CGFloat? = nil,
         fadeBridgeIntensity: Double = 1,
+        performanceArea: ATHLTHPerformanceArea? = nil,
         @ViewBuilder hero: () -> Hero,
         @ViewBuilder content: () -> Content
     ) {
@@ -1219,6 +1221,7 @@ struct ATHLTHPinnedHeroLayout<Hero: View, Content: View>: View {
         self.transitionFadeHeightOverride =
             transitionFadeHeightOverride
         self.fadeBridgeIntensity = min(max(fadeBridgeIntensity, 0), 1)
+        self.performanceArea = performanceArea
         self.hero = hero()
         self.content = content()
     }
@@ -1416,12 +1419,15 @@ struct ATHLTHPinnedHeroLayout<Hero: View, Content: View>: View {
                         scrollFadeHeight: scrollFadeHeight
                     )
                 )
-                .onScrollGeometryChange(for: CGFloat.self) { @Sendable geometry in
-                    max(0, geometry.contentOffset.y)
+                .onScrollGeometryChange(for: CGFloat.self) { @Sendable [scrollFadeTransition] geometry in
+                    // No scroll-state invalidation when the fade is disabled;
+                    // once saturated, offsets must not invalidate the hero.
+                    guard scrollFadeTransition else { return 0 }
+                    return min(max(0, geometry.contentOffset.y), 180)
                 } action: { _, newOffset in
-                    guard scrollFadeTransition else { return }
                     scrollOffset = newOffset
                 }
+                .athlthScrollPhaseProbe(performanceArea)
                 .zIndex(1)
             }
         }
