@@ -1495,6 +1495,28 @@
       ]
     }
   },
+  "barbell-calf-raise": {
+    "summary": "Stående tåhev med vektstang på øvre del av ryggen og forfoten på en lav forhøyning.",
+    "instructions": [
+      "Plasser stangen på øvre del av ryggen. Stå med begge forføttene på en stabil, lav forhøyning og hælene utenfor kanten.",
+      "Press gjennom forføttene og løft hælene mens knærne holdes lett bøyd.",
+      "Senk hælene rolig tilbake til et kontrollert utslag."
+    ],
+    "tips": [
+      "Hold blikket fremover og bruk en vekt du kan balansere."
+    ],
+    "english": {
+      "summary": "A standing calf raise with a barbell on the upper back and the balls of the feet on a low step.",
+      "instructions": [
+        "Set the bar across your upper back. Stand with the balls of both feet on a stable low step and your heels over the edge.",
+        "Press through the balls of your feet to lift your heels, keeping your knees softly bent.",
+        "Lower your heels slowly through a range you can control."
+      ],
+      "tips": [
+        "Look straight ahead and use a load you can balance."
+      ]
+    }
+  },
   "barbell-curl": {
     "summary": "Stående bicepscurl med stang og underhåndsgrep.",
     "instructions": [
@@ -2834,6 +2856,28 @@
       ],
       "tips": [
         "Let your elbows point back diagonally during the descent."
+      ]
+    }
+  },
+  "donkey-calf-raise": {
+    "summary": "Tåhev med kroppsvekt, hoftene bøyd og hendene i gulvet.",
+    "instructions": [
+      "Sett hendene i gulvet foran deg. Hold hoftene høyt og knærne lett bøyd.",
+      "Press gjennom forføttene og løft hælene. Behold kontakten med gulvet gjennom hendene.",
+      "Senk hælene rolig tilbake til gulvet."
+    ],
+    "tips": [
+      "Hold fotplasseringen og knevinkelen så stabile som mulig."
+    ],
+    "english": {
+      "summary": "A bodyweight calf raise performed with the hips hinged and hands on the floor.",
+      "instructions": [
+        "Place your hands on the floor in front of you. Keep your hips high and knees softly bent.",
+        "Press through the balls of your feet and lift your heels, keeping your hands in contact with the floor.",
+        "Lower your heels slowly to the floor."
+      ],
+      "tips": [
+        "Keep your foot placement and knee angle as steady as possible."
       ]
     }
   },
