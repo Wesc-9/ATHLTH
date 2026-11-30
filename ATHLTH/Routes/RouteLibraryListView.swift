@@ -419,6 +419,7 @@ struct RouteLibraryListView: View {
                 phase.isScrolling, owner: snapshotScrollID
             )
         }
+        .athlthScrollPhaseProbe(.routes)
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top < -28
         } action: { _, isPulling in
