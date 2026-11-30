@@ -32,10 +32,15 @@ final class CommunityGroupAdvancedStore: ObservableObject {
         client.auth.currentUser?.id
     }
 
+    private var latestEventLoadRequest: UUID?
+
     func loadEvent(
         groupID: UUID,
         eventID: UUID
     ) async {
+        guard let owner = currentUserID else { return }
+        let request = UUID()
+        latestEventLoadRequest = request
         do {
             async let eventQuery:
                 [CommunityGroupEventRecord] = client
@@ -100,17 +105,23 @@ final class CommunityGroupAdvancedStore: ObservableObject {
                         .execute()
                         .value
 
-            let events = try await eventQuery
-            latestEvent = events.first
-            hosts = try await hostsQuery
-            comments = try await commentsQuery
-            eventRSVPs = try await rsvpQuery
+            // Publish the whole event snapshot together. A cancelled,
+            // superseded or incomplete request must not replace fresh RSVP data.
+            let (events, loadedHosts, loadedComments, loadedRSVPs) = try await (eventQuery, hostsQuery, commentsQuery, rsvpQuery)
+            guard !Task.isCancelled, currentUserID == owner, latestEventLoadRequest == request else { return }
+            guard let loaded = events.first, loaded.id == eventID, loaded.groupID == groupID else {
+                errorMessage = ATHLTHLocalization.choose(english: "Event is unavailable.", norwegian: "Arrangementet er ikke tilgjengelig.")
+                return
+            }
+            latestEvent = loaded
+            hosts = loadedHosts
+            comments = loadedComments
+            eventRSVPs = loadedRSVPs
             participants = []
             attempts = []
             errorMessage = nil
-
-            _ = groupID
         } catch {
+            guard !Task.isCancelled, currentUserID == owner, latestEventLoadRequest == request else { return }
             errorMessage = error.localizedDescription
         }
     }

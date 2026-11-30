@@ -2,6 +2,8 @@ import MapKit
 import SwiftUI
 
 struct CommunityGroupEventDetailView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var groups:
         CommunityGroupStore
     @EnvironmentObject private var session:
@@ -153,12 +155,16 @@ struct CommunityGroupEventDetailView: View {
                 }
             }
         }
-        .task {
-            await advanced.loadEvent(
-                groupID: group.id,
-                eventID: event.id
-            )
+        .task(id: "\(event.id)-\(session.profile.userID)-\(scenePhase == .active)") {
+            guard session.signedIn, scenePhase == .active else { return }
+            await advanced.loadEvent(groupID: group.id, eventID: event.id)
         }
+        .refreshable {
+            guard session.signedIn else { return }
+            await advanced.loadEvent(groupID: group.id, eventID: event.id)
+        }
+        .onChange(of: session.profile.userID) { _, _ in dismiss() }
+        .onChange(of: session.signedIn) { _, signedIn in if !signedIn { dismiss() } }
         .alert(
             "ATHLTH",
             isPresented: Binding(

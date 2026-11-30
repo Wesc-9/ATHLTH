@@ -9,6 +9,7 @@ struct ATHLTHStudioInsightsView: View {
     @EnvironmentObject private var strength: StrengthWorkoutStore
     @EnvironmentObject private var phone: IPhoneWorkoutStore
     @State private var recordingProjection = ATHLTHRecordedWorkoutProjection()
+    var onOpenCoach: (() -> Void)? = nil
 
     private var recordings: [WorkoutSummary] {
         recordingProjection.recordings(session: session, health: health, strength: strength, phone: phone)
@@ -147,6 +148,16 @@ struct ATHLTHStudioInsightsView: View {
                 }
                 ATHLTHStudioTrainingLoadView()
                 ATHLTHStudioProgressExplorerView()
+                if let onOpenCoach, session.signedIn {
+                    Button(action: onOpenCoach) {
+                        Label(ATHLTHLocalization.choose(
+                            english: "Review training with ATHLTH Coach",
+                            norwegian: "Gjennomgå treningen med ATHLTH Coach"
+                        ), systemImage: "sparkles")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("athlth-ipad-insights-coach")
+                }
                 Button {
                     showingWorkoutComparison = true
                 } label: {
@@ -197,6 +208,8 @@ struct ATHLTHStudioInsightsView: View {
             .frame(maxWidth: .infinity)
             }
         }
+        .onChange(of: session.profile.userID) { _, _ in closePersonalSheets() }
+        .onChange(of: session.signedIn) { _, signedIn in if !signedIn { closePersonalSheets() } }
         .sheet(isPresented: $showingWorkoutComparison) {
             NavigationStack {
                 ATHLTHStudioHistoryView(onInspect: { inspectedComparisonWorkout = $0 })
@@ -241,6 +254,14 @@ struct ATHLTHStudioInsightsView: View {
             }
             .presentationDetents([.large])
         }
+    }
+
+    private func closePersonalSheets() {
+        inspectedComparisonWorkout = nil
+        showingWorkoutComparison = false
+        showingReportExport = false
+        showingDetailedInsights = false
+        showingSpecificProgress = false
     }
 
     private func chartCard(title: String, unit: String, distance: Bool,

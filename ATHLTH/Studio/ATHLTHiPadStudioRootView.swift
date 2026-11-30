@@ -1301,7 +1301,7 @@ struct ATHLTHiPadStudioRootView: View {
                 onOpenCoach: { openStudio(.coach) }
             )
         case .insights:
-            ATHLTHStudioInsightsView()
+            ATHLTHStudioInsightsView(onOpenCoach: { openStudio(.coach) })
         case .history:
             ATHLTHStudioHistoryView(onInspect: inspect)
         case .explore:
