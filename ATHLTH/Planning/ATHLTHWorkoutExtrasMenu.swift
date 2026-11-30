@@ -55,10 +55,10 @@ struct ATHLTHWorkoutExtrasMenu: View {
         } label: {
             if showsExpandedLabel {
                 HStack(spacing: 11) {
-                    Image(systemName: "slider.horizontal.3")
+                    Image(systemName: "plus.circle")
                         .font(.system(size: 16, weight: .medium))
                         .frame(width: 25)
-                    Text(tr("More workout settings", "Flere øktinnstillinger"))
+                    Text(tr("Add feature", "Legg til funksjon"))
                         .font(.subheadline.weight(.medium))
                     Spacer(minLength: 5)
                     Image(systemName: "chevron.down")
