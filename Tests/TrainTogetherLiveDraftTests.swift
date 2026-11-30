@@ -172,4 +172,43 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertNil(ATHLTHGhostPaceTimeConversion.targetDuration(paceText: "–", distanceKilometers: 4))
     }
 
+
+    func testSharedLobbyPhasePreservesAcceptanceApprovalAndReadyGates() {
+        func phase(_ accepted: Int, _ approved: Int, _ ready: Int) -> ATHLTHLobbyPhase {
+            .resolve(total: 2, accepted: accepted, approved: approved, ready: ready,
+                     started: false, training: false, completed: false, cancelled: false)
+        }
+        XCTAssertEqual(phase(1, 1, 1), .waitingAcceptance)
+        XCTAssertEqual(phase(2, 1, 1), .waitingApproval)
+        XCTAssertEqual(phase(2, 2, 1), .waitingReady)
+        XCTAssertEqual(phase(2, 2, 2), .ready)
+    }
+
+    func testLobbyPhaseDoesNotMistakeCountdownForTraining() {
+        XCTAssertEqual(ATHLTHLobbyPhase.resolve(total: 2, accepted: 2, approved: 2, ready: 2,
+                                               started: true, training: false, completed: false, cancelled: false), .waitingExecution)
+        XCTAssertEqual(ATHLTHLobbyPhase.resolve(total: 2, accepted: 2, approved: 2, ready: 2,
+                                               started: true, training: true, completed: false, cancelled: false), .training)
+        XCTAssertEqual(ATHLTHLobbyPhase.resolve(total: 2, accepted: 2, approved: 2, ready: 2,
+                                               started: true, training: false, completed: true, cancelled: true), .cancelled)
+    }
+
+    func testLobbyTrackUsesInvitationSegmentAndMeasuredTraining() {
+        let id = UUID()
+        XCTAssertEqual(ATHLTHLobbyTrackMarker(id: id, name: "Runner", profile: nil, accepted: false).position, 0)
+        XCTAssertEqual(ATHLTHLobbyTrackMarker(id: id, name: "Runner", profile: nil, accepted: true, fraction: 0).position, 0.25)
+        XCTAssertEqual(ATHLTHLobbyTrackMarker(id: id, name: "Runner", profile: nil, accepted: true, fraction: 0.5).position, 0.625)
+        XCTAssertEqual(ATHLTHLobbyTrackMarker(id: id, name: "Runner", profile: nil, accepted: true, fraction: 1).position, 1)
+        XCTAssertNil(ATHLTHLobbyTrackMarker(id: id, name: "Runner", profile: nil, accepted: true).position)
+    }
+
+    func testPacePrivacyEncodesSeparatelyFromGoalAndGhost() throws {
+        let row = LobbyPaceGoal(sourceWorkoutID: UUID(), userID: UUID(), choice: "personal",
+                               secondsPerKm: 330, ghostEnabled: true, visibility: "private")
+        let decoded = try JSONDecoder().decode(LobbyPaceGoal.self, from: JSONEncoder().encode(row))
+        XCTAssertEqual(decoded.visibility, "private")
+        XCTAssertEqual(decoded.secondsPerKm, 330)
+        XCTAssertTrue(decoded.ghostEnabled)
+    }
+
 }
