@@ -15039,7 +15039,7 @@ private struct ATHLTHReleasePlanTimeline: View {
 
 
 /// Optional invitation preference, independent of workout rules and recipe.
-private struct LobbyInvitationPacePicker: View {
+struct LobbyInvitationPacePicker: View {
     @Binding var mode: String
     @Binding var paceText: String
     private func tr(_ en: String, _ no: String) -> String {

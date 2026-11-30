@@ -340,7 +340,7 @@ private struct ATHLTHTournamentCompetitionPayload: Encodable {
     let loserConsequence: String
 
     init(_ settings: ATHLTHTournamentCompetitionSettings,
-         singleEventMode: Bool = false) {
+         singleEventMode: Bool = false, paceMode: String = "none", paceSeconds: Double? = nil) {
         self.singleEventMode = singleEventMode
         startsAt = settings.startsAt.map {
             ISO8601DateFormatter().string(from: $0)
@@ -353,7 +353,10 @@ private struct ATHLTHTournamentCompetitionPayload: Encodable {
         coachExerciseIDs = settings.coachExerciseIDs.isEmpty
             ? nil : settings.coachExerciseIDs
         selectedExerciseIDs = settings.selectedExerciseIDs
-        raceRules = settings.race
+        var rules = settings.race
+        rules.lobbyPaceInvitationMode = ["shared", "hidden", "open"].contains(paceMode) ? paceMode : nil
+        rules.lobbyPaceOwnerSeconds = rules.lobbyPaceInvitationMode == nil ? nil : paceSeconds
+        raceRules = rules
         invitationDays = settings.invitationDays
         unansweredPolicy = settings.unansweredPolicy.rawValue
         allowFeedPost = settings.allowFeedPost
@@ -572,7 +575,12 @@ struct ATHLTHTournamentCloudService {
         ).execute().value
     }
 
-    func create(from draft: ATHLTHTournamentDraft) async throws -> UUID {
+    func create(from draft: ATHLTHTournamentDraft, paceMode: String = "none", paceSeconds: Double? = nil) async throws -> UUID {
+        guard paceMode == "none" || (draft.allowedActivities.contains(.running) &&
+            ["shared", "hidden", "open"].contains(paceMode) &&
+            (paceSeconds.map { $0.isFinite && (60...3600).contains($0) } ?? true)) else {
+            throw NSError(domain: "ATHLTHCompetition", code: 4, userInfo: [NSLocalizedDescriptionKey: "Ugyldig måltempo."])
+        }
         guard ATHLTHTournamentActivity.canCreate(with: Set(draft.allowedActivities)) else {
             throw NSError(domain: "ATHLTHCompetition", code: 2,
                           userInfo: [NSLocalizedDescriptionKey: "Velg kun tilgjengelige konkurransegrener: løping, gange eller styrke."])
@@ -633,7 +641,8 @@ struct ATHLTHTournamentCloudService {
                 p_draw_points: draft.drawPoints,
                 p_setup: ATHLTHTournamentCompetitionPayload(
                     draft.competitionSettings,
-                    singleEventMode: draft.singleEventMode
+                    singleEventMode: draft.singleEventMode,
+                    paceMode: paceMode, paceSeconds: paceSeconds
                 )
             )
         ).execute().value

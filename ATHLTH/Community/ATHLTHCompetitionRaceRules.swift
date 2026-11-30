@@ -265,6 +265,10 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
     var measureDrafts: [ATHLTHCompetitionMeasureDraft]? = nil
     var plannedMeasures: [ATHLTHCompetitionMeasureDraft] { measureDrafts ?? [] }
 
+    // Transient creation request only; database removes these keys from
+    // race_rules and stores personal values in member-protected tables.
+    var lobbyPaceInvitationMode: String? = nil
+    var lobbyPaceOwnerSeconds: Double? = nil
     var scoringMode: ATHLTHCompetitionScoringMode? = nil
     var pointsPerExercise: Int? = nil
     var reviewHours: Int? = nil
@@ -352,12 +356,15 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
              lapCount, lapVerification, lapCourseName, lapCourseLatitude,
              lapCourseLongitude, countdownSeconds, allowOptInLiveLocation,
              equipmentRules, exerciseScoringVersion, duelMode, competitionEndsAt, previousCompetitionID, seasonNumber,
-             scoringMode, pointsPerExercise, reviewHours, scoringGoals, exerciseWeights, handicapPercentages, measureDrafts
+             scoringMode, pointsPerExercise, reviewHours, scoringGoals, exerciseWeights, handicapPercentages, measureDrafts,
+             lobbyPaceInvitationMode, lobbyPaceOwnerSeconds
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         measureDrafts = try c.decodeIfPresent([ATHLTHCompetitionMeasureDraft].self, forKey: .measureDrafts)
+        lobbyPaceInvitationMode = try c.decodeIfPresent(String.self, forKey: .lobbyPaceInvitationMode)
+        lobbyPaceOwnerSeconds = try c.decodeIfPresent(Double.self, forKey: .lobbyPaceOwnerSeconds)
         scoringMode = try c.decodeIfPresent(ATHLTHCompetitionScoringMode.self, forKey: .scoringMode)
         pointsPerExercise = try c.decodeIfPresent(Int.self, forKey: .pointsPerExercise)
         reviewHours = try c.decodeIfPresent(Int.self, forKey: .reviewHours)

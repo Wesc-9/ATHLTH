@@ -208,6 +208,8 @@ struct ATHLTHTournamentCreator: View {
     @State private var winPoints = 3
     @State private var drawPoints = 1
     @State private var competitionSettings = ATHLTHTournamentCompetitionSettings()
+    @State private var invitationPaceMode = "none"
+    @State private var invitationPaceText = ""
     @State private var showingCompetitionCoach = false
     @State private var coachNames: [String] = []
     @State private var showingTemplatePicker = false
@@ -699,6 +701,7 @@ struct ATHLTHTournamentCreator: View {
                         completionHours: $competitionSettings.completionHours,
                         showsLegacyRoundTiming: false
                     ).id("activities")
+                    competitionInvitationPace
                     if isSingleEvent {
                         Label(competitionSettings.race.discipline == .workout
                               ? "Hver øvelse får en egen resultatmåling. Plasseringen i hver øvelse gir poeng til sammenlagtlisten."
@@ -990,11 +993,29 @@ struct ATHLTHTournamentCreator: View {
         publishing = true
         defer { publishing = false }
         do {
-            let publishedID = try await tournamentCloud.create(from: makeDraft())
+            let mode = (fixedActivity.map { $0 == .running } ?? allowedActivities.contains(.running)) ? invitationPaceMode : "none"
+            let clean = invitationPaceText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let pace = mode == "none" || clean.isEmpty ? nil : ATHLTHGhostPaceTimeConversion.paceSeconds(from: clean)
+            if mode != "none", !clean.isEmpty, !(pace.map { (60...3600).contains($0) } ?? false) {
+                errorMessage = "Angi et gyldig måltempo, for eksempel 5:30/km, eller la feltet stå tomt."
+                return
+            }
+            let publishedID = try await tournamentCloud.create(from: makeDraft(), paceMode: mode, paceSeconds: pace)
             onPublished?(publishedID)
             dismiss()
         } catch {
             errorMessage = "Kunne ikke publisere: " + error.localizedDescription
+        }
+    }
+
+    @ViewBuilder
+    private var competitionInvitationPace: some View {
+        if fixedActivity.map({ $0 == .running }) ?? allowedActivities.contains(.running) {
+            ATHLTHTrainTogetherSurface {
+                LobbyInvitationPacePicker(mode: $invitationPaceMode, paceText: $invitationPaceText)
+                Text("Måltempo er et personlig treningsmål. Det påvirker ikke konkurransens poeng.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -1937,6 +1958,7 @@ struct ATHLTHTournamentCreator: View {
             reviewHeader
             reviewExercises
             reviewTiming
+            competitionInvitationPace
             reviewRules
             if competitionSettings.agreement.hasTerms { reviewAgreement }
             Text("Ingen invitasjon er sendt ennå. Alle deltakere må godkjenne reglene før start.")
