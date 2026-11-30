@@ -129,6 +129,8 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
         .onChange(of: session.profile.userID) { _, _ in inspectedExerciseID = nil }
         .onChange(of: session.signedIn) { _, signedIn in if !signedIn { inspectedExerciseID = nil } }
         .onChange(of: page) { _, _ in inspectedExerciseID = nil }
+        // Contain the workspace identifier instead of propagating it to descendants.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("athlth-ipad-library-workspace")
     }
 
