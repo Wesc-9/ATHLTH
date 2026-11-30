@@ -1160,6 +1160,7 @@ struct WorkoutTemplateLibraryView: View {
     /// Other library entry points continue to start with "All".
     var initialCategory: ATHLTHPlannedWorkoutType? = nil
     var activityScope: ATHLTHWorkoutLibraryActivityScope = .all
+    var publicOnly = false
 
     @ObservedObject private var catalog = WorkoutTemplateCatalogStore.shared
     @State private var query = ""
@@ -1295,9 +1296,11 @@ struct WorkoutTemplateLibraryView: View {
         onStartRunning: ((RunningWorkoutTemplate) -> Void)? = nil,
         onSelectPlanned: ((PlannedSession) -> Void)? = nil,
         initialCategory: ATHLTHPlannedWorkoutType? = nil,
-        activityScope: ATHLTHWorkoutLibraryActivityScope = .all
+        activityScope: ATHLTHWorkoutLibraryActivityScope = .all,
+        publicOnly: Bool = false
     ) {
         self.activityScope = activityScope
+        self.publicOnly = publicOnly
         self.onStartRunning = onStartRunning
         self.onSelectPlanned = onSelectPlanned
         self.initialCategory = initialCategory
@@ -1720,8 +1723,8 @@ struct WorkoutTemplateLibraryView: View {
     }
 
     private var builtInRunningTemplates: [RunningWorkoutTemplate] {
-        // Workouts must also expose user-created running templates.
-        runningLibrary.allTemplates
+        // Standalone pickers may include personal templates, but the Public tab must not.
+        publicOnly ? RunningWorkoutLibraryStore.builtInTemplates : runningLibrary.allTemplates
     }
 
     /// Built-in running workouts share the same search, category and favorite
@@ -1820,7 +1823,7 @@ struct WorkoutTemplateLibraryView: View {
     }
 
     private var filteredSavedWorkouts: [PlannedSession] {
-        guard !coreCollectionOnly, onSelectPlanned != nil else { return [] }
+        guard !publicOnly, !coreCollectionOnly, onSelectPlanned != nil else { return [] }
         let clean = committedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let filter = discoveryFilter
         // Most library visits have no specialised filter. Only build the
@@ -1868,7 +1871,7 @@ struct WorkoutTemplateLibraryView: View {
     /// økt" also needs actual sessions from the calendar and active plans.
     private var filteredScheduledWorkouts: [PlannedSession] {
         // Planned sessions are from a plan, not separately saved in Mine.
-        guard !coreCollectionOnly, onSelectPlanned != nil, !mineOnly else { return [] }
+        guard !publicOnly, !coreCollectionOnly, onSelectPlanned != nil, !mineOnly else { return [] }
         let clean = committedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let filter = discoveryFilter
         let stored = session.standalonePlannedSessions +
@@ -2776,7 +2779,7 @@ struct WorkoutTemplateLibraryView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
-                if initialCategory == .running {
+                if initialCategory == .running && !publicOnly {
                     Button {
                         favoritesOnly.toggle()
                     } label: {
@@ -2827,6 +2830,7 @@ struct WorkoutTemplateLibraryView: View {
                 showsIndicators: false
             ) {
                 HStack(spacing: 8) {
+                    if !publicOnly {
                     Button {
                         favoritesOnly.toggle()
                     } label: {
@@ -2857,6 +2861,7 @@ struct WorkoutTemplateLibraryView: View {
                         mineOnly ? [.isSelected] : []
                     )
                     .accessibilityIdentifier("athlth-workout-filter-mine")
+                    }
 
                     if initialCategory == .strength {
                         // One compact, horizontally scrolling tab row beside
@@ -4355,6 +4360,8 @@ extension WorkoutTemplateCatalogEntry {
 
 
 struct MyWorkoutTemplatesView: View {
+    var onStartRunning: ((RunningWorkoutTemplate) -> Void)? = nil
+    var showsFavoritesFilter = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var runningLibrary: RunningWorkoutLibraryStore
@@ -4386,15 +4393,15 @@ struct MyWorkoutTemplatesView: View {
 
     private var displayedRunningWorkouts: [RunningWorkoutTemplate] {
         runningLibrary.customTemplates.filter {
-            $0.title.localizedStandardContains(query) &&
-            (!favoritesOnly || favorites.isFavorite(.workout, itemID: $0.id.uuidString))
+            (query.isEmpty || $0.title.localizedStandardContains(query)) &&
+            (!showsFavoritesFilter || !favoritesOnly || favorites.isFavorite(.workout, itemID: $0.id.uuidString))
         }
     }
 
     private var displayedSavedWorkouts: [PlannedSession] {
         session.personalWorkoutTemplates.filter {
-            $0.title.localizedStandardContains(query) &&
-            (!favoritesOnly || favorites.isFavorite(.workout, itemID: $0.id.uuidString))
+            (query.isEmpty || $0.title.localizedStandardContains(query)) &&
+            (!showsFavoritesFilter || !favoritesOnly || favorites.isFavorite(.workout, itemID: $0.id.uuidString))
         }
     }
 
@@ -4440,6 +4447,7 @@ struct MyWorkoutTemplatesView: View {
                         columns: $preferredColumns
                     )
                 }
+                if showsFavoritesFilter {
                 HStack(spacing: 10) {
                     Button { favoritesOnly.toggle() } label: {
                         Label(ATHLTHLocalization.choose(english: "Favorites", norwegian: "Favoritter"),
@@ -4449,6 +4457,7 @@ struct MyWorkoutTemplatesView: View {
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                     .accessibilityAddTraits(favoritesOnly ? [.isSelected] : [])
                     Spacer()
+                }
                 }
                 if searchExpanded || !query.isEmpty {
                     TextField(ATHLTHLocalization.choose(
@@ -4495,7 +4504,7 @@ struct MyWorkoutTemplatesView: View {
                                 workout: workout,
                                 selectionTitle: nil,
                                 onSelect: nil,
-                                onStart: nil
+                                onStart: onStartRunning
                             )
                         } label: {
                             HStack {
