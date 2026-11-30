@@ -33,4 +33,21 @@ final class ATHLTHPerformanceStatisticsTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(ATHLTHRefreshCadenceStatistics.near120Percent([1.0 / 60])), 0)
         XCTAssertEqual(try XCTUnwrap(ATHLTHRefreshCadenceStatistics.near120Percent([1.0 / 120])), 100)
     }
+
+    func testOverlappingScrollSurfacesKeepPriorityUntilBothEnd() {
+        let first = UUID()
+        let second = UUID()
+        var state = ATHLTHScrollPhaseState()
+        XCTAssertFalse(state.isScrolling)
+        state.set(source: first, active: true)
+        state.set(source: first, active: true)
+        state.set(source: second, active: true)
+        state.set(source: first, active: false)
+        XCTAssertTrue(state.isScrolling)
+        state.set(source: second, active: false)
+        XCTAssertFalse(state.isScrolling)
+        state.set(source: second, active: false)
+        XCTAssertFalse(state.isScrolling)
+    }
+
 }
