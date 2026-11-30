@@ -1126,6 +1126,7 @@ struct ExerciseLibraryView: View {
                     // Even a mounted lazy-grid target can refuse scrollTo.
                     // Rebuild at the tapped letter every time, including A.
                     .id(alphabetJumpRevision)
+                    .accessibilityIdentifier("athlth-exercise-library-scroll")
                     // Refresh only the exercise results. Source tabs and
                     // display/filter controls remain outside this scroll view
                     // and do not slide down with the refresh indicator.
