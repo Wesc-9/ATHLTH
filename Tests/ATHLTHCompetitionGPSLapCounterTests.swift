@@ -136,4 +136,37 @@ final class ATHLTHCompetitionGPSLapCounterTests: XCTestCase {
         XCTAssertEqual(recovered.tournamentID,raceID)
         XCTAssertEqual(recovered.lapSummary,"2/5 runder")
     }
+
+    func testLiveCompetitionWindowAndGhostMembership() {
+        let now = Date(timeIntervalSince1970: 1000)
+        let signal = now.addingTimeInterval(-100)
+        let started = now.addingTimeInterval(-80)
+        let route = UUID(), owner = UUID(), viewer = UUID()
+        func follow(accepted: Set<UUID>, liveRoute: UUID?, updated: Date?, deadline: Date? = nil) -> Bool {
+            ATHLTHCompetitionLiveWindowPolicy.mayFollow(owner: owner, viewer: viewer,
+                accepted: accepted, route: route, liveRoute: liveRoute,
+                started: started, signal: signal, updated: updated, deadline: deadline, now: now)
+        }
+        XCTAssertTrue(follow(accepted: [owner, viewer], liveRoute: route, updated: now))
+        XCTAssertFalse(follow(accepted: [viewer], liveRoute: route, updated: now))
+        XCTAssertFalse(follow(accepted: [owner], liveRoute: route, updated: now))
+        XCTAssertFalse(follow(accepted: [owner, viewer], liveRoute: UUID(), updated: now))
+        XCTAssertFalse(follow(accepted: [owner, viewer], liveRoute: route, updated: now.addingTimeInterval(10)))
+        XCTAssertFalse(follow(accepted: [owner, viewer], liveRoute: route, updated: now, deadline: now))
+        XCTAssertFalse(ATHLTHCompetitionLiveWindowPolicy.allowsWorkout(started: signal.addingTimeInterval(-1), signal: signal, deadline: nil, now: now))
+    }
+
+    func testCompetitionPositionRejectsExpiredFutureAndInvalidFixes() {
+        let now = Date(timeIntervalSince1970: 1000)
+        func fresh(_ age: Double, latitude: Double = 63, accuracy: Double = 5) -> Bool {
+            ATHLTHCompetitionLiveWindowPolicy.freshPosition(timestamp: now.addingTimeInterval(-age),
+                latitude: latitude, longitude: 10, accuracy: accuracy, maxAge: 25, now: now)
+        }
+        XCTAssertTrue(fresh(8))
+        XCTAssertFalse(fresh(26))
+        XCTAssertFalse(fresh(-3))
+        XCTAssertFalse(fresh(0, latitude: .nan))
+        XCTAssertFalse(fresh(0, accuracy: 31))
+    }
+
 }

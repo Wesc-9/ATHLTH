@@ -128,8 +128,8 @@ struct ATHLTHTournamentLiveDetailView: View {
                             ATHLTHCompetitionPaceExercise(id: $0.id, name: exerciseNames[$0.lookupID] ?? "Løpeøvelse")
                         })
                 }
-                if current.status == "active", current.raceRules.routeID != nil,
-                   myEntry?.response == "accepted" {
+                if session.signedIn, current.status == "active", current.raceRules.routeID != nil,
+                   myEntry?.response == "accepted", myEntry?.removedAt == nil {
                     competitionLiveGhostCard
                 }
                 ATHLTHLobbyTabs(tabs: current.singleEventMode ? [.overview, .lobby] : ATHLTHTournamentDetailTab.allCases,
@@ -284,13 +284,14 @@ struct ATHLTHTournamentLiveDetailView: View {
     }
 
     private var competitionLiveGhostCard: some View {
-        let opponents = Set(confirmedEntries.map(\.userID)).subtracting([userID])
+        let accepted = Set(confirmedEntries.filter { $0.removedAt == nil }.map(\.userID))
         let sessions = realtime.visibleLiveSessions.filter { candidate in
-            candidate.isActive && candidate.activity == "running" &&
-            opponents.contains(candidate.ownerID) &&
-            candidate.routeKey == current.raceRules.routeID &&
+            candidate.isActive && candidate.activity == "running" && candidate.endedAt == nil &&
             candidate.ghostChallengeID == nil &&
-            current.raceSignalAt.map { signal in candidate.startedAt >= signal } == true
+            ATHLTHCompetitionLiveWindowPolicy.mayFollow(owner: candidate.ownerID, viewer: userID,
+                accepted: accepted, route: current.raceRules.routeID, liveRoute: candidate.routeKey,
+                started: candidate.startedAt, signal: current.raceSignalAt,
+                updated: candidate.updatedAt, deadline: current.raceRules.endDate)
         }
         return VStack(alignment: .leading, spacing: 12) {
             Text("Live Ghost Race").font(.headline)
@@ -299,6 +300,13 @@ struct ATHLTHTournamentLiveDetailView: View {
                 .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
             ForEach(sessions) { opponent in
                 Button {
+                    guard session.signedIn, current.status == "active",
+                          myEntry?.response == "accepted", myEntry?.removedAt == nil,
+                          ATHLTHCompetitionLiveWindowPolicy.mayFollow(owner: opponent.ownerID, viewer: userID,
+                            accepted: Set(confirmedEntries.filter { $0.removedAt == nil }.map(\.userID)),
+                            route: current.raceRules.routeID, liveRoute: opponent.routeKey,
+                            started: opponent.startedAt, signal: current.raceSignalAt,
+                            updated: opponent.updatedAt, deadline: current.raceRules.endDate) else { return }
                     realtime.selectLiveGhost(opponent)
                 } label: {
                     HStack {
@@ -702,7 +710,8 @@ struct ATHLTHTournamentLiveDetailView: View {
             ATHLTHCompetitionLiveMapView(
                 tournament: current,
                 userID: userID,
-                names: names
+                names: names,
+                isAcceptedParticipant: myEntry?.response == "accepted" && myEntry?.removedAt == nil
             )
             if current.singleEventMode {
                 singleEventSection

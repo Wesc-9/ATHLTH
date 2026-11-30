@@ -4,9 +4,13 @@ import MapKit
 /// Privacy-first competition live map. Positions are sourced from the
 /// original active iPhone workout; never starts a second GPS listener.
 struct ATHLTHCompetitionLiveMapView: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @Environment(\.scenePhase) private var scenePhase
     let tournament: ATHLTHTournamentRemote
     let userID: UUID
     let names: [UUID: String]
+    var isAcceptedParticipant: Bool = false
 
     @State private var sharing = false
     @State private var positions: [ATHLTHCompetitionLivePosition] = []
@@ -15,19 +19,25 @@ struct ATHLTHCompetitionLiveMapView: View {
 
     private let cloud = ATHLTHCompetitionLivePositionCloud()
 
+    private var canParticipate: Bool {
+        session.signedIn && session.profile.userID == userID &&
+            isAcceptedParticipant && tournament.status == "active" &&
+            phone.recordingAccountID == userID &&
+            (tournament.raceRules.endDate.map { Date() < $0 } ?? true)
+    }
+
     private var eligibleToAttach: Bool {
-        guard tournament.status == "active",
-              let start = tournament.raceSignalAt ?? tournament.startedAt,
-              let active = ATHLTHWorkoutRecordingArbiter.phone?.active,
+        guard canParticipate, let start = raceStart,
+              let active = phone.active, active.end == nil, !active.walking,
               active.runEnvironment == .outdoor,
-              active.start >= start else { return false }
+              ATHLTHCompetitionLiveWindowPolicy.allowsWorkout(started: active.start,
+                  signal: start, deadline: tournament.raceRules.endDate) else { return false }
         return active.competitionCapture == nil ||
             active.competitionCapture?.tournamentID == tournament.id
     }
 
     private var attached: Bool {
-        ATHLTHWorkoutRecordingArbiter.phone?.active?
-            .competitionCapture?.tournamentID == tournament.id
+        eligibleToAttach && phone.active?.competitionCapture?.tournamentID == tournament.id
     }
 
     private var raceStart: Date? {
@@ -35,9 +45,10 @@ struct ATHLTHCompetitionLiveMapView: View {
     }
 
     var body: some View {
-        if tournament.raceRules.allowOptInLiveLocation ||
-           (tournament.raceRules.discipline == .laps &&
-            tournament.raceRules.lapVerification == .gps) {
+        if isAcceptedParticipant && session.signedIn && session.profile.userID == userID &&
+           (tournament.raceRules.allowOptInLiveLocation ||
+            (tournament.raceRules.discipline == .laps &&
+             tournament.raceRules.lapVerification == .gps)) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Konkurranse · live")
                     .font(.system(size: 22, design: .serif))
@@ -69,7 +80,7 @@ struct ATHLTHCompetitionLiveMapView: View {
                         TimelineView(.periodic(from: .now, by: 1)) { _ in
                             HStack(spacing: 10) {
                                 Image(systemName: "arrow.triangle.2.circlepath")
-                                Text(ATHLTHWorkoutRecordingArbiter.phone?.active?
+                                Text(phone.active?
                                      .competitionCapture?.lapSummary ??
                                      "0/\(tournament.raceRules.lapCount) runder")
                                     .font(.headline.monospacedDigit())
@@ -80,7 +91,12 @@ struct ATHLTHCompetitionLiveMapView: View {
 
                     if tournament.raceRules.allowOptInLiveLocation {
                         Toggle("Del min liveposisjon med deltakerne",
-                               isOn: $sharing)
+                               isOn: Binding(get: { sharing }, set: { enabled in
+                                   if enabled, attached, scenePhase == .active, let id = phone.active?.id {
+                                       boundWorkoutID = id
+                                       sharing = true
+                                   } else { sharing = false }
+                               }))
                             .tint(ATHLTHArenaV3Style.gold)
                             .font(.subheadline)
                             .disabled(!attached)
@@ -125,20 +141,27 @@ struct ATHLTHCompetitionLiveMapView: View {
                 guard sharing else { return }
                 await publishUntilStopped()
             }
+            .onChange(of: attached) { _, attached in if !attached { sharing = false; positions = [] } }
+            .onChange(of: phone.active?.id) { _, id in
+                if id != boundWorkoutID { sharing = false; positions = [] }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { sharing = false; positions = [] }
+            }
+            .onChange(of: session.profile.userID) { _, _ in sharing = false; positions = [] }
+            .onChange(of: session.signedIn) { _, signedIn in
+                if !signedIn { sharing = false; positions = [] }
+            }
             .onDisappear {
-                if sharing {
-                    sharing = false
-                    let id = tournament.id
-                    Task { try? await cloud.stop(tournamentID: id) }
-                }
+                sharing = false
+                positions = []
             }
         }
     }
 
     @MainActor
     private func attachExistingWorkout() {
-        guard eligibleToAttach, let start = raceStart,
-              let phone = ATHLTHWorkoutRecordingArbiter.phone else {
+        guard eligibleToAttach, let start = raceStart else {
             errorMessage = "Start en utendørs ATHLTH-økt etter startsignalet."
             return
         }
@@ -161,18 +184,22 @@ struct ATHLTHCompetitionLiveMapView: View {
             sharing = false
         }
         while sharing && !Task.isCancelled {
-            guard attached,
-                  let point = ATHLTHWorkoutRecordingArbiter.phone?
-                      .active?.points.last,
-                  abs(point.timestamp.timeIntervalSinceNow) <= 20,
-                  point.accuracy >= 0, point.accuracy <= 30 else {
+            guard attached, scenePhase == .active,
+                  let boundWorkoutID, let active = phone.active, active.id == boundWorkoutID,
+                  let point = active.points.last,
+                  ATHLTHCompetitionLiveWindowPolicy.freshPosition(
+                    timestamp: point.timestamp, latitude: point.latitude,
+                    longitude: point.longitude, accuracy: point.accuracy, maxAge: 20) else {
                 errorMessage = "GPS-signalet må være ferskt og nøyaktig for å dele posisjon."
                 break
             }
             do {
-                try await cloud.share(tournamentID: tournament.id,
+                try await cloud.share(tournamentID: tournament.id, userID: userID,
                                       point: point)
-                positions = try await cloud.visible(tournamentID: tournament.id)
+                guard !Task.isCancelled, sharing, attached, phone.active?.id == boundWorkoutID else { break }
+                let updated = try await cloud.visible(tournamentID: tournament.id, userID: userID)
+                guard !Task.isCancelled, sharing, attached, phone.active?.id == boundWorkoutID else { break }
+                positions = updated
                 errorMessage = nil
             } catch {
                 errorMessage = "Deling av liveposisjon er midlertidig utilgjengelig."
@@ -180,6 +207,10 @@ struct ATHLTHCompetitionLiveMapView: View {
             }
             try? await Task.sleep(for: .seconds(8))
         }
-        try? await cloud.stop(tournamentID: tournament.id)
+        // Best effort for the original authenticated account. The server's
+        // short TTL is the fallback if the device has lost connectivity.
+        let id = tournament.id
+        let owner = userID
+        Task { try? await cloud.stop(tournamentID: id, userID: owner) }
     }
 }
