@@ -75,10 +75,24 @@ struct TrainTogetherCreatorLobbyView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    headerCard
+            ATHLTHLobbyPage {
                     lobbyStatus
+                    headerCard
+                    if let workout = session?.invitePayload?.workout {
+                        ATHLTHLobbyScheduleCard(
+                            date: workout.scheduledStart,
+                            unscheduledText: ATHLTHLocalization.choose(english: "Not scheduled", norwegian: "Ikke avtalt"),
+                            place: workout.meetingPoint?.name ?? ATHLTHLocalization.choose(english: "Train wherever you like", norwegian: "Tren hvor du vil"),
+                            placeDetail: workout.meetingPoint?.address,
+                            workoutTitle: workout.title,
+                            environment: workout.trainTogetherIndoor.map { $0 ? ATHLTHLocalization.choose(english: "Indoors", norwegian: "Innendørs") : ATHLTHLocalization.choose(english: "Outdoors", norwegian: "Utendørs") }
+                        )
+                    }
+                    ATHLTHLobbyPeopleCard(markers: participants.filter { $0.state != .declined }.map { person in
+                        .workout(person: person, profile: social.profile(for: person.userID),
+                            state: companion.liveStates.first { $0.sessionID == sessionID && $0.userID == person.userID },
+                            targetKilometers: session?.invitePayload?.workout.targetDistanceKilometers)
+                    })
                     participantCard
 
                     if let startAt =
@@ -90,15 +104,10 @@ struct TrainTogetherCreatorLobbyView: View {
                     } else {
                         actionCard
                     }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 34)
-                .frame(maxWidth: 720)
-                .frame(maxWidth: .infinity)
+                    if let meeting = session?.invitePayload?.workout.meetingPoint {
+                        ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
+                    }
             }
-            .scrollIndicators(.hidden)
-            .background(ATHLTHTrainTogetherDesign.canvas.ignoresSafeArea())
             .navigationTitle(
                 ATHLTHLocalization.choose(
                     english: "Train Together",
@@ -506,60 +515,6 @@ struct TrainTogetherCreatorLobbyView: View {
                     )
                 }
                 .buttonStyle(.plain)
-            }
-        }
-    }
-
-    private var liveParticipantsCard: some View {
-        ATHLTHTrainTogetherSurface {
-            VStack(alignment: .leading, spacing: 12) {
-                Label(
-                    ATHLTHLocalization.choose(
-                        english: "Shared live progress",
-                        norwegian: "Felles fremdrift"
-                    ),
-                    systemImage: "waveform.path.ecg"
-                )
-                .font(.headline)
-
-                ForEach(companion.liveStates) { state in
-                    HStack(spacing: 12) {
-                        Image(systemName: state.workoutKind == "strength"
-                            ? "dumbbell.fill" : "figure.run")
-                            .foregroundStyle(ATHLTHTheme.premiumGold)
-                            .frame(width: 32, height: 32)
-                            .background(ATHLTHTheme.premiumGoldSoft,
-                                        in: RoundedRectangle(cornerRadius: 9))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(state.displayNameSnapshot)
-                                .font(.subheadline.weight(.semibold))
-                            HStack(spacing: 8) {
-                                if let km = state.payload.distanceMeters {
-                                    Text(String(format: "%.2f km", km / 1000))
-                                }
-                                if let seconds = state.payload.elapsedSeconds {
-                                    Text("\(Int(seconds / 60)) min")
-                                }
-                                if let set = state.payload.currentSetNumber {
-                                    Text(
-                                        ATHLTHLocalization.format(
-                                            english: "Set %d",
-                                            norwegian: "Sett %d",
-                                            set
-                                        )
-                                    )
-                                }
-                                if let title = state.payload.currentTitle {
-                                    Text(title).lineLimit(1)
-                                }
-                            }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                    }
-                    .padding(.vertical, 3)
-                }
             }
         }
     }
