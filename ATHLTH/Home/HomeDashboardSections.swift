@@ -2915,17 +2915,6 @@ struct HomeWeeklyProgressStrip:
                 : "\(hours)t \(minutes)m"
     }
 
-    private var plannedCount:
-        Int {
-        visibleWeekDates.reduce(0) {
-            $0 +
-                plannedSessions(
-                    for: $1
-                )
-                .count
-        }
-    }
-
     // Weekly progress is activity based: every completed workout counts,
     // while unfinished planned sessions remain in the denominator.
     private var completedCount:
