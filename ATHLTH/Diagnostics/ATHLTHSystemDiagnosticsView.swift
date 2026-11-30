@@ -12,6 +12,8 @@ struct ATHLTHSystemDiagnosticsView: View {
     @EnvironmentObject private var accountService: SupabaseAccountService
 
     @StateObject private var scrollProbe = ATHLTHScrollProbe.shared
+    @State private var testArea: ATHLTHPerformanceArea = .library
+    @State private var requestHighCadence = false
 
     @ObservedObject private var push = APNsPushManager.shared
 
@@ -33,27 +35,71 @@ struct ATHLTHSystemDiagnosticsView: View {
             }
 
             Section(ATHLTHLocalization.choose(english: "Performance", norwegian: "Ytelse")) {
-                diagnosticRow(ATHLTHLocalization.choose(english: "Startup work (median / p95)", norwegian: "Oppstartsarbeid (median / p95)"), value: ATHLTHPerformance.timingSummary("LifecycleStartup"), icon: "timer")
-                diagnosticRow(ATHLTHLocalization.choose(english: "Workout finalization (median / p95)", norwegian: "Øktavslutning (median / p95)"), value: ATHLTHPerformance.timingSummary("PhoneWorkoutFinish"), icon: "stopwatch")
-                diagnosticRow(ATHLTHLocalization.choose(english: "Review presentation (median / p95)", norwegian: "Sammendragsvisning (median / p95)"), value: ATHLTHPerformance.timingSummary("WorkoutReviewPresentation"), icon: "rectangle.on.rectangle")
-                Button {
-                    scrollProbe.start()
-                } label: {
-                    Label(ATHLTHLocalization.choose(english: "Start 60-second scrolling measurement", norwegian: "Start 60 sekunders scrollmåling"), systemImage: "speedometer")
-                }
-                .disabled(scrollProbe.running)
-                Text(ATHLTHLocalization.choose(english: "Start, return to the library and scroll. Return here for the result. Display-link cadence is not rendered FPS.", norwegian: "Start, gå tilbake til biblioteket og scroll. Gå tilbake hit for resultatet. Skjermsignalets frekvens er ikke faktisk rendret FPS."))
-                    .font(.caption)
-                Text(scrollProbe.summary).font(.caption.monospacedDigit())
-                diagnosticRow("ProMotion", value: booleanText(Bundle.main.object(forInfoDictionaryKey: "CADisableMinimumFrameDurationOnPhone") as? Bool), icon: "waveform.path")
+                diagnosticRow(ATHLTHLocalization.choose(english: "Lifecycle startup work (median / p95)", norwegian: "Oppstartsarbeid (median / p95)"), value: ATHLTHPerformance.timingSummary("LifecycleStartup"), icon: "timer")
+                diagnosticRow(ATHLTHLocalization.choose(english: "Startup authentication (median / p95)", norwegian: "Oppstartsautentisering (median / p95)"), value: ATHLTHPerformance.timingSummary("StartupAuthentication"), icon: "person.badge.key")
+                diagnosticRow(ATHLTHLocalization.choose(english: "Local exercise catalog (median / p95)", norwegian: "Lokal øvelseskatalog (median / p95)"), value: ATHLTHPerformance.timingSummary("ExerciseLibraryStartup"), icon: "books.vertical")
+                diagnosticRow(ATHLTHLocalization.choose(english: "Phone workout finalization (median / p95)", norwegian: "Øktavslutning på telefon (median / p95)"), value: ATHLTHPerformance.timingSummary("PhoneWorkoutFinish"), icon: "stopwatch")
+                diagnosticRow(ATHLTHLocalization.choose(english: "Review request to appearance (median / p95)", norwegian: "Sammendragsforespørsel til visning (median / p95)"), value: ATHLTHPerformance.timingSummary("WorkoutReviewPresentation"), icon: "rectangle.on.rectangle")
+                diagnosticRow(ATHLTHLocalization.choose(english: "Screen maximum", norwegian: "Skjermens maksfrekvens"), value: ATHLTHScrollProbe.screenMaximum.map { "\($0) Hz" } ?? "—", icon: "display")
+                diagnosticRow(ATHLTHLocalization.choose(english: "High frame rate configuration (iPhone)", norwegian: "Høy bildefrekvens konfigurert (iPhone)"), value: booleanText(Bundle.main.object(forInfoDictionaryKey: "CADisableMinimumFrameDurationOnPhone") as? Bool), icon: "waveform.path")
+                diagnosticRow(ATHLTHLocalization.choose(english: "Current process footprint", norwegian: "Nåværende prosessminne"), value: ATHLTHScrollProbe.memoryMiB().map { String(format: "%.1f MiB", $0) } ?? "—", icon: "memorychip")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Resource policy", norwegian: "Ressursmodus"), value: ATHLTHSystemResourcePolicy.current.title, icon: "gauge.with.dots.needle.50percent")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Low Power Mode", norwegian: "Strømsparing"), value: booleanText(ProcessInfo.processInfo.isLowPowerModeEnabled), icon: "battery.50")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Last MetricKit report", norwegian: "Siste MetricKit-rapport"), value: ATHLTHMetricDeliveryObserver.lastMetricDate?.formatted(date: .abbreviated, time: .shortened) ?? "—", icon: "chart.bar")
+                if let begin = ATHLTHMetricDeliveryObserver.lastMetricStart {
+                    diagnosticRow(ATHLTHLocalization.choose(english: "Reporting period begins", norwegian: "Rapportperiode fra"), value: begin.formatted(date: .abbreviated, time: .shortened), icon: "calendar")
+                }
+                if ATHLTHMetricDeliveryObserver.lastMetricDate != nil {
+                    let version = ATHLTHMetricDeliveryObserver.lastMetricVersion ?? "—"
+                    let build = ATHLTHMetricDeliveryObserver.lastMetricBuild ?? "—"
+                    diagnosticRow(ATHLTHLocalization.choose(english: "Report version / build", norwegian: "Rapportens versjon / build"), value: "\(version) / \(build)", icon: "app.badge")
+                    diagnosticRow(ATHLTHLocalization.choose(english: "Multiple app versions in report", norwegian: "Flere appversjoner i rapporten"), value: booleanText(ATHLTHMetricDeliveryObserver.mixedMetricVersions), icon: "square.stack")
+                }
                 diagnosticRow(ATHLTHLocalization.choose(english: "Peak memory (last report)", norwegian: "Toppminne (siste rapport)"), value: ATHLTHMetricDeliveryObserver.lastPeakMemoryMB.map { String(format: "%.0f MB", $0) } ?? "—", icon: "memorychip")
                 diagnosticRow(ATHLTHLocalization.choose(english: "CPU time (last report)", norwegian: "CPU-tid (siste rapport)"), value: ATHLTHMetricDeliveryObserver.lastCPUSeconds.map { String(format: "%.1f s", $0) } ?? "—", icon: "cpu")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Last diagnostic delivery", norwegian: "Siste diagnostikk"), value: ATHLTHMetricDeliveryObserver.lastDiagnosticDate?.formatted(date: .abbreviated, time: .shortened) ?? "—", icon: "clock")
                 if ATHLTHMetricDeliveryObserver.lastDiagnosticDate != nil {
                     diagnosticRow(ATHLTHLocalization.choose(english: "Crashes / hangs (last delivery)", norwegian: "Krasj / heng (siste levering)"), value: "\(ATHLTHMetricDeliveryObserver.lastCrashCount) / \(ATHLTHMetricDeliveryObserver.lastHangCount)", icon: "exclamationmark.triangle")
+                }
+            }
+
+            Section(ATHLTHLocalization.choose(english: "60-second performance test", norwegian: "60 sekunders ytelsestest")) {
+                Picker(ATHLTHLocalization.choose(english: "Test area", norwegian: "Testområde"), selection: $testArea) {
+                    ForEach(ATHLTHPerformanceArea.allCases, id: \.self) { area in
+                        Text(area.title).tag(area)
+                    }
+                }
+                .disabled(scrollProbe.running)
+                Toggle(ATHLTHLocalization.choose(english: "Request maximum refresh rate", norwegian: "Be om maksimal skjermfrekvens"), isOn: $requestHighCadence)
+                    .disabled(scrollProbe.running)
+                Button {
+                    scrollProbe.start(area: testArea, highCadence: requestHighCadence)
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Start measurement", norwegian: "Start måling"), systemImage: "speedometer")
+                }
+                .disabled(scrollProbe.running)
+                if scrollProbe.running {
+                    Button(ATHLTHLocalization.choose(english: "Stop measurement", norwegian: "Stopp måling")) {
+                        scrollProbe.stop()
+                    }
+                }
+                Text(ATHLTHLocalization.choose(english: "Navigate to the selected area and exercise it. The area is manually labelled. Keep the app active. Tracking samples cover touch tracking only, not all deceleration. Display-link callbacks are not rendered FPS; the optional high-rate request changes the test conditions.", norwegian: "Gå til valgt område og bruk det. Området merkes manuelt. Hold appen aktiv. Berøringsmålingen dekker aktiv berøring, ikke all etterrulling. Skjermsignalet er ikke faktisk rendret FPS; en forespørsel om høy frekvens endrer testbetingelsene."))
+                    .font(.caption)
+                if scrollProbe.running {
+                    Text(ATHLTHLocalization.choose(english: "Measuring…", norwegian: "Måler…"))
+                        .font(.caption)
+                }
+                ForEach(scrollProbe.history.filter { $0.area == testArea }) { result in
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(result.date.formatted(date: .abbreviated, time: .shortened) + " · " + result.build)
+                            .font(.caption.weight(.semibold))
+                        Text(result.summary).font(.caption.monospacedDigit())
+                    }
+                }
+                if !scrollProbe.history.isEmpty && !scrollProbe.running {
+                    Button(ATHLTHLocalization.choose(english: "Clear test history", norwegian: "Tøm testhistorikk"), role: .destructive) {
+                        scrollProbe.clearHistory()
+                    }
                 }
             }
 
@@ -319,20 +365,93 @@ struct ATHLTHSystemDiagnosticsView: View {
 }
 
 
+private enum ATHLTHPerformanceArea: String, CaseIterable, Codable {
+    case home, library, training, routes, community, synchronization
+
+    var title: String {
+        switch self {
+        case .home: return ATHLTHLocalization.choose(english: "Home", norwegian: "Hjem")
+        case .library: return ATHLTHLocalization.choose(english: "Library", norwegian: "Bibliotek")
+        case .training: return ATHLTHLocalization.choose(english: "Training engine", norwegian: "Treningsmotor")
+        case .routes: return ATHLTHLocalization.choose(english: "Maps and routes", norwegian: "Kart og ruter")
+        case .community: return "Community"
+        case .synchronization: return ATHLTHLocalization.choose(english: "Device synchronization", norwegian: "Enhetssynkronisering")
+        }
+    }
+}
+
+private struct ATHLTHScrollResult: Codable, Identifiable {
+    let id: UUID
+    let date: Date
+    let build: String
+    let area: ATHLTHPerformanceArea
+    let duration: Double
+    let reason: String
+    let screenMaximum: Int?
+    let requestedHighCadence: Bool
+    let cadence: Double?
+    let p95: Double?
+    let trackingCadence: Double?
+    let trackingDuration: Double
+    let baseline: Double?
+    let peak: Double?
+    let end: Double?
+
+    var summary: String {
+        func format(_ value: Double?) -> String { value.map { String(format: "%.1f", $0) } ?? "—" }
+        let status: String
+        switch reason {
+        case "complete": status = ATHLTHLocalization.choose(english: "Complete", norwegian: "Fullført")
+        case "background": status = ATHLTHLocalization.choose(english: "Interrupted: app inactive", norwegian: "Avbrutt: app inaktiv")
+        default: status = ATHLTHLocalization.choose(english: "Stopped manually", norwegian: "Stoppet manuelt")
+        }
+        let mode = requestedHighCadence
+            ? ATHLTHLocalization.choose(english: "High-rate request", norwegian: "Høyfrekvensforespørsel")
+            : ATHLTHLocalization.choose(english: "Adaptive", norwegian: "Adaptiv")
+        return status + " · " + format(duration) + " s · " + mode
+            + "\n" + ATHLTHLocalization.choose(english: "Screen maximum", norwegian: "Skjermmaks") + ": " + (screenMaximum.map { "\($0) Hz" } ?? "—")
+            + "\n" + ATHLTHLocalization.choose(english: "Display link (all)", norwegian: "Skjermsignal (alle)") + ": " + format(cadence) + " Hz · p95 " + format(p95) + " ms"
+            + "\n" + ATHLTHLocalization.choose(english: "Touch tracking only", norwegian: "Kun berøringssporing") + ": " + format(trackingCadence) + " Hz (" + format(trackingDuration) + " s)"
+            + "\n" + ATHLTHLocalization.choose(english: "Sampled memory (MiB)", norwegian: "Samplet minne (MiB)") + ": " + format(baseline) + " → " + format(peak) + " → " + format(end)
+    }
+}
+
 @MainActor
 private final class ATHLTHScrollProbe: NSObject, ObservableObject {
     static let shared = ATHLTHScrollProbe()
+    private static let historyKey = "athlth.diagnostics.scrollHistory.v2"
     @Published private(set) var running = false
-    @Published private(set) var summary = "—"
+    @Published private(set) var history: [ATHLTHScrollResult] = []
     private var link: CADisplayLink?
+    private var deadline: Task<Void, Never>?
     private var startTime = 0.0
     private var previous = 0.0
+    private var previousTracking = false
     private var lastMemoryTime = 0.0
     private var intervals: [Double] = []
+    private var trackingIntervals: [Double] = []
     private var baseline: Double?
     private var peak: Double?
+    private var maximum: Int?
+    private var area: ATHLTHPerformanceArea = .library
+    private var highCadence = false
 
-    private func memoryMB() -> Double? {
+    override init() {
+        super.init()
+        if let data = UserDefaults.standard.data(forKey: Self.historyKey),
+           let saved = try? JSONDecoder().decode([ATHLTHScrollResult].self, from: data) {
+            history = Array(saved.prefix(24))
+        }
+    }
+
+    static var screenMaximum: Int? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive && $0.windows.contains(where: { $0.isKeyWindow }) }
+            ?? scenes.first { $0.activationState == .foregroundActive }
+        return scene?.screen.maximumFramesPerSecond
+    }
+
+    static func memoryMiB() -> Double? {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
         let status = withUnsafeMutablePointer(to: &info) {
@@ -344,45 +463,94 @@ private final class ATHLTHScrollProbe: NSObject, ObservableObject {
         return Double(info.phys_footprint) / 1_048_576
     }
 
-    func start() {
+    func clearHistory() {
         guard !running else { return }
-        intervals.removeAll(keepingCapacity: true)
-        previous = 0
-        startTime = CACurrentMediaTime()
-        lastMemoryTime = startTime
-        baseline = memoryMB()
-        peak = baseline
-        running = true
-        summary = ATHLTHLocalization.choose(english: "Measuring…", norwegian: "Måler…")
-        let displayLink = CADisplayLink(target: self, selector: #selector(tick(_:)))
-        displayLink.add(to: .main, forMode: .common)
-        link = displayLink
+        history = []
+        UserDefaults.standard.removeObject(forKey: Self.historyKey)
     }
 
-    @objc private func tick(_ sender: CADisplayLink) {
-        let now = CACurrentMediaTime()
-        if previous > 0 && sender.timestamp > previous {
-            intervals.append(sender.timestamp - previous)
+    func start(area: ATHLTHPerformanceArea, highCadence: Bool) {
+        guard !running, UIApplication.shared.applicationState == .active else { return }
+        self.area = area
+        self.highCadence = highCadence
+        maximum = Self.screenMaximum
+        intervals.removeAll(keepingCapacity: true)
+        trackingIntervals.removeAll(keepingCapacity: true)
+        previous = 0
+        previousTracking = false
+        startTime = CACurrentMediaTime()
+        lastMemoryTime = startTime
+        baseline = Self.memoryMiB()
+        peak = baseline
+        running = true
+        NotificationCenter.default.addObserver(self, selector: #selector(interrupted(_:)), name: UIApplication.willResignActiveNotification, object: nil)
+        let displayLink = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        if highCadence, let maximum, maximum > 60 {
+            displayLink.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: Float(maximum), preferred: Float(maximum))
         }
-        previous = sender.timestamp
+        displayLink.add(to: .main, forMode: .common)
+        link = displayLink
+        deadline = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.finish(reason: UIApplication.shared.applicationState == .active ? "complete" : "background")
+        }
+    }
+
+    func stop() { finish(reason: "manual") }
+
+    @objc private func interrupted(_ notification: Notification) { finish(reason: "background") }
+
+    @objc private func tick(_ sender: CADisplayLink) {
+        guard running else { return }
+        let now = CACurrentMediaTime()
+        guard UIApplication.shared.applicationState == .active else {
+            finish(reason: "background")
+            return
+        }
+        let tracking = RunLoop.current.currentMode == .tracking
+        if previous > 0 && now > previous && intervals.count < 14_400 {
+            let interval = now - previous
+            intervals.append(interval)
+            if tracking && previousTracking { trackingIntervals.append(interval) }
+        }
+        previous = now
+        previousTracking = tracking
         if now - lastMemoryTime >= 1 {
             lastMemoryTime = now
-            if let memory = memoryMB() { peak = max(peak ?? memory, memory) }
+            if let memory = Self.memoryMiB() { peak = max(peak ?? memory, memory) }
         }
-        guard now - startTime >= 60 || UIApplication.shared.applicationState != .active else { return }
-        let completed = now - startTime >= 60 && UIApplication.shared.applicationState == .active
+        if now - startTime >= 60 { finish(reason: "complete") }
+    }
+
+    private func finish(reason: String) {
+        guard running else { return }
+        let duration = CACurrentMediaTime() - startTime
         link?.invalidate()
         link = nil
-        running = false
-        let end = memoryMB()
+        deadline?.cancel()
+        deadline = nil
+        NotificationCenter.default.removeObserver(self, name: UIApplication.willResignActiveNotification, object: nil)
+        let end = Self.memoryMiB()
         if let end { peak = max(peak ?? end, end) }
-        let sorted = intervals.sorted()
-        let duration = intervals.reduce(0, +)
-        let cadence = duration > 0 ? Double(intervals.count) / duration : 0
-        let p95 = sorted.isEmpty ? 0 : sorted[max(0, Int(ceil(Double(sorted.count) * 0.95)) - 1)] * 1000
-        func format(_ value: Double?) -> String { value.map { String(format: "%.1f", $0) } ?? "—" }
-        summary = (completed ? "" : "Partial / Delvis · ") +
-            String(format: "Display link: %.1f Hz · p95 %.1f ms", cadence, p95) +
-            "\nMemory / Minne (MiB): " + format(baseline) + " → " + format(peak) + " → " + format(end)
+        func cadence(_ values: [Double]) -> Double? {
+            let seconds = values.reduce(0, +)
+            return seconds > 0 ? Double(values.count) / seconds : nil
+        }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        let result = ATHLTHScrollResult(id: UUID(), date: Date(), build: version + " (" + build + ")",
+            area: area, duration: duration, reason: reason, screenMaximum: maximum,
+            requestedHighCadence: highCadence, cadence: cadence(intervals),
+            p95: ATHLTHPerformance.statistics(intervals).map { $0.p95 * 1_000 },
+            trackingCadence: cadence(trackingIntervals), trackingDuration: trackingIntervals.reduce(0, +),
+            baseline: baseline, peak: peak, end: end)
+        history = Array(([result] + history).prefix(24))
+        if let data = try? JSONEncoder().encode(history) {
+            UserDefaults.standard.set(data, forKey: Self.historyKey)
+        }
+        intervals.removeAll(keepingCapacity: false)
+        trackingIntervals.removeAll(keepingCapacity: false)
+        running = false
     }
 }
