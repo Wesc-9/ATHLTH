@@ -181,6 +181,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
     @ObservedObject private var garminStore = GarminPersonalLocalStore.shared
     #endif
     @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var recordedPhone: IPhoneWorkoutStore
     @EnvironmentObject private var studioPlanSync: ATHLTHStudioPlanSyncStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
@@ -239,10 +240,13 @@ struct ATHLTHStudioEditorialDashboardView: View {
     }
 
     private var recordedWorkouts: [WorkoutSummary] {
-        recordingProjection.recordings(
+        guard session.signedIn else { return [] }
+        return recordingProjection.recordings(
             account: session.profile.userID,
             health: hasHealth ? health.workouts : [],
-            strength: strength.workoutHistory
+            strength: strength.workoutHistory,
+            endurance: recordedPhone.recordingAccountID == session.profile.userID
+                ? recordedPhone.history.compactMap { WorkoutSummary(localPhoneWorkout: $0) } : []
         )
     }
 

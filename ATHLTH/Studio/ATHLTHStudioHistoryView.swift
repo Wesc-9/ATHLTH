@@ -4,6 +4,21 @@ import SwiftUI
 /// invented cloud-backed history. Empty HealthKit reads remain ambiguous.
 struct ATHLTHStudioHistoryView: View {
     @EnvironmentObject private var health: HealthKitManager
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @State private var recordingProjection = ATHLTHRecordedWorkoutProjection()
+
+    private var recordings: [WorkoutSummary] {
+        guard session.signedIn else { return [] }
+        return recordingProjection.recordings(
+            account: session.profile.userID,
+            health: health.healthDataAvailable && health.hasRequestedAuthorization ? health.workouts : [],
+            strength: strength.workoutHistory,
+            endurance: phone.recordingAccountID == session.profile.userID
+                ? phone.history.compactMap { WorkoutSummary(localPhoneWorkout: $0) } : []
+        )
+    }
     let onInspect: (WorkoutSummary) -> Void
     @State private var searchText = ""
     @State private var showsFullReplay = false
@@ -21,7 +36,7 @@ struct ATHLTHStudioHistoryView: View {
     @State private var searchMemo = ATHLTHProjectionMemo<SearchKey, [WorkoutSummary]>()
 
     private var workouts: [WorkoutSummary] {
-        let source = health.workouts
+        let source = recordings
         let ordered = sortedMemo.value(for: source) {
             source.sorted { $0.startDate > $1.startDate }
         }

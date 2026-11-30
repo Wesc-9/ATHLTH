@@ -22,7 +22,8 @@ enum ATHLTHStudioRecordedWorkouts {
 
     static func merged(
         health: [WorkoutSummary],
-        localStrength: [StrengthWorkoutLog]
+        localStrength: [StrengthWorkoutLog],
+        localEndurance: [WorkoutSummary] = []
     ) -> [WorkoutSummary] {
         var combined = health
         var knownIDs = Set(health.map(\.id))
@@ -74,6 +75,12 @@ enum ATHLTHStudioRecordedWorkouts {
             knownIDs.insert(local.id)
             combined.append(WorkoutSummary(localStrengthWorkout: local))
         }
+        // HealthKit links are authoritative. Only merge completed phone
+        // workouts with the exact same recording identity, never by title.
+        for local in localEndurance where local.endDate >= local.startDate {
+            guard knownIDs.insert(local.id).inserted else { continue }
+            combined.append(local)
+        }
         return combined.sorted { $0.startDate > $1.startDate }
     }
 }
@@ -81,6 +88,20 @@ enum ATHLTHStudioRecordedWorkouts {
 extension WorkoutSummary {
     /// The underlying workout is kept in ATHLTH's account-scoped local store.
     /// Do not invent Health metrics that the user never recorded.
+    init?(localPhoneWorkout workout: PhoneWorkout) {
+        guard let end = workout.end, end >= workout.start else { return nil }
+        let elapsed = workout.elapsed(at: end)
+        guard elapsed.isFinite, elapsed >= 0 else { return nil }
+        id = workout.healthID ?? workout.id
+        activity = workout.walking ? .walking : .running
+        startDate = workout.start
+        endDate = end
+        duration = elapsed
+        distanceMeters = workout.distanceMeters.isFinite && workout.distanceMeters > 0 ? workout.distanceMeters : nil
+        activeEnergyKilocalories = workout.measuredActiveCalories
+        isIndoor = workout.runEnvironment.map { $0 == .treadmill }
+    }
+
     init(localStrengthWorkout: StrengthWorkoutLog) {
         id = localStrengthWorkout.healthMetrics.healthKitWorkoutUUID
             ?? localStrengthWorkout.id
@@ -102,14 +123,16 @@ final class ATHLTHRecordedWorkoutProjection {
         let account: UUID
         let health: [WorkoutSummary]
         let strength: [StrengthWorkoutLog]
+        let endurance: [WorkoutSummary]
     }
     private let memo = ATHLTHProjectionMemo<Key, [WorkoutSummary]>()
 
-    func recordings(account: UUID, health: [WorkoutSummary], strength: [StrengthWorkoutLog]) -> [WorkoutSummary] {
-        memo.value(for: Key(account: account, health: health, strength: strength)) {
+    func recordings(account: UUID, health: [WorkoutSummary], strength: [StrengthWorkoutLog],
+                    endurance: [WorkoutSummary] = []) -> [WorkoutSummary] {
+        memo.value(for: Key(account: account, health: health, strength: strength, endurance: endurance)) {
             let signpost = ATHLTHPerformance.begin("RecordedWorkoutProjection")
             defer { ATHLTHPerformance.end("RecordedWorkoutProjection", id: signpost) }
-            return ATHLTHStudioRecordedWorkouts.merged(health: health, localStrength: strength)
+            return ATHLTHStudioRecordedWorkouts.merged(health: health, localStrength: strength, localEndurance: endurance)
         }
     }
 }

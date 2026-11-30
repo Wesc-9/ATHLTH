@@ -283,4 +283,15 @@ final class ATHLTHStudioAnalyticsTests: XCTestCase {
         XCTAssertFalse(ATHLTHStudioRecordedWorkouts.timeRange(record).contains("–"))
     }
 
+
+    func testEnduranceProjectionDeduplicatesExactHealthIdentity() {
+        let log = WorkoutSummary(localStrengthWorkout: strength())
+        let result = ATHLTHStudioRecordedWorkouts.merged(health: [log], localStrength: [], localEndurance: [log, log])
+        XCTAssertEqual(result.count, 1)
+        let projection = ATHLTHRecordedWorkoutProjection()
+        let owner = UUID()
+        XCTAssertEqual(projection.recordings(account: owner, health: [], strength: [], endurance: [log]).count, 1)
+        XCTAssertTrue(projection.recordings(account: owner, health: [], strength: [], endurance: []).isEmpty)
+    }
+
 }

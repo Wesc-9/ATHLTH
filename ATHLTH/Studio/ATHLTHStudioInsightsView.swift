@@ -5,6 +5,21 @@ import Charts
 /// workout summaries from scheduled sessions and Apple Health's own scores.
 struct ATHLTHStudioInsightsView: View {
     @EnvironmentObject private var health: HealthKitManager
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @State private var recordingProjection = ATHLTHRecordedWorkoutProjection()
+
+    private var recordings: [WorkoutSummary] {
+        guard session.signedIn else { return [] }
+        return recordingProjection.recordings(
+            account: session.profile.userID,
+            health: health.healthDataAvailable && health.hasRequestedAuthorization ? health.workouts : [],
+            strength: strength.workoutHistory,
+            endurance: phone.recordingAccountID == session.profile.userID
+                ? phone.history.compactMap { WorkoutSummary(localPhoneWorkout: $0) } : []
+        )
+    }
     @SceneStorage("athlth.studio.insights.periodDays") private var periodDays = 28
     @State private var showingDetailedInsights = false
     @State private var showingSpecificProgress = false
@@ -29,9 +44,10 @@ struct ATHLTHStudioInsightsView: View {
             // Aggregate once per render, rather than re-filtering the complete
             // history for every metric and both charts.
             let anchor = Date.now
-            let result = ATHLTHStudioAnalytics.snapshot(from: health.workouts, days: periodDays, now: anchor)
+            let source = recordings
+            let result = ATHLTHStudioAnalytics.snapshot(from: source, days: periodDays, now: anchor)
             let previousPeriod = ATHLTHStudioAnalytics.snapshot(
-                from: health.workouts, days: periodDays,
+                from: source, days: periodDays,
                 now: Calendar.current.date(byAdding: .day, value: -periodDays, to: anchor) ?? anchor
             )
             let columns = Array(
@@ -47,8 +63,8 @@ struct ATHLTHStudioInsightsView: View {
                         Text("Insights Lab")
                             .font(.system(size: 30, weight: .semibold, design: .rounded))
                         Text(ATHLTHLocalization.choose(
-                            english: "Real trends from workouts recorded in Apple Health.",
-                            norwegian: "Faktiske trender fra treningsøkter registrert i Apple Health."
+                            english: "Trends from completed ATHLTH and Apple Health workouts.",
+                            norwegian: "Trender fra gjennomførte økter i ATHLTH og Apple Health."
                         ))
                         .foregroundStyle(.secondary)
                     }
