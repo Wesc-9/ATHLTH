@@ -736,6 +736,28 @@ struct TrainTogetherLiveDraftRoomView: View {
                 .disabled(!paceLoaded || paceSaving)
                 .buttonStyle(.bordered).tint(accent)
             }
+            if let own = paceGoals.first(where: { $0.userID == session.profile.userID }),
+               let pace = own.secondsPerKm, workout.kind == .running {
+                if let route = lobbyRoute(workout.routeID), workout.trainTogetherIndoor != true,
+                   let duration = ATHLTHGhostPaceTimeConversion.targetDuration(paceText: ATHLTHLobbyGoalLine.pace(pace), distanceKilometers: route.distanceKilometers) {
+                    Toggle(isOn: Binding(
+                        get: { own.ghostEnabled },
+                        set: { enabled in
+                            Task { await savePace(choice: own.choice, seconds: pace, ghostEnabled: enabled) }
+                        }
+                    )) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Ghost race").font(.subheadline.weight(.semibold))
+                            Text(ATHLTHLobbyGoalLine.pace(pace) + " · " + (duration / 60).formatted(.number.precision(.fractionLength(0...1))) + " min")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(paceSaving || matchingSession?.coordinatedStartAt != nil)
+                } else {
+                    Text(tr("Ghost at this pace requires an available outdoor route.", "Ghost med dette tempoet krever en tilgjengelig utendørsrute."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             if let paceError { Text(paceError).font(.caption).foregroundStyle(.secondary) }
         }
         .sheet(isPresented: $editingPace) {
@@ -780,14 +802,16 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
     }
 
-    @discardableResult @MainActor private func savePace(choice: String, seconds: Double?) async -> Bool {
+    @discardableResult @MainActor private func savePace(choice: String, seconds: Double?, ghostEnabled: Bool? = nil) async -> Bool {
         guard paceLoaded, !paceSaving, live.draft != nil,
               matchingSession?.coordinatedStartAt == nil,
               matchingSession?.resolvedWorkoutPhase != .completed else { return false }
         paceSaving = true
         defer { paceSaving = false }
         do {
-            let row = LobbyPaceGoal(sourceWorkoutID: sourceWorkoutID, userID: session.profile.userID, choice: paceMode == "hidden" && choice != "none" ? "hidden" : choice, secondsPerKm: seconds)
+            let previous = paceGoals.first { $0.userID == session.profile.userID }
+            let row = LobbyPaceGoal(sourceWorkoutID: sourceWorkoutID, userID: session.profile.userID, choice: paceMode == "hidden" && choice != "none" ? "hidden" : choice, secondsPerKm: seconds,
+                                    ghostEnabled: seconds != nil && (ghostEnabled ?? previous?.ghostEnabled ?? false))
             try await SupabaseEnvironment.client.from("social_workout_lobby_pace_goals")
                 .upsert(row, onConflict: "source_workout_id,user_id").execute()
             await refreshPace()
@@ -1630,11 +1654,13 @@ struct LobbyPaceGoal: Codable {
         let userID: UUID
         let choice: String
         let secondsPerKm: Double?
+        var ghostEnabled: Bool = false
         enum CodingKeys: String, CodingKey {
             case sourceWorkoutID = "source_workout_id"
             case userID = "user_id"
             case choice
             case secondsPerKm = "seconds_per_km"
+            case ghostEnabled = "ghost_enabled"
         }
         func encode(to encoder: Encoder) throws {
             var values = encoder.container(keyedBy: CodingKeys.self)
@@ -1642,6 +1668,7 @@ struct LobbyPaceGoal: Codable {
             try values.encode(userID, forKey: .userID)
             try values.encode(choice, forKey: .choice)
             try values.encode(secondsPerKm, forKey: .secondsPerKm)
+            try values.encode(ghostEnabled, forKey: .ghostEnabled)
         }
     }
 struct LobbyPaceOption: Codable {
@@ -1650,5 +1677,33 @@ struct LobbyPaceOption: Codable {
     enum CodingKeys: String, CodingKey {
         case sourceWorkoutID = "source_workout_id"
         case mode
+    }
+}
+
+
+extension LobbyPaceGoal {
+    /// Apply the authenticated athlete's own goal only to a local launch copy.
+    /// Never publish this copy as a shared recipe or invitation attachment.
+    @MainActor static func localLaunchWorkout(_ workout: PlannedSession, userID: UUID, routes: [TrainingRoute]) async -> PlannedSession {
+        guard workout.kind == .running, workout.trainTogetherMode != nil || workout.sharedSourceSessionID != nil else { return workout }
+        let source = workout.sharedSourceSessionID ?? workout.id
+        let client = SupabaseEnvironment.client
+        guard client.auth.currentUser?.id == userID else { return workout }
+        do {
+            let rows: [LobbyPaceGoal] = try await client.from("social_workout_lobby_pace_goals")
+                .select().eq("source_workout_id", value: source).eq("user_id", value: userID).execute().value
+            guard !Task.isCancelled, client.auth.currentUser?.id == userID, let goal = rows.first else { return workout }
+            var copy = workout
+            copy.targetPaceSecondsPerKilometer = goal.secondsPerKm
+            copy.ghostTargetDurationSeconds = nil
+            if goal.ghostEnabled, let pace = goal.secondsPerKm, workout.trainTogetherIndoor != true,
+               let routeID = workout.routeID,
+               let route = routes.first(where: { $0.id == routeID || $0.sharedSourceRouteID == routeID }) {
+                copy.ghostTargetDurationSeconds = ATHLTHGhostPaceTimeConversion.targetDuration(paceText: ATHLTHLobbyGoalLine.pace(pace), distanceKilometers: route.distanceKilometers)
+            }
+            return copy
+        } catch {
+            return workout
+        }
     }
 }
