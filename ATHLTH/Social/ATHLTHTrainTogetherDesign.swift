@@ -174,9 +174,18 @@ struct ATHLTHLobbyScheduleCard: View {
     var placeDetail: String? = nil
     var placeIcon = "mappin.and.ellipse"
     var pendingDate: Date? = nil
+    var workoutTitle: String? = nil
+    var environment: String? = nil
+    var goals: [ATHLTHLobbyGoalLine] = []
+    var informationTitle: String? = nil
 
     var body: some View {
         ATHLTHTrainTogetherSurface(spacing: 12) {
+            if let workoutTitle {
+                Text(informationTitle ?? ATHLTHLocalization.choose(english: "Workout information", norwegian: "Øktinformasjon")).font(.headline)
+                Text(workoutTitle).font(.title3.weight(.semibold))
+                Divider()
+            }
             HStack(alignment: .top, spacing: 12) {
                 symbol("calendar")
                 VStack(alignment: .leading, spacing: 4) {
@@ -202,6 +211,33 @@ struct ATHLTHLobbyScheduleCard: View {
                     }
                 }
                 Spacer(minLength: 0)
+            }
+            if let environment {
+                Divider()
+                HStack(alignment: .top, spacing: 12) {
+                    symbol("house.and.flag")
+                    VStack(alignment: .leading, spacing: 4) {
+                        eyebrow("ENVIRONMENT", "TRENINGSMILJØ")
+                        Text(environment).font(.subheadline.weight(.semibold))
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            if !goals.isEmpty {
+                Divider()
+                HStack(alignment: .top, spacing: 12) {
+                    symbol("speedometer")
+                    VStack(alignment: .leading, spacing: 8) {
+                        eyebrow("TARGET PACE", "MÅLTEMPO")
+                        ForEach(goals) { goal in
+                            HStack {
+                                Text(goal.name).font(.subheadline)
+                                Spacer(minLength: 8)
+                                Text(goal.value).font(.subheadline.weight(.semibold).monospacedDigit())
+                            }
+                        }
+                    }
+                }
             }
             if let pendingDate {
                 Divider()
@@ -476,5 +512,60 @@ struct ATHLTHLobbyStatusCard: View {
         }
         .overlay { Circle().strokeBorder(Color.white, lineWidth: 2) }
         .accessibilityLabel(marker.name + (marker.metric.map { ", " + $0 } ?? ""))
+    }
+}
+
+struct ATHLTHLobbyGoalLine: Identifiable {
+    let id: UUID
+    let name: String
+    let value: String
+
+    static func pace(_ seconds: Double?) -> String {
+        guard let seconds, seconds.isFinite, (1...3600).contains(seconds) else { return "–" }
+        let rounded = Int(seconds.rounded())
+        return String(format: "%d:%02d/km", rounded / 60, rounded % 60)
+    }
+}
+
+struct ATHLTHLobbyPeopleCard: View {
+    let markers: [ATHLTHLobbyTrackMarker]
+    var body: some View {
+        ATHLTHTrainTogetherSurface(spacing: 12) {
+            HStack {
+                Text(ATHLTHLocalization.choose(english: "Participants", norwegian: "Deltakere")).font(.headline)
+                Spacer()
+                Text("\(markers.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            if markers.count <= 2 {
+                HStack(spacing: 18) {
+                    ForEach(markers) { person in tile(person, size: 76) }
+                }
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 78), spacing: 8)], spacing: 14) {
+                    ForEach(markers) { person in tile(person, size: 44) }
+                }
+            }
+        }
+    }
+
+    private func tile(_ person: ATHLTHLobbyTrackMarker, size: CGFloat) -> some View {
+        VStack(spacing: 5) {
+            Group {
+                if let profile = person.profile {
+                    SocialAvatar(profile: profile, size: size)
+                } else {
+                    Text(String(person.name.prefix(2)).uppercased())
+                        .font(.system(size: size * 0.30, weight: .semibold))
+                        .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                        .frame(width: size, height: size)
+                        .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
+                }
+            }
+            Text(person.name).font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
+            Text(person.accepted ? ATHLTHLocalization.choose(english: "Accepted", norwegian: "Godtatt") : ATHLTHLocalization.choose(english: "Invited", norwegian: "Invitert"))
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
