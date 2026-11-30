@@ -7,9 +7,11 @@ synthetic/test accounts: traces may contain runtime details and signposts.
 import argparse
 import datetime as dt
 import json
+import os
 import pathlib
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 PROFILES = {
     "time-profiler": ("Time Profiler",),
@@ -43,7 +45,7 @@ def main():
     meta = dict(profile=args.profile, target_kind=args.target_kind,
                 scenario=args.scenario, duration_requested_seconds=args.seconds,
                 started_utc=dt.datetime.now(dt.timezone.utc).isoformat(),
-                status="not_started", physical_refresh_verified=False,
+                status="not_started", commit=os.environ.get("GITHUB_SHA"), physical_refresh_verified=False,
                 workload_verified=False)
     def save():
         (args.output / "metadata.json").write_text(json.dumps(meta, indent=2) + "\n")
@@ -84,7 +86,6 @@ def main():
         (args.output / "export.log").write_text(toc.stderr)
         if toc.returncode:
             return fail("export_failed", "Trace exists but its table of contents could not be exported.")
-        import xml.etree.ElementTree as ET
         root = ET.fromstring(toc.stdout)
         tables = sorted({node.get("schema") for node in root.iter("table") if node.get("schema")})
         meta["table_schemas"] = tables
@@ -93,7 +94,7 @@ def main():
         meta["status"] = "trace_recorded_requires_analysis"
         save()
         return 0
-    except (OSError, subprocess.TimeoutExpired, ValueError, ET.ParseError if "ET" in locals() else ValueError) as exc:
+    except (OSError, subprocess.TimeoutExpired, ValueError, ET.ParseError) as exc:
         return fail("tool_error", str(exc))
 
 if __name__ == "__main__":
