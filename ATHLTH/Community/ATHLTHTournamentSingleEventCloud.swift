@@ -33,6 +33,21 @@ struct ATHLTHTournamentEligibleWorkout: Decodable, Identifiable {
     let durationSeconds: Double?
     let volumeKilograms: Double?
 
+    /// Only completed, identified workouts within the actual event window.
+    /// This is a presentation filter; the server must still authorize results.
+    func isWithinCompetitionWindow(after: Date, deadline: Date?, now: Date = Date()) -> Bool {
+        guard sourceWorkoutID != nil, let startedAt, let endedAt,
+              startedAt.timeIntervalSince1970.isFinite,
+              endedAt.timeIntervalSince1970.isFinite,
+              after.timeIntervalSince1970.isFinite,
+              now.timeIntervalSince1970.isFinite,
+              startedAt >= after, endedAt > startedAt, endedAt <= now else { return false }
+        if let deadline {
+            guard deadline.timeIntervalSince1970.isFinite, endedAt <= deadline else { return false }
+        }
+        return true
+    }
+
     enum CodingKeys: String, CodingKey {
         case id
         case sourceWorkoutID = "source_workout_id"
@@ -84,7 +99,8 @@ struct ATHLTHTournamentSingleEventCloud {
 
     func eligibleWorkouts(userID: UUID, after: Date)
     async throws -> [ATHLTHTournamentEligibleWorkout] {
-        try await client.from("social_challenge_attempts")
+        guard client.auth.currentUser?.id == userID else { return [] }
+        let rows: [ATHLTHTournamentEligibleWorkout] = try await client.from("social_challenge_attempts")
             .select("id,source_workout_id,started_at,ended_at,distance_meters,duration_seconds,volume_kilograms")
             .eq("user_id", value: userID)
             .eq("verification", value: "athlth")
@@ -92,6 +108,8 @@ struct ATHLTHTournamentSingleEventCloud {
             .gte("started_at", value: ISO8601DateFormatter().string(from: after))
             .order("started_at", ascending: false)
             .limit(30).execute().value
+        guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return [] }
+        return rows.filter { $0.isWithinCompetitionWindow(after: after, deadline: nil) }
     }
 
     func submit(tournamentID: UUID, score: Double, laps: Int?,

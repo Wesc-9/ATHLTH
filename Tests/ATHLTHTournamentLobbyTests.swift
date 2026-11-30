@@ -196,4 +196,22 @@ final class ATHLTHTournamentLobbyTests: XCTestCase {
         )
         XCTAssertEqual(proof.reviewStatus,"submitted")
     }
+
+    func testVerifiedResultMustBelongToActualCompetitionWindow() {
+        let start = Date(timeIntervalSince1970: 1000)
+        let deadline = start.addingTimeInterval(120)
+        let now = deadline.addingTimeInterval(10)
+        func workout(_ offset: Double, _ finish: Double, id: UUID? = UUID()) -> ATHLTHTournamentEligibleWorkout {
+            .init(id: UUID(), sourceWorkoutID: id, startedAt: start.addingTimeInterval(offset),
+                  endedAt: start.addingTimeInterval(finish), distanceMeters: 1000,
+                  durationSeconds: 60, volumeKilograms: nil)
+        }
+        XCTAssertTrue(workout(0, 60).isWithinCompetitionWindow(after: start, deadline: deadline, now: now))
+        XCTAssertFalse(workout(-1, 60).isWithinCompetitionWindow(after: start, deadline: deadline, now: now))
+        XCTAssertFalse(workout(0, 121).isWithinCompetitionWindow(after: start, deadline: deadline, now: now))
+        XCTAssertFalse(workout(0, 140).isWithinCompetitionWindow(after: start, deadline: nil, now: now))
+        XCTAssertFalse(workout(10, 10).isWithinCompetitionWindow(after: start, deadline: deadline, now: now))
+        XCTAssertFalse(workout(0, 60, id: nil).isWithinCompetitionWindow(after: start, deadline: deadline, now: now))
+    }
+
 }

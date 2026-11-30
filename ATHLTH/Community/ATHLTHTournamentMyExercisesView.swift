@@ -349,6 +349,7 @@ struct ATHLTHTournamentMyExercisesView: View {
 }
 
 private struct ATHLTHTournamentExerciseEvidenceSheet: View {
+    @EnvironmentObject private var session: AppSessionStore
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var phone: IPhoneWorkoutStore
@@ -375,14 +376,19 @@ private struct ATHLTHTournamentExerciseEvidenceSheet: View {
     @State private var submitting = false
     @State private var errorMessage: String?
 
+    private var ownsReport: Bool { session.signedIn && session.profile.userID == userID }
     private var localWorkouts: [SocialPublishableWorkout] {
-        ATHLTHArenaWorkoutIdentity.distinct(
-            (phone.history.filter { $0.end != nil }.map(SocialPublishableWorkout.init(phoneWorkout:)) +
-             strength.workoutHistory.filter(\.isFinished).map(SocialPublishableWorkout.init(strengthWorkout:)) +
-             health.workouts.map(SocialPublishableWorkout.init(summary:)))
+        guard ownsReport else { return [] }
+        let phoneHistory = phone.recordingAccountID == userID ? phone.history : []
+        let strengthHistory = strength.recordingAccountID == userID ? strength.workoutHistory : []
+        let healthHistory = health.healthDataAvailable && health.hasRequestedAuthorization ? health.workouts : []
+        return ATHLTHArenaWorkoutIdentity.distinct(
+            (phoneHistory.filter { $0.end != nil }.map(SocialPublishableWorkout.init(phoneWorkout:)) +
+             strengthHistory.filter(\.isFinished).map(SocialPublishableWorkout.init(strengthWorkout:)) +
+             healthHistory.map(SocialPublishableWorkout.init(summary:)))
                 .filter { $0.startDate >= earliestStart && $0.endDate <= deadline && $0.endDate <= Date() &&
-                    ATHLTHArenaLocalEvidenceCheck.verify($0, health: health.workouts,
-                        phone: phone.history, strength: strength.workoutHistory).isUsable }
+                    ATHLTHArenaLocalEvidenceCheck.verify($0, health: healthHistory,
+                        phone: phoneHistory, strength: strengthHistory).isUsable }
                 .sorted { $0.endDate > $1.endDate })
     }
 
@@ -457,6 +463,8 @@ private struct ATHLTHTournamentExerciseEvidenceSheet: View {
                 }
                 Button {
                     Task {
+                        guard ownsReport, deadline > Date(),
+                              !requiresVerifiedWorkout || verifiedWorkouts.contains(where: { $0.sourceWorkoutID == selectedWorkoutID }) else { return }
                         submitting=true
                         defer { submitting=false }
                         do {
@@ -476,10 +484,10 @@ private struct ATHLTHTournamentExerciseEvidenceSheet: View {
                     .frame(maxWidth: .infinity,minHeight: 52)
                     .background(ATHLTHArenaV3Style.ink,in: Capsule())
                 }
-                .disabled(submitting || !measuredValid || evidence.trimmingCharacters(
+                .disabled(submitting || !ownsReport || !measuredValid || evidence.trimmingCharacters(
                     in: .whitespacesAndNewlines).count<3 || evidence.count>500 ||
                     deadline<=Date() ||
-                    (requiresVerifiedWorkout && selectedWorkoutID == nil))
+                    (requiresVerifiedWorkout && !verifiedWorkouts.contains(where: { $0.sourceWorkoutID == selectedWorkoutID })))
                 Spacer()
             }
             .padding(18)
@@ -488,9 +496,12 @@ private struct ATHLTHTournamentExerciseEvidenceSheet: View {
             .navigationTitle("Gjennomføring")
             .navigationBarTitleDisplayMode(.inline)
             .task {
-                guard requiresVerifiedWorkout else { return }
-                verifiedWorkouts = (try? await ATHLTHTournamentSingleEventCloud()
+                guard ownsReport, requiresVerifiedWorkout else { return }
+                let records = (try? await ATHLTHTournamentSingleEventCloud()
                     .eligibleWorkouts(userID: userID, after: earliestStart)) ?? []
+                guard ownsReport, !Task.isCancelled else { return }
+                verifiedWorkouts = records.filter { $0.isWithinCompetitionWindow(after: earliestStart, deadline: deadline) }
+                if let selectedWorkoutID, !verifiedWorkouts.contains(where: { $0.sourceWorkoutID == selectedWorkoutID }) { self.selectedWorkoutID = nil }
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -498,6 +509,8 @@ private struct ATHLTHTournamentExerciseEvidenceSheet: View {
                 }
             }
         }
+        .onChange(of: session.profile.userID) { _, _ in dismiss() }
+        .onChange(of: session.signedIn) { _, signedIn in if !signedIn { dismiss() } }
         .presentationDetents([.medium,.large])
     }
 }

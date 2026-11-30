@@ -3,6 +3,7 @@ import SwiftUI
 /// One shared competition event, not a league with fake pairwise fixtures.
 /// Actual workout recording stays with the universal ATHLTH workout engine.
 struct ATHLTHTournamentSingleEventView: View {
+    @EnvironmentObject private var session: AppSessionStore
     @Environment(\.scenePhase) private var scenePhase
     let tournament: ATHLTHTournamentRemote
     let userID: UUID
@@ -24,7 +25,8 @@ struct ATHLTHTournamentSingleEventView: View {
         tournament.status == "active" || tournament.status == "completed"
     }
     private var canReport: Bool {
-        guard started, tournament.status == "active",
+        guard session.signedIn, session.profile.userID == userID,
+              started, tournament.status == "active",
               tournament.raceSignalAt.map({ Date() >= $0 }) == true,
               tournament.raceRules.endDate.map({ Date() < $0 }) ?? true,
               !busy,
@@ -39,7 +41,7 @@ struct ATHLTHTournamentSingleEventView: View {
             return false // Secure source provenance must arrive from Watch.
         }
         if tournament.raceRules.discipline == .sprint {
-            return chosenWorkout != nil
+            return chosenWorkout.map { id in eligible.contains { $0.sourceWorkoutID == id } } == true
         }
         return true
     }
@@ -291,10 +293,18 @@ struct ATHLTHTournamentSingleEventView: View {
         loading = true
         defer { loading = false }
         do {
-            entries = try await cloud.statuses(tournamentID: tournament.id)
+            guard session.signedIn, session.profile.userID == userID else { return }
+            let updated = try await cloud.statuses(tournamentID: tournament.id)
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == userID else { return }
+            entries = updated
             if let started = tournament.raceSignalAt {
-                eligible = (try? await cloud.eligibleWorkouts(
+                let records = (try? await cloud.eligibleWorkouts(
                     userID: userID, after: started)) ?? []
+                guard !Task.isCancelled, session.signedIn, session.profile.userID == userID else { return }
+                eligible = records.filter { $0.isWithinCompetitionWindow(after: started, deadline: tournament.raceRules.endDate) }
+            } else { eligible = [] }
+            if let chosenWorkout, !eligible.contains(where: { $0.sourceWorkoutID == chosenWorkout }) {
+                self.chosenWorkout = nil
             }
         } catch { errorMessage = error.localizedDescription }
     }
@@ -593,6 +603,7 @@ private struct ATHLTHSharedEventProgressView: View {
 }
 
 private struct ATHLTHSharedExerciseReportSheet: View {
+    @EnvironmentObject private var session: AppSessionStore
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var phone: IPhoneWorkoutStore
@@ -613,9 +624,14 @@ private struct ATHLTHSharedExerciseReportSheet: View {
     @State private var busy = false
     @State private var errorMessage: String?
     private var parsed: Double? { Double(score.replacingOccurrences(of: ",", with: ".")) }
+    private var ownsReport: Bool { session.signedIn && session.profile.userID == userID }
+    private var ownPhoneHistory: [PhoneWorkout] { ownsReport && phone.recordingAccountID == userID ? phone.history : [] }
+    private var ownStrengthHistory: [StrengthWorkoutLog] { ownsReport && strength.recordingAccountID == userID ? strength.workoutHistory : [] }
+    private var ownHealthHistory: [WorkoutSummary] { ownsReport && health.healthDataAvailable && health.hasRequestedAuthorization ? health.workouts : [] }
     private var suggestions: [ATHLTHCompetitionLocalResult] {
-        ATHLTHCompetitionLocalResult.suggestions(exercise: exercise, libraryExerciseID: libraryExerciseID,
-            health: health.workouts, phone: phone.history, strength: strength.workoutHistory, venue: venue)
+        guard ownsReport else { return [] }
+        return ATHLTHCompetitionLocalResult.suggestions(exercise: exercise, libraryExerciseID: libraryExerciseID,
+            health: ownHealthHistory, phone: ownPhoneHistory, strength: ownStrengthHistory, venue: venue)
     }
     private func fill(_ suggestion: ATHLTHCompetitionLocalResult) {
         source = nil
@@ -624,10 +640,11 @@ private struct ATHLTHSharedExerciseReportSheet: View {
         note = "Måling hentet fra lokal økthistorikk: " + suggestion.title + " · " + suggestion.date.formatted(date: .abbreviated, time: .shortened)
     }
     private var eligible: [ATHLTHTournamentEligibleWorkout] {
-        guard venue == .any else { return [] } // Remote source rows lack venue provenance.
+        guard ownsReport, venue == .any else { return [] } // Remote source rows lack venue provenance.
         return workouts.filter { item in
-            guard item.sourceWorkoutID != nil, let deadline = exercise.deadlineAt,
-                  let end = item.endedAt, end <= deadline, let target = exercise.targetValue else { return false }
+            guard let opens = exercise.opensAt, let deadline = exercise.deadlineAt,
+                  item.isWithinCompetitionWindow(after: opens, deadline: deadline),
+                  let target = exercise.targetValue, target.isFinite, target > 0 else { return false }
             if exercise.metric == "distance" {
                 return item.distanceMeters.map { abs($0-target) <= target*0.02 } == true
             }
@@ -698,6 +715,8 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                 if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
                 Button("Send til godkjenning") {
                     Task {
+                        guard ownsReport, exercise.canSubmit,
+                              source.map({ id in eligible.contains { $0.sourceWorkoutID == id } }) ?? true else { return }
                         busy = true
                         defer { busy = false }
                         do {
@@ -706,26 +725,35 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                         } catch { errorMessage = error.localizedDescription }
                     }
                 }
-                .disabled(busy || !exercise.canSubmit || !(3...500).contains(note.trimmingCharacters(in: .whitespacesAndNewlines).count) ||
-                    (source == nil && !(parsed.map { exercise.accepts($0) } ?? false)))
+                .disabled(busy || !ownsReport || !exercise.canSubmit || !(3...500).contains(note.trimmingCharacters(in: .whitespacesAndNewlines).count) ||
+                    (source == nil && !(parsed.map { exercise.accepts($0) } ?? false)) ||
+                    (source.map { id in !eligible.contains { $0.sourceWorkoutID == id } } ?? false))
             }
             .navigationTitle("Registrer resultat").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
             .task {
+                guard ownsReport else { return }
                 let candidates = try? await ATHLTHTournamentLobbyCloudService().candidates(tournamentID: tournamentID)
+                guard ownsReport, !Task.isCancelled else { return }
                 libraryExerciseID = candidates?.first(where: { $0.id == exercise.candidateID })?.exerciseID
                 personalBaseline = ATHLTHCompetitionLocalResult.personalBaseline(
                     exercise: exercise, libraryExerciseID: libraryExerciseID,
-                    health: health.workouts, phone: phone.history, strength: strength.workoutHistory, venue: venue
+                    health: ownHealthHistory, phone: ownPhoneHistory, strength: ownStrengthHistory, venue: venue
                 )
                 if !didPrefill && score.isEmpty && note.isEmpty && suggestions.count == 1, let item = suggestions.first {
                     didPrefill = true
                     fill(item)
                 }
                 if let start = exercise.opensAt, exercise.activity == "running" || exercise.activity == "walking" {
-                    workouts = (try? await ATHLTHTournamentSingleEventCloud().eligibleWorkouts(userID: userID, after: start)) ?? []
+                    let records = (try? await ATHLTHTournamentSingleEventCloud().eligibleWorkouts(userID: userID, after: start)) ?? []
+                    guard ownsReport, !Task.isCancelled else { return }
+                    workouts = records
+                    if let source, !eligible.contains(where: { $0.sourceWorkoutID == source }) { self.source = nil }
                 }
             }
-        }.presentationDetents([.large])
+        }
+        .onChange(of: session.profile.userID) { _, _ in dismiss() }
+        .onChange(of: session.signedIn) { _, signedIn in if !signedIn { dismiss() } }
+        .presentationDetents([.large])
     }
 }
