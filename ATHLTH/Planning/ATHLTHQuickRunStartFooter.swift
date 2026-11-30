@@ -16,15 +16,20 @@ struct ATHLTHQuickRunStartFooter: View {
     let onWatchManual: () -> Void
     let onDelay: (WorkoutCaptureDevice, Int) -> Void
     let onCancelDelay: () -> Void
+    var simpleMode = false
 
     private var watchSelection = ATHLTHWatchLaunchSelection()
     @State private var showingWatchChoice = false
     @State private var customDevice: WorkoutCaptureDevice = .iPhone
     @State private var customMinutes = 2
     @State private var showingCustomDelay = false
+    @State private var simpleDevice: WorkoutCaptureDevice = .iPhone
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
+            if simpleMode {
+                simpleStartControls
+            } else {
             Text(ATHLTHLocalization.choose(
                 english: "START WORKOUT WITH", norwegian: "START ØKT MED"
             ))
@@ -35,6 +40,7 @@ struct ATHLTHQuickRunStartFooter: View {
             HStack(spacing: 10) {
                 deviceButton(.iPhone, label: "iPhone", icon: "iphone")
                 deviceButton(.appleWatch, label: "Watch", icon: "applewatch")
+            }
             }
 
             if let scheduledDate {
@@ -50,7 +56,7 @@ struct ATHLTHQuickRunStartFooter: View {
                 }
                 .font(.caption)
                 .foregroundStyle(ATHLTHTrainDesign.bronze)
-            } else {
+            } else if !simpleMode {
                 Text(defaultCountdownSeconds > 0
                     ? ATHLTHLocalization.choose(
                         english: "Starts after \(defaultCountdownSeconds) seconds · hold for other start options.",
@@ -118,6 +124,104 @@ struct ATHLTHQuickRunStartFooter: View {
                 }
             }
             .presentationDetents([.medium])
+        }
+    }
+
+    private var resolvedSimpleDevice: WorkoutCaptureDevice {
+        simpleDevice == .appleWatch && watchAvailable ? .appleWatch : .iPhone
+    }
+
+    private var simpleStartControls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Menu {
+                    Button { simpleDevice = .iPhone } label: {
+                        Label("iPhone", systemImage: simpleDevice == .iPhone ? "checkmark" : "iphone")
+                    }
+                    if watchAvailable {
+                        Button { simpleDevice = .appleWatch } label: {
+                            Label("Apple Watch", systemImage: simpleDevice == .appleWatch ? "checkmark" : "applewatch")
+                        }
+                    }
+                } label: {
+                    Label(resolvedSimpleDevice == .appleWatch ? "Apple Watch" : "iPhone",
+                          systemImage: resolvedSimpleDevice == .appleWatch ? "applewatch" : "iphone")
+                        .font(.subheadline.weight(.medium))
+                        .frame(minHeight: 44)
+                }
+                .disabled(starting)
+                .accessibilityHint(ATHLTHLocalization.choose(
+                    english: "Choose recording device", norwegian: "Velg enhet for registrering"))
+                Spacer(minLength: 4)
+                Menu {
+                    Button {
+                        if resolvedSimpleDevice == .appleWatch { onWatchNow() }
+                        else { onIPhoneNow() }
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "Start now", norwegian: "Start nå"),
+                              systemImage: "play.fill")
+                    }
+                    if resolvedSimpleDevice == .appleWatch {
+                        Button(action: onWatchCountDown) {
+                            Label(ATHLTHLocalization.choose(
+                                english: "30-second countdown", norwegian: "30 sekunder nedtelling"),
+                                  systemImage: "timer")
+                        }
+                        Button(action: onWatchManual) {
+                            Label(ATHLTHLocalization.choose(
+                                english: "Start on Watch", norwegian: "Start på klokken"),
+                                  systemImage: "applewatch")
+                        }
+                    }
+                    ForEach([30, 60, 300, 600], id: \.self) { seconds in
+                        Button {
+                            onDelay(resolvedSimpleDevice, seconds)
+                        } label: {
+                            Text(ATHLTHLocalization.choose(
+                                english: "Start in ", norwegian: "Start om ") +
+                                (seconds == 30 ? "30 s" : "\(seconds / 60) min"))
+                        }
+                    }
+                    Button {
+                        customDevice = resolvedSimpleDevice
+                        customMinutes = 2
+                        showingCustomDelay = true
+                    } label: {
+                        Label(ATHLTHLocalization.choose(
+                            english: "Choose delay", norwegian: "Velg utsatt start"), systemImage: "clock")
+                    }
+                } label: {
+                    Label(ATHLTHLocalization.choose(
+                        english: "Start options", norwegian: "Startvalg"), systemImage: "ellipsis.circle")
+                        .font(.subheadline)
+                        .frame(minHeight: 44)
+                }
+                .disabled(!canStart || starting)
+            }
+            .foregroundStyle(ATHLTHTrainDesign.bronze)
+
+            Button {
+                if resolvedSimpleDevice == .appleWatch { onWatchPreferred() }
+                else { onIPhonePreferred() }
+            } label: {
+                Label(ATHLTHLocalization.choose(
+                    english: "Start workout", norwegian: "Start trening"), systemImage: "play.fill")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(ATHLTHTrainDesign.ink, in: RoundedRectangle(cornerRadius: 15))
+            }
+            .buttonStyle(.plain)
+            .disabled(!canStart || starting || scheduledDate != nil)
+            .opacity(canStart && !starting && scheduledDate == nil ? 1 : 0.45)
+            .accessibilityIdentifier("athlth-simple-run-start")
+            if defaultCountdownSeconds > 0 && scheduledDate == nil {
+                Text(ATHLTHLocalization.choose(
+                    english: "Starts after \(defaultCountdownSeconds) seconds",
+                    norwegian: "Starter etter \(defaultCountdownSeconds) sekunder"))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
         }
     }
 
