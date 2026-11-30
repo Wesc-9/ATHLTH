@@ -490,7 +490,7 @@ private struct ATHLTHSharedEventProgressView: View {
                 Button("Avbryt", role: .cancel) {}
             } message: { review in
                 Text(review.title + " · " + ATHLTHLobbyGoalLine.pace(review.pace) +
-                    "/km. Ghost er privat fartshjelp. Resultatet registreres fra originaløkten etterpå.")
+                    ". Ghost er privat fartshjelp. Resultatet registreres fra originaløkten etterpå.")
             }
         .onChange(of: session.profile.userID) { _, _ in ghostReview = nil; reporting = nil }
         .onChange(of: session.signedIn) { _, signedIn in if !signedIn { ghostReview = nil; reporting = nil } }
