@@ -29,6 +29,7 @@ struct RunningWorkoutLibraryView: View {
     let selectionTitle: String?
     let onSelect: ((RunningWorkoutTemplate) -> Void)?
     let onStart: ((RunningWorkoutTemplate) -> Void)?
+    let showsFavoritesFilter: Bool
 
     @State private var query = ""
     @State private var selectedType: RunningWorkoutType?
@@ -41,13 +42,15 @@ struct RunningWorkoutLibraryView: View {
         source: RunningWorkoutLibrarySection? = nil,
         selectionTitle: String? = nil,
         onSelect: ((RunningWorkoutTemplate) -> Void)? = nil,
-        onStart: ((RunningWorkoutTemplate) -> Void)? = nil
+        onStart: ((RunningWorkoutTemplate) -> Void)? = nil,
+        showsFavoritesFilter: Bool = true
     ) {
         self.source = source
         _selectedSection = State(initialValue: source ?? .library)
         self.selectionTitle = selectionTitle
         self.onSelect = onSelect
         self.onStart = onStart
+        self.showsFavoritesFilter = showsFavoritesFilter
     }
 
     private var templates: [RunningWorkoutTemplate] {
@@ -68,7 +71,7 @@ struct RunningWorkoutLibraryView: View {
         }
 
         let favoriteFiltered =
-            favoritesOnly
+            showsFavoritesFilter && favoritesOnly
                 ? typeFiltered.filter {
                     favorites.isFavorite(
                         .workout,
@@ -117,6 +120,7 @@ struct RunningWorkoutLibraryView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    if showsFavoritesFilter {
                     Button {
                         favoritesOnly.toggle()
                     } label: {
@@ -126,6 +130,7 @@ struct RunningWorkoutLibraryView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    }
 
                     Button {
                         selectedType = nil
