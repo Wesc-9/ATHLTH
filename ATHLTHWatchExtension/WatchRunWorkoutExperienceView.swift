@@ -13,13 +13,6 @@ struct WatchRunWorkoutExperienceView: View {
     @Environment(\.isLuminanceReduced)
     private var isLuminanceReduced
 
-    @ObservedObject private var sharedProgressStore = WatchRouteStore.shared
-    private var sharedProgress: WatchSharedWorkoutProgress? {
-        guard let snapshot = sharedProgressStore.sharedWorkoutProgress,
-              workoutManager.matchesSharedProgress(snapshot) else { return nil }
-        return snapshot
-    }
-
     @State private var selectedPage = 0
     @State private var beltSpeedDraft = 10.0
 
@@ -66,10 +59,6 @@ struct WatchRunWorkoutExperienceView: View {
 
                     competitionPage
                         .tag(10)
-
-                    if let sharedProgress {
-                        WatchSharedWorkoutPeoplePage(snapshot: sharedProgress).tag(20)
-                    }
 
                     planPage
                         .tag(1)

@@ -220,10 +220,6 @@ struct WatchActiveWorkoutView: View {
                             WatchStrengthExerciseQueuePage().tag(3)
                         }
 
-                        if let sharedProgress {
-                            WatchSharedWorkoutPeoplePage(snapshot: sharedProgress).tag(20)
-                        }
-
                         WatchStrengthPulsePage()
                             .tag(4)
 
@@ -5263,69 +5259,43 @@ private struct WatchCompletedEffortRatingView: View {
 }
 
 
-/// One compact measured progress line; the separate page holds exercise details.
+/// The only extra Watch surface for a shared recording. The existing pages,
+/// controls, metric ordering and display preferences remain unchanged.
 struct WatchSharedWorkoutTrack: View {
     let snapshot: WatchSharedWorkoutProgress
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 5)) { timeline in
-            if timeline.date.timeIntervalSince(snapshot.updatedAt) <= 120 {
+            if timeline.date.timeIntervalSince(snapshot.updatedAt) <= 120,
+               snapshot.people.contains(where: { $0.fraction?.isFinite == true }) {
                 GeometryReader { geometry in
-                    let width = max(0, geometry.size.width - 20)
+                    let width = max(0, geometry.size.width - 14)
                     ZStack(alignment: .leading) {
-                        Capsule().fill(WatchTheme.textSecondary.opacity(0.3))
-                            .frame(height: 2).padding(.horizontal, 10)
+                        Capsule()
+                            .fill(WatchTheme.textSecondary.opacity(0.3))
+                            .frame(height: 2)
+                            .padding(.horizontal, 7)
                         ForEach(Array(snapshot.people.prefix(4).enumerated()), id: \.element.id) { index, person in
                             if let fraction = person.fraction, fraction.isFinite {
                                 Text(person.name.prefix(1).uppercased())
-                                    .font(.system(size: 8, weight: .bold))
+                                    .font(.system(size: 7, weight: .bold))
                                     .foregroundStyle(index == 0 ? Color.black : WatchTheme.textPrimary)
-                                    .frame(width: 15, height: 15)
+                                    .frame(width: 10, height: 10)
                                     .background(index == 0 ? WatchTheme.premiumGold : WatchTheme.canvas, in: Circle())
-                                    .overlay { Circle().strokeBorder(WatchTheme.premiumGold.opacity(0.8), lineWidth: 1) }
-                                    .offset(x: 2 + width * CGFloat(min(1, max(0, fraction))), y: index.isMultiple(of: 2) ? -5 : 5)
-                                    .opacity(person.finished || person.updatedAt.map { timeline.date.timeIntervalSince($0) <= 20 } == true ? 1 : 0.55)
+                                    .overlay { Circle().strokeBorder(WatchTheme.premiumGold, lineWidth: 0.8) }
+                                    .offset(x: 2 + width * CGFloat(min(1, max(0, fraction))),
+                                            y: index.isMultiple(of: 2) ? -2.5 : 2.5)
+                                    .opacity(person.finished || !person.started || person.updatedAt.map { timeline.date.timeIntervalSince($0) <= 20 } == true ? 1 : 0.5)
                                     .accessibilityLabel(person.name)
                             }
                         }
                     }
-                }.frame(height: 26)
+                }
+                .frame(height: 16)
+                .padding(.horizontal, 6)
+                .accessibilityElement(children: .contain)
                 .accessibilityLabel(ATHLTHLocalization.choose(english: "Shared workout progress", norwegian: "Felles fremdrift"))
-            }
-        }.padding(.horizontal, 6)
-    }
-}
-
-struct WatchSharedWorkoutPeoplePage: View {
-    let snapshot: WatchSharedWorkoutProgress
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 5)) { timeline in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(ATHLTHLocalization.choose(english: "Training together", norwegian: "Trener sammen"))
-                        .font(.headline)
-                    ForEach(snapshot.people) { person in
-                        let stale = !person.finished && (person.updatedAt.map { timeline.date.timeIntervalSince($0) > 20 } ?? true)
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack {
-                                Text(person.name).font(.caption.weight(.semibold)).lineLimit(1)
-                                Spacer()
-                                if stale && person.started { Image(systemName: "clock").font(.caption2) }
-                            }
-                            Text(person.finished ? ATHLTHLocalization.choose(english: "Finished", norwegian: "Avsluttet") :
-                                !person.started ? ATHLTHLocalization.choose(english: "Waiting to start", norwegian: "Venter på start") :
-                                person.exercise ?? ATHLTHLocalization.choose(english: "No exercise update", norwegian: "Ingen øvelsesoppdatering"))
-                                .font(.caption2).foregroundStyle(WatchTheme.textSecondary).lineLimit(2)
-                            if let done = person.completed, let total = person.total, total > 0 {
-                                Text("\(done)/\(total)").font(.caption2.monospacedDigit())
-                            }
-                            if stale && person.started {
-                                Text(ATHLTHLocalization.choose(english: "Last known", norwegian: "Sist kjent")).font(.caption2)
-                                    .foregroundStyle(WatchTheme.textSecondary)
-                            }
-                        }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(WatchTheme.textSecondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
-                    }
-                }.padding(.horizontal, 8)
+                .allowsHitTesting(false)
             }
         }
     }
