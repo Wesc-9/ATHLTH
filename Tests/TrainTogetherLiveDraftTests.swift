@@ -145,4 +145,31 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         )
         XCTAssertFalse(restored.resolvedStartIndependently)
     }
+
+    @MainActor
+    func testInvitationDoesNotExposePersonalPaceOrGhostTarget() {
+        var source = workout(kind: .running)
+        source.targetPaceSecondsPerKilometer = 330
+        source.targetDistanceKilometers = 4
+        source.ghostTargetDurationSeconds = 1320
+        let shared = TrainTogetherLiveDraftStore.invitationSnapshot(source)
+        XCTAssertNil(shared.targetPaceSecondsPerKilometer)
+        XCTAssertNil(shared.ghostTargetDurationSeconds)
+        XCTAssertEqual(shared.targetDistanceKilometers, 4)
+        XCTAssertEqual(source.targetPaceSecondsPerKilometer, 330)
+    }
+
+    func testLobbyPaceGoalEncodesExplicitNullForNoGoal() throws {
+        let row = LobbyPaceGoal(sourceWorkoutID: UUID(), userID: UUID(), choice: "none", secondsPerKm: nil)
+        let data = try JSONEncoder().encode(row)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertTrue(object["seconds_per_km"] is NSNull)
+        XCTAssertEqual(object["ghost_enabled"] as? Bool, false)
+    }
+
+    func testLobbyGhostUsesPersonalPaceAndRouteDistance() {
+        XCTAssertEqual(ATHLTHGhostPaceTimeConversion.targetDuration(paceText: ATHLTHLobbyGoalLine.pace(330), distanceKilometers: 4), 1320)
+        XCTAssertNil(ATHLTHGhostPaceTimeConversion.targetDuration(paceText: "–", distanceKilometers: 4))
+    }
+
 }
