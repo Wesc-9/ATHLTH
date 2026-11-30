@@ -12,12 +12,21 @@ repo = os.environ["GITHUB_REPOSITORY"]
 sha = os.environ["GITHUB_SHA"]
 
 def api(path):
-    response = subprocess.run(
-        ["gh", "api", path], text=True, capture_output=True, timeout=60
-    )
-    if response.returncode != 0:
-        raise RuntimeError(f"GitHub API {path}: {response.stderr[-400:]}")
-    return json.loads(response.stdout)
+    # Temporary transport errors or truncated JSON must not abort an otherwise
+    # healthy release. Never accept missing or unverified API evidence.
+    try:
+        response = subprocess.run(
+            ["gh", "api", path], text=True, capture_output=True, timeout=60
+        )
+        if response.returncode != 0:
+            raise RuntimeError(response.stderr[-400:])
+        payload = json.loads(response.stdout)
+        if not isinstance(payload, dict):
+            raise ValueError("Expected a JSON object")
+        return payload
+    except (subprocess.TimeoutExpired, RuntimeError, ValueError) as error:
+        print(f"Waiting for GitHub API {path}: {error}; retrying release verification", flush=True)
+        sys.exit(2)
 
 branch = api(f"repos/{repo}/git/ref/heads/{os.environ['GITHUB_REF_NAME']}")
 if branch["object"]["sha"] != sha:
