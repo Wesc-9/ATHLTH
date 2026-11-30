@@ -334,7 +334,6 @@ struct ATHLTHTournamentLiveDetailView: View {
                 place: current.meetingPlace.flatMap { $0.isEmpty ? nil : $0 } ?? "Møtested ikke angitt",
                 placeDetail: current.requiredEnvironment == "any" ? nil : ATHLTHCompetitionEnvironment(rawValue: current.requiredEnvironment)?.title
             )
-            lobbyParticipants
             if !current.isDuel { competitionSummary }
             HStack(spacing: 13) {
                 if current.isDuel {
@@ -499,8 +498,15 @@ struct ATHLTHTournamentLiveDetailView: View {
             training: current.status == "active" && athleteProgress.contains { $0.phase == "training" },
             completed: current.status == "completed", cancelled: current.status == "cancelled"
         )
+        let markers = relevant.map { entry -> ATHLTHLobbyTrackMarker in
+            let activity = athleteProgress.first { $0.userID == entry.userID }
+            let fraction: Double? = current.status == "completed" && activity?.phase == "finished" ? 1
+                : current.status == "active" ? nil : 0
+            return .init(id: entry.userID, name: name(entry.userID), profile: social.profile(for: entry.userID),
+                         accepted: entry.response == "accepted", fraction: fraction, metric: activity?.label)
+        }
         return ATHLTHLobbyStatusCard(phase: phase, total: total, accepted: accepted.count, approved: approved, ready: ready,
-                                     detail: phase == .training ? ATHLTHLocalization.choose(english: "Participant activity is shown below.", norwegian: "Deltakerstatus vises nedenfor.") : nil)
+                                     markers: markers)
     }
 
     private var lobbyParticipants: some View {
