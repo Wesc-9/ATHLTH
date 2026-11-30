@@ -332,9 +332,16 @@ struct ATHLTHTournamentLiveDetailView: View {
             ATHLTHLobbyScheduleCard(
                 date: current.startedAt ?? (current.startMode == "scheduled" ? current.plannedStartsAt : nil),
                 unscheduledText: current.startMode == "manual" ? "Når arrangøren starter" : "Når alle er klare",
-                place: current.meetingPlace.flatMap { $0.isEmpty ? nil : $0 } ?? "Møtested ikke angitt",
-                placeDetail: current.requiredEnvironment == "any" ? nil : ATHLTHCompetitionEnvironment(rawValue: current.requiredEnvironment)?.title
+                place: current.meetingPlace.flatMap { $0.isEmpty ? nil : $0 } ?? ATHLTHLocalization.choose(english: "Train wherever you like", norwegian: "Tren hvor du vil"),
+                workoutTitle: current.title,
+                environment: current.requiredEnvironment == "any" ? ATHLTHLocalization.choose(english: "Any environment", norwegian: "Valgfritt") : ATHLTHCompetitionEnvironment(rawValue: current.requiredEnvironment)?.title,
+                informationTitle: ATHLTHLocalization.choose(english: "Competition information", norwegian: "Konkurranseinformasjon")
             )
+            if hasLoaded {
+                ATHLTHLobbyPeopleCard(markers: entries.filter { $0.removedAt == nil && ($0.response == "accepted" || $0.response == "invited") }.map { entry in
+                    .init(id: entry.userID, name: name(entry.userID), profile: social.profile(for: entry.userID), accepted: entry.response == "accepted")
+                })
+            }
             if !current.isDuel { competitionSummary }
             HStack(spacing: 13) {
                 if current.isDuel {
@@ -780,6 +787,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                 standingsSection
             }
             } // Separate events never display a fictitious league fixture.
+            ATHLTHLobbyMeetingMapCard(name: current.meetingPlace ?? "", latitude: current.meetingLat, longitude: current.meetingLon)
         }
     }
 
