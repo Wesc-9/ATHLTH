@@ -14,6 +14,7 @@
 - Tåhev med manualer (`dumbbell-calf-raise`), tåhev på ett bein (`single-leg-calf-raise`) og tåhev med stang bak kroppen i Smith-maskin (`smith-machine-calf-raise`) har tre ATHLTH-bilder hver og øvelsestekst på bokmål og engelsk.
 - Tåhev med vektstang (`barbell-calf-raise`) og foroverbøyd tåhev med hendene i gulvet (`donkey-calf-raise`) har tre ATHLTH-bilder hver og øvelsestekst på bokmål og engelsk.
 - Tåhev i hack squat-apparat (`hack-squat-calf-raise`) og enarms hammercurl med manual (`single-arm-hammer-curl`) har tre ATHLTH-bilder hver. `machine-calf-raise` bruker de tre kontrollerte bildene fra stående tåhev i apparat (`standing-calf-raise`). Alle tre har øvelsestekst på bokmål og engelsk.
+- Foroverbøyd tåhev i skivebelastet apparat (`plate-loaded-donkey-calf-raise`) og horisontal beinpress (`horizontal-leg-press`) har tre ATHLTH-bilder hver og øvelsestekst på bokmål og engelsk.
 - Bruk samme krembakgrunn og de godkjente figurene. Mannen har ermeløs svart overdel med den hvite detaljen fra referansen. Bruk det originale ATHLTH-symbolet fra `ATHLTH-logo.png` på overdel og sko for begge, og på mannens shorts. Kvinnens tights er uten logo, og brystlogoen hennes følger størrelsen i referansen for brystpress i apparat. Bevegelsespilen er svart og ligger direkte på krembakgrunnen.
 
 ## Gjeldende bildestandard for release/v3.0.8

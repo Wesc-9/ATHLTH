@@ -3365,6 +3365,28 @@
       ]
     }
   },
+  "horizontal-leg-press": {
+    "summary": "Beinpress i apparat der fotplaten eller setet beveger seg horisontalt.",
+    "instructions": [
+      "Sitt med ryggen mot puten og sett begge føttene omtrent skulderbredt på fotplaten.",
+      "Press gjennom hele foten til beina er nesten strake. La knærne følge tærnes retning.",
+      "Bøy knærne og før sleden rolig tilbake mens korsryggen har støtte."
+    ],
+    "tips": [
+      "Hold hælene i kontakt med fotplaten gjennom hele bevegelsen."
+    ],
+    "english": {
+      "summary": "A machine leg press with horizontal travel of the footplate or seat.",
+      "instructions": [
+        "Sit with your back against the pad and place both feet about shoulder-width apart on the footplate.",
+        "Press through the whole foot until your legs are nearly straight, letting your knees track with your toes.",
+        "Bend your knees to return slowly while keeping your lower back supported."
+      ],
+      "tips": [
+        "Keep your heels in contact with the footplate throughout the movement."
+      ]
+    }
+  },
   "incline-bench-press": {
     "summary": "Press med stang på skråbenk som trener øvre bryst, skuldre og triceps.",
     "instructions": [
@@ -4022,6 +4044,28 @@
       ],
       "tips": [
         "Squeeze your glutes to keep the pelvis steady."
+      ]
+    }
+  },
+  "plate-loaded-donkey-calf-raise": {
+    "summary": "Tåhev med hoftestøtte og vektmotstand mens overkroppen er bøyd fremover.",
+    "instructions": [
+      "Sett forføttene på kanten av plattformen med hælene utenfor. Bøy deg frem, plasser puten mot hoftene og hvil underarmene på støtten.",
+      "Press gjennom forføttene og løft hælene slik at hoftene fører puten opp. Behold lett bøy i knærne.",
+      "Senk hælene kontrollert til en komfortabel strekk og lås apparatet når du er ferdig."
+    ],
+    "tips": [
+      "Hold forføttene på samme sted og hoftene i kontakt med puten."
+    ],
+    "english": {
+      "summary": "A loaded calf raise with the hips hinged and resistance applied through a hip pad.",
+      "instructions": [
+        "Set the balls of your feet on the platform edge with your heels overhanging. Hinge forward, position the hip pad and rest your forearms on the support.",
+        "Press through the balls of your feet and lift your heels so your hips raise the pad. Keep a soft bend in your knees.",
+        "Lower your heels under control to a comfortable stretch. Secure the machine when finished."
+      ],
+      "tips": [
+        "Keep the balls of your feet in place and your hips in contact with the pad."
       ]
     }
   },
