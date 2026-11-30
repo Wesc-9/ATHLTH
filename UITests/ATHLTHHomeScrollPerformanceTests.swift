@@ -20,7 +20,7 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-library=exercises"]
         app.launch()
-        let scroll = app.scrollViews["athlth-exercise-library-scroll"]
+        let scroll = try exerciseScroll(in: app)
         try measureScrolling(app, scroll: scroll, area: "EXERCISE_LIBRARY")
     }
 
@@ -57,7 +57,34 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-library=exercises"]
         app.launch()
-        try runProfileWorkload(app, scroll: app.scrollViews["athlth-exercise-library-scroll"], area: "LIBRARY")
+        let scroll = try exerciseScroll(in: app)
+        try runProfileWorkload(app, scroll: scroll, area: "LIBRARY")
+    }
+
+    @MainActor
+    private func exerciseScroll(in app: XCUIApplication) throws -> XCUIElement {
+        let scroll = app.scrollViews["athlth-exercise-library-scroll"]
+        if !scroll.waitForExistence(timeout: 20), UIDevice.current.userInterfaceIdiom == .pad {
+            // Exercise actual Studio navigation; never measure a substitute scroll view.
+            let library = app.buttons["athlth-ipad-training-library-open"]
+            if library.waitForExistence(timeout: 10), library.isHittable {
+                library.tap()
+            }
+            let exercises = app.buttons["athlth-ipad-library-nav-exercises"]
+            if exercises.waitForExistence(timeout: 10), exercises.isHittable {
+                exercises.tap()
+            }
+        }
+        guard scroll.waitForExistence(timeout: 60), scroll.isHittable else {
+            let attachment = XCTAttachment(string: app.debugDescription)
+            attachment.name = "Exercise library accessibility hierarchy"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            throw NSError(domain: "ATHLTHPerformance", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "Expected exercise library scroll view is missing or not hittable."
+            ])
+        }
+        return scroll
     }
 
     @MainActor
