@@ -14,6 +14,7 @@ struct WatchRunWorkoutExperienceView: View {
     private var isLuminanceReduced
 
     @State private var selectedPage = 0
+    @State private var prioritizesFreeControls: Bool?
 
     // Free workouts prioritize controls. Structured and social workouts
     // retain their existing metric, competition and interval page order.
@@ -67,7 +68,7 @@ struct WatchRunWorkoutExperienceView: View {
                     metricsPage
                         .tag(0)
 
-                    if isFreeEnduranceWorkout {
+                    if prioritizesFreeControls ?? isFreeEnduranceWorkout {
                         controlsPage
                             .tag(5)
                     }
@@ -112,7 +113,7 @@ struct WatchRunWorkoutExperienceView: View {
                     WatchSpotifyRemotePage()
                         .tag(4)
 
-                    if !isFreeEnduranceWorkout {
+                    if !(prioritizesFreeControls ?? isFreeEnduranceWorkout) {
                         controlsPage
                             .tag(5)
                     }
@@ -142,6 +143,11 @@ struct WatchRunWorkoutExperienceView: View {
         // the primary page and Controls page both require End confirmation.
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
+            // Do not reorder the crown pages in the middle of a workout
+            // if a route or live comparison is added or removed.
+            if prioritizesFreeControls == nil {
+                prioritizesFreeControls = isFreeEnduranceWorkout
+            }
             selectedPage =
                 workoutManager.structuredRunningWorkout?.deferRouteUntilMain == true &&
                 workoutManager.currentStructuredRunningStep?.phase == "warmup"
