@@ -524,7 +524,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                     if canEdit { presenceStrip(draft) }
                     tabBar
                     if selectedTab == .workout {
-                        ATHLTHLobbyApprovalCard(resolved: (draft.ownerApproved ? 1 : 0) + (draft.partnerApproved ? 1 : 0), total: 2) {
+                        let count = approvalSummary(draft, workout: workout)
+                        ATHLTHLobbyApprovalCard(resolved: count.resolved, total: count.total) {
                             approvalCard(draft)
                             if paceMode == "shared", let workout = live.workout, workout.kind == .running {
                                 Divider()
@@ -1085,20 +1086,27 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     private func recapCard(_ draft: TrainTogetherLiveDraft) -> some View {
-        let people = social.workoutParticipants.filter {
-            $0.sessionID == matchingSession?.id && [$0.userID].contains(where: { $0 == draft.ownerID || $0 == draft.partnerID })
-        }
-        return ATHLTHTrainTogetherSurface {
+        let active = matchingSession
+        let people = social.activeWorkoutParticipants + social.workoutParticipants
+        let isRun = live.workout?.kind == .running
+        return ATHLTHTrainTogetherSurface(spacing: 12) {
             Label(tr("Shared workout recap", "Felles treningssammendrag"), systemImage: "chart.bar").font(.headline)
-            Text(tr("Only recorded start and finish times are shown.", "Viser kun faktisk registrert start og slutt."))
+            Text(tr("Recorded start and finish. Last reported progress is not a verified final result.", "Registrert start og slutt. Sist rapporterte fremdrift er ikke et verifisert sluttresultat."))
                 .font(.caption).foregroundStyle(.secondary)
             ForEach([draft.ownerID, draft.partnerID], id: \.self) { id in
-                let participant = people.first { $0.userID == id }
-                VStack(alignment: .leading, spacing: 5) {
+                let participant = people.first { $0.sessionID == active?.id && $0.userID == id }
+                let state = lobbyCompanion.liveStates.first { $0.sessionID == active?.id && $0.userID == id }
+                let sample = lobbyCompanion.errorMessage == nil && state.map { sample in
+                    participant?.workoutStartedAt.map { sample.updatedAt >= $0 } ?? false
+                } == true ? state?.payload : nil
+                // Read only rows returned under the server's visibility policy;
+                // never reconstruct a missing target from a shared recipe.
+                let target = paceLoaded ? paceGoals.first { $0.userID == id }?.secondsPerKm : nil
+                VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text(name(id)).font(.subheadline.weight(.semibold))
                         Spacer()
-                        Text(participant?.workoutFinishedAt != nil ? tr("Completed", "Fullført")
+                        Text(participant?.workoutFinishedAt != nil ? tr("Ended", "Avsluttet")
                              : participant?.workoutStartedAt != nil ? tr("Training", "Trener")
                              : tr("Not recorded", "Ikke registrert"))
                             .font(.caption).foregroundStyle(.secondary)
@@ -1107,8 +1115,20 @@ struct TrainTogetherLiveDraftRoomView: View {
                         Text("\(Int(end.timeIntervalSince(start) / 60)) min · " + start.formatted(date: .omitted, time: .shortened) + "–" + end.formatted(date: .omitted, time: .shortened))
                             .font(.subheadline.monospacedDigit()).foregroundStyle(accent)
                     }
+                    if let progress = sample?.progress ?? sample?.exercises.flatMap(SocialWorkoutProgress.strength), progress.total > 0 {
+                        Text(tr("Last reported exercises: ", "Sist rapporterte øvelser: ") + "\(min(max(0, progress.completed), progress.total))/\(progress.total)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if isRun {
+                        ATHLTHLobbyPaceComparisonRow(
+                            target: target,
+                            reported: ATHLTHLobbyPaceComparisonRow.reportedAverage(
+                                distanceMeters: sample?.distanceMeters, elapsedSeconds: sample?.elapsedSeconds),
+                            reportedLabel: tr("Last reported average", "Sist rapporterte snitt")
+                        )
+                    }
                 }
-                Divider()
+                if id != draft.partnerID { Divider() }
             }
         }
     }
@@ -1317,6 +1337,15 @@ struct TrainTogetherLiveDraftRoomView: View {
                 roomDataError = tr("Pace accepted. Check workout approval.", "Tempoet er godtatt. Kontroller godkjenningen av økten.")
             }
         }
+    }
+
+    private func approvalSummary(_ draft: TrainTogetherLiveDraft, workout: PlannedSession) -> ATHLTHLobbyApprovalSummary {
+        ATHLTHLobbyApprovalSummary(
+            workoutApproved: draft.bothApproved,
+            dateResolved: draft.proposedStart == nil,
+            needsPaceResponse: workout.kind == .running && (paceMode == "shared" || paceMode == "hidden"),
+            paceResolved: paceLoaded && paceGate.permitsCoordinatedStart
+        )
     }
 
     private func approvalCard(_ draft: TrainTogetherLiveDraft) -> some View {

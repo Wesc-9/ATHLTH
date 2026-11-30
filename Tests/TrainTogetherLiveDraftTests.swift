@@ -262,4 +262,23 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertNil(snapshot.targetPaceSecondsPerKilometer)
     }
 
+
+    func testLobbyApprovalSummaryCountsOutstandingTopics() {
+        let pending = ATHLTHLobbyApprovalSummary(workoutApproved: true, dateResolved: true,
+            needsPaceResponse: true, paceResolved: false)
+        XCTAssertEqual(pending.resolved, 2)
+        XCTAssertEqual(pending.total, 3)
+        let noPace = ATHLTHLobbyApprovalSummary(workoutApproved: true, dateResolved: false,
+            needsPaceResponse: false, paceResolved: false)
+        XCTAssertEqual(noPace.resolved, 1)
+        XCTAssertEqual(noPace.total, 2)
+    }
+
+    func testReportedLobbyAverageRejectsMissingOrInvalidSamples() {
+        XCTAssertEqual(ATHLTHLobbyPaceComparisonRow.reportedAverage(distanceMeters: 5000, elapsedSeconds: 1500), 300)
+        XCTAssertNil(ATHLTHLobbyPaceComparisonRow.reportedAverage(distanceMeters: 0, elapsedSeconds: 100))
+        XCTAssertNil(ATHLTHLobbyPaceComparisonRow.reportedAverage(distanceMeters: 5000, elapsedSeconds: .infinity))
+        XCTAssertNil(ATHLTHLobbyPaceComparisonRow.reportedAverage(distanceMeters: nil, elapsedSeconds: 1500))
+    }
+
 }

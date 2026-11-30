@@ -913,3 +913,56 @@ enum ATHLTHLobbyPaceGate: String, Decodable {
         }
     }
 }
+
+
+/// Counts approval topics, not duplicate participant counters. The date is
+/// resolved when there is no outstanding change request (including free start).
+struct ATHLTHLobbyApprovalSummary: Equatable {
+    let workoutApproved: Bool
+    let dateResolved: Bool
+    let needsPaceResponse: Bool
+    let paceResolved: Bool
+
+    var total: Int { needsPaceResponse ? 3 : 2 }
+    var resolved: Int {
+        (workoutApproved ? 1 : 0) + (dateResolved ? 1 : 0) +
+            (needsPaceResponse && paceResolved ? 1 : 0)
+    }
+}
+
+/// Shared compact comparison. A missing target is intentionally not
+/// distinguished from a private target when viewing another athlete.
+struct ATHLTHLobbyPaceComparisonRow: View {
+    let target: Double?
+    let reported: Double?
+    let reportedLabel: String
+
+    static func reportedAverage(distanceMeters: Double?, elapsedSeconds: Double?) -> Double? {
+        guard let distanceMeters, let elapsedSeconds,
+              distanceMeters.isFinite, elapsedSeconds.isFinite,
+              distanceMeters >= 100, elapsedSeconds > 0 else { return nil }
+        let seconds = elapsedSeconds / distanceMeters * 1000
+        return (1...3600).contains(seconds) ? seconds : nil
+    }
+
+    var body: some View {
+        if target != nil || reported != nil {
+            HStack(alignment: .top, spacing: 12) {
+                if let target {
+                    metric(ATHLTHLocalization.choose(english: "Target pace", norwegian: "Måltempo"), value: target)
+                }
+                if let reported {
+                    metric(reportedLabel, value: reported)
+                }
+            }
+        }
+    }
+
+    private func metric(_ label: String, value: Double) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+            Text(ATHLTHLobbyGoalLine.pace(value)).font(.subheadline.weight(.semibold).monospacedDigit())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
