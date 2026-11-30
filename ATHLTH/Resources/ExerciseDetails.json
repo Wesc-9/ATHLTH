@@ -2925,6 +2925,28 @@
       ]
     }
   },
+  "dumbbell-wrist-curl": {
+    "summary": "Enarms håndleddscurl med håndflaten opp trener underarmens bøyemuskler.",
+    "instructions": [
+      "Sitt på en benk og hvil underarmen på låret med håndflaten opp og håndleddet like utenfor kneet.",
+      "Senk manualen ved å la håndleddet bøye seg ned. Bøy deretter håndleddet opp mens underarmen ligger i ro.",
+      "Senk kontrollert og gjenta på den andre siden."
+    ],
+    "tips": [
+      "Hold et sikkert grep og bruk en lett manual."
+    ],
+    "english": {
+      "summary": "A palm-up single-arm wrist curl trains the forearm flexors.",
+      "instructions": [
+        "Sit on a bench and rest your forearm on your thigh, palm up and wrist just beyond your knee.",
+        "Let your wrist bend down, then curl the dumbbell up while keeping your forearm still.",
+        "Lower under control and repeat on the other side."
+      ],
+      "tips": [
+        "Keep a secure grip and use a light dumbbell."
+      ]
+    }
+  },
   "ez-bar-curl": {
     "summary": "Den vinklede stangen gir et alternativt grep ved trening av albuebøyerne.",
     "instructions": [
