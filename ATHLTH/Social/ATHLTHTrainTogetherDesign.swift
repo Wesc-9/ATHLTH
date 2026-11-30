@@ -363,6 +363,7 @@ struct ATHLTHLobbyTrackMarker: Identifiable {
     let accepted: Bool
     var fraction: Double? = nil
     var metric: String? = nil
+    var status: String? = nil
 
     // First quarter is the invitation stage. Remaining track is measured training.
     var position: Double? {
@@ -396,7 +397,8 @@ struct ATHLTHLobbyTrackMarker: Identifiable {
             metric = (metric ?? "") + " · " + ATHLTHLocalization.choose(english: "Last known", norwegian: "Sist kjent")
         }
         return Self(id: person.userID, name: person.displayNameSnapshot, profile: profile,
-                    accepted: accepted, fraction: fraction, metric: metric)
+                    accepted: accepted, fraction: fraction, metric: metric,
+                    status: person.workoutFinishedAt != nil ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") : person.isTraining ? ATHLTHLocalization.choose(english: "Training", norwegian: "Trener") : person.isReady ? ATHLTHLocalization.choose(english: "Ready", norwegian: "Klar") : accepted ? ATHLTHLocalization.choose(english: "Not ready", norwegian: "Ikke klar") : ATHLTHLocalization.choose(english: "Invited", norwegian: "Invitert"))
     }
 }
 
@@ -567,7 +569,7 @@ struct ATHLTHLobbyPeopleCard: View {
                 }
             }
             Text(person.name).font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
-            Text(person.accepted ? ATHLTHLocalization.choose(english: "Accepted", norwegian: "Godtatt") : ATHLTHLocalization.choose(english: "Invited", norwegian: "Invitert"))
+            Text(person.status ?? (person.accepted ? ATHLTHLocalization.choose(english: "Accepted", norwegian: "Godtatt") : ATHLTHLocalization.choose(english: "Invited", norwegian: "Invitert")))
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -601,5 +603,53 @@ struct ATHLTHLobbyMeetingMapCard: View {
                 }
             }
         }
+    }
+}
+
+
+/// Shared scroll content for every lobby. Feature adapters own their state,
+/// authorization, networking and actions; none of those are duplicated here.
+struct ATHLTHLobbyPage<Content: View>: View {
+    var maxWidth: CGFloat = 720
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                content
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 34)
+            .frame(maxWidth: maxWidth)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .scrollIndicators(.hidden)
+        .background(ATHLTHTrainTogetherDesign.canvas.ignoresSafeArea())
+    }
+}
+
+/// A single container for actionable approval items, with no implicit writes.
+/// Each item retains its existing version-aware server action.
+struct ATHLTHLobbyApprovalCard<Content: View>: View {
+    var resolved: Int
+    var total: Int
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ATHLTHTrainTogetherSurface(spacing: 12) {
+            HStack {
+                Text(ATHLTHLocalization.choose(english: "To approve", norwegian: "Til godkjenning"))
+                    .font(.headline)
+                Spacer()
+                if total > 0 {
+                    Text("\(min(max(0, resolved), total))/\(total)")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                }
+            }
+            content
+        }
+        .accessibilityIdentifier("athlth-lobby-approval-card")
     }
 }
