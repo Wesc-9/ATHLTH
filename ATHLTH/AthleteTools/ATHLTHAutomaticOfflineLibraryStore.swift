@@ -204,6 +204,9 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
                     lastAttempt: lastMediaAttemptByPlan[plan.id], now: Date()
                   )
             else { continue }
+            // Only optional media waits; local snapshots and explicit downloads do not.
+            _ = await ATHLTHOptionalScrollWork.waitForQuiet()
+            guard !Task.isCancelled, active, signedInAccountID == accountID, isUnmeteredOnline else { continue }
             lastMediaAttemptByPlan[plan.id] = Date()
             await packs.download(
                 plan: plan, routes: routes, userID: accountID,
