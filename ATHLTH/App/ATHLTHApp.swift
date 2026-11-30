@@ -737,6 +737,9 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
         ATHLTHTrainNavigationRequest?
 
     private let requestedTab: Int
+    // Stable fixture identity across SwiftUI invalidations; constructing a
+    // new UUID recipe in body would invalidate every measured row.
+    @State private var intervalFixture: [WorkoutTemplateBlock] = []
 
     init() {
         let prefix =
@@ -766,7 +769,7 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
 
     // Eight real interval groups exercise the actual editor and projection,
     // including individual row identities. No recording or backend writes.
-    private func intervalPerformanceRecipe() -> [WorkoutTemplateBlock] {
+    private static func intervalPerformanceRecipe() -> [WorkoutTemplateBlock] {
         var result: [WorkoutTemplateBlock] = []
         for _ in 0..<8 {
             let group = UUID()
@@ -800,14 +803,23 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
         // Exercise the actual iPad Studio shell in iPad smoke tests instead
         // of displaying five enlarged legacy iPhone tabs.
         if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-workout-studio") {
-            WorkoutTemplateBuilderView(
-                initialTitle: "Interval performance fixture",
-                initialBlocks: intervalPerformanceRecipe(),
-                draftContext: "ci-interval-performance-fixture",
-                initialActivity: .running,
-                initialStudioAdvanced: true,
-                onAddStandalone: { _ in false }
-            )
+            if intervalFixture.isEmpty {
+                ProgressView()
+                    .task {
+                        if intervalFixture.isEmpty {
+                            intervalFixture = Self.intervalPerformanceRecipe()
+                        }
+                    }
+            } else {
+                WorkoutTemplateBuilderView(
+                    initialTitle: "Interval performance fixture",
+                    initialBlocks: intervalFixture,
+                    draftContext: "ci-interval-performance-fixture",
+                    initialActivity: .running,
+                    initialStudioAdvanced: true,
+                    onAddStandalone: { _ in false }
+                )
+            }
         } else if ATHLTHDeviceRole.isIPad {
             ATHLTHiPadStudioRootView()
                 .environmentObject(ipadLiveScene)
