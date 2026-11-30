@@ -1742,6 +1742,7 @@ struct ATHLTHWalkingRouteQuickTrainSheet: View {
 }
 
 struct RunQuickStartSheet: View {
+    @EnvironmentObject private var favorites: LibraryFavoritesStore
     @EnvironmentObject private var liveSharing: ATHLTHCrossDeviceWorkoutStore
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: AppSessionStore
@@ -1892,6 +1893,9 @@ struct RunQuickStartSheet: View {
                     }
                     if watchConnected && isAdvancedSetup {
                         watchStartingScreenCard
+                    }
+                    if !isAdvancedSetup && plannedSession == nil && mode == .free {
+                        simpleRunFavorites
                     }
                     quickStartTypePicker
                     if !isAdvancedSetup && plannedSession == nil {
@@ -2478,6 +2482,54 @@ struct RunQuickStartSheet: View {
                 .font(.caption.weight(.semibold))
                 .tint(ATHLTHPlanDesign.accentInk)
                 .frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var simpleRunFavorites: some View {
+        let records = favorites.favorites.filter { $0.userID == session.profile.userID }
+        let routes = environment == .outdoor ? records.filter { $0.itemType == .route }.compactMap { item in
+            session.savedRoutes.first { $0.id.uuidString.lowercased() == item.itemID.lowercased() }
+        } : []
+        let workouts = records.filter { $0.itemType == .workout }.compactMap { item in
+            runningLibrary.allTemplates.first { $0.id.uuidString.lowercased() == item.itemID.lowercased() }
+        }
+        if !routes.isEmpty || !workouts.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(ATHLTHLocalization.choose(english: "Your favorites", norwegian: "Dine favoritter"))
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(Array(routes.prefix(3))) { route in
+                    ATHLTHSimpleFavoriteAction(title: route.title, symbol: "map") {
+                        selectedRoute = route
+                        selectedWorkout = nil
+                        advancedWorkout = nil
+                        basicGoalSelected = false
+                        basicGhostSelected = false
+                        selectedExerciseSource = false
+                        builtOwnWorkout = false
+                        routeWarmup = .disabled
+                        mode = .route
+                        showingAllRunTypes = false
+                    }
+                }
+                ForEach(Array(workouts.prefix(3))) { workout in
+                    ATHLTHSimpleFavoriteAction(title: workout.title, symbol: "list.bullet.clipboard") {
+                        advancedWorkout = nil
+                        selectedRoute = nil
+                        selectedWorkout = workout
+                        selectedExerciseSource = false
+                        builtOwnWorkout = false
+                        basicGoalSelected = false
+                        basicGhostSelected = false
+                        if let importedEnvironment = workout.launchRunEnvironment {
+                            environment = importedEnvironment
+                        }
+                        mode = .structured
+                        showingAllRunTypes = false
+                    }
+                }
             }
         }
     }
@@ -4185,6 +4237,7 @@ struct RunQuickStartSheet: View {
 }
 
 struct WalkQuickStartSheet: View {
+    @EnvironmentObject private var favorites: LibraryFavoritesStore
     @EnvironmentObject private var liveSharing: ATHLTHCrossDeviceWorkoutStore
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var social: SocialStore
@@ -4283,6 +4336,9 @@ struct WalkQuickStartSheet: View {
                         )
                     }
 
+                    if !isAdvancedSetup && plannedSession == nil && selectedWalkingRoute == nil && customWalk == nil {
+                        simpleWalkFavorites
+                    }
                     walkTypeSelector
                     if plannedSession == nil, selectedWalkingRoute == nil, customWalk == nil {
                         ATHLTHQuickStartBuildButton(title: ATHLTHLocalization.choose(english: "Build your own workout", norwegian: "Bygg egen økt")) {
@@ -4598,6 +4654,30 @@ struct WalkQuickStartSheet: View {
                 .font(.caption.weight(.semibold))
                 .tint(ATHLTHPlanDesign.accentInk)
                 .frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var simpleWalkFavorites: some View {
+        let routes = favorites.favorites.filter {
+            $0.userID == session.profile.userID && $0.itemType == .route
+        }.compactMap { item in
+            session.savedRoutes.first { $0.id.uuidString.lowercased() == item.itemID.lowercased() }
+        }
+        if !routes.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(ATHLTHLocalization.choose(english: "Your favorites", norwegian: "Dine favoritter"))
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(Array(routes.prefix(3))) { route in
+                    ATHLTHSimpleFavoriteAction(title: route.title, symbol: "map") {
+                        selectedWalkingRoute = route
+                        customWalk = nil
+                        showingAllWalkTypes = false
+                        walkingRouteChoiceTouched = true
+                    }
+                }
             }
         }
     }
@@ -5460,5 +5540,37 @@ extension ATHLTHCoachTriggerAvailability {
         result.workoutActivity = activity
         result.supportsDistance = activity != .strength
         return result
+    }
+}
+
+
+/// Selecting a favorite only fills the current draft. It never launches
+/// recording or imports another athlete's invitation.
+private struct ATHLTHSimpleFavoriteAction: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .accessibilityHidden(true)
+            }
+            .padding(12)
+            .frame(minHeight: 48)
+            .athlthTrainPaper()
+        }
+        .buttonStyle(.plain)
     }
 }
