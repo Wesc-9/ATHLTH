@@ -1816,6 +1816,22 @@ private struct ATHLTHCompetitionPaceExercise: Identifiable {
     let name: String
 }
 
+private struct ATHLTHCompetitionEffectiveExercisePace: Decodable, Identifiable {
+    let candidateID: UUID
+    let userID: UUID
+    let secondsPerKm: Double?
+    var id: String { candidateID.uuidString + userID.uuidString }
+    enum CodingKeys: String, CodingKey {
+        case candidateID = "candidate_id"
+        case userID = "user_id"
+        case secondsPerKm = "seconds_per_km"
+    }
+}
+
+private struct ATHLTHCompetitionEffectivePaceParams: Encodable {
+    let p_tournament: UUID
+}
+
 private struct ATHLTHCompetitionExercisePaceGoal: Codable, Identifiable {
     let tournamentID: UUID
     let candidateID: UUID
@@ -1851,6 +1867,7 @@ private struct ATHLTHCompetitionPaceCard: View {
     let results: [ATHLTHSharedEventExerciseRow]
     let runningExercises: [ATHLTHCompetitionPaceExercise]
     @State private var exerciseGoals: [ATHLTHCompetitionExercisePaceGoal] = []
+    @State private var effectiveExercisePaces: [ATHLTHCompetitionEffectiveExercisePace] = []
     @State private var editingExercise: ATHLTHCompetitionPaceExercise?
     @State private var expandedExercises = false
     @State private var option: ATHLTHCompetitionPaceOption?
@@ -2016,7 +2033,10 @@ private struct ATHLTHCompetitionPaceCard: View {
             let rows: [ATHLTHCompetitionPaceGoal] = options.isEmpty ? [] : try await client.from("athlth_competition_pace_goals")
                 .select().eq("tournament_id", value: tournamentID).execute().value
             let overrides: [ATHLTHCompetitionExercisePaceGoal] = options.isEmpty ? [] : try await client.from("athlth_competition_exercise_pace_goals")
-                .select().eq("tournament_id", value: tournamentID).execute().value
+                .select().eq("tournament_id", value: tournamentID).eq("user_id", value: userID).execute().value
+            let effective: [ATHLTHCompetitionEffectiveExercisePace] = options.isEmpty ? [] :
+                try await client.rpc("competition_effective_exercise_paces",
+                    params: ATHLTHCompetitionEffectivePaceParams(p_tournament: tournamentID)).execute().value
             var proposals: [ATHLTHCompetitionPaceProposal] = []
             var latestResponses: [ATHLTHCompetitionPaceResponse] = []
             if options.first?.mode == "shared" {
@@ -2031,10 +2051,18 @@ private struct ATHLTHCompetitionPaceCard: View {
             option = options.first
             goals = rows
             exerciseGoals = overrides
+            effectiveExercisePaces = effective
             sharedProposal = proposals.first
             responses = latestResponses
             loadFailed = false
-        } catch { if !Task.isCancelled { loadFailed = true } }
+        } catch {
+            if !Task.isCancelled {
+                effectiveExercisePaces = []
+                exerciseGoals = []
+                goals = []
+                loadFailed = true
+            }
+        }
     }
 
     @discardableResult @MainActor
@@ -2104,7 +2132,7 @@ private struct ATHLTHCompetitionPaceCard: View {
                     .accessibilityLabel("Endre måltempo for " + exercise.name)
                 }
             }
-            ForEach(Array(exerciseGoals.filter { $0.candidateID == exercise.id && $0.userID != userID }.prefix(8))) { other in
+            ForEach(Array(effectiveExercisePaces.filter { $0.candidateID == exercise.id && $0.userID != userID }.prefix(8))) { other in
                 if !results.contains(where: { $0.candidateID == exercise.id && $0.userID == other.userID && $0.registeredRunningPace != nil }) {
                     HStack {
                         Text(names[other.userID] ?? "Deltaker")
@@ -2122,10 +2150,10 @@ private struct ATHLTHCompetitionPaceCard: View {
                     Text("Registrert").frame(minWidth: 70, alignment: .trailing)
                 }.font(.caption2).foregroundStyle(.secondary)
                 ForEach(Array(finished.prefix(8))) { result in
-                    let explicit = exerciseGoals.first { $0.candidateID == exercise.id && $0.userID == result.userID }
-                    // A missing remote row could be private, so never infer an
-                    // opponent's effective target from their general goal.
-                    let target = result.userID == userID ? value : explicit?.secondsPerKm
+                    // Only the server may decide which effective goal can
+                    // be revealed; a missing row must remain hidden.
+                    let effective = effectiveExercisePaces.first { $0.candidateID == exercise.id && $0.userID == result.userID }
+                    let target = result.userID == userID ? value : effective?.secondsPerKm
                     HStack {
                         Text(result.userID == userID ? "Du" : names[result.userID] ?? "Deltaker").lineLimit(1)
                         Spacer()
