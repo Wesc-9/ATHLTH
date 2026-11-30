@@ -210,6 +210,34 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
         XCTAssertTrue(amrap.contains("15 min"))
     }
 
+    func testCompactFourByFourRecognizesTwoMinuteRecoveriesAndKeepsAllSteps() throws {
+        let id = UUID()
+        var efforts = (0..<4).map { _ in
+            block("Effort", kind: .run, group: id, groupKind: .intervals)
+        }
+        for i in efforts.indices { efforts[i].durationSeconds = 240 }
+        var rests = (0..<3).map { _ in
+            block("Rest", kind: .rest, group: id, groupKind: .intervals)
+        }
+        for i in rests.indices { rests[i].durationSeconds = 120 }
+        let source = [efforts[0], rests[0], efforts[1], rests[1], efforts[2], rests[2], efforts[3]]
+        let summary = try XCTUnwrap(ATHLTHIntervalRecipeEditing.summary(for: id, in: source))
+        let compact = ATHLTHStudioPhaseRenderRows.CompactInterval(summary: summary, members: source)
+        XCTAssertEqual(compact.title, "4 × 4")
+        XCTAssertEqual(compact.effort, "4 × 4 min")
+        XCTAssertEqual(compact.recovery, "3 × 2 min")
+        XCTAssertEqual(source.count, 7)
+        XCTAssertEqual(ATHLTHStudioPhaseRenderRows.make(from: source).count, 1)
+
+        var changed = source
+        changed[2].durationSeconds = 300
+        let changedSummary = try XCTUnwrap(ATHLTHIntervalRecipeEditing.summary(for: id, in: changed))
+        let varied = ATHLTHStudioPhaseRenderRows.CompactInterval(summary: changedSummary, members: changed)
+        XCTAssertNotEqual(varied.title, "4 × 4")
+        XCTAssertTrue(varied.effort.contains(ATHLTHLocalization.choose(english: "Varied", norwegian: "Varierer")))
+        XCTAssertEqual(changed.map(\.editorDragID), source.map(\.editorDragID))
+    }
+
     func testIncompleteIntervalKeepsAllIndividuallyEditableSteps() {
         let group = UUID()
         let steps = [

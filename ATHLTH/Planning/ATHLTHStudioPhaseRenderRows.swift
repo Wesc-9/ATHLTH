@@ -71,6 +71,81 @@ enum ATHLTHStudioPhaseRenderRows {
         }
     }
 
+    /// Compact display of an explicit interval sequence. No recipe rows
+    /// are merged, synthesized or changed by this projection.
+    struct CompactInterval {
+        let title: String
+        let effort: String
+        let recovery: String
+        let recoveryTitle: String
+        let hasRecovery: Bool
+
+        init(summary: ATHLTHIntervalRecipeEditing.Summary, members: [WorkoutTemplateBlock]) {
+            let efforts = members.filter { $0.kind == .run && !$0.isActiveRecovery }
+            let rests = members.filter(\.isRestOrActiveRecovery)
+            let effortSeconds = Self.uniform(efforts.map(\.durationSeconds))
+            let restSeconds = Self.uniform(rests.map(\.durationSeconds))
+            if efforts.count == 4 && effortSeconds == 240 {
+                title = "4 × 4"
+            } else if effortSeconds == 30 && restSeconds == 30 {
+                title = "30/30"
+            } else if effortSeconds == 45 && restSeconds == 15 {
+                title = "45/15"
+            } else if efforts.count > 1, let effortSeconds {
+                title = "\(efforts.count) × " + Self.time(effortSeconds)
+            } else if efforts.count > 1,
+                      let meters = Self.uniform(efforts.map(\.distanceMeters)),
+                      effortSeconds == nil, efforts.allSatisfy({ $0.durationSeconds == nil }) {
+                title = "\(efforts.count) × " + Self.distance(meters)
+            } else {
+                title = Self.tr("Intervals", "Intervaller")
+            }
+            effort = Self.line(efforts)
+            hasRecovery = !rests.isEmpty
+            recovery = rests.isEmpty ? Self.tr("None", "Ingen") : Self.line(rests)
+            recoveryTitle = !rests.isEmpty && rests.allSatisfy(\.isActiveRecovery)
+                ? Self.tr("Active recovery", "Aktiv pause")
+                : Self.tr("Recovery", "Pause")
+        }
+
+        private static func tr(_ en: String, _ no: String) -> String {
+            ATHLTHLocalization.choose(english: en, norwegian: no)
+        }
+
+        private static func uniform(_ values: [Double?]) -> Double? {
+            guard let first = values.first ?? nil,
+                  first.isFinite, first > 0, first <= 1_000_000,
+                  values.allSatisfy({ $0 == first }) else { return nil }
+            return first
+        }
+
+        private static func time(_ seconds: Double) -> String {
+            let n = max(1, Int(seconds.rounded()))
+            if n.isMultiple(of: 60) { return "\(n / 60) min" }
+            if n < 60 { return "\(n) " + tr("sec", "sek") }
+            return String(format: "%d:%02d", n / 60, n % 60)
+        }
+
+        private static func distance(_ meters: Double) -> String {
+            "\(Int(meters.rounded())) m"
+        }
+
+        private static func line(_ items: [WorkoutTemplateBlock]) -> String {
+            let measures: String
+            if let seconds = uniform(items.map(\.durationSeconds)) {
+                measures = time(seconds)
+            } else if items.allSatisfy({ $0.durationSeconds == nil }),
+                      let meters = uniform(items.map(\.distanceMeters)) {
+                measures = distance(meters)
+            } else if items.allSatisfy({ $0.durationSeconds == nil && $0.distanceMeters == nil }) {
+                measures = tr("Manual", "Manuell")
+            } else {
+                measures = tr("Varied", "Varierer")
+            }
+            return "\(items.count) × " + measures
+        }
+    }
+
     /// Presentation only. Use the actual recipe, including the final
     /// recovery flag, rather than describing a synthetic repeat template.
     enum GroupExplanation {
