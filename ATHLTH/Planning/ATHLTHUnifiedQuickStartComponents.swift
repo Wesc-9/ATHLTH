@@ -422,10 +422,12 @@ struct ATHLTHQuickStartToolsRow<Detail: View>: View {
     let advanced: Bool
     @Binding var showOnIPad: Bool
     let iPadAvailable: Bool
+    var activeTools: Set<ATHLTHQuickStartTool> = []
     let detail: (ATHLTHQuickStartTool) -> Detail
 
     @State private var selected: ATHLTHQuickStartTool?
     @State private var basicExpanded = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var confirmSpotifyConnect = false
 
     private var available: [ATHLTHQuickStartTool] {
@@ -435,6 +437,7 @@ struct ATHLTHQuickStartToolsRow<Detail: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
             if !advanced {
+                simpleActiveTools
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) {
                         basicExpanded.toggle()
@@ -460,7 +463,11 @@ struct ATHLTHQuickStartToolsRow<Detail: View>: View {
                 .accessibilityIdentifier("athlth-quick-more-settings")
             }
 
-            if advanced || basicExpanded {
+            if !advanced && basicExpanded {
+                simpleFeatureGrid
+            }
+
+            if advanced {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(available) { tool in
@@ -513,16 +520,16 @@ struct ATHLTHQuickStartToolsRow<Detail: View>: View {
                     .padding(.horizontal, 1)
                 }
 
-                if let selected, selected != .iPad {
-                    VStack(alignment: .leading, spacing: 10) {
-                        detail(selected)
-                    }
-                    .padding(14)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 17))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 17)
-                            .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
-                    }
+            }
+            if let selected, selected != .iPad, available.contains(selected) {
+                VStack(alignment: .leading, spacing: 10) {
+                    detail(selected)
+                }
+                .padding(14)
+                .background(.white, in: RoundedRectangle(cornerRadius: 17))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 17)
+                        .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
                 }
             }
         }
@@ -551,4 +558,78 @@ struct ATHLTHQuickStartToolsRow<Detail: View>: View {
                     norwegian: "Spotify er ikke konfigurert i denne versjonen."))
         }
     }
+
+    private func isActive(_ tool: ATHLTHQuickStartTool) -> Bool {
+        tool == .iPad ? showOnIPad : activeTools.contains(tool)
+    }
+
+    @ViewBuilder
+    private var simpleActiveTools: some View {
+        let active = available.filter { isActive($0) }
+        if !active.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(ATHLTHLocalization.choose(
+                    english: "Active features", norwegian: "Aktive funksjoner"))
+                    .font(.headline)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .accessibilityAddTraits(.isHeader)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 240 : 140), spacing: 8)], spacing: 8) {
+                    ForEach(active) { tool in
+                        simpleToolButton(tool, active: true)
+                    }
+                }
+            }
+        }
+    }
+
+    private var simpleFeatureGrid: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 240 : 140), spacing: 8)], spacing: 8) {
+            ForEach(available.filter { !isActive($0) }) { tool in
+                simpleToolButton(tool, active: false)
+            }
+        }
+    }
+
+    private func simpleToolButton(_ tool: ATHLTHQuickStartTool, active: Bool) -> some View {
+        Button {
+            switch tool {
+            case .iPad:
+                showOnIPad.toggle()
+            case .spotify where !spotify.isConnected:
+                confirmSpotifyConnect = true
+            default:
+                selected = selected == tool ? nil : tool
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: tool.symbol)
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .accessibilityHidden(true)
+                Text(tool.title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: active ? "checkmark.circle.fill" : "plus")
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .accessibilityHidden(true)
+            }
+            .padding(10)
+            .frame(minHeight: 48)
+            .background(active ? ATHLTHPlanDesign.selectedSurface : .white,
+                        in: RoundedRectangle(cornerRadius: 15))
+            .overlay {
+                RoundedRectangle(cornerRadius: 15)
+                    .strokeBorder(ATHLTHPlanDesign.outline,
+                                  lineWidth: selected == tool ? 1.4 : 0.7)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-quick-tool-\(tool.rawValue)")
+        .accessibilityValue(active
+            ? ATHLTHLocalization.choose(english: "Active", norwegian: "Aktiv")
+            : ATHLTHLocalization.choose(english: "Not active", norwegian: "Ikke aktiv"))
+        .accessibilityAddTraits(selected == tool ? .isSelected : [])
+    }
+
 }
