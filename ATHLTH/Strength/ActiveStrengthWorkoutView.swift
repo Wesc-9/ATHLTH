@@ -111,13 +111,12 @@ struct ActiveStrengthWorkoutView: View {
                         ScrollView {
                             VStack(spacing: 18) {
                                 TrainTogetherStatusStrip()
-                                addExerciseCard(workout)
-                                simpleTrackingContent(
-                                    workout: workout
-                                )
-                                recordingStatusCard(
-                                    workout
-                                )
+                                if settings.resolvedAdvancedSetup(for: .strength) {
+                                    addExerciseCard(workout)
+                                } else {
+                                    simpleFreeStrengthCard(workout: workout)
+                                }
+                                recordingStatusCard(workout)
                             }
                             .padding()
                         }
@@ -4591,8 +4590,9 @@ struct ActiveStrengthWorkoutView: View {
                             ).clockDuration,
                             systemImage: "clock"
                         )
-                        .font(.system(size: 15, weight: .bold,
-                                      design: .rounded))
+                        .font(settings.resolvedAdvancedSetup(for: .strength)
+                              ? .system(size: 15, weight: .bold, design: .rounded)
+                              : .title2.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(ATHLTHTheme.primaryText)
                     }
@@ -7783,60 +7783,59 @@ struct ActiveStrengthWorkoutView: View {
         }
     }
 
-    @ViewBuilder
-    private func simpleTrackingContent(workout: StrengthWorkoutLog) -> some View {
-        ATHLTHUnifiedCard {
-            Label("Simple tracking", systemImage: "play.circle.fill")
-                .font(.title3.weight(.bold))
-                .foregroundStyle(ATHLTHTheme.accent)
-
-            Text("Just train. ATHLTH keeps the workout timer running until you press Finish. Sets, reps, weight and rest are not required.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .padding(.top, 6)
-
-            if !workout.exercises.isEmpty {
-                Divider()
-                    .padding(.vertical, 12)
-
-                Text("Planned exercises")
-                    .font(.headline)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(workout.exercises) { exercise in
-                        HStack(spacing: 8) {
-                            Label(exercise.exercise.displayName, systemImage: "dumbbell")
-                                .font(.subheadline)
-                            if exercise.isWarmUpExercise {
-                                Image(systemName: "flame.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(ATHLTHTheme.premiumGold)
-                                    .accessibilityLabel(
-                                        ATHLTHLocalization.choose(
-                                            english: "Warm-up",
-                                            norwegian: "Oppvarming"
-                                        )
-                                    )
-                            }
-                        }
-                    }
+    /// Free strength uses the existing session clock, exercise library and
+    /// live dock. No second clock, set or recording is created by this card.
+    private func simpleFreeStrengthCard(workout: StrengthWorkoutLog) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label(ATHLTHLocalization.choose(
+                english: "YOUR WORKOUT", norwegian: "DIN TRENINGSØKT"),
+                  systemImage: "dumbbell")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            Text(ATHLTHLocalization.choose(
+                english: "Free strength training", norwegian: "Fri styrketrening"))
+                .font(.title.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .accessibilityAddTraits(.isHeader)
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(ATHLTHLocalization.choose(
+                        english: "Active time", norwegian: "Aktiv tid"))
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    Text(strength.elapsedSessionSeconds(
+                        for: workout, at: context.date).clockDuration)
+                        .font(.largeTitle.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .accessibilityElement(children: .combine)
                 }
-                .padding(.top, 8)
-
-                Button {
-                    strength.enableAdvancedTracking()
-                    loadDefaultsFromCurrentSet()
-                } label: {
-                    Label("Enable Advanced Tracking", systemImage: "list.bullet.clipboard.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .padding(.top, 14)
+                .transaction { $0.animation = nil }
             }
+            Divider()
+            Text(ATHLTHLocalization.choose(
+                english: "Train freely. Add an exercise whenever you want to log sets.",
+                norwegian: "Tren fritt. Legg til en øvelse når du ønsker å registrere sett."))
+                .font(.subheadline)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            Button {
+                showingAIExercisePlanner = true
+            } label: {
+                Label(ATHLTHLocalization.choose(
+                    english: "Help me choose an exercise", norwegian: "Hjelp meg å velge øvelse"),
+                      systemImage: "sparkles")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            // The existing sticky dock is the single Add exercise action.
         }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .athlthPlanCard(radius: 24)
+        .accessibilityIdentifier("athlth-simple-live-strength")
     }
-
-
 
     private func formatWeight(
         _ value: Double
