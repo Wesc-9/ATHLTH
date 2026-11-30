@@ -107,6 +107,7 @@
   "clamshells-hold": "Statisk musling",
   "close-grip-bench-press": "Smal benkpress med stang",
   "close-grip-lat-pulldown": "Nedtrekk med smalt nøytralt grep",
+  "close-stance-leg-press": "Beinpress med smal fotstilling",
   "cocoons": "Cocoon crunch",
   "concentration-curl": "Konsentrasjonscurl med manual",
   "cross-body-hammer-curl": "Hammercurl på skrå over kroppen",
@@ -254,5 +255,6 @@
   "wide-grip-bench-press": "Benkpress med bredt grep",
   "wide-grip-push-ups": "Armheving med bred håndstilling",
   "wide-grip-seated-cable-row": "Sittende kabelroing med bredt grep",
+  "wide-stance-leg-press": "Beinpress med bred fotstilling",
   "zottman-curl": "Zottman-curl med manualer"
 }

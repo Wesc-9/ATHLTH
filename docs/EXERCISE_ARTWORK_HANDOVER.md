@@ -2,6 +2,8 @@
 
 ## Videreføring på release/v3.0.9
 
+- Beinpress med smal fotstilling (`close-stance-leg-press`) og bred fotstilling (`wide-stance-leg-press`) har tre ATHLTH-bilder hver og øvelsestekst på bokmål og engelsk. Skrå kameravinkel bakfra viser fotplasseringen; brystmerket er ute av syne fra denne vinkelen.
+
 - Konsentrasjonscurl med manual (`concentration-curl`) og hammercurl med tau i kabel (`cable-hammer-curl`) har tre ATHLTH-bilder hver og bruker de eksisterende tekstene på bokmål og engelsk.
 - Sittende bicepscurl med manualer (`seated-dumbbell-curl`) og bicepscurl med stang på Scott-benk (`barbell-preacher-curl`) har også tre ATHLTH-bilder hver og bruker de gjennomgåtte tekstene på begge språk.
 - Hammercurl på skrå over kroppen (`cross-body-hammer-curl`) og tricepsstrekk bakover med manual (`tricep-kickback`) har tre ATHLTH-bilder hver. Bruk korrekt armstilling for hver fase og behold samme kameravinkel gjennom serien. La kropp, klær og utstyr overlappe naturlig fra den vinkelen.

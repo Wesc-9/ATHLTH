@@ -2375,6 +2375,28 @@
       ]
     }
   },
+  "close-stance-leg-press": {
+    "summary": "Beinpress i skrått apparat med smal fotstilling.",
+    "instructions": [
+      "Sitt med ryggen mot puten, plasser føttene tett sammen midt på fotplaten og ta tak i håndtakene.",
+      "Press sleden opp med hele foten til beina er nesten strake. La knærne følge tærnes retning.",
+      "Senk sleden kontrollert mens ryggen hviler mot puten."
+    ],
+    "tips": [
+      "Hold hælene mot fotplaten gjennom hele bevegelsen."
+    ],
+    "english": {
+      "summary": "A narrow-stance leg press on an angled sled machine.",
+      "instructions": [
+        "Sit with your back against the pad, place your feet close together near the center of the footplate, and grasp the handles.",
+        "Press through your whole feet until your legs are nearly straight, keeping your knees in line with your toes.",
+        "Lower the sled under control with your back supported by the pad."
+      ],
+      "tips": [
+        "Keep your heels in contact with the footplate throughout the movement."
+      ]
+    }
+  },
   "cocoons": {
     "summary": "En crunch der knær og hender føres mot hverandre.",
     "instructions": [
@@ -5606,6 +5628,28 @@
       ],
       "tips": [
         "Keep the shoulders relaxed as the bar comes in."
+      ]
+    }
+  },
+  "wide-stance-leg-press": {
+    "summary": "Beinpress i skrått apparat med bred fotstilling.",
+    "instructions": [
+      "Sitt med ryggen mot puten, plasser føttene bredt på fotplaten med tærne litt utover og ta tak i håndtakene.",
+      "Press sleden opp med hele foten til beina er nesten strake. La knærne følge tærnes retning.",
+      "Senk sleden kontrollert mens ryggen hviler mot puten."
+    ],
+    "tips": [
+      "Hold hælene mot fotplaten gjennom hele bevegelsen."
+    ],
+    "english": {
+      "summary": "A wide-stance leg press on an angled sled machine.",
+      "instructions": [
+        "Sit with your back against the pad, place your feet wide apart on the footplate with your toes turned slightly outward, and grasp the handles.",
+        "Press through your whole feet until your legs are nearly straight, keeping your knees in line with your toes.",
+        "Lower the sled under control with your back supported by the pad."
+      ],
+      "tips": [
+        "Keep your heels in contact with the footplate throughout the movement."
       ]
     }
   },
