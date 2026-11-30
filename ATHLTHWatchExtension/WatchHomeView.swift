@@ -59,8 +59,8 @@ struct WatchHomeView: View {
                 let compact = proxy.size.width < 180
                 let spacing: CGFloat = compact ? 4 : 5
                 let headerHeight: CGFloat = 30
-                let quickHeight: CGFloat = 52
-                let cardHeight = max(0, proxy.size.height - headerHeight - quickHeight - spacing * 2 - 4)
+                let quickHeight: CGFloat = compact ? 54 : 58
+                let cardHeight = max(0, proxy.size.height - headerHeight - quickHeight - spacing * 2 - 2)
                 VStack(spacing: spacing) {
                     header.frame(height: headerHeight)
                     HStack(spacing: spacing) {
@@ -70,11 +70,14 @@ struct WatchHomeView: View {
                     quickActions(height: quickHeight)
                 }
                 .padding(.horizontal, 5)
-                .padding(.vertical, 2)
+                .padding(.bottom, 2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .background(WatchTheme.planCanvas.ignoresSafeArea())
                 .foregroundStyle(WatchTheme.planInk)
             }
+            // Reclaim the unused navigation inset on the dashboard only.
+            // Keep the top system safe area intact for the watchOS clock.
+            .ignoresSafeArea(.container, edges: .bottom)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: WatchShortcutDestination.self) { target in
                 switch target {
@@ -197,12 +200,12 @@ struct WatchHomeView: View {
         Button { shortcutPath.append(.planned) } label: {
             GeometryReader { proxy in
                 let next = upcoming.first
-                ZStack(alignment: .bottomLeading) {
+                ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 14).fill(Color(red: 0.24, green: 0.19, blue: 0.15))
                     Image(next?.kind == .strength ? "WatchHomeStrength" : next?.kind == .walking ? "WatchHomeWalking" : "WatchHomeRunning")
                         .resizable().scaledToFill()
                         .frame(width: proxy.size.width, height: proxy.size.height).clipped()
-                    LinearGradient(colors: [.black.opacity(0.03), .black.opacity(0.24), .black.opacity(0.88)], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(colors: [.black.opacity(0.82), .black.opacity(0.62), .black.opacity(0.30)], startPoint: .topLeading, endPoint: .bottomTrailing)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 3) {
                             Image(systemName: "calendar").font(.system(size: 8))
@@ -227,7 +230,7 @@ struct WatchHomeView: View {
                         } else {
                             Text(tr("Open schedule", "Se kalender")).font(.system(size: 8))
                         }
-                    }.padding(6).foregroundStyle(.white)
+                    }.padding(6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).foregroundStyle(.white)
                 }.clipShape(RoundedRectangle(cornerRadius: 14))
             }
         }.buttonStyle(.plain).accessibilityLabel(tr("Next planned workout", "Neste planlagte økt"))
