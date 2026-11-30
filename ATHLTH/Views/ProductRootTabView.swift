@@ -1359,7 +1359,8 @@ struct ATHLTHHomeView: View {
             ATHLTHPinnedHeroLayout(
                 accent: ATHLTHTrainDesign.gold.opacity(0.16),
                 pullDownFadeBridge: true,
-                warmHomePalette: true
+                warmHomePalette: true,
+                performanceArea: .home
             ) {
                 ZStack(alignment: .topTrailing) {
                     ATHLTHHomeDashboardHero(
