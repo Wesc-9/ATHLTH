@@ -2,10 +2,14 @@ name: ATHLTH Home Scroll Performance
 on:
   workflow_dispatch:
   push:
-    branches: [release/v3.0.8]
+    branches: [release/v3.0.9]
     paths:
       - UITests/**
       - ATHLTH/Home/**
+      - ATHLTH/Diagnostics/**
+      - ATHLTH/Exercises/**
+      - ATHLTH/DesignSystem/**
+      - ATHLTH/Backend/ATHLTHStorageImage.swift
       - ATHLTH/Views/ProductRootTabView.swift
       - project.yml
       - .github/workflows/home-scroll-performance.yml
