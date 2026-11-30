@@ -15053,13 +15053,14 @@ private struct LobbyInvitationPacePicker: View {
                 Text(tr("No shared goal", "Ikke del av invitasjonen")).tag("none")
                 Text(tr("Shared suggested pace", "Felles måltempo")).tag("shared")
                 Text(tr("Private pace · fastest runner", "Skjult måltempo · hvem løper raskest")).tag("hidden")
+                Text(tr("Personal pace · no reply required", "Personlig måltempo · ingen svar kreves")).tag("open")
             }
             .pickerStyle(.menu)
             if mode != "none" {
                 TextField(tr("e.g. 5:30 /km", "F.eks. 5:30 /km"), text: $paceText)
                     .keyboardType(.numbersAndPunctuation)
                     .font(.subheadline)
-                Text(mode == "hidden" ? tr("Each runner chooses a private goal. Only actual results are compared.", "Hver løper velger sitt eget skjulte mål. Bare faktiske resultater sammenlignes.") : tr("Your partner can accept the suggestion, choose another goal or run without a goal.", "Vennen kan godta forslaget, velge eget mål eller løpe uten mål."))
+                Text(mode == "hidden" ? tr("Each runner chooses a goal or no goal. A goal may be shown after both finish or kept private.", "Hver løper velger eget mål eller ingen mål. Måltempo kan vises etter at begge er ferdige, eller holdes privat.") : mode == "open" ? tr("Your partner can choose their own goal without replying to yours.", "Vennen kan sette eget måltempo uten å svare på ditt.") : tr("Your partner can accept the suggestion, choose another goal or run without a goal.", "Vennen kan godta forslaget, velge eget mål eller løpe uten mål."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
