@@ -1,4 +1,5 @@
 import SwiftUI
+import MapKit
 
 /// One visual language for Train Together discovery, scheduling, invitations,
 /// lobby, live progress, meetup and chat. Presentation-only; no state changes.
@@ -542,7 +543,11 @@ struct ATHLTHLobbyPeopleCard: View {
                 }
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 78), spacing: 8)], spacing: 14) {
-                    ForEach(markers) { person in tile(person, size: 44) }
+                    ForEach(Array(markers.prefix(8))) { person in tile(person, size: 44) }
+                }
+                if markers.count > 8 {
+                    Text("+\(markers.count - 8) " + ATHLTHLocalization.choose(english: "more participants", norwegian: "flere deltakere"))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -567,5 +572,34 @@ struct ATHLTHLobbyPeopleCard: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
+    }
+}
+
+
+struct ATHLTHLobbyMeetingMapCard: View {
+    let name: String
+    let latitude: Double?
+    let longitude: Double?
+
+    var body: some View {
+        if let latitude, let longitude, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(latitude: latitude, longitude: longitude)) {
+            let coordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+            ATHLTHTrainTogetherSurface {
+                Text(ATHLTHLocalization.choose(english: "Meeting point", norwegian: "Oppmøteplass")).font(.headline)
+                Map(initialPosition: .region(MKCoordinateRegion(center: coordinate, span: MKCoordinateSpan(latitudeDelta: 0.008, longitudeDelta: 0.008)))) {
+                    Marker(name, coordinate: coordinate)
+                }
+                .id("\(latitude),\(longitude)")
+                .frame(height: 160)
+                .clipShape(RoundedRectangle(cornerRadius: 13))
+                if let url = URL(string: "https://maps.apple.com/?ll=\(latitude),\(longitude)") {
+                    Link(destination: url) {
+                        Label(ATHLTHLocalization.choose(english: "Directions in Maps", norwegian: "Veibeskrivelse i Kart"), systemImage: "arrow.triangle.turn.up.right.diamond")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                    }
+                }
+            }
+        }
     }
 }
