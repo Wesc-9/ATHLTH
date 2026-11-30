@@ -1720,3 +1720,62 @@ private struct SocialWorkoutCompanionSheet:
         )
     }
 }
+
+
+/// A foreground iPhone relay for the active shared recording only. Reuses
+/// authoritative social state; does not download chat or send private pace.
+@MainActor
+enum ATHLTHSharedWatchProgressRelay {
+    static func snapshot(sessionID: UUID, ownerID: UUID, social: SocialStore) async -> WatchSharedWorkoutProgress? {
+        let client = SupabaseEnvironment.client
+        guard client.auth.currentUser?.id == ownerID,
+              social.recordingWorkoutSessionID == sessionID else { return nil }
+        do {
+            try await social.refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
+            let rows: [SocialWorkoutLiveStateRecord] = try await client.from("social_workout_live_states")
+                .select().eq("session_id", value: sessionID).limit(12).execute().value
+            guard !Task.isCancelled, client.auth.currentUser?.id == ownerID,
+                  social.recordingWorkoutSessionID == sessionID,
+                  let session = social.workoutSessions.first(where: { $0.id == sessionID }) else { return nil }
+            let participants = social.workoutParticipants.filter {
+                $0.sessionID == sessionID && ($0.state == .creator || $0.state == .accepted)
+            }
+            guard let start = participants.first(where: { $0.userID == ownerID })?.workoutStartedAt,
+                  participants.count > 1 else { return nil }
+            let target = session.invitePayload?.workout.targetDistanceKilometers
+                ?? session.invitePayload?.route?.distanceKilometers
+            let people = participants.sorted {
+                if $0.userID == ownerID { return $1.userID != ownerID }
+                if $1.userID == ownerID { return false }
+                return $0.userID.uuidString < $1.userID.uuidString
+            }.prefix(8).map { person -> WatchSharedWorkoutProgress.Person in
+                let state = rows.first { $0.userID == person.userID }
+                let payload = state?.payload
+                let progress = payload?.progress ?? payload?.exercises.flatMap(SocialWorkoutProgress.strength)
+                let fraction: Double?
+                if person.workoutFinishedAt != nil {
+                    // Ending early is not necessarily reaching the goal.
+                    fraction = progress?.fraction ?? distanceFraction(payload?.distanceMeters, target)
+                } else if person.workoutStartedAt == nil {
+                    fraction = 0
+                } else {
+                    fraction = distanceFraction(payload?.distanceMeters, target) ?? progress?.fraction
+                }
+                return .init(id: person.userID,
+                    name: person.userID == ownerID ? ATHLTHLocalization.choose(english: "You", norwegian: "Du") : String(person.displayNameSnapshot.prefix(40)),
+                    fraction: fraction,
+                    exercise: payload?.progressItems?.first(where: { $0.current })?.title ?? payload?.exercises?.first(where: { $0.current })?.name ?? payload?.currentTitle,
+                    completed: progress?.completed, total: progress?.total,
+                    finished: person.workoutFinishedAt != nil, started: person.workoutStartedAt != nil,
+                    updatedAt: state?.updatedAt)
+            }
+            return .init(ownerID: ownerID, sessionID: sessionID, ownStartedAt: start, updatedAt: Date(), people: Array(people))
+        } catch { return nil }
+    }
+
+    private static func distanceFraction(_ meters: Double?, _ kilometers: Double?) -> Double? {
+        guard let meters, let kilometers, meters.isFinite, kilometers.isFinite,
+              kilometers > 0, meters >= 0 else { return nil }
+        return min(1, meters / (kilometers * 1000))
+    }
+}

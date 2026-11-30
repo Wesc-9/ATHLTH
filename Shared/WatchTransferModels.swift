@@ -3025,3 +3025,26 @@ enum ATHLTHWatchDiagnosticTransport {
         case haptic, speech, workoutPackage, coachPipeline
     }
 }
+
+
+/// Ephemeral, minimal participant progress; deliberately no target pace,
+/// heart rate, position coordinates or other private workout measurements.
+struct WatchSharedWorkoutProgress: Codable, Hashable {
+    static let transportKind = "sharedWorkoutProgress"
+    struct Person: Codable, Hashable, Identifiable {
+        let id: UUID
+        let name: String
+        let fraction: Double?
+        let exercise: String?
+        let completed: Int?
+        let total: Int?
+        let finished: Bool
+        let started: Bool
+        let updatedAt: Date?
+    }
+    let ownerID: UUID
+    let sessionID: UUID
+    let ownStartedAt: Date
+    let updatedAt: Date
+    let people: [Person]
+}

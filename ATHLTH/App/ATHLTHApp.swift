@@ -2188,6 +2188,21 @@ struct AppRootView: View {
                 }
             }
         }
+        .task(id: "watch-shared-progress-\(appSession.profile.userID)-\(social.recordingWorkoutSessionID?.uuidString ?? "none")-\(scenePhase == .active)-\(watchConnection.watchWorkoutActivityState?.isActive == true)") {
+            guard ATHLTHDeviceRole.isIPhone, appSession.signedIn, scenePhase == .active,
+                  watchConnection.watchWorkoutActivityState?.isActive == true,
+                  let id = social.recordingWorkoutSessionID else { return }
+            let owner = appSession.profile.userID
+            while !Task.isCancelled, appSession.signedIn, appSession.profile.userID == owner,
+                  social.recordingWorkoutSessionID == id, watchConnection.watchWorkoutActivityState?.isActive == true {
+                if watchConnection.reachable,
+                   let snapshot = await ATHLTHSharedWatchProgressRelay.snapshot(sessionID: id, ownerID: owner, social: social),
+                   !Task.isCancelled, appSession.profile.userID == owner {
+                    watchConnection.sendSharedWorkoutProgress(snapshot)
+                }
+                do { try await Task.sleep(for: .seconds(5)) } catch { break }
+            }
+        }
         .task(id: "competition-reporting-\(appSession.signedIn)-\(appSession.profile.userID)-\(scenePhase == .active)") {
             guard appSession.signedIn, scenePhase == .active else { return }
             let ownerID = appSession.profile.userID

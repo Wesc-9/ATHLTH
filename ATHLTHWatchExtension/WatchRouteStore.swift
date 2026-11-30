@@ -62,6 +62,7 @@ final class WatchRouteStore: NSObject, ObservableObject {
     // SwiftUI root and the HealthKit remote-launch delegate.
     static let shared = WatchRouteStore()
 
+    @Published private(set) var sharedWorkoutProgress: WatchSharedWorkoutProgress?
     @Published private(set) var automaticStartCountdownSeconds: Int?
 
     func setAutomaticStartCountdown(_ seconds: Int?) {
@@ -174,6 +175,7 @@ final class WatchRouteStore: NSObject, ObservableObject {
         }
         // Do not alter the account captured by an already-running workout.
         if companionAccountID != transfer.ownerID {
+            sharedWorkoutProgress = nil
             homeDashboard = nil
             todayWorkouts = []
             todayWorkout = nil
@@ -1174,6 +1176,20 @@ final class WatchRouteStore: NSObject, ObservableObject {
                     WatchTransferMetadataKey.kind
                 ] as? String
         else {
+            replyHandler?([:])
+            return
+        }
+
+        if rawKind == WatchSharedWorkoutProgress.transportKind {
+            if let data = payload[WatchTransferMetadataKey.payload] as? Data,
+               let snapshot = try? JSONDecoder().decode(WatchSharedWorkoutProgress.self, from: data) {
+                Task { @MainActor [weak self] in
+                    guard let self, snapshot.ownerID == self.companionAccountID,
+                          snapshot.updatedAt >= (self.sharedWorkoutProgress?.updatedAt ?? .distantPast),
+                          abs(Date().timeIntervalSince(snapshot.updatedAt)) <= 30 else { return }
+                    self.sharedWorkoutProgress = snapshot
+                }
+            }
             replyHandler?([:])
             return
         }

@@ -1113,6 +1113,17 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         )
     }
 
+    /// Live participant snapshots are never queued for later delivery.
+    func sendSharedWorkoutProgress(_ progress: WatchSharedWorkoutProgress) {
+        guard currentATHLTHAccountID == progress.ownerID,
+              let session, session.activationState == .activated, session.isReachable,
+              let data = try? JSONEncoder().encode(progress) else { return }
+        session.sendMessage([
+            WatchTransferMetadataKey.kind: WatchSharedWorkoutProgress.transportKind,
+            WatchTransferMetadataKey.payload: data
+        ], replyHandler: nil, errorHandler: nil)
+    }
+
     func sendLiveSurfaceContext(
         _ context: ATHLTHLiveWorkoutContext
     ) {

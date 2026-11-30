@@ -191,6 +191,16 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     /// The original ATHLTH identity of the *current* HealthKit recording.
     /// Read-only: prepared-card confirmation must never infer it from state.
     var activeWorkoutIdentity: UUID? { universalWorkoutID }
+
+    /// Require the same signed-in recording and a matching real start time;
+    /// a cached social session must not appear on the next workout.
+    func matchesSharedProgress(_ snapshot: WatchSharedWorkoutProgress) -> Bool {
+        guard (state == .running || state == .paused),
+              workoutOwnerID == snapshot.ownerID,
+              let startedAt,
+              abs(startedAt.timeIntervalSince(snapshot.ownStartedAt)) <= 90 else { return false }
+        return true
+    }
     // Set only by a named planned card, never guessed from a workout title.
     private var plannedCalendarSessionID: UUID?
     /// Immutable within one HealthKit workout, even if iPhone changes user.
