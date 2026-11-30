@@ -83,7 +83,7 @@ struct ATHLTHUnifiedPlansLibraryView: View {
             case .athlth:
                 TrainingPlanLibraryView()
             case .mine:
-                MyTrainingPlansLibraryView(onOpenPlan: onOpenPlan)
+                MyTrainingPlansLibraryView(onOpenPlan: onOpenPlan, showsFavoritesFilter: false)
             case .favorites:
                 LibraryFavoritesView(initialKind: .plan)
             }
@@ -110,11 +110,7 @@ struct ATHLTHUnifiedWorkoutsLibraryView: View {
             case .athlth:
                 WorkoutTemplateLibraryView(onStartRunning: onStartRunning)
             case .mine:
-                if let onStartRunning {
-                    LibrarySavedWorkoutsHubView(onStartRunning: onStartRunning)
-                } else {
-                    MyWorkoutTemplatesView()
-                }
+                LibrarySavedWorkoutsHubView(onStartRunning: onStartRunning)
             case .favorites:
                 LibraryFavoritesView(onStartRunning: onStartRunning, initialKind: .workout)
             }
@@ -578,7 +574,7 @@ struct LibraryHubCollectionRow: View {
 struct LibrarySavedWorkoutsHubView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var runningLibrary: RunningWorkoutLibraryStore
-    let onStartRunning: (RunningWorkoutTemplate) -> Void
+    let onStartRunning: ((RunningWorkoutTemplate) -> Void)?
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -611,7 +607,8 @@ struct LibrarySavedWorkoutsHubView: View {
                 NavigationLink {
                     RunningWorkoutLibraryView(
                         source: .mine,
-                        onStart: onStartRunning
+                        onStart: onStartRunning,
+                        showsFavoritesFilter: false
                     )
                 } label: {
                     LibraryHubCollectionRow(
@@ -4305,6 +4302,7 @@ struct PersonalizeTrainingPlanView: View {
 struct MyTrainingPlansLibraryView: View {
     var onOpenPlan: ((UUID) -> Void)? = nil
     var onCreatePlan: (() -> Void)? = nil
+    var showsFavoritesFilter = true
 
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
@@ -4349,7 +4347,7 @@ struct MyTrainingPlansLibraryView: View {
     ) -> Bool {
         (normalizedQuery.isEmpty ||
          plan.title.localizedStandardContains(normalizedQuery)) &&
-        (!favoritesOnly || favoriteIDs.contains(plan.id.uuidString))
+        (!showsFavoritesFilter || !favoritesOnly || favoriteIDs.contains(plan.id.uuidString))
     }
 
     private var cardColumns: [GridItem] {
@@ -4362,7 +4360,7 @@ struct MyTrainingPlansLibraryView: View {
     }
 
     var body: some View {
-        let favoriteIDs: Set<String> = favoritesOnly
+        let favoriteIDs: Set<String> = showsFavoritesFilter && favoritesOnly
             ? Set(favorites.favorites.lazy
                 .filter { $0.itemType == .plan }
                 .map(\.itemID))
@@ -4428,6 +4426,7 @@ struct MyTrainingPlansLibraryView: View {
                         columns: $preferredColumns
                     )
                 }
+                if showsFavoritesFilter {
                 HStack(spacing: 8) {
                     Button { favoritesOnly.toggle() } label: {
                         Label(ATHLTHLocalization.choose(
@@ -4443,6 +4442,7 @@ struct MyTrainingPlansLibraryView: View {
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(favoritesOnly ? [.isSelected] : [])
                     Spacer(minLength: 0)
+                }
                 }
                 if searchExpanded || !query.isEmpty {
                     ATHLTHLibrarySearchField(
@@ -5956,6 +5956,9 @@ struct LibraryFavoritesView: View {
         WorkoutTemplateCatalogStore()
     @State private var selectedKind: LibraryFavoriteKind?
     @State private var ownExerciseFavoritesOnly = false
+    @State private var eligibleCompoundIDs: Set<String> = []
+    @State private var ownedCompoundIDs: Set<String> = []
+    @State private var compoundAccount: UUID?
     @State private var libraryWidth: CGFloat = 390
     @State private var searchQuery = ""
     @State private var visibleLimit = ATHLTHLibraryPagination.pageSize
@@ -5970,12 +5973,42 @@ struct LibraryFavoritesView: View {
         )
     }
 
+    private var eligibleFavorites: [LibraryFavoriteRecord] {
+        favorites.favorites.filter { item in
+            guard item.itemType == .exercise else { return true }
+            if item.itemID.hasPrefix("athlth-main:") || item.itemID.hasPrefix("athlth-personal-main:") {
+                return compoundAccount == session.profile.userID && eligibleCompoundIDs.contains(item.itemID)
+            }
+            if let id = UUID(uuidString: item.itemID), let entry = exerciseLibrary.entry(withID: id) {
+                return !ExerciseLibraryStore.isRetiredNativeDuplicate(entry) &&
+                    ATHLTHFreeStrengthLibraryPresentation.includesInExerciseResults(sourceIdentifier: entry.sourceIdentifier)
+            }
+            // Preserve unknown remote exercise favorites until their source loads.
+            return true
+        }
+    }
+
+    private func refreshCompoundFavorites() {
+        guard session.signedIn, initialKind == nil || initialKind == .exercise else {
+            eligibleCompoundIDs = []; ownedCompoundIDs = []; compoundAccount = nil; return
+        }
+        let owner = session.profile.userID
+        let items = ATHLTHCompoundExerciseCatalog.build(
+            running: RunningWorkoutLibraryStore.builtInTemplates,
+            workoutCatalog: workoutLibrary.entries,
+            saved: ATHLTHWorkoutMainSectionLibrary.explicitExercises(userID: owner)
+        )
+        eligibleCompoundIDs = Set(items.map(\.id))
+        ownedCompoundIDs = Set(items.filter(\.isPersonal).map(\.id))
+        compoundAccount = owner
+    }
+
     private var displayedFavorites: [LibraryFavoriteRecord] {
         let kindFiltered: [LibraryFavoriteRecord]
         if let kind = initialKind ?? selectedKind {
-            kindFiltered = favorites.favorites.filter { $0.itemType == kind }
+            kindFiltered = eligibleFavorites.filter { $0.itemType == kind }
         } else {
-            kindFiltered = favorites.favorites
+            kindFiltered = eligibleFavorites
         }
         let normalizedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let searchMatches = kindFiltered.filter {
@@ -5988,7 +6021,8 @@ struct LibraryFavoritesView: View {
             let ownedIDs = Set(exerciseLibrary.customExercises.map(\.id))
             visible = searchMatches.filter {
                 $0.itemType == .exercise &&
-                    UUID(uuidString: $0.itemID).map { ownedIDs.contains($0) } == true
+                    (UUID(uuidString: $0.itemID).map { ownedIDs.contains($0) } == true ||
+                     (compoundAccount == session.profile.userID && ownedCompoundIDs.contains($0.itemID)))
             }
         } else {
             visible = searchMatches
@@ -6036,7 +6070,7 @@ struct LibraryFavoritesView: View {
                 ) {
                     HStack(spacing: 8) {
                         LibraryStatPill(
-                            value: "\(favorites.favorites.count)",
+                            value: "\(eligibleFavorites.count)",
                             label: ATHLTHLocalization.choose(
                                 english: "saved", norwegian: "lagret"
                             ),
@@ -6046,7 +6080,7 @@ struct LibraryFavoritesView: View {
 
                         if let selectedKind {
                             LibraryStatPill(
-                                value: "\(favorites.count(for: selectedKind))",
+                                value: "\(eligibleFavorites.filter { $0.itemType == selectedKind }.count)",
                                 label: selectedKind.title.lowercased(),
                                 icon: selectedKind.systemImage,
                                 tint: favoriteTint(selectedKind)
@@ -6280,7 +6314,12 @@ struct LibraryFavoritesView: View {
             english: "Favorites", norwegian: "Favoritter"
         ))
         .navigationBarTitleDisplayMode(.inline)
-        .task {
+        .onChange(of: workoutLibrary.entries) { _, _ in refreshCompoundFavorites() }
+        .onReceive(NotificationCenter.default.publisher(for: .athlthTrainingDataDidChange)) { notification in
+            if notification.object as? UUID == session.profile.userID { refreshCompoundFavorites() }
+        }
+        .task(id: session.profile.userID) {
+            refreshCompoundFavorites()
             recents.refresh()
             await favorites.refresh()
             // Standalone tabs should not fetch three unrelated catalogues
@@ -6291,7 +6330,10 @@ struct LibraryFavoritesView: View {
             case .workout:
                 await workoutLibrary.refresh()
             case .exercise:
-                await exerciseLibrary.refresh()
+                async let exerciseRefresh: Void = exerciseLibrary.refresh()
+                async let catalogRefresh: Void = workoutLibrary.refresh()
+                _ = await (exerciseRefresh, catalogRefresh)
+                refreshCompoundFavorites()
             case .route:
                 break // Route detail loader fetches only the opened route.
             case nil:
@@ -6372,9 +6414,9 @@ struct LibraryFavoritesView: View {
             } else if item.itemID.hasPrefix("athlth-main:") ||
                       item.itemID.hasPrefix("athlth-personal-main:") {
                 let available = ATHLTHCompoundExerciseCatalog.build(
-                    running: runningLibrary.allTemplates,
+                    running: RunningWorkoutLibraryStore.builtInTemplates,
                     workoutCatalog: workoutLibrary.entries,
-                    saved: ATHLTHWorkoutMainSectionLibrary.load(
+                    saved: ATHLTHWorkoutMainSectionLibrary.explicitExercises(
                         userID: session.profile.userID
                     )
                 )
@@ -6560,7 +6602,7 @@ struct LibraryFavoritesView: View {
     }
 
     private var favoriteKindsInUse: Int {
-        Set(favorites.favorites.map(\.itemType)).count
+        Set(eligibleFavorites.map(\.itemType)).count
     }
 
     private func favoriteTint(
