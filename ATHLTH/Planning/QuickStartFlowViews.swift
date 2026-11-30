@@ -1893,7 +1893,8 @@ struct RunQuickStartSheet: View {
                                         ATHLTHLocalization.choose(
                                             english: "Choose a workout",
                                             norwegian: "Velg en treningsøkt"
-                                        )
+                                        ),
+                            environment: $environment
                         )
                     }
                     if environment == .treadmill {
@@ -4703,22 +4704,6 @@ struct StrengthQuickStartSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     ATHLTHQuickDailyFormAdvice()
-                    ATHLTHWorkoutDetailsCard(
-                        activityTitle: ATHLTHLocalization.choose(
-                            english: "Strength", norwegian: "Styrketrening"
-                        ),
-                        symbol: "dumbbell"
-                    ) {
-                        Label(ATHLTHLocalization.choose(
-                            english: "Free or planned strength workout",
-                            norwegian: "Fri eller planlagt styrkeøkt"
-                        ), systemImage: "list.bullet.rectangle")
-                        .font(.subheadline)
-                        .foregroundStyle(ATHLTHTrainDesign.ink)
-                    }
-
-                    ATHLTHLiveWorkoutPrestartToggle(isOn: $shareThisWorkoutOnIPad)
-
                     ATHLTHBasicActivityHero(
                         title: ATHLTHLocalization.choose(
                             english: "Free strength training",
@@ -4738,9 +4723,11 @@ struct StrengthQuickStartSheet: View {
                         beginWorkout(emptySession)
                     }
 
+                    ATHLTHLiveWorkoutPrestartToggle(isOn: $shareThisWorkoutOnIPad)
+
                     Text(ATHLTHLocalization.choose(
-                        english: "Other ways to train",
-                        norwegian: "Andre måter å trene styrke på"
+                        english: "Make it yours",
+                        norwegian: "Gjør økten til din"
                     ))
                     .font(.system(size: 17, weight: .semibold, design: .serif))
                     .foregroundStyle(ATHLTHTrainDesign.ink)
