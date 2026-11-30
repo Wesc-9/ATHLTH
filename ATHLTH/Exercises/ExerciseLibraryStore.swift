@@ -292,7 +292,11 @@ final class ExerciseLibraryStore: ObservableObject {
 
     init() {
         let signpost = ATHLTHPerformance.begin("ExerciseLibraryStartup")
-        defer { ATHLTHPerformance.end("ExerciseLibraryStartup", id: signpost) }
+        let started = ProcessInfo.processInfo.systemUptime
+        defer {
+            ATHLTHPerformance.end("ExerciseLibraryStartup", id: signpost)
+            ATHLTHPerformance.recordDuration("ExerciseLibraryStartup", since: started)
+        }
         // Prefer a valid persisted snapshot; fall back to the bundled offline catalog.
         // This avoids decoding the same large exercise dataset twice at startup.
         if let shared = Self.sharedPublicSnapshot {
