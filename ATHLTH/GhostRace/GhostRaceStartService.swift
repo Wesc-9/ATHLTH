@@ -141,7 +141,8 @@ enum GhostRaceStartService {
         ghostRace: GhostRaceStore, realtime: ATHLTHRealtimeSocialStore,
         watchConnection: AppleWatchConnectionStore, phoneWorkout: IPhoneWorkoutStore,
         captureDevice: WorkoutCaptureDevice, settings: AppSettingsStore,
-        maximumHeartRateBPM: Double? = nil
+        maximumHeartRateBPM: Double? = nil,
+        validateBeforeStart: (@MainActor () async throws -> Void)? = nil
     ) async throws {
         func failure(_ message: String) -> NSError {
             NSError(domain: "ATHLTH.SoloGhost", code: 1,
@@ -162,11 +163,19 @@ enum GhostRaceStartService {
             throw failure("Apple Watch er ikke klar til å starte.")
         }
         try await watchConnection.requireNoActiveWatchWorkout()
+        if let validateBeforeStart {
+            try await validateBeforeStart()
+            try Task.checkCancellation()
+        }
         guard phoneWorkout.active == nil, !phoneWorkout.hasPendingLaunch,
               !watchConnection.hasActiveIPhoneWorkout,
               !watchConnection.workoutLaunchInProgress else {
             throw failure("En annen treningsøkt er aktiv eller i ferd med å starte.")
         }
+        // Reserve the original phone recorder before any side effects.
+        // Watch keeps its established launch path; no new recording owner.
+        let admissionID = captureDevice == .iPhone ? try ATHLTHWorkoutRecordingArbiter.reserveLaunch() : nil
+        defer { if let admissionID { ATHLTHWorkoutRecordingArbiter.releaseLaunch(admissionID) } }
         transfer.heartRateZoneMaximumBPM = maximumHeartRateBPM
         var audio = settings.audioCoachConfiguration(enabled: settings.audioCoachEnabledByDefault,
                                                     routeDistanceMeters: distanceMeters)
@@ -181,7 +190,7 @@ enum GhostRaceStartService {
         watchConnection.clearGhostRace()
         if captureDevice == .iPhone {
             phoneWorkout.start(walking: false, title: transfer.title,
-                               audioCoach: audio, structuredWorkout: transfer)
+                               audioCoach: audio, structuredWorkout: transfer, admissionID: admissionID)
             guard phoneWorkout.active != nil else {
                 throw failure("Ghost Race kunne ikke starte. Kontroller stedstilgang og aktiv økt.")
             }

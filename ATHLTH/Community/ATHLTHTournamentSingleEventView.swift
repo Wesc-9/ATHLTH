@@ -343,6 +343,12 @@ struct ATHLTHTournamentSingleEventView: View {
 
 private struct ATHLTHSharedEventProgressView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
+    @EnvironmentObject private var settings: AppSettingsStore
+    @EnvironmentObject private var ghostRace: GhostRaceStore
+    @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
     let tournament: ATHLTHTournamentRemote
     let userID: UUID
     let names: [UUID: String]
@@ -355,6 +361,8 @@ private struct ATHLTHSharedEventProgressView: View {
     @State private var reportedCompletion = false
     @State private var reviewing = false
     @State private var autoReporting = false
+    @State private var ghostReview: ATHLTHCompetitionPersonalGhostReview?
+    @State private var preparingGhost = false
     private let cloud = ATHLTHTournamentSingleEventCloud()
 
     private var ownExercises: [ATHLTHSharedEventExerciseRow] {
@@ -475,6 +483,17 @@ private struct ATHLTHSharedEventProgressView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await reload() } }
         }
+        .confirmationDialog("Start med personlig Ghost?",
+            isPresented: Binding(get: { ghostReview != nil }, set: { if !$0 { ghostReview = nil } }),
+            titleVisibility: .visible, presenting: ghostReview) { review in
+                Button("Start løpeøkt") { Task { await startPersonalGhost(review) } }
+                Button("Avbryt", role: .cancel) {}
+            } message: { review in
+                Text(review.title + " · " + ATHLTHLobbyGoalLine.pace(review.pace) +
+                    "/km. Ghost er privat fartshjelp. Resultatet registreres fra originaløkten etterpå.")
+            }
+        .onChange(of: session.profile.userID) { _, _ in ghostReview = nil; reporting = nil }
+        .onChange(of: session.signedIn) { _, signedIn in if !signedIn { ghostReview = nil; reporting = nil } }
         .fullScreenCover(item: $reporting) { item in
             ATHLTHSharedExerciseReportSheet(exercise: item, tournamentID: tournament.id, userID: userID, venue: ATHLTHCompetitionEnvironment(rawValue: tournament.requiredEnvironment) ?? .any) { score, note, source in
                 try await cloud.submitShared(tournamentID: tournament.id, candidateID: item.candidateID,
@@ -551,6 +570,19 @@ private struct ATHLTHSharedEventProgressView: View {
                 Divider()
             }
             if tournament.status == "active" && exercise.canSubmit {
+                if !ATHLTHDeviceRole.isIPad, session.signedIn, session.profile.userID == userID,
+                   ATHLTHCompetitionPersonalGhostPolicy.supports(tournament: tournament, exercise: exercise) {
+                    Button {
+                        Task { await preparePersonalGhost(exercise) }
+                    } label: {
+                        Label("Start med personlig Ghost", systemImage: "figure.run")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }.buttonStyle(.bordered)
+                        .disabled(preparingGhost || phone.active != nil || phone.hasPendingLaunch)
+                    Text("Bruk ditt avklarte måltempo. Ingen egne konkurransepoeng for Ghost.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Button { reporting = exercise } label: {
                     Label("Registrer resultat", systemImage: "plus.circle")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.bronze)
@@ -559,6 +591,71 @@ private struct ATHLTHSharedEventProgressView: View {
             }
         }.padding(15).athlthTrainEditorialCard()
     }
+    @MainActor private func preparePersonalGhost(_ exercise: ATHLTHSharedEventExerciseRow) async {
+        guard !preparingGhost else { return }
+        preparingGhost = true
+        defer { preparingGhost = false }
+        do {
+            ghostReview = try await validatedPersonalGhost(candidateID: exercise.candidateID)
+            errorMessage = nil
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    /// Only the original approved exercise and the current athlete's own
+    /// effective pace may supply the pacer. Never borrow an opponent's pace.
+    @MainActor private func validatedPersonalGhost(candidateID: UUID) async throws -> ATHLTHCompetitionPersonalGhostReview {
+        func unavailable() -> NSError {
+            NSError(domain: "ATHLTH.CompetitionGhost", code: 409,
+                userInfo: [NSLocalizedDescriptionKey:
+                    "Øvelsen er ikke klar til Ghost-start, eller eget måltempo mangler. Du kan fortsatt trene uten Ghost og registrere resultatet."])
+        }
+        guard !ATHLTHDeviceRole.isIPad, session.signedIn, session.profile.userID == userID,
+              phone.recordingAccountID == userID, scenePhase == .active else { throw unavailable() }
+        let tournamentCloud = ATHLTHTournamentCloudService()
+        async let freshEvent = tournamentCloud.currentTournament(id: tournament.id)
+        async let freshEntries = tournamentCloud.entries(for: tournament.id)
+        async let freshRows = cloud.sharedState(tournamentID: tournament.id)
+        let (current, entries, exercises) = try await (freshEvent, freshEntries, freshRows)
+        guard let current, current.status == "active",
+              entries.contains(where: { $0.userID == userID && $0.response == "accepted" && $0.removedAt == nil }),
+              let exercise = exercises.first(where: { $0.candidateID == candidateID && $0.userID == userID }),
+              ATHLTHCompetitionPersonalGhostPolicy.supports(tournament: current, exercise: exercise),
+              let target = exercise.targetValue else { throw unavailable() }
+        let gate = try await ATHLTHCompetitionPaceGate.load(current.id)
+        let paces = try await ATHLTHCompetitionEffectiveExercisePace.load(tournamentID: current.id)
+        guard gate.permitsStart, let pace = paces.first(where: { $0.userID == userID && $0.candidateID == candidateID })?.secondsPerKm,
+              ATHLTHCompetitionPersonalGhostPolicy.validPace(pace),
+              session.signedIn, session.profile.userID == userID, phone.recordingAccountID == userID,
+              scenePhase == .active, !Task.isCancelled,
+              ATHLTHCompetitionPersonalGhostPolicy.supports(tournament: current, exercise: exercise) else { throw unavailable() }
+        return .init(candidateID: candidateID, title: exercise.title, pace: pace,
+            distance: exercise.metric == "distance" ? target : nil,
+            duration: exercise.metric == "duration" ? target : nil)
+    }
+
+    @MainActor private func startPersonalGhost(_ reviewed: ATHLTHCompetitionPersonalGhostReview) async {
+        guard !preparingGhost else { return }
+        preparingGhost = true
+        defer { preparingGhost = false }
+        do {
+            try await GhostRaceStartService.startSoloPace(
+                paceSeconds: reviewed.pace, distanceMeters: reviewed.distance, durationSeconds: reviewed.duration,
+                ghostRace: ghostRace, realtime: realtime, watchConnection: watchConnection, phoneWorkout: phone,
+                captureDevice: .iPhone, settings: settings,
+                maximumHeartRateBPM: ATHLTHHeartRateZones.resolvedMaximumBPM(
+                    configured: session.onboardingProfile?.maximumHeartRateBPM,
+                    dateOfBirth: session.onboardingProfile?.dateOfBirth),
+                validateBeforeStart: {
+                    let fresh = try await validatedPersonalGhost(candidateID: reviewed.candidateID)
+                    guard fresh == reviewed else {
+                        throw NSError(domain: "ATHLTH.CompetitionGhost", code: 409,
+                            userInfo: [NSLocalizedDescriptionKey: "Øvelsen eller måltempoet har endret seg. Se gjennom på nytt."])
+                    }
+                })
+            errorMessage = nil
+        } catch { errorMessage = error.localizedDescription }
+    }
+
     private func mayReview(_ result: ATHLTHSharedEventExerciseRow, own: ATHLTHSharedEventExerciseRow) -> Bool {
         guard tournament.status == "active", result.progress == "submitted", result.score != nil else { return false }
         if tournament.isDuel {
@@ -755,5 +852,44 @@ private struct ATHLTHSharedExerciseReportSheet: View {
         .onChange(of: session.profile.userID) { _, _ in dismiss() }
         .onChange(of: session.signedIn) { _, signedIn in if !signedIn { dismiss() } }
         .presentationDetents([.large])
+    }
+}
+
+
+/// Private pacer setup only; official score and source-workout evidence remain
+/// in the normal competition submission flow.
+struct ATHLTHCompetitionPersonalGhostReview: Equatable {
+    let candidateID: UUID
+    let title: String
+    let pace: Double
+    let distance: Double?
+    let duration: Double?
+}
+
+enum ATHLTHCompetitionPersonalGhostPolicy {
+    static func validPace(_ pace: Double) -> Bool { (120...1800).contains(pace) && pace.isFinite }
+
+    static func supportsTarget(activity: String, metric: String, target: Double?) -> Bool {
+        guard activity == "running", let target, target.isFinite else { return false }
+        switch metric {
+        case "distance": return (200...100_000).contains(target)
+        case "duration": return (60...86_400).contains(target)
+        default: return false
+        }
+    }
+
+    static func supports(tournament: ATHLTHTournamentRemote, exercise: ATHLTHSharedEventExerciseRow) -> Bool {
+        let rules = tournament.raceRules
+        // Do not bypass restricted course, hardware, sprint or equipment
+        // rules. Unsupported cases keep their established reporting flow.
+        guard tournament.status == "active", tournament.singleEventMode,
+              rules.exerciseScoringVersion == 2, rules.discipline == .workout,
+              rules.recordingDevice == .any, rules.routeID == nil,
+              rules.equipmentRules.isEmpty, rules.isValid, rules.isOperational,
+              ["any", "outdoor"].contains(tournament.requiredEnvironment),
+              exercise.canSubmit,
+              rules.endDate.map({ Date() < $0 }) ?? true,
+              tournament.raceSignalAt.map({ Date() >= $0 }) ?? true else { return false }
+        return supportsTarget(activity: exercise.activity, metric: exercise.metric, target: exercise.targetValue)
     }
 }

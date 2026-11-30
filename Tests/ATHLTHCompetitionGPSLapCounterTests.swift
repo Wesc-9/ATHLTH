@@ -169,4 +169,16 @@ final class ATHLTHCompetitionGPSLapCounterTests: XCTestCase {
         XCTAssertFalse(fresh(0, accuracy: 31))
     }
 
+
+    func testPersonalCompetitionGhostUsesExactSupportedRunningTarget() {
+        XCTAssertTrue(ATHLTHCompetitionPersonalGhostPolicy.supportsTarget(activity: "running", metric: "distance", target: 5000))
+        XCTAssertTrue(ATHLTHCompetitionPersonalGhostPolicy.supportsTarget(activity: "running", metric: "duration", target: 360))
+        XCTAssertFalse(ATHLTHCompetitionPersonalGhostPolicy.supportsTarget(activity: "walking", metric: "distance", target: 5000))
+        XCTAssertFalse(ATHLTHCompetitionPersonalGhostPolicy.supportsTarget(activity: "running", metric: "distance", target: 100))
+        XCTAssertFalse(ATHLTHCompetitionPersonalGhostPolicy.supportsTarget(activity: "running", metric: "duration", target: .infinity))
+        XCTAssertFalse(ATHLTHCompetitionPersonalGhostPolicy.supportsTarget(activity: "running", metric: "time", target: 360))
+        XCTAssertTrue(ATHLTHCompetitionPersonalGhostPolicy.validPace(330))
+        XCTAssertFalse(ATHLTHCompetitionPersonalGhostPolicy.validPace(.nan))
+    }
+
 }

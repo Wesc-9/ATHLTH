@@ -670,6 +670,13 @@ struct ATHLTHTournamentCloudService {
         return recent
     }
 
+    /// Single-row refresh immediately before an explicit competition launch.
+    func currentTournament(id: UUID) async throws -> ATHLTHTournamentRemote? {
+        let rows: [ATHLTHTournamentRemote] = try await client
+            .from("athlth_tournaments").select().eq("id", value: id).limit(1).execute().value
+        return rows.first
+    }
+
     func visibleTournaments() async throws -> [ATHLTHTournamentRemote] {
         var list: [ATHLTHTournamentRemote] = []
         let pageSize = 200
