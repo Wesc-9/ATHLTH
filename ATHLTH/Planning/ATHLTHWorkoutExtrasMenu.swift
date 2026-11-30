@@ -3,6 +3,7 @@ import SwiftUI
 /// Lightweight entry points into the existing ATHLTH workout integrations.
 /// Actions are presented separately from the workout-save action.
 struct ATHLTHWorkoutExtrasMenu: View {
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     let onGear: () -> Void
     let onPlanWithFriend: () -> Void
     let onSpotify: () -> Void
@@ -83,21 +84,21 @@ struct ATHLTHWorkoutExtrasMenu: View {
                     Image(systemName: "chevron.down")
                         .font(.caption.weight(.semibold))
                 }
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
                 .padding(.horizontal, 15)
                 .frame(minHeight: 50)
                 .background(.white, in: RoundedRectangle(cornerRadius: 16))
                 .overlay {
                     RoundedRectangle(cornerRadius: 16)
-                        .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
+                        .strokeBorder((advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline), lineWidth: 0.8)
                 }
                 .contentShape(RoundedRectangle(cornerRadius: 16))
             } else {
                 Image(systemName: "gearshape")
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
                     .frame(width: 42, height: 42)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                    .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface), in: Circle())
                     .contentShape(Circle())
             }
         }
@@ -112,6 +113,7 @@ struct ATHLTHWorkoutExtrasMenu: View {
 
 /// Shared entry for session-scoped Audio Coach settings.
 struct ATHLTHAudioCoachEntryLabel: View {
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     let enabled: Bool
 
     var body: some View {
@@ -128,10 +130,10 @@ struct ATHLTHAudioCoachEntryLabel: View {
                 .font(.caption.weight(.semibold))
                 .accessibilityHidden(true)
         }
-        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+        .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHPlanDesign.accentInk))
         .padding(.horizontal, 14)
         .frame(minHeight: 48)
-        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
+        .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface), in: RoundedRectangle(cornerRadius: 12))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

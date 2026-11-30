@@ -4,6 +4,7 @@ import SwiftUI
 /// There is no persistent red delete tray or always-visible delete control.
 /// A normal tap edits; the more menu remains accessible. Swiping never reorders.
 struct ATHLTHPlannedWorkoutStepRow: View {
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     @Environment(\.locale) private var locale
     @AppStorage("settings.measurement") private var measurementRaw = "metric"
     let block: WorkoutTemplateBlock
@@ -190,7 +191,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
             if allowsStructuralEditing {
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(ATHLTHTrainDesign.ink.opacity(0.31))
+                .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink).opacity(0.31))
                 .frame(width: 21, height: rowHeight)
                 .contentShape(Rectangle())
                 .gesture(reorderGesture)
@@ -218,7 +219,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                             Text("\(position)")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(
-                                    isPause ? .secondary : ATHLTHTrainDesign.bronze
+                                    isPause ? .secondary : (advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze)
                                 )
                                 .frame(width: 21)
                             Image(systemName: isActivePause
@@ -229,21 +230,21 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                                         ? "figure.run.treadmill" : block.kind.systemImage)
                                 .font(.system(size: isPause ? 13 : 17))
                                 .foregroundStyle(
-                                    isPause ? .secondary : ATHLTHTrainDesign.ink
+                                    isPause ? .secondary : (advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink)
                                 )
                                 .frame(width: 23)
                             Text(displayedStepTitle)
                                 .font(isPause
                                       ? .caption.weight(.medium)
                                       : .subheadline.weight(.semibold))
-                                .foregroundStyle(ATHLTHTrainDesign.ink)
+                                .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.85)
                             Spacer(minLength: 0)
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text(durationSummary)
                                     .font(.caption.weight(.medium))
-                                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
                                 if let paceSummary {
                                     Text(
                                         [paceSummary, inclineSummary]
@@ -261,7 +262,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                             .minimumScaleFactor(0.8)
                             Text(zoneSummary)
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
                                 .frame(minWidth: 26)
                         }
                         .padding(.leading, 9)
@@ -309,15 +310,15 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                         ), systemImage: "ellipsis")
                         .labelStyle(.iconOnly)
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(ATHLTHTrainDesign.ink)
+                        .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
                         .frame(width: 44, height: rowHeight)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
                 .background(
-                    isPause ? ATHLTHPlanDesign.warmSurface.opacity(0.56)
-                        : ATHLTHPlanDesign.canvas,
+                    isPause ? (advancedColors ? ATHLTHAdvancedWorkoutPalette.neutralSurface : ATHLTHPlanDesign.warmSurface).opacity(0.56)
+                        : (advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas),
                     in: RoundedRectangle(cornerRadius: isPause ? 11 : 15)
                 )
                 .offset(x: swipeOffset)

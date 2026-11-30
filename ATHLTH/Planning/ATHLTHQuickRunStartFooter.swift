@@ -3,6 +3,7 @@ import SwiftUI
 /// One Quick Run start bar. A tap launches now; holding either button
 /// opens the existing immediate, countdown and delayed-start choices.
 struct ATHLTHQuickRunStartFooter: View {
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     let watchAvailable: Bool
     let canStart: Bool
     let starting: Bool
@@ -35,7 +36,7 @@ struct ATHLTHQuickRunStartFooter: View {
             ))
             .font(.system(size: 10, weight: .bold))
             .tracking(1.8)
-            .foregroundStyle(ATHLTHTrainDesign.secondary)
+            .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHTrainDesign.secondary))
 
             HStack(spacing: 10) {
                 deviceButton(.iPhone, label: "iPhone", icon: "iphone")
@@ -55,7 +56,7 @@ struct ATHLTHQuickRunStartFooter: View {
                     ), action: onCancelDelay)
                 }
                 .font(.caption)
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
             } else if !simpleMode {
                 Text(defaultCountdownSeconds > 0
                     ? ATHLTHLocalization.choose(
@@ -65,13 +66,15 @@ struct ATHLTHQuickRunStartFooter: View {
                         english: "Tap to start now · hold a button for more start options.",
                         norwegian: "Trykk for å starte nå · hold inne for startvalg."))
                 .font(.caption2)
-                .foregroundStyle(ATHLTHTrainDesign.secondary)
+                .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHTrainDesign.secondary))
             }
         }
         .padding(14)
-        .background(.regularMaterial)
+        .background {
+            if advancedColors { ATHLTHAdvancedWorkoutPalette.canvas } else { Rectangle().fill(.regularMaterial) }
+        }
         .overlay(alignment: .top) {
-            ATHLTHTrainDesign.rule.opacity(0.7).frame(height: 0.7)
+            (advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHTrainDesign.rule).opacity(0.7).frame(height: 0.7)
         }
         .confirmationDialog(ATHLTHLocalization.choose(english: "Choose watch", norwegian: "Velg klokke"),
                             isPresented: $showingWatchChoice, titleVisibility: .visible) {
@@ -200,14 +203,14 @@ struct ATHLTHQuickRunStartFooter: View {
                 }
                 .disabled(!canStart || starting || !simpleDeviceAvailable)
             }
-            .foregroundStyle(ATHLTHTrainDesign.bronze)
+            .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
 
             if !canStart && !starting {
                 Label(ATHLTHLocalization.choose(
                     english: "Choose the missing workout content before starting.",
                     norwegian: "Velg manglende øktinnhold før du starter."), systemImage: "info.circle")
                     .font(.subheadline)
-                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHTrainDesign.secondary))
             }
             if !simpleDeviceAvailable {
                 Label(ATHLTHLocalization.choose(
@@ -215,7 +218,7 @@ struct ATHLTHQuickRunStartFooter: View {
                     norwegian: "Apple Watch er ikke tilgjengelig. Velg iPhone eller koble til klokken igjen."),
                       systemImage: "exclamationmark.circle")
                     .font(.subheadline)
-                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -228,7 +231,7 @@ struct ATHLTHQuickRunStartFooter: View {
                     .font(.headline)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(ATHLTHTrainDesign.ink, in: RoundedRectangle(cornerRadius: 15))
+                    .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink), in: RoundedRectangle(cornerRadius: 15))
             }
             .buttonStyle(.plain)
             .disabled(!canStart || starting || scheduledDate != nil || !simpleDeviceAvailable)
@@ -239,7 +242,7 @@ struct ATHLTHQuickRunStartFooter: View {
                     english: "Starts after \(defaultCountdownSeconds) seconds",
                     norwegian: "Starter etter \(defaultCountdownSeconds) sekunder"))
                     .font(.caption)
-                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHTrainDesign.secondary))
             }
         }
     }
@@ -257,10 +260,10 @@ struct ATHLTHQuickRunStartFooter: View {
         } label: {
             Label(label, systemImage: icon)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : Color.white)
                 .frame(maxWidth: .infinity, minHeight: 49)
                 .background(
-                    ATHLTHTrainDesign.bronze.gradient,
+                    (advancedColors ? ATHLTHAdvancedWorkoutPalette.gold : ATHLTHTrainDesign.bronze).gradient,
                     in: RoundedRectangle(cornerRadius: 15)
                 )
         }

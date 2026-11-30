@@ -88,6 +88,7 @@ struct ATHLTHPlanSurface<Content: View>: View {
 
 /// Unified warm chrome used by every nested plan surface, including Studio.
 struct ATHLTHPlanCardChrome: ViewModifier {
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     var radius: CGFloat = ATHLTHPlanDesign.cardRadius
     var warm = true
 
@@ -97,8 +98,8 @@ struct ATHLTHPlanCardChrome: ViewModifier {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .fill(LinearGradient(
                         colors: [
-                            ATHLTHPlanDesign.surface,
-                            warm ? ATHLTHTheme.cardWarm.opacity(0.38) : ATHLTHPlanDesign.surface
+                            (advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface),
+                            advancedColors ? ATHLTHAdvancedWorkoutPalette.groupSurface : (warm ? ATHLTHTheme.cardWarm.opacity(0.38) : ATHLTHPlanDesign.surface)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -106,7 +107,7 @@ struct ATHLTHPlanCardChrome: ViewModifier {
             }
             .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(ATHLTHPlanDesign.outline, lineWidth: 0.8)
+                    .stroke((advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline), lineWidth: 0.8)
             }
             .shadow(color: ATHLTHTheme.accentDeep.opacity(warm ? 0.055 : 0.035),
                     radius: warm ? 13 : 9, y: warm ? 6 : 3)
