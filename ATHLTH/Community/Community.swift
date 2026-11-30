@@ -2719,6 +2719,7 @@ struct CommunityEventDetailView: View {
                 alignment: .leading,
                 spacing: 16
             ) {
+                eventLobbyInformation(item)
                 eventStartWeatherCard(item)
                 competitionOverviewCard(item)
                 routeSpotlight(item)
@@ -2740,6 +2741,7 @@ struct CommunityEventDetailView: View {
                     "completed" {
                     cancelEventButton(item)
                 }
+                ATHLTHLobbyMeetingMapCard(name: item.event.meetingName, latitude: item.event.latitude, longitude: item.event.longitude)
             }
 
         case .route:
@@ -2787,6 +2789,38 @@ struct CommunityEventDetailView: View {
             competitionResultsContent(
                 item
             )
+        }
+    }
+
+    private func eventLobbyInformation(_ item: CommunityEventItem) -> some View {
+        VStack(spacing: 12) {
+            ATHLTHLobbyScheduleCard(
+                date: item.event.startsAt,
+                unscheduledText: ATHLTHLocalization.choose(english: "Not scheduled", norwegian: "Ikke avtalt"),
+                place: item.event.meetingName.nilIfBlank ?? ATHLTHLocalization.choose(english: "No meeting point", norwegian: "Ingen oppmøteplass"),
+                placeDetail: item.event.meetingDetails,
+                workoutTitle: item.event.title,
+                goals: item.event.paceLabel.flatMap { $0.nilIfBlank }.map { [ATHLTHLobbyGoalLine(id: item.event.creatorID, name: ATHLTHLocalization.choose(english: "Suggested", norwegian: "Foreslått"), value: $0)] } ?? [],
+                informationTitle: ATHLTHLocalization.choose(english: "Event information", norwegian: "Arrangementsinformasjon")
+            )
+            ATHLTHTrainTogetherSurface {
+                HStack {
+                    Text(ATHLTHLocalization.choose(english: "Registered", norwegian: "Påmeldte")).font(.headline)
+                    Spacer()
+                    Text(item.event.maxParticipants.map { "\(item.participantCount)/\($0)" } ?? "\(item.participantCount)")
+                        .font(.title2.weight(.semibold).monospacedDigit())
+                }
+                if item.event.startsAt <= Date() {
+                    Text("\(item.checkedInCount) " + ATHLTHLocalization.choose(english: "checked in", norwegian: "innsjekket"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Button {
+                    selectedTab = .participants
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "View participants", norwegian: "Se deltakere"), systemImage: "person.2")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                }.buttonStyle(.plain)
+            }
         }
     }
 
