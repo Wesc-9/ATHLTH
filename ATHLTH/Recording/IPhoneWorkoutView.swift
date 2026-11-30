@@ -237,7 +237,10 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
             // Manual belt speed is clearly a user-entered target, not GPS.
             let displayedPace = currentPace
 
-            if simpleMode {
+            if simpleMode && workout.walking {
+                simpleWalkingReferencePanel(distance: distance, elapsed: elapsed,
+                    averagePace: measuredAveragePace, at: context.date)
+            } else if simpleMode {
                 simpleMetricsPanel(
                     distance: distance,
                     elapsed: elapsed,
@@ -434,6 +437,50 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
             stepFooter(at: date)
         }
         .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .athlthPlanCard(radius: 24)
+        .transaction { $0.animation = nil }
+        .accessibilityIdentifier("athlth-simple-live-endurance")
+    }
+
+    private func simpleWalkingReferencePanel(
+        distance: Double, elapsed: TimeInterval, averagePace: Double?, at date: Date
+    ) -> some View {
+        let gold = ATHLTHTrainDesign.bronze
+        return VStack(alignment: .leading, spacing: 12) {
+            Label(ATHLTHLocalization.choose(english: "Walk", norwegian: "Gåtur"),
+                  systemImage: "figure.walk")
+                .font(.headline)
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+            ZStack {
+                Circle().trim(from: 0, to: 0.75)
+                    .stroke(gold.opacity(0.25), style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                    .rotationEffect(.degrees(135))
+                    .accessibilityHidden(true)
+                VStack(spacing: 8) {
+                    Text(elapsedText(elapsed))
+                        .font(.system(size: simpleHeroSize, weight: .bold))
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                    Text(ATHLTHLocalization.choose(english: "Active time", norwegian: "Aktiv tid"))
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .background(gold.opacity(0.15), in: Capsule())
+                }
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .padding(.horizontal, 18)
+            }
+            .frame(width: 220, height: 190)
+            .frame(maxWidth: .infinity)
+            HStack(alignment: .top, spacing: 8) {
+                simpleDistanceMetric(distance)
+                    .padding(12).athlthPlanCard(radius: 14)
+                simplePaceMetric(current: nil, average: averagePace,
+                                 isIndoor: false, isTreadmill: false)
+                    .padding(12).athlthPlanCard(radius: 14)
+            }
+            stepFooter(at: date)
+        }
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .athlthPlanCard(radius: 24)
         .transaction { $0.animation = nil }
