@@ -325,7 +325,14 @@ struct ATHLTHTournamentLiveDetailView: View {
                 .font(.system(size: 33, weight: .regular, design: .serif))
                 .foregroundStyle(ATHLTHArenaV3Style.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            if current.isDuel { duelParticipants } else { competitionSummary }
+            ATHLTHLobbyScheduleCard(
+                date: current.startedAt ?? (current.startMode == "scheduled" ? current.plannedStartsAt : nil),
+                unscheduledText: current.startMode == "manual" ? "Når arrangøren starter" : "Når alle er klare",
+                place: current.meetingPlace.flatMap { $0.isEmpty ? nil : $0 } ?? "Møtested ikke angitt",
+                placeDetail: current.requiredEnvironment == "any" ? nil : ATHLTHCompetitionEnvironment(rawValue: current.requiredEnvironment)?.title
+            )
+            lobbyParticipants
+            if !current.isDuel { competitionSummary }
             HStack(spacing: 13) {
                 if current.isDuel {
                     Label("\(confirmedEntries.count)/\(confirmedEntries.count + pendingCount) bekreftet", systemImage: "person.2")
@@ -345,14 +352,6 @@ struct ATHLTHTournamentLiveDetailView: View {
                      : "Arrangøren starter når alle er klare")
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
-            }
-            if let date = current.plannedStartsAt,
-               current.startMode == "scheduled" {
-                Label("Planlagt start: " + date.formatted(
-                    date: .abbreviated, time: .shortened),
-                      systemImage: "calendar")
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHArenaV3Style.gold)
             }
             if current.clubID != nil {
                 Label("Klubbturnering" +
@@ -484,36 +483,54 @@ struct ATHLTHTournamentLiveDetailView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var duelParticipants: some View {
+    private var lobbyParticipants: some View {
         let athletes = entries.filter { $0.response == "accepted" || $0.response == "invited" }
-            .sorted { $0.userID == current.ownerID && $1.userID != current.ownerID }
-        return HStack(spacing: 12) {
-            ForEach(Array(athletes.prefix(2).enumerated()), id: \.element.id) { index, entry in
-                if index == 1 {
-                    Text("VS").font(.system(size: 15, weight: .semibold, design: .serif))
-                        .foregroundStyle(ATHLTHArenaV3Style.gold)
+            .sorted {
+                if ($0.userID == current.ownerID) != ($1.userID == current.ownerID) {
+                    return $0.userID == current.ownerID
                 }
-                VStack(spacing: 7) {
-                    if let profile = social.profile(for: entry.userID) {
-                        SocialAvatar(profile: profile, size: 56)
-                    } else {
-                        Text(String(name(entry.userID).prefix(2)).uppercased())
-                            .font(.headline)
-                            .foregroundStyle(ATHLTHArenaV3Style.gold)
-                            .frame(width: 56, height: 56)
-                            .background(ATHLTHArenaV3Style.cream, in: Circle())
+                return $0.seed < $1.seed
+            }
+        let ready = athletes.filter { $0.response == "accepted" && $0.isReady }.count
+        return ATHLTHTrainTogetherSurface {
+            HStack {
+                Text("Deltakere").font(.headline)
+                Spacer()
+                Text("\(ready)/\(athletes.count) klare").font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+            }
+            if current.isDuel {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(Array(athletes.prefix(2).enumerated()), id: \.element.id) { index, entry in
+                        if index == 1 {
+                            Text("VS").font(.system(size: 15, weight: .semibold, design: .serif))
+                                .foregroundStyle(ATHLTHTrainTogetherDesign.accent).padding(.top, 24)
+                        }
+                        lobbyParticipant(entry)
                     }
-                    Text(name(entry.userID)).font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                    Text(entry.response == "invited" ? "Invitert" : entry.isReady ? "Klar" : "Ikke klar")
-                        .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
                 }
-                .frame(maxWidth: .infinity)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 14) {
+                    ForEach(Array(athletes.prefix(8))) { entry in
+                        lobbyParticipant(entry)
+                    }
+                }
+                if athletes.count > 8 {
+                    Button("Se alle \(athletes.count) deltakere") { selection = .lobby }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                }
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity)
-        .background(ATHLTHArenaV3Style.panel())
+    }
+
+    private func lobbyParticipant(_ entry: ATHLTHTournamentRemoteEntry) -> some View {
+        ATHLTHLobbyParticipantTile(
+            name: name(entry.userID), profile: social.profile(for: entry.userID),
+            role: entry.userID == current.ownerID ? "Arrangør" : "Deltaker",
+            status: entry.response == "invited" ? "Invitert" : entry.isReady ? "Klar" : "Ikke klar",
+            confirmed: entry.response == "accepted" && entry.isReady
+        )
     }
 
     private var statusLabel: String {
@@ -859,10 +876,19 @@ struct ATHLTHTournamentLiveDetailView: View {
                     }
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: candidate.activityTemplateID == nil ? "dumbbell" : "figure.run")
-                            .foregroundStyle(ATHLTHArenaV3Style.gold)
-                            .frame(width: 44, height: 44)
-                            .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 12))
+                        if let routeID = candidate.routeKey,
+                           let route = session.savedRoutes.first(where: { $0.id == routeID }) {
+                            RouteMapSnapshotThumbnail(route: route, height: 56)
+                                .frame(width: 66, height: 56)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                        } else if let id = candidate.exerciseID, let entry = library.entry(withID: id) {
+                            ExerciseArtwork(entry: entry, size: 56).equatable()
+                        } else {
+                            Image(systemName: candidate.routeKey != nil ? "map" : candidate.activityTemplateID == nil ? "dumbbell" : "figure.run")
+                                .foregroundStyle(ATHLTHArenaV3Style.gold)
+                                .frame(width: 56, height: 56)
+                                .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 12))
+                        }
                         VStack(alignment: .leading, spacing: 4) {
                             Text(exerciseNames[candidate.lookupID] ?? "Øvelse")
                                 .font(.subheadline.weight(.semibold))
