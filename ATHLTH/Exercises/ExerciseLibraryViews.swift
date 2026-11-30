@@ -515,11 +515,11 @@ struct ExerciseLibraryView: View {
 
     private func refreshCompoundRecords() {
         guard onSelect == nil else { return }
-        let saved = ATHLTHWorkoutMainSectionLibrary.load(userID: session.profile.userID)
+        let saved = ATHLTHWorkoutMainSectionLibrary.explicitExercises(userID: session.profile.userID)
         let savedIDs = Set(saved.map(\.id))
         if savedMainSectionIDs != savedIDs { savedMainSectionIDs = savedIDs }
         let updated = ATHLTHCompoundExerciseCatalog.build(
-            running: runningLibrary.allTemplates, workoutCatalog: workoutCatalog.entries, saved: saved)
+            running: RunningWorkoutLibraryStore.builtInTemplates, workoutCatalog: workoutCatalog.entries, saved: saved)
             .filter { $0.category != .strength }
         // A return from a detail screen must not invalidate the browse window
         // when the underlying catalog has not changed.
@@ -611,7 +611,7 @@ struct ExerciseLibraryView: View {
             if item.isPersonal && item.sourceIDs.contains(where: savedMainSectionIDs.contains) {
                 Button(role: .destructive) {
                     for id in item.sourceIDs where savedMainSectionIDs.contains(id) {
-                        ATHLTHWorkoutMainSectionLibrary.delete(id, userID: session.profile.userID)
+                        ATHLTHWorkoutMainSectionLibrary.removeExplicitExercise(id, userID: session.profile.userID)
                     }
                     refreshCompoundRecords()
                 } label: {
@@ -927,8 +927,8 @@ struct ExerciseLibraryView: View {
                         ), systemImage: "dumbbell")
                     } description: {
                         Text(ATHLTHLocalization.choose(
-                            english: "Create an exercise to see it here.",
-                            norwegian: "Lag en egen øvelse for å se den her."
+                            english: "Create an exercise or explicitly save a main exercise to see it here.",
+                            norwegian: "Lag en egen øvelse eller velg å lagre en hovedøvelse for å se den her."
                         ))
                     }
                 } else {
@@ -1249,6 +1249,8 @@ struct ExerciseLibraryView: View {
                 selectedEquipment = "All"
                 query = ""
                 queryInput = ""
+                browseActivity = nil
+                runningCategory = nil
             })
                 .environmentObject(library)
                 .environmentObject(session)
