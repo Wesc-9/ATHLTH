@@ -283,10 +283,8 @@ struct ATHLTHRunEnvironmentDetailRow: View {
     }
 }
 
-/// Shared, activity-independent hierarchy for the second Quick Train screen.
-/// Activity selection happens before this view. A prominent free session is
-/// always followed by smaller alternative mode tiles; no business logic lives
-/// inside these reusable presentation components.
+/// Single Simple free-training card used by strength and other activities.
+/// The callback continues to use the existing launch or selection path.
 struct ATHLTHBasicActivityHero: View {
     let title: String
     let subtitle: String
@@ -298,67 +296,52 @@ struct ATHLTHBasicActivityHero: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
-                        .frame(width: 43, height: 43)
-                        .background(.white.opacity(0.85),
-                                    in: RoundedRectangle(cornerRadius: 15))
+            VStack(alignment: .leading, spacing: 14) {
+                Text(ATHLTHLocalization.choose(
+                    english: "YOUR WORKOUT", norwegian: "DIN TRENINGSØKT"))
+                    .font(.caption.weight(.semibold))
+                    .tracking(1)
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(title)
+                            .font(.largeTitle.weight(.semibold))
+                            .foregroundStyle(ATHLTHTrainDesign.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Spacer(minLength: 0)
-                    Image(systemName: isSelected
-                          ? "checkmark.circle.fill" : "arrow.up.right")
-                        .font(.system(size: 19, weight: .medium))
+                    Image(systemName: symbol)
+                        .font(.largeTitle)
                         .foregroundStyle(ATHLTHTrainDesign.bronze)
-                }
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(title)
-                        .font(.system(size: 21, weight: .semibold, design: .rounded))
-                        .foregroundStyle(ATHLTHTrainDesign.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(ATHLTHTrainDesign.ink.opacity(0.72))
-                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityHidden(true)
                 }
                 if showsAction {
-                    HStack {
-                        Image(systemName: "play.fill")
-                            .font(.caption.weight(.bold))
-                        Text(actionTitle ?? ATHLTHLocalization.choose(
-                            english: "Choose free training",
-                            norwegian: "Velg fri trening"
-                        ))
-                            .font(.subheadline.weight(.semibold))
-                        Spacer()
-                        Image(systemName: "arrow.right")
-                    }
+                    Label(actionTitle ?? ATHLTHLocalization.choose(
+                        english: "Choose free training", norwegian: "Velg fri trening"
+                    ), systemImage: "play.fill")
+                    .font(.headline)
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 15)
-                    .frame(minHeight: 46)
-                    .background(
-                        ATHLTHTrainDesign.bronze,
-                        in: RoundedRectangle(cornerRadius: 13)
-                    )
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .padding(.horizontal, 12)
+                    .background(ATHLTHTrainDesign.ink, in: RoundedRectangle(cornerRadius: 15))
                 }
             }
-            .padding(15)
+            .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                ATHLTHTrainDesign.paleGold.opacity(isSelected ? 0.38 : 0.12),
-                in: RoundedRectangle(cornerRadius: 23, style: .continuous)
-            )
+            .background(.white, in: RoundedRectangle(cornerRadius: 24))
             .overlay {
-                RoundedRectangle(cornerRadius: 23, style: .continuous)
-                    .strokeBorder(
-                        ATHLTHTrainDesign.bronze.opacity(isSelected ? 0.7 : 0.22),
-                        lineWidth: isSelected ? 1.2 : 0.8
-                    )
+                RoundedRectangle(cornerRadius: 24)
+                    .strokeBorder(isSelected ? ATHLTHTrainDesign.bronze : ATHLTHPlanDesign.outline,
+                                  lineWidth: isSelected ? 1.2 : 0.7)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 23))
+            .contentShape(RoundedRectangle(cornerRadius: 24))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("athlth-basic-free-hero")
     }
 }
@@ -383,49 +366,32 @@ struct ATHLTHBasicActivityModeTile: View {
 
     private var tileContent: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top) {
+            HStack {
                 Image(systemName: symbol)
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    .frame(width: 36, height: 36)
-                    .background(
-                        ATHLTHTrainDesign.paleGold.opacity(0.55),
-                        in: RoundedRectangle(cornerRadius: 13)
-                    )
+                    .font(.title2)
+                    .accessibilityHidden(true)
                 Spacer(minLength: 0)
-                Image(systemName: selected
-                      ? "checkmark.circle.fill" : "arrow.up.right")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(ATHLTHTrainDesign.bronze.opacity(
-                        selected ? 1 : 0.65))
+                Image(systemName: selected ? "checkmark.circle.fill" : "plus")
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    .foregroundStyle(ATHLTHTrainDesign.ink)
-                    .lineLimit(2)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHTrainDesign.ink.opacity(0.68))
-                    .lineLimit(2)
-                    .frame(minHeight: 32, alignment: .topLeading)
-            }
-            Spacer(minLength: 0)
+            .foregroundStyle(ATHLTHTrainDesign.bronze)
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHTrainDesign.ink)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 116, alignment: .topLeading)
-        .background(
-            selected ? ATHLTHTrainDesign.paleGold.opacity(0.48) : .white,
-            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-        )
+        .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
+        .background(selected ? ATHLTHPlanDesign.selectedSurface : .white,
+                    in: RoundedRectangle(cornerRadius: 16))
         .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(
-                    ATHLTHTrainDesign.bronze.opacity(selected ? 0.6 : 0.16),
-                    lineWidth: selected ? 1.2 : 0.7)
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: selected ? 1.2 : 0.7)
         }
-        .contentShape(RoundedRectangle(cornerRadius: 20))
+        .contentShape(RoundedRectangle(cornerRadius: 16))
         .accessibilityLabel(title)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityHint(subtitle)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
