@@ -1346,6 +1346,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-interval-compact-" + label)
         .accessibilityHint(ATHLTHLocalization.choose(
             english: "Edit shared interval targets", norwegian: "Rediger felles intervallmål"
         ))
@@ -1381,12 +1382,14 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                                     intervalStepAfterDismiss = member.editorDragID
                                     intervalDetails = nil
                                 })
+                            .accessibilityIdentifier("athlth-interval-detail-step-\(index + 1)")
                     }
                 }
                 .padding(16)
                 .coordinateSpace(name: "athlthWorkoutStudio")
             }
             .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .accessibilityIdentifier("athlth-interval-detail-scroll")
             .navigationTitle(compact?.displayTitle ?? ATHLTHLocalization.choose(
                 english: "Interval details", norwegian: "Intervalldetaljer"
             ))

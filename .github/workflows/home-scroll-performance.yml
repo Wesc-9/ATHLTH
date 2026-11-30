@@ -23,6 +23,7 @@ on:
       - UITests/**
       - Tests/**
       - ATHLTH/Studio/**
+      - ATHLTH/Planning/**
       - ATHLTH/App/ATHLTHApp.swift
       - ATHLTH/Recording/**
       - scripts/select_iphone_simulators.py
@@ -206,6 +207,7 @@ jobs:
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testHomeScrollingPerformance \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testExerciseLibraryScrollingPerformance \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testHomeLaunchPerformance \
+            -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testWorkoutStudioScrollingPerformance \
             test CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES
 
           echo "ATHLTH_BASELINE_PASSED"

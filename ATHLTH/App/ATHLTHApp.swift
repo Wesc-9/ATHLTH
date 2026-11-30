@@ -764,11 +764,51 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
             )
     }
 
+    // Eight real interval groups exercise the actual editor and projection,
+    // including individual row identities. No recording or backend writes.
+    private func intervalPerformanceRecipe() -> [WorkoutTemplateBlock] {
+        var result: [WorkoutTemplateBlock] = []
+        for _ in 0..<8 {
+            let group = UUID()
+            for round in 0..<4 {
+                var effort = WorkoutTemplateBlock(
+                    sequence: result.count + 1, kind: .run,
+                    title: "Run interval", exerciseSlug: nil,
+                    distanceMeters: nil, repetitions: nil,
+                    durationSeconds: 240, targetWeightKilograms: nil,
+                    loadNote: nil, notes: nil, phase: .main
+                )
+                effort.groupID = group
+                effort.groupKind = .intervals
+                effort.groupRounds = 1
+                result.append(effort)
+                if round < 3 {
+                    var recovery = effort
+                    recovery.editorDragID = UUID()
+                    recovery.sequence = result.count + 1
+                    recovery.durationSeconds = 120
+                    recovery = ATHLTHActiveRecovery.convert(recovery, active: true)
+                    result.append(recovery)
+                }
+            }
+        }
+        return result
+    }
+
     @ViewBuilder
     var body: some View {
         // Exercise the actual iPad Studio shell in iPad smoke tests instead
         // of displaying five enlarged legacy iPhone tabs.
-        if ATHLTHDeviceRole.isIPad {
+        if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-workout-studio") {
+            WorkoutTemplateBuilderView(
+                initialTitle: "Interval performance fixture",
+                initialBlocks: intervalPerformanceRecipe(),
+                draftContext: "ci-interval-performance-fixture",
+                initialActivity: .running,
+                initialStudioAdvanced: true,
+                onAddStandalone: { _ in false }
+            )
+        } else if ATHLTHDeviceRole.isIPad {
             ATHLTHiPadStudioRootView()
                 .environmentObject(ipadLiveScene)
         } else if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-library=exercises") {

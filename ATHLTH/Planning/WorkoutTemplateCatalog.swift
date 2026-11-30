@@ -6706,6 +6706,7 @@ struct WorkoutTemplateBuilderView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(studioBackground.ignoresSafeArea())
+            .accessibilityIdentifier("athlth-workout-studio-scroll")
         )
     }
 

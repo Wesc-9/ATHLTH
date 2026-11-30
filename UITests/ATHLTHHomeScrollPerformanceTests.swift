@@ -25,6 +25,40 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
     }
 
     @MainActor
+    func testWorkoutStudioScrollingPerformance() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-workout-studio"]
+        app.launch()
+        let scroll = app.scrollViews["athlth-workout-studio-scroll"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 60))
+        let header = app.buttons["athlth-interval-full-sequence"].firstMatch
+        for _ in 0..<5 {
+            if header.exists && header.isHittable { break }
+            scroll.swipeUp()
+        }
+        XCTAssertTrue(header.exists && header.isHittable)
+        XCTAssertTrue(app.buttons["athlth-interval-compact-A1"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["athlth-interval-compact-A2"].firstMatch.exists)
+        XCTAssertFalse(app.scrollViews["athlth-interval-detail-scroll"].exists)
+        header.tap()
+        let detail = app.scrollViews["athlth-interval-detail-scroll"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 15))
+        for _ in 0..<4 {
+            if detail.descendants(matching: .any)["athlth-interval-detail-step-7"].firstMatch.exists { break }
+            detail.swipeUp()
+        }
+        XCTAssertTrue(detail.descendants(matching: .any)["athlth-interval-detail-step-7"].firstMatch.exists)
+        let done = app.navigationBars.buttons.matching(NSPredicate(
+            format: "label == %@ OR label == %@", "Done", "Ferdig"
+        )).firstMatch
+        XCTAssertTrue(done.exists)
+        done.tap()
+        XCTAssertTrue(scroll.waitForExistence(timeout: 15))
+        try measureScrolling(app, scroll: scroll, area: "WORKOUT_STUDIO")
+    }
+
+    @MainActor
     func testHomeLaunchPerformance() {
         continueAfterFailure = false
         let app = XCUIApplication()
