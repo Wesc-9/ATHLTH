@@ -9116,6 +9116,7 @@ struct ATHLTHTrainView: View {
                         autoPauseEnabled: settings.autoPauseOutdoorWorkouts,
                         spotifyPlaylist: nil, spotifyAutoplay: false,
                         friends: [], socialMode: .physical, gearIDs: [],
+                        simplePresentation: true,
                         watchStartMode: .immediate,
                         customWorkoutTitle: ATHLTHLocalization.choose(english: "Free run", norwegian: "Fri løping")
                     )
@@ -9129,7 +9130,8 @@ struct ATHLTHTrainView: View {
                         captureDevice: device, audioCoach: session.canAccess(.audioCoach) ? settings.applyingFuelVoice(to: settings.activityStandard(.walking)) : .disabled,
                         autoPauseEnabled: settings.autoPauseOutdoorWorkouts,
                         spotifyPlaylist: nil, spotifyAutoplay: false,
-                        friends: [], socialMode: .physical, gearIDs: []
+                        friends: [], socialMode: .physical, gearIDs: [],
+                        simplePresentation: true
                     )
                     try await WorkoutLaunchCoordinator.startWalkQuick(
                         configuration: configuration, settings: settings,
