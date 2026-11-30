@@ -390,6 +390,32 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var meetingEdit: MeetingEdit?
     @State private var dateProposalRevision: Int?
     @State private var dateProposal = Date().addingTimeInterval(3600)
+    @State private var paceGoals: [LobbyPaceGoal] = []
+    @State private var paceLoaded = false
+    @State private var paceSaving = false
+    @State private var paceError: String?
+    @State private var editingPace = false
+    @State private var personalPaceSeconds = 330
+
+    private struct LobbyPaceGoal: Codable {
+        let sourceWorkoutID: UUID
+        let userID: UUID
+        let choice: String
+        let secondsPerKm: Double?
+        enum CodingKeys: String, CodingKey {
+            case sourceWorkoutID = "source_workout_id"
+            case userID = "user_id"
+            case choice
+            case secondsPerKm = "seconds_per_km"
+        }
+        func encode(to encoder: Encoder) throws {
+            var values = encoder.container(keyedBy: CodingKeys.self)
+            try values.encode(sourceWorkoutID, forKey: .sourceWorkoutID)
+            try values.encode(userID, forKey: .userID)
+            try values.encode(choice, forKey: .choice)
+            try values.encode(secondsPerKm, forKey: .secondsPerKm)
+        }
+    }
 
     let sourceWorkoutID: UUID
     var fallbackWorkout: PlannedSession? = nil
@@ -468,15 +494,18 @@ struct TrainTogetherLiveDraftRoomView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 15) {
                 if let draft = live.draft, let workout = live.workout {
-                    lobbyOverview(workout, draft: draft)
                     lobbyStatus(draft)
+                    lobbyOverview(workout, draft: draft)
+                    ATHLTHLobbyPeopleCard(markers: [draft.ownerID, draft.partnerID].map { id in
+                        .init(id: id, name: name(id), profile: social.profile(for: id),
+                              accepted: id == draft.ownerID || draft.partnerApproved, fraction: 0)
+                    })
                     tabBar
                     if selectedTab == .workout {
                         approvalCard(draft)
-                        details(workout, draft: draft)
                         workoutContent(workout, draft: draft)
                         scheduleCard(workout, draft: draft)
-                        if draft.isPhysical { meetingCard(workout) }
+                        if draft.isPhysical, workout.meetingPoint != nil { meetingCard(workout) }
                     } else if selectedTab == .history {
                         historyCard
                     } else if selectedTab == .recap {
@@ -513,7 +542,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         .background(ATHLTHTrainTogetherDesign.canvas.ignoresSafeArea())
         .navigationTitle(tr("Shared workout", "Fellesøkt"))
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await live.refresh(sourceWorkoutID) }
+        .refreshable { await live.refresh(sourceWorkoutID); await refreshPace() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { Task { await live.refresh(sourceWorkoutID) } } label: {
@@ -535,6 +564,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 if scenePhase == .active {
                     await updateRoomPresence(editor == nil ? "viewing" : "editing")
                     await refreshRoomData()
+                    await refreshPace()
                 }
                 do { try await Task.sleep(for: .seconds(12)) } catch { break }
             }
@@ -617,13 +647,129 @@ struct TrainTogetherLiveDraftRoomView: View {
             ATHLTHLobbyScheduleCard(
                 date: workout.scheduledStart,
                 unscheduledText: tr("Not scheduled", "Ikke avtalt"),
-                place: draft.isPhysical ? (workout.meetingPoint?.name ?? tr("Meeting point not set", "Møtested ikke valgt")) : tr("Train separately", "Hver for dere"),
-                placeDetail: [draft.isPhysical ? workout.meetingPoint?.address : nil,
-                              workout.trainTogetherIndoor.map { $0 ? tr("Indoors", "Innendørs") : tr("Outdoors", "Utendørs") }]
-                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
+                place: draft.isPhysical ? (workout.meetingPoint?.name ?? tr("Meeting point not set", "Møtested ikke valgt")) : tr("Train wherever you like", "Tren hvor du vil"),
+                placeDetail: draft.isPhysical ? workout.meetingPoint?.address : nil,
                 placeIcon: draft.isPhysical ? "mappin.and.ellipse" : "network",
-                pendingDate: draft.proposedDate
+                pendingDate: draft.proposedDate,
+                workoutTitle: workout.title,
+                environment: workout.trainTogetherIndoor.map { $0 ? tr("Indoors", "Innendørs") : tr("Outdoors", "Utendørs") } ?? tr("Not specified", "Ikke oppgitt"),
+                goals: paceLines(workout, draft: draft)
             )
+            if workout.kind == .running || workout.kind == .walking {
+                paceControls(workout, draft: draft)
+            }
+            if draft.isPhysical && workout.meetingPoint == nil && isOwner && canEdit {
+                Button {
+                    meetingEdit = MeetingEdit(workout: workout, revision: draft.revision)
+                } label: {
+                    Label(tr("Choose meeting point", "Velg møtested"), systemImage: "mappin.circle")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered).tint(accent)
+            }
+        }
+    }
+
+    private func paceLines(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> [ATHLTHLobbyGoalLine] {
+        guard workout.kind == .running || workout.kind == .walking else { return [] }
+        return [draft.ownerID, draft.partnerID].map { id in
+            let goal = paceGoals.first { $0.userID == id }
+            let value: String
+            if let goal {
+                value = ATHLTHLobbyGoalLine.pace(goal.secondsPerKm)
+            } else if id == draft.ownerID {
+                value = ATHLTHLobbyGoalLine.pace(workout.targetPaceSecondsPerKilometer)
+            } else {
+                value = paceLoaded ? tr("Not chosen", "Ikke valgt") : "–"
+            }
+            return ATHLTHLobbyGoalLine(id: id, name: name(id), value: value)
+        }
+    }
+
+    private func paceControls(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
+        ATHLTHTrainTogetherSurface(spacing: 8) {
+            if let proposed = workout.targetPaceSecondsPerKilometer, proposed.isFinite, (60...3600).contains(proposed) {
+                Label(tr("Suggested pace", "Foreslått tempo") + ": " + ATHLTHLobbyGoalLine.pace(proposed), systemImage: "speedometer")
+                    .font(.subheadline.weight(.semibold))
+            }
+            if matchingSession?.coordinatedStartAt == nil && matchingSession?.resolvedWorkoutPhase != .completed {
+                Menu {
+                    if let proposed = workout.targetPaceSecondsPerKilometer, proposed.isFinite, (60...3600).contains(proposed) {
+                        Button(tr("Accept suggested pace", "Godta foreslått tempo")) {
+                            Task { await savePace(choice: "shared", seconds: proposed) }
+                        }
+                    }
+                    Button(tr("Choose my own pace", "Sett eget måltempo")) {
+                        let own = paceGoals.first { $0.userID == session.profile.userID }?.secondsPerKm
+                        personalPaceSeconds = Int(min(3600, max(60, own ?? 330)))
+                        editingPace = true
+                    }
+                    Button(tr("No target pace", "Uten måltempo")) {
+                        Task { await savePace(choice: "none", seconds: nil) }
+                    }
+                } label: {
+                    Label(tr("My target pace", "Mitt måltempo"), systemImage: "slider.horizontal.3")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .disabled(!paceLoaded || paceSaving)
+                .buttonStyle(.bordered).tint(accent)
+            }
+            if let paceError { Text(paceError).font(.caption).foregroundStyle(.secondary) }
+        }
+        .sheet(isPresented: $editingPace) {
+            NavigationStack {
+                Form {
+                    Stepper(ATHLTHLobbyGoalLine.pace(Double(personalPaceSeconds)), value: $personalPaceSeconds, in: 60...3600, step: 5)
+                }
+                .navigationTitle(tr("My target pace", "Mitt måltempo"))
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(tr("Cancel", "Avbryt")) { editingPace = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(tr("Save", "Lagre")) {
+                            Task {
+                                if await savePace(choice: "personal", seconds: Double(personalPaceSeconds)) {
+                                    editingPace = false
+                                }
+                            }
+                        }.disabled(paceSaving)
+                    }
+                }
+            }
+            .presentationDetents([.medium])
+        }
+    }
+
+    @MainActor private func refreshPace() async {
+        do {
+            let rows: [LobbyPaceGoal] = try await SupabaseEnvironment.client.from("social_workout_lobby_pace_goals")
+                .select().eq("source_workout_id", value: sourceWorkoutID).execute().value
+            guard !Task.isCancelled else { return }
+            paceGoals = rows
+            paceLoaded = true
+            paceError = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            paceError = tr("Pace goals unavailable. Pull to refresh.", "Måltempo er ikke tilgjengelig. Dra ned for å oppdatere.")
+        }
+    }
+
+    @discardableResult @MainActor private func savePace(choice: String, seconds: Double?) async -> Bool {
+        guard paceLoaded, !paceSaving, live.draft != nil,
+              matchingSession?.coordinatedStartAt == nil,
+              matchingSession?.resolvedWorkoutPhase != .completed else { return false }
+        paceSaving = true
+        defer { paceSaving = false }
+        do {
+            let row = LobbyPaceGoal(sourceWorkoutID: sourceWorkoutID, userID: session.profile.userID, choice: choice, secondsPerKm: seconds)
+            try await SupabaseEnvironment.client.from("social_workout_lobby_pace_goals")
+                .upsert(row, onConflict: "source_workout_id,user_id").execute()
+            await refreshPace()
+            return true
+        } catch {
+            paceError = tr("Could not save your target pace.", "Kunne ikke lagre måltempoet ditt.")
+            return false
         }
     }
 
@@ -953,10 +1099,15 @@ struct TrainTogetherLiveDraftRoomView: View {
     private func workoutContent(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(tr("Workout contents", "Øktinnhold")).font(.headline)
+                Text(tr("Exercises", "Øvelser")).font(.headline)
                 Spacer()
                 Text(tr("Version", "Versjon") + " \(draft.revision)")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            if let route = lobbyRoute(workout.routeID) {
+                RouteMapSnapshotThumbnail(route: route, height: 150)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .accessibilityLabel(tr("Route preview", "Rutebilde"))
             }
             ATHLTHWorkoutCompactOutlineView(
                 blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
