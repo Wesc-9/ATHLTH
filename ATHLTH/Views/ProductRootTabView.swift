@@ -6659,6 +6659,7 @@ struct ATHLTHTrainView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
+        .athlthScrollPhaseProbe(.training)
         .ignoresSafeArea(.container, edges: section == .today ? .top : [])
         // Preserve *independent* scroll positions on switching. No pinned
         // or floating duplicate tabs are drawn over scrolled content.
@@ -9914,7 +9915,8 @@ struct ATHLTHProfileView: View {
             pullDownFadeBridge: true,
             warmHomePalette: true,
             sheetOverlapOverride: 8,
-            fadeBridgeIntensity: 0.58
+            fadeBridgeIntensity: 0.58,
+            performanceArea: .profile
         ) {
             profileHero
         } content: {
