@@ -1127,6 +1127,7 @@ struct ExerciseLibraryView: View {
                     // Rebuild at the tapped letter every time, including A.
                     .id(alphabetJumpRevision)
                     .accessibilityIdentifier("athlth-exercise-library-scroll")
+                    .athlthScrollPhaseProbe(.library)
                     // Refresh only the exercise results. Source tabs and
                     // display/filter controls remain outside this scroll view
                     // and do not slide down with the refresh indicator.
