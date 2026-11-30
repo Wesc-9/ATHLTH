@@ -1795,6 +1795,7 @@ private struct ATHLTHiPadCoachWorkspaceView: View {
     private var selectedSection = "recovery"
     @SceneStorage("athlth.ipad.coach.selectedPlanID")
     private var selectedPlanID = ""
+    @State private var adaptationPlanID: UUID?
 
     private var selectedPlan: TrainingPlan? {
         session.trainingPlans.first { $0.id.uuidString == selectedPlanID }
@@ -1820,6 +1821,7 @@ private struct ATHLTHiPadCoachWorkspaceView: View {
                     Text(tr("Recovery", "Restitusjon")).tag("recovery")
                     Text(tr("Strength progression", "Styrkeprogresjon"))
                         .tag("progression")
+                    Text(tr("Adapt plan", "Tilpass plan")).tag("adaptation")
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 440)
@@ -1831,7 +1833,34 @@ private struct ATHLTHiPadCoachWorkspaceView: View {
 
             Divider().opacity(0.4)
 
-            if selectedSection == "progression" {
+            if selectedSection == "adaptation" {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(tr("Adapt your training plan", "Tilpass treningsplanen"))
+                            .font(.title2.weight(.semibold))
+                        Text(tr("Review suggestions before applying any changes. Your existing plan stays unchanged until you approve.", "Se gjennom forslag før du godkjenner endringer. Planen forblir uendret frem til du godkjenner."))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        if session.trainingPlans.isEmpty {
+                            ContentUnavailableView(tr("No training plans", "Ingen treningsplaner"), systemImage: "calendar")
+                        }
+                        ForEach(session.trainingPlans) { plan in
+                            Button {
+                                adaptationPlanID = plan.id
+                            } label: {
+                                HStack {
+                                    Label(plan.title, systemImage: "calendar")
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                }.padding(16)
+                                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    .frame(maxWidth: 780, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .padding(22)
+                }
+            } else if selectedSection == "progression" {
                 if let selectedPlan {
                     HStack {
                         Button {
@@ -1929,5 +1958,19 @@ private struct ATHLTHiPadCoachWorkspaceView: View {
         }
         .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
         .accessibilityIdentifier("athlth-ipad-coach-workspace")
+        .sheet(isPresented: Binding(get: { adaptationPlanID != nil }, set: { if !$0 { adaptationPlanID = nil } })) {
+            if let id = adaptationPlanID, session.signedIn, session.trainingPlan(withID: id) != nil {
+                CoachPlanAdaptationView(planID: id)
+                    .presentationSizing(.page)
+                    .presentationDetents([.large])
+            }
+        }
+        .onChange(of: session.profile.userID) { _, _ in
+            selectedPlanID = ""
+            adaptationPlanID = nil
+        }
+        .onChange(of: session.signedIn) { _, signedIn in
+            if !signedIn { selectedPlanID = ""; adaptationPlanID = nil }
+        }
     }
 }

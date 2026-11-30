@@ -99,6 +99,10 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
     let page: ATHLTHStudioLibraryPage
     let onSelect: (ATHLTHStudioLibraryPage) -> Void
     let onBack: () -> Void
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var library: ExerciseLibraryStore
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var inspectedExerciseID: UUID?
 
     private let ink = ATHLTHStudioStyle.ink
     private let gold = ATHLTHStudioStyle.gold
@@ -122,6 +126,9 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
             .id(page)
         }
         .background(canvas.ignoresSafeArea())
+        .onChange(of: session.profile.userID) { _, _ in inspectedExerciseID = nil }
+        .onChange(of: session.signedIn) { _, signedIn in if !signedIn { inspectedExerciseID = nil } }
+        .onChange(of: page) { _, _ in inspectedExerciseID = nil }
         .accessibilityIdentifier("athlth-ipad-library-workspace")
     }
 
@@ -291,7 +298,7 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
         case .overview:
             EmptyView()
         case .exercises:
-            ExerciseLibraryView(source: .library)
+            exerciseWorkspace
         case .workouts:
             ATHLTHUnifiedWorkoutsLibraryView()
         case .trainingPlans:
@@ -299,5 +306,52 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
         case .routes:
             RouteLibraryListView(source: .database)
         }
+    }
+
+    /// Keep the original library mounted while selecting exercises, so
+    /// search, pagination, filters and the scroll position are retained.
+    private var exerciseWorkspace: some View {
+        GeometryReader { geometry in
+            let width = ATHLTHStudioLibraryInspectorPolicy.width(
+                availableWidth: geometry.size.width,
+                accessibility: dynamicTypeSize.isAccessibilitySize)
+            HStack(spacing: 0) {
+                ExerciseLibraryView(source: .library, onInspect: width == nil ? nil : { entry in
+                    inspectedExerciseID = entry.id
+                })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if let width, let id = inspectedExerciseID,
+                   session.signedIn, let entry = library.entry(withID: id) {
+                    Divider()
+                    NavigationStack {
+                        ExerciseDetailView(entry: entry, selectionTitle: nil, onSelect: nil,
+                                           onDeleted: { inspectedExerciseID = nil })
+                            .id(id)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button {
+                                        inspectedExerciseID = nil
+                                    } label: {
+                                        Label(ATHLTHLocalization.choose(english: "Close details", norwegian: "Lukk detaljer"), systemImage: "xmark")
+                                    }
+                                }
+                            }
+                    }
+                    .frame(width: width)
+                    .accessibilityIdentifier("athlth-ipad-library-exercise-inspector")
+                }
+            }
+        }
+    }
+
+}
+
+
+/// A wide inspector must leave enough space for the canonical filter/grid
+/// column. Narrow windows use the original pushed exercise details.
+enum ATHLTHStudioLibraryInspectorPolicy {
+    static func width(availableWidth: CGFloat, accessibility: Bool) -> CGFloat? {
+        guard availableWidth.isFinite, availableWidth >= 900, !accessibility else { return nil }
+        return min(440, max(340, availableWidth * 0.40))
     }
 }

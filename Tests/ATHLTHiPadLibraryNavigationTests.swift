@@ -63,4 +63,13 @@ final class ATHLTHiPadLibraryNavigationTests: XCTestCase {
         XCTAssertNotEqual(profile.title, ghost.title)
     }
 
+
+    func testExerciseInspectorUsesActualAvailableWidth() {
+        XCTAssertNil(ATHLTHStudioLibraryInspectorPolicy.width(availableWidth: 899, accessibility: false))
+        XCTAssertNil(ATHLTHStudioLibraryInspectorPolicy.width(availableWidth: 1200, accessibility: true))
+        XCTAssertNil(ATHLTHStudioLibraryInspectorPolicy.width(availableWidth: .infinity, accessibility: false))
+        XCTAssertEqual(ATHLTHStudioLibraryInspectorPolicy.width(availableWidth: 900, accessibility: false), 360)
+        XCTAssertEqual(ATHLTHStudioLibraryInspectorPolicy.width(availableWidth: 1500, accessibility: false), 440)
+    }
+
 }

@@ -366,6 +366,9 @@ struct ExerciseLibraryView: View {
     let selectedExerciseCounts: [UUID: Int]
     let onSelect: ((ExerciseLibraryEntry) -> Void)?
     let allowsEquipmentScan: Bool
+    // Optional Studio presentation hook; the existing picker and phone
+    // continue to use the normal detail navigation.
+    let onInspect: ((ExerciseLibraryEntry) -> Void)?
 
     @State private var query = ""
     @State private var queryInput = ""
@@ -423,6 +426,7 @@ struct ExerciseLibraryView: View {
         selectionTitle: String? = nil,
         selectedExerciseCounts: [UUID: Int] = [:],
         allowsEquipmentScan: Bool = false,
+        onInspect: ((ExerciseLibraryEntry) -> Void)? = nil,
         onSelect: ((ExerciseLibraryEntry) -> Void)? = nil
     ) {
         self.source = source
@@ -431,6 +435,7 @@ struct ExerciseLibraryView: View {
         self.selectedExerciseCounts = selectedExerciseCounts
         self.onSelect = onSelect
         self.allowsEquipmentScan = allowsEquipmentScan
+        self.onInspect = onInspect
         // Callers may still pass legacy detailed muscle names. Keep the
         // picker aligned with the nine visible familiar groups.
         let normalizedBodyPart =
@@ -977,27 +982,7 @@ struct ExerciseLibraryView: View {
                                             alignment:
                                                 .topTrailing
                                         ) {
-                                            NavigationLink {
-                                                ExerciseDetailView(
-                                                    entry: entry,
-                                                    selectionTitle:
-                                                        selectionTitle,
-                                                    onSelect:
-                                                        onSelect
-                                                )
-                                            } label: {
-                                                if displayMode == .grid {
-                                                    exerciseGridCard(entry)
-                                                } else {
-                                                    exerciseRow(entry)
-                                                }
-                                            }
-                                            .buttonStyle(.plain)
-                                            .simultaneousGesture(
-                                                TapGesture().onEnded {
-                                                    recordExerciseSelection(entry)
-                                                }
-                                            )
+                                            exerciseBrowseLink(entry)
 
                                             if let onSelect {
                                                 Button {
@@ -1892,6 +1877,29 @@ struct ExerciseLibraryView: View {
         )
     }
 
+    @ViewBuilder
+    private func exerciseBrowseLink(_ entry: ExerciseLibraryEntry) -> some View {
+        if let onInspect, onSelect == nil {
+            Button {
+                recordExerciseSelection(entry)
+                onInspect(entry)
+            } label: { exerciseBrowseLabel(entry) }
+                .buttonStyle(.plain)
+        } else {
+            NavigationLink {
+                ExerciseDetailView(entry: entry, selectionTitle: selectionTitle, onSelect: onSelect)
+            } label: { exerciseBrowseLabel(entry) }
+                .buttonStyle(.plain)
+                .simultaneousGesture(TapGesture().onEnded { recordExerciseSelection(entry) })
+        }
+    }
+
+    @ViewBuilder
+    private func exerciseBrowseLabel(_ entry: ExerciseLibraryEntry) -> some View {
+        if displayMode == .grid { exerciseGridCard(entry) }
+        else { exerciseRow(entry) }
+    }
+
     private func recordExerciseSelection(_ entry: ExerciseLibraryEntry) {
         recents.markUsed(
             .exercise,
@@ -2186,6 +2194,7 @@ struct ExerciseDetailView: View {
     let entry: ExerciseLibraryEntry
     let selectionTitle: String?
     let onSelect: ((ExerciseLibraryEntry) -> Void)?
+    var onDeleted: (() -> Void)? = nil
 
     @State private var showingDelete = false
     @State private var showingEdit = false
@@ -2736,7 +2745,7 @@ struct ExerciseDetailView: View {
                         }
                     }
                     library.deleteCustomExercise(currentEntry.id)
-                    dismiss()
+                    if let onDeleted { onDeleted() } else { dismiss() }
                 }
             }
             Button("Cancel", role: .cancel) {}
