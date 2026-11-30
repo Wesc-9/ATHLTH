@@ -1086,45 +1086,12 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     private var tabBar: some View {
-        HStack(spacing: 4) {
-            ForEach(RoomTab.allCases, id: \.self) { tab in
-                Button { selectedTab = tab } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: tabIcon(tab)).font(.subheadline)
-                        Text(tabTitle(tab)).font(.caption2.weight(.semibold)).lineLimit(1)
-                    }
-                        .foregroundStyle(selectedTab == tab ? ink : ATHLTHTrainTogetherDesign.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(selectedTab == tab ? ATHLTHTrainTogetherDesign.surface : .clear,
-                                    in: RoundedRectangle(cornerRadius: 12))
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
-            }
-        }
-        .padding(4)
-        .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 15))
+        ATHLTHLobbyTabs(tabs: RoomTab.allCases, selection: $selectedTab,
+                        title: tabTitle, icon: { tabIcon($0) })
     }
 
     private func workoutContent(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(tr("Exercises", "Øvelser")).font(.headline)
-                Spacer()
-                Text(tr("Version", "Versjon") + " \(draft.revision)")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            }
-            if let route = lobbyRoute(workout.routeID) {
-                RouteMapSnapshotThumbnail(route: route, height: 150)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .accessibilityLabel(tr("Route preview", "Rutebilde"))
-            }
-            ATHLTHWorkoutCompactOutlineView(
-                blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
-                isRunning: workout.kind == .running || workout.kind == .walking,
-                showsExerciseArtwork: true,
-                previewRoutes: lobbyPreviewRoutes
-            )
+        ATHLTHLobbyExerciseCard(workout: workout, routes: lobbyPreviewRoutes, revision: draft.revision) {
             if canEdit {
                 Button {
                     editor = EditorSelection(workout: workout, revision: draft.revision,
@@ -1143,8 +1110,6 @@ struct TrainTogetherLiveDraftRoomView: View {
                 .accessibilityIdentifier("athlth-shared-room-edit")
             }
         }
-        .padding(13)
-        .athlthTrainTogetherCard(subtle: true)
     }
 
     private func scheduleCard(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {

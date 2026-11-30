@@ -114,14 +114,8 @@ struct ATHLTHTournamentLiveDetailView: View {
                    myEntry?.response == "accepted" {
                     competitionLiveGhostCard
                 }
-                Picker("Turnering", selection: $selection) {
-                    ForEach(current.singleEventMode ?
-                            [.overview, .lobby] :
-                            ATHLTHTournamentDetailTab.allCases) { tab in
-                        Text(tab.title).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
+                ATHLTHLobbyTabs(tabs: current.singleEventMode ? [.overview, .lobby] : ATHLTHTournamentDetailTab.allCases,
+                                selection: $selection, title: { $0.title })
                 if loading {
                     ProgressView("Laster konkurranse…")
                         .frame(maxWidth: .infinity, minHeight: 180)

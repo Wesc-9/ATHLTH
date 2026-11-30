@@ -18,7 +18,7 @@ private struct ATHLTHTournamentReplacementSelection: Identifiable {
     let name: String
 }
 
-/// A compact, high-quality competition lobby. All visible actions call
+/// Competition-specific sections embedded in the universal lobby. All visible actions call
 /// server-authorized RPCs; no local ready/vote/message state is treated as
 /// authoritative until the server confirms and the view reloads.
 struct ATHLTHTournamentLobbyView: View {
@@ -99,12 +99,8 @@ struct ATHLTHTournamentLobbyView: View {
         VStack(alignment: .leading, spacing: 17) {
             hero
 
-            Picker("Lobby", selection: $tab) {
-                ForEach(ATHLTHTournamentLobbyTab.allCases) { item in
-                    Text(item.title).tag(item)
-                }
-            }
-            .pickerStyle(.segmented)
+            ATHLTHLobbyTabs(tabs: ATHLTHTournamentLobbyTab.allCases, selection: $tab,
+                            title: { $0.title })
 
             if let errorMessage {
                 Label(errorMessage,systemImage: "exclamationmark.triangle")
@@ -119,12 +115,17 @@ struct ATHLTHTournamentLobbyView: View {
             } else {
                 switch tab {
                 case .rules:
-                    ATHLTHTournamentLobbyRulesView(
-                        tournament: tournament,
-                        entries: entries,
-                        names: names,
-                        onChange: onChange
-                    )
+                    ATHLTHLobbyApprovalCard(
+                        resolved: accepted.filter { $0.agreedRuleVersion == tournament.ruleVersion && tournament.rulesConfirmedAt != nil }.count,
+                        total: accepted.count
+                    ) {
+                        ATHLTHTournamentLobbyRulesView(
+                            tournament: tournament,
+                            entries: entries,
+                            names: names,
+                            onChange: onChange
+                        )
+                    }
                 case .members: participantsContent
                 case .exercises: exercisesContent
                 case .chat: chatContent

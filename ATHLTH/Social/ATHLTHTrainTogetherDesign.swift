@@ -653,3 +653,96 @@ struct ATHLTHLobbyApprovalCard<Content: View>: View {
         .accessibilityIdentifier("athlth-lobby-approval-card")
     }
 }
+
+
+/// Navigation shared by workout, competition, and event adapters.
+struct ATHLTHLobbyTabs<Tab: Hashable>: View {
+    let tabs: [Tab]
+    @Binding var selection: Tab
+    let title: (Tab) -> String
+    var icon: (Tab) -> String? = { _ in nil }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(tabs, id: \.self) { tab in
+                Button { selection = tab } label: {
+                    VStack(spacing: 4) {
+                        if let symbol = icon(tab) {
+                            Image(systemName: symbol).font(.subheadline)
+                        }
+                        Text(title(tab))
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .foregroundStyle(selection == tab ? ATHLTHTrainTogetherDesign.ink : ATHLTHTrainTogetherDesign.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(selection == tab ? ATHLTHTrainTogetherDesign.surface : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == tab ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 15))
+        .accessibilityIdentifier("athlth-lobby-tabs")
+    }
+}
+
+/// One workout-content card for planning and coordinated start. Additional
+/// actions belong to the feature adapter, not to the presentation layer.
+struct ATHLTHLobbyExerciseCard<Actions: View>: View {
+    let workout: PlannedSession
+    let routes: [TrainingRoute]
+    var revision: Int? = nil
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        ATHLTHTrainTogetherSurface(spacing: 10) {
+            HStack {
+                Text(ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"))
+                    .font(.headline)
+                Spacer()
+                if let revision {
+                    Text(ATHLTHLocalization.choose(english: "Version", norwegian: "Versjon") + " \(revision)")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            if let routeID = workout.routeID,
+               let route = routes.first(where: { $0.id == routeID || $0.sharedSourceRouteID == routeID }) {
+                RouteMapSnapshotThumbnail(route: route, height: 150)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Route preview", norwegian: "Rutebilde"))
+            }
+            ATHLTHWorkoutCompactOutlineView(
+                blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
+                isRunning: workout.kind == .running || workout.kind == .walking,
+                showsExerciseArtwork: true,
+                previewRoutes: routes
+            )
+            actions
+        }
+        .accessibilityIdentifier("athlth-lobby-exercises")
+    }
+}
+
+struct ATHLTHLobbyParticipantManagement<Content: View>: View {
+    @ViewBuilder let content: Content
+    @State private var expanded = false
+
+    var body: some View {
+        ATHLTHTrainTogetherSurface {
+            DisclosureGroup(isExpanded: $expanded) {
+                VStack(alignment: .leading, spacing: 12) {
+                    content
+                }.padding(.top, 12)
+            } label: {
+                Label(ATHLTHLocalization.choose(english: "Participant details and actions", norwegian: "Deltakerdetaljer og handlinger"),
+                      systemImage: "person.2")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .tint(ATHLTHTrainTogetherDesign.accent)
+        }
+    }
+}

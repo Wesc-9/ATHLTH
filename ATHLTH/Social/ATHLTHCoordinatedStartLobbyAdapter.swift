@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TrainTogetherCreatorLobbyView: View {
     @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var appSession: AppSessionStore
     @EnvironmentObject private var messaging: MessagingStore
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     @StateObject private var companion = SocialWorkoutCompanionStore()
@@ -77,7 +78,6 @@ struct TrainTogetherCreatorLobbyView: View {
         NavigationStack {
             ATHLTHLobbyPage {
                     lobbyStatus
-                    headerCard
                     if let workout = session?.invitePayload?.workout {
                         ATHLTHLobbyScheduleCard(
                             date: workout.scheduledStart,
@@ -93,7 +93,17 @@ struct TrainTogetherCreatorLobbyView: View {
                             state: companion.liveStates.first { $0.sessionID == sessionID && $0.userID == person.userID },
                             targetKilometers: session?.invitePayload?.workout.targetDistanceKilometers)
                     })
-                    participantCard
+                    ATHLTHLobbyParticipantManagement {
+                        ForEach(Array(participants.enumerated()), id: \.element.id) { index, person in
+                            if index > 0 { Divider() }
+                            participantRow(person)
+                        }
+                    }
+                    if let workout = session?.invitePayload?.workout {
+                        ATHLTHLobbyExerciseCard(workout: workout, routes: appSession.savedRoutes) {
+                            EmptyView()
+                        }
+                    }
 
                     if let startAt =
                             session?
@@ -116,6 +126,12 @@ struct TrainTogetherCreatorLobbyView: View {
             )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {
+                        social.minimizeCoordinatedLobby()
+                    }
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Close lobby (keep invitation)", norwegian: "Lukk lobby (behold invitasjonen)"))
+                }
                 if !hasStarted && session?.coordinatedStartAt == nil && session?.creatorID == social.currentUserID {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avlys"), role: .destructive) {
@@ -215,155 +231,6 @@ struct TrainTogetherCreatorLobbyView: View {
         return ATHLTHLobbyStatusCard(phase: phase, total: relevant.count, accepted: accepted,
                                      approved: accepted, ready: ready, markers: markers,
                                      finishLabel: target.map { $0.formatted(.number.precision(.fractionLength(0...1))) + " km" })
-    }
-
-    private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "person.2.wave.2.fill")
-                    .font(.system(size: 23, weight: .semibold))
-                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-                    .frame(width: 54, height: 54)
-                    .background(
-                        ATHLTHTrainTogetherDesign.accentSoft,
-                        in: RoundedRectangle(cornerRadius: 17, style: .continuous)
-                    )
-
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(ATHLTHLocalization.choose(
-                        english: hasStarted ? "TRAINING TOGETHER" : "READY LOBBY",
-                        norwegian: hasStarted ? "TRENER SAMMEN" : "KLAR TIL ØKT"
-                    ))
-                    .font(.system(size: 10, weight: .bold))
-                    .tracking(1.5)
-                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-
-                    Text(session?.title ?? ATHLTHLocalization.choose(
-                        english: "Shared workout", norwegian: "Fellesøkt"
-                    ))
-                    .font(.system(size: 27, weight: .semibold, design: .serif))
-                    .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-
-                Button {
-                    social.minimizeCoordinatedLobby()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
-                        .frame(width: 44, height: 44)
-                        .background(
-                            ATHLTHTrainTogetherDesign.accentSoft.opacity(0.7),
-                            in: Circle()
-                        )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(ATHLTHLocalization.choose(
-                    english: "Close lobby (keep invitation)",
-                    norwegian: "Lukk lobby (behold invitasjonen)"
-                ))
-            }
-
-            Label(
-                ATHLTHLocalization.choose(
-                    english: hasStarted
-                        ? "Your shared session is underway."
-                        : "The workout has not started. Participants can mark themselves ready.",
-                    norwegian: hasStarted
-                        ? "Fellesøkten er i gang."
-                        : "Økten er ikke startet. Deltakerne kan markere seg klare."
-                ),
-                systemImage: hasStarted ? "figure.run" : "clock"
-            )
-            .font(.subheadline)
-            .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-
-            if let plannedStart = session?.invitePayload?.workout.scheduledStart {
-                Label(
-                    plannedStart > Date()
-                        ? plannedStart.formatted(date: .abbreviated, time: .shortened)
-                        : ATHLTHLocalization.choose(
-                            english: "Scheduled time passed · awaiting shared start",
-                            norwegian: "Planlagt tid passert · venter på felles start"
-                        ),
-                    systemImage: "calendar"
-                )
-                .font(.caption.weight(.medium))
-                .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-            }
-        }
-        .padding(19)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .athlthTrainTogetherCard(radius: 25)
-    }
-
-    private var participantCard: some View {
-        ATHLTHTrainTogetherSurface {
-            VStack(
-                alignment: .leading,
-                spacing: 12
-            ) {
-                HStack {
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english: "LOBBY",
-                            norwegian: "LOBBY"
-                        )
-                    )
-                    .font(
-                        .caption.weight(.bold)
-                    )
-                    .tracking(1.1)
-                    .foregroundStyle(
-                        ATHLTHTheme.premiumGold
-                    )
-
-                    Spacer()
-
-                    Text(
-                        ATHLTHLocalization.format(
-                            english: "%d of %d ready",
-                            norwegian: "%d av %d klare",
-                            participants.filter {
-                                $0.state != .declined && $0.isReady
-                            }.count,
-                            participants.filter { $0.state != .declined }.count
-                        )
-                    )
-                    .font(
-                        .caption.weight(
-                            .semibold
-                        )
-                    )
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .mutedText
-                    )
-                }
-
-                ForEach(
-                    Array(
-                        participants
-                            .enumerated()
-                    ),
-                    id: \.element.id
-                ) {
-                    index,
-                    participant in
-
-                    if index > 0 {
-                        Divider()
-                    }
-
-                    participantRow(
-                        participant
-                    )
-                }
-            }
-        }
     }
 
     private func participantRow(
@@ -759,17 +626,7 @@ struct TrainTogetherCreatorLobbyView: View {
                 .foregroundStyle(ATHLTHTheme.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
 
-                Divider()
 
-                Button(role: .destructive) {
-                    confirmingCancellation = true
-                } label: {
-                    Text(ATHLTHLocalization.choose(
-                        english: "Cancel invitation",
-                        norwegian: "Avlys invitasjonen"
-                    ))
-                    .font(.subheadline.weight(.semibold))
-                }
             }
         }
     }
