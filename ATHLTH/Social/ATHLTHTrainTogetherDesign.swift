@@ -163,3 +163,104 @@ struct ATHLTHTrainTogetherSectionTitle: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
+
+
+// Shared lobby presentation. Callers supply authoritative state; these views
+// never approve rules, accept invitations or start a workout.
+struct ATHLTHLobbyScheduleCard: View {
+    let date: Date?
+    let unscheduledText: String
+    let place: String
+    var placeDetail: String? = nil
+    var placeIcon = "mappin.and.ellipse"
+    var pendingDate: Date? = nil
+
+    var body: some View {
+        ATHLTHTrainTogetherSurface(spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                symbol("calendar")
+                VStack(alignment: .leading, spacing: 4) {
+                    eyebrow("WHEN", "NÅR")
+                    if let date {
+                        Text(date.formatted(date: .abbreviated, time: .omitted)).font(.headline)
+                        Text(date.formatted(date: .omitted, time: .shortened))
+                            .font(.title2.weight(.semibold).monospacedDigit())
+                    } else {
+                        Text(unscheduledText).font(.headline)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            Divider()
+            HStack(alignment: .top, spacing: 12) {
+                symbol(placeIcon)
+                VStack(alignment: .leading, spacing: 4) {
+                    eyebrow("WHERE", "HVOR")
+                    Text(place).font(.headline)
+                    if let placeDetail, !placeDetail.isEmpty {
+                        Text(placeDetail).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            if let pendingDate {
+                Divider()
+                Label(ATHLTHLocalization.choose(english: "New time proposed", norwegian: "Nytt tidspunkt foreslått") + " · " + pendingDate.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar.badge.clock")
+                    .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+            }
+        }
+        .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+    }
+
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name).font(.system(size: 21, weight: .medium))
+            .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+            .frame(width: 44, height: 44)
+            .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 13))
+    }
+
+    private func eyebrow(_ en: String, _ no: String) -> some View {
+        Text(ATHLTHLocalization.choose(english: en, norwegian: no))
+            .font(.caption2.weight(.semibold)).tracking(1.1).foregroundStyle(.secondary)
+    }
+}
+
+struct ATHLTHLobbyParticipantTile: View {
+    let name: String
+    let profile: SocialProfileCard?
+    let role: String
+    let status: String
+    let confirmed: Bool
+    var presence: String? = nil
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Group {
+                if let profile {
+                    SocialAvatar(profile: profile, size: 60)
+                } else {
+                    Text(String(name.prefix(2)).uppercased())
+                        .font(.title2.weight(.semibold)).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                        .frame(width: 60, height: 60)
+                        .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if confirmed {
+                    Image(systemName: "checkmark.circle.fill").font(.title3)
+                        .foregroundStyle(ATHLTHTrainTogetherDesign.accent).background(.white, in: Circle())
+                }
+            }
+            Text(name).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
+            Text(role).font(.caption2).foregroundStyle(.secondary)
+            Text(status).font(.caption.weight(.semibold))
+                .foregroundStyle(confirmed ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.secondary)
+                .multilineTextAlignment(.center)
+            if let presence {
+                Text(presence).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
