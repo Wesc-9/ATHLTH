@@ -201,11 +201,14 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/HybridDerivedData" \
             -resultBundlePath "$RUNNER_TEMP/HomeScroll.xcresult" \
             -only-testing:ATHLTHTests/ATHLTHPerformanceStatisticsTests \
+            -only-testing:ATHLTHTests/ATHLTHExerciseAlphabetLibraryTests/testRetiredSquatPrototypeRemainsResolvableButNotSelectable \
             -only-testing:ATHLTHTests/ATHLTHStudioAnalyticsTests/testEnduranceProjectionDeduplicatesExactHealthIdentity \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testHomeScrollingPerformance \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testExerciseLibraryScrollingPerformance \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testHomeLaunchPerformance \
             test CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES
+
+          echo "ATHLTH_BASELINE_PASSED"
 
           # Optional Instruments capture runs AFTER baseline measurement and
           # uses a separately launched workload with its own result bundle.
@@ -253,6 +256,7 @@ jobs:
             fi
             TEST_STATUS=0
             wait "$TEST_PID" || TEST_STATUS=$?
+            echo "ATHLTH_PROFILE_CAPTURE_EXIT=$TRACE_STATUS WORKLOAD_EXIT=$TEST_STATUS"
             if [ -d "$PROFILE_DIR/trace/ATHLTH.trace" ]; then
               ditto -c -k --keepParent "$PROFILE_DIR/trace/ATHLTH.trace" "$PROFILE_DIR/ATHLTH.trace.zip"
               rm -rf "$PROFILE_DIR/trace/ATHLTH.trace"
@@ -262,7 +266,7 @@ jobs:
           fi
 
       - name: Verify packaged ProMotion configuration
-        if: success()
+        if: always()
         shell: bash
         run: |
           set -euo pipefail

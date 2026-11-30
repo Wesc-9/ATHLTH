@@ -228,7 +228,7 @@ final class ATHLTHExerciseAlphabetLibraryTests: XCTestCase {
             entries.map(\.id)
         )
     }
-    func testSquatPrototypeIsSelectableWithoutReplacingOriginal() throws {
+    func testRetiredSquatPrototypeRemainsResolvableButNotSelectable() throws {
         let store = ExerciseLibraryStore()
         let prototype = try XCTUnwrap(store.athlthCatalogExercises.first {
             $0.sourceIdentifier == "athlth-native-test-bodyweight-squat"
@@ -242,7 +242,10 @@ final class ATHLTHExerciseAlphabetLibraryTests: XCTestCase {
         XCTAssertEqual(prototype.exercise.secondaryMuscles, ["Glutes", "Core"])
         XCTAssertEqual(prototype.exercise.equipment, ["Bodyweight"])
         XCTAssertNotEqual(prototype.id, original.id)
-        XCTAssertTrue(store.selectableExercises.contains { $0.id == prototype.id })
+        XCTAssertTrue(ExerciseLibraryStore.isRetiredNativeDuplicate(prototype))
+        XCTAssertFalse(store.selectableExercises.contains { $0.id == prototype.id })
+        XCTAssertEqual(store.entry(withID: prototype.id)?.id, prototype.id)
+        XCTAssertEqual(store.entry(withID: original.id)?.id, original.id)
         XCTAssertEqual(original.name, "Barbell Back Squat")
     }
 

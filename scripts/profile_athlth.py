@@ -9,6 +9,7 @@ import datetime as dt
 import json
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -26,6 +27,37 @@ def invoke(args, timeout=60):
     return subprocess.run(["xcrun", "xctrace", *args], text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           timeout=timeout, check=False)
+
+def record_trace(command, log, duration):
+    """Allow xctrace to flush the trace instead of immediately SIGKILLing it.
+
+    A timeout stays a failed measurement even when its partial trace exports.
+    Only signal the process group created for this recorder.
+    """
+    with subprocess.Popen(["xcrun", "xctrace", *command], stdout=log,
+                          stderr=subprocess.STDOUT, start_new_session=True) as process:
+        try:
+            return process.wait(timeout=duration + 30), "natural"
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGINT)
+            except ProcessLookupError:
+                pass
+            try:
+                return process.wait(timeout=60), "interrupted"
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    return process.wait(timeout=10), "terminated"
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    return process.wait(), "killed"
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -76,12 +108,17 @@ def main(argv=None):
         meta["recording_started_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
         save()
         with (args.output / "record.log").open("w") as log:
-            result = subprocess.run(["xcrun", "xctrace", *command], stdout=log,
-                                    stderr=subprocess.STDOUT, timeout=args.seconds + 120, check=False)
+            returncode, termination = record_trace(command, log, args.seconds)
         meta["recording_finished_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
-        if result.returncode or not trace.exists():
-            return fail("record_failed", "Instruments did not produce a successful trace; inspect record.log.")
-        toc = invoke(["export", "--input", str(trace), "--toc"])
+        meta["record_returncode"] = returncode
+        meta["record_termination"] = termination
+        if not trace.exists():
+            return fail("record_failed", "Instruments did not produce a trace; inspect record.log.")
+        if returncode and termination == "natural":
+            return fail("record_failed", "Instruments returned an error; inspect record.log.")
+        # Preserve and attempt to export an interrupted trace for diagnosis,
+        # but never classify it as a successful baseline.
+        toc = invoke(["export", "--input", str(trace), "--toc"], timeout=120)
         (args.output / "trace-toc.xml").write_text(toc.stdout)
         (args.output / "export.log").write_text(toc.stderr)
         if toc.returncode:
@@ -91,6 +128,9 @@ def main(argv=None):
         meta["table_schemas"] = tables
         if not tables:
             return fail("empty_trace", "Trace has no exported table schemas; no performance result inferred.")
+        if termination != "natural":
+            return fail("partial_trace_requires_analysis",
+                        "Instruments exceeded its deadline; recovered trace may be incomplete.")
         meta["status"] = "trace_recorded_requires_analysis"
         save()
         return 0

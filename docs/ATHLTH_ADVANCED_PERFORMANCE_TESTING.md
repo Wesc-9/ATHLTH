@@ -57,3 +57,7 @@ This setup does not upload to TestFlight or change workout ownership, HealthKit,
 ## Scroll-work policy
 
 Only speculative thumbnail warming and background display projection refreshes use a bounded one-second quiet wait. Optional offline media preparation may wait one second, then continues if the same account and connectivity still permit it. Visible artwork, explicit refresh, local plan persistence, workout capture, GPS, heart rate, recording ownership and sync are not gated. Remote artwork uses at most three concurrent download/decode lifetimes; existing cache/private URL semantics are retained. Instruments signposts InteractiveScroll, LobbyRoomRefresh and LobbyPaceRefresh identify the relevant intervals. The shared workout lobby retains its polling cadence and freshness/permission checks; equal history, chat and pace goal results do not trigger redundant state writes. The exact cause of the previously reported periodic stutter still requires trace analysis.
+
+## Recorder deadline recovery
+
+If xctrace exceeds its requested duration plus 30 seconds, the recorder first sends SIGINT to its own process group and allows 60 seconds for a trace flush. Further escalation is limited to that process group. An exported interrupted trace is explicitly partial and the profile still fails; do not infer complete measurements from it. The baseline pass and workload exit status are logged independently, and packaged ProMotion is checked even if the recorder fails.

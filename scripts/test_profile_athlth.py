@@ -16,7 +16,7 @@ class ProfileATHLTHTests(unittest.TestCase):
                     "--target-kind", target, "--seconds", "5",
                     "--output", str(output)]
             with patch.object(profile_athlth, "invoke", side_effect=invoke) as discovery:
-                with patch.object(profile_athlth.subprocess, "run", side_effect=record) as runner:
+                with patch.object(profile_athlth, "record_trace", side_effect=record) as runner:
                     status = profile_athlth.main(args)
                     return status, json.loads((output / "metadata.json").read_text()), discovery.call_count, runner.call_count
 
@@ -35,9 +35,9 @@ class ProfileATHLTHTests(unittest.TestCase):
         self.assertEqual(runner, 0)
 
     def test_success_is_trace_only_not_fps_or_workload_verification(self):
-        def record(command, **kwargs):
+        def record(command, *args):
             pathlib.Path(command[command.index("--output") + 1]).mkdir()
-            return subprocess.CompletedProcess(command, 0)
+            return 0, "natural"
         status, metadata, _, _ = self.run_profile("time-profiler", invoke=[
             subprocess.CompletedProcess([], 0, "Time Profiler\n", ""),
             subprocess.CompletedProcess([], 0, '<trace-toc><run><data><table schema="time-profile"/></data></run></trace-toc>', "")
@@ -51,9 +51,33 @@ class ProfileATHLTHTests(unittest.TestCase):
     def test_failed_record_is_not_a_pass(self):
         status, metadata, _, _ = self.run_profile("time-profiler", invoke=[
             subprocess.CompletedProcess([], 0, "Time Profiler\n", "")
-        ], record=lambda *args, **kwargs: subprocess.CompletedProcess([], 1))
+        ], record=lambda *args, **kwargs: (1, "natural"))
         self.assertNotEqual(status, 0)
         self.assertEqual(metadata["status"], "record_failed")
+
+    def test_recovered_timeout_is_not_a_pass(self):
+        def record(command, *args):
+            pathlib.Path(command[command.index("--output") + 1]).mkdir()
+            return 0, "interrupted"
+        status, metadata, _, _ = self.run_profile("time-profiler", invoke=[
+            subprocess.CompletedProcess([], 0, "Time Profiler\n", ""),
+            subprocess.CompletedProcess([], 0, '<trace-toc><run><data><table schema="time-profile"/></data></run></trace-toc>', "")
+        ], record=record)
+        self.assertNotEqual(status, 0)
+        self.assertEqual(metadata["status"], "partial_trace_requires_analysis")
+        self.assertEqual(metadata["record_termination"], "interrupted")
+        self.assertFalse(metadata["physical_refresh_verified"])
+
+    def test_deadline_requests_graceful_interrupt(self):
+        from unittest.mock import MagicMock
+        process = MagicMock()
+        process.pid = 1234
+        process.wait.side_effect = [subprocess.TimeoutExpired("xctrace", 35), 0]
+        with patch.object(profile_athlth.subprocess, "Popen") as popen:
+            popen.return_value.__enter__.return_value = process
+            with patch.object(profile_athlth.os, "killpg") as kill:
+                self.assertEqual(profile_athlth.record_trace([], None, 5), (0, "interrupted"))
+                kill.assert_called_once_with(1234, profile_athlth.signal.SIGINT)
 
 
 if __name__ == "__main__":
