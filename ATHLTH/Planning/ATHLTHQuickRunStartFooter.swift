@@ -319,3 +319,84 @@ struct ATHLTHQuickRunStartFooter: View {
         ))
     }
 }
+
+
+/// Simple start for activities without delayed-start options. Choosing a
+/// device is UI state only; existing launch callbacks remain authoritative.
+struct ATHLTHSimpleDeviceStartBar: View {
+    let watchAvailable: Bool
+    let starting: Bool
+    var supportingText: String? = nil
+    let onStart: (WorkoutCaptureDevice) -> Void
+
+    @State private var device: WorkoutCaptureDevice
+
+    init(watchAvailable: Bool, starting: Bool, preferWatch: Bool = false,
+         supportingText: String? = nil,
+         onStart: @escaping (WorkoutCaptureDevice) -> Void) {
+        self.watchAvailable = watchAvailable
+        self.starting = starting
+        self.supportingText = supportingText
+        self.onStart = onStart
+        _device = State(initialValue: preferWatch && watchAvailable ? .appleWatch : .iPhone)
+    }
+
+    private var deviceAvailable: Bool { device == .iPhone || watchAvailable }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Menu {
+                Button { device = .iPhone } label: {
+                    Label("iPhone", systemImage: device == .iPhone ? "checkmark" : "iphone")
+                }
+                if watchAvailable {
+                    Button { device = .appleWatch } label: {
+                        Label("Apple Watch", systemImage: device == .appleWatch ? "checkmark" : "applewatch")
+                    }
+                }
+            } label: {
+                Label(device == .appleWatch ? "Apple Watch" : "iPhone",
+                      systemImage: device == .appleWatch ? "applewatch" : "iphone")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .frame(minHeight: 44)
+            }
+            .disabled(starting)
+            .accessibilityHint(ATHLTHLocalization.choose(
+                english: "Choose recording device", norwegian: "Velg enhet for registrering"))
+
+            if !deviceAvailable {
+                Label(ATHLTHLocalization.choose(
+                    english: "Apple Watch unavailable. Choose iPhone or reconnect your watch.",
+                    norwegian: "Apple Watch er ikke tilgjengelig. Velg iPhone eller koble til klokken igjen."),
+                      systemImage: "exclamationmark.circle")
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
+            }
+
+            Button {
+                guard deviceAvailable && !starting else { return }
+                onStart(device)
+            } label: {
+                Label(ATHLTHLocalization.choose(
+                    english: "Start workout", norwegian: "Start trening"), systemImage: "play.fill")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(ATHLTHTrainDesign.ink, in: RoundedRectangle(cornerRadius: 15))
+            }
+            .buttonStyle(.plain)
+            .disabled(starting || !deviceAvailable)
+            .opacity(starting || !deviceAvailable ? 0.45 : 1)
+            .accessibilityIdentifier("athlth-simple-device-start")
+
+            if let supportingText {
+                Text(supportingText)
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+        }
+        .padding(14)
+        .background(.regularMaterial)
+    }
+}
