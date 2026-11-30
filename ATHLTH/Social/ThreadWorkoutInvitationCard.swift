@@ -844,8 +844,10 @@ struct PlannedWorkoutLobbyView: View {
         .task(id: lobbySession?.id) {
             guard let id = lobbySession?.id else { return }
             while !Task.isCancelled {
+                guard lobbySession?.resolvedWorkoutPhase != .completed,
+                      lobbySession?.resolvedWorkoutPhase != .cancelled else { break }
                 if scenePhase == .active {
-                    try? await social.refreshWorkoutLobby(sessionID: id)
+                    try? await social.refreshWorkoutLobby(sessionID: id, promoteToActive: false)
                     await lobbyCompanion.refresh(sessionID: id)
                 }
                 do { try await Task.sleep(for: .seconds(5)) } catch { break }

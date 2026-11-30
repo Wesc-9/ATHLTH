@@ -1525,7 +1525,8 @@ final class SocialStore: ObservableObject {
     }
 
     func refreshWorkoutLobby(
-        sessionID: UUID
+        sessionID: UUID,
+        promoteToActive: Bool = true
     ) async throws {
         let (session, participants) =
             try await service.loadWorkoutLobby(
@@ -1555,7 +1556,10 @@ final class SocialStore: ObservableObject {
                 participants
         }
 
-        if session.creatorID == currentUserID {
+        // Reading a historical lobby must never take ownership of the
+        // current workout. Explicit start/ready callers keep the old behavior.
+        if session.creatorID == currentUserID &&
+            (promoteToActive || activeWorkoutSession?.id == session.id) {
             if activeWorkoutSession != session {
                 activeWorkoutSession = session
             }
