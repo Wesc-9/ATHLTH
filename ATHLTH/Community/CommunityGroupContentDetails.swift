@@ -55,6 +55,7 @@ struct CommunityGroupEventDetailView: View {
                     activityCard
                     participationCard
                     systemActionsCard
+                    ATHLTHLobbyMeetingMapCard(name: current.meetingName, latitude: current.meetingLatitude, longitude: current.meetingLongitude)
                     CommunityGroupDiscussionSection(
                         store: advanced,
                         group: group,
@@ -414,100 +415,24 @@ struct CommunityGroupEventDetailView: View {
     }
 
     private var scheduleCard: some View {
-        ATHLTHPlanSurface {
-            Text("When & where")
-                .font(.headline)
-
-            infoRow(
-                icon: "calendar",
-                title: "Starts",
-                value:
-                    current.startsAt.formatted(
-                        date: .abbreviated,
-                        time: .shortened
-                    )
+        VStack(spacing: 12) {
+            ATHLTHLobbyScheduleCard(
+                date: current.startsAt,
+                unscheduledText: ATHLTHLocalization.choose(english: "Not scheduled", norwegian: "Ikke avtalt"),
+                place: current.meetingName.isEmpty ? ATHLTHLocalization.choose(english: "No meeting point", norwegian: "Ingen oppmøteplass") : current.meetingName,
+                workoutTitle: current.title,
+                informationTitle: ATHLTHLocalization.choose(english: "Event information", norwegian: "Arrangementsinformasjon")
             )
-
-            if let endsAt = current.endsAt {
-                infoRow(
-                    icon: "clock",
-                    title: "Ends",
-                    value:
-                        endsAt.formatted(
-                            date: .abbreviated,
-                            time: .shortened
-                        )
-                )
-            }
-
-            if current.repeatRule ==
-                "weekly" {
-                infoRow(
-                    icon: "repeat",
-                    title: "Repeats",
-                    value:
-                        current.repeatUntil.map {
-                            "Weekly until " +
-                            $0.formatted(
-                                date: .abbreviated,
-                                time: .omitted
-                            )
-                        } ?? "Weekly"
-                )
-            }
-
-            if !current.meetingName.isEmpty {
-                infoRow(
-                    icon: "mappin",
-                    title: "Meeting point",
-                    value:
-                        current.meetingName
-                )
-            }
-
-            if let lat =
-                current.meetingLatitude,
-               let lon =
-                current.meetingLongitude {
-                Map(
-                    initialPosition: .region(
-                        MKCoordinateRegion(
-                            center:
-                                CLLocationCoordinate2D(
-                                    latitude: lat,
-                                    longitude: lon
-                                ),
-                            span:
-                                MKCoordinateSpan(
-                                    latitudeDelta:
-                                        0.01,
-                                    longitudeDelta:
-                                        0.01
-                                )
-                        )
-                    )
-                ) {
-                    Marker(
-                        current.meetingName
-                            .isEmpty
-                            ? "Meeting point"
-                            : current
-                                .meetingName,
-                        coordinate:
-                            CLLocationCoordinate2D(
-                                latitude: lat,
-                                longitude: lon
-                            )
-                    )
+            if current.endsAt != nil || current.repeatRule == "weekly" {
+                ATHLTHTrainTogetherSurface {
+                    if let endsAt = current.endsAt {
+                        infoRow(icon: "clock", title: ATHLTHLocalization.choose(english: "Ends", norwegian: "Slutt"), value: endsAt.formatted(date: .abbreviated, time: .shortened))
+                    }
+                    if current.repeatRule == "weekly" {
+                        infoRow(icon: "repeat", title: ATHLTHLocalization.choose(english: "Repeats", norwegian: "Gjentas"),
+                                value: current.repeatUntil.map { ATHLTHLocalization.choose(english: "Weekly until ", norwegian: "Ukentlig til ") + $0.formatted(date: .abbreviated, time: .omitted) } ?? ATHLTHLocalization.choose(english: "Weekly", norwegian: "Ukentlig"))
+                    }
                 }
-                .frame(height: 150)
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: 16
-                    )
-                )
-                .allowsHitTesting(false)
-                .padding(.top, 8)
             }
         }
     }
