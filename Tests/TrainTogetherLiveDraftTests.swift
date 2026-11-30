@@ -225,4 +225,12 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertFalse(accepted.needsResponse(from: partner))
     }
 
+
+    func testLobbyPaceGateAllowsOnlyResolvedCoordinatedStart() {
+        XCTAssertTrue(ATHLTHLobbyPaceGate.ready.permitsCoordinatedStart)
+        XCTAssertFalse(ATHLTHLobbyPaceGate.waitingShared.permitsCoordinatedStart)
+        XCTAssertFalse(ATHLTHLobbyPaceGate.waitingPersonal.permitsCoordinatedStart)
+        XCTAssertFalse(ATHLTHLobbyPaceGate.unavailable.permitsCoordinatedStart)
+    }
+
 }

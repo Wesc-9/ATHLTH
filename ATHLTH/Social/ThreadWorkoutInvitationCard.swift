@@ -611,6 +611,7 @@ struct PlannedWorkoutLobbyView: View {
     @State private var chatPartner: SocialProfileCard?
     @State private var reminderInFlight: Set<UUID> = []
     @StateObject private var sharedDraft = TrainTogetherLiveDraftStore()
+    @State private var paceGate: ATHLTHLobbyPaceGate = .unavailable
     @StateObject private var lobbyCompanion = SocialWorkoutCompanionStore()
 
     private let service = SupabaseMessagingService()
@@ -683,6 +684,17 @@ struct PlannedWorkoutLobbyView: View {
         hasLoaded && loadError == nil &&
             !hasCancelledInvitation && !sharedDraft.isWithdrawn(sourceWorkoutID) &&
             (sharedDraft.draft?.bothApproved ?? true)
+    }
+
+    private var canOpenCoordinatedLobby: Bool {
+        canEnterReadyLobby && (sharedDraft.draft == nil || paceGate.permitsCoordinatedStart)
+    }
+
+    @MainActor private func refreshPaceGate() async {
+        guard sharedDraft.draft != nil else { return }
+        let result = try? await ATHLTHLobbyPaceGate.load(sourceWorkoutID)
+        guard !Task.isCancelled else { return }
+        paceGate = result ?? .unavailable
     }
 
     private var hasCancelledInvitation: Bool {
@@ -894,6 +906,7 @@ struct PlannedWorkoutLobbyView: View {
         }
         .task(id: sourceWorkoutID) {
             await sharedDraft.refresh(sourceWorkoutID)
+            await refreshPaceGate()
             await refresh()
             // Resolve only mutual partner profiles. Full Community refresh
             // fan-outs across feed, inbox, challenges and workout sessions.
@@ -915,6 +928,7 @@ struct PlannedWorkoutLobbyView: View {
                 if scenePhase == .active {
                     await refresh()
                     await sharedDraft.refresh(sourceWorkoutID, quiet: true)
+                    await refreshPaceGate()
                 }
             }
         }
@@ -926,6 +940,7 @@ struct PlannedWorkoutLobbyView: View {
                 Task {
                     await refresh()
                     await sharedDraft.refresh(sourceWorkoutID, quiet: true)
+                    await refreshPaceGate()
                 }
             }
         }
@@ -968,7 +983,11 @@ struct PlannedWorkoutLobbyView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(ATHLTHTrainTogetherDesign.accent)
 
-                Text(canEnterReadyLobby
+                if sharedDraft.draft?.bothApproved == true, let detail = paceGate.detail {
+                    Label(detail, systemImage: "clock")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Text(canOpenCoordinatedLobby
                     ? ATHLTHLocalization.choose(
                         english: "Approved by both. Ready lobby is available.",
                         norwegian: "Godkjent av begge. Klar-lobbyen er tilgjengelig."
@@ -1209,7 +1228,7 @@ struct PlannedWorkoutLobbyView: View {
                         .buttonStyle(.bordered)
                         .tint(ATHLTHTrainTogetherDesign.accent)
                         .disabled(
-                            openingReadyLobby || !canEnterReadyLobby ||
+                            openingReadyLobby || !canOpenCoordinatedLobby ||
                             persistedWorkout == nil ||
                             social.coordinatedLobbySessionID != nil
                         )
@@ -1230,7 +1249,7 @@ struct PlannedWorkoutLobbyView: View {
                         .buttonStyle(.bordered)
                         .tint(ATHLTHTrainTogetherDesign.accent)
                         .disabled(
-                            openingReadyLobby || !canEnterReadyLobby ||
+                            openingReadyLobby || !canOpenCoordinatedLobby ||
                             persistedWorkout == nil ||
                             !watchConnection.isVerifiedForLiveLaunch ||
                             social.coordinatedLobbySessionID != nil
@@ -1269,7 +1288,8 @@ struct PlannedWorkoutLobbyView: View {
     @MainActor
     private func openReadyLobby(with friend: SocialProfileCard) async {
         await sharedDraft.refresh(sourceWorkoutID)
-        guard !openingReadyLobby, canLaunchWorkout, canEnterReadyLobby,
+        await refreshPaceGate()
+        guard !openingReadyLobby, canLaunchWorkout, canOpenCoordinatedLobby,
               social.coordinatedLobbySessionID == nil,
               let persistedWorkout,
               persistedWorkout.invitedPartnerID == friend.userID else {

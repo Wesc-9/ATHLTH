@@ -891,3 +891,25 @@ struct ATHLTHLobbyPaceApprovalSection: View {
         .accessibilityIdentifier("athlth-lobby-pace-approval")
     }
 }
+
+
+/// Server returns only the state of the response gate, never private pace values.
+enum ATHLTHLobbyPaceGate: String, Decodable {
+    case ready
+    case waitingShared = "waiting_shared_response"
+    case waitingPersonal = "waiting_personal_response"
+    case unavailable
+
+    var permitsCoordinatedStart: Bool { self == .ready }
+    var detail: String? {
+        switch self {
+        case .ready: return nil
+        case .waitingShared:
+            return ATHLTHLocalization.choose(english: "Resolve the shared pace proposal before starting together.", norwegian: "Avklar felles måltempo før dere starter sammen.")
+        case .waitingPersonal:
+            return ATHLTHLocalization.choose(english: "Both need to choose a goal or no target pace.", norwegian: "Begge må velge eget måltempo eller uten måltempo.")
+        case .unavailable:
+            return ATHLTHLocalization.choose(english: "Pace choices could not be checked.", norwegian: "Kunne ikke kontrollere tempovalget.")
+        }
+    }
+}

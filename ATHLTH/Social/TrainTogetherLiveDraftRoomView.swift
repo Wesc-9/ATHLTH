@@ -424,6 +424,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var dateProposal = Date().addingTimeInterval(3600)
     @State private var paceGoals: [LobbyPaceGoal] = []
     @State private var paceProposal: ATHLTHLobbyPaceProposal?
+    @State private var paceGate: ATHLTHLobbyPaceGate = .unavailable
     @State private var paceEditorRevision = 0
     @State private var paceLoaded = false
     @State private var paceSaving = false
@@ -723,7 +724,8 @@ struct TrainTogetherLiveDraftRoomView: View {
             } else if id == session.profile.userID && id == draft.ownerID && !paceLoaded {
                 value = "–"
             } else {
-                value = paceLoaded ? tr("Not chosen", "Ikke valgt") : "–"
+                // A missing remote row can mean private, not-yet-revealed, or no goal.
+                value = "–"
             }
             return ATHLTHLobbyGoalLine(id: id, name: name(id), value: value)
         }
@@ -779,6 +781,10 @@ struct TrainTogetherLiveDraftRoomView: View {
             if paceMode == "hidden" {
                 Label(tr("Personal pace is private", "Måltempo er skjult for den andre"), systemImage: "lock")
                     .font(.caption).foregroundStyle(.secondary)
+                if paceLoaded && !paceGoals.contains(where: { $0.userID == session.profile.userID }) {
+                    Text(tr("Choose your own target or no target pace to respond.", "Velg eget måltempo eller uten måltempo for å svare."))
+                        .font(.subheadline.weight(.medium))
+                }
             }
             if matchingSession?.coordinatedStartAt == nil && matchingSession?.resolvedWorkoutPhase != .completed {
                 Menu {
@@ -885,8 +891,10 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .select().eq("source_workout_id", value: sourceWorkoutID)
                     .order("revision", ascending: false).limit(1).execute().value
             } else { proposals = [] }
+            let gate = try await ATHLTHLobbyPaceGate.load(sourceWorkoutID)
             guard !Task.isCancelled else { return }
             paceGoals = rows
+            paceGate = gate
             paceProposal = proposals.first
             paceMode = mode
             paceLoaded = true
@@ -894,6 +902,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         } catch {
             guard !Task.isCancelled else { return }
             paceLoaded = false
+            paceGate = .unavailable
             paceError = tr("Pace goals unavailable. Pull to refresh.", "Måltempo er ikke tilgjengelig. Dra ned for å oppdatere.")
         }
     }
@@ -929,8 +938,10 @@ struct TrainTogetherLiveDraftRoomView: View {
         let accepted = current == nil ? 1 + (draft.partnerApproved ? 1 : 0)
             : people.filter { $0.state == .accepted || $0.state == .creator }.count
         let ready = people.filter(\.isReady).count
+        let effectiveApprovals = draft.proposedStart == nil && paceGate.permitsCoordinatedStart
+            ? approvals : min(approvals, 1)
         let phase = ATHLTHLobbyPhase.resolve(
-            total: 2, accepted: accepted, approved: draft.proposedStart == nil ? approvals : 0,
+            total: 2, accepted: accepted, approved: effectiveApprovals,
             ready: ready, started: current?.coordinatedStartAt != nil,
             training: people.contains(where: \.isTraining),
             completed: current?.resolvedWorkoutPhase == .completed || (people.count == 2 && people.allSatisfy { $0.workoutFinishedAt != nil }),
@@ -945,7 +956,8 @@ struct TrainTogetherLiveDraftRoomView: View {
             return .init(id: id, name: name(id), profile: social.profile(for: id),
                          accepted: id == draft.ownerID || draft.partnerApproved, fraction: 0)
         }
-        return ATHLTHLobbyStatusCard(phase: phase, total: 2, accepted: accepted, approved: approvals, ready: ready,
+        return ATHLTHLobbyStatusCard(phase: phase, total: 2, accepted: accepted, approved: effectiveApprovals, ready: ready,
+                                     detail: phase == .waitingApproval ? paceGate.detail : nil,
                                      markers: markers, finishLabel: target.map { $0.formatted(.number.precision(.fractionLength(0...1))) + " km" })
     }
 
@@ -1246,6 +1258,10 @@ struct TrainTogetherLiveDraftRoomView: View {
             if draft.proposedStart != nil {
                 Label("Avklar datoforslaget før dere godkjenner økten.", systemImage: "calendar.badge.clock")
                     .font(.subheadline).foregroundStyle(.secondary)
+            } else if draft.bothApproved && !paceGate.permitsCoordinatedStart {
+                Label(paceGate.detail ?? tr("Checking pace choices…", "Kontrollerer tempovalg…"),
+                      systemImage: "clock")
+                    .font(.subheadline).foregroundStyle(.secondary)
             } else if draft.bothApproved {
                 Label(tr("Both have approved. Ready lobby can be opened.",
                          "Begge har godkjent. Klar-lobbyen kan åpnes."),
@@ -1300,6 +1316,11 @@ struct TrainTogetherLiveDraftRoomView: View {
         openingReady = true
         defer { openingReady = false }
         await live.refresh(sourceWorkoutID)
+        await refreshPace()
+        guard paceGate.permitsCoordinatedStart else {
+            roomDataError = paceGate.detail
+            return
+        }
         guard let draft = live.draft, draft.bothApproved, isOwner,
               var approved = live.workout,
               let local = session.standalonePlannedSessions.first(where: {
@@ -1701,5 +1722,17 @@ extension LobbyPaceGoal {
         } catch {
             return workout
         }
+    }
+}
+
+
+extension ATHLTHLobbyPaceGate {
+    private struct Parameters: Encodable {
+        let p_source_id: UUID
+    }
+
+    @MainActor static func load(_ sourceWorkoutID: UUID) async throws -> Self {
+        try await SupabaseEnvironment.client.rpc("social_workout_pace_gate",
+            params: Parameters(p_source_id: sourceWorkoutID)).execute().value
     }
 }
