@@ -2,6 +2,8 @@
 
 ## Videreføring på release/v3.0.9
 
+- Godkjent pulje med tre ATHLTH-bilder per øvelse og eksisterende, gjennomgått tekst på bokmål og engelsk. Enarms hammercurl med manual (`single-arm-hammer-curl`), Zottman-curl med manualer (`zottman-curl`), tåhev på ett bein (`single-leg-calf-raise`), tåhev med manualer (`dumbbell-calf-raise`), tåhev med vektstang (`barbell-calf-raise`) og foroverbøyd tåhev med hendene i gulvet (`donkey-calf-raise`). Foroverbøyd tåhev vises uten logo på baksiden av shortsen i alle tre fasene. Offline-sjekken bekrefter at de seks seriene erstatter de gamle bildene. Etter puljen har 513 av 708 RepDB-oppføringer fortsatt eldre illustrasjoner, med komplette bildepar og fungerende bildealiaser tatt med.
+
 - Konsentrasjonscurl med manual (`concentration-curl`) og hammercurl med tau i kabel (`cable-hammer-curl`) har tre ATHLTH-bilder hver og bruker de eksisterende tekstene på bokmål og engelsk.
 - Sittende bicepscurl med manualer (`seated-dumbbell-curl`) og bicepscurl med stang på Scott-benk (`barbell-preacher-curl`) har også tre ATHLTH-bilder hver og bruker de gjennomgåtte tekstene på begge språk.
 - Hammercurl på skrå over kroppen (`cross-body-hammer-curl`) og tricepsstrekk bakover med manual (`tricep-kickback`) har tre ATHLTH-bilder hver. Bruk korrekt armstilling for hver fase og behold samme kameravinkel gjennom serien. La kropp, klær og utstyr overlappe naturlig fra den vinkelen.
