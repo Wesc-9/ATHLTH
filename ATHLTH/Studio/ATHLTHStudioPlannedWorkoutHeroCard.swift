@@ -70,6 +70,7 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
         if onCheckIn != nil && values.count < 3 {
             values.append(Fact(id: "format", icon: "person.2",
                 text: ATHLTHStudioSharedWorkoutStatus.isShared(workout) ? tr("Shared workout", "Fellesøkt") : tr("Individual", "Egen økt")))
+            if values.count < 3 { values.append(Fact(id: "activity", icon: workout.kind.systemImage, text: workout.kind.title)) }
         }
         let zones = Set(workout.resolvedWorkoutBlocks.compactMap {
             $0.targetHeartRateZone
@@ -223,27 +224,18 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
                                    spacing: 7)],
                 alignment: .leading, spacing: 7
             ) {
-                ForEach(facts) { fact in
+                ForEach(Array(facts.enumerated()), id: \.element.id) { index, fact in
                     Label(fact.text, systemImage: fact.icon)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity, minHeight: 28,
-                               alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                         .padding(.horizontal, 8)
                         .background(canvas, in: RoundedRectangle(cornerRadius: 8))
-                }
-                if let onCheckIn {
-                    Button(action: onCheckIn) {
-                        Label(checkedIn ? tr("Checked in", "Innsjekket") : tr("Check in", "Innsjekk"),
-                              systemImage: checkedIn ? "checkmark.circle.fill" : "heart.text.square")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(gold)
-                            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                            .padding(.horizontal, 8)
-                            .background(canvas, in: RoundedRectangle(cornerRadius: 8))
-                    }.buttonStyle(.plain)
+                    if index == 2, let onCheckIn {
+                        checkInButton(action: onCheckIn)
+                    }
                 }
             }
 
@@ -269,6 +261,18 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
     }
 
     @ViewBuilder
+    private func checkInButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(checkedIn ? tr("Checked in", "Innsjekket") : tr("Check in", "Innsjekk"),
+                  systemImage: checkedIn ? "checkmark.circle.fill" : "heart.text.square")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(gold)
+                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                .padding(.horizontal, 8)
+                .background(canvas, in: RoundedRectangle(cornerRadius: 8))
+        }.buttonStyle(.plain)
+    }
+
     private var workoutButtons: some View {
                 if canStart {
                     Button(action: ATHLTHStudioSharedWorkoutStatus.isShared(workout) ? onOpen : onStart) {

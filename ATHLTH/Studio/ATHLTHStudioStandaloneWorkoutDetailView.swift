@@ -1,4 +1,5 @@
 import SwiftUI
+import Supabase
 
 /// Direct detail and safe metadata editing for independently scheduled
 /// workouts. This never converts a standalone workout into a plan workout
@@ -389,19 +390,19 @@ struct ATHLTHStudioSharedWorkoutStatus: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore
     @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var store = TrainTogetherLiveDraftStore()
-    @State private var loaded = false
-    @State private var loadedAccount: UUID?
+    @State private var approval: ATHLTHStudioApprovalReader.Snapshot?
     private var source: UUID { workout.sharedSourceSessionID ?? workout.id }
     static func isShared(_ workout: PlannedSession) -> Bool {
         workout.trainTogetherMode != nil || workout.invitedPartnerID != nil || workout.sharedSourceSessionID != nil
     }
-    private var draft: TrainTogetherLiveDraft? {
-        guard loadedAccount == session.profile.userID, store.errorMessage == nil, store.draft?.sourceWorkoutID == source else { return nil }
-        return store.draft
+    private var currentApproval: ATHLTHStudioApprovalReader.Snapshot? {
+        guard session.signedIn, approval?.account == session.profile.userID, approval?.source == source else { return nil }
+        return approval
     }
+    private var draft: ATHLTHStudioApprovalReader.DraftStatus? { currentApproval?.draft }
     private var live: SocialWorkoutSessionRecord? {
-        social.workoutSessions.filter { $0.invitePayload?.workout.id == source }
+        guard session.signedIn, currentApproval != nil else { return nil }
+        return social.workoutSessions.filter { $0.invitePayload?.workout.id == source }
             .max(by: { $0.createdAt < $1.createdAt })
     }
     private var people: [SocialWorkoutParticipantRecord] {
@@ -410,20 +411,24 @@ struct ATHLTHStudioSharedWorkoutStatus: View {
     }
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
     private var status: (String, String, Color) {
-        if workout.cancelledAt != nil || draft?.cancelledAt != nil || live?.status == .cancelled { return (tr("Cancelled", "Avlyst"), "xmark.circle", .red) }
+        if workout.cancelledAt != nil || currentApproval?.withdrawn == true || live?.status == .cancelled { return (tr("Cancelled", "Avlyst"), "xmark.circle", .red) }
         if live?.status == .completed { return (tr("Completed", "Fullført"), "checkmark.circle", .secondary) }
         if let draft {
-            if draft.bothApproved { return (tr("Workout approved", "Økt godkjent"), "checkmark.circle", .green) }
+            if draft.bothApproved {
+                if currentApproval?.paceGate == "ready" { return (tr("Workout approved", "Økt godkjent"), "checkmark.circle", .green) }
+                if currentApproval?.paceGate == "unavailable" { return (tr("Pace approval not confirmed", "Tempogodkjenning ikke bekreftet"), "clock", .orange) }
+                return (tr("Waiting for pace approval", "Venter på avklaring av måltempo"), "clock", .orange)
+            }
             if draft.proposedStart != nil { return (tr("Waiting for time approval", "Venter på godkjenning av tidspunkt"), "clock", .orange) }
             return (tr("Waiting for approval", "Venter på godkjenning"), "clock", .orange)
         }
-        if loaded && store.errorMessage != nil { return (tr("Status unavailable", "Status ikke tilgjengelig"), "clock", .orange) }
+        if currentApproval?.failed == true { return (tr("Status unavailable", "Status ikke tilgjengelig"), "clock", .orange) }
         if people.contains(where: { $0.state == .declined }) { return (tr("Invitation declined", "Invitasjon avvist"), "xmark.circle", .red) }
         if people.contains(where: { $0.state == .invited }) { return (tr("Waiting for approval", "Venter på godkjenning"), "clock", .orange) }
-        if loaded && people.count > 1 && people.allSatisfy({ $0.state == .accepted || $0.state == .creator }) {
+        if currentApproval != nil && people.count > 1 && people.allSatisfy({ $0.state == .accepted || $0.state == .creator }) {
             return (tr("Invitation accepted", "Invitasjon godtatt"), "checkmark.circle", .green)
         }
-        return (loaded && store.errorMessage != nil ? tr("Status unavailable", "Status ikke tilgjengelig") : tr("Approval not confirmed", "Godkjenning ikke bekreftet"), "clock", .orange)
+        return (tr("Approval not confirmed", "Godkjenning ikke bekreftet"), "clock", .orange)
     }
     var body: some View {
         if Self.isShared(workout) {
@@ -452,17 +457,86 @@ struct ATHLTHStudioSharedWorkoutStatus: View {
             }
             .task(id: "\(source)-\(session.profile.userID)-\(scenePhase == .active)") {
                 guard session.signedIn, scenePhase == .active else { return }
-                loaded = false
-                loadedAccount = nil
                 let account = session.profile.userID
+                if approval?.account != account || approval?.source != source { approval = nil }
                 while !Task.isCancelled {
-                    await store.refresh(source)
+                    let result = await ATHLTHStudioApprovalReader.shared.load(account: account, source: source)
                     guard !Task.isCancelled, account == session.profile.userID else { return }
-                    loadedAccount = account
-                    loaded = true
+                    approval = result
                     do { try await Task.sleep(for: .seconds(20)) } catch { return }
                 }
             }
         }
+    }
+}
+
+
+/// Presentation-only, bounded and owner-scoped. Launch authorization must
+/// always re-read the server; cached calendar status cannot start a recorder.
+@MainActor
+private final class ATHLTHStudioApprovalReader {
+    static let shared = ATHLTHStudioApprovalReader()
+    struct DraftStatus: Sendable {
+        let ownerID: UUID
+        let partnerID: UUID
+        let ownerApproved: Bool
+        let partnerApproved: Bool
+        let bothApproved: Bool
+        let isPhysical: Bool
+        let proposedStart: Double?
+    }
+    struct Snapshot: Sendable {
+        let account: UUID
+        let source: UUID
+        let draft: DraftStatus?
+        let paceGate: String?
+        let failed: Bool
+        let withdrawn: Bool
+        let fetchedAt: Date
+    }
+    private var owner: UUID?
+    private var cache: [UUID: Snapshot] = [:]
+    private var inFlight: [UUID: Task<Snapshot, Never>] = [:]
+
+    func load(account: UUID, source: UUID) async -> Snapshot? {
+        guard SupabaseEnvironment.client.auth.currentUser?.id == account else { return nil }
+        if owner != account {
+            for task in inFlight.values { task.cancel() }
+            inFlight.removeAll()
+            cache.removeAll()
+            owner = account
+        }
+        if let cached = cache[source], Date().timeIntervalSince(cached.fetchedAt) < 15 { return cached }
+        if let existing = inFlight[source] {
+            let result = await existing.value
+            return owner == account && SupabaseEnvironment.client.auth.currentUser?.id == account ? result : nil
+        }
+        let task = Task { @MainActor in
+            let store = TrainTogetherLiveDraftStore()
+            await store.refresh(source)
+            let draft = store.errorMessage == nil ? store.draft : nil
+            let status = draft.map {
+                DraftStatus(ownerID: $0.ownerID, partnerID: $0.partnerID,
+                    ownerApproved: $0.ownerApproved, partnerApproved: $0.partnerApproved,
+                    bothApproved: $0.bothApproved, isPhysical: $0.isPhysical, proposedStart: $0.proposedStart)
+            }
+            var pace: String?
+            if draft?.bothApproved == true {
+                pace = (try? await ATHLTHLobbyPaceGate.load(source))?.rawValue ?? "unavailable"
+            }
+            return Snapshot(account: account, source: source, draft: status,
+                paceGate: pace, failed: store.errorMessage != nil,
+                withdrawn: store.isWithdrawn(source), fetchedAt: Date())
+        }
+        inFlight[source] = task
+        let result = await task.value
+        guard owner == account, SupabaseEnvironment.client.auth.currentUser?.id == account else { return nil }
+        inFlight[source] = nil
+        cache[source] = result
+        if cache.count > 64 {
+            let oldest = cache.sorted { $0.value.fetchedAt < $1.value.fetchedAt }.prefix(cache.count - 64)
+            for entry in oldest { cache.removeValue(forKey: entry.key) }
+        }
+        return result
     }
 }

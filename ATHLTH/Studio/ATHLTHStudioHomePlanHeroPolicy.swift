@@ -21,3 +21,17 @@ enum ATHLTHStudioHomePlanHeroPolicy {
         }
     }
 }
+
+
+/// Use actual available detail width, not physical screen width.
+enum ATHLTHStudioHomeRowPolicy {
+    static func widths(availableWidth: CGFloat, accessibility: Bool) -> (workout: CGFloat, calendar: CGFloat, readiness: CGFloat)? {
+        guard availableWidth.isFinite, availableWidth >= 850, !accessibility else { return nil }
+        let content = min(availableWidth, 1500) - 44
+        let readiness = min(330, max(240, content * 0.27))
+        let calendar = min(340, max(205, content * 0.26))
+        let workout = content - readiness - calendar - 36
+        guard workout >= 300 else { return nil }
+        return (workout, calendar, readiness)
+    }
+}

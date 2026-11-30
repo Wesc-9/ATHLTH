@@ -385,7 +385,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
                 let week = home.week
                 let width = geometry.size.width
                 let split = width >= 730 && !dynamicTypeSize.isAccessibilitySize
-                let threeCards = width >= 960 && !dynamicTypeSize.isAccessibilitySize
+                let cardWidths = ATHLTHStudioHomeRowPolicy.widths(availableWidth: width, accessibility: dynamicTypeSize.isAccessibilitySize)
 
                 // Keep the mountain hero fixed while the cards scroll in
                 // their own content area. The existing plan button stays live.
@@ -406,13 +406,9 @@ struct ATHLTHStudioEditorialDashboardView: View {
                             ATHLTHiPadLiveWorkoutStatusCard()
                             let upcoming = nextWorkouts(from: home.upcoming)
 
-                            if threeCards {
-                                let rowWidth = min(width, 1500) - 44
-                                let readinessWidth = min(330, max(240, rowWidth * 0.27))
-                                let calendarWidth = min(340, max(205, rowWidth * 0.26))
-                                let workoutWidth = max(0, rowWidth - readinessWidth - calendarWidth - 36)
-                                StudioHomeThreeCardRow(spacing: 18, centerWidth: calendarWidth, rightWidth: readinessWidth) {
-                                    nextWorkoutCard(upcoming, availableWidth: max(0, workoutWidth - 32))
+                            if let cardWidths {
+                                StudioHomeThreeCardRow(spacing: 18, centerWidth: cardWidths.calendar, rightWidth: cardWidths.readiness) {
+                                    nextWorkoutCard(upcoming, availableWidth: max(0, cardWidths.workout - 32))
                                     ATHLTHStudioHomeAgendaCard(onOpenWorkout: onOpenWorkout)
                                     compactReadinessCard
                                 }
@@ -487,6 +483,9 @@ struct ATHLTHStudioEditorialDashboardView: View {
             scheduleProjectionRefresh()
         }
         .onReceive(strength.$workoutHistory) { _ in
+            scheduleProjectionRefresh()
+        }
+        .onChange(of: recordedPhone.historyRevision) { _, _ in
             scheduleProjectionRefresh()
         }
         .onReceive(session.$activePlan) { _ in
