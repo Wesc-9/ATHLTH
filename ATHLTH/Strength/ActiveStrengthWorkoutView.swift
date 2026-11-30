@@ -2178,7 +2178,8 @@ struct ActiveStrengthWorkoutView: View {
     private func strengthResultCard(
         _ workout: StrengthWorkoutLog, awaitingWatch: Bool
     ) -> some View {
-        ScrollView {
+        let simple = workout.trackingMode == .simple || !settings.resolvedAdvancedSetup(for: .strength)
+        return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Label(
                     awaitingWatch
@@ -2236,11 +2237,27 @@ struct ActiveStrengthWorkoutView: View {
                 }
 
                 Divider()
-                focusedWorkoutPRSummary(workout)
-                focusedWorkoutSegmentResults(workout)
-                focusedStrengthModeSummary(workout)
-                focusedWorkoutRestSummary(workout)
-                focusedWorkoutExerciseReview(workout, readOnly: true)
+                if simple {
+                    DisclosureGroup(ATHLTHLocalization.choose(
+                        english: "Detailed workout results", norwegian: "Detaljer om økten")) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            focusedWorkoutPRSummary(workout)
+                            focusedWorkoutSegmentResults(workout)
+                            focusedStrengthModeSummary(workout)
+                            focusedWorkoutRestSummary(workout)
+                            focusedWorkoutExerciseReview(workout, readOnly: true)
+                        }
+                        .padding(.top, 10)
+                    }
+                    .tint(ATHLTHPlanDesign.accentInk)
+                    .accessibilityIdentifier("athlth-simple-strength-result-details")
+                } else {
+                    focusedWorkoutPRSummary(workout)
+                    focusedWorkoutSegmentResults(workout)
+                    focusedStrengthModeSummary(workout)
+                    focusedWorkoutRestSummary(workout)
+                    focusedWorkoutExerciseReview(workout, readOnly: true)
+                }
 
                 if !awaitingWatch {
                     if let finishedAt = workout.endedAt {
@@ -2334,7 +2351,8 @@ struct ActiveStrengthWorkoutView: View {
                 },
                 onContinue: {
                     showingFinishConfirmation = false
-                }
+                },
+                simpleMode: workout.trackingMode == .simple || !settings.resolvedAdvancedSetup(for: .strength)
             )
         }
     }
