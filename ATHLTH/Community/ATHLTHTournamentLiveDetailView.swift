@@ -825,64 +825,89 @@ struct ATHLTHTournamentLiveDetailView: View {
                     .font(.subheadline).foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
             ForEach(visible) { candidate in
-                NavigationLink {
-                    if let id = candidate.exerciseID, let entry = library.allExercises.first(where: { $0.id == id }) {
-                        VStack(spacing: 0) {
-                            competitionExerciseRules(candidate)
-                            ExerciseDetailView(entry: entry, selectionTitle: nil, onSelect: nil)
-                        }
-                    } else {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(exerciseNames[candidate.lookupID] ?? "Øvelse")
-                            .font(.system(size: 30, design: .serif))
-                        Label("Frist per øvelse: \(current.completionHours) timer", systemImage: "clock")
-                        Text(current.raceRules.effectiveScoringMode.detail)
-                        Text(current.raceRules.scoringSummary)
-                        if let goal = current.raceRules.goal(for: candidate.lookupID) {
-                            Text("Mål: " + goal.formatted())
-                        }
-                        Text("Øvelsesinstruksjon er ikke tilgjengelig i ditt bibliotek.")
-                            .foregroundStyle(ATHLTHArenaV3Style.secondary)
-                        Spacer()
-                    }
-                    .padding(22)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
-                    .navigationTitle("Øvelsesdetaljer")
-                    .navigationBarTitleDisplayMode(.inline)
-                    }
-                } label: {
-                    HStack(spacing: 12) {
-                        if let routeID = candidate.routeKey,
-                           let route = session.savedRoutes.first(where: { $0.id == routeID }) {
-                            RouteMapSnapshotThumbnail(route: route, height: 56)
-                                .frame(width: 66, height: 56)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                        } else if let id = candidate.exerciseID, let entry = library.entry(withID: id) {
-                            ExerciseArtwork(entry: entry, size: 56).equatable()
-                        } else {
-                            Image(systemName: candidate.routeKey != nil ? "map" : candidate.activityTemplateID == nil ? "dumbbell" : "figure.run")
-                                .foregroundStyle(ATHLTHArenaV3Style.gold)
-                                .frame(width: 56, height: 56)
-                                .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 12))
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(exerciseNames[candidate.lookupID] ?? "Øvelse")
-                                .font(.subheadline.weight(.semibold))
-                            Text(candidate.selectedPosition == nil ? "Foreslått" : "Valgt øvelse")
-                                .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.caption)
-                            .foregroundStyle(ATHLTHArenaV3Style.secondary)
-                    }
-                    .foregroundStyle(ATHLTHArenaV3Style.ink)
-                }.buttonStyle(.plain)
+                competitionExerciseLink(candidate)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(ATHLTHArenaV3Style.panel())
+    }
+
+    private func competitionExerciseLink(_ candidate: ATHLTHTournamentExerciseCandidateRemote) -> some View {
+        NavigationLink {
+            competitionExerciseDestination(candidate)
+        } label: {
+            competitionExerciseRow(candidate)
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func competitionExerciseDestination(_ candidate: ATHLTHTournamentExerciseCandidateRemote) -> some View {
+        if let id = candidate.exerciseID, let entry = library.entry(withID: id) {
+            VStack(spacing: 0) {
+                competitionExerciseRules(candidate)
+                ExerciseDetailView(entry: entry, selectionTitle: nil, onSelect: nil)
+            }
+        } else {
+            competitionExerciseFallback(candidate)
+        }
+    }
+
+    private func competitionExerciseFallback(_ candidate: ATHLTHTournamentExerciseCandidateRemote) -> some View {
+        let title = exerciseNames[candidate.lookupID] ?? "Øvelse"
+        let goalText = current.raceRules.goal(for: candidate.lookupID).map { value in
+            "Mål: " + value.formatted()
+        }
+        return VStack(alignment: .leading, spacing: 16) {
+            Text(title).font(.system(size: 30, design: .serif))
+            Label("Frist per øvelse: \(current.completionHours) timer", systemImage: "clock")
+            Text(current.raceRules.effectiveScoringMode.detail)
+            Text(current.raceRules.scoringSummary)
+            if let goalText { Text(goalText) }
+            Text("Øvelsesinstruksjon er ikke tilgjengelig i ditt bibliotek.")
+                .foregroundStyle(ATHLTHArenaV3Style.secondary)
+            Spacer()
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
+        .navigationTitle("Øvelsesdetaljer")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func competitionExerciseRow(_ candidate: ATHLTHTournamentExerciseCandidateRemote) -> some View {
+        HStack(spacing: 12) {
+            competitionExerciseThumbnail(candidate)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(exerciseNames[candidate.lookupID] ?? "Øvelse")
+                    .font(.subheadline.weight(.semibold))
+                Text(candidate.selectedPosition == nil ? "Foreslått" : "Valgt øvelse")
+                    .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption)
+                .foregroundStyle(ATHLTHArenaV3Style.secondary)
+        }
+        .foregroundStyle(ATHLTHArenaV3Style.ink)
+    }
+
+    @ViewBuilder
+    private func competitionExerciseThumbnail(_ candidate: ATHLTHTournamentExerciseCandidateRemote) -> some View {
+        if let id = candidate.exerciseID, let entry = library.entry(withID: id) {
+            ExerciseArtwork(entry: entry, size: 56).equatable()
+        } else if current.singleEventMode, current.exerciseCount == 1,
+                  candidate.activityTemplateID != nil, let routeID = current.raceRules.routeID,
+                  let route = session.savedRoutes.first(where: { $0.id == routeID || $0.sharedSourceRouteID == routeID }) {
+            RouteMapSnapshotThumbnail(route: route, height: 56)
+                .frame(width: 66, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+        } else {
+            Image(systemName: candidate.activityTemplateID == nil ? "dumbbell" : "figure.run")
+                .foregroundStyle(ATHLTHArenaV3Style.gold)
+                .frame(width: 56, height: 56)
+                .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 12))
+        }
     }
 
     private func competitionExerciseRules(_ candidate: ATHLTHTournamentExerciseCandidateRemote) -> some View {
