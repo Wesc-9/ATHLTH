@@ -30,6 +30,7 @@ struct ATHLTHTournamentLiveDetailView: View {
     @State private var matches: [ATHLTHTournamentRemoteMatch] = []
     @State private var confirmedStandings: [ATHLTHTournamentStandingRemote] = []
     @State private var athleteProgress: [ATHLTHTournamentAthleteProgress] = []
+    @State private var lobbyExerciseProgress: [ATHLTHSharedEventExerciseRow] = []
     @State private var names: [UUID: String] = [:]
     @State private var exerciseCandidates: [ATHLTHTournamentExerciseCandidateRemote] = []
     @State private var exerciseNames: [UUID: String] = [:]
@@ -500,10 +501,16 @@ struct ATHLTHTournamentLiveDetailView: View {
         )
         let markers = relevant.map { entry -> ATHLTHLobbyTrackMarker in
             let activity = athleteProgress.first { $0.userID == entry.userID }
-            let fraction: Double? = current.status == "completed" && activity?.phase == "finished" ? 1
-                : current.status == "active" ? nil : 0
+            let rows = lobbyExerciseProgress.filter { $0.userID == entry.userID }
+            let done = Set(rows.filter { ["submitted", "approved", "auto_approved"].contains($0.progress) }.map(\.candidateID)).count
+            let exerciseTotal = Set(rows.map(\.candidateID)).count
+            let fraction: Double? = exerciseTotal > 0 ? Double(done) / Double(exerciseTotal)
+                : activity?.phase == "finished" ? 1
+                : current.status == "active" && activity?.phase == "training" ? nil
+                : current.status == "active" && activity == nil ? nil : 0
             return .init(id: entry.userID, name: name(entry.userID), profile: social.profile(for: entry.userID),
-                         accepted: entry.response == "accepted", fraction: fraction, metric: activity?.label)
+                         accepted: entry.response == "accepted", fraction: fraction,
+                         metric: exerciseTotal > 0 ? "\(done)/\(exerciseTotal)" : activity?.label)
         }
         return ATHLTHLobbyStatusCard(phase: phase, total: total, accepted: accepted.count, approved: approved, ready: ready,
                                      markers: markers)
@@ -1400,6 +1407,12 @@ struct ATHLTHTournamentLiveDetailView: View {
             matches = newMatches
             confirmedStandings = updatedRankings
             athleteProgress = statuses
+            if current.singleEventMode && (current.status == "active" || current.status == "completed") {
+                let rows = try? await ATHLTHTournamentSingleEventCloud().sharedState(tournamentID: current.id)
+                if !Task.isCancelled { lobbyExerciseProgress = rows ?? [] }
+            } else {
+                lobbyExerciseProgress = []
+            }
             hasLoaded = true
             if let updatedNames = try? await cloud.athleteNames(for: Set(newEntries.map(\.userID))) {
                 names.merge(updatedNames) { _, new in new }
