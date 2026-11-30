@@ -170,7 +170,7 @@ struct ATHLTHQuickStartTypeSelector: View {
                     let unavailable = type == .route && !routeAllowed
                     Button {
                         guard !unavailable else { return }
-                        // The caller commits a new recipe only after its picker succeeds.
+                        selection = type
                         onChoose(type)
                     } label: {
                         VStack(spacing: 8) {
@@ -200,6 +200,7 @@ struct ATHLTHQuickStartTypeSelector: View {
             }
             if selection != .free {
                 Button(role: .destructive) {
+                    selection = .free
                     onChoose(.free)
                 } label: {
                     Label(ATHLTHLocalization.choose(
@@ -337,6 +338,7 @@ struct ATHLTHQuickStartBuildButton: View {
 struct ATHLTHQuickStartSimpleDetailsCard: View {
     let activity: ATHLTHQuickStartActivity
     let summary: String
+    var environment: Binding<RunEnvironment>? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -361,6 +363,9 @@ struct ATHLTHQuickStartSimpleDetailsCard: View {
                     .font(.largeTitle)
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                     .accessibilityHidden(true)
+            }
+            if let environment {
+                ATHLTHRunEnvironmentDetailRow(environment: environment)
             }
         }
         .padding(20)
