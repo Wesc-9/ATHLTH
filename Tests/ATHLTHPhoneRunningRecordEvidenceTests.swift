@@ -14,6 +14,32 @@ final class ATHLTHPhoneRunningRecordEvidenceTests: XCTestCase {
         return workout
     }
 
+    func testLivePresentationSurvivesWorkoutEncodingAndRecovery() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        for simple in [true, false] {
+            var workout = run(start: now, seconds: 900, meters: 2500)
+            workout.simplePresentation = simple
+            let data = try JSONEncoder().encode(workout)
+            let recovered = try JSONDecoder().decode(PhoneWorkout.self, from: data)
+            XCTAssertEqual(recovered.simplePresentation, simple)
+            XCTAssertEqual(recovered.id, workout.id)
+            XCTAssertEqual(recovered.distanceMeters, workout.distanceMeters)
+            XCTAssertEqual(recovered.accumulatedSeconds, workout.accumulatedSeconds)
+        }
+    }
+
+    func testLegacyWorkoutWithoutLivePresentationStillDecodes() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let workout = run(start: now, seconds: 900, meters: 2500)
+        let data = try JSONEncoder().encode(workout)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        legacy.removeValue(forKey: "simplePresentation")
+        let recovered = try JSONDecoder().decode(
+            PhoneWorkout.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertNil(recovered.simplePresentation)
+        XCTAssertEqual(recovered.id, workout.id)
+    }
+
     func testCompletedZeroDurationCannotClaimRecord() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let previous = run(
