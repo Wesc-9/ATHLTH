@@ -229,11 +229,11 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
             "create_social_workout_draft", params: parameters
         ).execute()
         guard let owner = client.auth.currentUser?.id else { throw CocoaError(.userCancelled) }
-        let mode = ["shared", "hidden"].contains(paceMode) ? paceMode : "none"
+        let mode = ["shared", "hidden", "open"].contains(paceMode) ? paceMode : "none"
         let options = LobbyPaceOption(sourceWorkoutID: workout.id, mode: mode)
         try await client.from("social_workout_lobby_pace_options").upsert(options, onConflict: "source_workout_id").execute()
         let seconds = mode != "none" ? paceSeconds.flatMap { $0.isFinite && (60...3600).contains($0) ? $0 : nil } : nil
-        let goal = LobbyPaceGoal(sourceWorkoutID: workout.id, userID: owner, choice: seconds == nil ? "none" : mode, secondsPerKm: seconds)
+        let goal = LobbyPaceGoal(sourceWorkoutID: workout.id, userID: owner, choice: seconds == nil ? "none" : mode == "open" ? "personal" : mode, secondsPerKm: seconds, visibility: mode == "hidden" ? "after_finish" : "visible")
         try await client.from("social_workout_lobby_pace_goals").upsert(goal, onConflict: "source_workout_id,user_id").execute()
     }
 
@@ -700,7 +700,7 @@ struct TrainTogetherLiveDraftRoomView: View {
 
     private func paceLines(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> [ATHLTHLobbyGoalLine] {
         guard workout.kind == .running || workout.kind == .walking else { return [] }
-        return [draft.ownerID, draft.partnerID].filter { paceMode != "hidden" || $0 == session.profile.userID }.map { id in
+        return [draft.ownerID, draft.partnerID].filter { id in paceMode != "hidden" || id == session.profile.userID || paceGoals.contains { $0.userID == id } }.map { id in
             let goal = paceGoals.first { $0.userID == id }
             let value: String
             if let goal {
@@ -765,6 +765,27 @@ struct TrainTogetherLiveDraftRoomView: View {
             }
             if let own = paceGoals.first(where: { $0.userID == session.profile.userID }),
                let pace = own.secondsPerKm, workout.kind == .running {
+                Menu {
+                    if paceMode != "hidden" {
+                        Button(tr("Visible", "Synlig")) {
+                            Task { await savePace(choice: own.choice, seconds: pace, visibility: "visible") }
+                        }
+                    }
+                    Button(tr("Show after workout", "Vis etter økten")) {
+                        Task { await savePace(choice: own.choice, seconds: pace, visibility: "after_finish") }
+                    }
+                    Button(tr("Only me", "Kun meg")) {
+                        Task { await savePace(choice: own.choice == "shared" ? "personal" : own.choice, seconds: pace, visibility: "private") }
+                    }
+                } label: {
+                    HStack {
+                        Label(tr("Visibility", "Synlighet"), systemImage: "eye")
+                        Spacer()
+                        Text(own.visibility == "private" ? tr("Only me", "Kun meg") : own.visibility == "after_finish" ? tr("After workout", "Etter økten") : tr("Visible", "Synlig"))
+                        Image(systemName: "chevron.down").font(.caption)
+                    }.font(.subheadline)
+                }
+                .disabled(paceSaving || matchingSession?.coordinatedStartAt != nil)
                 if let route = lobbyRoute(workout.routeID), workout.trainTogetherIndoor != true,
                    let duration = ATHLTHGhostPaceTimeConversion.targetDuration(paceText: ATHLTHLobbyGoalLine.pace(pace), distanceKilometers: route.distanceKilometers) {
                     Toggle(isOn: Binding(
@@ -829,7 +850,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
     }
 
-    @discardableResult @MainActor private func savePace(choice: String, seconds: Double?, ghostEnabled: Bool? = nil) async -> Bool {
+    @discardableResult @MainActor private func savePace(choice: String, seconds: Double?, ghostEnabled: Bool? = nil, visibility: String? = nil) async -> Bool {
         guard paceLoaded, !paceSaving, live.draft != nil,
               matchingSession?.coordinatedStartAt == nil,
               matchingSession?.resolvedWorkoutPhase != .completed else { return false }
@@ -838,7 +859,8 @@ struct TrainTogetherLiveDraftRoomView: View {
         do {
             let previous = paceGoals.first { $0.userID == session.profile.userID }
             let row = LobbyPaceGoal(sourceWorkoutID: sourceWorkoutID, userID: session.profile.userID, choice: paceMode == "hidden" && choice != "none" ? "hidden" : choice, secondsPerKm: seconds,
-                                    ghostEnabled: seconds != nil && (ghostEnabled ?? previous?.ghostEnabled ?? false))
+                                    ghostEnabled: seconds != nil && (ghostEnabled ?? previous?.ghostEnabled ?? false),
+                                    visibility: visibility ?? previous?.visibility ?? (paceMode == "hidden" ? "after_finish" : "visible"))
             try await SupabaseEnvironment.client.from("social_workout_lobby_pace_goals")
                 .upsert(row, onConflict: "source_workout_id,user_id").execute()
             await refreshPace()
@@ -1613,12 +1635,14 @@ struct LobbyPaceGoal: Codable {
         let choice: String
         let secondsPerKm: Double?
         var ghostEnabled: Bool = false
+        var visibility: String = "visible"
         enum CodingKeys: String, CodingKey {
             case sourceWorkoutID = "source_workout_id"
             case userID = "user_id"
             case choice
             case secondsPerKm = "seconds_per_km"
             case ghostEnabled = "ghost_enabled"
+            case visibility
         }
         func encode(to encoder: Encoder) throws {
             var values = encoder.container(keyedBy: CodingKeys.self)
@@ -1627,6 +1651,7 @@ struct LobbyPaceGoal: Codable {
             try values.encode(choice, forKey: .choice)
             try values.encode(secondsPerKm, forKey: .secondsPerKm)
             try values.encode(ghostEnabled, forKey: .ghostEnabled)
+            try values.encode(visibility, forKey: .visibility)
         }
     }
 struct LobbyPaceOption: Codable {
