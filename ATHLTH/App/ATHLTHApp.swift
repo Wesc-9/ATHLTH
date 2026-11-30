@@ -1106,10 +1106,15 @@ struct AppRootView: View {
         guard ATHLTHDeviceRelayPlanLinkPolicy.allowsEnvelope(
             version: envelope.version, kind: envelope.kind,
             planID: envelope.plannedPlanID, sessionID: envelope.plannedSessionID,
-            standaloneID: envelope.standaloneSessionID
+            standaloneID: envelope.standaloneSessionID,
+            sharedSourceID: envelope.sharedLobbySourceID, sharedSessionID: envelope.sharedLobbySessionID
         ) else {
             throw ATHLTHWorkoutCaptureAdmission.Rejection
                 .requiresDedicatedActivityCapture
+        }
+        if envelope.version == 3 {
+            try await processSharedStudioRelay(envelope)
+            return
         }
         let isLinkedPlan = envelope.plannedSessionID != nil || envelope.standaloneSessionID != nil
         let payload = envelope.workoutPayload
@@ -1331,6 +1336,92 @@ struct AppRootView: View {
                 )
             }
             showingRelayedStrengthWorkout = true
+        }
+    }
+
+    /// A version-3 shared request carries only a reference. Re-read the
+    /// approved server recipe on the paired phone; do not trust relay data
+    /// for pace, private equipment, or permission to start a recording.
+    private func processSharedStudioRelay(_ envelope: WorkoutDeviceRelayEnvelope) async throws {
+        guard let localID = envelope.standaloneSessionID,
+              let sourceID = envelope.sharedLobbySourceID,
+              let requestID = envelope.clientRequestID,
+              appSession.signedIn,
+              let saved = appSession.standalonePlannedSessions.first(where: { $0.id == localID }),
+              appSession.recordedTimes(for: localID)?.endedAt == nil else {
+            throw ATHLTHWorkoutCaptureAdmission.Rejection.requiresDedicatedActivityCapture
+        }
+        let owner = appSession.profile.userID
+        let device = envelope.target.captureDevice
+        let expected: WorkoutDeviceRelayKind
+        switch saved.kind {
+        case .running: expected = .run
+        case .walking: expected = .walk
+        case .strength: expected = .strength
+        default: throw ATHLTHWorkoutCaptureAdmission.Rejection.requiresDedicatedActivityCapture
+        }
+        guard expected == envelope.kind else { throw ATHLTHWorkoutCaptureAdmission.Rejection.requiresDedicatedActivityCapture }
+        let workout = try await social.authorizeRelayedSharedStart(workout: saved, sourceID: sourceID,
+            lobbyID: envelope.sharedLobbySessionID, device: device, ownerID: owner, routes: appSession.savedRoutes)
+        guard appSession.signedIn, appSession.profile.userID == owner, !Task.isCancelled,
+              appSession.standalonePlannedSessions.contains(where: { $0.id == localID && $0.cancelledAt == nil }),
+              appSession.recordedTimes(for: localID)?.endedAt == nil else {
+            throw ATHLTHWorkoutCaptureAdmission.Rejection.requiresDedicatedActivityCapture
+        }
+        let environment = RunEnvironment.forPlannedSession(workout)
+        let route = environment == .treadmill ? nil : PlannedWorkoutWatchBuilder.route(for: workout, routes: appSession.savedRoutes)
+        if workout.routeID != nil && route == nil && environment != .treadmill {
+            throw NSError(domain: "ATHLTH.SharedRelay", code: 422,
+                userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(
+                    english: "The approved route is not available on iPhone.",
+                    norwegian: "Den godkjente ruten er ikke tilgjengelig på iPhone.")])
+        }
+        let coach = PlannedWorkoutWatchBuilder.audioCoachConfiguration(for: workout, selectedRoute: route,
+            defaultConfiguration: settings.defaultAudioCoachConfiguration(for: workout))
+        switch expected {
+        case .run:
+            var configuration = RunQuickStartConfiguration(
+                mode: .structured, route: route, workout: nil, captureDevice: device,
+                environment: environment, treadmillInclinePercent: nil,
+                audioCoach: coach, routeAlerts: workout.routeAlertConfiguration ?? settings.routeAlertConfiguration,
+                ghostTargetDurationSeconds: workout.ghostTargetDurationSeconds, ghostUpdates: workout.ghostUpdates,
+                autoPauseEnabled: workout.autoPauseEnabled ?? settings.autoPauseOutdoorWorkouts,
+                spotifyPlaylist: workout.spotifyPlaylist, spotifyAutoplay: workout.spotifyAutoplayOnStart ?? false,
+                friends: [], socialMode: .remote, gearIDs: Set(workout.gearIDs ?? []))
+            configuration.advancedWorkout = workout
+            try await WorkoutLaunchCoordinator.startRunQuick(configuration: configuration, session: appSession,
+                settings: settings, gear: gear, phoneWorkout: phoneWorkout, watchConnection: watchConnection,
+                spotify: spotifyPlayback, ghostRace: ghostRace, workoutMirroring: workoutMirroring,
+                standaloneSessionID: localID, relayRequestID: requestID, verifiedSharedWorkout: workout)
+        case .walk:
+            var configuration = WalkQuickStartConfiguration(captureDevice: device, audioCoach: coach,
+                autoPauseEnabled: workout.autoPauseEnabled ?? settings.autoPauseOutdoorWorkouts,
+                spotifyPlaylist: workout.spotifyPlaylist, spotifyAutoplay: workout.spotifyAutoplayOnStart ?? false,
+                friends: [], socialMode: .remote, gearIDs: Set(workout.gearIDs ?? []))
+            configuration.route = route
+            configuration.advancedWorkout = workout
+            try await WorkoutLaunchCoordinator.startWalkQuick(configuration: configuration, settings: settings,
+                gear: gear, phoneWorkout: phoneWorkout, watchConnection: watchConnection, spotify: spotifyPlayback,
+                workoutMirroring: workoutMirroring, session: appSession, standaloneSessionID: localID,
+                relayRequestID: requestID, verifiedSharedWorkout: workout)
+        case .strength:
+            var advanced = StrengthAdvancedConfiguration.savedDefaults()
+            if let playlist = workout.spotifyPlaylist {
+                advanced.spotifyPlaylist = playlist
+                advanced.spotifyAutoplay = workout.spotifyAutoplayOnStart ?? false
+            }
+            let started = try await WorkoutLaunchCoordinator.startStrength(workout: workout, captureDevice: device,
+                trackingMode: .advanced, selectedFriends: [], audioCoach: coach, advancedConfiguration: advanced,
+                session: appSession, settings: settings, social: social, strengthWorkout: strengthWorkout,
+                watchConnection: watchConnection, spotify: spotifyPlayback, relayRequestID: requestID,
+                joinedLobbySessionID: envelope.sharedLobbySessionID)
+            guard started else { throw ATHLTHWorkoutCaptureAdmission.Rejection.requiresDedicatedActivityCapture }
+            showingRelayedStrengthWorkout = true
+        }
+        // Recording has started. A failed receipt must not trigger another
+        // HealthKit start; existing relay reconciliation owns delivery.
+        if envelope.sharedLobbySessionID != nil, appSession.profile.userID == owner {
+            _ = await social.confirmCurrentJoinedWorkoutStarted()
         }
     }
 

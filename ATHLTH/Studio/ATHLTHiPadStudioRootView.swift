@@ -415,7 +415,9 @@ struct ATHLTHiPadStudioRootView: View {
             ATHLTHStudioPresentationView()
         }
         .sheet(item: $selectedStandaloneWorkout) { workout in
-            ATHLTHStudioStandaloneWorkoutDetailView(workoutID: workout.id)
+            ATHLTHStudioStandaloneWorkoutDetailView(workoutID: workout.id, onStartSharedWorkout: { _, device in
+                relayApprovedStudioSharedWorkout(workoutID: workout.id, device: device)
+            })
                 .presentationSizing(.page)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
@@ -1586,6 +1588,10 @@ struct ATHLTHiPadStudioRootView: View {
     }
 
     private func startLocalStudioWorkout(_ item: ATHLTHStudioSchedule.Occurrence) {
+        if item.planID == nil, ATHLTHStudioSharedWorkoutStatus.isShared(item.workout) {
+            selectedStandaloneWorkout = item.workout
+            return
+        }
         guard let workout = checkedStudioWorkout(item),
               let recipe = localStudioRecipe(workout) else { return }
         studioLocalLaunch = StudioLocalLaunch(workout: recipe, planID: item.planID)
@@ -1594,6 +1600,11 @@ struct ATHLTHiPadStudioRootView: View {
     private func relayStudioWorkout(
         _ item: ATHLTHStudioSchedule.Occurrence, device: WorkoutCaptureDevice
     ) {
+        // Send to Watch and context-menu entry points must open the lobby too.
+        if item.planID == nil, ATHLTHStudioSharedWorkoutStatus.isShared(item.workout) {
+            selectedStandaloneWorkout = item.workout
+            return
+        }
         guard canRelayStudioWorkout(item, device: device) else {
             studioLaunchError = ATHLTHLocalization.choose(
                 english: "This device does not support this workout.", norwegian: "Denne enheten støtter ikke denne økten."
@@ -1659,6 +1670,55 @@ struct ATHLTHiPadStudioRootView: View {
                     try await WorkoutDeviceRelayStore.shared.enqueue(envelope)
                 }
                 if account == session.profile.userID { studioLastRelayAt = Date() }
+            } catch {
+                if account == session.profile.userID { studioLaunchError = error.localizedDescription }
+            }
+        }
+    }
+
+    /// Only the approved lobby invokes this path. The paired iPhone repeats
+    /// authorization using the current server revision before any recording.
+    private func relayApprovedStudioSharedWorkout(workoutID: UUID, device: WorkoutCaptureDevice) {
+        guard !studioLaunchInProgress, session.signedIn,
+              let workout = session.standalonePlannedSessions.first(where: { $0.id == workoutID }),
+              workout.cancelledAt == nil, !workout.isExplicitRestDay,
+              session.recordedTimes(for: workout.id)?.endedAt == nil,
+              ATHLTHStudioSharedWorkoutStatus.isShared(workout) else { return }
+        let kind: WorkoutDeviceRelayKind
+        switch workout.kind {
+        case .running: kind = .run
+        case .walking: kind = .walk
+        case .strength: kind = .strength
+        default:
+            studioLaunchError = ATHLTHLocalization.choose(
+                english: "Open this activity on iPhone to start it.",
+                norwegian: "Åpne denne aktiviteten på iPhone for å starte.")
+            return
+        }
+        let account = session.profile.userID
+        let source = workout.sharedSourceSessionID ?? workout.id
+        let lobbyID = social.currentJoinedWorkoutSessionID
+        studioLaunchInProgress = true
+        Task { @MainActor in
+            defer { if account == session.profile.userID { studioLaunchInProgress = false } }
+            do {
+                // Relay a sanitized reference, never another participant's
+                // target. The receiver resolves its own current recipe.
+                var envelope = WorkoutDeviceRelayEnvelope(
+                    kind: kind, target: WorkoutDeviceRelayTarget(captureDevice: device),
+                    workoutPayload: SocialWorkoutInvitePayload(workout: TrainTogetherLiveDraftStore.invitationSnapshot(workout)),
+                    watchAudioCoach: nil, ghostTargetDurationSeconds: nil, ghostUpdates: nil,
+                    spotifyPlaylist: nil, spotifyAutoplay: false, gearIDs: [])
+                envelope.version = 3
+                envelope.standaloneSessionID = workout.id
+                envelope.sharedLobbySourceID = source
+                envelope.sharedLobbySessionID = lobbyID
+                guard session.profile.userID == account else { return }
+                try await WorkoutDeviceRelayStore.shared.enqueue(envelope)
+                if session.profile.userID == account {
+                    studioLastRelayAt = Date()
+                    selectedStandaloneWorkout = nil
+                }
             } catch {
                 if account == session.profile.userID { studioLaunchError = error.localizedDescription }
             }

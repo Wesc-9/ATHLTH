@@ -8,6 +8,7 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
     @EnvironmentObject private var session: AppSessionStore
 
     let workoutID: UUID
+    var onStartSharedWorkout: ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @State private var showingCheckIn = false
     @State private var showingLobby = false
@@ -93,7 +94,7 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
         }
         .sheet(isPresented: $showingLobby) {
             if let workout {
-                PlannedWorkoutLobbyView(workout: workout)
+                PlannedWorkoutLobbyView(workout: workout, onStartWorkout: onStartSharedWorkout)
                     .presentationDetents([.large])
             }
         }

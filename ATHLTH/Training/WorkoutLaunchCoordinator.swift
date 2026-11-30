@@ -840,9 +840,10 @@ enum WorkoutLaunchCoordinator {
         plannedPlanID: UUID? = nil,
         plannedSessionID: UUID? = nil,
         standaloneSessionID: UUID? = nil,
-        relayRequestID: UUID? = nil
+        relayRequestID: UUID? = nil,
+        verifiedSharedWorkout: PlannedSession? = nil
     ) async throws {
-        let plannedRunningWorkout = try approvedEndurancePlan(
+        let savedRunningWorkout = try approvedEndurancePlan(
             planID: plannedPlanID,
             workoutID: plannedSessionID,
             standaloneSessionID: standaloneSessionID,
@@ -850,6 +851,13 @@ enum WorkoutLaunchCoordinator {
             expectedKind: .running,
             device: configuration.captureDevice
         )
+        if let verifiedSharedWorkout {
+            guard let savedRunningWorkout, savedRunningWorkout.id == verifiedSharedWorkout.id,
+                  relayRequestID != nil else { throw ATHLTHWorkoutCaptureAdmission.Rejection.requiresDedicatedActivityCapture }
+            try ATHLTHWorkoutCaptureAdmission.requireSupportedEnduranceCapture(
+                for: verifiedSharedWorkout, expectedKind: .running, device: configuration.captureDevice)
+        }
+        let plannedRunningWorkout = verifiedSharedWorkout ?? savedRunningWorkout
         let launchID = try ATHLTHWorkoutRecordingArbiter.reserveLaunch()
         defer { ATHLTHWorkoutRecordingArbiter.releaseLaunch(launchID) }
 
@@ -1414,9 +1422,10 @@ enum WorkoutLaunchCoordinator {
         plannedSessionID: UUID? = nil,
         session: AppSessionStore? = nil,
         standaloneSessionID: UUID? = nil,
-        relayRequestID: UUID? = nil
+        relayRequestID: UUID? = nil,
+        verifiedSharedWorkout: PlannedSession? = nil
     ) async throws {
-        let plannedWalkingWorkout = try approvedEndurancePlan(
+        let savedWalkingWorkout = try approvedEndurancePlan(
             planID: plannedPlanID,
             workoutID: plannedSessionID,
             standaloneSessionID: standaloneSessionID,
@@ -1424,6 +1433,11 @@ enum WorkoutLaunchCoordinator {
             expectedKind: .walking,
             device: configuration.captureDevice
         )
+        if let verifiedSharedWorkout {
+            guard let savedWalkingWorkout, savedWalkingWorkout.id == verifiedSharedWorkout.id,
+                  relayRequestID != nil else { throw ATHLTHWorkoutCaptureAdmission.Rejection.requiresDedicatedActivityCapture }
+        }
+        let plannedWalkingWorkout = verifiedSharedWorkout ?? savedWalkingWorkout
         let walkingRecipe = plannedWalkingWorkout ?? configuration.advancedWorkout
         if let walkingRecipe {
             try ATHLTHWorkoutCaptureAdmission.requireSupportedEnduranceCapture(
@@ -1706,7 +1720,8 @@ enum WorkoutLaunchCoordinator {
         strengthWorkout: StrengthWorkoutStore,
         watchConnection: AppleWatchConnectionStore,
         spotify: SpotifyPlaybackStore,
-        relayRequestID: UUID? = nil
+        relayRequestID: UUID? = nil,
+        joinedLobbySessionID: UUID? = nil
     ) async throws -> Bool {
         // The universal planner now recognizes more activities than this
         // strength capture owner implements. Reject unsupported recipes
@@ -1782,7 +1797,12 @@ enum WorkoutLaunchCoordinator {
         inviteAdvancedConfiguration.spotifyPlaylist = nil
         inviteAdvancedConfiguration.spotifyAutoplay = false
 
-        if selectedFriends.isEmpty {
+        if let joinedLobbySessionID {
+            guard selectedFriends.isEmpty, relayRequestID != nil,
+                  social.currentJoinedWorkoutSessionID == joinedLobbySessionID else {
+                throw ATHLTHWorkoutCaptureAdmission.Rejection.requiresDedicatedActivityCapture
+            }
+        } else if selectedFriends.isEmpty {
             // An unstarted social invitation must never claim this solo workout.
             social.prepareForAnotherWorkout()
         } else {

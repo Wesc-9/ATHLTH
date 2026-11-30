@@ -2089,6 +2089,64 @@ final class SocialStore: ObservableObject {
     }
 
     @discardableResult
+    /// Called only by the paired phone's authenticated device-relay consumer.
+    /// Reading a lobby or receiving a relay cannot by itself claim a recorder.
+    func authorizeRelayedSharedStart(workout: PlannedSession, sourceID: UUID,
+                                     lobbyID: UUID?, device: WorkoutCaptureDevice,
+                                     ownerID: UUID, routes: [TrainingRoute]) async throws -> PlannedSession {
+        func rejection() -> NSError {
+            NSError(domain: "ATHLTH.SharedRelay", code: 409,
+                userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(
+                    english: "The shared workout is not approved or ready to start.",
+                    norwegian: "Fellesøkten er ikke godkjent eller klar til oppstart.")])
+        }
+        guard currentUserID == ownerID,
+              (workout.sharedSourceSessionID ?? workout.id) == sourceID,
+              workout.cancelledAt == nil, !workout.isExplicitRestDay,
+              currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil else { throw rejection() }
+
+        let store = TrainTogetherLiveDraftStore()
+        await store.refresh(sourceID)
+        guard currentUserID == ownerID, !Task.isCancelled, store.errorMessage == nil,
+              !store.isWithdrawn(sourceID), let draft = store.draft,
+              draft.ownerID == ownerID || draft.partnerID == ownerID,
+              draft.bothApproved, let approved = store.workout,
+              approved.kind == workout.kind,
+              try await ATHLTHLobbyPaceGate.load(sourceID) == .ready else { throw rejection() }
+
+        // Use the approved recipe, with this device's original local session
+        // ID and private settings. Personal pace is resolved only on this phone.
+        let recipe = TrainTogetherLiveDraftStore.mergingEditorRecipe(approved, into: workout)
+        let local = await LobbyPaceGoal.localLaunchWorkout(recipe, userID: ownerID, routes: routes)
+        guard currentUserID == ownerID, !Task.isCancelled,
+              currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil else { throw rejection() }
+        if let lobbyID {
+            try await refreshWorkoutLobby(sessionID: lobbyID, promoteToActive: false)
+            guard currentUserID == ownerID, !Task.isCancelled,
+                  currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil,
+                  let live = workoutSessions.first(where: { $0.id == lobbyID }),
+                  live.status == .active, live.invitePayload?.workout.id == sourceID,
+                  let participant = workoutParticipants.first(where: { $0.sessionID == lobbyID && $0.userID == ownerID }),
+                  participant.state == .creator || participant.state == .accepted,
+                  participant.isReady, participant.workoutStartedAt == nil,
+                  participant.workoutFinishedAt == nil, participant.launchFailedAt == nil,
+                  participant.captureDevice == (device == .appleWatch ? "apple_watch" : "iphone"),
+                  WatchSharedLobbyStartPolicy.permitsRecording(ready: true,
+                    independent: live.invitePayload?.startIndependently == true,
+                    explicitStart: true, scheduledAt: live.coordinatedStartAt),
+                  watchLobbyLaunchClaims.insert(lobbyID).inserted else { throw rejection() }
+            currentJoinedWorkoutSessionID = lobbyID
+        } else {
+            // A separate approved workout may be explicitly started on its
+            // own, but a running coordinated lobby cannot be bypassed.
+            let sessions = try await service.loadWorkoutSessions()
+            guard currentUserID == ownerID, !Task.isCancelled,
+                  currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil,
+                  !sessions.contains(where: { $0.status == .active && $0.invitePayload?.workout.id == sourceID }) else { throw rejection() }
+        }
+        return local
+    }
+
     func confirmCurrentJoinedWorkoutStarted() async -> Bool {
         guard let sessionID =
                 currentJoinedWorkoutSessionID,

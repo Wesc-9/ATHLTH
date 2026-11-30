@@ -102,6 +102,10 @@ struct WorkoutDeviceRelayEnvelope:
     var plannedSessionID: UUID? = nil
     /// Version 2: exact independent calendar session, not a half plan link.
     var standaloneSessionID: UUID? = nil
+    // Version 3 binds a shared workout to its approved source and, for
+    // coordinated starts, its real live lobby. Old receivers reject v3.
+    var sharedLobbySourceID: UUID? = nil
+    var sharedLobbySessionID: UUID? = nil
     let kind: WorkoutDeviceRelayKind
     let target: WorkoutDeviceRelayTarget
     let workoutPayload:
@@ -136,8 +140,14 @@ enum ATHLTHDeviceRelayPlanLinkPolicy {
 
     static func allowsEnvelope(
         version: Int, kind: WorkoutDeviceRelayKind, planID: UUID?,
-        sessionID: UUID?, standaloneID: UUID?
+        sessionID: UUID?, standaloneID: UUID?,
+        sharedSourceID: UUID? = nil, sharedSessionID: UUID? = nil
     ) -> Bool {
+        if version == 3 {
+            return standaloneID != nil && sharedSourceID != nil &&
+                planID == nil && sessionID == nil
+        }
+        guard sharedSourceID == nil, sharedSessionID == nil else { return false }
         if version == 1 {
             return standaloneID == nil && allows(kind: kind, planID: planID, sessionID: sessionID)
         }
@@ -241,6 +251,8 @@ enum WorkoutDeviceRelayClaimPolicy {
         payloadKind: String,
         payloadVersion: Int,
         standaloneID: UUID? = nil,
+        sharedSourceID: UUID? = nil,
+        sharedSessionID: UUID? = nil,
         expiresAt: Date,
         claimedDeviceID: String?,
         expectedDeviceID: String,
@@ -253,8 +265,9 @@ enum WorkoutDeviceRelayClaimPolicy {
             kind == payloadKind &&
             expiresAt > now &&
             expiresAt.timeIntervalSince1970.isFinite &&
-            ((payloadVersion == 1 && standaloneID == nil) ||
-                (payloadVersion == 2 && standaloneID != nil && (kind == "run" || kind == "walk"))) &&
+            ((payloadVersion == 1 && standaloneID == nil && sharedSourceID == nil && sharedSessionID == nil) ||
+                (payloadVersion == 2 && standaloneID != nil && sharedSourceID == nil && sharedSessionID == nil && (kind == "run" || kind == "walk")) ||
+                (payloadVersion == 3 && standaloneID != nil && sharedSourceID != nil && ["run", "walk", "strength"].contains(kind))) &&
             claimedDeviceID == expectedDeviceID &&
             !expectedDeviceID.isEmpty &&
             completedAt == nil && failedAt == nil
@@ -803,7 +816,8 @@ final class WorkoutDeviceRelayStore:
         guard ATHLTHDeviceRelayPlanLinkPolicy.allowsEnvelope(
             version: envelope.version, kind: envelope.kind,
             planID: envelope.plannedPlanID, sessionID: envelope.plannedSessionID,
-            standaloneID: envelope.standaloneSessionID
+            standaloneID: envelope.standaloneSessionID,
+            sharedSourceID: envelope.sharedLobbySourceID, sharedSessionID: envelope.sharedLobbySessionID
         ) else {
             throw ATHLTHWorkoutCaptureAdmission.Rejection
                 .requiresDedicatedActivityCapture
@@ -1143,6 +1157,8 @@ final class WorkoutDeviceRelayStore:
                 payloadKind: record.payload.kind.rawValue,
                 payloadVersion: record.payload.version,
                 standaloneID: record.payload.standaloneSessionID,
+                sharedSourceID: record.payload.sharedLobbySourceID,
+                sharedSessionID: record.payload.sharedLobbySessionID,
                 expiresAt: record.expiresAt,
                 claimedDeviceID: record.claimedByDeviceID,
                 expectedDeviceID: ATHLTHDeviceRole.persistentDeviceID,
