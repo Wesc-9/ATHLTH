@@ -458,6 +458,7 @@ private struct ATHLTHScrollResult: Codable, Identifiable {
 @MainActor
 final class ATHLTHScrollProbe: NSObject, ObservableObject {
     static let shared = ATHLTHScrollProbe()
+    private static weak var activeProbe: ATHLTHScrollProbe?
     private static let historyKey = "athlth.diagnostics.scrollHistory.v2"
     @Published private(set) var running = false
     @Published fileprivate var history: [ATHLTHScrollResult] = []
@@ -483,7 +484,12 @@ final class ATHLTHScrollProbe: NSObject, ObservableObject {
     private var scrollWindowCount = 0
     private var fastestSustained: Double?
 
-    func setScrolling(area: ATHLTHPerformanceArea, source: UUID, active: Bool) {
+    static func noteScrolling(area: ATHLTHPerformanceArea, source: UUID, active: Bool) {
+        // Normal scrolling must not initialize diagnostics or read its history.
+        activeProbe?.setScrolling(area: area, source: source, active: active)
+    }
+
+    private func setScrolling(area: ATHLTHPerformanceArea, source: UUID, active: Bool) {
         guard running, self.area == area else { return }
         if active { scrollingSources.insert(source) } else { scrollingSources.remove(source) }
         if scrollingSources.isEmpty {
@@ -548,6 +554,7 @@ final class ATHLTHScrollProbe: NSObject, ObservableObject {
         baseline = Self.memoryMiB()
         peak = baseline
         running = true
+        Self.activeProbe = self
         NotificationCenter.default.addObserver(self, selector: #selector(interrupted(_:)), name: UIApplication.willResignActiveNotification, object: nil)
         let displayLink = CADisplayLink(target: self, selector: #selector(tick(_:)))
         if highCadence, let maximum, maximum > 60, ATHLTHSystemResourcePolicy.current == .normal {
@@ -646,6 +653,7 @@ final class ATHLTHScrollProbe: NSObject, ObservableObject {
         scrollIntervals.removeAll(keepingCapacity: false)
         scrollTargetIntervals.removeAll(keepingCapacity: false)
         scrollingSources.removeAll()
+        Self.activeProbe = nil
         running = false
     }
 }
@@ -660,11 +668,11 @@ private struct ATHLTHScrollPhaseProbeModifier: ViewModifier {
         if let area {
             content
                 .onScrollPhaseChange { _, phase in
-                    ATHLTHScrollProbe.shared.setScrolling(area: area, source: source,
+                    ATHLTHScrollProbe.noteScrolling(area: area, source: source,
                         active: phase == .interacting || phase == .decelerating || phase == .animating)
                 }
                 .onDisappear {
-                    ATHLTHScrollProbe.shared.setScrolling(area: area, source: source, active: false)
+                    ATHLTHScrollProbe.noteScrolling(area: area, source: source, active: false)
                 }
         } else {
             content
