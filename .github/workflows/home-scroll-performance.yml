@@ -12,6 +12,11 @@ on:
         type: choice
         options: [home, library]
         default: home
+      build_configuration:
+        description: "Optimized Release or original Debug reference"
+        type: choice
+        options: [Release, Debug]
+        default: Release
   push:
     branches: [release/v3.0.9]
     paths:
@@ -29,6 +34,11 @@ on:
       - ATHLTH/Exercises/**
       - ATHLTH/DesignSystem/**
       - ATHLTH/Backend/ATHLTHStorageImage.swift
+      - ATHLTH/Community/**
+      - ATHLTH/Explore/**
+      - ATHLTH/Insights/**
+      - ATHLTH/Routes/**
+      - ATHLTH/AthleteTools/ATHLTHAutomaticOfflineLibraryStore.swift
       - ATHLTH/Views/ProductRootTabView.swift
       - project.yml
       - .github/workflows/home-scroll-performance.yml
@@ -41,7 +51,7 @@ permissions:
 jobs:
   home-scroll:
     runs-on: xcode-27
-    timeout-minutes: 75
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -92,7 +102,8 @@ jobs:
       - name: Measure Home and library scrolling (${{ matrix.device }})
         env:
           DEVICE_FAMILY: ${{ matrix.device }}
-          INSTRUMENTS_PROFILE: ${{ inputs.instruments_profile || 'none' }}
+          INSTRUMENTS_PROFILE: ${{ inputs.instruments_profile || 'time-profiler' }}
+          BUILD_CONFIGURATION: ${{ inputs.build_configuration || 'Release' }}
           INSTRUMENTS_AREA: ${{ inputs.instruments_area || 'home' }}
         shell: bash
         run: |
@@ -180,7 +191,7 @@ jobs:
             -project ATHLTH.xcodeproj \
             -scheme ATHLTH \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/ATHLTHSourcePackages" \
-            -configuration Debug \
+            -configuration "$BUILD_CONFIGURATION" \
             -sdk iphonesimulator \
             -destination "platform=iOS Simulator,id=$UDID" \
             -parallel-testing-enabled NO \
@@ -193,7 +204,7 @@ jobs:
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testHomeScrollingPerformance \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testExerciseLibraryScrollingPerformance \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testHomeLaunchPerformance \
-            test CODE_SIGNING_ALLOWED=NO
+            test CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES
 
           # Optional Instruments capture runs AFTER baseline measurement and
           # uses a separately launched workload with its own result bundle.
@@ -209,14 +220,14 @@ jobs:
             xcodebuild \
               -project ATHLTH.xcodeproj -scheme ATHLTH \
               -clonedSourcePackagesDirPath "$RUNNER_TEMP/ATHLTHSourcePackages" \
-              -configuration Debug -sdk iphonesimulator \
+              -configuration "$BUILD_CONFIGURATION" -sdk iphonesimulator \
               -destination "platform=iOS Simulator,id=$UDID" \
               -parallel-testing-enabled NO \
               -maximum-concurrent-test-simulator-destinations 1 \
               -derivedDataPath "$RUNNER_TEMP/HybridDerivedData" \
               -resultBundlePath "$PROFILE_DIR/workload.xcresult" \
               -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/"$PROFILE_TEST" \
-              test-without-building CODE_SIGNING_ALLOWED=NO > "$PROFILE_DIR/workload.log" 2>&1 &
+              test-without-building CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES > "$PROFILE_DIR/workload.log" 2>&1 &
             TEST_PID=$!
             # Match the exact app executable in this job-owned simulator.
             # Never attach to another runner's ATHLTH or a test runner.
@@ -254,7 +265,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PLIST="$RUNNER_TEMP/HybridDerivedData/Build/Products/Debug-iphonesimulator/ATHLTH.app/Info.plist"
+          PLIST="$RUNNER_TEMP/HybridDerivedData/Build/Products/${{ inputs.build_configuration || 'Release' }}-iphonesimulator/ATHLTH.app/Info.plist"
           test -f "$PLIST"
           python3 - "$PLIST" <<'PY'
           import plistlib, sys
@@ -278,6 +289,7 @@ jobs:
           xcrun simctl list devices available -j > "$OUT/simulator-inventory.json"
           printf '%s\n' "$GITHUB_SHA" > "$OUT/commit.txt"
           printf '%s\n' "$DEVICE_FAMILY" > "$OUT/device-family.txt"
+          printf '%s\n' "${{ inputs.build_configuration || 'Release' }}" > "$OUT/build-configuration.txt"
           if [ ! -d "$RESULT" ]; then
             echo "::error::No baseline xcresult; performance metrics unavailable."
             exit 1
@@ -296,8 +308,8 @@ jobs:
           name: performance-report-${{ matrix.device }}
           path: ${{ runner.temp }}/ATHLTHPerformanceReport
       - uses: actions/upload-artifact@v4
-        if: always() && inputs.instruments_profile != '' && inputs.instruments_profile != 'none'
+        if: always() && (github.event_name == 'push' || inputs.instruments_profile != 'none')
         with:
-          name: instruments-${{ matrix.device }}-${{ inputs.instruments_profile }}-${{ inputs.instruments_area }}
+          name: instruments-${{ matrix.device }}-${{ inputs.instruments_profile || 'time-profiler' }}-${{ inputs.instruments_area || 'home' }}
           path: ${{ runner.temp }}/ATHLTHInstruments
           retention-days: 7
