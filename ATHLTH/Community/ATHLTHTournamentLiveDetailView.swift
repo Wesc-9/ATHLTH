@@ -100,8 +100,7 @@ struct ATHLTHTournamentLiveDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
+        ATHLTHLobbyPage {
                 heading
                 if let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle")
@@ -161,15 +160,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                         } else { standingsSection }
                     }
                 }
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 17)
-            .padding(.bottom, 38)
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
         }
-        .scrollIndicators(.hidden)
-        .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
         .navigationTitle(current.displayFormatTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
