@@ -200,6 +200,8 @@ struct PhoneWorkout: Codable, Identifiable {
     var plannedRouteCoordinates: [RouteCoordinate]? = nil
     var plannedRouteSource: String? = nil
     var workoutTitle: String? = nil
+    /// Presentation only. Optional for recordings from older releases.
+    var simplePresentation: Bool? = nil
 
     // Shared route-navigation state. All values are optional/defaulted so
     // workouts from older TestFlight builds continue to decode.
@@ -580,6 +582,7 @@ final class IPhoneWorkoutStore:
     }
     private var accountID: UUID?
     private var pendingWalking: Bool?
+    private var pendingSimplePresentation: Bool?
     /// Not persisted: exact token admitted before possible GPS prompt.
     private var pendingLaunchAdmissionID: UUID?
     private var pendingPlannedPlanID: UUID?
@@ -725,6 +728,7 @@ final class IPhoneWorkoutStore:
         resetIndoorProbe()
         accountID = userID
         pendingWalking = nil
+        pendingSimplePresentation = nil
         pendingPlannedPlanID = nil
         pendingPlannedSessionID = nil
         pendingRelayRequestID = nil
@@ -908,7 +912,8 @@ final class IPhoneWorkoutStore:
         plannedPlanID: UUID? = nil,
         plannedSessionID: UUID? = nil,
         relayRequestID: UUID? = nil,
-        admissionID: UUID? = nil
+        admissionID: UUID? = nil,
+        simplePresentation: Bool? = nil
     ) {
         guard accountID != nil, !saving, pendingWalking == nil,
               ATHLTHWorkoutRecordingArbiter.mayStartRunning(
@@ -927,6 +932,7 @@ final class IPhoneWorkoutStore:
         }
 
         pendingWalking = walking
+        pendingSimplePresentation = simplePresentation
         pendingLaunchAdmissionID = admissionID
         pendingPlannedPlanID = plannedPlanID
         pendingPlannedSessionID = plannedSessionID
@@ -982,6 +988,7 @@ final class IPhoneWorkoutStore:
 
     private func clearPendingLaunchConfiguration() {
         pendingWalking = nil
+        pendingSimplePresentation = nil
         pendingLaunchAdmissionID = nil
         pendingPlannedPlanID = nil
         pendingPlannedSessionID = nil
@@ -1034,6 +1041,7 @@ final class IPhoneWorkoutStore:
                 ? pendingRoute
                 : nil
         let workoutTitle = pendingWorkoutTitle
+        let simplePresentation = pendingSimplePresentation
         let plannedPlanID = pendingPlannedPlanID
         let plannedSessionID = pendingPlannedSessionID
         let relayRequestID = pendingRelayRequestID
@@ -1095,6 +1103,7 @@ final class IPhoneWorkoutStore:
             plannedRouteSource:
                 route?.routeSource,
             workoutTitle: workoutTitle,
+            simplePresentation: simplePresentation,
             structuredRunningWorkout:
                 structuredWorkout,
             structuredStepIndex: 0,
