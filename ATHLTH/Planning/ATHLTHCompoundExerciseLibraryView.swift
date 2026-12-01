@@ -310,10 +310,10 @@ struct ATHLTHCompoundExerciseDetailView: View {
                             }
                         }
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .foregroundStyle(ATHLTHAdvancedWorkoutPalette.accentInk)
                         Text(exercise.detail)
                             .font(.subheadline)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         ATHLTHWorkoutIntensityOverviewView(blocks: displayBlocks, title: exercise.title)
                     }
@@ -325,7 +325,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
                         Image(systemName: "list.number")
-                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            .foregroundStyle(ATHLTHAdvancedWorkoutPalette.accentInk)
                         Text(ATHLTHLocalization.choose(
                             english: "Main section", norwegian: "Hoveddel"
                         ))
@@ -350,30 +350,30 @@ struct ATHLTHCompoundExerciseDetailView: View {
                             Image(systemName: step.isRestOrActiveRecovery
                                   ? "pause.fill" : step.kind.systemImage)
                                 .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                .foregroundStyle(ATHLTHAdvancedWorkoutPalette.accentInk)
                                 .frame(width: 38, height: 38)
-                                .background(ATHLTHPlanDesign.surface,
+                                .background(ATHLTHAdvancedWorkoutPalette.paper,
                                             in: RoundedRectangle(cornerRadius: 11))
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(step.title)
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                                    .foregroundStyle(ATHLTHAdvancedWorkoutPalette.ink)
                                 Text(stepSummary(step))
                                     .font(.caption)
-                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                    .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
                             }
                             Spacer(minLength: 4)
                             Text("\(index + 1)")
                                 .font(.caption2.monospacedDigit())
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
                             Image(systemName: "chevron.right")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
                         }
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.45),
+                        .background(ATHLTHAdvancedWorkoutPalette.neutralSurface,
                                     in: RoundedRectangle(cornerRadius: 13))
                         }
                         .buttonStyle(.plain)
@@ -397,14 +397,14 @@ struct ATHLTHCompoundExerciseDetailView: View {
                                 norwegian: "Beste sammenlignbare dragfart · \(fourByFourResults.count) fullførte"
                             ))
                             .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
                         } else {
                             Text(ATHLTHLocalization.choose(
                                 english: "No completed, comparable 4×4 attempts recorded yet.",
                                 norwegian: "Ingen registrerte, sammenlignbare 4×4-forsøk ennå."
                             ))
                             .font(.subheadline)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
                         }
                     }
                     .padding(16)
@@ -427,7 +427,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                                 norwegian: "Beste målte dragfart"
                             ))
                             .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
                         }
                         if let reported = ATHLTHCompoundExerciseProgress.bestReported(
                             measuredIntervalResults
@@ -453,7 +453,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                                              ? ATHLTHLocalization.choose(english: "Reported", norwegian: "Manuelt oppgitt")
                                              : result.source)
                                             .font(.caption2)
-                                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                            .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
                                     }
                                     Spacer()
                                     Text(String(format: "%.1f km/t", result.averageWorkSpeedKmh))
@@ -466,7 +466,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                             norwegian: "\(measuredIntervalResults.count) sammenlignbare fullførte forsøk"
                         ))
                         .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
                     }
                     .padding(16)
                     .athlthPlanCard(radius: 19)
@@ -505,12 +505,13 @@ struct ATHLTHCompoundExerciseDetailView: View {
                         systemImage: "lock"
                     )
                     .font(.caption)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
                 }
             }
             .padding(16)
         }
-        .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
+        .foregroundStyle(ATHLTHAdvancedWorkoutPalette.ink)
+        .background(ATHLTHAdvancedWorkoutPalette.canvas.ignoresSafeArea())
         .navigationTitle(exercise.title)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: session.profile.userID.uuidString + "|" + exercise.id) {
@@ -569,12 +570,13 @@ struct ATHLTHCompoundExerciseDetailView: View {
                     .frame(maxWidth: .infinity, minHeight: 52)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(ATHLTHTheme.primaryText)
+                .foregroundStyle(ATHLTHAdvancedWorkoutPalette.ink)
                 .background(ATHLTHTheme.premiumGold, in: Capsule())
                 .padding(12)
                 .background(.regularMaterial)
             }
         }
+        .environment(\.athlthAdvancedWorkoutColors, true)
     }
 
     private func compactIntervalCard(
@@ -588,25 +590,25 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 HStack(spacing: 9) {
                     Image(systemName: "repeat")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .foregroundStyle(ATHLTHAdvancedWorkoutPalette.accentInk)
                         .frame(width: 37, height: 37)
                         .background(ATHLTHTheme.planPaleGold, in: RoundedRectangle(cornerRadius: 11))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(compact.displayTitle)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            .foregroundStyle(ATHLTHAdvancedWorkoutPalette.ink)
                         Text(ATHLTHLocalization.choose(
                             english: "\(summary.rounds) efforts · \(summary.recoveryCount) recoveries",
                             norwegian: "\(summary.rounds) drag · \(summary.recoveryCount) pauser"
                         ))
                         .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
                     }
                     Spacer(minLength: 4)
                     Image(systemName: showingFullIntervalSequence ? "chevron.up" : "chevron.down")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .foregroundStyle(ATHLTHAdvancedWorkoutPalette.accentInk)
                         .accessibilityHidden(true)
                 }
                 .frame(minHeight: 44)
@@ -675,7 +677,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                     norwegian: "Historisk referanse, ikke et fartsmål. Tilpass til dagsform og følg angitte mål."
                 ))
                 .font(.caption)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
             }
             if let bpm = measuredIntervalResults.first(where: {
                 $0.sampledWorkHeartRateBPM != nil
@@ -689,7 +691,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                     norwegian: "Historisk snitt av pulsmålinger, ikke et pulsmål."
                 ))
                 .font(.caption)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
             }
             Text(ATHLTHLocalization.choose(english: "How to perform", norwegian: "Slik gjennomfører du"))
                 .font(.headline)
@@ -715,10 +717,10 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 norwegian: "Anbefalte soner og anstrengelse er veiledende, ikke personlige mål. Følg eventuell angitt fart og intensitet i stegene under."
             ))
             .font(.caption)
-            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
         }
         .font(.subheadline)
-        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .foregroundStyle(ATHLTHAdvancedWorkoutPalette.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
         .athlthPlanCard(radius: 20)
@@ -765,7 +767,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: symbol)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(ATHLTHTheme.primaryText)
+                .foregroundStyle(ATHLTHAdvancedWorkoutPalette.ink)
                 .frame(width: 29, height: 29)
                 .background(ATHLTHTheme.planPaleGold, in: RoundedRectangle(cornerRadius: 9))
                 .accessibilityHidden(true)
@@ -777,7 +779,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
     private func guidanceStep(_ number: Int, _ instruction: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Text("\(number)").font(.caption.weight(.semibold))
-                .foregroundStyle(ATHLTHTheme.primaryText)
+                .foregroundStyle(ATHLTHAdvancedWorkoutPalette.ink)
                 .frame(width: 25, height: 25)
                 .background(ATHLTHTheme.planPaleGold, in: Circle())
             Text(instruction).fixedSize(horizontal: false, vertical: true)

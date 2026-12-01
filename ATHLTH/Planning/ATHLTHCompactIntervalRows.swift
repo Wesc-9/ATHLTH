@@ -182,7 +182,7 @@ struct ATHLTHCompactIntervalRows: View {
                 .foregroundStyle(ink)
             Text(detail)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHPlanDesign.secondaryInk)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
