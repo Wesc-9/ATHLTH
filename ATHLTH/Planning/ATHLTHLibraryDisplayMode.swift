@@ -38,6 +38,8 @@ enum ATHLTHLibraryDisplayMode: String, Codable, CaseIterable, Identifiable {
 struct ATHLTHLibraryDisplayPicker: View {
     @Binding var selection: ATHLTHLibraryDisplayMode
     var columns: Binding<Int>? = nil
+    var additionalMenuContent: (() -> AnyView)? = nil
+    var additionalFilterCount = 0
 
     var body: some View {
         HStack(spacing: 3) {
@@ -71,6 +73,10 @@ struct ATHLTHLibraryDisplayPicker: View {
                         columns.wrappedValue = 5
                         selection = .grid
                     }
+                    if let additionalMenuContent {
+                        Divider()
+                        additionalMenuContent()
+                    }
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 17, weight: .semibold))
@@ -84,9 +90,22 @@ struct ATHLTHLibraryDisplayPicker: View {
                                 ? ATHLTHPlanDesign.ink : Color.clear,
                             in: RoundedRectangle(cornerRadius: 10)
                         )
+                        .overlay(alignment: .topTrailing) {
+                            if additionalFilterCount > 0 {
+                                Circle()
+                                    .fill(ATHLTHTheme.premiumGold)
+                                    .frame(width: 7, height: 7)
+                                    .padding(3)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel(label("More layout options", "Flere visninger"))
+                .accessibilityLabel(additionalMenuContent == nil
+                    ? label("More layout options", "Flere visninger")
+                    : label("Layout, filters and sorting", "Visning, filtre og sortering"))
+                .accessibilityValue(additionalFilterCount > 0
+                    ? label("\(additionalFilterCount) active filters", "\(additionalFilterCount) aktive filtre") : "")
             } else {
                 ForEach(ATHLTHLibraryDisplayMode.allCases) { mode in
                     layoutButton(symbol: mode.symbol, title: mode.title,

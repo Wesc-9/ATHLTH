@@ -1911,7 +1911,6 @@ struct TrainingPlanLibraryView: View {
     @State private var selectedMuscle: ExerciseMuscleGroup?
     @State private var sessionsPerWeekFilter: Int?
     @State private var weeklySortAscending: Bool?
-    @State private var showFavoritesOnly = false
     @State private var searchExpanded = false
     @State private var visibleLimit = ATHLTHLibraryPagination.pageSize
     @State private var visibleStartIndex = 0
@@ -1989,7 +1988,6 @@ struct TrainingPlanLibraryView: View {
 
 
     private var filterCount: Int {
-        (showFavoritesOnly ? 1 : 0) +
         (selectedMuscle == nil ? 0 : 1) +
         (sessionsPerWeekFilter == nil ? 0 : 1) +
         (weeklySortAscending == nil ? 0 : 1)
@@ -2005,7 +2003,7 @@ struct TrainingPlanLibraryView: View {
 
     private var filteredEntries: [TrainingPlanCatalogEntry] {
         let key = PlanFilterKey(owner: session.profile.userID, entries: catalog.entries,
-            favorites: (favoritePlansOnly || showFavoritesOnly) ? favorites.favorites : [],
+            favorites: favoritePlansOnly ? favorites.favorites : [],
             filters: pageFilterKey, norwegian: ATHLTHLocalization.isNorwegian)
         return planFilterMemo.value(for: key) { calculateFilteredEntries() }
     }
@@ -2019,7 +2017,7 @@ struct TrainingPlanLibraryView: View {
                 selectedCategory == "all" || entry.category == selectedCategory
             let muscleMatches =
                 selectedMuscle.map { entry.explicitlyTargets($0) } ?? true
-            let favoriteMatches = !(favoritePlansOnly || showFavoritesOnly) || favorites.isFavorite(
+            let favoriteMatches = !favoritePlansOnly || favorites.isFavorite(
                 .plan, itemID: entry.id.uuidString
             )
             let searchMatches = ATHLTHWorkoutSearch.matches(
@@ -2059,7 +2057,7 @@ struct TrainingPlanLibraryView: View {
         [query, selectedCategory, selectedMuscle?.rawValue ?? "",
          sessionsPerWeekFilter.map(String.init) ?? "",
          weeklySortAscending.map(String.init) ?? "",
-         String(showFavoritesOnly), String(favoritePlansOnly)].joined(separator: "|")
+         String(favoritePlansOnly)].joined(separator: "|")
     }
 
     var body: some View {
@@ -2091,34 +2089,16 @@ struct TrainingPlanLibraryView: View {
 
                         ATHLTHLibraryDisplayPicker(
                             selection: $displayMode,
-                            columns: $preferredColumns
+                            columns: $preferredColumns,
+                            additionalMenuContent: { AnyView(catalogFilterActions) },
+                            additionalFilterCount: filterCount
                         )
                     }
                     if searchExpanded || !query.isEmpty { inlineSearch }
                     categoryStrip
+                        .id("all-training-plans")
 
-                    HStack(spacing: 8) {
-                        if !favoritePlansOnly {
-                            Button { showFavoritesOnly.toggle() } label: {
-                                Label(tr("Favorites", "Favoritter"),
-                                      systemImage: showFavoritesOnly ? "star.fill" : "star")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(showFavoritesOnly ? bronze : ink)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: 38)
-                                    .background(
-                                        .white.opacity(0.88),
-                                        in: Capsule()
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(showFavoritesOnly ? [.isSelected] : [])
-                            .accessibilityIdentifier("training-plans-favorites-filter")
-                        }
-                        catalogFiltersMenu
-                        Spacer(minLength: 0)
-                    }
-                    .id("all-training-plans")
+
 
                     if results.isEmpty {
                         ContentUnavailableView(
@@ -2291,48 +2271,52 @@ struct TrainingPlanLibraryView: View {
     }
 
     private var categoryStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(categories, id: \.self) { category in
-                    Button {
-                        searchFocused = false
-                        withAnimation(.easeInOut(duration: 0.18)) {
-                            selectedCategory = ATHLTHLibraryFilterLayout.toggled(selectedCategory, category, all: "all")
-                            selectedMuscle = nil
-                            sessionsPerWeekFilter = nil
-                            weeklySortAscending = nil
-                        }
-                    } label: {
-                        categoryChip(
-                            categoryTitle(category),
-                            systemImage: categoryIcon(category),
-                            selected: selectedCategory == category
-                        )
+        HStack(spacing: 8) {
+            if selectedCategory != "all" {
+                categoryButton(selectedCategory)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(categories.filter {
+                        selectedCategory == "all" || $0 != selectedCategory
+                    }, id: \.self) { category in
+                        categoryButton(category)
                     }
-                    .buttonStyle(.plain)
                 }
             }
-            .padding(.vertical, 4)
+            .id(selectedCategory)
         }
-        .contentMargins(.trailing, 2)
+        .padding(.vertical, 2)
         .accessibilityElement(children: .contain)
     }
 
-    private func categoryChip(
-        _ title: String,
-        systemImage: String,
-        selected: Bool
-    ) -> some View {
-        Label(title, systemImage: systemImage)
+    private func categoryButton(_ category: String) -> some View {
+        let selected = selectedCategory == category
+        return Button {
+            searchFocused = false
+            selectedCategory = ATHLTHLibraryFilterLayout.toggled(selectedCategory, category, all: "all")
+            selectedMuscle = nil
+            sessionsPerWeekFilter = nil
+            weeklySortAscending = nil
+        } label: {
+            HStack(spacing: 6) {
+                Label(categoryTitle(category), systemImage: categoryIcon(category))
+                if selected && category != "all" {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+            }
             .athlthLibraryFilterChrome(selected: selected)
-            .accessibilityAddTraits(selected ? .isSelected : [])
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityIdentifier("training-plans-category-" + category)
     }
 
-
-
-
-    private var catalogFiltersMenu: some View {
-        Menu {
+    @ViewBuilder
+    private var catalogFilterActions: some View {
             Menu(tr("Muscle group", "Muskelgruppe")) {
                 Button {
                     selectedMuscle = nil
@@ -2368,7 +2352,7 @@ struct TrainingPlanLibraryView: View {
                 }
                 ForEach(sessionsPerWeekOptions, id: \.self) { count in
                     Button {
-                        sessionsPerWeekFilter = count
+                        sessionsPerWeekFilter = sessionsPerWeekFilter == count ? nil : count
                     } label: {
                         if sessionsPerWeekFilter == count {
                             Label(tr("\(count) / week", "\(count) / uke"),
@@ -2391,7 +2375,7 @@ struct TrainingPlanLibraryView: View {
                     }
                 }
                 Button {
-                    weeklySortAscending = true
+                    weeklySortAscending = weeklySortAscending == true ? nil : true
                 } label: {
                     if weeklySortAscending == true {
                         Label(tr("Fewest sessions first", "Færrest økter først"),
@@ -2401,7 +2385,7 @@ struct TrainingPlanLibraryView: View {
                     }
                 }
                 Button {
-                    weeklySortAscending = false
+                    weeklySortAscending = weeklySortAscending == false ? nil : false
                 } label: {
                     if weeklySortAscending == false {
                         Label(tr("Most sessions first", "Flest økter først"),
@@ -2413,7 +2397,7 @@ struct TrainingPlanLibraryView: View {
             }
             if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                 selectedCategory != "all" || selectedMuscle != nil ||
-                filterCount > 0 || showFavoritesOnly {
+                filterCount > 0 {
                 Divider()
                 Button {
                     query = ""
@@ -2421,29 +2405,11 @@ struct TrainingPlanLibraryView: View {
                     selectedMuscle = nil
                     sessionsPerWeekFilter = nil
                     weeklySortAscending = nil
-                    showFavoritesOnly = false
                 } label: {
                     Label(tr("Reset filters", "Nullstill filtre"),
                           systemImage: "arrow.counterclockwise")
                 }
             }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "slider.horizontal.3")
-                Text(tr("Filters", "Filtre"))
-                if filterCount > 0 {
-                    Text("\(filterCount)")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(bronze)
-                }
-            }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(ink)
-            .padding(.horizontal, 11)
-            .frame(minHeight: 37)
-            .background(.white.opacity(0.88), in: Capsule())
-        }
-        .accessibilityLabel(tr("Plan filters and sorting", "Filtre og sortering av planer"))
     }
 
     private func planGridItem(_ entry: TrainingPlanCatalogEntry) -> some View {
