@@ -1397,11 +1397,15 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         let otherTarget = intervalTargetText(targets.pace) {
             intervalPaceText($0, treadmill: targets.treadmill)
         } ?? intervalTargetText(targets.rpe) { "RPE \($0)" }
-          ?? intervalTargetText(targets.activeRecoveryActivity) {
-            $0 == .walking
-                ? ATHLTHLocalization.choose(english: "Easy walk", norwegian: "Rolig gange")
-                : ATHLTHLocalization.choose(english: "Easy jog", norwegian: "Rolig jogg")
-        }
+        let activity = label == "1"
+            ? (symbol == "figure.walk"
+                ? ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå")
+                : ATHLTHLocalization.choose(english: "Running", norwegian: "Løping"))
+            : intervalTargetText(targets.activeRecoveryActivity) {
+                $0 == .walking
+                    ? ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå")
+                    : ATHLTHLocalization.choose(english: "Easy jog", norwegian: "Rolig jogg")
+            }
 
         return Button(action: action) {
             HStack(spacing: 6) {
@@ -1423,12 +1427,12 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                         intervalRowName(title, detail: detail)
                             .fixedSize(horizontal: true, vertical: false)
                         Spacer(minLength: 0)
-                        intervalRowTargets(zone: zone, other: otherTarget)
+                        intervalRowTargets(zone: zone, other: otherTarget, activity: activity)
                             .fixedSize(horizontal: true, vertical: false)
                     }
                     VStack(alignment: .leading, spacing: 5) {
                         intervalRowName(title, detail: detail)
-                        intervalRowTargets(zone: zone, other: otherTarget)
+                        intervalRowTargets(zone: zone, other: otherTarget, activity: activity)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -1466,7 +1470,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func intervalRowTargets(zone: String?, other: String?) -> some View {
+    private func intervalRowTargets(zone: String?, other: String?, activity: String?) -> some View {
         HStack(spacing: 4) {
             if let zone {
                 Text(zone)
@@ -1476,8 +1480,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     .padding(.vertical, 5)
                     .background(groupGoldIcon, in: Capsule())
             }
-            if let other {
-                Text(other)
+            ForEach([other, activity].compactMap { $0 }, id: \.self) { value in
+                Text(value)
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(ink)
                     .padding(.horizontal, 6)

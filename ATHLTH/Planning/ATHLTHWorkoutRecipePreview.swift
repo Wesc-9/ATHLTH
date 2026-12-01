@@ -705,7 +705,8 @@ struct ATHLTHWorkoutRecipePreview: View {
                                 for: item.block, workoutTitle: title
                             ),
                             suggestedZones: ATHLTHWorkoutStepCopy.suggestedZones(for: item.block, workoutTitle: title),
-                            showMissingHeartRateHint: !configuredMaximumOnly
+                            showMissingHeartRateHint: !configuredMaximumOnly,
+                            recipe: normalizedBlocks
                         )
 
                         // Show the real next step, including a recovery after

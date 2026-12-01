@@ -69,14 +69,28 @@ enum ATHLTHWorkoutStepGuidance {
         let source = block.groupID.flatMap { id in
             let matching = recipe.filter { $0.groupID == id }
             return matching.count >= 2 ? matching : nil
-        } ?? [block]
+        } ?? (recipe.contains(where: { $0.editorDragID == block.editorDragID }) &&
+              ATHLTHCompoundExerciseCatalog.fourByFourRecovery(recipe) != nil ? recipe : [block])
         let works = source.filter {
             $0.kind == .run && !$0.isRestOrActiveRecovery
         }
         let isRecovery = block.isRestOrActiveRecovery
         let isFourByFour = ATHLTHCompoundExerciseCatalog
             .fourByFourRecovery(source) != nil
-        let isGroupedRun = works.count > 1
+        let isGroupedRun = works.count > 1 || block.groupKind == .intervals
+        let isFourMinuteProtocol = isFourByFour || (
+            works.count == 4 &&
+            works.allSatisfy { abs(($0.durationSeconds ?? -1) - 240) < 2 } &&
+            source.filter(\.isRestOrActiveRecovery).count >= 3
+        )
+        let shortEfforts = !works.isEmpty && works.allSatisfy {
+            ($0.durationSeconds ?? 0) > 0 && ($0.durationSeconds ?? 0) <= 90
+        }
+        let distanceEfforts = !works.isEmpty && works.allSatisfy { ($0.distanceMeters ?? 0) > 0 }
+        let isHill = works.contains {
+            let title = $0.title.lowercased()
+            return title.contains("hill") || title.contains("bakke")
+        }
         let isNorwegian = ATHLTHLocalization.isNorwegian
         let time = block.durationSeconds.flatMap {
             $0.isFinite && $0 > 0 ? ATHLTHWorkoutStepCopy.duration($0) : nil
@@ -136,14 +150,41 @@ enum ATHLTHWorkoutStepGuidance {
         let instruction: String
         if isRecovery {
             if block.isActiveRecovery {
-                instruction = ATHLTHLocalization.choose(
-                    english: "Keep moving gently with a walk or easy jog" +
-                        (time.map { " for \($0)" } ?? "") +
-                        ". Follow the planned recovery speed and keep the effort low before the next interval.",
-                    norwegian: "Fortsett i rolig bevegelse med gange eller lett jogg" +
-                        (time.map { " i \($0)" } ?? "") +
-                        ". Følg valgt pausefart og hold belastningen lav før neste drag."
+                let walking = block.cardioActivity == .walking
+                let movement = ATHLTHLocalization.choose(
+                    english: walking ? "Walk gently" : "Jog gently",
+                    norwegian: walking ? "Gå rolig" : "Jogg rolig"
                 )
+                let finish = time.map {
+                    ATHLTHLocalization.choose(english: " for " + $0, norwegian: " i " + $0)
+                } ?? ""
+                let base = movement + finish + ATHLTHLocalization.choose(
+                    english: ". Reduce effort, relax your shoulders and regain control of your breathing. Follow the configured pace and heart-rate targets if present.",
+                    norwegian: ". Senk belastningen, slapp av i skuldrene og få kontroll på pusten. Følg eventuelt valgt tempo og pulsmål."
+                )
+                let protocolTip: String
+                if isFourMinuteProtocol {
+                    protocolTip = ATHLTHLocalization.choose(
+                        english: "In classic 4×4 training, active recovery usually lasts 2–4 minutes at around 60–70% of maximum heart rate. Easy jogging or walking can help you prepare for the next effort. The configured duration and targets take precedence.",
+                        norwegian: "I klassisk 4×4 varer aktiv pause vanligvis 2–4 minutter ved omtrent 60–70 % av makspuls. Lett jogg eller gange hjelper deg å hente deg inn før neste drag. Valgt varighet og dine innstilte mål gjelder foran denne veiledningen."
+                    )
+                } else if isHill {
+                    protocolTip = ATHLTHLocalization.choose(
+                        english: "Recover with controlled movement on the descent where safe; do not run fast downhill just to meet a recovery pace.",
+                        norwegian: "Hent deg inn med kontrollert bevegelse ned bakken der det er trygt. Ikke løp fort nedover bare for å treffe et pausetempo."
+                    )
+                } else if shortEfforts {
+                    protocolTip = ATHLTHLocalization.choose(
+                        english: "Short recoveries are not another hard effort. Ease off immediately and keep enough control to repeat the next effort at a similar speed. Heart rate may lag.",
+                        norwegian: "Korte pauser er ikke nye harde drag. Senk farten med en gang, og behold nok overskudd til å gjenta neste drag med omtrent samme fart. Pulsen kan ligge etter."
+                    )
+                } else {
+                    protocolTip = ATHLTHLocalization.choose(
+                        english: "Keep recovery easy enough to repeat the next effort with good technique. Do not chase speed during the pause.",
+                        norwegian: "Hold pausen så rolig at du kan gjennomføre neste drag med god teknikk. Ikke jag fart i pausen."
+                    )
+                }
+                instruction = base + "\n\n" + protocolTip
             } else {
                 instruction = ATHLTHLocalization.choose(
                     english: "Recover" + (time.map { " for \($0)" } ?? "") +
@@ -165,16 +206,42 @@ enum ATHLTHWorkoutStepGuidance {
                     norwegian: walking ? "Gå så lenge du vil." : "Løp så lenge du vil."
                 )
         } else if block.kind == .run {
-            instruction = ATHLTHLocalization.choose(
-                english: (isFourByFour ? "Run at a steady, controlled effort" :
-                    "Complete this running step") +
+            let base = ATHLTHLocalization.choose(
+                english: (block.cardioActivity == .walking ? "Walk at a controlled effort" : "Run at a controlled, repeatable effort") +
                     (time.map { " for \($0)" } ?? "") +
-                    ". Follow your selected pace and heart-rate target. A recovery follows each effort when prescribed.",
-                norwegian: (isFourByFour ? "Løp jevnt og kontrollert" :
-                    "Gjennomfør denne løpedelen") +
+                    ". Follow the configured pace and heart-rate targets if present.",
+                norwegian: (block.cardioActivity == .walking ? "Gå med kontrollert innsats" : "Løp jevnt og kontrollert") +
                     (time.map { " i \($0)" } ?? "") +
-                    ". Følg valgt måltempo og pulssone. Ta den planlagte pausen etter draget."
+                    ". Følg eventuelt valgt måltempo og pulssone."
             )
+            let tip: String
+            if isFourMinuteProtocol {
+                tip = ATHLTHLocalization.choose(
+                    english: "Classic 4×4 uses four four-minute efforts, typically around 85–95% of maximum heart rate. Start controlled, build intensity gradually and maintain a repeatable effort. This can improve aerobic capacity and VO₂ max. Warm up for 6–10 minutes before the intervals. Your configured targets take precedence.",
+                    norwegian: "Klassisk 4×4 består av fire drag på fire minutter, vanligvis rundt 85–95 % av makspuls. Start kontrollert, øk intensiteten gradvis og hold en fart du kan gjenta. Økta kan forbedre aerob kapasitet og VO₂ maks. Varm opp rolig til moderat i 6–10 minutter før intervallene. Dine valgte mål gjelder foran veiledningen."
+                )
+            } else if isHill {
+                tip = ATHLTHLocalization.choose(
+                    english: "Use short, controlled steps uphill and steady effort rather than chasing flat-ground pace.",
+                    norwegian: "Bruk korte, kontrollerte steg i motbakken og jevn innsats fremfor å jage tempo fra flat vei."
+                )
+            } else if shortEfforts {
+                tip = ATHLTHLocalization.choose(
+                    english: "Accelerate smoothly and keep the efforts repeatable. Heart rate can lag during short intervals; do not sprint all-out simply to reach a zone.",
+                    norwegian: "Øk farten kontrollert og hold dragene jevne. Pulsen kan ligge etter på korte intervaller; ikke sprint maksimalt bare for å nå en pulssone."
+                )
+            } else if distanceEfforts {
+                tip = ATHLTHLocalization.choose(
+                    english: "Distribute your effort evenly across the prescribed distance. Avoid starting too fast and keep enough reserve for the remaining repeats.",
+                    norwegian: "Fordel innsatsen jevnt over valgt distanse. Unngå å åpne for hardt og behold overskudd til de resterende dragene."
+                )
+            } else {
+                tip = ATHLTHLocalization.choose(
+                    english: "Keep the intensity repeatable throughout the interval set. Finish with enough control to recover before the next effort.",
+                    norwegian: "Hold en intensitet du kan gjenta gjennom hele intervallserien. Avslutt draget med nok kontroll til å hente deg inn før neste."
+                )
+            }
+            instruction = base + "\n\n" + tip
         } else if block.kind == .exercise {
             instruction = ATHLTHLocalization.choose(
                 english: "Perform the exercise with controlled technique and follow the planned sets, repetitions and load.",
@@ -209,6 +276,7 @@ struct ATHLTHWorkoutStepDetails: View {
     let suggestion: String?
     var suggestedZones: ClosedRange<Int>? = nil
     var showMissingHeartRateHint = true
+    var recipe: [WorkoutTemplateBlock] = []
 
     private var ink: Color { ATHLTHPlanDesign.ink }
     private var accent: Color { ATHLTHPlanDesign.accentInk }
@@ -467,8 +535,10 @@ struct ATHLTHWorkoutStepDetails: View {
                     )
             }
 
-            if let notes = ATHLTHZonedLocalization
-                .normalizeLegacyAllOutStep(block).notes,
+            let instructions = (block.kind == .run || block.isRestOrActiveRecovery)
+                ? ATHLTHWorkoutStepGuidance.detail(for: block, in: recipe).instructions
+                : ATHLTHZonedLocalization.normalizeLegacyAllOutStep(block).notes
+            if let notes = instructions,
                !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 VStack(alignment: .leading, spacing: 7) {
                     Text(tr("Workout instructions", "Instruksjoner"))

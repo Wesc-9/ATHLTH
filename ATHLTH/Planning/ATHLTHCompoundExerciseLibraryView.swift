@@ -307,6 +307,16 @@ struct ATHLTHCompoundExerciseDetailView: View {
                         .font(.headline.weight(.semibold))
                     }
                     ForEach(Array(exercise.blocks.enumerated()), id: \.offset) { index, step in
+                        NavigationLink {
+                            ScrollView {
+                                ATHLTHWorkoutStepDetails(
+                                    block: step, displayTitle: step.title,
+                                    maximumHeartRateBPM: nil, suggestion: nil,
+                                    recipe: exercise.blocks
+                                )
+                            }
+                            .navigationTitle(ATHLTHLocalization.choose(english: "Step details", norwegian: "Deløkt"))
+                        } label: {
                         HStack(spacing: 11) {
                             Image(systemName: step.isRestOrActiveRecovery
                                   ? "pause.fill" : step.kind.systemImage)
@@ -328,11 +338,16 @@ struct ATHLTHCompoundExerciseDetailView: View {
                             Text("\(index + 1)")
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(ATHLTHPlanDesign.selectedSurface.opacity(0.45),
                                     in: RoundedRectangle(cornerRadius: 13))
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(15)

@@ -8,6 +8,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
     @Environment(\.dismiss) private var dismiss
 
     let groupID: UUID
+    private let recipe: [WorkoutTemplateBlock]
     let onSave: (Int, Bool, WorkoutTemplateBlock?, WorkoutTemplateBlock?) -> Void
 
     @State private var rounds: Int
@@ -33,6 +34,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         self.groupID = groupID
         self.onSave = onSave
         let members = blocks.filter { $0.groupID == groupID }
+        self.recipe = members
         let firstEffort = members.first {
             $0.kind == .run && !$0.isActiveRecovery
         } ?? WorkoutTemplateBlock(
@@ -170,6 +172,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                                 ))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                                guidance(for: effort)
                                 Picker(tr("Effort goal", "Mål for drag"), selection: timeBasedEffort) {
                                     Text(tr("Time", "Tid")).tag(true)
                                     Text(tr("Distance", "Distanse")).tag(false)
@@ -249,13 +252,14 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                                 ))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                                Toggle(tr("Active jogging recovery", "Aktiv joggepause"),
+                                Toggle(tr("Active recovery", "Aktiv pause"),
                                        isOn: activeRecovery)
                                     .tint(bronze)
                                 if recovery.isActiveRecovery {
+                                    guidance(for: recovery)
                                     ATHLTHPlannedRunStepEditor(block: $recovery)
-                                    ATHLTHPlannedIntensityEditor(block: $recovery)
                                 } else {
+                                    guidance(for: recovery)
                                     ATHLTHPlannedDurationEditor(
                                         durationSeconds: $recovery.durationSeconds
                                     )
@@ -322,6 +326,18 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         .onChange(of: effort) { _, _ in changedEffort = true }
         .onChange(of: recovery) { _, _ in changedRecovery = true }
         .presentationDetents([.large])
+    }
+
+    private func guidance(for block: WorkoutTemplateBlock) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(tr("How to perform", "Slik gjennomføres deløkten"), systemImage: "info.circle")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(bronze)
+            Text(ATHLTHWorkoutStepGuidance.detail(for: block, in: recipe).instructions)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func card<Content: View>(

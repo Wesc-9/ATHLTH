@@ -190,7 +190,7 @@ enum ATHLTHStudioPhaseRenderRows {
             recoveryTargets = RowTargets(rests)
             effortTitle = !efforts.isEmpty && efforts.allSatisfy { $0.cardioActivity == .walking }
                 ? Self.tr("Walking interval", "Gåintervall")
-                : Self.tr("Run interval", "Løpeintervall")
+                : Self.tr("Effort", "Drag")
             hasRecovery = !rests.isEmpty
             recovery = rests.isEmpty ? Self.tr("None", "Ingen") : Self.line(rests)
             if !rests.isEmpty && rests.allSatisfy(\.isActiveRecovery) {

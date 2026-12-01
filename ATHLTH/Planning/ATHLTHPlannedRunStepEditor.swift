@@ -108,6 +108,19 @@ struct ATHLTHPlannedRunStepEditor: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
+            if block.isActiveRecovery {
+                Picker(tr("Recovery activity", "Aktivitet i pausen"), selection: Binding(
+                    get: { block.cardioActivity == .walking },
+                    set: { block.cardioActivity = $0 ? .walking : .running }
+                )) {
+                    Text(tr("Easy jog", "Rolig jogg")).tag(false)
+                    Text(tr("Walk", "Gå")).tag(true)
+                }
+                .pickerStyle(.menu)
+                .tint(ATHLTHTrainDesign.bronze)
+                .frame(minHeight: 44)
+            }
+
             VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 9) {
                 Text(tr("PLANNED TARGETS", "PLANLAGTE MÅL"))

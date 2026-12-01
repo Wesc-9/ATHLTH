@@ -27,6 +27,23 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
         return result
     }
 
+    func testFourByFourGuidanceDescribesEffortAndActiveRecovery() {
+        let recipe = ATHLTHRunningExercisePreset.fourByFour.blocks(in: .main)
+        guard let effort = recipe.first(where: { !$0.isRestOrActiveRecovery }),
+              let pause = recipe.first(where: \.isActiveRecovery) else {
+            return XCTFail("Expected work and active recovery")
+        }
+        let effortText = ATHLTHWorkoutStepGuidance.detail(for: effort, in: recipe).instructions
+        let pauseText = ATHLTHWorkoutStepGuidance.detail(for: pause, in: recipe).instructions
+        XCTAssertTrue(effortText.contains("85–95"))
+        XCTAssertTrue(pauseText.contains("60–70"))
+        var walk = pause
+        walk.cardioActivity = .walking
+        let walkText = ATHLTHWorkoutStepGuidance.detail(for: walk, in: recipe).instructions
+        XCTAssertTrue(walkText.hasPrefix(ATHLTHLocalization.choose(english: "Walk gently", norwegian: "Gå rolig")))
+        XCTAssertEqual(pause.cardioActivity, .running)
+    }
+
     func testIndexedIntervalSummaryPreservesContiguityAndPositions() {
         let id = UUID()
         let effort = block("Effort", kind: .run, group: id, groupKind: .intervals)
