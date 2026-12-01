@@ -7140,9 +7140,7 @@ struct WorkoutTemplateBuilderView: View {
                     }
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(onCloseRequested == nil
-                           ? tr("Cancel", "Avbryt")
-                           : tr("Back", "Tilbake")) {
+                    Button {
                         if ATHLTHScratchComposerPresentationPolicy.requiresExitDecision(
                             isScratchHost: onCloseRequested != nil || draftContext.hasPrefix("ipad-focused-day-"),
                             hasEdits: !blocks.isEmpty || !title.isEmpty ||
@@ -7152,6 +7150,9 @@ struct WorkoutTemplateBuilderView: View {
                         } else {
                             closeWorkoutEditor()
                         }
+                    } label: {
+                        Text(tr("Cancel", "Avbryt"))
+                            .font(.subheadline.weight(.medium))
                     }
                     .disabled(quickStartBusy)
                 }

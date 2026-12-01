@@ -16,11 +16,19 @@ struct ATHLTHPlannerModeSwitch: View {
                 selected: advanced
             ) { advanced = true }
         }
-        .padding(3)
-        .frame(width: 148, height: 34)
-        .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas), in: Capsule())
-        .overlay(Capsule().strokeBorder((advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline), lineWidth: 0.65))
-        .padding(.vertical, 5)
+        .padding(.horizontal, 3)
+        .frame(width: 128, height: 44)
+        .background {
+            Capsule()
+                .fill(advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas)
+                .frame(height: 30)
+        }
+        .overlay {
+            Capsule()
+                .strokeBorder(advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline, lineWidth: 0.65)
+                .frame(height: 30)
+                .allowsHitTesting(false)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(ATHLTHLocalization.choose(
             english: "Workout editor mode", norwegian: "Visning av øktbygger"
@@ -36,7 +44,8 @@ struct ATHLTHPlannerModeSwitch: View {
                 .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity)
+                .frame(height: 24)
                 .background {
                     if selected {
                         Capsule()
@@ -45,7 +54,8 @@ struct ATHLTHPlannerModeSwitch: View {
                                     radius: 2, y: 1)
                     }
                 }
-                .contentShape(Capsule())
+                .frame(height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
