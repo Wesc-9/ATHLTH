@@ -1,3 +1,10 @@
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-01 — 3.1.1)
+
+- Current active development: `release/v3.1.1` (build 151). All new fixes, features and tests belong here.
+- Freeze 3.1.0 build 150 at `60534e9cdc0905bbf571a1befd2ce087b2c2eaa9`, preserved in `release/v3.1.0`, `locked/v3.1.0` and `backup/v3.1.0-locked-before-v3.1.1`. Do not modify or move these refs. Freeze is by policy and preservation refs, not administrator-enforced branch protection.
+- Existing 3.1.0 TestFlight run 46697457512 was in progress at the transition; verify upload success and Apple processing separately. Do not interrupt its same-commit checks.
+- Preserve existing release gates, shared iPhone/iPad/watchOS workout engine and single recording owner. Routine CI may run. No 3.1.1 TestFlight upload without fresh explicit authorization; configure and verify the release-specific upload gate when authorized.
+
 # ACTIVE ATHLTH DEVELOPMENT (2026-12-01 — 3.1.0)
 
 - Current active development: `release/v3.1.0` (build 150). All new work belongs here.
