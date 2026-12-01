@@ -261,6 +261,19 @@ private struct ATHLTHEquipmentFilterDropdown: View {
 }
 
 /// Browsing activities are independent of the strength-only insertion API.
+/// A parent selection and its dependent filters change together.
+struct ATHLTHExerciseBrowseFilters: Equatable {
+    var activity: ATHLTHExerciseBrowseActivity?
+    var bodyPart = "All"
+    var equipment = "All"
+    var runningCategory: ATHLTHCompoundExercise.Category?
+
+    mutating func toggleActivity(_ value: ATHLTHExerciseBrowseActivity?) {
+        let next = activity == value ? nil : value
+        self = Self(activity: next)
+    }
+}
+
 enum ATHLTHExerciseBrowseActivity: String, CaseIterable, Identifiable {
     case strength, running, walking, other
     var id: String { rawValue }
@@ -372,15 +385,28 @@ struct ExerciseLibraryView: View {
 
     @State private var query = ""
     @State private var queryInput = ""
-    @State private var selectedBodyPart = "All"
-    @State private var browseActivity: ATHLTHExerciseBrowseActivity?
-    @State private var runningCategory: ATHLTHCompoundExercise.Category?
+    @State private var browseFilters = ATHLTHExerciseBrowseFilters()
+    private var selectedBodyPart: String {
+        get { browseFilters.bodyPart }
+        nonmutating set { browseFilters.bodyPart = newValue }
+    }
+    private var browseActivity: ATHLTHExerciseBrowseActivity? {
+        get { browseFilters.activity }
+        nonmutating set { browseFilters.activity = newValue }
+    }
+    private var runningCategory: ATHLTHCompoundExercise.Category? {
+        get { browseFilters.runningCategory }
+        nonmutating set { browseFilters.runningCategory = newValue }
+    }
     @State private var compoundRecords: [ATHLTHCompoundExercise] = []
     @State private var compoundRevision = 0
     @State private var savedMainSectionIDs: Set<UUID> = []
     @EnvironmentObject private var runningLibrary: RunningWorkoutLibraryStore
     @ObservedObject private var workoutCatalog = WorkoutTemplateCatalogStore.shared
-    @State private var selectedEquipment = "All"
+    private var selectedEquipment: String {
+        get { browseFilters.equipment }
+        nonmutating set { browseFilters.equipment = newValue }
+    }
     @State private var equipmentFilterPresentation: ATHLTHEquipmentFilterPresentation?
     @State private var resultsCache = ATHLTHExercisePickerResultsCache()
     @State private var standaloneFavorites = false
@@ -442,12 +468,12 @@ struct ExerciseLibraryView: View {
         // picker aligned with the nine visible familiar groups.
         let normalizedBodyPart =
             ExerciseLibraryStore.canonicalMuscleFilter(initialBodyPart)
-        _selectedBodyPart = State(
-            initialValue: ExerciseLibraryStore.commonMuscleFilters.contains(
-                normalizedBodyPart
-            ) ? normalizedBodyPart : "All"
-        )
-        _browseActivity = State(initialValue: onSelect == nil && normalizedBodyPart != "All" ? .strength : nil)
+        let bodyPart = ExerciseLibraryStore.commonMuscleFilters.contains(normalizedBodyPart)
+            ? normalizedBodyPart : "All"
+        _browseFilters = State(initialValue: ATHLTHExerciseBrowseFilters(
+            activity: onSelect == nil && bodyPart != "All" ? .strength : nil,
+            bodyPart: bodyPart
+        ))
     }
 
     private var results: [ExerciseLibraryEntry] {
@@ -956,10 +982,7 @@ struct ExerciseLibraryView: View {
                             Button(ATHLTHLocalization.choose(
                                 english: "Clear filters", norwegian: "Nullstill filtrene"
                             )) {
-                                selectedBodyPart = "All"
-                                selectedEquipment = "All"
-                                browseActivity = nil
-                                runningCategory = nil
+                                clearBrowseFilters()
                                 query = ""
                                 queryInput = ""
                             }
@@ -1245,12 +1268,9 @@ struct ExerciseLibraryView: View {
             CustomExerciseEditorView(onSaved: { _ in
                 selectedSection = .mine
                 standaloneFavorites = false
-                selectedBodyPart = "All"
-                selectedEquipment = "All"
+                clearBrowseFilters()
                 query = ""
                 queryInput = ""
-                browseActivity = nil
-                runningCategory = nil
             })
                 .environmentObject(library)
                 .environmentObject(session)
@@ -1698,22 +1718,22 @@ struct ExerciseLibraryView: View {
 
             }
 
-            // One swipeable horizontal line, matching the muscle chips in
-            // Train's plan library. Every muscle is visible as a direct tap
-            // rather than hiding the choices inside a dropdown menu.
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 8) {
-                        if onSelect == nil {
-                            if let activity = browseActivity {
-                                activityChip(activity).id("activity-" + activity.rawValue)
-                            } else {
+            // Keep the selected parent outside the scrolling child rail.
+            // Resetting it must never depend on the child's scroll position.
+            HStack(spacing: 8) {
+                if onSelect == nil, let activity = browseActivity {
+                    activityChip(activity)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 8) {
+                            if onSelect == nil && browseActivity == nil {
                                 activityChip(nil).id("activity-all")
                                 ForEach(ATHLTHExerciseBrowseActivity.allCases) { activity in
                                     activityChip(activity).id("activity-" + activity.rawValue)
                                 }
                             }
-                        }
                         if onSelect != nil || browseActivity == .strength {
                             if onSelect != nil {
                                 muscleGroupChip(ATHLTHLocalization.choose(english: "All", norwegian: "Alle"), value: "All").id("All")
@@ -1739,25 +1759,25 @@ struct ExerciseLibraryView: View {
                                 .id("running-" + category.rawValue)
                             }
                         }
+                        }
+                        .padding(.vertical, 2)
                     }
-                    .padding(.vertical, 2)
-                }
-                // A horizontal ScrollView has a flexible vertical ideal size.
-                // Bound its height so the search and equipment controls
-                // cannot be separated by unused space on tall iPhones.
-                .frame(height: dynamicTypeSize.isAccessibilitySize ? 62 : 48)
-                .onAppear {
-                    if onSelect != nil { proxy.scrollTo(selectedBodyPart, anchor: .center) }
-                }
-                .onChange(of: browseActivity) { _, activity in
-                    proxy.scrollTo("activity-" + (activity?.rawValue ?? "all"), anchor: .leading)
-                }
-                .onChange(of: selectedBodyPart) { _, value in
-                    withAnimation(.easeOut(duration: 0.18)) {
-                        proxy.scrollTo(value, anchor: .center)
+                    .id(browseActivity?.rawValue ?? "all-activities")
+                    .onAppear {
+                        if onSelect != nil {
+                            proxy.scrollTo(selectedBodyPart, anchor: .center)
+                        }
+                    }
+                    .onChange(of: selectedBodyPart) { _, value in
+                        // The picker can center its selected muscle. Browsing
+                        // must not move or hide the pinned activity button.
+                        if onSelect != nil {
+                            proxy.scrollTo(value, anchor: .center)
+                        }
                     }
                 }
             }
+            .frame(height: dynamicTypeSize.isAccessibilitySize ? 62 : 48)
             .accessibilityLabel(ATHLTHLocalization.choose(
                 english: "Activity and exercise filters", norwegian: "Treningsform og øvelsesfiltre"
             ))
@@ -1798,10 +1818,7 @@ struct ExerciseLibraryView: View {
                                 norwegian: "Nullstill"
                             )
                         ) {
-                            selectedBodyPart = "All"
-                            selectedEquipment = "All"
-                            browseActivity = nil
-                            runningCategory = nil
+                            clearBrowseFilters()
                         }
                         .font(.caption.weight(.semibold))
                         .frame(minHeight: 44)
@@ -1817,26 +1834,40 @@ struct ExerciseLibraryView: View {
         .padding(.bottom, 6)
     }
 
+    private func clearBrowseFilters() {
+        browseFilters = ATHLTHExerciseBrowseFilters()
+        equipmentFilterPresentation = nil
+    }
+
     private func activityChip(_ activity: ATHLTHExerciseBrowseActivity?) -> some View {
         let selected = browseActivity == activity
         return Button {
-            browseActivity = selected ? nil : activity
-            selectedBodyPart = "All"
-            selectedEquipment = "All"
-            runningCategory = nil
+            browseFilters.toggleActivity(activity)
             equipmentFilterPresentation = nil
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: activity?.symbol ?? "square.grid.2x2")
                 Text(activity?.title ?? ATHLTHLocalization.choose(english: "All", norwegian: "Alle"))
+                if selected && activity != nil {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
             }
             .font(.caption.weight(.semibold))
             .foregroundStyle(selected ? Color.white : ATHLTHPlanDesign.ink)
             .padding(.horizontal, 13).frame(minHeight: 44)
             .background(selected ? ATHLTHPlanDesign.accentInk : Color.white, in: Capsule())
-            .overlay { Capsule().strokeBorder(ATHLTHPlanDesign.outline, lineWidth: selected ? 0 : 0.8) }
+            .overlay {
+                Capsule().strokeBorder(ATHLTHPlanDesign.outline, lineWidth: selected ? 0 : 0.8)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityHint(selected && activity != nil
+            ? ATHLTHLocalization.choose(english: "Clear activity and related filters", norwegian: "Fjern treningsform og tilhørende filtre")
+            : "")
         .accessibilityIdentifier("exercise-activity-" + (activity?.rawValue ?? "all"))
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }

@@ -2,6 +2,30 @@ import XCTest
 @testable import ATHLTH
 
 final class SimpleExerciseMuscleFilterTests: XCTestCase {
+    func testTappingSelectedStrengthClearsAllDependentFilters() {
+        var filters = ATHLTHExerciseBrowseFilters(activity: .strength, bodyPart: "Biceps", equipment: "Dumbbell")
+        filters.toggleActivity(.strength)
+        XCTAssertEqual(filters, ATHLTHExerciseBrowseFilters())
+        filters.toggleActivity(.running)
+        XCTAssertEqual(filters.activity, .running)
+        XCTAssertEqual(filters.bodyPart, "All")
+        XCTAssertEqual(filters.equipment, "All")
+    }
+
+    func testTappingSelectedRunningClearsIntervalFilter() {
+        var filters = ATHLTHExerciseBrowseFilters(activity: .running, runningCategory: .intervals)
+        filters.toggleActivity(.running)
+        XCTAssertEqual(filters, ATHLTHExerciseBrowseFilters())
+    }
+
+    func testSwitchingActivityDoesNotCarryStaleChildFilters() {
+        var filters = ATHLTHExerciseBrowseFilters(activity: .strength, bodyPart: "Chest", equipment: "Barbell")
+        filters.toggleActivity(.walking)
+        XCTAssertEqual(filters, ATHLTHExerciseBrowseFilters(activity: .walking))
+        filters.toggleActivity(nil)
+        XCTAssertEqual(filters, ATHLTHExerciseBrowseFilters())
+    }
+
     func testLibrarySegmentedTabsHaveStableDistinctIndices() {
         XCTAssertEqual(
             ExerciseLibrarySection.allCases.map(\.segmentedIndex),
