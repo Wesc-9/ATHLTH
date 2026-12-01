@@ -124,9 +124,7 @@ struct ATHLTHUnifiedWorkoutsLibraryView: View {
 
 struct TrainingLibraryHomeView: View {
     @EnvironmentObject private var favorites: LibraryFavoritesStore
-    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
-    @EnvironmentObject private var runningLibrary: RunningWorkoutLibraryStore
-    @EnvironmentObject private var session: AppSessionStore
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let onStartRunning: (RunningWorkoutTemplate) -> Void
     var onOpenPlan: ((UUID) -> Void)? = nil
@@ -148,21 +146,12 @@ struct TrainingLibraryHomeView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 25) {
+        VStack(alignment: .leading, spacing: 13) {
             introduction
-
             exploreSection
-
-            // One shared recovery/rest entry for single sessions and plans.
-            ATHLTHRecoveryRestEntryCard {
+            ATHLTHLibraryRecoveryShortcut {
                 showingRecoveryRestPlanner = true
             }
-
-            personalLibrarySection
-
-            // One relevant hint, without fabricated recommendations or
-            // additional empty 'recent' and 'recommended' carousels.
-            learningHint
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .buttonStyle(.plain)
@@ -171,6 +160,19 @@ struct TrainingLibraryHomeView: View {
         }
         .task {
             await favorites.refresh()
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    LibraryFavoritesView(onStartRunning: onStartRunning)
+                } label: {
+                    Image(systemName: "star")
+                        .foregroundStyle(gold)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel(tr("Favorites", "Favoritter"))
+                .accessibilityIdentifier("athlth-library-hub-favorites")
+            }
         }
         .sheet(isPresented: $showingRecoveryRestPlanner) {
             // Keep the original library button and change only its destination.
@@ -197,14 +199,9 @@ struct TrainingLibraryHomeView: View {
                 startPoint: .leading,
                 endPoint: .trailing
             )
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 5) {
                 ATHLTHBrandMark(size: .compact)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(tr("Explore", "UTFORSK").uppercased())
-                    .font(.caption2.weight(.semibold))
-                    .tracking(2)
-                    .foregroundStyle(gold)
-                    .padding(.top, 7)
                 Text(tr("Training library", "Treningsbiblioteket"))
                     .font(.system(size: 27, weight: .semibold, design: .serif))
                     .foregroundStyle(ink)
@@ -215,23 +212,21 @@ struct TrainingLibraryHomeView: View {
                 .font(.subheadline)
                 .foregroundStyle(muted)
             }
-            .padding(18)
+            .padding(14)
         }
-        .frame(height: 185)
+        .frame(height: dynamicTypeSize.isAccessibilitySize ? 220 : 148)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
     private var exploreSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeading(
-                tr("DISCOVER", "UTFORSK"),
-                title: tr("Explore the library", "Utforsk biblioteket"),
-                detail: tr("Ready-made content and exercises for every level.",
-                           "Ferdig innhold og øvelser for alle nivåer.")
-            )
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tr("Explore the library", "Utforsk biblioteket"))
+                .font(.system(.title2, design: .serif).weight(.semibold))
+                .foregroundStyle(ink)
+                .accessibilityAddTraits(.isHeader)
 
-            LazyVGrid(columns: categoryLayout, spacing: 11) {
+            LazyVGrid(columns: categoryLayout, spacing: 10) {
                 NavigationLink {
                     ATHLTHUnifiedPlansLibraryView(onOpenPlan: onOpenPlan)
                 } label: {
@@ -288,78 +283,6 @@ struct TrainingLibraryHomeView: View {
         }
     }
 
-    private var personalLibrarySection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeading(
-                tr("SAVED", "LAGRET"),
-                title: tr("Your favorites", "Dine favoritter"),
-                detail: tr(
-                    "Your saved plans, workouts, exercises and routes.",
-                    "Lagrede planer, økter, øvelser og ruter samlet."
-                )
-            )
-            NavigationLink {
-                LibraryFavoritesView(onStartRunning: onStartRunning)
-            } label: {
-                LibraryHubCollectionRow(
-                    title: tr("Favorites", "Favoritter"),
-                    detail: tr("Quick access to saved content", "Gå rett til det du har lagret"),
-                    symbol: "star.fill",
-                    tint: gold,
-                    count: favorites.favorites.count,
-                    grid: false
-                )
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private var learningHint: some View {
-        HStack(alignment: .top, spacing: 9) {
-            Image(systemName: "lightbulb")
-                .font(.system(size: 15))
-                .foregroundStyle(gold)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(tr("Start simple. Add details when you need them.",
-                        "Start enkelt. Legg til detaljer når du trenger dem."))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ink)
-                Text(tr(
-                    "The same workout builder works for single sessions and training plans.",
-                    "Den samme øktbyggeren brukes til både enkeltøkter og treningsplaner."
-                ))
-                .font(.caption)
-                .foregroundStyle(muted)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(15)
-        .background(gold.opacity(0.065),
-                    in: RoundedRectangle(cornerRadius: 17))
-    }
-
-    private func sectionHeading(
-        _ eyebrow: String,
-        title: String,
-        detail: String? = nil
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(eyebrow)
-                .font(.caption2.weight(.semibold))
-                .tracking(1.6)
-                .foregroundStyle(gold)
-            Text(title)
-                .font(.system(size: 24, weight: .semibold, design: .serif))
-                .foregroundStyle(ink)
-            if let detail {
-                Text(detail)
-                    .font(.subheadline)
-                    .foregroundStyle(muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
@@ -372,6 +295,7 @@ private struct LibraryHubCategoryTile: View {
     let artwork: String
     let tint: Color
     var compact: Bool = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -409,9 +333,9 @@ private struct LibraryHubCategoryTile: View {
                         .foregroundStyle(.white)
                 }
             }
-            .padding(13)
+            .padding(11)
         }
-        .frame(height: compact ? 91 : 160)
+        .frame(height: compact ? 91 : (dynamicTypeSize.isAccessibilitySize ? 185 : 138))
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -420,6 +344,56 @@ private struct LibraryHubCategoryTile: View {
         .contentShape(RoundedRectangle(cornerRadius: 20))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title). \(detail)")
+    }
+}
+
+/// Library-only compact entry; the shared wellness destination is unchanged.
+struct ATHLTHLibraryRecoveryShortcut: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: "leaf.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(width: 34, height: 34)
+                    .background(ATHLTHTheme.planPaleGold, in: RoundedRectangle(cornerRadius: 11))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ATHLTHLocalization.choose(english: "Recovery and wellness", norwegian: "Restitusjon og velvære"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(ATHLTHLocalization.choose(english: "Breathing, stretching and active recovery", norwegian: "Pust, tøying og aktiv restitusjon"))
+                        .font(.caption2)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(LinearGradient(
+                        colors: [ATHLTHAdvancedWorkoutPalette.paper, ATHLTHAdvancedWorkoutPalette.groupSurface],
+                        startPoint: .leading, endPoint: .trailing
+                    ))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(ATHLTHTheme.planGoldRule, lineWidth: 0.8)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-library-recovery-shortcut")
     }
 }
 
