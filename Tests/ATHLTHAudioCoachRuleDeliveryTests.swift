@@ -3,6 +3,37 @@ import XCTest
 
 final class ATHLTHAudioCoachRuleDeliveryTests: XCTestCase {
 
+    func testOptionalCommandNamesUseSpokenLanguageWithoutRepeatingExistingLabels() throws {
+        var rule = ATHLTHAudioCoachRule(trigger: .time, metric: .date, interval: 60,
+            additionalMetrics: [.heartRate, .stepName])
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+        func phrase(_ rule: ATHLTHAudioCoachRule, norwegian: Bool) -> String? {
+            rule.phrase(distanceMeters: 1000, elapsedSeconds: 60,
+                        paceSecondsPerKilometer: 300, heartRateBPM: 145,
+                        norwegian: norwegian, now: now)
+        }
+        let legacy = try XCTUnwrap(phrase(rule, norwegian: true))
+        XCTAssertFalse(legacy.hasPrefix("Dato:"))
+        rule.announceCommandName = true
+        let named = try XCTUnwrap(phrase(rule, norwegian: true))
+        XCTAssertTrue(named.hasPrefix("Dato: "))
+        XCTAssertTrue(named.contains("Puls: 145"))
+        XCTAssertFalse(named.contains("Puls: Puls"))
+        XCTAssertFalse(named.contains("Gjeldende deløvelse"))
+        let english = try XCTUnwrap(phrase(rule, norwegian: false))
+        XCTAssertTrue(english.hasPrefix("Date: "))
+        XCTAssertTrue(english.contains("Heart rate: 145"))
+        let restored = try JSONDecoder().decode(ATHLTHAudioCoachRule.self, from: JSONEncoder().encode(rule))
+        XCTAssertEqual(restored.announceCommandName, true)
+        XCTAssertEqual(phrase(restored, norwegian: true), named)
+        let group = ATHLTHAudioCoachGroup(name: "Test", ruleIDs: [rule.id])
+        XCTAssertTrue(ATHLTHAudioCoachGroupPreview.text(group: group, rules: [rule], norwegian: true).hasPrefix("Dato: "))
+        var config = WatchAudioCoachConfiguration.disabled
+        config.customRules = [rule]
+        let transferred = try JSONDecoder().decode(WatchAudioCoachConfiguration.self, from: JSONEncoder().encode(config))
+        XCTAssertEqual(transferred.customRules?.first?.announceCommandName, true)
+    }
+
     func testGroupPreviewUsesConfiguredLeadTime() {
         let rule = ATHLTHAudioCoachRule(trigger: .beforeNextStep, metric: .nextExerciseTime, interval: 15)
         let group = ATHLTHAudioCoachGroup(name: "Nedtelling", ruleIDs: [rule.id])

@@ -360,53 +360,60 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
             }
         }
         var title: String {
+            spokenTitle(norwegian: ATHLTHLocalization.isNorwegian)
+        }
+
+        func spokenTitle(norwegian: Bool) -> String {
+            func localized(english: String, norwegian local: String) -> String {
+                norwegian ? local : english
+            }
             switch self {
-            case .pushMessage: return ATHLTHLocalization.choose(english: "Push message", norwegian: "Push-beskjed")
-            case .praise: return ATHLTHLocalization.choose(english: "Praise", norwegian: "Ros")
-            case .ownMessage: return ATHLTHLocalization.choose(english: "Own message", norwegian: "Egen melding")
-            case .averageHeartRate: return ATHLTHLocalization.choose(english: "Average heart rate", norwegian: "Snittpuls")
-            case .averageSpeed: return ATHLTHLocalization.choose(english: "Average speed", norwegian: "Gjennomsnittshastighet")
-            case .targetPaceDifference: return ATHLTHLocalization.choose(english: "Difference from target pace", norwegian: "Avvik fra måltempo")
-            case .workoutRemainingDistance: return ATHLTHLocalization.choose(english: "Workout distance remaining", norwegian: "Gjenstående distanse")
-            case .currentEffort: return ATHLTHLocalization.choose(english: "Current effort", norwegian: "Gjeldende drag")
-            case .remainingEfforts: return ATHLTHLocalization.choose(english: "Remaining efforts", norwegian: "Gjenstående drag")
-            case .nextEffort: return ATHLTHLocalization.choose(english: "Next effort", norwegian: "Neste drag")
-            case .currentSet: return ATHLTHLocalization.choose(english: "Current set", norwegian: "Gjeldende sett")
-            case .remainingSets: return ATHLTHLocalization.choose(english: "Remaining sets", norwegian: "Gjenstående sett")
-            case .ghostTimeDifference: return ATHLTHLocalization.choose(english: "Ghost time difference", norwegian: "Ghost Race · tid foran/bak")
-            case .ghostDistanceDifference: return ATHLTHLocalization.choose(english: "Ghost distance difference", norwegian: "Ghost Race · distanse foran/bak")
-            case .pace: return ATHLTHLocalization.choose(
+            case .pushMessage: return localized(english: "Push message", norwegian: "Push-beskjed")
+            case .praise: return localized(english: "Praise", norwegian: "Ros")
+            case .ownMessage: return localized(english: "Own message", norwegian: "Egen melding")
+            case .averageHeartRate: return localized(english: "Average heart rate", norwegian: "Snittpuls")
+            case .averageSpeed: return localized(english: "Average speed", norwegian: "Gjennomsnittshastighet")
+            case .targetPaceDifference: return localized(english: "Difference from target pace", norwegian: "Avvik fra måltempo")
+            case .workoutRemainingDistance: return localized(english: "Workout distance remaining", norwegian: "Gjenstående distanse")
+            case .currentEffort: return localized(english: "Current effort", norwegian: "Gjeldende drag")
+            case .remainingEfforts: return localized(english: "Remaining efforts", norwegian: "Gjenstående drag")
+            case .nextEffort: return localized(english: "Next effort", norwegian: "Neste drag")
+            case .currentSet: return localized(english: "Current set", norwegian: "Gjeldende sett")
+            case .remainingSets: return localized(english: "Remaining sets", norwegian: "Gjenstående sett")
+            case .ghostTimeDifference: return localized(english: "Ghost time difference", norwegian: "Ghost Race · tid foran/bak")
+            case .ghostDistanceDifference: return localized(english: "Ghost distance difference", norwegian: "Ghost Race · distanse foran/bak")
+            case .pace: return localized(
                 english: "Pace", norwegian: "Tempo")
-            case .elapsedTime: return ATHLTHLocalization.choose(
+            case .elapsedTime: return localized(
                 english: "Elapsed time", norwegian: "Medgått tid")
-            case .distance: return ATHLTHLocalization.choose(
+            case .distance: return localized(
                 english: "Distance", norwegian: "Distanse")
-            case .heartRate: return ATHLTHLocalization.choose(
+            case .heartRate: return localized(
                 english: "Heart rate", norwegian: "Puls")
-            case .heartRateZone: return ATHLTHLocalization.choose(
+            case .heartRateZone: return localized(
                 english: "Heart-rate zone", norwegian: "Pulssone")
-            case .motivation: return ATHLTHLocalization.choose(
+            case .motivation: return localized(
                 english: "Motivation", norwegian: "Motivasjon")
-            case .hydrationReminder: return ATHLTHLocalization.choose(
+            case .hydrationReminder: return localized(
                 english: "Hydration reminder", norwegian: "Drikkepåminnelse")
-            case .averagePace: return ATHLTHLocalization.choose(english: "Overall average pace", norwegian: "Snittempo hele løpet")
-            case .lastKilometerPace: return ATHLTHLocalization.choose(english: "Last-kilometre pace", norwegian: "Tempo siste kilometer")
-            case .personalRecord: return ATHLTHLocalization.choose(english: "New personal record", norwegian: "Ny personlig rekord")
-            case .speed: return ATHLTHLocalization.choose(english: "Speed", norwegian: "Hastighet")
-            case .clockTime: return ATHLTHLocalization.choose(english: "Clock time", norwegian: "Klokkeslett")
-            case .date: return ATHLTHLocalization.choose(english: "Date", norwegian: "Dato")
-            case .stepName: return ATHLTHLocalization.choose(english: "Current phase", norwegian: "Gjeldende deløvelse")
-            case .stepRemainingTime: return ATHLTHLocalization.choose(english: "Time left in phase", norwegian: "Tid igjen av deløvelsen")
-            case .nextExerciseTime: return ATHLTHLocalization.choose(english: "Time until next exercise", norwegian: "Tid til neste øvelse")
-            case .groupRemainingTime: return ATHLTHLocalization.choose(english: "Estimated time left in group", norwegian: "Estimert tid igjen av gruppen")
-            case .workoutRemainingTime: return ATHLTHLocalization.choose(english: "Estimated time left in workout", norwegian: "Estimert tid igjen av økten")
-            case .estimatedFinishTime: return ATHLTHLocalization.choose(english: "Estimated finish time", norwegian: "Estimert sluttid")
-            case .routeRemainingDistance: return ATHLTHLocalization.choose(english: "Route distance remaining", norwegian: "Distanse igjen av ruten")
-            case .estimatedRouteTime: return ATHLTHLocalization.choose(english: "Estimated route time remaining", norwegian: "Estimert tid igjen av ruten")
-            case .remainingExercises: return ATHLTHLocalization.choose(english: "Remaining exercises", norwegian: "Gjenstående øvelser")
-            case .nextExercise: return ATHLTHLocalization.choose(english: "Next exercise", norwegian: "Neste øvelse")
-            case .previousExerciseSummary: return ATHLTHLocalization.choose(english: "Previous exercise summary", norwegian: "Sammendrag forrige øvelse")
-            case .previousMainSectionSummary: return ATHLTHLocalization.choose(english: "Previous main section summary", norwegian: "Sammendrag forrige hoveddel")
+            case .averagePace: return localized(english: "Overall average pace", norwegian: "Snittempo hele løpet")
+            case .lastKilometerPace: return localized(english: "Last-kilometre pace", norwegian: "Tempo siste kilometer")
+            case .personalRecord: return localized(english: "New personal record", norwegian: "Ny personlig rekord")
+            case .speed: return localized(english: "Speed", norwegian: "Hastighet")
+            case .clockTime: return localized(english: "Clock time", norwegian: "Klokkeslett")
+            case .date: return localized(english: "Date", norwegian: "Dato")
+            case .stepName: return localized(english: "Current phase", norwegian: "Gjeldende deløvelse")
+            case .stepRemainingTime: return localized(english: "Time left in phase", norwegian: "Tid igjen av deløvelsen")
+            case .nextExerciseTime: return localized(english: "Time until next exercise", norwegian: "Tid til neste øvelse")
+            case .groupRemainingTime: return localized(english: "Estimated time left in group", norwegian: "Estimert tid igjen av gruppen")
+            case .workoutRemainingTime: return localized(english: "Estimated time left in workout", norwegian: "Estimert tid igjen av økten")
+            case .estimatedFinishTime: return localized(english: "Estimated finish time", norwegian: "Estimert sluttid")
+            case .routeRemainingDistance: return localized(english: "Route distance remaining", norwegian: "Distanse igjen av ruten")
+            case .estimatedRouteTime: return localized(english: "Estimated route time remaining", norwegian: "Estimert tid igjen av ruten")
+            case .remainingExercises: return localized(english: "Remaining exercises", norwegian: "Gjenstående øvelser")
+            case .nextExercise: return localized(english: "Next exercise", norwegian: "Neste øvelse")
+            case .previousExerciseSummary: return localized(english: "Previous exercise summary", norwegian: "Sammendrag forrige øvelse")
+            case .previousMainSectionSummary: return localized(english: "Previous main section summary", norwegian: "Sammendrag forrige hoveddel")
             }
         }
     }
@@ -459,6 +466,8 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
     var historicalWorkoutFirstKilometerSeconds: Double? = nil
     var historicalWorkoutTitle: String? = nil
     var triggerConditions: ATHLTHCoachTriggerConditions? = nil
+    /// Optional to preserve the spoken behavior of existing profiles and transfers.
+    var announceCommandName: Bool? = nil
 
     var isEnabled: Bool { enabled ?? true }
 
@@ -547,7 +556,7 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
         if beforeEndSeconds != nil,
            let phrase = customPhrase?.trimmingCharacters(in: .whitespacesAndNewlines),
            !phrase.isEmpty {
-            return phrase
+            return naming(phrase, metric: metric, norwegian: norwegian)
         }
         let intervalValue = trigger == .distance ? distanceMeters : elapsedSeconds
         let motivationSlot = intervalValue.isFinite && intervalValue >= 0
@@ -561,10 +570,10 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
             if item == .ownMessage {
                 let choices = (ownMessages ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
                 guard !choices.isEmpty else { return nil }
-                return choices[motivationSlot % choices.count]
+                return naming(choices[motivationSlot % choices.count], metric: item, norwegian: norwegian)
             }
             if item == .motivation, let personal, !personal.isEmpty {
-                return personal
+                return naming(personal, metric: item, norwegian: norwegian)
             }
             return component(
                 item, distanceMeters: distanceMeters,
@@ -573,9 +582,38 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
                 heartRateBPM: heartRateBPM, norwegian: norwegian,
                 maximumHeartRateBPM: maximumHeartRateBPM,
                 motivationSlot: motivationSlot, context: context, now: now
-            )
+            ).map { naming($0, metric: item, norwegian: norwegian) }
         }
         return parts.isEmpty ? nil : parts.joined(separator: ". ")
+    }
+
+    private func naming(_ phrase: String, metric: Metric, norwegian: Bool) -> String {
+        guard announceCommandName == true else { return phrase }
+        let label = metric.spokenTitle(norwegian: norwegian)
+            .replacingOccurrences(of: " · ", with: ", ")
+            .replacingOccurrences(of: "/", with: norwegian ? " eller " : " or ")
+        // Many existing readouts already start with their measurement name.
+        // Replace that introduction, rather than announcing the name twice.
+        var introductions = [label]
+        switch metric {
+        case .elapsedTime: introductions.append(norwegian ? "Tid" : "Time")
+        case .clockTime: introductions.append(norwegian ? "Klokken er" : "The time is")
+        case .currentEffort: introductions.append(norwegian ? "Drag" : "Effort")
+        case .currentSet: introductions.append(norwegian ? "Sett" : "Set")
+        case .stepRemainingTime: introductions.append(norwegian ? "Igjen av deløvelsen" : "Time left in this phase")
+        case .groupRemainingTime: introductions.append(norwegian ? "Estimert igjen av gruppen" : "Estimated time left in group")
+        case .lastKilometerPace: introductions.append(norwegian ? "Tempo siste kilometer" : "Last kilometre pace")
+        default: break
+        }
+        for introduction in introductions {
+            for separator in [": ", " "] {
+                let prefix = introduction + separator
+                if phrase.hasPrefix(prefix) {
+                    return label + ": " + phrase.dropFirst(prefix.count)
+                }
+            }
+        }
+        return label + ": " + phrase
     }
 
     private func component(

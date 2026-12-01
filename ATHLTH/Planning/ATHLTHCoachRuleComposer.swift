@@ -51,6 +51,7 @@ struct ATHLTHCoachComposerCheckpoint: Equatable {
     var triggerConditions: ATHLTHCoachTriggerConditions? = nil
     var hasSelectedTrigger: Bool = true
     var scope: ATHLTHAudioCoachRule.Scope? = nil
+    var announceCommandName: Bool = false
 }
 
 /// Presentation policy only. Keep the persisted rule and its speech formatter
@@ -183,6 +184,7 @@ struct ATHLTHCoachRuleComposer: View {
     @State private var eventSelection: ATHLTHCoachEventSelection
     @State private var allowedPhases: [ATHLTHCoachWorkoutPhase]?
     @State private var metrics: [ATHLTHAudioCoachRule.Metric]
+    @State private var announceCommandName: Bool
     @State private var motivationPhrase: String
     @State private var motivationStyle: ATHLTHCoachEncouragementStyle
     @State private var ownMessageText: String
@@ -210,7 +212,8 @@ struct ATHLTHCoachRuleComposer: View {
             linkedCountdownSeconds: linkedCountdownSeconds,
             ownMessageText: ownMessageText,
             triggerConditions: triggerConditions,
-            hasSelectedTrigger: hasSelectedTrigger, scope: scope
+            hasSelectedTrigger: hasSelectedTrigger, scope: scope,
+            announceCommandName: announceCommandName
         )
     }
 
@@ -249,6 +252,8 @@ struct ATHLTHCoachRuleComposer: View {
         } ?? group?.ruleIDs.compactMap { id in
             value.customRules.first { $0.id == id }
         }.first
+        _announceCommandName = State(initialValue:
+            checkpoint?.announceCommandName ?? (original?.announceCommandName == true))
         let allMetrics = group == nil ? (original?.selectedMetrics ?? []) :
             group!.ruleIDs.compactMap { id in
                 value.customRules.first { $0.id == id }
@@ -603,6 +608,7 @@ struct ATHLTHCoachRuleComposer: View {
     private var commandStep: some View {
         LazyVStack(alignment: .leading, spacing: 22) {
             commandPreview
+            commandNameSetting
             selectedCommandCard
             if canLinkCountdown { linkedCountdownEditor }
             commandCatalogue
@@ -614,6 +620,31 @@ struct ATHLTHCoachRuleComposer: View {
             }
         }
         .accessibilityIdentifier("athlth-coach-command-builder")
+    }
+
+    private var commandNameSetting: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: $announceCommandName) {
+                Label(tr("Say command name first", "Si kommandonavn først"), systemImage: "text.bubble")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ink)
+            }
+            .tint(ATHLTHTheme.premiumGold)
+            .accessibilityIdentifier("athlth-coach-announce-command-name")
+            Text(target.isGroup
+                 ? tr("Applies to all commands in this group.", "Gjelder alle kommandoer i gruppen.")
+                 : tr("Includes the name before the message.", "Sier navnet før meldingen."))
+                .font(.caption)
+                .foregroundStyle(muted)
+            Text(tr("For example: Date: Tuesday, December 1.", "Eksempel: Dato: tirsdag 1. desember."))
+                .font(.caption)
+                .foregroundStyle(muted)
+        }
+        .padding(14)
+        .background(ATHLTHTheme.planPaleGold.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14).strokeBorder(ATHLTHTheme.planGoldRule, lineWidth: 0.8)
+        }
     }
 
     private var previewNorwegian: Bool {
@@ -634,6 +665,7 @@ struct ATHLTHCoachRuleComposer: View {
             additionalMetrics: Array(metrics.dropFirst())
         )
         rule.encouragementStyle = .encouragement
+        rule.announceCommandName = announceCommandName ? true : nil
         rule.ownMessages = metrics.contains(.ownMessage) ? ownMessageLines : nil
         if let reference = selectedHistory {
             rule.historicalWorkoutFirstKilometerSeconds = reference.firstKilometerSeconds
@@ -1198,6 +1230,7 @@ struct ATHLTHCoachRuleComposer: View {
             eventSelection: eventSelection
         )
         if let previous { rule.id = previous.id }
+        rule.announceCommandName = announceCommandName ? true : nil
         rule.activityFilter = activityFilter == .all ? nil : activityFilter
         rule.linkedCountdownSeconds = resolvedLinkedCountdown
         rule.triggerConditions = trigger.supportsThresholdConditions && !triggerConditions.isEmpty ? triggerConditions : nil
