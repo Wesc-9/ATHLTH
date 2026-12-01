@@ -1298,9 +1298,26 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                             detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(summary)
                         )
                     }
-                    ATHLTHIntervalStepTable(blocks: members) { member in
-                        intervalStepAfterDismiss = member.editorDragID
-                        intervalDetails = nil
+                    // Keep the full canonical sequence individually editable
+                    // and lazily rendered, using the same rows as the studio.
+                    ForEach(Array(members.enumerated()), id: \.element.editorDragID) { offset, member in
+                        ATHLTHPlannedWorkoutStepRow(
+                            block: member,
+                            position: offset + 1,
+                            canMoveUp: false,
+                            canMoveDown: false,
+                            onEdit: {
+                                intervalStepAfterDismiss = member.editorDragID
+                                intervalDetails = nil
+                            },
+                            onDelete: {},
+                            onMoveBy: { _ in },
+                            onMoveToPhase: { _ in },
+                            onReorderMove: { _ in },
+                            onReorderEnd: {},
+                            allowsStructuralEditing: false,
+                            stepAccessibilityID: "athlth-interval-detail-step-\(offset + 1)"
+                        )
                     }
                 }
                 .padding(16)

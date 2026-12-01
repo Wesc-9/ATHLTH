@@ -44,11 +44,17 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         header.tap()
         let detail = app.scrollViews["athlth-interval-detail-scroll"]
         XCTAssertTrue(detail.waitForExistence(timeout: 15))
-        for _ in 0..<4 {
-            if detail.descendants(matching: .any)["athlth-interval-detail-step-7"].firstMatch.exists { break }
-            detail.swipeUp()
+        // Verify each real, editable step, not a container or a text label.
+        // The fixture has four efforts and three active recoveries.
+        for ordinal in 1...7 {
+            let step = detail.buttons["athlth-interval-detail-step-\(ordinal)"].firstMatch
+            for _ in 0..<5 {
+                if step.exists && step.isHittable { break }
+                detail.swipeUp()
+            }
+            XCTAssertTrue(step.exists && step.isHittable, "Missing or unreachable interval step \(ordinal)")
         }
-        XCTAssertTrue(detail.descendants(matching: .any)["athlth-interval-detail-step-7"].firstMatch.exists)
+        XCTAssertFalse(detail.buttons["athlth-interval-detail-step-8"].exists)
         let done = app.navigationBars.buttons.matching(NSPredicate(
             format: "label == %@ OR label == %@", "Done", "Ferdig"
         )).firstMatch

@@ -47,7 +47,7 @@ final class ATHLTHCompoundExerciseProgressTests: XCTestCase {
 
     func testCompletedNestedFourByFourIsAttributedByActualProtocol() throws {
         let expected = try exercise()
-        XCTAssertEqual(expected.blocks.filter { $0.kind == .run }.count, 4,
+        XCTAssertEqual(expected.blocks.filter { $0.kind == .run && !$0.isRestOrActiveRecovery }.count, 4,
                        "Expected four real running efforts: \(expected.blocks)")
         XCTAssertEqual(expected.blocks.filter { $0.isRestOrActiveRecovery }.count, 3,
                        "Expected three real recoveries: \(expected.blocks)")

@@ -126,12 +126,19 @@ final class ATHLTHWorkoutCatalogCoverageTests: XCTestCase {
         XCTAssertEqual(steps.count, 41)
         XCTAssertEqual(steps.first?.resolvedPhase, .warmup)
         XCTAssertEqual(steps.last?.resolvedPhase, .cooldown)
-        let rests = steps.filter { $0.title == "Pause" || $0.title == "Recovery" }
+        let rests = steps.filter { $0.isRestOrActiveRecovery }
         XCTAssertEqual(rests.count, 19)
-        XCTAssertEqual(
-            steps.filter { $0.title.contains("30 sek raskt") }.count, 20
-        )
-        XCTAssertFalse(steps[steps.count - 2].title == "Pause")
+        XCTAssertTrue(rests.allSatisfy {
+            $0.isActiveRecovery && $0.cardioActivity == .running &&
+            $0.resolvedPhase == .recovery && $0.durationSeconds == 30
+        })
+        let efforts = steps.filter { $0.kind == .run && !$0.isRestOrActiveRecovery && $0.resolvedPhase == .main }
+        XCTAssertEqual(efforts.count, 20)
+        XCTAssertTrue(efforts.allSatisfy { $0.durationSeconds == 30 })
+        for (index, step) in steps.dropFirst().dropLast().enumerated() {
+            XCTAssertEqual(step.isRestOrActiveRecovery, !index.isMultiple(of: 2))
+        }
+        XCTAssertFalse(steps[steps.count - 2].isRestOrActiveRecovery)
         let seconds = steps.compactMap(\.durationSeconds).reduce(0, +)
         XCTAssertEqual(seconds, 2_490, accuracy: 0.001)
         XCTAssertEqual(source.blocks.count, 3, "Source template must stay unchanged")
