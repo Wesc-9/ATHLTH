@@ -6,6 +6,7 @@ struct ATHLTHDirectParticipantRow: View {
     let recipient: SocialProfileCard?
     let fallbackTitle: String
     let subtitle: String
+    var onChange: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -33,14 +34,27 @@ struct ATHLTHDirectParticipantRow: View {
 
             Spacer(minLength: 4)
 
-            Image(systemName: "lock.shield.fill")
-                .font(.subheadline)
-                .foregroundStyle(ATHLTHPlanDesign.accent)
-                .accessibilityLabel(ATHLTHLocalization.choose(
-                    english: "Recipient locked", norwegian: "Mottaker låst"
-                ))
+            if let onChange {
+                Button(action: onChange) {
+                    Label(ATHLTHLocalization.choose(english: "Change", norwegian: "Bytt"),
+                          systemImage: "arrow.left.arrow.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("athlth-change-training-partner")
+            } else {
+                Image(systemName: "lock.shield.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHPlanDesign.accent)
+                    .accessibilityLabel(ATHLTHLocalization.choose(
+                        english: "Recipient locked", norwegian: "Mottaker låst"
+                    ))
+            }
         }
         .frame(minHeight: 44)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: onChange == nil ? .combine : .contain)
     }
 }
