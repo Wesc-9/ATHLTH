@@ -413,7 +413,7 @@ struct ATHLTHIntervalStepTable: View {
                                 (step.cardioActivity == .walking ? tr("Walking interval", "Gåintervall") : tr("Effort", "Drag")))
                                 .font(rest ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
                                 .foregroundStyle(ATHLTHPlanDesign.ink)
-                            Text(step.targetText)
+                            Text(step.targetText ?? tr("Open", "Uten sluttmål"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)

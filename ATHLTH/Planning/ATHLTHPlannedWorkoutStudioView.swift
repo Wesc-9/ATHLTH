@@ -1488,16 +1488,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     }
 
     private func intervalDetailSheet(_ id: UUID) -> some View {
-        let classified = ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(
-            for: blocks, visiblePhases: visiblePhases
-        )
-        let phaseRows = Dictionary(grouping: zip(blocks, classified), by: { $0.1 })
-            .mapValues { $0.map(\.0) }
         let members = blocks.filter { $0.groupID == id }
-        let phase = zip(blocks, classified).first { $0.0.groupID == id }?.1 ?? .main
-        let rows = phaseRows[phase] ?? []
-        let positions = Dictionary(rows.enumerated().map { ($0.element.editorDragID, $0.offset + 1) },
-                                   uniquingKeysWith: { first, _ in first })
         let index = ATHLTHStudioPhaseRenderRows.GroupIndex(members)
         let summary = index.intervalSummary(id)
         let compact = index.compactInterval(id)
@@ -1510,14 +1501,9 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                             detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(summary)
                         )
                     }
-                    ForEach(Array(members.enumerated()), id: \.element.editorDragID) { index, member in
-                        let position = positions[member.editorDragID] ?? (index + 1)
-                        stepRow(member, position: position, phase: phase, phaseRows: rows,
-                                editOverride: {
-                                    intervalStepAfterDismiss = member.editorDragID
-                                    intervalDetails = nil
-                                })
-                            .accessibilityIdentifier("athlth-interval-detail-step-\(index + 1)")
+                    ATHLTHIntervalStepTable(blocks: members) { member in
+                        intervalStepAfterDismiss = member.editorDragID
+                        intervalDetails = nil
                     }
                 }
                 .padding(16)
