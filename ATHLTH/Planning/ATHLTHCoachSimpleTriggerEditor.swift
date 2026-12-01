@@ -282,6 +282,39 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
+            if hasSelectedTrigger {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(tr("PREVIEW", "FORHÅNDSVISNING"))
+                        .font(.caption2.weight(.bold))
+                        .tracking(1.2)
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    Text(trigger.summary(interval: interval))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    if trigger.supportsThresholdConditions && !conditions.isEmpty {
+                        Text(conditions.summary)
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    if eventSelection != .every {
+                        Text(eventSelection.title)
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    if let phases, !phases.isEmpty {
+                        Text(phases.map(\.title).joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(ATHLTHTheme.planPaleGold.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14).strokeBorder(ATHLTHTheme.planGoldRule, lineWidth: 0.8)
+                }
+                .accessibilityIdentifier("athlth-coach-trigger-preview")
+            }
             Text(tr("CHOOSE TRIGGER", "VELG TRIGGER"))
                 .font(.caption2.weight(.bold))
                 .tracking(1.5)
@@ -549,34 +582,7 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
             if trigger.supportsThresholdConditions {
                 thresholdConditions
             }
-            VStack(alignment: .leading, spacing: 6) {
-                Text(tr("PREVIEW", "FORHÅNDSVISNING"))
-                    .font(.caption2.weight(.bold))
-                    .tracking(1.2)
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                Text(trigger.summary(interval: interval))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                if trigger.supportsThresholdConditions && !conditions.isEmpty {
-                    Text(conditions.summary)
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                if eventSelection != .every {
-                    Text(eventSelection.title)
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                if let phases, !phases.isEmpty {
-                    Text(phases.map(\.title).joined(separator: " · "))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(.white, in: RoundedRectangle(cornerRadius: 14))
-            .accessibilityIdentifier("athlth-coach-trigger-preview")
+
             }
         }
         .padding(16)

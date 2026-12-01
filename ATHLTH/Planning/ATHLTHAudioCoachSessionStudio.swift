@@ -552,7 +552,7 @@ struct ATHLTHCoachRequestView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.white, in: RoundedRectangle(cornerRadius: 18))
-        .tint(ATHLTHPlanDesign.accentInk)
+        .tint(ATHLTHTheme.premiumGold)
         .onDisappear { task?.cancel(); generation = UUID(); loading = false }
     }
     private func search() {
@@ -692,7 +692,7 @@ struct ATHLTHBasicAudioCoachView: View {
             }
         }
         .foregroundStyle(ATHLTHPlanDesign.ink)
-        .tint(ATHLTHPlanDesign.accentInk)
+        .tint(ATHLTHTheme.premiumGold)
         .accessibilityIdentifier("athlth-basic-audio-coach")
     }
 }
@@ -748,6 +748,6 @@ struct ATHLTHSharedStrengthCoachControls: View {
                 }
             }
         }
-        .tint(ATHLTHPlanDesign.accentInk)
+        .tint(ATHLTHTheme.premiumGold)
     }
 }

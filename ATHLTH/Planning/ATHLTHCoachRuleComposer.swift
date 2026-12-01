@@ -460,22 +460,7 @@ struct ATHLTHCoachRuleComposer: View {
                         commandStep
                     }
 
-                    if stage != .commands {
-                        Button { next() } label: {
-                            HStack {
-                                Text(tr("Continue", "Fortsett"))
-                                Spacer()
-                                Image(systemName: "arrow.right")
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(17)
-                            .background(bronze, in: RoundedRectangle(cornerRadius: 17))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!canAdvanceTrigger)
-                        .opacity(canAdvanceTrigger ? 1 : 0.45)
-                    }
+
                 }
                 .padding(18)
                 .frame(maxWidth: 650)
@@ -484,6 +469,7 @@ struct ATHLTHCoachRuleComposer: View {
             .scrollIndicators(.hidden)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if stage == .commands { commandFooter }
+                else { triggerFooter }
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
@@ -733,7 +719,10 @@ struct ATHLTHCoachRuleComposer: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 24))
+        .background(ATHLTHTheme.planPaleGold.opacity(0.45), in: RoundedRectangle(cornerRadius: 24))
+        .overlay {
+            RoundedRectangle(cornerRadius: 24).strokeBorder(ATHLTHTheme.planGoldRule, lineWidth: 0.8)
+        }
     }
 
     private var commandColumns: [GridItem] {
@@ -1077,6 +1066,34 @@ struct ATHLTHCoachRuleComposer: View {
         }
     }
 
+    private var triggerFooter: some View {
+        Button { next() } label: {
+            HStack {
+                Spacer(minLength: 0)
+                Text(tr("Continue", "Fortsett"))
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.right")
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(ATHLTHTheme.primaryText)
+            .padding(.horizontal, 17)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(ATHLTHTheme.premiumGold, in: RoundedRectangle(cornerRadius: 17))
+            .opacity(canAdvanceTrigger ? 1 : 0.45)
+        }
+        .buttonStyle(.plain)
+        .disabled(!canAdvanceTrigger)
+        .accessibilityIdentifier("athlth-coach-composer-continue")
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .frame(maxWidth: 650)
+        .frame(maxWidth: .infinity)
+        .background(ATHLTHPlanDesign.canvas)
+        .overlay(alignment: .top) {
+            ATHLTHTheme.planGoldRule.frame(height: 0.8)
+        }
+    }
+
     private var commandFooter: some View {
         VStack(spacing: 8) {
             HStack(spacing: 12) {
@@ -1096,9 +1113,9 @@ struct ATHLTHCoachRuleComposer: View {
                           : tr("Save command", "Lagre kommando"),
                           systemImage: "checkmark")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(ATHLTHTheme.primaryText)
                         .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(bronze.opacity(canSave ? 1 : 0.45),
+                        .background(ATHLTHTheme.premiumGold.opacity(canSave ? 1 : 0.45),
                                     in: RoundedRectangle(cornerRadius: 17))
                 }
                 .buttonStyle(.plain)
@@ -1110,7 +1127,10 @@ struct ATHLTHCoachRuleComposer: View {
         .padding(.vertical, 10)
         .frame(maxWidth: 650)
         .frame(maxWidth: .infinity)
-        .background(.regularMaterial)
+        .background(ATHLTHPlanDesign.canvas)
+        .overlay(alignment: .top) {
+            ATHLTHTheme.planGoldRule.frame(height: 0.8)
+        }
     }
 
     private func next() {

@@ -137,7 +137,7 @@ struct ATHLTHAudioCoachActiveListView: View {
         Toggle(tr("Voice guidance", "Stemmeveiledning"), isOn: $draft.enabled)
             .labelsHidden()
             .toggleStyle(.switch)
-            .tint(bronze)
+            .tint(ATHLTHTheme.premiumGold)
             .fixedSize()
             .accessibilityIdentifier("athlth-audio-coach-enabled")
     }
@@ -228,7 +228,7 @@ struct ATHLTHAudioCoachActiveListView: View {
                         }
                     }
                 }
-                .tint(bronze)
+                .tint(ATHLTHTheme.premiumGold)
                 .padding(17)
                 .background(.white, in: RoundedRectangle(cornerRadius: 19))
                 .overlay {
@@ -246,7 +246,7 @@ struct ATHLTHAudioCoachActiveListView: View {
                 .foregroundStyle(dim)
                 .padding(.horizontal, 4)
         }
-        .tint(bronze)
+        .tint(ATHLTHTheme.premiumGold)
         .toolbar {
             if !globalScope {
                 ToolbarItem(placement: .topBarLeading) {
@@ -617,7 +617,7 @@ struct ATHLTHAudioCoachActiveListView: View {
                     .frame(maxWidth: .infinity, minHeight: 50)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(bronze)
+                .tint(ATHLTHTheme.premiumGold)
                 .disabled(profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                           settings.audioCoachProfiles.count >= 30)
                 Spacer(minLength: 0)
@@ -721,7 +721,7 @@ struct ATHLTHAudioCoachActiveListView: View {
                 }
                 .font(.subheadline)
                 Slider(value: $draft.speechRate, in: 0.35...0.65, step: 0.01)
-                    .tint(bronze)
+                    .tint(ATHLTHTheme.premiumGold)
                     .padding(.horizontal, 2)
                     .frame(maxWidth: .infinity)
 
@@ -734,7 +734,7 @@ struct ATHLTHAudioCoachActiveListView: View {
                 }
                 .font(.subheadline)
                 Slider(value: $draft.speechVolume, in: 0.2...1, step: 0.05)
-                    .tint(bronze)
+                    .tint(ATHLTHTheme.premiumGold)
                     .padding(.horizontal, 2)
                     .frame(maxWidth: .infinity)
             }
@@ -751,7 +751,7 @@ struct ATHLTHAudioCoachActiveListView: View {
                             if enabled { draft.muteOtherAudio = false }
                         }
                        ))
-                    .tint(bronze)
+                    .tint(ATHLTHTheme.premiumGold)
 
                 Toggle(tr("Pause music while Coach speaks",
                           "Slå av musikk mens Coach snakker"),
@@ -762,7 +762,7 @@ struct ATHLTHAudioCoachActiveListView: View {
                             if enabled { draft.duckOtherAudio = false }
                         }
                        ))
-                    .tint(bronze)
+                    .tint(ATHLTHTheme.premiumGold)
                     .accessibilityIdentifier("athlth-coach-mute-music")
 
                 Text(tr(

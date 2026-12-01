@@ -35,6 +35,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
     }
 
     private var gold: Color { ATHLTHPlanDesign.accentInk }
+    private var highlightGold: Color { ATHLTHTheme.premiumGold }
     private var ink: Color { ATHLTHPlanDesign.ink }
     private var dim: Color { ATHLTHPlanDesign.secondaryInk }
 
@@ -112,11 +113,11 @@ struct ATHLTHAudioCoachCircleOverview: View {
                 Spacer(minLength: 0)
                 ZStack {
                     Circle()
-                        .stroke(gold.opacity(0.12), lineWidth: 13)
+                        .stroke(highlightGold.opacity(0.18), lineWidth: 13)
                     Circle()
                         .stroke(
                             AngularGradient(
-                                colors: [gold.opacity(0.3), gold, gold.opacity(0.7), gold],
+                                colors: [highlightGold.opacity(0.3), highlightGold, highlightGold.opacity(0.7), highlightGold],
                                 center: .center
                             ),
                             style: StrokeStyle(lineWidth: 6, lineCap: .round)
@@ -149,7 +150,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                 .overlay(alignment: .topTrailing) {
                     if isDirty {
                         Circle()
-                            .fill(gold)
+                            .fill(highlightGold)
                             .frame(width: 9, height: 9)
                             .padding(17)
                             .accessibilityLabel(tr("Unsaved changes", "Ulagrede endringer"))
@@ -203,8 +204,9 @@ struct ATHLTHAudioCoachCircleOverview: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 52)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(gold)
+                .buttonStyle(.plain)
+                .foregroundStyle(ink)
+                .background(highlightGold, in: RoundedRectangle(cornerRadius: 18))
                 .accessibilityIdentifier("athlth-coach-add-group")
 
                 Button(action: onAddGeneralCommand) {
@@ -213,8 +215,9 @@ struct ATHLTHAudioCoachCircleOverview: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 52)
                 }
-                .buttonStyle(.bordered)
-                .tint(gold)
+                .buttonStyle(.plain)
+                .foregroundStyle(ink)
+                .background(ATHLTHTheme.planPaleGold, in: RoundedRectangle(cornerRadius: 18))
                 .accessibilityIdentifier("athlth-coach-add-general-command")
             }
 
