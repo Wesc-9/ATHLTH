@@ -303,25 +303,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 }
             }
 
-            // Library selection always uses the shared ATHLTH/Mine workout
-            // picker. Keep it discoverable after the first step was added.
-            if !phases.isEmpty {
-                Button(action: onChooseLibraryWorkout) {
-                    Label(
-                        ATHLTHLocalization.choose(
-                            english: "Choose workout from library",
-                            norwegian: "Velg treningsøkt fra biblioteket"
-                        ),
-                        systemImage: "books.vertical"
-                    )
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(bronze)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                }
-                .buttonStyle(.bordered)
-                .tint(bronze)
-                .accessibilityIdentifier("athlth-workout-choose-from-library")
-            }
         }
         .animation(.easeInOut(duration: 0.18), value: visiblePhases)
         .coordinateSpace(name: "athlthWorkoutStudio")
