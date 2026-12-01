@@ -1216,6 +1216,7 @@ struct WatchRunningWorkoutStep: Identifiable, Codable, Hashable {
     var recoveryStyle: ATHLTHRunningRecoveryStyle? = nil
     var coachGroupID: UUID? = nil
     var spokenReport: ATHLTHIntervalSpokenReport? = nil
+    var manuallyAdvance: Bool? = nil
 }
 
 enum ATHLTHRunningStepEngine {
@@ -1226,6 +1227,7 @@ enum ATHLTHRunningStepEngine {
         stepStartElapsedTime: TimeInterval,
         stepStartDistanceMeters: Double
     ) -> Bool {
+        guard step.manuallyAdvance != true else { return false }
         switch step.measure {
         case .time:
             guard let duration =

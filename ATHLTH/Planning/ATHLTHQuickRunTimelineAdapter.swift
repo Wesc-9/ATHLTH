@@ -262,7 +262,8 @@ enum ATHLTHQuickRunTimelineAdapter {
                 phase: phase,
                 targetHeartRateZone: block.targetHeartRateZone,
                 targetTreadmillInclinePercent: block.treadmillInclinePercent,
-                coachBrief: coachText.isEmpty ? nil : coachText
+                coachBrief: coachText.isEmpty ? nil : coachText,
+                manuallyAdvance: block.manuallyAdvance
             )
         }
         var result = WatchRunningWorkoutTransfer(

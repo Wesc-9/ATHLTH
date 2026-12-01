@@ -20,7 +20,8 @@ enum ATHLTHWorkoutKitExportPolicy {
         else { return false }
         var mainCount = 0
         for (index, step) in workout.steps.enumerated() {
-            guard step.targetPaceMinSecondsPerKilometer == nil,
+            guard step.manuallyAdvance != true,
+                  step.targetPaceMinSecondsPerKilometer == nil,
                   step.targetPaceMaxSecondsPerKilometer == nil,
                   step.targetHeartRateZone == nil,
                   step.targetHeartRatePercentMin == nil,

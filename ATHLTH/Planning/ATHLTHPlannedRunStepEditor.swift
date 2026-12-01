@@ -46,6 +46,7 @@ struct ATHLTHPlannedRunStepEditor: View {
         case .open:
             updated.durationSeconds = nil
             updated.distanceMeters = nil
+            updated.manuallyAdvance = nil
         case .distance:
             updated.distanceMeters = block.distanceMeters ?? 1_000
             updated.durationSeconds = nil
@@ -198,6 +199,19 @@ struct ATHLTHPlannedRunStepEditor: View {
             }
             Divider()
             ATHLTHPlannedIntensityEditor(block: $block, embedded: true)
+            if Self.endGoal(for: block) != .open || routeDistanceMeters != nil {
+                Divider()
+                Picker(tr("Next step", "Neste deløkt"), selection: Binding(
+                    get: { block.manuallyAdvance == true },
+                    set: { block.manuallyAdvance = $0 ? true : nil }
+                )) {
+                    Text(tr("Automatic", "Automatisk")).tag(false)
+                    Text(tr("Manual", "Manuell")).tag(true)
+                }
+                .pickerStyle(.menu)
+                .tint(ATHLTHTrainDesign.bronze)
+                .frame(minHeight: 44)
+            }
             }
             .padding(14)
             .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55),

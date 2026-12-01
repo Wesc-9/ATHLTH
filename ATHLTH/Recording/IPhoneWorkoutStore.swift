@@ -6567,7 +6567,7 @@ final class IPhoneWorkoutStore:
                         (step.phase == "warmup" &&
                          workout.structuredRunningWorkout?.autoStartMainAfterWarmup != true) ||
                         step.phase == "cooldown" ||
-                        step.measure == .open ||
+                        step.measure == .open || step.manuallyAdvance == true ||
                         workout.structuredRunningWorkout?.autoAdvanceTimedSteps == false
                     },
                 runningAwaitingMainStart: workout.awaitingMainStart == true,

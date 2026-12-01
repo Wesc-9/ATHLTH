@@ -6310,7 +6310,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         guard let current = currentStructuredRunningStep,
               current.phase == "warmup" ||
               current.phase == "cooldown" ||
-              current.measure == .open ||
+              current.measure == .open || current.manuallyAdvance == true ||
               structuredRunningWorkout?.autoAdvanceTimedSteps == false else {
             // Prevent a double tap on Start main from skipping effort one.
             return
@@ -10014,7 +10014,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 (step.phase == "warmup" &&
                  structuredRunningWorkout?.autoStartMainAfterWarmup != true) ||
                 step.phase == "cooldown" ||
-                step.measure == .open ||
+                step.measure == .open || step.manuallyAdvance == true ||
                 structuredRunningWorkout?.autoAdvanceTimedSteps == false
             snapshot.runningStepElapsedSeconds =
                 awaitingMainStart ? 0 : currentStructuredStepElapsedTime

@@ -24,6 +24,30 @@ final class ATHLTHQuickRunTimelineAdapterTests: XCTestCase {
         return session
     }
 
+    func testManualTimedStepKeepsTargetAcrossTransfer() throws {
+        var step = block("Manual run", phase: .main, seconds: 300)
+        step.manuallyAdvance = true
+        let restored = try JSONDecoder().decode(WorkoutTemplateBlock.self, from: JSONEncoder().encode(step))
+        XCTAssertEqual(restored, step)
+        let transfer = try XCTUnwrap(ATHLTHQuickRunTimelineAdapter.transfer(
+            from: workout([restored]), title: "Run", routeAlerts: .standard, autoPauseEnabled: true
+        ))
+        let received = try XCTUnwrap(transfer.steps.first)
+        XCTAssertEqual(received.measure, .time)
+        XCTAssertEqual(received.durationSeconds, 300)
+        XCTAssertEqual(received.manuallyAdvance, true)
+        XCTAssertFalse(ATHLTHRunningStepEngine.isCompleted(
+            step: received, elapsedTime: 400, distanceMeters: 1000,
+            stepStartElapsedTime: 0, stepStartDistanceMeters: 0
+        ))
+        var automatic = received
+        automatic.manuallyAdvance = nil
+        XCTAssertTrue(ATHLTHRunningStepEngine.isCompleted(
+            step: automatic, elapsedTime: 400, distanceMeters: 1000,
+            stepStartElapsedTime: 0, stepStartDistanceMeters: 0
+        ))
+    }
+
     func testSharedTimelinePreservesRunningPhases() {
         let warmup = block("Warm up", phase: .warmup, seconds: 600)
         var work = block("Work", phase: .main, seconds: 240)
