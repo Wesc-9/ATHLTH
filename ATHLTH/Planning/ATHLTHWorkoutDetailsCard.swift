@@ -11,6 +11,9 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
     var scheduledAt: Binding<Date>? = nil
     var namePlaceholder: String? = nil
     var showsTimingLabel = true
+    var scheduleEditable = false
+    var dateSelectionLocked = false
+    @State private var editingSchedule = false
     let details: Details
 
     init(
@@ -20,6 +23,8 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
         scheduledAt: Binding<Date>? = nil,
         namePlaceholder: String? = nil,
         showsTimingLabel: Bool = true,
+        scheduleEditable: Bool = false,
+        dateSelectionLocked: Bool = false,
         @ViewBuilder details: () -> Details
     ) {
         self.activityTitle = activityTitle
@@ -28,7 +33,27 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
         self.scheduledAt = scheduledAt
         self.namePlaceholder = namePlaceholder
         self.showsTimingLabel = showsTimingLabel
+        self.scheduleEditable = scheduleEditable
+        self.dateSelectionLocked = dateSelectionLocked
         self.details = details()
+    }
+
+    private var timingLabel: some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            Text(ATHLTHLocalization.choose(
+                english: scheduledAt == nil ? "NOW" : "PLANNED",
+                norwegian: scheduledAt == nil ? "NÅ" : "PLANLAGT"
+            ))
+            .font(.system(size: 9, weight: .bold))
+            .tracking(0.8)
+            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            Text(scheduledAt?.wrappedValue ?? Date.now,
+                 format: .dateTime.day().month(.abbreviated).hour().minute())
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHTheme.primaryText)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
     }
 
     var body: some View {
@@ -56,26 +81,67 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                 }
                 Spacer(minLength: 4)
                 if showsTimingLabel {
-                    VStack(alignment: .trailing, spacing: 3) {
-                        Text(ATHLTHLocalization.choose(
-                            english: scheduledAt == nil ? "NOW" : "PLANNED",
-                            norwegian: scheduledAt == nil ? "NÅ" : "PLANLAGT"
-                        ))
-                        .font(.system(size: 9, weight: .bold))
-                        .tracking(0.8)
-                        .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
-                        if let scheduledAt {
-                            Text(scheduledAt.wrappedValue,
-                                 format: .dateTime.day().month(.abbreviated).hour().minute())
-                                .font(.caption.weight(.semibold))
-                        } else {
-                            Text(Date.now, format: .dateTime.hour().minute())
-                                .font(.caption.weight(.semibold))
+                    if scheduleEditable, let scheduledAt {
+                        Button {
+                            editingSchedule = true
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: "calendar")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(ATHLTHTheme.planGoldInk)
+                                timingLabel
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(ATHLTHTheme.planGoldInk)
+                            }
+                            .padding(.horizontal, 9)
+                            .frame(minHeight: 44)
+                            .background(ATHLTHTheme.planPaleGold.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .strokeBorder(ATHLTHTheme.planGoldRule, lineWidth: 0.7)
+                            }
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Edit planned date and time", norwegian: "Endre planlagt dato og tid"))
+                        .accessibilityValue(scheduledAt.wrappedValue.formatted(.dateTime.day().month().hour().minute()))
+                        .accessibilityIdentifier(dateSelectionLocked ? "athlth-focused-workout-start-time" : "athlth-workout-edit-schedule")
+                        .popover(isPresented: $editingSchedule, arrowEdge: .top) {
+                            VStack(alignment: .leading, spacing: 16) {
+                                Text(ATHLTHLocalization.choose(english: "Planned start", norwegian: "Planlagt start"))
+                                    .font(.headline)
+                                if !dateSelectionLocked {
+                                    DatePicker(
+                                        ATHLTHLocalization.choose(english: "Date", norwegian: "Dato"),
+                                        selection: scheduledAt, displayedComponents: .date
+                                    )
+                                    .datePickerStyle(.graphical)
+                                }
+                                DatePicker(
+                                    ATHLTHLocalization.choose(english: "Time", norwegian: "Tid"),
+                                    selection: scheduledAt, displayedComponents: .hourAndMinute
+                                )
+                                .datePickerStyle(.compact)
+                                Button {
+                                    editingSchedule = false
+                                } label: {
+                                    Text(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig"))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(ATHLTHTheme.primaryText)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                        .background(ATHLTHTheme.premiumGold, in: RoundedRectangle(cornerRadius: 12))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(18)
+                            .frame(idealWidth: 310)
+                            .background(ATHLTHAdvancedWorkoutPalette.canvas)
+                            .tint(ATHLTHTheme.planGoldInk)
+                            .presentationCompactAdaptation(.popover)
+                        }
+                    } else {
+                        timingLabel
                     }
-                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
                 }
             }
 

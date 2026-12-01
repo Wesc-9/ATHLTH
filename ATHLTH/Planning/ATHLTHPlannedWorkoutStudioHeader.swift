@@ -175,8 +175,8 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
     private func runningLocationSymbol(_ runningLocation: ATHLTHPlannedWorkoutMetrics.RunningLocation?) -> String {
         switch runningLocation {
         case .treadmill: return "figure.run.treadmill"
-        case .indoor: return "building.2"
-        case .outdoor: return "figure.run"
+        case .indoor: return "house"
+        case .outdoor: return "tree"
         case .mixed, .none: return "figure.mixed.cardio"
         }
     }
@@ -236,7 +236,9 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 durationMinutes: durationMinutes,
                 routeTitle: route?.title
             ),
-            showsTimingLabel: scheduledAt != nil && !dateSelectionLocked
+            showsTimingLabel: scheduledAt != nil,
+            scheduleEditable: !readOnly && !scheduleReadOnly,
+            dateSelectionLocked: dateSelectionLocked
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 if readOnly {
@@ -324,7 +326,9 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                     }
                     Divider().overlay((advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline).opacity(0.5))
                 }
-                if let runningLocationText {
+                if !readOnly, activity == .running, let runningEnvironment {
+                    compactEnvironmentMenu(runningEnvironment)
+                } else if let runningLocationText {
                     HStack(spacing: 6) {
                         Image(systemName: runningLocationSymbol)
                             .accessibilityHidden(true)
@@ -375,26 +379,17 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                            ATHLTHLocalization.choose(
                                english: "Distance", norwegian: "Distanse"
                            ), distanceText)
-                    metric("heart", ATHLTHLocalization.choose(
-                        english: "Zone", norwegian: "Sone"
-                    ), zoneText)
-                    if runningLocation == .treadmill {
-                        metric("speedometer", ATHLTHLocalization.choose(
-                            english: "Pace (min/km)",
-                            norwegian: "Tempo (min/km)"
-                        ), paceText)
-                    } else if runningLocation == .outdoor {
-                        metric("mountain.2", ATHLTHLocalization.choose(
-                            english: "Incline", norwegian: "Stigning"
-                        ), inclineText)
-                        metric("speedometer", ATHLTHLocalization.choose(
-                            english: "Pace", norwegian: "Tempo"
-                        ), paceText == "–" ? "–" : paceText + " /km")
-                    } else {
+                    metric("speedometer", ATHLTHLocalization.choose(
+                        english: "Pace", norwegian: "Tempo"
+                    ), paceText == "–" ? "–" : paceText + " /km")
+                    if runningLocation != .treadmill {
                         metric("mountain.2", ATHLTHLocalization.choose(
                             english: "Incline", norwegian: "Stigning"
                         ), inclineText)
                     }
+                    metric("heart", ATHLTHLocalization.choose(
+                        english: "Zone", norwegian: "Sone"
+                    ), zoneText)
                 }
 
                 }
@@ -413,54 +408,54 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                     .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHPlanDesign.secondaryInk))
                 }
 
-                if !readOnly, activity == .running, let runningEnvironment {
-                    ATHLTHRunEnvironmentDetailRow(environment: runningEnvironment)
-                }
 
-                if !readOnly && !scheduleReadOnly && (!compactScheduleEditing || dateSelectionLocked), let scheduledAt {
-                    if dateSelectionLocked {
-                        DatePicker(selection: scheduledAt, displayedComponents: .hourAndMinute) {
-                            Label(ATHLTHLocalization.choose(
-                                english: "Start time", norwegian: "Starttid"
-                            ), systemImage: "clock")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ink)
-                        }
-                        .datePickerStyle(.compact)
-                        .tint(bronze)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface),
-                                    in: RoundedRectangle(cornerRadius: 12))
-                        .accessibilityIdentifier("athlth-focused-workout-start-time")
-                    } else {
-                    HStack(spacing: 8) {
-                        DatePicker(
-                            ATHLTHLocalization.choose(
-                                english: "Date", norwegian: "Dato"
-                            ),
-                            selection: scheduledAt,
-                            displayedComponents: .date
-                        )
-                        .font(.caption)
-                        .frame(maxWidth: .infinity)
-                        DatePicker(
-                            ATHLTHLocalization.choose(
-                                english: "Time", norwegian: "Tid"
-                            ),
-                            selection: scheduledAt,
-                            displayedComponents: .hourAndMinute
-                        )
-                        .font(.caption)
-                        .frame(maxWidth: .infinity)
-                    }
-                    .foregroundStyle(ink)
-                    }
-                }
             }
         }
         .accessibilityIdentifier("athlth-planned-shared-workout-details")
+    }
+
+    private func environmentTitle(_ value: RunEnvironment) -> String {
+        switch value {
+        case .outdoor: return ATHLTHLocalization.choose(english: "Outdoor", norwegian: "Ute")
+        case .indoor: return ATHLTHLocalization.choose(english: "Indoor", norwegian: "Inne")
+        case .treadmill: return ATHLTHLocalization.choose(english: "Treadmill", norwegian: "Tredemølle")
+        }
+    }
+
+    private func environmentIcon(_ value: RunEnvironment) -> String {
+        switch value {
+        case .outdoor: return "tree"
+        case .indoor: return "house"
+        case .treadmill: return "figure.run.treadmill"
+        }
+    }
+
+    private func compactEnvironmentMenu(_ environment: Binding<RunEnvironment>) -> some View {
+        Menu {
+            ForEach([RunEnvironment.outdoor, .indoor, .treadmill], id: \.self) { value in
+                Button {
+                    environment.wrappedValue = value
+                } label: {
+                    Label(environmentTitle(value),
+                          systemImage: environment.wrappedValue == value ? "checkmark" : environmentIcon(value))
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: environmentIcon(environment.wrappedValue))
+                Text(environmentTitle(environment.wrappedValue))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(ATHLTHTheme.planGoldInk)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .background(ATHLTHTheme.planPaleGold.opacity(0.55), in: Capsule())
+        }
+        .accessibilityLabel(ATHLTHLocalization.choose(english: "Running environment", norwegian: "Løpemiljø"))
+        .accessibilityValue(environmentTitle(environment.wrappedValue))
+        .accessibilityIdentifier("athlth-workout-running-environment")
     }
 
     private var showsCardioMetrics: Bool {

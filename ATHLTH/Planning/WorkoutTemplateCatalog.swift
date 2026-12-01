@@ -9856,6 +9856,46 @@ struct WorkoutTemplateBuilderView: View {
         .accessibilityIdentifier("athlth-ipad-plan-workout-library-save")
     }
 
+    private var reviewFooterAction: some View {
+        Button {
+            showingWorkoutReview = true
+        } label: {
+            Label(tr("Review workout", "Se gjennom økten"), systemImage: "eye")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHTheme.primaryText)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 7)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(tr("Preview every step before saving", "Forhåndsvis alle deløktene før lagring"))
+    }
+
+    private var libraryFooterAction: some View {
+        Button {
+            saveToMyWorkouts()
+            persistWorkoutDraft()
+        } label: {
+            Label(
+                savedToMyWorkouts ? tr("Saved", "Lagret") :
+                    savedTemplateID == nil ? tr("Save workout", "Lagre treningsøkt") :
+                    tr("Update workout", "Oppdater økt"),
+                systemImage: savedToMyWorkouts ? "checkmark.circle.fill" : "square.and.arrow.down"
+            )
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(ATHLTHTheme.primaryText)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 7)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+            .opacity(canSave && !savedToMyWorkouts ? 1 : 0.5)
+        }
+        .buttonStyle(.plain)
+        .disabled(!canSave || savedToMyWorkouts)
+        .accessibilityHint(tr("Save a reusable workout in your library", "Lagre en gjenbrukbar treningsøkt i biblioteket"))
+    }
+
     private var saveBar: some View {
         VStack(spacing: 8) {
             if let actionNotice {
@@ -9870,52 +9910,31 @@ struct WorkoutTemplateBuilderView: View {
                     .accessibilityIdentifier("athlth-focused-workout-save-notice")
                     .accessibilityAddTraits(.updatesFrequently)
             }
-            if !compactPlanWorkoutSettings && focusedPlannerDay == nil && onSaveSharedRevision == nil && !blocks.isEmpty {
-                Button {
-                    showingWorkoutReview = true
-                } label: {
-                    Label(tr("Review workout", "Se gjennom økten"),
-                          systemImage: "eye")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(studioAccent)
-                        .frame(maxWidth: .infinity, minHeight: 30)
-                }
-                .accessibilityHint(tr(
-                    "Read-only preview of every step before saving",
-                    "Forhåndsvis alle deløktene før lagring"
-                ))
-            }
-
-            // Saving a reusable library copy is a separate action from
-            // committing this scheduled workout and continuing in the plan.
-            if !compactPlanWorkoutSettings && isPlannedWorkout && onSaveSharedRevision == nil && !blocks.isEmpty {
-                Button {
-                    saveToMyWorkouts()
-                    // Keep the builder intact after the library save.
-                    persistWorkoutDraft()
-                } label: {
-                    Label(
-                        savedToMyWorkouts
-                            ? tr("Saved in My Workouts", "Lagret i mine økter")
-                            : savedTemplateID == nil
-                                ? tr("Save workout", "Lagre treningsøkt")
-                                : tr("Update saved workout", "Oppdater lagret økt"),
-                        systemImage: savedToMyWorkouts
-                            ? "checkmark.circle.fill" : "square.and.arrow.down"
-                    )
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(studioInk)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background((usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface),
-                                in: RoundedRectangle(cornerRadius: ATHLTHPlanDesign.fieldRadius))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: ATHLTHPlanDesign.fieldRadius)
-                            .strokeBorder((usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline), lineWidth: 0.8)
+            let canReview = !compactPlanWorkoutSettings && focusedPlannerDay == nil && onSaveSharedRevision == nil && !blocks.isEmpty
+            let canSaveCopy = !compactPlanWorkoutSettings && isPlannedWorkout && onSaveSharedRevision == nil && !blocks.isEmpty
+            if canReview || canSaveCopy {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        if canReview { reviewFooterAction }
+                        if canReview && canSaveCopy {
+                            Rectangle().fill(ATHLTHTheme.planGoldRule)
+                                .frame(width: 1, height: 24)
+                        }
+                        if canSaveCopy { libraryFooterAction }
                     }
-                    .opacity(canSave && !savedToMyWorkouts ? 1 : 0.55)
+                    VStack(spacing: 0) {
+                        if canReview { reviewFooterAction }
+                        if canReview && canSaveCopy { Divider() }
+                        if canSaveCopy { libraryFooterAction }
+                    }
                 }
-                .disabled(!canSave || savedToMyWorkouts)
+                .padding(3)
+                .background(ATHLTHTheme.planPaleGold.opacity(0.26), in: RoundedRectangle(cornerRadius: 15))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 15)
+                        .strokeBorder(ATHLTHTheme.planGoldRule, lineWidth: 0.8)
+                }
+                .padding(.bottom, 5)
             }
 
             HStack(spacing: 10) {
@@ -9945,10 +9964,10 @@ struct WorkoutTemplateBuilderView: View {
                         : tr("Save workout", "Lagre treningsøkt")),
                           systemImage: "checkmark.circle.fill")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.ink : Color.white)
+                        .foregroundStyle(ATHLTHTheme.primaryText)
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
-                        .background(usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.gold : studioAccent,
+                        .background(ATHLTHTheme.premiumGold,
                                     in: RoundedRectangle(cornerRadius: ATHLTHPlanDesign.fieldRadius))
                         .opacity(canSave ? 1 : 0.48)
                 }
@@ -9957,7 +9976,8 @@ struct WorkoutTemplateBuilderView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 2)
         .frame(maxWidth: studioFullscreenEditing && isPlannedWorkout ? 1010 : .infinity)
         .frame(maxWidth: .infinity)
         .background {
