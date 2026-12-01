@@ -438,7 +438,13 @@ final class ATHLTHWorkoutPhasePlacementTests: XCTestCase {
         XCTAssertTrue(recovery.context.contains("2"))
         XCTAssertTrue(recovery.context.contains("4"))
         XCTAssertTrue(recovery.instructions.contains(
-            ATHLTHLocalization.isNorwegian ? "pausefart" : "recovery speed"
+            ATHLTHLocalization.isNorwegian ? "Jogg rolig" : "Jog gently"
+        ))
+        XCTAssertTrue(recovery.instructions.contains(
+            ATHLTHLocalization.isNorwegian ? "valgt tempo og pulsmål" : "configured pace and heart-rate targets"
+        ))
+        XCTAssertTrue(recovery.instructions.contains(
+            ATHLTHLocalization.isNorwegian ? "60–70 % av makspuls" : "60–70% of maximum heart rate"
         ))
         XCTAssertNotNil(recovery.zone)
         XCTAssertEqual(source.map(\.durationSeconds),

@@ -23,6 +23,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     var titleOverride: String? = nil
     var targetSummaryOverride: String? = nil
     var onDuplicate: (() -> Void)? = nil
+    var stepAccessibilityID: String? = nil
 
     @State private var horizontalDrag: CGFloat = 0
     @State private var measuredRowWidth: CGFloat = 320
@@ -305,6 +306,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier(stepAccessibilityID ?? "athlth-workout-step-\(block.editorDragID.uuidString)")
                     .accessibilityHint(ATHLTHLocalization.choose(
                         english: allowsStructuralEditing ? "Edit step details. Swipe fully left to delete, or use options." : "Edit step details.",
                         norwegian: allowsStructuralEditing ? "Rediger deløkten. Sveip helt til venstre for å slette, eller bruk menyen." : "Rediger deløkten."

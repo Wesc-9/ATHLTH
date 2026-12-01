@@ -98,9 +98,14 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         )
         XCTAssertEqual(decoded, first)
         XCTAssertEqual(decoded.first?.compoundExerciseID, compound.id)
-        XCTAssertTrue(first.contains {
-            $0.kind == .rest && $0.resolvedPhase == .recovery
+        let recoveries = decoded.filter { $0.isRestOrActiveRecovery }
+        XCTAssertEqual(recoveries.count, 3)
+        XCTAssertTrue(recoveries.allSatisfy {
+            $0.isActiveRecovery && $0.cardioActivity == .running &&
+            $0.resolvedPhase == .recovery && $0.durationSeconds == 120
         })
+        XCTAssertEqual(decoded.filter { $0.kind == .run && !$0.isRestOrActiveRecovery }.count, 4)
+        XCTAssertFalse(decoded.last?.isRestOrActiveRecovery ?? true)
     }
 
     func testPrivateSavedMainIsNotPublishedAndReuseDoesNotMutateOriginal() throws {
