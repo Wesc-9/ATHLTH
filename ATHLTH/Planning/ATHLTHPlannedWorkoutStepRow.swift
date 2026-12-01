@@ -22,6 +22,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     var allowsStructuralEditing = true
     var titleOverride: String? = nil
     var targetSummaryOverride: String? = nil
+    var onDuplicate: (() -> Void)? = nil
 
     @State private var horizontalDrag: CGFloat = 0
     @State private var measuredRowWidth: CGFloat = 320
@@ -230,12 +231,26 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                                   : isPause ? "pause.fill"
                                   : block.kind == .run &&
                                     block.treadmillInclinePercent != nil
-                                        ? "figure.run.treadmill" : block.kind.systemImage)
+                                        ? "figure.run.treadmill" : block.cardioActivity == .walking ? "figure.walk" : block.kind.systemImage)
                                 .font(.system(size: isPause ? 13 : 17))
                                 .foregroundStyle(
                                     isPause ? .secondary : (advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink)
                                 )
                                 .frame(width: 23)
+                            if block.kind == .run && !isPause {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(displayedStepTitle)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                                    Text(([durationSummary] + [paceSummary, inclineSummary].compactMap { $0 } +
+                                        (zoneSummary == "–" ? [] : [zoneSummary]))
+                                        .joined(separator: " · "))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
                             Text(displayedStepTitle)
                                 .font(isPause
                                       ? .caption.weight(.medium)
@@ -267,6 +282,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
                                 .frame(minWidth: 26)
+                            }
                         }
                         .padding(.leading, 9)
                         .padding(.trailing, 4)
@@ -286,6 +302,11 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                             ), systemImage: "pencil")
                         }
                         if allowsStructuralEditing {
+                        if let onDuplicate {
+                            Button(action: onDuplicate) {
+                                Label(ATHLTHLocalization.choose(english: "Duplicate step", norwegian: "Kopier deløkt"), systemImage: "plus.square.on.square")
+                            }
+                        }
                         Menu {
                             ForEach(WorkoutPhaseKind.allCases.filter { $0 != .recovery }) { phase in
                                 Button {

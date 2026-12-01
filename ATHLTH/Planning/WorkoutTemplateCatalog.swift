@@ -7278,6 +7278,8 @@ struct WorkoutTemplateBuilderView: View {
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(studioInk)
 
+                                        if guidance.context != blocks[index].title &&
+                                           guidance.context != ATHLTHWorkoutNameSuggestion.displayStepTitle(blocks[index]) {
                                         Text(guidance.context)
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(ATHLTHTrainDesign.bronze)
@@ -7285,6 +7287,7 @@ struct WorkoutTemplateBuilderView: View {
                                             .accessibilityIdentifier(
                                                 "athlth-step-interval-position"
                                             )
+                                        }
                                         Text(guidance.instructions)
                                             .font(.subheadline)
                                             .foregroundStyle(
@@ -8217,6 +8220,21 @@ struct WorkoutTemplateBuilderView: View {
             },
             onMove: { id, phase, targetID in
                 moveStudioBlock(id, to: phase, before: targetID)
+            },
+            onDuplicate: { id in
+                guard let index = blocks.firstIndex(where: { $0.editorDragID == id }),
+                      blocks[index].kind == .run,
+                      blocks[index].groupID == nil,
+                      !blocks[index].isRestOrActiveRecovery,
+                      blocks[index].assessmentMethod == nil else { return }
+                var copy = blocks[index]
+                copy.editorDragID = UUID()
+                copy.measurementStepID = nil
+                copy.ghostSegmentID = nil
+                copy.intervalGhostConfiguration = nil
+                copy.assessmentScope = nil
+                blocks.insert(copy, at: index + 1)
+                resequence()
             },
             onRemove: { id in
                 guard let index = blocks.firstIndex(where: {

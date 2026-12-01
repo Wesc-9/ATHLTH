@@ -77,6 +77,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     var onAddOther: (WorkoutPhaseKind) -> Void = { _ in }
     let onEdit: (UUID) -> Void
     let onMove: (UUID, WorkoutPhaseKind, UUID?) -> Void
+    var onDuplicate: (UUID) -> Void = { _ in }
     let onRemove: (UUID) -> Void
     let onRemovePhase: (WorkoutPhaseKind) -> Void
     let onUpdateIntervalGroup: (UUID, Int, Bool) -> Void
@@ -1604,7 +1605,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     liveReorder(block.editorDragID, finger: point)
                 }
             },
-            onReorderEnd: endLiveReorder
+            onReorderEnd: endLiveReorder,
+            onDuplicate: block.kind == .run && block.groupID == nil &&
+                !block.isRestOrActiveRecovery && block.assessmentMethod == nil
+                ? { onDuplicate(block.editorDragID) } : nil
         )
         .onGeometryChange(for: CGRect.self) { geometry in
             geometry.frame(in: .named("athlthWorkoutStudio"))

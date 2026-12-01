@@ -22,6 +22,7 @@ enum ATHLTHWorkoutRunEnvironmentSync {
 struct ATHLTHPlannedRunStepEditor: View {
     @Binding var block: WorkoutTemplateBlock
     var routeDistanceMeters: Double? = nil
+    @Environment(\.locale) private var locale
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -135,7 +136,9 @@ struct ATHLTHPlannedRunStepEditor: View {
                         Text(tr("Distance", "Distanse")).tag(EndGoal.distance)
                         Text(tr("Time", "Tid")).tag(EndGoal.time)
                     }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
+                    .tint(ATHLTHTrainDesign.bronze)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                     .accessibilityIdentifier("athlth-run-step-end-goal")
 
                     switch Self.endGoal(for: block) {
@@ -157,8 +160,19 @@ struct ATHLTHPlannedRunStepEditor: View {
                             ),
                             in: 1...100_000, step: 100
                         ) {
-                            Text(Self.readOnlyRouteDistance(block.distanceMeters ?? 1_000))
+                            HStack {
+                                TextField(tr("Distance", "Distanse"), value: Binding(
+                                    get: { (block.distanceMeters ?? 1_000) / 1_000 },
+                                    set: { value in
+                                        guard value.isFinite else { return }
+                                        block.distanceMeters = min(max(value * 1_000, 1), 100_000)
+                                    }
+                                ), format: .number.precision(.fractionLength(0...3)).locale(locale))
+                                .keyboardType(.decimalPad)
                                 .font(.headline.monospacedDigit())
+                                .accessibilityLabel(tr("Distance in kilometres", "Distanse i kilometer"))
+                                Text("km").foregroundStyle(.secondary)
+                            }
                         }
                         .frame(minHeight: 44)
                     }
@@ -176,9 +190,9 @@ struct ATHLTHPlannedRunStepEditor: View {
                 } else {
                     ATHLTHPlannedPaceTargetView(
                         targetPaceSecondsPerKilometer: $block.targetPaceSecondsPerKilometer,
-                        prefersSpeed: block.isIndoor == true,
-                        defaultPace: 330,
-                        treadmillDisplay: block.isIndoor == true
+                        prefersSpeed: block.isIndoor == true || block.cardioActivity == .walking,
+                        defaultPace: block.cardioActivity == .walking ? 720 : 330,
+                        treadmillDisplay: false
                     )
                 }
             }
