@@ -127,6 +127,16 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                 ATHLTHPlannedTreadmillTargets.speed(forPace: secondsPerKm),
                 measurement: measurement
             )
+            if let slow = block.targetPaceMaxSecondsPerKilometer,
+               slow.isFinite, slow > secondsPerKm {
+                let lowerSpeed = ATHLTHPlannedTreadmillTargets.displaySpeed(
+                    ATHLTHPlannedTreadmillTargets.speed(forPace: slow),
+                    measurement: measurement
+                )
+                return lowerSpeed.formatted(.number.precision(.fractionLength(1)).locale(locale))
+                    + "–" + speed.formatted(.number.precision(.fractionLength(1)).locale(locale))
+                    + " " + measurement.runningSpeedUnit
+            }
             return speed.formatted(
                 .number.precision(.fractionLength(1)).locale(locale)
             ) + " " + measurement.runningSpeedUnit +

@@ -326,7 +326,9 @@ struct PlannedWorkoutWatchBuilder {
                 durationSeconds: block.durationSeconds,
                 intensityText: block.targetText,
                 targetPaceMinSecondsPerKilometer: pace,
-                targetPaceMaxSecondsPerKilometer: pace,
+                targetPaceMaxSecondsPerKilometer: pace.map {
+                    max($0, block.targetPaceMaxSecondsPerKilometer ?? $0)
+                },
                 phase: phase, targetHeartRateZone: block.targetHeartRateZone,
                 targetHeartRatePercentMin: block.targetHeartRatePercentMin,
                 targetHeartRatePercentMax: block.targetHeartRatePercentMax,
@@ -335,7 +337,8 @@ struct PlannedWorkoutWatchBuilder {
                 ghostFollowsRecovery: phase == "recovery" && block.kind != .rest,
                 ghostSourceSegmentID: block.ghostSegmentID,
                 coachBrief: phase == "work" ? block.notes : nil,
-                recoveryStyle: phase == "recovery" ? (block.kind == .rest ? .passive : .activeJog) : nil
+                recoveryStyle: phase == "recovery" ? (block.kind == .rest ? .passive : .activeJog) : nil,
+                manuallyAdvance: block.manuallyAdvance
             )
         }
     }

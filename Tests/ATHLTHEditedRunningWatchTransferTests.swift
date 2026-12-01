@@ -18,6 +18,36 @@ final class ATHLTHEditedRunningWatchTransferTests: XCTestCase {
         return workout
     }
 
+    func testEditedManualDistanceAndOpenStepsPreserveTargetsInPlannedTransfer() throws {
+        var distance = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+        distance.distanceMeters = 2_000
+        distance.manuallyAdvance = true
+        distance.targetPaceSecondsPerKilometer = 320
+        distance.targetPaceMaxSecondsPerKilometer = 340
+        var open = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+        open.cardioActivity = .walking
+        open.targetHeartRateZone = 2
+        let transfer = PlannedWorkoutWatchBuilder.runningTransfer(
+            from: planned([distance, open]), routeAlerts: .standard
+        )
+        let restored = try JSONDecoder().decode(WatchRunningWorkoutTransfer.self, from: JSONEncoder().encode(transfer))
+        XCTAssertEqual(restored.steps.count, 2)
+        let first = try XCTUnwrap(restored.steps.first)
+        XCTAssertEqual(first.measure, .distance)
+        XCTAssertEqual(first.distanceMeters, 2_000)
+        XCTAssertEqual(first.manuallyAdvance, true)
+        XCTAssertEqual(first.targetPaceMinSecondsPerKilometer, 320)
+        XCTAssertEqual(first.targetPaceMaxSecondsPerKilometer, 340)
+        XCTAssertFalse(ATHLTHRunningStepEngine.isCompleted(
+            step: first, elapsedTime: 1_000, distanceMeters: 3_000,
+            stepStartElapsedTime: 0, stepStartDistanceMeters: 0
+        ))
+        XCTAssertEqual(restored.steps.last?.measure, .open)
+        XCTAssertEqual(restored.steps.last?.targetHeartRateZone, 2)
+        XCTAssertNil(restored.steps.last?.distanceMeters)
+        XCTAssertNil(restored.steps.last?.durationSeconds)
+    }
+
     func testRepeatedExecutionRoundsKeepUniqueStepIDsAndSharedGhostSource() throws {
         var blocks = ATHLTHRunningExercisePreset.fourByFour.blocks(in: .main)
         let sourceID = UUID()
