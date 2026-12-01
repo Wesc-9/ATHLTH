@@ -5,6 +5,7 @@ import SwiftUI
 struct TrainTogetherMarketplaceView:
     View
 {
+    @Environment(\.scenePhase) private var scenePhase
     // Allows Community's shared create hub to start the existing workout
     // planner directly, rather than maintaining a second creation form.
     let initialCreationMode: SocialWorkoutParticipationMode?
@@ -260,13 +261,13 @@ struct TrainTogetherMarketplaceView:
                         "Område, økt eller utøver"
                 )
         )
-        .sheet(item: $joinRequestPost) { post in
+        .sheet(item: $joinRequestPost.keepingPresentedItemWhenInactive(scenePhase)) { post in
             TrainTogetherJoinRequestSheet(post: post)
                 .environmentObject(marketplace)
         }
         .sheet(
             isPresented:
-                $showingCreate
+                $showingCreate.keepingPresentedWhenInactive(scenePhase)
         ) {
             NavigationStack {
                 TrainTogetherPostCreateView(
@@ -2669,6 +2670,7 @@ private struct TrainTogetherJoinRequestSheet: View {
 struct TrainTogetherPostCreateView:
     View
 {
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss)
     private var dismiss
 
@@ -2915,12 +2917,12 @@ struct TrainTogetherPostCreateView:
         .onAppear { normalizeGuestCapacity() }
         .onChange(of: selectedInviteeIDs) { _, _ in normalizeGuestCapacity() }
         .onChange(of: maxGuests) { _, _ in normalizeGuestCapacity() }
-        .fullScreenCover(item: $sharedWorkoutEditor) { selection in
+        .fullScreenCover(item: $sharedWorkoutEditor.keepingPresentedItemWhenInactive(scenePhase)) { selection in
             sharedWorkoutBuilder(selection)
                 .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
                 .interactiveDismissDisabled()
         }
-        .sheet(isPresented: $showingPlannedWorkoutPicker, onDismiss: {
+        .sheet(isPresented: $showingPlannedWorkoutPicker.keepingPresentedWhenInactive(scenePhase), onDismiss: {
             // Present the same full-screen builder as solo planning only
             // after the type/library picker has completely dismissed.
             guard let selection = queuedSharedWorkoutEditor,
@@ -2948,7 +2950,7 @@ struct TrainTogetherPostCreateView:
         }
         .sheet(
             isPresented:
-                $showingExercisePicker
+                $showingExercisePicker.keepingPresentedWhenInactive(scenePhase)
         ) {
             NavigationStack {
                 ExerciseLibraryView(
@@ -2970,7 +2972,7 @@ struct TrainTogetherPostCreateView:
         }
         .sheet(
             item:
-                $editingExercise
+                $editingExercise.keepingPresentedItemWhenInactive(scenePhase)
         ) { exercise in
             PlannedExerciseEditorView(
                 exercise: exercise,
@@ -2983,7 +2985,7 @@ struct TrainTogetherPostCreateView:
         }
         .sheet(
             isPresented:
-                $showingMeetingSearch
+                $showingMeetingSearch.keepingPresentedWhenInactive(scenePhase)
         ) {
             NavigationStack {
                 TrainTogetherMapPlacePickerView {

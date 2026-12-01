@@ -1,7 +1,27 @@
 import XCTest
+import SwiftUI
 @testable import ATHLTH
 
 final class ATHLTHUnifiedLibraryNavigationTests: XCTestCase {
+    @MainActor
+    func testModalBindingsPreserveSelectionDuringBackgrounding() {
+        var shown = true
+        let boolBinding = Binding(get: { shown }, set: { shown = $0 })
+        boolBinding.keepingPresentedWhenInactive(.inactive).wrappedValue = false
+        boolBinding.keepingPresentedWhenInactive(.background).wrappedValue = false
+        XCTAssertTrue(shown)
+        boolBinding.keepingPresentedWhenInactive(.active).wrappedValue = false
+        XCTAssertFalse(shown)
+
+        let original = UUID()
+        var item: UUID? = original
+        let itemBinding = Binding(get: { item }, set: { item = $0 })
+        itemBinding.keepingPresentedItemWhenInactive(.background).wrappedValue = nil
+        XCTAssertEqual(item, original)
+        itemBinding.keepingPresentedItemWhenInactive(.active).wrappedValue = nil
+        XCTAssertNil(item)
+    }
+
     func testPlanAndWorkoutSourcesShareUnifiedPickerOptions() {
         // All shared library pickers expose Favorites alongside ATHLTH and Mine.
         XCTAssertEqual(ATHLTHUnifiedLibraryScope.allCases, [.athlth, .mine, .favorites])

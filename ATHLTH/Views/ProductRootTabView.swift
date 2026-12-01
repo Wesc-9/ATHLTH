@@ -792,7 +792,7 @@ struct ProductRootTabView: View {
             }
             .presentationDragIndicator(.visible)
         }
-        .fullScreenCover(item: $sideMenuUtilityDestination) { destination in
+        .fullScreenCover(item: $sideMenuUtilityDestination.keepingPresentedItemWhenInactive(scenePhase)) { destination in
             // Reuse the exact same Inbox / Notifications screens; only the
             // host presentation changes, so Home never peeks above the card.
             ATHLTHSideMenuUtilitiesView(
@@ -803,7 +803,7 @@ struct ProductRootTabView: View {
         }
         // Unlike the former 90% sheet, profile and deeper destinations
         // occupy the entire iPhone screen, including the safe area.
-        .fullScreenCover(item: $sideMenuFullScreenDestination) { destination in
+        .fullScreenCover(item: $sideMenuFullScreenDestination.keepingPresentedItemWhenInactive(scenePhase)) { destination in
             ATHLTHSideMenuDeepLinkView(destination: destination)
         }
         .environmentObject(goalAccountSync)

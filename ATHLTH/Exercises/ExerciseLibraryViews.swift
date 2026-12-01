@@ -368,6 +368,7 @@ private final class ATHLTHExercisePickerResultsCache {
 }
 
 struct ExerciseLibraryView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var library: ExerciseLibraryStore
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var subscriptionStore: SubscriptionStore
@@ -1268,7 +1269,7 @@ struct ExerciseLibraryView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingCreateExercise) {
+        .sheet(isPresented: $showingCreateExercise.keepingPresentedWhenInactive(scenePhase)) {
             CustomExerciseEditorView(onSaved: { _ in
                 selectedSection = .mine
                 standaloneFavorites = false
@@ -1279,7 +1280,7 @@ struct ExerciseLibraryView: View {
                 .environmentObject(library)
                 .environmentObject(session)
         }
-        .sheet(isPresented: $showingEquipmentSubscription) {
+        .sheet(isPresented: $showingEquipmentSubscription.keepingPresentedWhenInactive(scenePhase)) {
             SubscriptionOfferView {
                 session.applyStoreKitEntitlement(
                     subscriptionStore.activeEntitlement
@@ -1287,7 +1288,7 @@ struct ExerciseLibraryView: View {
                 showingEquipmentSubscription = false
             }
         }
-        .fullScreenCover(isPresented: $showingEquipmentCamera) {
+        .fullScreenCover(isPresented: $showingEquipmentCamera.keepingPresentedWhenInactive(scenePhase)) {
             ATHLTHEquipmentCameraPicker(
                 onCapture: { captured in
                     showingEquipmentCamera = false

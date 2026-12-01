@@ -1160,6 +1160,8 @@ enum ATHLTHWorkoutLibraryActivityScope: String {
 }
 
 struct WorkoutTemplateLibraryView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var strengthSource: ATHLTHUnifiedLibraryScope = .athlth
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var favorites: LibraryFavoritesStore
@@ -1200,7 +1202,6 @@ struct WorkoutTemplateLibraryView: View {
     @State private var selectedWorkoutDuration:
         ATHLTHWorkoutDiscoveryFilter.Duration = .any
     @State private var selectedExerciseName: String?
-    @State private var showingExerciseFilter = false
     @State private var selectedDiscoverySort: DiscoverySort = .alphabetical
     @State private var displayMode: ATHLTHLibraryDisplayMode = .grid
     @State private var preferredColumns = 0
@@ -1585,6 +1586,21 @@ struct WorkoutTemplateLibraryView: View {
         selectedDiscoverySort = .alphabetical
     }
 
+    private var usesStrengthSourceTabs: Bool { initialCategory == .strength && !publicOnly }
+
+    private var strengthSourceSelection: Binding<ATHLTHUnifiedLibraryScope> {
+        Binding(
+            get: { strengthSource },
+            set: { source in
+                strengthSource = source
+                favoritesOnly = source == .favorites
+                mineOnly = source == .mine
+                coreCollectionOnly = false
+                expandedWorkoutCardID = nil
+            }
+        )
+    }
+
     private var isStrengthScope: Bool {
         initialCategory == .strength ||
             (initialCategory == nil && selectedCategory == "Strength")
@@ -1593,24 +1609,6 @@ struct WorkoutTemplateLibraryView: View {
     private var isRunningScope: Bool {
         initialCategory == .running ||
             (initialCategory == nil && selectedCategory == "Running")
-    }
-
-    private var availableExerciseNames: [String] {
-        let scheduled = session.standalonePlannedSessions +
-            session.trainingPlans.flatMap { $0.weeks }
-                .flatMap { $0.days }
-                .flatMap { $0.sessions }
-        let names = catalog.entries.flatMap {
-            ATHLTHWorkoutLibraryExerciseIndex.availableExercises(in: $0.blocks)
-        } + (session.personalWorkoutTemplates + scheduled).flatMap {
-            ATHLTHWorkoutLibraryExerciseIndex.availableExercises(
-                in: ATHLTHUnifiedWorkout.editorBlocks(from: $0)
-            )
-        }
-        return Array(Set(names)).sorted {
-            $0.compare($1, options: [.caseInsensitive, .numeric],
-                       locale: ATHLTHExerciseAlphabet.locale) == .orderedAscending
-        }
     }
 
     private func strengthMuscleIcon(_ muscle: String) -> String {
@@ -1837,7 +1835,8 @@ struct WorkoutTemplateLibraryView: View {
     }
 
     private var filteredSavedWorkouts: [PlannedSession] {
-        guard !publicOnly, !coreCollectionOnly, onSelectPlanned != nil else { return [] }
+        guard !publicOnly, !coreCollectionOnly, onSelectPlanned != nil,
+              !usesStrengthSourceTabs || strengthSource != .athlth else { return [] }
         let clean = committedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let filter = discoveryFilter
         // Most library visits have no specialised filter. Only build the
@@ -1884,8 +1883,11 @@ struct WorkoutTemplateLibraryView: View {
     /// The original picker only exposed saved templates. "Bruk planlagt
     /// økt" also needs actual sessions from the calendar and active plans.
     private var filteredScheduledWorkouts: [PlannedSession] {
-        // Planned sessions are from a plan, not separately saved in Mine.
-        guard !publicOnly, !coreCollectionOnly, onSelectPlanned != nil, !mineOnly else { return [] }
+        // The dedicated strength picker puts the athlete's planned sessions
+        // under Mine, separately from personal templates. Other library
+        // entry points keep their existing source semantics.
+        guard !publicOnly, !coreCollectionOnly, onSelectPlanned != nil,
+              usesStrengthSourceTabs ? strengthSource != .athlth : !mineOnly else { return [] }
         let clean = committedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let filter = discoveryFilter
         let stored = session.standalonePlannedSessions +
@@ -1906,7 +1908,7 @@ struct WorkoutTemplateLibraryView: View {
         let matching = stored.filter { workout in
             guard seen.insert(workout.id).inserted else { return false }
             guard sourceFilter.matches(
-                isPersonal: false,
+                isPersonal: usesStrengthSourceTabs,
                 isFavorite: favorites.isFavorite(
                     .workout, itemID: workout.id.uuidString
                 )
@@ -1976,7 +1978,8 @@ struct WorkoutTemplateLibraryView: View {
          selectedStrengthMuscles.sorted().joined(separator: ","),
          selectedStrengthStyle.map { String(describing: $0) } ?? "",
          selectedExerciseName ?? "", selectedDiscoverySort.rawValue,
-         String(favoritesOnly), String(mineOnly), String(coreCollectionOnly)].joined(separator: "|")
+         String(favoritesOnly), String(mineOnly), String(coreCollectionOnly),
+         strengthSource.rawValue].joined(separator: "|")
     }
 
     var body: some View {
@@ -2032,13 +2035,16 @@ struct WorkoutTemplateLibraryView: View {
         ScrollViewReader { _ in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
+                if usesStrengthSourceTabs {
+                    strengthSourceHeader
+                }
+                libraryDisplayHeader(totalResults: totalResults)
                 if searchExpanded {
                     librarySearchBar
                 }
 
-                libraryDisplayHeader(totalResults: totalResults)
-
-                if coreCollectionOnly || (initialCategory != .running && !isRunningScope && !mineOnly) {
+                if !usesStrengthSourceTabs &&
+                    (coreCollectionOnly || (initialCategory != .running && !isRunningScope && !mineOnly)) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(ATHLTHLocalization.choose(english: "ATHLTH Collections", norwegian: "ATHLTH Collections"))
                             .font(.headline)
@@ -2073,7 +2079,6 @@ struct WorkoutTemplateLibraryView: View {
                 }
 
                 if isStrengthScope {
-                    strengthRefinementBar
                     libraryStrengthFormatFilters
                 } else if initialCategory != nil || isRunningScope {
                     activityDiscoveryFilters
@@ -2276,6 +2281,7 @@ struct WorkoutTemplateLibraryView: View {
                                 selectedDiscoverySort = .alphabetical
                                 favoritesOnly = false
                                 mineOnly = false
+                                strengthSource = .athlth
                                 coreCollectionOnly = false
                             }
                             .buttonStyle(.borderedProminent)
@@ -2501,6 +2507,7 @@ struct WorkoutTemplateLibraryView: View {
         ))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if !usesStrengthSourceTabs {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     searchExpanded.toggle()
@@ -2527,6 +2534,7 @@ struct WorkoutTemplateLibraryView: View {
                 )
                 .accessibilityIdentifier("athlth-workout-search-toggle")
             }
+            }
         }
         .onChange(of: pageFilterKey) { _, _ in
             // Filtering updates the rows but must NOT recreate their parent
@@ -2535,7 +2543,8 @@ struct WorkoutTemplateLibraryView: View {
             visibleStartIndex = 0
             visibleLimit = ATHLTHLibraryPagination.pageSize
         }
-        .sheet(item: $previewedWorkoutSource, onDismiss: {
+        .sheet(item: $previewedWorkoutSource.keepingPresentedItemWhenInactive(scenePhase), onDismiss: {
+            guard previewedWorkoutSource == nil else { return }
             if let pending = previewGoalAfterDismiss {
                 previewGoalAfterDismiss = nil
                 completePreviewGoal(pending.source, decision: pending.decision)
@@ -2556,8 +2565,11 @@ struct WorkoutTemplateLibraryView: View {
             }
         }
         .sheet(
-            isPresented: $showingPersonalizationQuestion,
-            onDismiss: finishQuickGoalSelectionAfterDismissal
+            isPresented: $showingPersonalizationQuestion.keepingPresentedWhenInactive(scenePhase),
+            onDismiss: {
+                guard !showingPersonalizationQuestion else { return }
+                finishQuickGoalSelectionAfterDismissal()
+            }
         ) {
             if let entry = pendingCatalogAddition {
                 ATHLTHWorkoutQuickTargetSheet(
@@ -2587,7 +2599,8 @@ struct WorkoutTemplateLibraryView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingCatalogPersonalization, onDismiss: {
+        .sheet(isPresented: $showingCatalogPersonalization.keepingPresentedWhenInactive(scenePhase), onDismiss: {
+            guard !showingCatalogPersonalization else { return }
             pendingCatalogAddition = nil
         }) {
             if let entry = pendingCatalogAddition {
@@ -2639,7 +2652,8 @@ struct WorkoutTemplateLibraryView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingRunningPersonalization, onDismiss: {
+        .sheet(isPresented: $showingRunningPersonalization.keepingPresentedWhenInactive(scenePhase), onDismiss: {
+            guard !showingRunningPersonalization else { return }
             pendingRunningAddition = nil
         }) {
             if let source = pendingRunningAddition {
@@ -2782,10 +2796,40 @@ struct WorkoutTemplateLibraryView: View {
         )
     }
 
+    private var strengthSourceHeader: AnyView {
+        AnyView(
+            HStack(spacing: 10) {
+                ATHLTHLibrarySourcePicker(
+                    selection: strengthSourceSelection,
+                    athlthTitle: ATHLTHLocalization.choose(english: "Public", norwegian: "Offentlig")
+                )
+                Button {
+                    let next = !coreCollectionOnly
+                    if next { strengthSourceSelection.wrappedValue = .athlth }
+                    coreCollectionOnly = next
+                    visibleStartIndex = 0
+                } label: {
+                    Image(systemName: coreCollectionOnly ? "checkmark.square.stack" : "square.stack")
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .frame(width: 44, height: 44)
+                        .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("ATHLTH Core Collection")
+                .accessibilityAddTraits(coreCollectionOnly ? [.isSelected] : [])
+                .accessibilityIdentifier("athlth-strength-collection")
+            }
+        )
+    }
+
     private func libraryDisplayHeader(totalResults: Int) -> AnyView {
         AnyView(
             HStack(spacing: 9) {
-                if initialCategory != .running {
+                if usesStrengthSourceTabs {
+                    Text(ATHLTHLocalization.choose(english: "View", norwegian: "Visning"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                } else if initialCategory != .running {
                     Text(ATHLTHLocalization.choose(
                         english: "\(totalResults) workouts",
                         norwegian: "\(totalResults) økter"
@@ -2828,6 +2872,21 @@ struct WorkoutTemplateLibraryView: View {
                     .accessibilityIdentifier("athlth-workout-filter-mine")
                 }
                 Spacer(minLength: 4)
+                if usesStrengthSourceTabs {
+                    Button {
+                        searchExpanded.toggle()
+                        if !searchExpanded { searchFocused = false }
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(ATHLTHLocalization.choose(
+                        english: "Search workouts", norwegian: "Søk etter treningsøkter"
+                    ))
+                    .accessibilityIdentifier("athlth-workout-search-toggle")
+                }
                 ATHLTHLibraryDisplayPicker(
                     selection: $displayMode,
                     columns: $preferredColumns
@@ -2844,7 +2903,7 @@ struct WorkoutTemplateLibraryView: View {
                 showsIndicators: false
             ) {
                 HStack(spacing: 8) {
-                    if !publicOnly {
+                    if !publicOnly && !usesStrengthSourceTabs {
                     Button {
                         favoritesOnly.toggle()
                     } label: {
@@ -2881,7 +2940,7 @@ struct WorkoutTemplateLibraryView: View {
                         // One compact, horizontally scrolling tab row beside
                         // Favorites instead of the old multi-row muscle grid.
                         Button {
-                            selectedStrengthMuscles.removeAll()
+                            clearStrengthFilters()
                         } label: {
                             filterChip(
                                 ATHLTHLocalization.choose(
@@ -3032,112 +3091,6 @@ struct WorkoutTemplateLibraryView: View {
                 }
             }
         )
-    }
-
-    /// Compact controls for real exercise membership, estimated duration,
-    /// experience and sorting. They scroll horizontally on smaller screens.
-    private var strengthRefinementBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Button {
-                    showingExerciseFilter = true
-                } label: {
-                    Label(
-                        selectedExerciseName ?? ATHLTHLocalization.choose(
-                            english: "Exercise", norwegian: "Øvelse"
-                        ),
-                        systemImage: "magnifyingglass"
-                    )
-                    .lineLimit(1)
-                    .frame(minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-                .tint(ATHLTHPlanDesign.accentInk)
-                .accessibilityHint(ATHLTHLocalization.choose(
-                    english: "Find workouts containing a selected exercise",
-                    norwegian: "Finn økter som inneholder valgt øvelse"
-                ))
-
-                Menu {
-                    ForEach(ATHLTHWorkoutDiscoveryFilter.Duration.allCases) { duration in
-                        Button {
-                            selectedWorkoutDuration = duration
-                        } label: {
-                            if selectedWorkoutDuration == duration {
-                                Label(duration.title, systemImage: "checkmark")
-                            } else {
-                                Text(duration.title)
-                            }
-                        }
-                    }
-                } label: {
-                    Label(selectedWorkoutDuration.title, systemImage: "clock")
-                        .font(.caption.weight(.semibold))
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-                .tint(ATHLTHPlanDesign.accentInk)
-
-                Menu {
-                    ForEach(strengthLevels, id: \.self) { level in
-                        Button {
-                            selectedWorkoutLevel = level
-                        } label: {
-                            if selectedWorkoutLevel == level {
-                                Label(levelName(level), systemImage: "checkmark")
-                            } else {
-                                Text(levelName(level))
-                            }
-                        }
-                    }
-                } label: {
-                    Label(levelName(selectedWorkoutLevel),
-                          systemImage: "slider.horizontal.3")
-                        .font(.caption.weight(.semibold))
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-                .tint(ATHLTHPlanDesign.accentInk)
-
-                Menu {
-                    ForEach(DiscoverySort.allCases) { sort in
-                        Button { selectedDiscoverySort = sort } label: {
-                            if sort == selectedDiscoverySort {
-                                Label(sort.title, systemImage: "checkmark")
-                            } else {
-                                Text(sort.title)
-                            }
-                        }
-                    }
-                } label: {
-                    Label(selectedDiscoverySort.title,
-                          systemImage: "arrow.up.arrow.down")
-                        .font(.caption.weight(.semibold))
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-                .tint(ATHLTHPlanDesign.accentInk)
-
-                if initialCategory != nil && hasDiscoveryFilters {
-                    Button {
-                        clearStrengthFilters()
-                    } label: {
-                        Label(ATHLTHLocalization.choose(
-                            english: "Clear", norwegian: "Nullstill"
-                        ), systemImage: "arrow.counterclockwise")
-                    }
-                    .buttonStyle(.bordered)
-                }
-            }
-            .padding(.vertical, 3)
-        }
-        .sheet(isPresented: $showingExerciseFilter) {
-            ATHLTHWorkoutExerciseFilterSheet(
-                selectedExercise: $selectedExerciseName,
-                exerciseNames: availableExerciseNames
-            )
-            .presentationDetents([.medium, .large])
-        }
     }
 
     /// Shared, one-row discovery controls for all workout entry points.
@@ -6848,7 +6801,8 @@ struct WorkoutTemplateBuilderView: View {
                         "Dagens øktdeler blir erstattet. Velg Avansert hvis du vil beholde dem."
                       ))
             }
-            .sheet(isPresented: $showingBlockPicker, onDismiss: {
+            .sheet(isPresented: $showingBlockPicker.keepingPresentedWhenInactive(scenePhase), onDismiss: {
+                guard !showingBlockPicker else { return }
                 if pendingStandaloneExercise {
                     pendingStandaloneExercise = false
                     if addingOtherRunningContent {
@@ -6880,7 +6834,7 @@ struct WorkoutTemplateBuilderView: View {
             }) {
                 blockPickerSheet
             }
-            .sheet(isPresented: $showingSavedWorkoutPicker, onDismiss: {
+            .sheet(isPresented: $showingSavedWorkoutPicker.keepingPresentedWhenInactive(scenePhase), onDismiss: {
                 // An intentional swipe/Close must restore the SAME workout
                 // builder, not reopen the picker on the next scene activation.
                 if (scenePhase == .active || (studioFullscreenEditing && !studioActuallyBackgrounded)) &&
@@ -6938,7 +6892,7 @@ struct WorkoutTemplateBuilderView: View {
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(24)
             }
-            .sheet(isPresented: $showingStudioRoutePicker) {
+            .sheet(isPresented: $showingStudioRoutePicker.keepingPresentedWhenInactive(scenePhase)) {
                 SavedRoutesView(
                     selectionTitle: tr("Choose route", "Velg rute")
                 ) { route in
@@ -6946,7 +6900,7 @@ struct WorkoutTemplateBuilderView: View {
                     showingStudioRoutePicker = false
                 }
             }
-            .sheet(isPresented: $showingStudioRouteBuilder) {
+            .sheet(isPresented: $showingStudioRouteBuilder.keepingPresentedWhenInactive(scenePhase)) {
                 RunRouteBuilderView(onRouteSaved: {
                     guard let route = session.savedRoutes.max(by: {
                         $0.createdAt < $1.createdAt
@@ -6954,7 +6908,7 @@ struct WorkoutTemplateBuilderView: View {
                     useRoute(route, in: studioRoutePhase)
                 })
             }
-            .sheet(item: $selectedWorkoutExtra) { destination in
+            .sheet(item: $selectedWorkoutExtra.keepingPresentedItemWhenInactive(scenePhase)) { destination in
                 switch destination {
                 case .gear:
                     NavigationStack {
@@ -7071,7 +7025,8 @@ struct WorkoutTemplateBuilderView: View {
                     }
                 }
             }
-            .sheet(item: $studioStepEditorSelection, onDismiss: {
+            .sheet(item: $studioStepEditorSelection.keepingPresentedItemWhenInactive(scenePhase), onDismiss: {
+                guard studioStepEditorSelection == nil else { return }
                 // An intentional dismissal must not re-open a saved step.
                 if scenePhase == .active || (studioFullscreenEditing && !studioActuallyBackgrounded) {
                     if resumeAuxiliarySheetAfterWake?.hasPrefix("step:") == true {
@@ -7082,7 +7037,7 @@ struct WorkoutTemplateBuilderView: View {
             }) { selection in
                 studioStepEditorSheet(selection)
             }
-            .sheet(isPresented: $showingCopyPicker) {
+            .sheet(isPresented: $showingCopyPicker.keepingPresentedWhenInactive(scenePhase)) {
                 copyPickerSheet
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -7138,8 +7093,9 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
             .sheet(
-                isPresented: $showingDiscardConfirmation,
+                isPresented: $showingDiscardConfirmation.keepingPresentedWhenInactive(scenePhase),
                 onDismiss: {
+                    guard !showingDiscardConfirmation else { return }
                     guard closeAfterDraftDecision else {
                         onKeepEditingInline?()
                         return
@@ -7164,10 +7120,10 @@ struct WorkoutTemplateBuilderView: View {
                     )
                 }
             }
-            .sheet(item: $selectedExerciseInfo) { block in
+            .sheet(item: $selectedExerciseInfo.keepingPresentedItemWhenInactive(scenePhase)) { block in
                 ATHLTHLinkedExerciseDetailView(block: block)
             }
-            .sheet(isPresented: $showingExercisePicker, onDismiss: {
+            .sheet(isPresented: $showingExercisePicker.keepingPresentedWhenInactive(scenePhase), onDismiss: {
                 if scenePhase == .active || (studioFullscreenEditing && !studioActuallyBackgrounded) {
                     resumeExercisePickerAfterWake = false
                 }
@@ -7208,7 +7164,7 @@ struct WorkoutTemplateBuilderView: View {
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(24)
             }
-            .sheet(isPresented: $showingRunningExercisePicker, onDismiss: {
+            .sheet(isPresented: $showingRunningExercisePicker.keepingPresentedWhenInactive(scenePhase), onDismiss: {
                 if scenePhase == .active || (studioFullscreenEditing && !studioActuallyBackgrounded) {
                     resumeRunningPickerAfterWake = false
                 }
@@ -7378,7 +7334,7 @@ struct WorkoutTemplateBuilderView: View {
                         }
                     }
                 }
-                .sheet(isPresented: $showingStudioStepSongPicker) {
+                .sheet(isPresented: $showingStudioStepSongPicker.keepingPresentedWhenInactive(scenePhase)) {
                     if let index = selection.index(in: blocks) {
                         ATHLTHSpotifyIntervalTrackPicker(
                             selection: $blocks[index].spotifyTrack
