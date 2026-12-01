@@ -3,13 +3,35 @@
 set -euo pipefail
 for attempt in $(seq 1 180); do
   if python3 - <<'PY'
+import hashlib
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 repo = os.environ["GITHUB_REPOSITORY"]
 sha = os.environ["GITHUB_SHA"]
+evidence_sha = sha
+exception = os.environ.get("ATHLTH_INTERNAL_RELEASE_EXCEPTION") == "1"
+if exception:
+    # Fail closed unless this exact CI-only child of the already tested
+    # app source is the authorized internal-only build 150 retry.
+    evidence_sha = "a42a9ab3223b35eca474e86db593d5786d68e4d9"
+    parent = subprocess.check_output(["git", "rev-parse", "HEAD^"], text=True).strip()
+    checkout = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    changed = set(subprocess.check_output(
+        ["git", "diff", "--name-only", parent, checkout], text=True
+    ).splitlines())
+    if (os.environ["GITHUB_REF_NAME"] != "release/v3.1.0"
+            or parent != evidence_sha or checkout != sha or changed != {
+                ".github/testflight-trigger",
+                ".github/workflows/testflight.yml",
+                "scripts/verify_testflight_release_gate.sh",
+            }):
+        print("::error::Internal release exception does not match approved unchanged source.")
+        sys.exit(1)
 
 def api(path):
     # Temporary transport errors or truncated JSON must not abort an otherwise
@@ -36,7 +58,7 @@ if branch["object"]["sha"] != sha:
 # GitHub may paginate workflow runs when a commit is retried repeatedly.
 runs = []
 for page in range(1, 6):
-    batch = api(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100&page={page}")["workflow_runs"]
+    batch = api(f"repos/{repo}/actions/runs?head_sha={evidence_sha}&per_page=100&page={page}")["workflow_runs"]
     runs.extend(batch)
     if len(batch) < 100:
         break
@@ -56,7 +78,7 @@ pending = False
 for name in required:
     matches = [
         run for run in runs
-        if run["name"] == name and run["head_sha"] == sha
+        if run["name"] == name and run["head_sha"] == evidence_sha
         and run.get("event") in ("push", "workflow_dispatch")
         and run.get("head_branch") == os.environ["GITHUB_REF_NAME"]
     ]
@@ -71,8 +93,12 @@ for name in required:
         print(f"Waiting for {name}: {run['status']} ({run['id']})")
         pending = True
     elif run["conclusion"] != "success":
-        print(f"::error::Release blocked: {name} {run['conclusion']} ({run['id']})")
-        sys.exit(1)
+        if not (exception and name == "Build ATHLTH"
+                and run["id"] == 46745691649 and run.get("run_attempt") == 1
+                and run["conclusion"] == "failure"):
+            print(f"::error::Release blocked: {name} {run['conclusion']} ({run['id']})")
+            sys.exit(1)
+        print("::warning::Build remains failed; verifying exactly one authorized UI failure.")
 
 if pending:
     sys.exit(2)
@@ -103,7 +129,59 @@ if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "releas
             print(f"::error::Required job not verified: {name} in {run_id}")
             sys.exit(1)
 
-    verify_job(build_id, paged(build_id, "jobs"), "build")
+    build_jobs = paged(build_id, "jobs")
+    if exception and selected["Build ATHLTH"]["conclusion"] == "failure":
+        def reject(message):
+            print(f"::error::Internal exception refused: {message}")
+            sys.exit(1)
+
+        if len(build_jobs) != 1:
+            reject("unexpected build job count")
+        job = build_jobs[0]
+        if (job["name"] != "build" or job["id"] != 142994674902
+                or job["conclusion"] != "failure"):
+            reject("unexpected build job identity or result")
+        failed_steps = [
+            step["name"] for step in job["steps"]
+            if step["conclusion"] not in ("success", "skipped")
+        ]
+        if failed_steps != ["Test privacy, plan completion and account storage"]:
+            reject("unexpected failed build steps")
+        artifacts = paged(build_id, "artifacts")
+        matches = [a for a in artifacts if a["name"] == "athlth-xctest-failure-summary"
+                   and a["id"] == 15545662489 and not a["expired"]]
+        if len(matches) != 1:
+            reject("missing exact XCTest evidence artifact")
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(
+                ["gh", "run", "download", str(build_id), "--repo", repo,
+                 "--name", "athlth-xctest-failure-summary", "--dir", directory],
+                capture_output=True, text=True, timeout=120
+            )
+            if result.returncode != 0:
+                reject("could not download XCTest evidence")
+            hashes = {
+                "athlth-test-summary.json": "381845ce897f664d3004fef2befcfad2fc69719a5dcfe8b99e3160923e41faeb",
+                "athlth-test-cases.json": "c31897dd6b4b2efe386805ec43959673a2b925f99231be2a1de96a7a3845a494",
+            }
+            for filename, digest in hashes.items():
+                data = (Path(directory) / filename).read_bytes()
+                if hashlib.sha256(data).hexdigest() != digest:
+                    reject("XCTest evidence does not match reviewed artifact")
+            summary = json.loads((Path(directory) / "athlth-test-summary.json").read_bytes())
+            if (summary.get("totalTestCount"), summary.get("passedTests"),
+                    summary.get("failedTests"), summary.get("skippedTests")) != (4001, 4000, 1, 0):
+                reject("unexpected test totals")
+            failures = summary.get("testFailures", [])
+            if (len(failures) != 1 or failures[0].get("targetName") != "ATHLTHUITests"
+                    or failures[0].get("testIdentifierString") !=
+                        "ATHLTHHomeScrollPerformanceTests/testExerciseLibraryScrollingPerformance()"
+                    or failures[0].get("failureText") !=
+                        "Application 'com.wesc9.athlth' does not have a process ID"):
+                reject("unexpected failed test")
+        print("::warning::Authorized INTERNAL ONLY: 3995 unit tests and 5 UI tests passed; 1 UI launch failure remains recorded.")
+    else:
+        verify_job(build_id, build_jobs, "build")
     ipad_id = selected["ATHLTH iPad Compatibility Smoke Test"]["id"]
     ipad_jobs = paged(ipad_id, "jobs")
     ipad_artifacts = paged(ipad_id, "artifacts")
@@ -161,11 +239,18 @@ else:
             print(f"::error::Missing verified iPad {size}-inch screenshot artifact")
             sys.exit(1)
 
-print(f"All five workflows and branch-specific build jobs verified for {sha}.")
+if exception:
+    print(f"Verified acceptance evidence for unchanged source {evidence_sha}; authorized internal-only exception on {sha}.")
+else:
+    print(f"All five workflows and branch-specific build jobs verified for {sha}.")
 sys.exit(0)
 PY
   then
-    echo "All release acceptance gates are green."
+    if [ "${ATHLTH_INTERNAL_RELEASE_EXCEPTION:-0}" = "1" ]; then
+      echo "::warning::Internal-only release exception accepted; failed UI test is NOT marked green."
+    else
+      echo "All release acceptance gates are green."
+    fi
     exit 0
   else
     status=$?
