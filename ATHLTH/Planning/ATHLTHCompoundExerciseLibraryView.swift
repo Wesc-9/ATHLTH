@@ -373,7 +373,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                         }
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(ATHLTHAdvancedWorkoutPalette.neutralSurface,
+                        .background(ATHLTHAdvancedWorkoutPalette.paleGold.opacity(0.55),
                                     in: RoundedRectangle(cornerRadius: 13))
                         }
                         .buttonStyle(.plain)
@@ -511,6 +511,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
             .padding(16)
         }
         .foregroundStyle(ATHLTHAdvancedWorkoutPalette.ink)
+        .tint(ATHLTHAdvancedWorkoutPalette.accentInk)
         .background(ATHLTHAdvancedWorkoutPalette.canvas.ignoresSafeArea())
         .navigationTitle(exercise.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -645,10 +646,17 @@ struct ATHLTHCompoundExerciseDetailView: View {
             }
         }
         .padding(10)
-        .background(ATHLTHAdvancedWorkoutPalette.groupSurface, in: RoundedRectangle(cornerRadius: 16))
+        .background {
+            RoundedRectangle(cornerRadius: 16)
+                .fill(ATHLTHAdvancedWorkoutPalette.groupSurface)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(ATHLTHAdvancedWorkoutPalette.paleGold.opacity(0.35))
+                }
+        }
         .overlay {
             RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(ATHLTHTheme.premiumGold.opacity(0.40), lineWidth: 0.8)
+                .strokeBorder(ATHLTHAdvancedWorkoutPalette.gold.opacity(0.65), lineWidth: 1)
                 .allowsHitTesting(false)
         }
     }
@@ -767,7 +775,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: symbol)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(ATHLTHAdvancedWorkoutPalette.ink)
+                .foregroundStyle(ATHLTHAdvancedWorkoutPalette.accentInk)
                 .frame(width: 29, height: 29)
                 .background(ATHLTHTheme.planPaleGold, in: RoundedRectangle(cornerRadius: 9))
                 .accessibilityHidden(true)
@@ -779,7 +787,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
     private func guidanceStep(_ number: Int, _ instruction: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Text("\(number)").font(.caption.weight(.semibold))
-                .foregroundStyle(ATHLTHAdvancedWorkoutPalette.ink)
+                .foregroundStyle(ATHLTHAdvancedWorkoutPalette.accentInk)
                 .frame(width: 25, height: 25)
                 .background(ATHLTHTheme.planPaleGold, in: Circle())
             Text(instruction).fixedSize(horizontal: false, vertical: true)

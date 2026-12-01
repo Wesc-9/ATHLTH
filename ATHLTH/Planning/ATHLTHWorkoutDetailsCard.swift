@@ -61,7 +61,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
             HStack(alignment: .top, spacing: 9) {
                 Image(systemName: symbol)
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(ATHLTHTheme.primaryText)
+                    .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTheme.primaryText)
                     .frame(width: 44, height: 44)
                     .background(
                         ATHLTHTheme.planPaleGold,
@@ -74,7 +74,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                     ))
                     .font(.system(size: 10, weight: .bold))
                     .tracking(1.8)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHPlanDesign.secondaryInk)
                     Text(activityTitle)
                         .font(.system(size: 22, weight: .semibold, design: .serif))
                         .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))

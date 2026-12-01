@@ -134,7 +134,7 @@ struct ATHLTHCompactIntervalRows: View {
                     .background(groupGoldIcon, in: Capsule())
                 Image(systemName: symbol)
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(ink)
+                    .foregroundStyle(workoutGoldInk)
                     .frame(width: 20)
                     .accessibilityHidden(true)
                 // On narrow screens or large Dynamic Type, the chips move
@@ -164,7 +164,8 @@ struct ATHLTHCompactIntervalRows: View {
             .background(paper, in: RoundedRectangle(cornerRadius: 11))
             .overlay {
                 RoundedRectangle(cornerRadius: 11)
-                    .strokeBorder(workoutGold.opacity(0.22), lineWidth: 0.7)
+                    .strokeBorder(workoutGold.opacity(advancedColors ? 0.45 : 0.22), lineWidth: 0.7)
+                    .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
         }
@@ -203,7 +204,7 @@ struct ATHLTHCompactIntervalRows: View {
                     .foregroundStyle(ink)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 5)
-                    .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.neutralSurface : ATHLTHPlanDesign.warmSurface), in: Capsule())
+                    .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold.opacity(0.55) : ATHLTHPlanDesign.warmSurface), in: Capsule())
             }
         }
     }
