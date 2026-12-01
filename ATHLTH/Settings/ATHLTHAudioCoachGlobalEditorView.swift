@@ -12,54 +12,6 @@ struct ATHLTHAudioCoachGlobalEditorView: View {
     var standardActivity: ATHLTHCoachStandardActivity? = nil
     @State private var simpleMode = false
 
-    private var outputPreferenceCard: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Label(
-                ATHLTHLocalization.choose(
-                    english: "Audio Coach output",
-                    norwegian: "Avspilling av Audio Coach"
-                ),
-                systemImage: "headphones"
-            )
-            .font(.headline)
-            .foregroundStyle(ATHLTHPlanDesign.ink)
-
-            Picker(
-                ATHLTHLocalization.choose(english: "Output", norwegian: "Lyd"),
-                selection: $outputPreference
-            ) {
-                Text(ATHLTHLocalization.choose(
-                    english: "Automatic", norwegian: "Automatisk"
-                )).tag(ATHLTHAudioCoachOutputPreference.automatic)
-                Text("iPhone").tag(ATHLTHAudioCoachOutputPreference.iPhone)
-                Text("Apple Watch").tag(ATHLTHAudioCoachOutputPreference.appleWatch)
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("athlth-coach-audio-output")
-
-            Text(outputPreference == .automatic
-                ? ATHLTHLocalization.choose(
-                    english: "Use iPhone when it has headphones or another external output. Otherwise Apple Watch continues coaching.",
-                    norwegian: "Bruk iPhone når hodetelefoner eller en ekstern lydutgang er tilgjengelig. Ellers fortsetter Apple Watch."
-                )
-                : outputPreference == .iPhone
-                    ? ATHLTHLocalization.choose(
-                        english: "Prefer iPhone when connected, even with its built-in speaker. Watch takes over without a confirmed connection.",
-                        norwegian: "Foretrekk iPhone ved kontakt, også med innebygd høyttaler. Watch overtar uten bekreftet forbindelse."
-                    )
-                    : ATHLTHLocalization.choose(
-                        english: "Keep the Audio Coach on Apple Watch throughout the workout.",
-                        norwegian: "Behold Audio Coach på Apple Watch gjennom hele økten."
-                    ))
-            .font(.footnote)
-            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white, in: RoundedRectangle(cornerRadius: 20))
-    }
-
     private var liveDraft: Binding<AudioCoachDraft> {
         Binding(get: { draft }, set: { draft = $0 })
     }
@@ -103,13 +55,13 @@ struct ATHLTHAudioCoachGlobalEditorView: View {
                     if simpleMode {
                         ATHLTHBasicAudioCoachView(draft: liveDraft, availability: standardActivity?.availability ?? .global)
                     } else {
-                        outputPreferenceCard
                         ATHLTHAudioCoachActiveListView(
                             draft: liveDraft,
                             showRouteOptions: standardActivity != .strength,
                             showStructuredOptions: true,
                             globalScope: true,
-                            triggerAvailability: standardActivity?.availability
+                            triggerAvailability: standardActivity?.availability,
+                            outputPreference: $outputPreference
                         )
                         .environment(\.athlthAudioCoachSaveAndClose, { saveStandardAndClose() })
                     }
