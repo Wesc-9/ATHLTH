@@ -328,7 +328,11 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 }
                 if !readOnly, activity == .running, let runningEnvironment {
                     HStack(spacing: 8) {
-                        compactEnvironmentMenu(runningEnvironment)
+                        Text(ATHLTHLocalization.choose(english: "Running environment", norwegian: "Løpemiljø"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ink)
+                            .fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 4)
                         if runningEnvironment.wrappedValue == .treadmill, let treadmillSpeedText {
                             Text(treadmillSpeedText)
                                 .font(.caption.weight(.medium))
@@ -345,8 +349,11 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                                 .font(.caption)
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }
-                        Spacer(minLength: 0)
+                        compactEnvironmentMenu(runningEnvironment)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .layoutPriority(1)
                     }
+                    .accessibilityElement(children: .contain)
                 } else if let runningLocationText {
                     HStack(spacing: 6) {
                         Image(systemName: runningLocationSymbol)
@@ -453,8 +460,12 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 Button {
                     environment.wrappedValue = value
                 } label: {
-                    Label(environmentTitle(value),
-                          systemImage: environment.wrappedValue == value ? "checkmark" : environmentIcon(value))
+                    HStack {
+                        Label(environmentTitle(value), systemImage: environmentIcon(value))
+                        if environment.wrappedValue == value {
+                            Image(systemName: "checkmark")
+                        }
+                    }
                 }
             }
         } label: {
