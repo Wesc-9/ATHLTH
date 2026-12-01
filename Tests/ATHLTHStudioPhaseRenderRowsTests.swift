@@ -167,6 +167,12 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
             english: "including the last", norwegian: "også det siste"
         )))
         XCTAssertNotEqual(first, second)
+        for explanation in [first, second] {
+            XCTAssertTrue(explanation.contains("(1)"))
+            XCTAssertTrue(explanation.contains("(2)"))
+            XCTAssertFalse(explanation.contains("A1"))
+            XCTAssertFalse(explanation.contains("A2"))
+        }
     }
 
     func testStrengthExplanationUsesRoundsAndExplicitRest() {

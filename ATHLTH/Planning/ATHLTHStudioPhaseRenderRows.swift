@@ -261,13 +261,13 @@ enum ATHLTHStudioPhaseRenderRows {
             }
             if summary.hasFinalRecovery {
                 return tr(
-                    "Complete \(count) efforts (A1) with recovery (A2) after each effort, including the last.",
-                    "Gjennomfør \(count) drag (A1) med pause (A2) etter hvert drag, også det siste."
+                    "Complete \(count) efforts (1) with recovery (2) after each effort, including the last.",
+                    "Gjennomfør \(count) drag (1) med pause (2) etter hvert drag, også det siste."
                 )
             }
             return tr(
-                "Complete \(count) efforts (A1) with recovery (A2) between efforts. Finish after the last effort, without a final recovery.",
-                "Gjennomfør \(count) drag (A1) med pause (A2) mellom dragene. Avslutt etter siste drag, uten avsluttende pause."
+                "Complete \(count) efforts (1) with recovery (2) between efforts. Finish after the last effort, without a final recovery.",
+                "Gjennomfør \(count) drag (1) med pause (2) mellom dragene. Avslutt etter siste drag, uten avsluttende pause."
             )
         }
 

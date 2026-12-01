@@ -1326,14 +1326,14 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                             symbol: compact.effortTitle == ATHLTHLocalization.choose(
                                 english: "Walking interval", norwegian: "Gåintervall"
                             ) ? "figure.walk" : "figure.run",
-                            value: compact.effort, label: "A1", targets: compact.effortTargets
+                            value: compact.effort, label: "1", targets: compact.effortTargets
                         ) { intervalToAdjust = IntervalSelection(id: id) }
                         if compact.hasRecovery {
                             intervalCompactRow(
                                 title: compact.recoveryTitle,
                                 symbol: compact.recoveryTargets.activeRecoveryActivity.isSet
                                     ? "figure.walk" : "pause.fill",
-                                value: compact.recovery, label: "A2", targets: compact.recoveryTargets
+                                value: compact.recovery, label: "2", targets: compact.recoveryTargets
                             ) { intervalToAdjust = IntervalSelection(id: id, showRecovery: true) }
                         }
                     }
@@ -1448,7 +1448,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("athlth-interval-compact-" + label)
+        .accessibilityIdentifier("athlth-interval-compact-A" + label)
         .accessibilityHint(ATHLTHLocalization.choose(
             english: "Edit shared interval targets", norwegian: "Rediger felles intervallmål"
         ))
