@@ -327,7 +327,26 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                     Divider().overlay((advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline).opacity(0.5))
                 }
                 if !readOnly, activity == .running, let runningEnvironment {
-                    compactEnvironmentMenu(runningEnvironment)
+                    HStack(spacing: 8) {
+                        compactEnvironmentMenu(runningEnvironment)
+                        if runningEnvironment.wrappedValue == .treadmill, let treadmillSpeedText {
+                            Text(treadmillSpeedText)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        } else if metrics.variablePace {
+                            Text(ATHLTHLocalization.choose(
+                                english: "Variable pace", norwegian: "Varierende tempo"
+                            ))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                        if runningEnvironment.wrappedValue == .outdoor && route != nil {
+                            Label(ATHLTHLocalization.choose(english: "Route", norwegian: "Rute"), systemImage: "map")
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                        Spacer(minLength: 0)
+                    }
                 } else if let runningLocationText {
                     HStack(spacing: 6) {
                         Image(systemName: runningLocationSymbol)
@@ -382,11 +401,9 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                     metric("speedometer", ATHLTHLocalization.choose(
                         english: "Pace", norwegian: "Tempo"
                     ), paceText == "–" ? "–" : paceText + " /km")
-                    if runningLocation != .treadmill {
-                        metric("mountain.2", ATHLTHLocalization.choose(
-                            english: "Incline", norwegian: "Stigning"
-                        ), inclineText)
-                    }
+                    metric("mountain.2", ATHLTHLocalization.choose(
+                        english: "Incline", norwegian: "Stigning"
+                    ), inclineText)
                     metric("heart", ATHLTHLocalization.choose(
                         english: "Zone", norwegian: "Sone"
                     ), zoneText)
