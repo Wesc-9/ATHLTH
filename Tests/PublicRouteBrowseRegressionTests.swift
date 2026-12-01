@@ -2,6 +2,13 @@ import XCTest
 @testable import ATHLTH
 
 final class PublicRouteBrowseRegressionTests: XCTestCase {
+    func testTappingFriendsAgainRestoresAllPublicRoutes() {
+        XCTAssertEqual(PublicRouteBrowseFilter.all.toggled(.friends), .friends)
+        XCTAssertEqual(PublicRouteBrowseFilter.friends.toggled(.friends), .all)
+        XCTAssertEqual(PublicRouteBrowseFilter.friends.toggled(.all), .all)
+    }
+
+
     func testRouteLibrarySeparatesPublicAndSavedCollections() {
         XCTAssertEqual(
             RouteLibraryCollection.allCases,

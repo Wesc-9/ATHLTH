@@ -269,7 +269,6 @@ struct SavedRoutesView: View {
                 if !session.savedRoutes.isEmpty {
                     searchAndFilters
                     if sort == .nearest && !hasLocation { locationExplanation }
-                    resultsHeader
                     if viewMode == .map && !visibleRoutes.isEmpty { overviewMap }
                 }
 
@@ -374,6 +373,17 @@ struct SavedRoutesView: View {
         .tint(ATHLTHTheme.accentDeep)
         .navigationTitle(selectionTitle ?? tr("My routes", "Mine ruter"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    RunRouteBuilderView()
+                } label: {
+                    Image(systemName: "plus")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel(tr("Create route", "Opprett rute"))
+            }
+        }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
             libraryViewWidth = width
         }
@@ -409,35 +419,32 @@ struct SavedRoutesView: View {
     }
 
     private var heroHeader: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text(selectionTitle ?? tr("My routes", "Mine ruter"))
+        HStack(spacing: 10) {
+            Text(tr("\(visibleRoutes.count) routes", "\(visibleRoutes.count) ruter"))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(ATHLTHPlanDesign.ink)
+                .lineLimit(1)
             Spacer(minLength: 4)
-            NavigationLink {
-                RunRouteBuilderView()
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 19, weight: .medium))
+            Button { searchExpanded.toggle() } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                     .frame(width: 44, height: 44)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
-                    .overlay { Circle().strokeBorder(ATHLTHPlanDesign.outline) }
             }
-            .accessibilityLabel(tr("Create route", "Opprett rute"))
+            .buttonStyle(.plain)
+            .accessibilityLabel(tr("Search routes", "Søk i ruter"))
+            ATHLTHRouteBrowseModePicker(
+                selection: viewModeBinding,
+                columns: $preferredColumns,
+                compactHeader: true,
+                additionalMenuContent: { AnyView(savedMenuActions) },
+                additionalFilterCount: (lengthPreference == 0 ? 0 : 1) + (sort == .nearest ? 0 : 1)
+            )
         }
-        .padding(.vertical, 8)
     }
 
     private var searchAndFilters: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button { searchExpanded.toggle() } label: {
-                Label(tr("Search routes", "Søk i ruter"), systemImage: "magnifyingglass")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .frame(minHeight: 40)
-            }
-            .buttonStyle(.plain)
             if searchExpanded || !search.isEmpty {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
@@ -463,89 +470,79 @@ struct SavedRoutesView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(SavedRouteFilter.allCases.filter { showsFavoritesFilter || $0 != .favorites }) { option in
-                        Button { visibilityPreference = option.rawValue } label: {
-                            Label(option.title, systemImage: option.icon)
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 13)
-                                .frame(height: 36)
-                                .foregroundStyle(filter == option ? Color.white : ATHLTHPlanDesign.ink)
-                                .background(filter == option ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.warmSurface,
-                                            in: Capsule())
+                        Button {
+                            visibilityPreference = ATHLTHLibraryFilterLayout.toggled(filter, option, all: .all).rawValue
+                            lengthPreference = 0
+                            sortPreference = SavedRouteSort.nearest.rawValue
+                        } label: {
+                            HStack(spacing: 6) {
+                                Label(option.title, systemImage: option.icon)
+                                if filter == option && option != .all {
+                                    Image(systemName: "xmark")
+                                        .font(.caption2.weight(.semibold))
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                            .athlthLibraryFilterChrome(selected: filter == option)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityAddTraits(filter == option ? .isSelected : [])
+                        .accessibilityAddTraits(filter == option ? [.isSelected] : [])
                     }
                 }
-            }
-
-            HStack(spacing: 10) {
-                Menu {
-                    ForEach(SavedRouteSort.allCases) { option in
-                        Button {
-                            sortPreference = option.rawValue
-                        } label: {
-                            if sort == option {
-                                Label(option.title, systemImage: "checkmark")
-                            } else {
-                                Text(option.title)
-                            }
-                        }
-                    }
-                } label: {
-                    filterControl(title: sort.title, icon: "arrow.up.arrow.down")
-                }
-                Menu {
-                    ForEach(0..<6, id: \.self) { option in
-                        Button {
-                            lengthPreference = option
-                        } label: {
-                            Text(lengthLabel(option))
-                        }
-                    }
-                    Divider()
-                    Button {
-                        showingCustomLength = true
-                    } label: {
-                        Label(tr("Custom range", "Egendefinert lengde"), systemImage: "slider.horizontal.3")
-                    }
-                } label: {
-                    filterControl(title: lengthTitle, icon: "ruler")
-                }
-                Spacer(minLength: 0)
-                Menu {
-                    Text(tr("Running pace", "Løpetempo"))
-                    Button(tr("Automatic / my workouts", "Automatisk / mine økter")) {
-                        manualRunSecondsPerKm = 0
-                    }
-                    ForEach([300, 360, 420, 480], id: \.self) { seconds in
-                        Button("\(seconds / 60):00 min/km") {
-                            manualRunSecondsPerKm = seconds
-                        }
-                    }
-                } label: {
-                    Image(systemName: "figure.run.circle")
-                        .font(.system(size: 21))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(width: 42, height: 40)
-                        .background(ATHLTHPlanDesign.warmSurface, in: RoundedRectangle(cornerRadius: 12))
-                }
-                .accessibilityLabel(tr("Change estimated running pace", "Endre estimert løpetempo"))
             }
         }
-        .padding(.vertical, 3)
     }
 
-    private func filterControl(title: String, icon: String) -> some View {
-        HStack(spacing: 7) {
-            Image(systemName: icon)
-            Text(title).lineLimit(1)
-            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+    @ViewBuilder
+    private var savedMenuActions: some View {
+        Menu(tr("Sort by", "Sorter etter")) {
+            ForEach(SavedRouteSort.allCases) { option in
+                Button {
+                    sortPreference = (sort == option ? SavedRouteSort.nearest : option).rawValue
+                } label: {
+                    Label(option.title, systemImage: sort == option ? "checkmark" : "arrow.up.arrow.down")
+                }
+            }
         }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(ATHLTHPlanDesign.ink)
-        .padding(.horizontal, 10)
-        .frame(height: 40)
-        .background(ATHLTHPlanDesign.warmSurface, in: RoundedRectangle(cornerRadius: 11))
+        Menu(tr("Route length", "Rutelengde")) {
+            ForEach(0..<6, id: \.self) { option in
+                Button {
+                    lengthPreference = lengthPreference == option ? 0 : option
+                } label: {
+                    Label(lengthLabel(option), systemImage: lengthPreference == option ? "checkmark" : "ruler")
+                }
+            }
+            Button {
+                if lengthPreference == 6 { lengthPreference = 0 }
+                else { showingCustomLength = true }
+            } label: {
+                Label(tr("Custom range", "Egendefinert lengde"), systemImage: lengthPreference == 6 ? "checkmark" : "slider.horizontal.3")
+            }
+        }
+        Menu(tr("Estimated running pace", "Estimert løpetempo")) {
+            Button {
+                manualRunSecondsPerKm = 0
+            } label: {
+                Label(tr("Automatic / my workouts", "Automatisk / mine økter"), systemImage: manualRunSecondsPerKm == 0 ? "checkmark" : "figure.run")
+            }
+            ForEach([300, 360, 420, 480], id: \.self) { seconds in
+                Button {
+                    manualRunSecondsPerKm = manualRunSecondsPerKm == seconds ? 0 : seconds
+                } label: {
+                    Label("\(seconds / 60):00 min/km", systemImage: manualRunSecondsPerKm == seconds ? "checkmark" : "figure.run")
+                }
+            }
+        }
+        Text(tr("Route times are estimates", "Rutetider er estimater"))
+        if lengthPreference != 0 || sort != .nearest || filter != .all {
+            Button {
+                visibilityPreference = SavedRouteFilter.all.rawValue
+                lengthPreference = 0
+                sortPreference = SavedRouteSort.nearest.rawValue
+            } label: {
+                Label(tr("Clear filters", "Nullstill filtre"), systemImage: "arrow.counterclockwise")
+            }
+        }
     }
 
     private func lengthLabel(_ value: Int) -> String {
@@ -583,21 +580,6 @@ struct SavedRoutesView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    private var resultsHeader: some View {
-        HStack(spacing: 8) {
-            ATHLTHRouteBrowseModePicker(
-                selection: viewModeBinding,
-                columns: $preferredColumns
-            )
-            Spacer(minLength: 4)
-            Text("\(visibleRoutes.count)")
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 3)
     }
 
     private func compactRouteRow(_ entry: PositionedSavedRoute) -> some View {

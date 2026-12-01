@@ -40,10 +40,40 @@ enum ATHLTHRouteBrowseMode: String, CaseIterable, Identifiable {
 struct ATHLTHRouteBrowseModePicker: View {
     @Binding var selection: ATHLTHRouteBrowseMode
     var columns: Binding<Int>? = nil
+    var compactHeader = false
+    var additionalMenuContent: (() -> AnyView)? = nil
+    var additionalFilterCount = 0
 
     var body: some View {
         Group {
-            if let columns {
+            if let columns, compactHeader {
+                ATHLTHLibraryDisplayPicker(
+                    selection: Binding(
+                        get: { selection == .list ? .list : .grid },
+                        set: { selection = $0 == .list ? .list : .cards }
+                    ),
+                    columns: Binding(
+                        get: { selection == .map || selection == .largeCards ? -1 : columns.wrappedValue },
+                        set: { columns.wrappedValue = $0 }
+                    ),
+                    additionalMenuContent: {
+                        AnyView(Group {
+                            ForEach([ATHLTHRouteBrowseMode.largeCards, .map]) { mode in
+                                Button {
+                                    selection = mode
+                                } label: {
+                                    Label(mode.title, systemImage: selection == mode ? "checkmark" : mode.symbol)
+                                }
+                            }
+                            if let additionalMenuContent {
+                                Divider()
+                                additionalMenuContent()
+                            }
+                        })
+                    },
+                    additionalFilterCount: additionalFilterCount
+                )
+            } else if let columns {
                 HStack(spacing: 7) {
                     ATHLTHLibraryDisplayPicker(
                         selection: Binding(
