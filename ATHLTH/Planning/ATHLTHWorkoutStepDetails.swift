@@ -53,6 +53,84 @@ enum ATHLTHWorkoutStepTargetSummary {
     }
 }
 
+/// Read-only intensity guidance, distinct from executable athlete targets.
+enum ATHLTHWorkoutIntensityOverview {
+    static func lines(for blocks: [WorkoutTemplateBlock], title: String = "") -> [String] {
+        let efforts = blocks.filter { $0.kind == .run && !$0.isRestOrActiveRecovery && $0.resolvedPhase == .main }
+        let rests = blocks.filter(\.isRestOrActiveRecovery)
+        let active = rests.filter(\.isActiveRecovery)
+        func text(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+        func configured(_ steps: [WorkoutTemplateBlock]) -> String? {
+            let ranges = steps.compactMap { ATHLTHWorkoutStepTargetSummary.percentRange(for: $0) }
+            guard let lower = ranges.map(\.lowerBound).min(), let upper = ranges.map(\.upperBound).max() else { return nil }
+            return "\(lower)–\(upper) % " + text("of max HR", "av makspuls") +
+                (ranges.count < steps.count ? text(" (some steps)", " (enkelte deler)") : "")
+        }
+        var result: [String] = []
+        let four = efforts.count == 4 && efforts.allSatisfy { abs(($0.durationSeconds ?? -1) - 240) < 2 } && (3...4).contains(rests.count)
+        let short = efforts.count > 1 && efforts.allSatisfy { (1...90).contains($0.durationSeconds ?? 0) }
+        let name = (title + " " + efforts.map(\.title).joined(separator: " ")).lowercased()
+        if !efforts.isEmpty {
+            let label = efforts.count > 1 ? text("Efforts", "Drag") : text("Intensity", "Intensitet")
+            if let target = configured(efforts) {
+                result.append(label + ": " + target + " · " + text("planned", "planlagt"))
+            }
+            let suggestion: String
+            if four {
+                suggestion = text("85–95% of max HR toward the end of the efforts.", "85–95 % av makspuls mot slutten av dragene.")
+            } else if short {
+                suggestion = text("Fast, repeatable pace · RPE 7–9/10 for hard intervals. Heart rate lags on short efforts.", "Rask, jevn fart · RPE 7–9/10 ved harde intervaller. Pulsen reagerer forsinket.")
+            } else if name.contains("threshold") || name.contains("terskel") {
+                suggestion = text("Controlled threshold effort; use your individual threshold.", "Kontrollert terskelintensitet – bruk din individuelle terskel.")
+            } else if name.contains("easy") || name.contains("rolig") || name.contains("langtur") || name.contains("long run") || name.contains("recovery") || name.contains("restitusjon") || efforts.allSatisfy({ $0.cardioActivity == .walking }) {
+                suggestion = text("Easy conversational effort when the goal is easy endurance.", "Rolig snakketempo når målet er rolig utholdenhet.")
+            } else {
+                suggestion = text("Follow the prescribed pace and intensity; keep repeated efforts consistent.", "Følg valgt tempo og intensitet. Hold gjentatte drag jevne.")
+            }
+            result.append(text("Guidance", "Veiledning") + ": " + suggestion)
+        }
+        if !active.isEmpty {
+            if let target = configured(active) {
+                result.append(text("Active recovery", "Aktiv pause") + ": " + target + " · " + text("planned", "planlagt"))
+            }
+            result.append(text("Recovery guidance", "Pauseveiledning") + ": " + (four
+                ? text("Around 60–70% of max HR; easy jogging or walking.", "Ca. 60–70 % av makspuls – rolig jogg eller gange.")
+                : text("Easy movement; regain control of breathing before the next effort.", "Rolig bevegelse – få kontroll på pusten før neste drag.")))
+        }
+        if rests.contains(where: { !$0.isActiveRecovery }) {
+            result.append(text("Stationary recovery: rest as prescribed.", "Stillestående pause: hvil som angitt."))
+        }
+        if blocks.contains(where: { $0.kind == .exercise }) {
+            result.append(text("Strength: follow sets, repetitions, load and any prescribed RIR. Prioritize controlled technique.", "Styrke: følg sett, repetisjoner, belastning og eventuell RIR. Prioriter kontrollert teknikk."))
+        }
+        if result.isEmpty && !blocks.isEmpty {
+            result.append(text("Follow the prescribed duration and intensity for each activity.", "Følg planlagt varighet og intensitet for hver aktivitet."))
+        }
+        return result
+    }
+}
+
+struct ATHLTHWorkoutIntensityOverviewView: View {
+    let blocks: [WorkoutTemplateBlock]
+    var title: String = ""
+
+    var body: some View {
+        let lines = ATHLTHWorkoutIntensityOverview.lines(for: blocks, title: title)
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("athlth-workout-intensity-overview")
+        }
+    }
+}
+
 /// Concise instructions for an individual effort or recovery, based on the
 /// real recipe order and exact exercise group. Never writes explanatory text
 /// into the user's personal notes or changes the recording prescription.

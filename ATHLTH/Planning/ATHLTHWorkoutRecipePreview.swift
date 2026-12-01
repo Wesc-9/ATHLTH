@@ -629,6 +629,7 @@ struct ATHLTHWorkoutRecipePreview: View {
             if !embeddedInDetails && !compactDetailLayout {
                 introduction
             }
+            ATHLTHWorkoutIntensityOverviewView(blocks: normalizedBlocks, title: title)
             if ATHLTHThreeMinuteAllOut.isRunningTest(
                 title: title, blocks: normalizedBlocks
             ) {

@@ -228,6 +228,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
     @State private var savedPersonalCopy = false
     @State private var intervalDraft: [WorkoutTemplateBlock]? = nil
     @State private var editInterval: UUID? = nil
+    @State private var editRecoveryFirst = false
     @State private var individualStep: WorkoutTemplateBlock? = nil
     @State private var hasIntervalChanges = false
 
@@ -313,6 +314,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                             .font(.subheadline)
                             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             .fixedSize(horizontal: false, vertical: true)
+                        ATHLTHWorkoutIntensityOverviewView(blocks: displayBlocks, title: exercise.title)
                     }
                 }
                 .accessibilityIdentifier("athlth-compound-exercise-hero")
@@ -329,15 +331,10 @@ struct ATHLTHCompoundExerciseDetailView: View {
                         .font(.headline.weight(.semibold))
                     }
                     if let group = editableIntervalID {
-                        Button {
-                            editInterval = group
-                        } label: {
-                            Label(ATHLTHLocalization.choose(english: "Edit all efforts and recoveries", norwegian: "Rediger alle drag og pauser"), systemImage: "slider.horizontal.3")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(ATHLTHTrainDesign.bronze)
+                        ATHLTHIntervalEditActions(
+                            onEfforts: { editRecoveryFirst = false; editInterval = group },
+                            onRecoveries: { editRecoveryFirst = true; editInterval = group }
+                        )
                         ATHLTHIntervalStepTable(blocks: displayBlocks) { step in
                             individualStep = step
                         }
@@ -529,7 +526,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
             set: { if !$0 { editInterval = nil } }
         )) {
             if let id = editInterval {
-                ATHLTHIntervalGroupAdjustmentView(groupID: id, blocks: displayBlocks) { updated in
+                ATHLTHIntervalGroupAdjustmentView(groupID: id, blocks: displayBlocks, initiallyShowRecovery: editRecoveryFirst) { updated in
                     if updated != displayBlocks {
                         intervalDraft = updated
                         hasIntervalChanges = true

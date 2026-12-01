@@ -160,6 +160,11 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                              tr("recoveries", "pauser"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        ATHLTHWorkoutIntensityOverviewView(blocks: draft)
+                        ATHLTHIntervalEditActions(
+                            onEfforts: { showingEffort = true; showingRecovery = false },
+                            onRecoveries: { showingEffort = false; showingRecovery = true }
+                        )
                     }
 
                     card {
@@ -391,6 +396,16 @@ struct ATHLTHIntervalStepTable: View {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
+    private func endGoal(_ step: WorkoutTemplateBlock) -> String {
+        if let time = step.durationSeconds, time.isFinite, time > 0 {
+            return ATHLTHWorkoutStepCopy.duration(time)
+        }
+        if let distance = step.distanceMeters, distance.isFinite, distance > 0 {
+            return ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(distance)
+        }
+        return tr("Open", "Uten sluttmål")
+    }
+
     var body: some View {
         LazyVStack(spacing: 5) {
             ForEach(Array(blocks.enumerated()), id: \.element.editorDragID) { index, step in
@@ -413,17 +428,23 @@ struct ATHLTHIntervalStepTable: View {
                                 (step.cardioActivity == .walking ? tr("Walking interval", "Gåintervall") : tr("Effort", "Drag")))
                                 .font(rest ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
                                 .foregroundStyle(ATHLTHPlanDesign.ink)
-                            Text(step.targetText ?? tr("Open", "Uten sluttmål"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                            if !rest || active {
+                                Text(rest ? (step.cardioActivity == .walking ? tr("Walk", "Gå") : tr("Easy jog", "Rolig jogg")) :
+                                    (step.cardioActivity == .walking ? tr("Walk", "Gå") : tr("Running", "Løping")))
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            }
                         }
                         Spacer(minLength: 4)
-                        if !rest || active {
-                            Text(rest ? (step.cardioActivity == .walking ? tr("Walk", "Gå") : tr("Easy jog", "Rolig jogg")) :
-                                (step.cardioActivity == .walking ? tr("Walk", "Gå") : tr("Running", "Løping")))
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text(endGoal(step))
+                                .font(.subheadline.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                            if let zone = ATHLTHWorkoutStepTargetSummary.zoneLabel(for: step) {
+                                Text(ATHLTHLocalization.isNorwegian ? zone.replacingOccurrences(of: "Z", with: "S") : zone)
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            }
                         }
                         Image(systemName: "chevron.right")
                             .font(.caption2.weight(.semibold))
@@ -506,5 +527,44 @@ struct ATHLTHIntervalIndividualStepEditor: View {
             }
         }
         .presentationDetents([.large])
+    }
+}
+
+
+/// Matching, equal-width actions with an accessible stacked fallback.
+struct ATHLTHIntervalEditActions: View {
+    let onEfforts: () -> Void
+    let onRecoveries: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                effortButton
+                recoveryButton
+            }
+            VStack(spacing: 8) {
+                effortButton
+                recoveryButton
+            }
+        }
+    }
+
+    private var effortButton: some View {
+        action(ATHLTHLocalization.choose(english: "Edit efforts", norwegian: "Rediger drag"), symbol: "figure.run", perform: onEfforts)
+    }
+    private var recoveryButton: some View {
+        action(ATHLTHLocalization.choose(english: "Edit recoveries", norwegian: "Rediger pauser"), symbol: "pause.circle", perform: onRecoveries)
+    }
+    private func action(_ title: String, symbol: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Label(title, systemImage: symbol)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 9)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
     }
 }

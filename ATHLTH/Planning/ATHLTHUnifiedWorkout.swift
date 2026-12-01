@@ -263,6 +263,12 @@ enum ATHLTHUnifiedWorkout {
                             ),
                             phase: .recovery, sequence: blocks.count + 1
                         )
+                        if interval.recoveryStyle == .activeJog {
+                            recovery.kind = .run
+                            recovery.activityTag = "active_recovery"
+                            recovery.cardioActivity = .running
+                            recovery.title = ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause")
+                        }
                         if let groupID {
                             recovery.groupID = groupID
                             recovery.groupKind = .intervals

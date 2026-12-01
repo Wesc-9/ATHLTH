@@ -1304,6 +1304,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 }
             }
 
+            ATHLTHWorkoutIntensityOverviewView(blocks: members.map(\.element), title: compact?.title ?? "")
             if let compact {
                 HStack(spacing: 5) {
                     if compact.hasRecovery {

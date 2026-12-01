@@ -9,6 +9,17 @@ final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
     }
 
     @MainActor
+    func testBuiltInThirtyThirtyUsesActiveRecoveryAndSpecificGuidance() throws {
+        let template = try XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first { $0.title == "30/30 – 20 drag" })
+        let blocks = ATHLTHUnifiedWorkout.editorBlocks(from: template.plannedSession())
+        XCTAssertEqual(blocks.filter(\.isActiveRecovery).count, 19)
+        let main = blocks.filter { $0.resolvedPhase == .main || $0.isRestOrActiveRecovery }
+        let guidance = ATHLTHWorkoutIntensityOverview.lines(for: main).joined(separator: " ")
+        XCTAssertTrue(guidance.contains("RPE 7–9"))
+        XCTAssertFalse(guidance.contains("85–95"))
+    }
+
+    @MainActor
     func testThirtyThirtyIsOneCollapsibleSequenceButExecutesFortyRealSteps() throws {
         let (id, blocks) = recipe()
         let summary = try XCTUnwrap(ATHLTHIntervalRecipeEditing.summary(

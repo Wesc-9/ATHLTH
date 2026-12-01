@@ -369,7 +369,8 @@ final class RunningWorkoutLibraryStore: ObservableObject {
         minutes: Double,
         intensity: RunningIntensityTarget,
         repetitions: Int = 1,
-        recoverySeconds: TimeInterval? = nil
+        recoverySeconds: TimeInterval? = nil,
+        recoveryStyle: ATHLTHRunningRecoveryStyle? = nil
     ) -> RunningWorkoutBlock {
         RunningWorkoutBlock(
             kind: kind,
@@ -378,7 +379,8 @@ final class RunningWorkoutLibraryStore: ObservableObject {
             work: .time(minutes * 60, intensity: intensity),
             recovery: recoverySeconds.map {
                 .time($0, intensity: .easy)
-            }
+            },
+            recoveryStyle: recoveryStyle
         )
     }
 
@@ -420,7 +422,7 @@ final class RunningWorkoutLibraryStore: ObservableObject {
             blocks: [
                 timeBlock(.warmup, "Oppvarming", minutes: 10, intensity: .easy),
                 timeBlock(.work, "Intervall", minutes: 4, intensity: rpe(8),
-                          repetitions: 4, recoverySeconds: 120),
+                          repetitions: 4, recoverySeconds: 120, recoveryStyle: .activeJog),
                 timeBlock(.cooldown, "Nedjogging", minutes: 10, intensity: .easy)
             ]
         ),
@@ -432,7 +434,7 @@ final class RunningWorkoutLibraryStore: ObservableObject {
             blocks: [
                 timeBlock(.warmup, "Oppvarming", minutes: 12, intensity: .easy),
                 timeBlock(.work, "30 sek raskt", minutes: 0.5, intensity: rpe(8),
-                          repetitions: 20, recoverySeconds: 30),
+                          repetitions: 20, recoverySeconds: 30, recoveryStyle: .activeJog),
                 timeBlock(.cooldown, "Nedjogging", minutes: 10, intensity: .easy)
             ]
         ),
@@ -444,7 +446,7 @@ final class RunningWorkoutLibraryStore: ObservableObject {
             blocks: [
                 timeBlock(.warmup, "Oppvarming", minutes: 12, intensity: .easy),
                 timeBlock(.work, "45 sek raskt", minutes: 0.75, intensity: rpe(8),
-                          repetitions: 15, recoverySeconds: 15),
+                          repetitions: 15, recoverySeconds: 15, recoveryStyle: .activeJog),
                 timeBlock(.cooldown, "Nedjogging", minutes: 10, intensity: .easy)
             ]
         ),
@@ -456,7 +458,7 @@ final class RunningWorkoutLibraryStore: ObservableObject {
             blocks: [
                 timeBlock(.warmup, "Oppvarming", minutes: 12, intensity: .easy),
                 timeBlock(.work, "3 min intervall", minutes: 3, intensity: rpe(8),
-                          repetitions: 5, recoverySeconds: 90),
+                          repetitions: 5, recoverySeconds: 90, recoveryStyle: .activeJog),
                 timeBlock(.cooldown, "Nedjogging", minutes: 10, intensity: .easy)
             ]
         ),
