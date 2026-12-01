@@ -313,9 +313,6 @@ struct ATHLTHCommunityV5View: View {
                     isActive: isActive
                 )
             }
-            HomeActiveFriendsStrip(isActive: isActive, showsFriendsOnlyHeading: true)
-                .padding(14)
-                .communityReferenceCard()
             shortcuts
             trainTogetherOverviewCard
             myClubsSection

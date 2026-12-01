@@ -1488,6 +1488,13 @@ struct ATHLTHHomeView: View {
                         }
                     )
 
+                    // Reuse the same mutual-follow strip, with one compact row.
+                    AnyView(HomeActiveFriendsStrip(
+                        isActive: isActive,
+                        showsFriendsOnlyHeading: true,
+                        compactHome: true
+                    ))
+
                     homeSocialStatusStrip
 
                     homeQuickStartAndCalendar

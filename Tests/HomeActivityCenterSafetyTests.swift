@@ -3,6 +3,14 @@ import XCTest
 @testable import ATHLTH
 
 final class HomeActivityCenterSafetyTests: XCTestCase {
+    func testCompactFriendsStripRetainsTouchTargetsAndReducesAvatarSize() {
+        XCTAssertGreaterThanOrEqual(ATHLTHFriendsStripLayout.compactTileWidth, 44)
+        XCTAssertGreaterThanOrEqual(ATHLTHFriendsStripLayout.compactTileMinHeight, 44)
+        XCTAssertLessThan(ATHLTHFriendsStripLayout.compactTileMinHeight, 104)
+        XCTAssertLessThan(ATHLTHFriendsStripLayout.compactAvatarSize,
+                          ATHLTHFriendsStripLayout.avatarSize(for: 86))
+    }
+
     func testStrengthWithoutMuscleGroupsShowsPhotographicFallback() {
         XCTAssertTrue(
             HomeStrengthArtworkPolicy.usesFallbackPhoto(.empty)

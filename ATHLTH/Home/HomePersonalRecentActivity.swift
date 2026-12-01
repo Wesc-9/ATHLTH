@@ -688,6 +688,9 @@ private struct HomeRecentActivityRevision:
 enum ATHLTHFriendsStripLayout {
     static let visibleCount = 5
     static let spacing: CGFloat = 6
+    static let compactTileWidth: CGFloat = 48
+    static let compactAvatarSize: CGFloat = 32
+    static let compactTileMinHeight: CGFloat = 54
 
     static func tileWidth(for availableWidth: CGFloat) -> CGFloat {
         max(1, (availableWidth - CGFloat(visibleCount - 1) * spacing) / CGFloat(visibleCount))
@@ -702,7 +705,9 @@ struct HomeActiveFriendsStrip: View {
     var isActive: Bool = true
     var showsAll: Bool = false
     var showsFriendsOnlyHeading: Bool = false
+    var compactHome: Bool = false
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
     @EnvironmentObject private var messaging: MessagingStore
@@ -842,12 +847,64 @@ struct HomeActiveFriendsStrip: View {
         return social.currentUserID
     }
 
+    private var usesCompactLayout: Bool {
+        compactHome && !showsAll && !dynamicTypeSize.isAccessibilitySize
+    }
+
+    private var compactRow: some View {
+        HStack(spacing: 8) {
+            NavigationLink {
+                AnyView(
+                    ScrollView {
+                        HomeActiveFriendsStrip(isActive: isActive, showsAll: true, showsFriendsOnlyHeading: true)
+                            .padding(16)
+                    }
+                    .navigationTitle(ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner"))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar(.visible, for: .navigationBar)
+                )
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHTheme.primaryText)
+                    Label(ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"), systemImage: "chevron.right")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                }
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: ATHLTHFriendsStripLayout.spacing) {
+                    ForEach(visibleFriends) { friend in
+                        friendTile(friend, width: ATHLTHFriendsStripLayout.compactTileWidth)
+                    }
+                }
+            }
+            .accessibilityIdentifier("athlth-home-friends-strip")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
+        .overlay {
+            RoundedRectangle(cornerRadius: 15)
+                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
+                .allowsHitTesting(false)
+        }
+    }
+
     var body: some View {
         // Keep the owner mounted even before relationship data arrives.
         // Previously all refresh work lived inside the nonempty branch,
         // which could never run when the strip was initially empty.
         VStack(alignment: .leading, spacing: 0) {
         if !visibleFriends.isEmpty {
+            Group {
+                if usesCompactLayout {
+                    compactRow
+                } else {
             VStack(alignment: .leading, spacing: 7) {
                 HStack {
                     Text(showsFriendsOnlyHeading
@@ -902,7 +959,9 @@ struct HomeActiveFriendsStrip: View {
                     .accessibilityIdentifier("athlth-community-friends-strip")
                 }
             }
-            .padding(.top, 2)
+                }
+            }
+            .padding(.top, usesCompactLayout ? 0 : 2)
             .onAppear { rememberFriends() }
             .onChange(of: social.mutualFollows.map(\.userID)) { _, _ in
                 rememberFriends()
@@ -948,8 +1007,25 @@ struct HomeActiveFriendsStrip: View {
                 ProgressView().controlSize(.small)
             }
             .foregroundStyle(ATHLTHTheme.mutedText)
-            .frame(height: 75, alignment: .top)
-            .padding(.top, 2)
+            .frame(height: usesCompactLayout ? 44 : 75, alignment: .center)
+            .padding(.top, usesCompactLayout ? 0 : 2)
+        } else if usesCompactLayout {
+            HStack {
+                Text(ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner"))
+                    .font(.subheadline.weight(.semibold))
+                Spacer(minLength: 8)
+                NavigationLink {
+                    SocialHubView(initialTab: .discover)
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Find friends", norwegian: "Finn venner"), systemImage: "person.badge.plus")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 10)
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
         } else {
             VStack(alignment: .leading, spacing: 9) {
                 Text(showsFriendsOnlyHeading
@@ -1023,7 +1099,9 @@ struct HomeActiveFriendsStrip: View {
     }
 
     private func friendTile(_ friend: SocialProfileCard, width: CGFloat = 86) -> some View {
-        let avatarSize = ATHLTHFriendsStripLayout.avatarSize(for: width)
+        let compact = usesCompactLayout
+        let avatarSize = compact ? ATHLTHFriendsStripLayout.compactAvatarSize
+            : ATHLTHFriendsStripLayout.avatarSize(for: width)
         let mutual = social.isMutualFollow(friend.userID)
         let hasVisibleStatus = mutual && (realtime.isTrainingNow(friend.userID) || realtime.isOnline(friend.userID))
         return Button {
@@ -1041,16 +1119,18 @@ struct HomeActiveFriendsStrip: View {
                     }
                 }
 
-                statusLabel(friend)
+                if !compact {
+                    statusLabel(friend)
+                }
                 Text(friend.resolvedName
                     .components(separatedBy: " ")
                     .first ?? friend.resolvedName)
-                    .font(.caption.weight(.medium))
+                    .font((compact ? Font.caption2 : Font.caption).weight(.medium))
                     .foregroundStyle(ATHLTHTheme.primaryText)
                     .lineLimit(1)
             }
             .frame(width: width)
-            .frame(minHeight: 104, alignment: .top)
+            .frame(minHeight: compact ? ATHLTHFriendsStripLayout.compactTileMinHeight : 104, alignment: .top)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
