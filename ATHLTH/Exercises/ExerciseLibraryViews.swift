@@ -273,7 +273,7 @@ struct ATHLTHExerciseBrowseFilters: Equatable {
     }
 
     mutating func toggleActivity(_ value: ATHLTHExerciseBrowseActivity?) {
-        let next = activity == value ? nil : value
+        let next = ATHLTHLibraryFilterLayout.toggled(activity, value, all: nil)
         self = Self(activity: next)
     }
 }
@@ -1753,16 +1753,7 @@ struct ExerciseLibraryView: View {
                                     runningCategory = runningCategory == category ? nil : category
                                 } label: {
                                     Text(category.title)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(runningCategory == category ? Color.white : ATHLTHPlanDesign.ink)
-                                        .padding(.horizontal, 13).frame(minHeight: 44)
-                                        .background(runningCategory == category ? ATHLTHPlanDesign.accentInk : Color.white, in: Capsule())
-                                        .overlay {
-                                            Capsule()
-                                                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: runningCategory == category ? 0 : 0.8)
-                                                .allowsHitTesting(false)
-                                        }
-                                        .contentShape(Rectangle())
+                                        .athlthLibraryFilterChrome(selected: runningCategory == category)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("exercise-running-category-" + category.rawValue)
@@ -1850,15 +1841,7 @@ struct ExerciseLibraryView: View {
                         .accessibilityHidden(true)
                 }
             }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(selected ? Color.white : ATHLTHPlanDesign.ink)
-            .padding(.horizontal, 13).frame(minHeight: 44)
-            .background(selected ? ATHLTHPlanDesign.accentInk : Color.white, in: Capsule())
-            .overlay {
-                Capsule().strokeBorder(ATHLTHPlanDesign.outline, lineWidth: selected ? 0 : 0.8)
-                    .allowsHitTesting(false)
-            }
-            .contentShape(Rectangle())
+            .athlthLibraryFilterChrome(selected: selected)
         }
         .buttonStyle(.plain)
         .accessibilityHint(selected && activity != nil
@@ -1879,11 +1862,10 @@ struct ExerciseLibraryView: View {
                         .font(.system(size: 12, weight: .medium))
                 } else if let muscle = ExerciseMuscleGroup(rawValue: value) {
                     ATHLTHMuscleGroupIcon(
-                        group: muscle, size: 25,
-                        tint: selected ? Color.white :
-                            ATHLTHPlanDesign.accentInk
+                        group: muscle, size: ATHLTHLibraryFilterLayout.muscleIconSize,
+                        tint: ATHLTHPlanDesign.accentInk
                     )
-                    .frame(width: 25, height: 27)
+                    .frame(width: ATHLTHLibraryFilterLayout.muscleIconSize, height: ATHLTHLibraryFilterLayout.muscleIconSize)
                     .accessibilityHidden(true)
                 } else {
                     Image(systemName:
@@ -1891,29 +1873,14 @@ struct ExerciseLibraryView: View {
                     )
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(
-                        selected ? Color.white : ATHLTHPlanDesign.accentInk
+                        ATHLTHPlanDesign.accentInk
                     )
-                    .frame(width: 25, height: 27)
+                    .frame(width: ATHLTHLibraryFilterLayout.muscleIconSize, height: ATHLTHLibraryFilterLayout.muscleIconSize)
                 }
                 Text(title)
                     .font(.caption.weight(selected ? .semibold : .medium))
             }
-                .foregroundStyle(
-                    selected ? Color.white : ATHLTHPlanDesign.ink
-                )
-                .lineLimit(1)
-                .padding(.horizontal, 13)
-                .frame(minHeight: 44)
-                .background(
-                    selected ? ATHLTHPlanDesign.accentInk : Color.white,
-                    in: Capsule()
-                )
-                .overlay {
-                    Capsule().strokeBorder(
-                        ATHLTHPlanDesign.outline,
-                        lineWidth: selected ? 0 : 0.8
-                    )
-                }
+            .athlthLibraryFilterChrome(selected: selected)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -1925,17 +1892,7 @@ struct ExerciseLibraryView: View {
             Image(systemName: "chevron.down")
                 .font(.system(size: 9, weight: .bold))
         }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(active ? .white : .primary)
-        .padding(.horizontal, 11)
-        .frame(minHeight: 44)
-        .background(
-            active
-                ? ATHLTHTheme.accent
-                : ATHLTHTheme.cardWarm
-                    .opacity(0.72),
-            in: Capsule()
-        )
+        .athlthLibraryFilterChrome(selected: active)
     }
 
     @ViewBuilder

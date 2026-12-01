@@ -2,6 +2,18 @@ import XCTest
 @testable import ATHLTH
 
 final class SimpleExerciseMuscleFilterTests: XCTestCase {
+    func testLibraryChipsUseOneHeightAndSmallerMuscleIcons() {
+        XCTAssertEqual(ATHLTHLibraryFilterLayout.height, 44)
+        XCTAssertLessThan(ATHLTHLibraryFilterLayout.muscleIconSize, ATHLTHLibraryFilterLayout.height)
+        XCTAssertGreaterThanOrEqual(ATHLTHLibraryFilterLayout.accessibilityHeight, ATHLTHLibraryFilterLayout.height)
+    }
+
+    func testSharedCategoryToggleReturnsToAll() {
+        XCTAssertEqual(ATHLTHLibraryFilterLayout.toggled("Running", "Running", all: "All"), "All")
+        XCTAssertEqual(ATHLTHLibraryFilterLayout.toggled("Running", "Strength", all: "All"), "Strength")
+    }
+
+
     func testTappingSelectedStrengthClearsAllDependentFilters() {
         var filters = ATHLTHExerciseBrowseFilters(activity: .strength, bodyPart: "Biceps", equipment: "Dumbbell")
         filters.toggleActivity(.strength)

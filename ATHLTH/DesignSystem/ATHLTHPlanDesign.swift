@@ -41,6 +41,46 @@ enum ATHLTHPlanDesign {
     }
 }
 
+/// One height, color and hit target for library activity and child filters.
+enum ATHLTHLibraryFilterLayout {
+    static let height: CGFloat = 44
+    static let accessibilityHeight: CGFloat = 58
+    static let muscleIconSize: CGFloat = 20
+
+    static func toggled<Value: Equatable>(_ current: Value, _ tapped: Value, all: Value) -> Value {
+        current == tapped ? all : tapped
+    }
+}
+
+private struct ATHLTHLibraryFilterChrome: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let selected: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(selected ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.ink)
+            .lineLimit(1)
+            .padding(.horizontal, 13)
+            .frame(height: dynamicTypeSize.isAccessibilitySize
+                ? ATHLTHLibraryFilterLayout.accessibilityHeight : ATHLTHLibraryFilterLayout.height)
+            .background(selected ? ATHLTHTheme.planPaleGold : ATHLTHAdvancedWorkoutPalette.paper, in: Capsule())
+            .overlay {
+                Capsule()
+                    .strokeBorder(selected ? ATHLTHTheme.premiumGold : ATHLTHPlanDesign.outline,
+                                  lineWidth: selected ? 1.2 : 0.8)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+    }
+}
+
+extension View {
+    func athlthLibraryFilterChrome(selected: Bool) -> some View {
+        modifier(ATHLTHLibraryFilterChrome(selected: selected))
+    }
+}
+
 /// Reusable low-cost plan surface. Ghost depth is deliberately restrained;
 /// content and accessibility contrast always take priority over blur effects.
 struct ATHLTHPlanSurface<Content: View>: View {

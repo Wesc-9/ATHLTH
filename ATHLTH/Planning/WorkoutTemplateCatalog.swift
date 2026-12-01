@@ -2913,21 +2913,10 @@ struct WorkoutTemplateLibraryView: View {
                     ForEach(categories.filter { activityScope != .other || $0 != "Running" }, id: \.self) {
                         category in
                         Button {
-                            selectedCategory = category
-                            // A hidden filter from the previous activity
-                            // must never silently exclude another category.
-                            if category != "Strength" {
-                                selectedMuscleFocus = "all"
-                                selectedStrengthMuscles.removeAll()
-                                selectedStrengthStyle = nil
-                                selectedWorkoutLevel = "all"
-                                selectedExerciseName = nil
-                            }
-                            if category != "Running" {
-                                selectedRunningType = nil
-                            }
-                            selectedWorkoutDuration = .any
-                            selectedDiscoverySort = .alphabetical
+                            selectedCategory = ATHLTHLibraryFilterLayout.toggled(selectedCategory, category, all: "All")
+                            clearStrengthFilters()
+                            selectedMuscleFocus = "all"
+                            selectedRunningType = nil
                         } label: {
                             filterChip(
                                 category == "Running"
@@ -2973,7 +2962,7 @@ struct WorkoutTemplateLibraryView: View {
                         WorkoutBlockGroupKind.superset, .circuit, .emom, .amrap
                     ], id: \.self) { style in
                         Button {
-                            selectedStrengthStyle = style
+                            selectedStrengthStyle = selectedStrengthStyle == style ? nil : style
                         } label: {
                             filterChip(style.title, systemImage: style.symbol,
                                        selected: selectedStrengthStyle == style)
@@ -3002,7 +2991,7 @@ struct WorkoutTemplateLibraryView: View {
                         ForEach(strengthFocuses, id: \.self) { focus in
                             Button {
                                 selectedCategory = "Strength"
-                                selectedMuscleFocus = focus
+                                selectedMuscleFocus = ATHLTHLibraryFilterLayout.toggled(selectedMuscleFocus, focus, all: "all")
                             } label: {
                                 filterChip(
                                     focusName(focus),
@@ -3025,7 +3014,7 @@ struct WorkoutTemplateLibraryView: View {
                         ForEach(strengthLevels, id: \.self) { level in
                             Button {
                                 selectedCategory = "Strength"
-                                selectedWorkoutLevel = level
+                                selectedWorkoutLevel = ATHLTHLibraryFilterLayout.toggled(selectedWorkoutLevel, level, all: "all")
                             } label: {
                                 filterChip(
                                     levelName(level),
@@ -3125,7 +3114,7 @@ struct WorkoutTemplateLibraryView: View {
                 .buttonStyle(.bordered)
                 .tint(ATHLTHPlanDesign.accentInk)
 
-                if hasDiscoveryFilters {
+                if initialCategory != nil && hasDiscoveryFilters {
                     Button {
                         clearStrengthFilters()
                     } label: {
@@ -3167,7 +3156,7 @@ struct WorkoutTemplateLibraryView: View {
                         }
                         ForEach(RunningWorkoutType.allCases) { type in
                             Button {
-                                selectedRunningType = type
+                                selectedRunningType = selectedRunningType == type ? nil : type
                             } label: {
                                 if selectedRunningType == type {
                                     Label(type.title, systemImage: "checkmark")
@@ -3242,7 +3231,7 @@ struct WorkoutTemplateLibraryView: View {
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("workout-sort-filter")
 
-                if hasDiscoveryFilters {
+                if initialCategory != nil && hasDiscoveryFilters {
                     Button {
                         selectedStrengthMuscles = []
                         selectedRunningType = nil
@@ -3447,21 +3436,7 @@ struct WorkoutTemplateLibraryView: View {
 
             Text(title)
         }
-        .font(.caption2.weight(.semibold))
-        .lineLimit(1)
-        .foregroundStyle(
-            selected
-                ? Color.white
-                : ATHLTHTheme.primaryText.opacity(0.82)
-        )
-        .padding(.horizontal, 10)
-        .frame(height: 31)
-        .background(
-            selected
-                ? ATHLTHPlanDesign.accentInk
-                : Color.white.opacity(0.86),
-            in: Capsule()
-        )
+        .athlthLibraryFilterChrome(selected: selected)
     }
 }
 

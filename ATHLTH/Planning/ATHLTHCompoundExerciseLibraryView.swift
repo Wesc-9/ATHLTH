@@ -201,18 +201,14 @@ struct ATHLTHCompoundExerciseLibraryView: View {
     private func categoryChip(
         _ category: ATHLTHCompoundExercise.Category?, _ title: String
     ) -> some View {
-        Button { selectedCategory = category } label: {
+        Button {
+            selectedCategory = ATHLTHLibraryFilterLayout.toggled(selectedCategory, category, all: nil)
+        } label: {
             Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(selectedCategory == category
-                    ? Color.white : ATHLTHPlanDesign.ink)
-                .padding(.horizontal, 13)
-                .frame(minHeight: 35)
-                .background(selectedCategory == category
-                    ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.selectedSurface,
-                    in: Capsule())
+                .athlthLibraryFilterChrome(selected: selectedCategory == category)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selectedCategory == category ? [.isSelected] : [])
     }
 }
 

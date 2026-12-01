@@ -2297,8 +2297,10 @@ struct TrainingPlanLibraryView: View {
                     Button {
                         searchFocused = false
                         withAnimation(.easeInOut(duration: 0.18)) {
-                            selectedCategory = selectedCategory == category ? "all" : category
-                            if selectedCategory == "all" { selectedMuscle = nil }
+                            selectedCategory = ATHLTHLibraryFilterLayout.toggled(selectedCategory, category, all: "all")
+                            selectedMuscle = nil
+                            sessionsPerWeekFilter = nil
+                            weeklySortAscending = nil
                         }
                     } label: {
                         categoryChip(
@@ -2322,20 +2324,7 @@ struct TrainingPlanLibraryView: View {
         selected: Bool
     ) -> some View {
         Label(title, systemImage: systemImage)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(selected ? Color.white : ink)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 39)
-            .background(selected ? ATHLTHPlanDesign.accentInk : Color.white.opacity(0.90),
-                        in: Capsule())
-            .overlay {
-                Capsule()
-                    .strokeBorder(
-                        selected ? Color.clear : ATHLTHPlanDesign.outline.opacity(0.50),
-                        lineWidth: 0.8
-                    )
-                    .allowsHitTesting(false)
-            }
+            .athlthLibraryFilterChrome(selected: selected)
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -2357,7 +2346,7 @@ struct TrainingPlanLibraryView: View {
                 }
                 ForEach(ExerciseMuscleGroup.allCases) { muscle in
                     Button {
-                        selectedMuscle = muscle
+                        selectedMuscle = selectedMuscle == muscle ? nil : muscle
                     } label: {
                         if selectedMuscle == muscle {
                             Label(muscle.title, systemImage: "checkmark")
