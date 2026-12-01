@@ -448,14 +448,16 @@ final class ATHLTHZonedPlanImportTests: XCTestCase {
                        "3 min maksimaltest")
         XCTAssertEqual(effort.durationSeconds, 180)
         XCTAssertEqual(effort.targetHeartRateZone, 5)
-        XCTAssertFalse(ATHLTHPlannedRunStepEditor.allowsActivitySelection(for: effort))
+        XCTAssertFalse(ATHLTHPlannedRunStepEditor.allowsRecoveryActivitySelection(for: effort))
         XCTAssertTrue(effort.notes?.contains("totaldistanse") == true)
         XCTAssertTrue(effort.notes?.contains("mellom 2:30 og 3:00") == true)
 
         let warmup = try XCTUnwrap(steps.first {
             $0.resolvedPhase == .warmup
         })
-        XCTAssertTrue(ATHLTHPlannedRunStepEditor.allowsActivitySelection(for: warmup))
+        XCTAssertFalse(ATHLTHPlannedRunStepEditor.allowsRecoveryActivitySelection(for: warmup))
+        XCTAssertEqual(warmup.kind, .run)
+        XCTAssertNotEqual(warmup.cardioActivity, .walking)
 
         let cooldown = steps.filter { $0.resolvedPhase == .cooldown }
         XCTAssertEqual(cooldown.count, 2)
@@ -498,7 +500,7 @@ final class ATHLTHZonedPlanImportTests: XCTestCase {
             ATHLTHZonedLocalization.normalizeLegacyImportedStep(repaired),
             repaired
         )
-        XCTAssertFalse(ATHLTHPlannedRunStepEditor.allowsActivitySelection(for: repaired))
+        XCTAssertFalse(ATHLTHPlannedRunStepEditor.allowsRecoveryActivitySelection(for: repaired))
 
         var cooldown = try XCTUnwrap(steps.last)
         // Simulate the unexpanded 10-minute row stored by older builds.
@@ -545,7 +547,7 @@ final class ATHLTHZonedPlanImportTests: XCTestCase {
             XCTAssertEqual(effort.title, expectedTitle, identifier)
             XCTAssertEqual(effort.durationSeconds, Double(expectedSeconds))
             XCTAssertFalse(
-                ATHLTHPlannedRunStepEditor.allowsActivitySelection(for: effort)
+                ATHLTHPlannedRunStepEditor.allowsRecoveryActivitySelection(for: effort)
             )
             XCTAssertNotNil(effort.notes)
         }
@@ -582,14 +584,14 @@ final class ATHLTHZonedPlanImportTests: XCTestCase {
             XCTAssertTrue(test.notes?.contains(sample.note) == true, sample.id)
             XCTAssertFalse(test.title.contains("Record"), sample.id)
             XCTAssertFalse(
-                ATHLTHPlannedRunStepEditor.allowsActivitySelection(for: test),
+                ATHLTHPlannedRunStepEditor.allowsRecoveryActivitySelection(for: test),
                 sample.id
             )
         }
     }
 
     @MainActor
-    func testOrdinaryRunStillOffersWalkingAndUserTitleIsPreserved() throws {
+    func testOrdinaryRunKeepsItsActivityAndUserTitleIsPreserved() throws {
         let source = try XCTUnwrap(ATHLTHZonedPlanLibrary.workouts.first {
             $0.id == "ASS-009"
         })
@@ -604,9 +606,15 @@ final class ATHLTHZonedPlanImportTests: XCTestCase {
             ATHLTHZonedLocalization.normalizeLegacyImportedStep(ordinary),
             ordinary
         )
-        XCTAssertTrue(
-            ATHLTHPlannedRunStepEditor.allowsActivitySelection(for: ordinary)
+        XCTAssertFalse(
+            ATHLTHPlannedRunStepEditor.allowsRecoveryActivitySelection(for: ordinary)
         )
+        XCTAssertEqual(ordinary.kind, .run)
+        XCTAssertNotEqual(ordinary.cardioActivity, .walking)
+        let edited = ATHLTHPlannedRunStepEditor.applying(.distance, to: ordinary)
+        XCTAssertEqual(edited.cardioActivity, ordinary.cardioActivity)
+        XCTAssertEqual(edited.title, ordinary.title)
+        XCTAssertEqual(edited.notes, ordinary.notes)
     }
 
     @MainActor

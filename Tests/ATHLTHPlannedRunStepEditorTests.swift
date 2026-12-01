@@ -2,6 +2,20 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHPlannedRunStepEditorTests: XCTestCase {
+    func testOnlyActiveRecoveryOffersActivitySelection() {
+        var step = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+        for activity in [WorkoutCardioActivity.running, .walking] {
+            step.cardioActivity = activity
+            step.activityTag = nil
+            XCTAssertFalse(ATHLTHPlannedRunStepEditor.allowsRecoveryActivitySelection(for: step))
+            step.activityTag = "active_recovery"
+            XCTAssertTrue(ATHLTHPlannedRunStepEditor.allowsRecoveryActivitySelection(for: step))
+        }
+        step.kind = .rest
+        XCTAssertFalse(ATHLTHPlannedRunStepEditor.allowsRecoveryActivitySelection(for: step))
+    }
+
+
     func testOpenRunAndWalkRemainOpenWithOptionalIntensityTargets() throws {
         for activity in [WorkoutCardioActivity.running, .walking] {
             var block = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()

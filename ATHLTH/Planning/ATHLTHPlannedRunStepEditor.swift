@@ -28,6 +28,12 @@ struct ATHLTHPlannedRunStepEditor: View {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
 
+    /// Ordinary run and walk steps are chosen separately when added.
+    /// Only active recovery can switch between walking and easy jogging.
+    static func allowsRecoveryActivitySelection(for block: WorkoutTemplateBlock) -> Bool {
+        block.isActiveRecovery
+    }
+
     // Both fields nil means manual completion, not a 1 km target.
     enum EndGoal: Hashable {
         case open, distance, time
@@ -108,7 +114,7 @@ struct ATHLTHPlannedRunStepEditor: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if block.isActiveRecovery {
+            if Self.allowsRecoveryActivitySelection(for: block) {
                 Picker(tr("Recovery activity", "Aktivitet i pausen"), selection: Binding(
                     get: { block.cardioActivity == .walking },
                     set: { block.cardioActivity = $0 ? .walking : .running }

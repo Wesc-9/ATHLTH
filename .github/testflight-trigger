@@ -398,3 +398,5 @@ ATHLTH 3.0.9 build 149 — retry after canonical main-section capture fix; all r
 ATHLTH 3.0.9 build 149 — retry with unique iPad screenshot evidence on reruns; retain all release gates.
 
 ATHLTH 3.1.0 build 150 — user-authorized TestFlight upload 2026-12-01. Source e3fd627e6a719935f98b5017aecac85022af76e8. Require all five exact-commit release gates, signed iPhone/iPad/Watch/widget archive, dSYM preservation and successful App Store Connect delivery. Do not bypass gates or modify frozen refs.
+
+ATHLTH 3.1.0 build 150 — authorized TestFlight retry 2026-12-01. Align stale zoned-plan XCTest references with actual active-recovery editor policy, preserve imported test titles and targets, and add coverage for separate run/walk and recovery steps. Require all five exact-commit release gates; no bypass or frozen ref changes.
