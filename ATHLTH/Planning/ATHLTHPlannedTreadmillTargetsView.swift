@@ -18,7 +18,8 @@ struct ATHLTHPlannedTreadmillTargetsView: View {
                 targetPaceSecondsPerKilometer: $block.targetPaceSecondsPerKilometer,
                 prefersSpeed: true,
                 defaultPace: 360,
-                treadmillDisplay: true
+                treadmillDisplay: true,
+                targetPaceMaxSecondsPerKilometer: $block.targetPaceMaxSecondsPerKilometer
             )
             Stepper(value: Binding(
                 get: { block.treadmillInclinePercent ?? 0 },

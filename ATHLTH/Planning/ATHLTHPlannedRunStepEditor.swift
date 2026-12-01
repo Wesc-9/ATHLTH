@@ -193,7 +193,8 @@ struct ATHLTHPlannedRunStepEditor: View {
                         targetPaceSecondsPerKilometer: $block.targetPaceSecondsPerKilometer,
                         prefersSpeed: block.isIndoor == true || block.cardioActivity == .walking,
                         defaultPace: block.cardioActivity == .walking ? 720 : 330,
-                        treadmillDisplay: false
+                        treadmillDisplay: false,
+                        targetPaceMaxSecondsPerKilometer: $block.targetPaceMaxSecondsPerKilometer
                     )
                 }
             }

@@ -193,6 +193,8 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
     /// Missing in historic templates; assume the main section except rests.
     var phase: WorkoutPhaseKind? = nil
     var targetPaceSecondsPerKilometer: Double? = nil
+    /// Optional slower bound, in the same canonical unit as the exact target.
+    var targetPaceMaxSecondsPerKilometer: Double? = nil
     /// Nil preserves historic automatic transition behavior.
     var manuallyAdvance: Bool? = nil
     var targetHeartRateZone: Int? = nil
@@ -298,6 +300,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         lhs.notes == rhs.notes &&
         lhs.phase == rhs.phase &&
         lhs.targetPaceSecondsPerKilometer == rhs.targetPaceSecondsPerKilometer &&
+        lhs.targetPaceMaxSecondsPerKilometer == rhs.targetPaceMaxSecondsPerKilometer &&
         lhs.manuallyAdvance == rhs.manuallyAdvance &&
         lhs.targetHeartRateZone == rhs.targetHeartRateZone &&
         lhs.assessmentMethod == rhs.assessmentMethod &&
@@ -359,6 +362,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         hasher.combine(notes)
         hasher.combine(phase)
         hasher.combine(targetPaceSecondsPerKilometer)
+        hasher.combine(targetPaceMaxSecondsPerKilometer)
         hasher.combine(manuallyAdvance)
         hasher.combine(targetHeartRateZone)
         hasher.combine(assessmentMethod)
@@ -428,6 +432,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         case notes
         case phase
         case targetPaceSecondsPerKilometer = "target_pace_seconds_per_km"
+        case targetPaceMaxSecondsPerKilometer = "target_pace_max_seconds_per_km"
         case manuallyAdvance = "manually_advance"
         case targetHeartRateZone = "target_hr_zone"
         case assessmentMethod = "assessment_method"

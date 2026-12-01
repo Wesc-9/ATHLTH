@@ -132,6 +132,10 @@ struct ATHLTHPlannedWorkoutStepRow: View {
             ) + " " + measurement.runningSpeedUnit +
                 " · " + paceText + " " + measurement.runningPaceUnit
         }
+        if let slow = block.targetPaceMaxSecondsPerKilometer, slow.isFinite, slow > secondsPerKm {
+            let end = Int(ATHLTHPlannedTreadmillTargets.displayPace(slow, measurement: measurement).rounded())
+            return paceText + "–" + String(format: "%d:%02d", end / 60, end % 60) + " " + measurement.runningPaceUnit
+        }
         return paceText + " " + measurement.runningPaceUnit
     }
 
@@ -243,7 +247,8 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(ATHLTHPlanDesign.ink)
                                     Text(([durationSummary] + [paceSummary, inclineSummary].compactMap { $0 } +
-                                        (zoneSummary == "–" ? [] : [zoneSummary]))
+                                        (zoneSummary == "–" ? [] : [zoneSummary]) +
+                                        (block.manuallyAdvance == true ? [ATHLTHLocalization.choose(english: "Manual", norwegian: "Manuell")] : []))
                                         .joined(separator: " · "))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)

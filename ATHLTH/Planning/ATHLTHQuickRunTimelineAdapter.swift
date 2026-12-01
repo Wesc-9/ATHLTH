@@ -258,7 +258,7 @@ enum ATHLTHQuickRunTimelineAdapter {
                 durationSeconds: block.durationSeconds,
                 intensityText: effort,
                 targetPaceMinSecondsPerKilometer: pace,
-                targetPaceMaxSecondsPerKilometer: pace,
+                targetPaceMaxSecondsPerKilometer: pace.map { max($0, block.targetPaceMaxSecondsPerKilometer ?? $0) },
                 phase: phase,
                 targetHeartRateZone: block.targetHeartRateZone,
                 targetTreadmillInclinePercent: block.treadmillInclinePercent,

@@ -10,17 +10,20 @@ struct ATHLTHPlannedPaceTargetView: View {
     let prefersSpeed: Bool
     let defaultPace: Double
     let treadmillDisplay: Bool
+    private var targetPaceMaxSecondsPerKilometer: Binding<Double?>?
 
     init(
         targetPaceSecondsPerKilometer: Binding<Double?>,
         prefersSpeed: Bool = false,
         defaultPace: Double = 330,
-        treadmillDisplay: Bool = false
+        treadmillDisplay: Bool = false,
+        targetPaceMaxSecondsPerKilometer: Binding<Double?>? = nil
     ) {
         _targetPaceSecondsPerKilometer = targetPaceSecondsPerKilometer
         self.prefersSpeed = prefersSpeed
         self.defaultPace = defaultPace
         self.treadmillDisplay = treadmillDisplay
+        self.targetPaceMaxSecondsPerKilometer = targetPaceMaxSecondsPerKilometer
     }
 
     private func tr(_ en: String, _ no: String) -> String {
@@ -49,6 +52,7 @@ struct ATHLTHPlannedPaceTargetView: View {
             set: { enabled in
                 targetPaceSecondsPerKilometer = enabled
                     ? (targetPaceSecondsPerKilometer ?? defaultPace) : nil
+                if !enabled { targetPaceMaxSecondsPerKilometer?.wrappedValue = nil }
             }
         )
     }
@@ -186,6 +190,37 @@ struct ATHLTHPlannedPaceTargetView: View {
                     }
                 }
 
+                if let upper = targetPaceMaxSecondsPerKilometer,
+                   let lower = targetPaceSecondsPerKilometer,
+                   lower.isFinite, (144...3_600).contains(lower) {
+                    Toggle(tr("Pace range", "Tempointervall"), isOn: Binding(
+                        get: { upper.wrappedValue != nil },
+                        set: { enabled in
+                            upper.wrappedValue = enabled ? min(3_600, lower + 20) : nil
+                        }
+                    ))
+                    .tint(ATHLTHTrainDesign.bronze)
+                    if let bound = upper.wrappedValue, bound.isFinite {
+                        let slow = min(3_600, max(lower, bound))
+                        let display = Int(ATHLTHPlannedTreadmillTargets.displayPace(slow, measurement: measurement).rounded())
+                        let displaySpeed = ATHLTHPlannedTreadmillTargets.displaySpeed(
+                            ATHLTHPlannedTreadmillTargets.speed(forPace: slow), measurement: measurement)
+                        Stepper(value: Binding(
+                            get: { slow },
+                            set: { upper.wrappedValue = min(max($0, lower), 3_600) }
+                        ), in: lower...3_600, step: 5) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(tr("Slowest pace", "Laveste fart"))
+                                    .font(.subheadline)
+                                Text(isPaceMode
+                                     ? String(format: "%d:%02d", display / 60, display % 60) + " " + measurement.runningPaceUnit
+                                     : displaySpeed.formatted(.number.precision(.fractionLength(1)).locale(locale)) + " " + measurement.runningSpeedUnit)
+                                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                            }
+                        }
+                    }
+                }
+
                 if !treadmillDisplay, let savedPace = targetPaceSecondsPerKilometer, savedPace > 0 {
                     let displaySpeed = ATHLTHPlannedTreadmillTargets.displaySpeed(
                         ATHLTHPlannedTreadmillTargets.speed(forPace: savedPace),
@@ -207,6 +242,14 @@ struct ATHLTHPlannedPaceTargetView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
+            }
+        }
+        .onChange(of: targetPaceSecondsPerKilometer) { _, value in
+            if let value, let upper = targetPaceMaxSecondsPerKilometer,
+               let previous = upper.wrappedValue, previous < value {
+                upper.wrappedValue = value
+            } else if value == nil {
+                targetPaceMaxSecondsPerKilometer?.wrappedValue = nil
             }
         }
     }

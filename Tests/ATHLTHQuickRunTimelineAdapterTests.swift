@@ -27,6 +27,8 @@ final class ATHLTHQuickRunTimelineAdapterTests: XCTestCase {
     func testManualTimedStepKeepsTargetAcrossTransfer() throws {
         var step = block("Manual run", phase: .main, seconds: 300)
         step.manuallyAdvance = true
+        step.targetPaceSecondsPerKilometer = 320
+        step.targetPaceMaxSecondsPerKilometer = 340
         let restored = try JSONDecoder().decode(WorkoutTemplateBlock.self, from: JSONEncoder().encode(step))
         XCTAssertEqual(restored, step)
         let transfer = try XCTUnwrap(ATHLTHQuickRunTimelineAdapter.transfer(
@@ -36,6 +38,8 @@ final class ATHLTHQuickRunTimelineAdapterTests: XCTestCase {
         XCTAssertEqual(received.measure, .time)
         XCTAssertEqual(received.durationSeconds, 300)
         XCTAssertEqual(received.manuallyAdvance, true)
+        XCTAssertEqual(received.targetPaceMinSecondsPerKilometer, 320)
+        XCTAssertEqual(received.targetPaceMaxSecondsPerKilometer, 340)
         XCTAssertFalse(ATHLTHRunningStepEngine.isCompleted(
             step: received, elapsedTime: 400, distanceMeters: 1000,
             stepStartElapsedTime: 0, stepStartDistanceMeters: 0

@@ -327,6 +327,7 @@ enum ATHLTHUnifiedWorkout {
                 target.intensity.paceMinSecondsPerKilometer,
             targetHeartRateZone: target.intensity.heartRateZone
         )
+        block.targetPaceMaxSecondsPerKilometer = target.intensity.paceMaxSecondsPerKilometer
         block.treadmillInclinePercent = target.treadmillInclinePercent
         if target.treadmillInclinePercent != nil { block.isIndoor = true }
         return block
