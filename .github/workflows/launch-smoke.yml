@@ -67,6 +67,7 @@ on:
       - release/v3.0.9
       - release/v3.1.0
       - release/v3.1.1
+      - release/v3.1.2
     paths:
       - ATHLTH/**/*.swift
       - ATHLTHWidgets/**/*.swift

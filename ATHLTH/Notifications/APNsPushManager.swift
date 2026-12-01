@@ -127,6 +127,9 @@ final class APNsPushManager: ObservableObject {
     @Published private(set) var lastRegistrationError: String?
     @Published private(set) var isRegisteredWithBackend = false
     @Published private(set) var hasDeviceToken = false
+    // Current-process APNs registration is confirmed by UIApplicationDelegate.
+    // Never query PushKit synchronously on the main actor: the daemon may
+    // be unavailable or stalled during cold launch or foreground navigation.
     @Published private(set) var isSystemRegistered = false
     @Published private(set) var lastBackendSyncAt: Date?
     @Published private(set) var pendingNavigationTarget:
@@ -145,6 +148,7 @@ final class APNsPushManager: ObservableObject {
         ATHLTHPlusGrantNotificationRoute?
 
     private let client: SupabaseClient
+    private let defaults: UserDefaults
     private var deviceTokenHex: String?
     private var lastSystemRegistrationRequestAt: Date?
     private var registrationRetryTask: Task<Void, Never>?
@@ -152,17 +156,18 @@ final class APNsPushManager: ObservableObject {
     private static let storedTokenKey =
         "athlth.apns.deviceToken.v1"
 
-    private init(client: SupabaseClient = SupabaseEnvironment.client) {
+    // The production singleton uses standard defaults; isolated tests can
+    // supply their own cache without contacting the notification service.
+    init(client: SupabaseClient = SupabaseEnvironment.client,
+         defaults: UserDefaults = .standard) {
         self.client = client
+        self.defaults = defaults
         self.deviceTokenHex =
-            UserDefaults.standard.string(
-                forKey: Self.storedTokenKey
-            )
+            defaults.string(forKey: Self.storedTokenKey)
         self.hasDeviceToken =
             !(self.deviceTokenHex?.isEmpty ?? true)
-        self.isSystemRegistered =
-            UIApplication.shared
-                .isRegisteredForRemoteNotifications
+        // A saved token is not confirmation of registration in this process.
+        // The app delegate will update isSystemRegistered after registration.
     }
 
     var environmentLabel: String {
@@ -319,10 +324,7 @@ final class APNsPushManager: ObservableObject {
         deviceTokenHex = token
         hasDeviceToken = !token.isEmpty
         isSystemRegistered = true
-        UserDefaults.standard.set(
-            token,
-            forKey: Self.storedTokenKey
-        )
+        defaults.set(token, forKey: Self.storedTokenKey)
 
         Task {
             await syncCurrentToken()
@@ -351,10 +353,6 @@ final class APNsPushManager: ObservableObject {
     /// Apple recommends requesting alert permission before APNs registration;
     /// this method therefore registers only when permission is already allowed.
     func repairRegistrationIfAuthorized() async {
-        isSystemRegistered =
-            UIApplication.shared
-                .isRegisteredForRemoteNotifications
-
         guard await systemNotificationsAllowed()
         else {
             await refreshBackendRegistrationStatus()
@@ -486,10 +484,8 @@ final class APNsPushManager: ObservableObject {
                 // The access request still works through in-app polling.
             }
 
+            // A successful backend write does not prove APNs registration.
             isRegisteredWithBackend = true
-            isSystemRegistered =
-                UIApplication.shared
-                    .isRegisteredForRemoteNotifications
             lastBackendSyncAt = Date()
             lastRegistrationError = nil
             registrationRetryTask?
@@ -521,11 +517,10 @@ final class APNsPushManager: ObservableObject {
         lastSystemRegistrationRequestAt =
             now
 
+        // Request registration using UIKit on the main actor. The delegate
+        // reports success/failure asynchronously; do not poll the daemon.
         UIApplication.shared
             .registerForRemoteNotifications()
-        isSystemRegistered =
-            UIApplication.shared
-                .isRegisteredForRemoteNotifications
     }
 
     private func systemNotificationsAllowed()

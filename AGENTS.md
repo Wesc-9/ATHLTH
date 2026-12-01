@@ -1,3 +1,12 @@
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-02 — 3.1.2)
+
+- Current active development: `release/v3.1.2` (build 152). All new fixes, features and tests belong here.
+- Freeze 3.1.0 build 150 at `de7860ecbcb94bf05f84cc36cad390c8a37d884b` on `release/v3.1.0`, `locked/v3.1.0-final` and `backup/v3.1.0-locked-before-v3.1.2`. TestFlight run 46764519953 verified successful App Store Connect upload, internal-only, with a user-authorized one-time exception for the sole UI process-ID failure in build run 46745691649 (3995 unit tests and 5 other UI tests passed; all four other acceptance workflows passed). Apple processing/tester availability is separate. Preserve earlier `locked/v3.1.0` and `backup/v3.1.0-locked-before-v3.1.1` as historical snapshots, not the final uploaded source.
+- Freeze 3.1.1 build 151 at `cd085a612f7f294713919d003cd41858d8f0a636` on `release/v3.1.1`, `locked/v3.1.1` and `backup/v3.1.1-locked-before-v3.1.2`. Build, backend, hybrid/Watch and iPhone checks passed; iPad 11-inch smoke timed out in run 46714101158. No TestFlight upload for 3.1.1.
+- Do not modify or move these frozen refs. Freeze is by repository policy and preservation refs, not administrator-enforced branch protection.
+- 3.1.2 starts from 3.1.1 and incorporates the 3.1.0 APNs startup fix and its regression test; do not carry over the one-time TestFlight exception. All ordinary acceptance checks remain mandatory. Preserve shared iPhone/iPad/watchOS workout engine and single recording owner. No 3.1.2 TestFlight upload without fresh explicit authorization; configure and verify the release-specific strict upload gate when authorized.
+- Routine CI validation is enabled for 3.1.2.
+
 # ACTIVE ATHLTH DEVELOPMENT (2026-12-01 — 3.1.1)
 
 - Current active development: `release/v3.1.1` (build 151). All new fixes, features and tests belong here.

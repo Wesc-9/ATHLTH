@@ -3,6 +3,25 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHWorkoutInvitationPushRouteTests: XCTestCase {
+    @MainActor
+    func testPushManagerStartsWithUnconfirmedSystemRegistrationEvenWithCachedToken() throws {
+        let suite = "athlth.tests.push-startup.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let empty = APNsPushManager(defaults: defaults)
+        XCTAssertFalse(empty.hasDeviceToken)
+        XCTAssertFalse(empty.isSystemRegistered)
+        XCTAssertFalse(empty.isRegisteredWithBackend)
+
+        defaults.set("aabbccdd", forKey: "athlth.apns.deviceToken.v1")
+        let cached = APNsPushManager(defaults: defaults)
+        XCTAssertTrue(cached.hasDeviceToken)
+        XCTAssertFalse(cached.isSystemRegistered,
+                       "A cached token cannot establish current-process APNs registration.")
+        XCTAssertFalse(cached.isRegisteredWithBackend)
+    }
+
     func testRemoteWorkoutInviteResolvesInboxWithAccountAndSession() {
         let sessionID = UUID()
         let recipientID = UUID()
