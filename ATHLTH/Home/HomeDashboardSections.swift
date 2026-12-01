@@ -6165,6 +6165,9 @@ enum ATHLTHHomeQuickCaptureChoice: String {
 /// A small, local-only entry card; the Train tab owns all setup and capture.
 struct ATHLTHHomeQuickStartCard: View {
     typealias Category = ATHLTHTrainAllWorkoutCategoriesSheet.Category
+    static let compactHeight: CGFloat = 126
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     let accountID: UUID
     let isActive: Bool
     let occupied: Bool
@@ -6204,20 +6207,27 @@ struct ATHLTHHomeQuickStartCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 2) {
                 Text(ATHLTHLocalization.choose(english: "Train now", norwegian: "Tren nå"))
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(ATHLTHTrainDesign.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
+                allModesButton
                 devicePicker
             }
 
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 6))
+            layout {
             ForEach(favorites) { category in
                 Button {
                     launch(category, choice: selectedDevice)
                 } label: {
-                    shortcut(title: category.title, icon: category.icon, all: false)
+                    shortcut(title: category.title, icon: category.icon)
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
@@ -6242,16 +6252,10 @@ struct ATHLTHHomeQuickStartCard: View {
                 .disabled(occupied)
                 .accessibilityIdentifier("athlth-home-quick-start-\(category.rawValue)")
             }
-            Button(action: onAll) {
-                shortcut(title: ATHLTHLocalization.choose(english: "All workout modes", norwegian: "Alle treningsmodus"),
-                         icon: "square.grid.2x2", all: true)
             }
-            .buttonStyle(.plain)
-            .disabled(occupied)
-            .accessibilityIdentifier("athlth-home-quick-start-all")
         }
         .padding(10)
-        .frame(maxWidth: .infinity, minHeight: 175, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: Self.compactHeight, alignment: .topLeading)
         .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -6274,6 +6278,22 @@ struct ATHLTHHomeQuickStartCard: View {
         .accessibilityIdentifier("athlth-home-quick-start-card")
     }
 
+    private var allModesButton: some View {
+        Button(action: onAll) {
+            Image(systemName: "square.grid.2x2")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .frame(width: 28, height: 26)
+                .background(ATHLTHTrainDesign.canvas.opacity(0.55), in: Capsule())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(occupied)
+        .accessibilityLabel(ATHLTHLocalization.choose(english: "All workout modes", norwegian: "Alle treningsmodus"))
+        .accessibilityIdentifier("athlth-home-quick-start-all")
+    }
+
     private var devicePicker: some View {
         Button {
             if loadedOwner != accountID {
@@ -6286,8 +6306,9 @@ struct ATHLTHHomeQuickStartCard: View {
             Image(systemName: selectedDevice == .appleWatch ? "applewatch" : "iphone")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .frame(width: 32, height: 26)
+                .frame(width: 28, height: 26)
                 .background(ATHLTHTrainDesign.canvas.opacity(0.55), in: Capsule())
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -6309,31 +6330,30 @@ struct ATHLTHHomeQuickStartCard: View {
         onSelect(category, choice)
     }
 
-    private func shortcut(title: String, icon: String, all: Bool) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .frame(width: 19)
-                .accessibilityHidden(true)
+    private func shortcut(title: String, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.subheadline.weight(.medium))
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                Image(systemName: "play.fill")
+                    .font(.system(size: 9, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(ATHLTHTrainDesign.bronze)
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.caption2.weight(.semibold))
                 .foregroundStyle(ATHLTHTrainDesign.ink)
-                .lineLimit(2)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .minimumScaleFactor(0.85)
-                .multilineTextAlignment(.leading)
-            Spacer(minLength: 1)
-            Image(systemName: all ? "chevron.right" : "play.fill")
-                .font(.system(size: all ? 8 : 10, weight: .semibold))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .accessibilityHidden(true)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 6)
-        .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
-        .background(
-            all ? ATHLTHTrainDesign.paleGold.opacity(0.16) : ATHLTHTrainDesign.canvas.opacity(0.45),
-            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-        )
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .background(ATHLTHTrainDesign.canvas.opacity(0.45),
+                    in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         .contentShape(Rectangle())
     }
 }

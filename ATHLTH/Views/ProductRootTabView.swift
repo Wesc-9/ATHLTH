@@ -2361,9 +2361,6 @@ struct ATHLTHHomeView: View {
         return homeRecordedWorkouts.filter { interval.contains($0.startDate) }
     }
 
-    // Two real scheduled workouts fit in both compact Home cards.
-    // Keep a little breathing room for localized titles.
-    private let homeCalendarContentMinHeight: CGFloat = 70
 
     private var homeChallengeInvitationCount: Int {
         challenges.incomingInvitations(for: session.profile.userID).count
@@ -2574,7 +2571,10 @@ struct ATHLTHHomeView: View {
     }
 
     private var homeQuickStartAndCalendar: some View {
-        HStack(alignment: .top, spacing: 10) {
+        let layout = homeDynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        return layout {
             ATHLTHHomeQuickStartCard(
                 accountID: session.profile.userID,
                 isActive: isActive,
@@ -2623,7 +2623,8 @@ struct ATHLTHHomeView: View {
 
     private var homeTodayCalendarCard: some View {
         let entries = Array(homeAgendaEntries.prefix(4))
-        return VStack(alignment: .leading, spacing: 8) {
+        let height: CGFloat = homeDynamicTypeSize.isAccessibilitySize ? 175 : ATHLTHHomeQuickStartCard.compactHeight
+        return VStack(alignment: .leading, spacing: 4) {
             Button {
                 showingHomeTodayCalendarAll = true
             } label: {
@@ -2634,7 +2635,7 @@ struct ATHLTHHomeView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.80)
                     Spacer(minLength: 2)
-                    Text("Se alle")
+                    Text(ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"))
                         .lineLimit(1)
                         .fixedSize()
                         .font(.system(size: 9.5, weight: .semibold))
@@ -2643,21 +2644,23 @@ struct ATHLTHHomeView: View {
                         .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(ATHLTHTheme.accentDeep)
                 }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
             if entries.isEmpty {
-                VStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .center, spacing: 3) {
                     Image(systemName: "calendar")
-                        .font(.system(size: 19, weight: .light))
+                        .font(.system(size: 16, weight: .light))
                         .foregroundStyle(ATHLTHTrainDesign.bronze)
                     Text(ATHLTHLocalization.choose(
-                        english: "Nothing on the calendar", norwegian: "Ingen aktiviteter i kalenderen"))
+                        english: "No upcoming activities", norwegian: "Ingen kommende aktiviteter"))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(ATHLTHTrainDesign.secondary)
                         .multilineTextAlignment(.center)
                 }
-                .frame(maxWidth: .infinity, minHeight: homeCalendarContentMinHeight, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
@@ -2678,7 +2681,7 @@ struct ATHLTHHomeView: View {
             }
         }
         .padding(10)
-        .frame(maxWidth: .infinity, minHeight: 175, maxHeight: 175, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
         .background(ATHLTHTrainDesign.paper,
                     in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
