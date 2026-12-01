@@ -232,6 +232,8 @@ struct ATHLTHAudioCoachActiveListView: View {
                         .padding(17)
                         .background(.white, in: RoundedRectangle(cornerRadius: 19))
                 }
+            }
+            if draft.enabled || globalScope {
                 settingsCard
             }
             Text(globalScope
@@ -1104,10 +1106,10 @@ private struct ATHLTHCoachSettingsSheet: View {
                 .font(.caption).foregroundStyle(dim)
             HStack {
                 Button(tr("Enable all", "Slå på alle")) {
-                    for index in draft.customRules.indices { draft.customRules[index].announceCommandName = true }
+                    ATHLTHCoachSettingsEditing.setCommandNames(true, in: &draft)
                 }
                 Button(tr("Disable all", "Slå av alle")) {
-                    for index in draft.customRules.indices { draft.customRules[index].announceCommandName = nil }
+                    ATHLTHCoachSettingsEditing.setCommandNames(false, in: &draft)
                 }
             }
             .buttonStyle(.bordered)
@@ -1252,6 +1254,21 @@ private struct ATHLTHCoachSettingsSheet: View {
     }
 
     private func resetSound() {
+        ATHLTHCoachSettingsEditing.resetSound(in: &draft)
+        if output != nil { output = .automatic }
+    }
+}
+
+/// Pure value edits; the containing sheet decides whether to commit or discard.
+@MainActor
+enum ATHLTHCoachSettingsEditing {
+    static func setCommandNames(_ enabled: Bool, in draft: inout AudioCoachDraft) {
+        for index in draft.customRules.indices {
+            draft.customRules[index].announceCommandName = enabled ? true : nil
+        }
+    }
+
+    static func resetSound(in draft: inout AudioCoachDraft) {
         let defaults = AudioCoachDraft()
         draft.language = defaults.language
         draft.voiceIdentifier = defaults.voiceIdentifier
@@ -1262,6 +1279,5 @@ private struct ATHLTHCoachSettingsSheet: View {
         draft.muteOtherAudio = defaults.muteOtherAudio
         draft.guidanceQuietPeriodSeconds = defaults.guidanceQuietPeriodSeconds
         draft.smartPrompts.talkFrequency = defaults.smartPrompts.talkFrequency
-        if output != nil { output = .automatic }
     }
 }

@@ -4,6 +4,30 @@ import XCTest
 
 @MainActor
 final class ATHLTHGuidanceStudioConfigurationTests: XCTestCase {
+    func testStagedCoachSettingsKeepOriginalAndPreserveRuleIdentity() {
+        var original = AudioCoachDraft()
+        let rule = ATHLTHAudioCoachRule(trigger: .time, metric: .date, interval: 60)
+        original.speechVolume = 0.8
+        original.customRules = [rule]
+        original.coachGroups = [ATHLTHAudioCoachGroup(name: "Test", ruleIDs: [rule.id])]
+        var staged = original
+        staged.speechVolume = 0.35
+        ATHLTHCoachSettingsEditing.setCommandNames(true, in: &staged)
+        XCTAssertNil(original.customRules.first?.announceCommandName)
+        XCTAssertEqual(staged.customRules.first?.announceCommandName, true)
+        XCTAssertEqual(staged.customRules.first?.id, rule.id)
+        XCTAssertEqual(staged.coachGroups, original.coachGroups)
+        XCTAssertEqual(staged.customRules.first?.interval, rule.interval)
+        XCTAssertEqual(original.speechVolume, 0.8)
+        XCTAssertEqual(staged.speechVolume, 0.35)
+        ATHLTHCoachSettingsEditing.resetSound(in: &staged)
+        XCTAssertEqual(staged.speechVolume, AudioCoachDraft().speechVolume)
+        XCTAssertEqual(staged.customRules.first?.announceCommandName, true)
+        XCTAssertEqual(staged.coachGroups, original.coachGroups)
+        ATHLTHCoachSettingsEditing.setCommandNames(false, in: &staged)
+        XCTAssertEqual(staged.customRules, original.customRules)
+    }
+
     func testSessionZoneAnnouncementIsIndependentOfSpokenBPM() {
         var draft = AudioCoachDraft()
         draft.enabled = true
