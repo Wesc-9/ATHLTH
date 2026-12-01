@@ -12,6 +12,15 @@ final class SimpleExerciseMuscleFilterTests: XCTestCase {
         XCTAssertEqual(filters.equipment, "All")
     }
 
+    func testOnlyStrengthOrExercisePickerShowsEquipmentFilterRow() {
+        XCTAssertFalse(ATHLTHExerciseBrowseFilters().showsEquipmentFilter(isSelectingExercise: false))
+        for activity in ATHLTHExerciseBrowseActivity.allCases {
+            let filters = ATHLTHExerciseBrowseFilters(activity: activity)
+            XCTAssertEqual(filters.showsEquipmentFilter(isSelectingExercise: false), activity == .strength)
+            XCTAssertTrue(filters.showsEquipmentFilter(isSelectingExercise: true))
+        }
+    }
+
     func testTappingSelectedRunningClearsIntervalFilter() {
         var filters = ATHLTHExerciseBrowseFilters(activity: .running, runningCategory: .intervals)
         filters.toggleActivity(.running)

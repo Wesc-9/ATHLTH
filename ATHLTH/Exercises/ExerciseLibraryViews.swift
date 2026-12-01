@@ -268,6 +268,10 @@ struct ATHLTHExerciseBrowseFilters: Equatable {
     var equipment = "All"
     var runningCategory: ATHLTHCompoundExercise.Category?
 
+    func showsEquipmentFilter(isSelectingExercise: Bool) -> Bool {
+        isSelectingExercise || activity == .strength
+    }
+
     mutating func toggleActivity(_ value: ATHLTHExerciseBrowseActivity?) {
         let next = activity == value ? nil : value
         self = Self(activity: next)
@@ -1753,8 +1757,15 @@ struct ExerciseLibraryView: View {
                                         .foregroundStyle(runningCategory == category ? Color.white : ATHLTHPlanDesign.ink)
                                         .padding(.horizontal, 13).frame(minHeight: 44)
                                         .background(runningCategory == category ? ATHLTHPlanDesign.accentInk : Color.white, in: Capsule())
+                                        .overlay {
+                                            Capsule()
+                                                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: runningCategory == category ? 0 : 0.8)
+                                                .allowsHitTesting(false)
+                                        }
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("exercise-running-category-" + category.rawValue)
                                 .accessibilityAddTraits(runningCategory == category ? [.isSelected] : [])
                                 .id("running-" + category.rawValue)
                             }
@@ -1782,51 +1793,36 @@ struct ExerciseLibraryView: View {
                 english: "Activity and exercise filters", norwegian: "Treningsform og øvelsesfiltre"
             ))
 
-            if onSelect != nil || browseActivity != nil ||
-                selectedBodyPart != "All" || selectedEquipment != "All" {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    if onSelect != nil || browseActivity == .strength {
-                    Button {
-                        equipmentFilterPresentation = ATHLTHEquipmentFilterPresentation(
-                            options: ATHLTHEquipmentFilterOption.make(
-                                values: library.equipmentOptions,
-                                title: library.localizedEquipmentTitle
-                            )
-                        )
-                    } label: {
-                        filterChip(
-                            selectedEquipment == "All"
-                                ? ATHLTHLocalization.choose(
-                                    english: "Equipment",
-                                    norwegian: "Utstyr"
+            if browseFilters.showsEquipmentFilter(isSelectingExercise: onSelect != nil) {
+                // Running, walking and other categories need no second row.
+                // Strength can clear equipment via its existing All option;
+                // tapping the pinned parent clears all its dependent filters.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        Button {
+                            equipmentFilterPresentation = ATHLTHEquipmentFilterPresentation(
+                                options: ATHLTHEquipmentFilterOption.make(
+                                    values: library.equipmentOptions,
+                                    title: library.localizedEquipmentTitle
                                 )
-                                : library.localizedEquipmentTitle(selectedEquipment),
-                            active: selectedEquipment != "All"
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("exercise-equipment-filter")
-                    .anchorPreference(key: ATHLTHEquipmentFilterAnchor.self, value: .bounds) { $0 }
-                    }
-
-                    if selectedBodyPart != "All" || selectedEquipment != "All" ||
-                       browseActivity != nil {
-                        Button(
-                            ATHLTHLocalization.choose(
-                                english: "Clear",
-                                norwegian: "Nullstill"
                             )
-                        ) {
-                            clearBrowseFilters()
+                        } label: {
+                            filterChip(
+                                selectedEquipment == "All"
+                                    ? ATHLTHLocalization.choose(
+                                        english: "Equipment",
+                                        norwegian: "Utstyr"
+                                    )
+                                    : library.localizedEquipmentTitle(selectedEquipment),
+                                active: selectedEquipment != "All"
+                            )
                         }
-                        .font(.caption.weight(.semibold))
-                        .frame(minHeight: 44)
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("exercise-equipment-filter")
+                        .anchorPreference(key: ATHLTHEquipmentFilterAnchor.self, value: .bounds) { $0 }
                     }
                 }
-            }
-            // Keep the second horizontal filter strip compact as well.
-            .frame(height: dynamicTypeSize.isAccessibilitySize ? 62 : 44)
+                .frame(height: dynamicTypeSize.isAccessibilitySize ? 62 : 44)
             }
         }
         .padding(.horizontal)
