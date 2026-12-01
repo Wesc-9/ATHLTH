@@ -4625,6 +4625,7 @@ private struct SessionTrainingPartnerSelectionSheet: View {
     @EnvironmentObject private var social: SocialStore
 
     @Binding var selectedPartnerID: UUID?
+    var allowsSolo = true
     @State private var searchText = ""
 
     private var filteredPartners: [SocialProfileCard] {
@@ -4641,6 +4642,7 @@ private struct SessionTrainingPartnerSelectionSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                if allowsSolo {
                 Section {
                     Button {
                         selectedPartnerID = nil
@@ -4669,6 +4671,7 @@ private struct SessionTrainingPartnerSelectionSheet: View {
                         }
                     }
                     .buttonStyle(.plain)
+                }
                 }
 
                 Section {
@@ -5072,8 +5075,6 @@ struct SessionEditorView: View {
     @State private var partnerPlanningExpanded = false
     @State private var showingAllTrainingPartners = false
     @State private var allowInviteeExercises = false
-    @State private var invitationPaceMode = "none"
-    @State private var invitationPaceText = ""
     @State private var directPartnerID: UUID?
     @State private var directSetupName = ""
     @State private var directSetupIndoor = false
@@ -6190,8 +6191,8 @@ struct SessionEditorView: View {
                 partnerID: partnerID,
                 isCollaborative: allowInviteeExercises,
                 isPhysical: physicalMeetup,
-                paceMode: bound.kind == .running ? invitationPaceMode : "none",
-                paceSeconds: ATHLTHGhostPaceTimeConversion.paceSeconds(from: invitationPaceText) ?? bound.targetPaceSecondsPerKilometer
+                paceMode: "none",
+                paceSeconds: nil
             )
             let conversationID = try await messaging.openConversation(
                 with: partnerID
@@ -6722,8 +6723,8 @@ struct SessionEditorView: View {
             allowInviteeExercises: $allowInviteeExercises,
             physicalMeetup: $physicalMeetup,
             directSetupIndoor: $directSetupIndoor,
-            invitationPaceMode: $invitationPaceMode,
-            invitationPaceText: $invitationPaceText,
+            meetingPoint: $meetingPoint,
+            onChooseMeetingPoint: { showingMeetingPointPicker = true },
             participants: lockedTrainingPartnerCard,
             onContinue: {
                 title = directSetupName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -6747,8 +6748,8 @@ struct SessionEditorView: View {
         @Binding var allowInviteeExercises: Bool
         @Binding var physicalMeetup: Bool
         @Binding var directSetupIndoor: Bool
-        @Binding var invitationPaceMode: String
-        @Binding var invitationPaceText: String
+        @Binding var meetingPoint: PlannedWorkoutMeetingPoint?
+        let onChooseMeetingPoint: () -> Void
         let participants: Participants
         let onContinue: () -> Void
 
@@ -6786,9 +6787,6 @@ struct SessionEditorView: View {
                     }
                     participants
                     ATHLTHPlanSurface {
-                        LobbyInvitationPacePicker(mode: $invitationPaceMode, paceText: $invitationPaceText)
-                    }
-                    ATHLTHPlanSurface {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Oppsett av økten").font(.headline)
                             Picker("Oppsett av økten", selection: $allowInviteeExercises) {
@@ -6816,6 +6814,45 @@ struct SessionEditorView: View {
                                 Text("Utendørs").tag(false)
                                 Text("Innendørs").tag(true)
                             }.pickerStyle(.segmented)
+                            if physicalMeetup {
+                                Divider()
+                                Button(action: onChooseMeetingPoint) {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "mappin.and.ellipse")
+                                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(ATHLTHLocalization.choose(english: "Training place", norwegian: "Treningssted"))
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                                            Text(meetingPoint?.name ?? ATHLTHLocalization.choose(
+                                                english: "Address, gym, sports venue or hotel",
+                                                norwegian: "Adresse, treningssenter, idrettsanlegg eller hotell"
+                                            ))
+                                            .font(.caption)
+                                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                            if let meetingPoint, meetingPoint.address != meetingPoint.name {
+                                                Text(meetingPoint.address)
+                                                    .font(.caption)
+                                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                            }
+                                        }
+                                        Spacer(minLength: 4)
+                                        Image(systemName: "chevron.right")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                    }
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("athlth-direct-training-place")
+                                if meetingPoint != nil {
+                                    Button(ATHLTHLocalization.choose(english: "Remove place", norwegian: "Fjern sted")) {
+                                        meetingPoint = nil
+                                    }
+                                    .font(.caption.weight(.semibold))
+                                }
+                            }
                         }
                     }
                 }
@@ -7016,7 +7053,8 @@ struct SessionEditorView: View {
         AnyView(editorBaseForm)
             .sheet(isPresented: $showingAllTrainingPartners) {
                 SessionTrainingPartnerSelectionSheet(
-                    selectedPartnerID: $selectedPartnerID
+                    selectedPartnerID: $selectedPartnerID,
+                    allowsSolo: directPartnerID == nil
                 )
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
@@ -7362,10 +7400,12 @@ struct SessionEditorView: View {
                         } : nil,
                     onSelect: { workout, _ in
                     let chosenPhysical = physicalMeetup
+                    let chosenMeetingPoint = meetingPoint
                     let chosenCollaboration = allowInviteeExercises
                     applySavedWorkout(workout)
                     if directPartnerID != nil {
                         physicalMeetup = chosenPhysical
+                        meetingPoint = chosenPhysical ? chosenMeetingPoint : nil
                         allowInviteeExercises = chosenCollaboration
                         runEnvironment = directSetupIndoor ? .indoor : .outdoor
                         let name = directSetupName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -7675,7 +7715,11 @@ struct SessionEditorView: View {
                     settings: settings
                 )
             }
-            .task {
+            .task(id: directPartnerID == nil || hasSelectedWorkoutSource) {
+                // The direct invitation setup only edits basic logistics.
+                // Do not load gear, workout guidance or the exercise catalogue
+                // until the athlete actually chooses a workout source.
+                guard directPartnerID == nil || hasSelectedWorkoutSource else { return }
                 await prepareSessionEditor()
             }
             .onChange(of: kind) { _, newKind in
@@ -8828,7 +8872,7 @@ struct SessionEditorView: View {
 
                 ATHLTHDirectParticipantRow(
                     recipient: social.trainingPartners.first {
-                        $0.userID == directPartnerID
+                        $0.userID == selectedPartnerID
                     },
                     fallbackTitle: ATHLTHLocalization.choose(
                         english: "Selected training partner",
@@ -8837,7 +8881,9 @@ struct SessionEditorView: View {
                     subtitle: ATHLTHLocalization.choose(
                         english: "Direct training invitation · one recipient",
                         norwegian: "Direkte treningsinvitasjon · én mottaker"
-                    )
+                    ),
+                    onChange: collaborationInvitationSent || isSaving || pendingInvitationWorkout != nil
+                        ? nil : { showingAllTrainingPartners = true }
                 )
             }
         }
@@ -9014,9 +9060,6 @@ struct SessionEditorView: View {
 
     private var plannedWorkoutLogisticsSection: some View {
         Section {
-            if selectedPartnerID != nil && !collaborationInvitationSent {
-                LobbyInvitationPacePicker(mode: $invitationPaceMode, paceText: $invitationPaceText)
-            }
             if selectedPartnerID != nil && physicalMeetup {
                 Button {
                     showingMeetingPointPicker = true
@@ -10772,7 +10815,7 @@ struct SessionEditorView: View {
                        : (workoutCategory == "treadmill" ||
                           workoutCategory == "indoor" ? "running" : workoutCategory))
                     : workoutCategory,
-            meetingPoint: selectedPartnerID != nil ? meetingPoint : nil,
+            meetingPoint: selectedPartnerID != nil && physicalMeetup ? meetingPoint : nil,
             reminderMinutesBefore: scheduledTimeEnabled && reminderMinutesBefore > 0
                 ? reminderMinutesBefore : nil,
             trainTogetherMode: onPreparedWorkout != nil
@@ -10805,6 +10848,16 @@ struct SessionEditorView: View {
 
     private func saveSession() {
         guard canAdd, !isSaving else { return }
+        if directPartnerID != nil {
+            guard let selectedPartnerID, social.trainingPartners.contains(where: { $0.userID == selectedPartnerID }) else {
+                invitationError = ATHLTHLocalization.choose(
+                    english: "Select a mutual training partner.",
+                    norwegian: "Velg en gjensidig treningspartner."
+                )
+                showingInvitationError = true
+                return
+            }
+        }
         // Enforce valid consecutive supersets before creating a persisted
         // session. This also covers edits restored from older drafts.
         if pendingInvitationWorkout == nil {
@@ -10843,8 +10896,8 @@ struct SessionEditorView: View {
                     partnerID: partnerID,
                     isCollaborative: workout.allowInviteeExercises == true,
                     isPhysical: workout.trainTogetherMode != .sameWorkout,
-                    paceMode: workout.kind == .running ? invitationPaceMode : "none",
-                    paceSeconds: ATHLTHGhostPaceTimeConversion.paceSeconds(from: invitationPaceText) ?? workout.targetPaceSecondsPerKilometer
+                    paceMode: "none",
+                    paceSeconds: nil
                 )
                 let conversationID = try await messaging.openConversation(
                     with: partnerID
@@ -11089,7 +11142,7 @@ struct SessionEditorView: View {
         reminderMinutesBefore = draft.workout.reminderMinutesBefore ?? 0
         scheduledTimeEnabled = draft.scheduledTimeEnabled
         saveToActivePlan = draft.saveToActivePlan ?? false
-        selectedPartnerID = directPartnerID ?? draft.selectedPartnerID
+        selectedPartnerID = draft.selectedPartnerID ?? directPartnerID
         physicalMeetup = draft.physicalMeetup ?? (draft.workout.trainTogetherMode != .sameWorkout)
         directSetupIndoor = draft.workout.trainTogetherIndoor ?? (runEnvironment != .outdoor)
         directSetupName = draft.workout.title
