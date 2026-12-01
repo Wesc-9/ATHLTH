@@ -30,6 +30,52 @@ struct ATHLTHAudioCoachCircleOverview: View {
     @State private var groupNameInput = ""
     @State private var showingLegacyOptions = true
 
+    private struct PreviewKey: Equatable {
+        let rules: [ATHLTHAudioCoachRule]
+        let norwegian: Bool
+    }
+    @State private var previewMemo = ATHLTHProjectionMemo<PreviewKey, [String: String]>()
+
+    private var previewNorwegian: Bool {
+        switch draft.language {
+        case .norwegian: return true
+        case .english: return false
+        case .system:
+            return ["no", "nb", "nn"].contains(
+                Locale.current.language.languageCode?.identifier.lowercased() ?? ""
+            )
+        }
+    }
+
+    private func sampleKey(_ rule: ATHLTHAudioCoachRule, _ metric: ATHLTHAudioCoachRule.Metric) -> String {
+        rule.id.uuidString + ":" + metric.rawValue
+    }
+
+    private var sampleMessages: [String: String] {
+        let key = PreviewKey(rules: draft.customRules, norwegian: previewNorwegian)
+        return previewMemo.value(for: key) {
+            var result: [String: String] = [:]
+            for rule in key.rules {
+                for metric in rule.selectedMetrics {
+                    var copy = rule
+                    copy.metric = metric
+                    copy.additionalMetrics = nil
+                    result[sampleKey(rule, metric)] = ATHLTHAudioCoachGroupPreview.text(
+                        group: ATHLTHAudioCoachGroup(name: metric.title, ruleIDs: [copy.id]),
+                        rules: [copy], norwegian: key.norwegian
+                    )
+                }
+            }
+            for option in ATHLTHAudioCoachOption.allCases {
+                result["option:" + option.rawValue] = ATHLTHAudioCoachGroupPreview.text(
+                    group: ATHLTHAudioCoachGroup(name: option.title, optionIDs: [option.rawValue]),
+                    rules: [], norwegian: key.norwegian
+                )
+            }
+            return result
+        }
+    }
+
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
@@ -47,7 +93,8 @@ struct ATHLTHAudioCoachCircleOverview: View {
     }
 
     private var activeMessageCount: Int {
-        draft.configuration().activeCustomRules.count +
+        let muted = Set(draft.coachGroups.filter { !$0.isEnabled }.flatMap(\.ruleIDs))
+        return draft.customRules.filter { $0.isEnabled && !muted.contains($0.id) }.count +
         ATHLTHAudioCoachOption.allCases.filter {
             $0 != .customAnnouncements &&
             $0.isActive(in: draft) &&
@@ -78,6 +125,10 @@ struct ATHLTHAudioCoachCircleOverview: View {
     }
 
     var body: some View {
+        let rulesByID = Dictionary(draft.customRules.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let standalone = ungroupedRules
+        let options = legacyOptions
+        let samples = sampleMessages
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -94,7 +145,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                     Image(systemName: "square.3.layers.3d")
                         .font(.title3)
                         .frame(width: 44, height: 44)
-                        .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                        .background(ATHLTHTheme.planPaleGold, in: Circle())
                 }
                 .accessibilityLabel(tr("Coach templates", "Coach-maler"))
                 .accessibilityIdentifier("athlth-coach-templates-icon")
@@ -102,7 +153,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                     Image(systemName: "plus")
                         .font(.title3)
                         .frame(width: 44, height: 44)
-                        .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                        .background(ATHLTHTheme.planPaleGold, in: Circle())
                 }
                 .accessibilityLabel(tr("New empty template", "Lag ny tom mal"))
                 .accessibilityIdentifier("athlth-coach-new-template-icon")
@@ -123,7 +174,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                             style: StrokeStyle(lineWidth: 6, lineCap: .round)
                         )
                     Circle()
-                        .stroke(ATHLTHPlanDesign.warmDivider, lineWidth: 1)
+                        .stroke(ATHLTHTheme.planGoldRule, lineWidth: 0.8)
                         .padding(12)
                     VStack(spacing: 8) {
                         Image(systemName: "waveform")
@@ -140,7 +191,9 @@ struct ATHLTHAudioCoachCircleOverview: View {
                             .minimumScaleFactor(0.72)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 16)
-                        Text(tr("\(visibleGroupCount) groups", "\(visibleGroupCount) grupper"))
+                        Text(visibleGroupCount == 1
+                             ? tr("1 group", "1 gruppe")
+                             : tr("\(visibleGroupCount) groups", "\(visibleGroupCount) grupper"))
                             .font(.caption)
                             .foregroundStyle(dim)
                     }
@@ -172,8 +225,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                     .foregroundStyle(dim)
             }
 
-            if draft.coachGroups.isEmpty && legacyOptions.isEmpty &&
-                ungroupedRules.isEmpty {
+            if draft.coachGroups.isEmpty && options.isEmpty && standalone.isEmpty {
                 VStack(alignment: .leading, spacing: 7) {
                     Text(tr("Make your Coach your own", "Lag din personlige coach"))
                         .font(.headline)
@@ -189,17 +241,17 @@ struct ATHLTHAudioCoachCircleOverview: View {
             }
 
             LazyVStack(spacing: 9) {
-                if !legacyOptions.isEmpty || !ungroupedRules.isEmpty {
-                    builtInCoachGroupCard
+                if !options.isEmpty || !standalone.isEmpty {
+                    builtInCoachGroupCard(options: options, rules: standalone, samples: samples)
                 }
                 ForEach(draft.coachGroups) { group in
-                    coachGroupCard(group)
+                    coachGroupCard(group, rulesByID: rulesByID, samples: samples)
                 }
             }
 
             HStack(spacing: 10) {
                 Button(action: onAddGroup) {
-                    Label(tr("Add coach group", "Legg til coach-gruppe"),
+                    Label(tr("Add group", "Legg til gruppe"),
                           systemImage: "plus.circle")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 52)
@@ -258,7 +310,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                     Circle()
                         .fill(ATHLTHPlanDesign.selectedSurface)
                     Circle()
-                        .stroke(gold.opacity(name == nil ? 0.15 : 0.55), lineWidth: 1.5)
+                        .stroke(highlightGold.opacity(name == nil ? 0.15 : 0.55), lineWidth: 1.5)
                     Image(systemName: name == nil
                           ? (step < 0 ? "chevron.left" : "chevron.right")
                           : "waveform")
@@ -292,32 +344,34 @@ struct ATHLTHAudioCoachCircleOverview: View {
         )
     }
 
-    private var builtInCoachGroupCard: some View {
+    private func builtInCoachGroupCard(options: [ATHLTHAudioCoachOption], rules: [ATHLTHAudioCoachRule], samples: [String: String]) -> some View {
         DisclosureGroup(isExpanded: $showingLegacyOptions) {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(legacyOptions) { option in
-                    optionRow(option)
-                }
-                ForEach(ungroupedRules) { rule in
-                    ForEach(rule.selectedMetrics) { metric in
-                        commandRow(rule, metric: metric, symbol: "waveform")
+            if showingLegacyOptions {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(options) { option in
+                        optionRow(option, sample: samples["option:" + option.rawValue])
+                    }
+                    ForEach(rules) { rule in
+                        ForEach(rule.selectedMetrics) { metric in
+                            commandRow(rule, metric: metric, symbol: "waveform", sample: samples[sampleKey(rule, metric)])
+                        }
                     }
                 }
+                .padding(.top, 10)
             }
-            .padding(.top, 10)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "waveform")
                     .foregroundStyle(gold)
                     .frame(width: 34, height: 34)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                    .background(ATHLTHTheme.planPaleGold, in: Circle())
                 VStack(alignment: .leading, spacing: 3) {
                     Text(tr("Standalone commands", "Enkeltkommandoer"))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ink)
                     Text(tr(
-                        "\(legacyOptions.count + ungroupedRules.count) settings",
-                        "\(legacyOptions.count + ungroupedRules.count) innstillinger"
+                        "\(options.count + rules.count) settings",
+                        "\(options.count + rules.count) innstillinger"
                     ))
                     .font(.caption)
                     .foregroundStyle(dim)
@@ -330,15 +384,13 @@ struct ATHLTHAudioCoachCircleOverview: View {
         .background(.white, in: RoundedRectangle(cornerRadius: 20))
         .overlay {
             RoundedRectangle(cornerRadius: 20)
-                .stroke(ATHLTHPlanDesign.warmDivider, lineWidth: 1)
+                .stroke(ATHLTHTheme.planGoldRule, lineWidth: 0.8)
         }
         .accessibilityIdentifier("athlth-coach-standard-group")
     }
 
-    private func coachGroupCard(_ group: ATHLTHAudioCoachGroup) -> some View {
-        let rules = group.ruleIDs.compactMap { id in
-            draft.customRules.first(where: { $0.id == id })
-        }
+    private func coachGroupCard(_ group: ATHLTHAudioCoachGroup, rulesByID: [UUID: ATHLTHAudioCoachRule], samples: [String: String]) -> some View {
+        let rules = group.ruleIDs.compactMap { rulesByID[$0] }
         let options = group.optionIDs.compactMap(ATHLTHAudioCoachOption.init(rawValue:))
         let spokenValues = rules.reduce(0) { $0 + $1.selectedMetrics.count }
         let expanded = expandedGroups.contains(group.id)
@@ -347,10 +399,9 @@ struct ATHLTHAudioCoachCircleOverview: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        if expanded { expandedGroups.remove(group.id) }
-                        else { expandedGroups.insert(group.id) }
-                    }
+                    // Expanding a group must not animate the entire scroll hierarchy.
+                    if expanded { expandedGroups.remove(group.id) }
+                    else { expandedGroups.insert(group.id) }
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "waveform")
@@ -431,16 +482,21 @@ struct ATHLTHAudioCoachCircleOverview: View {
             }
 
             if expanded {
-                Divider().overlay(ATHLTHPlanDesign.warmDivider)
-                VStack(alignment: .leading, spacing: 6) {
+                Divider().overlay(ATHLTHTheme.planGoldRule)
+                Text(tr("Example messages · values vary during training", "Eksempelmeldinger · verdiene varierer under økten"))
+                    .font(.caption2)
+                    .foregroundStyle(dim)
+                    .padding(.top, 8)
+                LazyVStack(alignment: .leading, spacing: 6) {
                     ForEach(rules) { rule in
                         ForEach(rule.selectedMetrics) { metric in
                             commandRow(rule, metric: metric,
-                                       symbol: rule.beforeEndSeconds == nil ? "waveform" : "flag")
+                                       symbol: rule.beforeEndSeconds == nil ? "waveform" : "flag",
+                                       sample: samples[sampleKey(rule, metric)])
                         }
                     }
                     ForEach(options) { option in
-                        optionRow(option)
+                        optionRow(option, sample: samples["option:" + option.rawValue])
                     }
 
                     Button { onAddCommand(group.id) } label: {
@@ -449,8 +505,9 @@ struct ATHLTHAudioCoachCircleOverview: View {
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(gold)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(ink)
+                    .background(ATHLTHTheme.planPaleGold, in: RoundedRectangle(cornerRadius: 13))
                     .disabled(draft.customRules.count >= 20 &&
                               group.optionIDs.count >= ATHLTHAudioCoachOption.allCases.count)
                     .accessibilityIdentifier("athlth-coach-add-command")
@@ -474,8 +531,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
         }
         // Keep the entire card visibly grey, including expanded commands.
         // The overflow menu remains fully interactive for reactivation.
-        .saturation(group.isEnabled ? 1 : 0)
-        .animation(.easeInOut(duration: 0.2), value: group.isEnabled)
+        .opacity(group.isEnabled ? 1 : 0.74)
         .dropDestination(for: String.self) { items, _ in
             guard let item = items.first else { return false }
             return onMoveCommand(item, group.id)
@@ -490,7 +546,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(gold)
                 .frame(width: 34, height: 34)
-                .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                .background(ATHLTHTheme.planPaleGold, in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -501,12 +557,12 @@ struct ATHLTHAudioCoachCircleOverview: View {
     }
 
     private func commandRow(
-        _ rule: ATHLTHAudioCoachRule, metric: ATHLTHAudioCoachRule.Metric, symbol: String
+        _ rule: ATHLTHAudioCoachRule, metric: ATHLTHAudioCoachRule.Metric, symbol: String, sample: String?
     ) -> some View {
         HStack(spacing: 4) {
             Button { onEditRule(rule.id) } label: {
                 rowLabel(metric.title, symbol: symbol,
-                         detail: rule.trigger.summary(interval: rule.validatedInterval))
+                         detail: sample.map { "“" + $0 + "”" } ?? tr("Depends on workout data", "Avhenger av øktdata"))
             }
             .buttonStyle(.plain)
             .draggable("metric:\(rule.id.uuidString):\(metric.rawValue)")
@@ -520,10 +576,10 @@ struct ATHLTHAudioCoachCircleOverview: View {
         }
     }
 
-    private func optionRow(_ option: ATHLTHAudioCoachOption) -> some View {
+    private func optionRow(_ option: ATHLTHAudioCoachOption, sample: String?) -> some View {
         HStack(spacing: 4) {
             Button { onEditOption(option) } label: {
-                rowLabel(option.title, symbol: option.symbol, detail: option.detail(in: draft))
+                rowLabel(option.title, symbol: option.symbol, detail: sample.map { "“" + $0 + "”" } ?? option.detail(in: draft))
             }
             .buttonStyle(.plain)
             previewButton(title: option.title, identifier: "athlth-coach-preview-option-" + option.rawValue) {

@@ -28,6 +28,10 @@ extension EnvironmentValues {
 
 /// Premium Audio Coach overview with one trigger-first editor for groups
 /// and one-trigger standalone commands. Older nested editing flows removed.
+private final class ATHLTHCoachCheckpointStorage {
+    var value: ATHLTHCoachComposerCheckpoint?
+}
+
 struct ATHLTHAudioCoachActiveListView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.athlthAudioCoachSaveAndClose) private var saveAndClose
@@ -41,8 +45,8 @@ struct ATHLTHAudioCoachActiveListView: View {
 
     @State private var composerTarget: ATHLTHCoachEditorTarget?
     @State private var interruptedComposerTarget: ATHLTHCoachEditorTarget?
-    @State private var composerCheckpoint: ATHLTHCoachComposerCheckpoint?
-    @State private var showingVoiceOptions = false
+    @State private var composerCheckpoint = ATHLTHCoachCheckpointStorage()
+    @State private var showingCoachSettings = false
     @State private var showingSaveChoices = false
     @State private var showingDirtyTemplatePrompt = false
     @State private var showingResetStandardPrompt = false
@@ -116,6 +120,57 @@ struct ATHLTHAudioCoachActiveListView: View {
             RoundedRectangle(cornerRadius: 19)
                 .strokeBorder(ATHLTHPlanDesign.warmDivider, lineWidth: 1)
         }
+    }
+
+    private var settingsCard: some View {
+        Button { showingCoachSettings = true } label: {
+            VStack(alignment: .leading, spacing: 13) {
+                HStack(spacing: 12) {
+                    Image(systemName: "gearshape")
+                        .font(.title3.weight(.medium))
+                        .foregroundStyle(ink)
+                        .frame(width: 43, height: 43)
+                        .background(ATHLTHTheme.planPaleGold, in: RoundedRectangle(cornerRadius: 13))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(tr("Settings", "Innstillinger"))
+                            .font(.headline)
+                            .foregroundStyle(ink)
+                        Text(tr("Personalize your voice guidance", "Tilpass stemmeveiledningen"))
+                            .font(.caption)
+                            .foregroundStyle(dim)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(bronze)
+                }
+                Divider().overlay(ATHLTHTheme.planGoldRule)
+                HStack {
+                    Label(tr("Talk frequency", "Talefrekvens"), systemImage: "waveform")
+                    Spacer()
+                    Text(draft.smartPrompts.resolvedTalkFrequency.title)
+                        .fontWeight(.semibold)
+                }
+                HStack {
+                    Label(tr("Voice and music", "Stemme og musikk"), systemImage: "speaker.wave.2")
+                    Spacer()
+                    Text(draft.language.title)
+                        .fontWeight(.semibold)
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(ink)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.white, in: RoundedRectangle(cornerRadius: 20))
+            .overlay {
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(ATHLTHTheme.planGoldRule, lineWidth: 0.8)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-coach-voice-music-expand")
     }
 
     private var hasUnsavedTemplateChanges: Bool {
@@ -208,34 +263,7 @@ struct ATHLTHAudioCoachActiveListView: View {
                         .padding(17)
                         .background(.white, in: RoundedRectangle(cornerRadius: 19))
                 }
-                talkFrequencyCard
-                DisclosureGroup(isExpanded: $showingVoiceOptions) {
-                    voiceAndMusicContent
-                        .padding(.top, 12)
-                } label: {
-                    HStack(spacing: 11) {
-                        Image(systemName: "speaker.wave.2")
-                            .foregroundStyle(bronze)
-                            .frame(width: 28)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tr("Voice and music", "Stemme og musikk"))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(ink)
-                            Text(tr("Language, Azure voices and playback",
-                                    "Språk, Azure-stemmer og avspilling"))
-                                .font(.caption)
-                                .foregroundStyle(dim)
-                        }
-                    }
-                }
-                .tint(ATHLTHTheme.premiumGold)
-                .padding(17)
-                .background(.white, in: RoundedRectangle(cornerRadius: 19))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 19)
-                        .strokeBorder(ATHLTHPlanDesign.warmDivider, lineWidth: 1)
-                }
-                .accessibilityIdentifier("athlth-coach-voice-music-expand")
+                settingsCard
             }
             Text(globalScope
                 ? tr("Defaults for new workouts. Saved workouts keep their own settings.",
@@ -259,7 +287,7 @@ struct ATHLTHAudioCoachActiveListView: View {
                     // this Audio Coach sheet, restoring its presenting screen.
                     Button(workoutSaveTitle, action: saveAndClose)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(bronze)
+                        .foregroundStyle(ink)
                         .accessibilityIdentifier("athlth-coach-save-top")
                 } else if let applySelectionAndClose, !globalScope {
                     Button(workoutSaveTitle) {
@@ -280,7 +308,7 @@ struct ATHLTHAudioCoachActiveListView: View {
                     // Standalone profile editor retains Save / Save as new.
                     Button(tr("Save", "Lagre")) { showingSaveChoices = true }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(bronze)
+                        .foregroundStyle(ink)
                         .accessibilityIdentifier("athlth-coach-save-top")
                 }
             }
@@ -297,11 +325,11 @@ struct ATHLTHAudioCoachActiveListView: View {
                                  structured: showStructuredOptions)),
                 onClose: {
                     interruptedComposerTarget = nil
-                    composerCheckpoint = nil
+                    composerCheckpoint.value = nil
                     composerTarget = nil
                 },
-                restoreCheckpoint: composerCheckpoint,
-                onCheckpoint: { composerCheckpoint = $0 }
+                restoreCheckpoint: composerCheckpoint.value,
+                onCheckpoint: { composerCheckpoint.value = $0 }
             )
             .interactiveDismissDisabled()
         }
@@ -318,6 +346,35 @@ struct ATHLTHAudioCoachActiveListView: View {
                     composerTarget = interruptedComposerTarget
                 }
             }
+        }
+        .sheet(isPresented: $showingCoachSettings) {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        talkFrequencyCard
+                        voiceAndMusicContent
+                            .padding(17)
+                            .background(.white, in: RoundedRectangle(cornerRadius: 19))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 19)
+                                    .strokeBorder(ATHLTHTheme.planGoldRule, lineWidth: 0.8)
+                            }
+                    }
+                    .padding(18)
+                    .frame(maxWidth: 650)
+                    .frame(maxWidth: .infinity)
+                }
+                .background(ATHLTHPlanDesign.canvas)
+                .navigationTitle(tr("Coach settings", "Coach-innstillinger"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(tr("Done", "Ferdig")) { showingCoachSettings = false }
+                            .foregroundStyle(ATHLTHTheme.planGoldInk)
+                    }
+                }
+            }
+            .presentationDetents([.large])
         }
         .sheet(isPresented: $showingSaveNewProfile) { saveNewProfileSheet }
         .sheet(isPresented: $showingProfiles, onDismiss: {
