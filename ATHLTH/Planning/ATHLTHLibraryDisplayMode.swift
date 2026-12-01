@@ -188,6 +188,14 @@ enum ATHLTHLibraryGridColumns {
 }
 
 
+/// Identical list and alphabet-rail geometry for exercise and strength pickers.
+enum ATHLTHLibraryAlphabetLayout {
+    static let leading: CGFloat = 16
+    static let trailing: CGFloat = 34
+    static let indexInset: CGFloat = 4
+    static var reservedHorizontalSpace: CGFloat { leading + trailing }
+}
+
 /// Width rules shared by iPhone, iPad and Stage Manager. The old 760-point
 /// content cap left most of the iPad landscape screen unused. Allow library
 /// content to fill its parent, but keep individual cards easy to scan.

@@ -1006,7 +1006,7 @@ struct ExerciseLibraryView: View {
                             columns: ATHLTHLibraryResponsiveLayout.columns(
                                 mode: displayMode,
                                 width: libraryViewWidth,
-                                reservedHorizontalSpace: 50,
+                                reservedHorizontalSpace: ATHLTHLibraryAlphabetLayout.reservedHorizontalSpace,
                                 accessibilityText: dynamicTypeSize.isAccessibilitySize,
                                 preferredColumns: preferredColumns
                             ),
@@ -1157,8 +1157,8 @@ struct ExerciseLibraryView: View {
                                 )
                             }
                         }
-                        .padding(.leading, 16)
-                        .padding(.trailing, 34)
+                        .padding(.leading, ATHLTHLibraryAlphabetLayout.leading)
+                        .padding(.trailing, ATHLTHLibraryAlphabetLayout.trailing)
                         .padding(.vertical, 16)
                         ATHLTHLibraryLoadMoreButton(
                             shown: min(
@@ -1209,7 +1209,7 @@ struct ExerciseLibraryView: View {
                                     alphabetJumpRevision += 1
                                 }
                             )
-                            .padding(.trailing, 4)
+                            .padding(.trailing, ATHLTHLibraryAlphabetLayout.indexInset)
                         }
                     }
                 }

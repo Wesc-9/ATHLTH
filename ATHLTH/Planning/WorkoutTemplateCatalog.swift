@@ -1202,6 +1202,7 @@ struct WorkoutTemplateLibraryView: View {
     @State private var selectedWorkoutDuration:
         ATHLTHWorkoutDiscoveryFilter.Duration = .any
     @State private var selectedExerciseName: String?
+    @State private var showingExerciseFilter = false
     @State private var selectedDiscoverySort: DiscoverySort = .alphabetical
     @State private var displayMode: ATHLTHLibraryDisplayMode = .grid
     @State private var preferredColumns = 0
@@ -1579,6 +1580,10 @@ struct WorkoutTemplateLibraryView: View {
 
     private func clearStrengthFilters() {
         selectedStrengthMuscles.removeAll()
+        clearStrengthRefinements()
+    }
+
+    private func clearStrengthRefinements() {
         selectedStrengthStyle = nil
         selectedWorkoutLevel = "all"
         selectedWorkoutDuration = .any
@@ -1609,6 +1614,24 @@ struct WorkoutTemplateLibraryView: View {
     private var isRunningScope: Bool {
         initialCategory == .running ||
             (initialCategory == nil && selectedCategory == "Running")
+    }
+
+    private var availableExerciseNames: [String] {
+        let scheduled = session.standalonePlannedSessions +
+            session.trainingPlans.flatMap { $0.weeks }
+                .flatMap { $0.days }
+                .flatMap { $0.sessions }
+        let names = catalog.entries.flatMap {
+            ATHLTHWorkoutLibraryExerciseIndex.availableExercises(in: $0.blocks)
+        } + (session.personalWorkoutTemplates + scheduled).flatMap {
+            ATHLTHWorkoutLibraryExerciseIndex.availableExercises(
+                in: ATHLTHUnifiedWorkout.editorBlocks(from: $0)
+            )
+        }
+        return Array(Set(names)).sorted {
+            $0.compare($1, options: [.caseInsensitive, .numeric],
+                       locale: ATHLTHExerciseAlphabet.locale) == .orderedAscending
+        }
     }
 
     private func strengthMuscleIcon(_ muscle: String) -> String {
@@ -1660,7 +1683,7 @@ struct WorkoutTemplateLibraryView: View {
                 locale: ATHLTHExerciseAlphabet.locale
             ) == .orderedAscending
         }
-        guard initialCategory != nil,
+        guard (initialCategory != nil || isStrengthScope),
               selectedDiscoverySort != .alphabetical else {
             return alphabetized
         }
@@ -2032,15 +2055,29 @@ struct WorkoutTemplateLibraryView: View {
             saved: allSavedWorkouts,
             scheduled: allScheduledWorkouts
         )
-        ScrollViewReader { _ in
+        VStack(spacing: 0) {
+        if usesStrengthSourceTabs {
+            strengthSourceHeader
+                .padding(.horizontal, ATHLTHLibraryAlphabetLayout.leading)
+                .padding(.top, 12)
+            libraryDisplayHeader(totalResults: totalResults)
+                .padding(.horizontal, ATHLTHLibraryAlphabetLayout.leading)
+                .padding(.top, 7)
+            if searchExpanded {
+                librarySearchBar
+                    .padding(.horizontal, ATHLTHLibraryAlphabetLayout.leading)
+            }
+            libraryCategoryFilters
+                .padding(.leading, ATHLTHLibraryAlphabetLayout.leading)
+                .padding(.vertical, 7)
+        }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                if usesStrengthSourceTabs {
-                    strengthSourceHeader
-                }
-                libraryDisplayHeader(totalResults: totalResults)
-                if searchExpanded {
-                    librarySearchBar
+                if !usesStrengthSourceTabs {
+                    libraryDisplayHeader(totalResults: totalResults)
+                    if searchExpanded {
+                        librarySearchBar
+                    }
                 }
 
                 if !usesStrengthSourceTabs &&
@@ -2073,14 +2110,11 @@ struct WorkoutTemplateLibraryView: View {
                 }
 
 
-                if initialCategory != .running {
+                if !usesStrengthSourceTabs && initialCategory != .running {
                     libraryCategoryFilters
-
                 }
 
-                if isStrengthScope {
-                    libraryStrengthFormatFilters
-                } else if initialCategory != nil || isRunningScope {
+                if !isStrengthScope && (initialCategory != nil || isRunningScope) {
                     activityDiscoveryFilters
                 }
 
@@ -2475,9 +2509,11 @@ struct WorkoutTemplateLibraryView: View {
                 }
                 .id("workout-page-\(visibleStartIndex)-\(visibleLimit)")
             }
-            .padding(.leading, 18)
-            .padding(.trailing, alphabetIndex.targets.isEmpty ? 18 : 42)
-            .padding(.vertical, 18)
+            .padding(.leading, usesStrengthSourceTabs ? ATHLTHLibraryAlphabetLayout.leading : 18)
+            .padding(.trailing, usesStrengthSourceTabs
+                ? ATHLTHLibraryAlphabetLayout.trailing
+                : (alphabetIndex.targets.isEmpty ? 18 : 42))
+            .padding(.vertical, usesStrengthSourceTabs ? 16 : 18)
             .frame(maxWidth: .infinity)
         }
         // Always rebuild at the tapped letter. ScrollViewReader.scrollTo
@@ -2494,14 +2530,10 @@ struct WorkoutTemplateLibraryView: View {
                     visibleLimit = ATHLTHLibraryPagination.pageSize
                     alphabetJumpRevision += 1
                 }
-                .padding(.trailing, 6)
+                .padding(.trailing, usesStrengthSourceTabs ? ATHLTHLibraryAlphabetLayout.indexInset : 6)
             }
         }
-        .background(
-            ATHLTHPremiumCanvas(
-                accent: ATHLTHPlanDesign.accent.opacity(0.16)
-            )
-        )
+        .accessibilityIdentifier("athlth-workout-library-scroll")
         .navigationTitle(initialCategory?.title ?? ATHLTHLocalization.choose(
             english: "Workouts", norwegian: "Treningsøkter"
         ))
@@ -2542,6 +2574,13 @@ struct WorkoutTemplateLibraryView: View {
             // after the first letter and dismiss the iOS keyboard.
             visibleStartIndex = 0
             visibleLimit = ATHLTHLibraryPagination.pageSize
+        }
+        .sheet(isPresented: $showingExerciseFilter.keepingPresentedWhenInactive(scenePhase)) {
+            ATHLTHWorkoutExerciseFilterSheet(
+                selectedExercise: $selectedExerciseName,
+                exerciseNames: availableExerciseNames
+            )
+            .presentationDetents([.medium, .large])
         }
         .sheet(item: $previewedWorkoutSource.keepingPresentedItemWhenInactive(scenePhase), onDismiss: {
             guard previewedWorkoutSource == nil else { return }
@@ -2738,6 +2777,9 @@ struct WorkoutTemplateLibraryView: View {
             )
         }
         }
+        .background(
+            ATHLTHPremiumCanvas(accent: ATHLTHPlanDesign.accent.opacity(0.16))
+        )
     }
 
     // Isolate heterogeneous, single-row filter views before LazyVStack
@@ -2889,7 +2931,9 @@ struct WorkoutTemplateLibraryView: View {
                 }
                 ATHLTHLibraryDisplayPicker(
                     selection: $displayMode,
-                    columns: $preferredColumns
+                    columns: $preferredColumns,
+                    additionalMenuContent: isStrengthScope ? { strengthDiscoveryMenu } : nil,
+                    additionalFilterCount: isStrengthScope ? strengthRefinementCount : 0
                 )
             }
             .frame(minHeight: 44)
@@ -2937,10 +2981,10 @@ struct WorkoutTemplateLibraryView: View {
                     }
 
                     if initialCategory == .strength {
-                        // One compact, horizontally scrolling tab row beside
-                        // Favorites instead of the old multi-row muscle grid.
+                        // Only muscle chips remain on this row. The source
+                        // tabs and overflow menu own their separate filters.
                         Button {
-                            clearStrengthFilters()
+                            selectedStrengthMuscles.removeAll()
                         } label: {
                             filterChip(
                                 ATHLTHLocalization.choose(
@@ -3002,38 +3046,68 @@ struct WorkoutTemplateLibraryView: View {
         )
     }
 
-    private var libraryStrengthFormatFilters: AnyView {
+    private var strengthRefinementCount: Int {
+        [selectedStrengthStyle != nil, selectedExerciseName != nil,
+         selectedWorkoutDuration != .any, selectedWorkoutLevel != "all",
+         selectedDiscoverySort != .alphabetical].filter { $0 }.count
+    }
+
+    // Extend the shared display picker's existing ellipsis, rather than
+    // introducing another filter row or another overflow button.
+    private var strengthDiscoveryMenu: AnyView {
         AnyView(
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    Button {
+            Group {
+                Menu {
+                    Button(ATHLTHLocalization.choose(english: "All formats", norwegian: "Alle øktformer"),
+                           systemImage: selectedStrengthStyle == nil ? "checkmark" : "square.grid.2x2") {
                         selectedStrengthStyle = nil
-                    } label: {
-                        filterChip(
-                            ATHLTHLocalization.choose(
-                                english: "All formats", norwegian: "Alle øktformer"
-                            ),
-                            systemImage: "square.grid.2x2",
-                            selected: selectedStrengthStyle == nil
-                        )
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(
-                        selectedStrengthStyle == nil ? [.isSelected] : []
-                    )
-                    ForEach([
-                        WorkoutBlockGroupKind.superset, .circuit, .emom, .amrap
-                    ], id: \.self) { style in
-                        Button {
+                    ForEach([WorkoutBlockGroupKind.superset, .circuit, .emom, .amrap], id: \.self) { style in
+                        Button(style.title, systemImage: selectedStrengthStyle == style ? "checkmark" : style.symbol) {
                             selectedStrengthStyle = selectedStrengthStyle == style ? nil : style
-                        } label: {
-                            filterChip(style.title, systemImage: style.symbol,
-                                       selected: selectedStrengthStyle == style)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(
-                            selectedStrengthStyle == style ? [.isSelected] : []
-                        )
+                    }
+                } label: {
+                    Label(selectedStrengthStyle?.title ?? ATHLTHLocalization.choose(
+                        english: "Workout format", norwegian: "Øktform"), systemImage: "square.stack")
+                }
+                Button {
+                    showingExerciseFilter = true
+                } label: {
+                    Label(selectedExerciseName ?? ATHLTHLocalization.choose(
+                        english: "Exercise", norwegian: "Øvelse"), systemImage: "dumbbell")
+                }
+                Menu {
+                    ForEach(ATHLTHWorkoutDiscoveryFilter.Duration.allCases) { duration in
+                        Button(duration.title, systemImage: selectedWorkoutDuration == duration ? "checkmark" : "clock") {
+                            selectedWorkoutDuration = selectedWorkoutDuration == duration ? .any : duration
+                        }
+                    }
+                } label: {
+                    Label(selectedWorkoutDuration.title, systemImage: "clock")
+                }
+                Menu {
+                    ForEach(strengthLevels, id: \.self) { level in
+                        Button(levelName(level), systemImage: selectedWorkoutLevel == level ? "checkmark" : "slider.horizontal.3") {
+                            selectedWorkoutLevel = ATHLTHLibraryFilterLayout.toggled(selectedWorkoutLevel, level, all: "all")
+                        }
+                    }
+                } label: {
+                    Label(levelName(selectedWorkoutLevel), systemImage: "slider.horizontal.3")
+                }
+                Menu {
+                    ForEach(DiscoverySort.allCases) { sort in
+                        Button(sort.title, systemImage: selectedDiscoverySort == sort ? "checkmark" : "arrow.up.arrow.down") {
+                            selectedDiscoverySort = sort
+                        }
+                    }
+                } label: {
+                    Label(selectedDiscoverySort.title, systemImage: "arrow.up.arrow.down")
+                }
+                if strengthRefinementCount > 0 {
+                    Button(ATHLTHLocalization.choose(english: "Clear extra filters", norwegian: "Nullstill ekstra filtre"),
+                           systemImage: "arrow.counterclockwise") {
+                        clearStrengthRefinements()
                     }
                 }
             }
@@ -3066,29 +3140,7 @@ struct WorkoutTemplateLibraryView: View {
                         }
                     }
                 }
-                Text(ATHLTHLocalization.choose(
-                    english: "EXPERIENCE LEVEL", norwegian: "ERFARINGSNIVÅ"
-                ))
-                .font(.caption2.weight(.semibold))
-                .tracking(1.1)
-                .foregroundStyle(ATHLTHTheme.mutedText)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 7) {
-                        ForEach(strengthLevels, id: \.self) { level in
-                            Button {
-                                selectedCategory = "Strength"
-                                selectedWorkoutLevel = ATHLTHLibraryFilterLayout.toggled(selectedWorkoutLevel, level, all: "all")
-                            } label: {
-                                filterChip(
-                                    levelName(level),
-                                    systemImage: nil,
-                                    selected: selectedWorkoutLevel == level
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
+
             }
         )
     }
@@ -3220,9 +3272,10 @@ struct WorkoutTemplateLibraryView: View {
         ATHLTHLibraryResponsiveLayout.columns(
             mode: displayMode,
             width: libraryViewWidth,
-            reservedHorizontalSpace: initialCategory == nil || initialCategory == .running ? 36 : 60,
+            reservedHorizontalSpace: usesStrengthSourceTabs ? ATHLTHLibraryAlphabetLayout.reservedHorizontalSpace :
+                (initialCategory == nil || initialCategory == .running ? 36 : 60),
             accessibilityText: dynamicTypeSize.isAccessibilitySize,
-            preferredMinimumCardWidth: preferredColumns == 3 ? 104 : 145,
+            preferredMinimumCardWidth: usesStrengthSourceTabs ? 0 : (preferredColumns == 3 ? 104 : 145),
             preferredColumns: preferredColumns
         )
     }

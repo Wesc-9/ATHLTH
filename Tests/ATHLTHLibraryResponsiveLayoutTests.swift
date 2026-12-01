@@ -3,6 +3,17 @@ import XCTest
 
 @MainActor
 final class ATHLTHLibraryResponsiveLayoutTests: XCTestCase {
+    func testExerciseAndStrengthAlphabetRailsShareFullWidthGeometry() {
+        XCTAssertEqual(ATHLTHLibraryAlphabetLayout.leading, 16)
+        XCTAssertEqual(ATHLTHLibraryAlphabetLayout.trailing, 34)
+        XCTAssertEqual(ATHLTHLibraryAlphabetLayout.indexInset, 4)
+        XCTAssertEqual(ATHLTHLibraryAlphabetLayout.reservedHorizontalSpace, 50)
+        XCTAssertEqual(ATHLTHLibraryResponsiveLayout.columns(
+            mode: .grid, width: 390,
+            reservedHorizontalSpace: ATHLTHLibraryAlphabetLayout.reservedHorizontalSpace
+        ).count, 3)
+    }
+
     func testPhoneKeepsItsCompactGridAndSingleListColumn() {
         XCTAssertEqual(
             ATHLTHLibraryResponsiveLayout.columns(
