@@ -404,3 +404,5 @@ ATHLTH 3.1.0 build 150 — authorized TestFlight retry 2026-12-01. Align stale z
 ATHLTH 3.1.0 build 150 — authorized TestFlight retry 2026-12-01 after preserving pace range and manual progression through expanded running intervals and validating all 19 active recoveries in legacy draft round-trip. Require all exact-commit release gates; no bypass or frozen ref changes.
 
 ATHLTH 3.1.0 build 150 — authorized maintenance retry: validate active recovery semantics across catalogue, progression, guidance and complete editable interval detail sequence. Preserve exact-commit release gates. Frozen preservation refs unchanged.
+
+ATHLTH 3.1.0 build 150 — user-authorized TestFlight upload after APNs main-actor startup fix (1bcc00e), 2026-12-01. Run all five release gates against this exact commit before signing and upload. Keep 3.1.1 and preservation refs unchanged.
