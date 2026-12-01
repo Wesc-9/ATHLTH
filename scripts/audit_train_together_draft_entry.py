@@ -59,3 +59,31 @@ assert "guard var workout = preparedWorkout else { return }" in view, (
     "Publishing must use the full original workout payload"
 )
 print("PASS: Train Together from workout Settings reuses the live draft.")
+
+
+# Direct Train Together collects logistics before the shared workout editor.
+# Keep competition pace controls out of this invitation path and avoid
+# accidentally restoring the original profile recipient or a saved route's
+# old meeting place when a different friend or venue was selected.
+direct_editor = Path("ATHLTH/Planning/AdvancedPlannerView.swift").read_text()
+start = direct_editor.index("struct SessionEditorView: View")
+end = direct_editor.index("struct LobbyInvitationPacePicker: View", start)
+direct_editor = direct_editor[start:end]
+assert "LobbyInvitationPacePicker(" not in direct_editor, "Train Together must not offer competition pace"
+assert len(re.findall(r'paceMode: "none",\s*paceSeconds: nil', direct_editor)) == 2, (
+    "Both Train Together send paths must explicitly disable invitation pace"
+)
+assert "allowsSolo: directPartnerID == nil" in direct_editor, "Direct invitations require a recipient"
+assert "$0.userID == selectedPartnerID\n                    },\n                    fallbackTitle:" in direct_editor, (
+    "Direct recipient display must follow the selected friend"
+)
+assert "meetingPoint = chosenPhysical ? chosenMeetingPoint : nil" in direct_editor, (
+    "Import must preserve the chosen invitation venue"
+)
+assert "meetingPoint: selectedPartnerID != nil && physicalMeetup ? meetingPoint : nil" in direct_editor, (
+    "A remote invitation must not retain a physical meeting point"
+)
+assert "guard directPartnerID == nil || hasSelectedWorkoutSource else { return }" in direct_editor, (
+    "Do not prepare the full workout editor before direct invitation source selection"
+)
+print("PASS: Direct Train Together logistics, recipient, pace and deferred preparation.")
