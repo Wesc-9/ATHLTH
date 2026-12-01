@@ -636,6 +636,10 @@ extension Array where Element == WorkoutTemplateBlock {
                 cardioActivity: source.cardioActivity,
                 isIndoor: source.isIndoor
             )
+            // Preserve the authored pace range and manual transition policy
+            // for every expanded effort/recovery, including repeated rounds.
+            item.targetPaceMaxSecondsPerKilometer = source.targetPaceMaxSecondsPerKilometer
+            item.manuallyAdvance = source.manuallyAdvance
             if let strengthSet {
                 item.repetitions = strengthSet.repetitions ?? source.repetitions
                 item.targetWeightKilograms = strengthSet.weightKilograms ?? source.targetWeightKilograms

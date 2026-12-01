@@ -76,6 +76,9 @@ final class ATHLTHQuickRunTimelineAdapterTests: XCTestCase {
         work.groupID = id
         work.groupKind = .intervals
         work.groupRounds = 4
+        work.targetPaceSecondsPerKilometer = 320
+        work.targetPaceMaxSecondsPerKilometer = 340
+        work.manuallyAdvance = true
         var recovery = block("Jog", kind: .rest, phase: .recovery, seconds: 120)
         recovery.groupID = id
         recovery.groupKind = .intervals
@@ -84,8 +87,18 @@ final class ATHLTHQuickRunTimelineAdapterTests: XCTestCase {
             from: workout([work, recovery]), title: "4 × 4",
             routeAlerts: .standard, autoPauseEnabled: false
         )
-        XCTAssertEqual(transfer?.steps.filter { $0.phase == "work" }.count, 4)
-        XCTAssertEqual(transfer?.steps.filter { $0.phase == "recovery" }.count, 3)
+        let efforts = transfer?.steps.filter { $0.phase == "work" } ?? []
+        let recoveries = transfer?.steps.filter { $0.phase == "recovery" } ?? []
+        XCTAssertEqual(efforts.count, 4)
+        XCTAssertEqual(recoveries.count, 3)
+        XCTAssertTrue(efforts.allSatisfy {
+            $0.targetPaceMinSecondsPerKilometer == 320 &&
+            $0.targetPaceMaxSecondsPerKilometer == 340 &&
+            $0.manuallyAdvance == true
+        })
+        XCTAssertTrue(recoveries.allSatisfy {
+            $0.manuallyAdvance == nil && $0.durationSeconds == 120
+        })
     }
 
     func testTimedStepsKeepAutomaticProgressionWhenAnotherStepIsOpen() {

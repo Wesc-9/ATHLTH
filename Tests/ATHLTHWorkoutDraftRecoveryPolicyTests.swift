@@ -192,10 +192,20 @@ final class ATHLTHWorkoutDraftRecoveryPolicyTests: XCTestCase {
         XCTAssertEqual(steps.count, 41)
         XCTAssertEqual(steps.first?.resolvedPhase, .warmup)
         XCTAssertEqual(steps.last?.resolvedPhase, .cooldown)
-        XCTAssertEqual(
-            steps.filter { $0.title == "Pause" || $0.title == "Recovery" }.count,
-            19
-        )
+        // The catalogue prescribes active jogging, not passive rest.
+        // Check the actual recovery semantics, duration and ordering, not
+        // the localized display title.
+        let recoveries = steps.filter { $0.resolvedPhase == .recovery }
+        XCTAssertEqual(recoveries.count, 19)
+        XCTAssertTrue(recoveries.allSatisfy {
+            $0.isActiveRecovery && $0.cardioActivity == .running &&
+            $0.durationSeconds == 30
+        })
+        let main = Array(steps.dropFirst().dropLast())
+        for (index, step) in main.enumerated() {
+            XCTAssertEqual(step.resolvedPhase, index.isMultiple(of: 2) ? .main : .recovery)
+            XCTAssertEqual(step.durationSeconds, 30)
+        }
     }
 
     func testPreMigrationNamedWorkoutDraftRecoversAfterNewBlockIDs() {
