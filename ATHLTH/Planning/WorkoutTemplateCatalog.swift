@@ -8307,11 +8307,9 @@ struct WorkoutTemplateBuilderView: View {
                     persistWorkoutDraft()
                 }
             },
-            onAdjustInterval: { id, rounds, finalRecovery, work, recovery in
-                if let updated = ATHLTHIntervalRecipeEditing.adjusting(
-                    blocks, groupID: id, rounds: rounds,
-                    finalRecovery: finalRecovery,
-                    sharedWork: work, sharedRecovery: recovery
+            onAdjustInterval: { id, replacement in
+                if let updated = ATHLTHIntervalRecipeEditing.replacingGroup(
+                    blocks, groupID: id, with: replacement
                 ) {
                     blocks = updated
                     persistWorkoutDraft()

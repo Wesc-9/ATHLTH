@@ -81,9 +81,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     let onRemove: (UUID) -> Void
     let onRemovePhase: (WorkoutPhaseKind) -> Void
     let onUpdateIntervalGroup: (UUID, Int, Bool) -> Void
-    let onAdjustInterval: (
-        UUID, Int, Bool, WorkoutTemplateBlock?, WorkoutTemplateBlock?
-    ) -> Void
+    let onAdjustInterval: (UUID, [WorkoutTemplateBlock]) -> Void
     let onCopyIntervalTargets: (UUID) -> Void
     let onUngroupIntervals: (UUID) -> Void
     let onDeleteInterval: (UUID) -> Void
@@ -394,10 +392,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             ATHLTHIntervalGroupAdjustmentView(
                 groupID: selection.id, blocks: blocks,
                 initiallyShowRecovery: selection.showRecovery
-            ) { rounds, finalRecovery, work, recovery in
-                onAdjustInterval(
-                    selection.id, rounds, finalRecovery, work, recovery
-                )
+            ) { replacement in
+                onAdjustInterval(selection.id, replacement)
             }
         }
         .confirmationDialog(

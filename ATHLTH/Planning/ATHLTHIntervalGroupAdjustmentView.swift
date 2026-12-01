@@ -9,14 +9,14 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
 
     let groupID: UUID
     private let recipe: [WorkoutTemplateBlock]
-    let onSave: (Int, Bool, WorkoutTemplateBlock?, WorkoutTemplateBlock?) -> Void
+    let onSave: ([WorkoutTemplateBlock]) -> Void
 
     @State private var rounds: Int
     @State private var finalRecovery: Bool
     @State private var effort: WorkoutTemplateBlock
     @State private var recovery: WorkoutTemplateBlock
-    @State private var changedEffort = false
-    @State private var changedRecovery = false
+    @State private var draft: [WorkoutTemplateBlock]
+    @State private var selectedStep: WorkoutTemplateBlock?
     @State private var showingEffort = true
     @State private var showingRecovery = false
 
@@ -27,14 +27,13 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         groupID: UUID,
         blocks: [WorkoutTemplateBlock],
         initiallyShowRecovery: Bool = false,
-        onSave: @escaping (
-            Int, Bool, WorkoutTemplateBlock?, WorkoutTemplateBlock?
-        ) -> Void
+        onSave: @escaping ([WorkoutTemplateBlock]) -> Void
     ) {
         self.groupID = groupID
         self.onSave = onSave
         let members = blocks.filter { $0.groupID == groupID }
         self.recipe = members
+        _draft = State(initialValue: members)
         let firstEffort = members.first {
             $0.kind == .run && !$0.isActiveRecovery
         } ?? WorkoutTemplateBlock(
@@ -212,7 +211,8 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                                         targetPaceSecondsPerKilometer:
                                             $effort.targetPaceSecondsPerKilometer,
                                         prefersSpeed: effort.isIndoor == true,
-                                        treadmillDisplay: effort.isIndoor == true
+                                        treadmillDisplay: effort.isIndoor == true,
+                                        targetPaceMaxSecondsPerKilometer: $effort.targetPaceMaxSecondsPerKilometer
                                     )
                                 }
                                 ATHLTHPlannedIntensityEditor(block: $effort)
@@ -283,6 +283,18 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                         .tint(bronze)
                     }
 
+                    card {
+                        Label(tr("Every effort and recovery", "Alle deløkter"), systemImage: "list.number")
+                            .font(.headline)
+                            .foregroundStyle(ink)
+                        Text(tr("Tap a row to edit only that step.", "Trykk på en rad for å redigere kun den deløkten."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ATHLTHIntervalStepTable(blocks: draft) { step in
+                            selectedStep = step
+                        }
+                    }
+
                     Text(tr(
                         "If you only change the effort count or final recovery, previous individual targets are kept.",
                         "Endrer du bare antall drag eller siste pause, beholder du alle tidligere individuelle justeringer."
@@ -303,11 +315,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 Button {
-                    onSave(
-                        rounds, finalRecovery,
-                        changedEffort ? effort : nil,
-                        changedRecovery ? recovery : nil
-                    )
+                    onSave(draft)
                     dismiss()
                 } label: {
                     Label(tr("Save interval changes", "Lagre intervalljusteringer"),
@@ -323,9 +331,26 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                 .background(.regularMaterial)
             }
         }
-        .onChange(of: effort) { _, _ in changedEffort = true }
-        .onChange(of: recovery) { _, _ in changedRecovery = true }
+        .onChange(of: rounds) { _, _ in refreshDraft() }
+        .onChange(of: finalRecovery) { _, _ in refreshDraft() }
+        .onChange(of: effort) { _, value in refreshDraft(work: value) }
+        .onChange(of: recovery) { _, value in refreshDraft(rest: value) }
+        .sheet(item: $selectedStep) { step in
+            ATHLTHIntervalIndividualStepEditor(step: step, recipe: draft) { edited in
+                if let index = draft.firstIndex(where: { $0.editorDragID == edited.editorDragID }) {
+                    draft[index] = edited
+                }
+            }
+        }
         .presentationDetents([.large])
+    }
+
+    private func refreshDraft(work: WorkoutTemplateBlock? = nil, rest: WorkoutTemplateBlock? = nil) {
+        guard let next = ATHLTHIntervalRecipeEditing.adjusting(
+            draft, groupID: groupID, rounds: rounds, finalRecovery: finalRecovery,
+            sharedWork: work, sharedRecovery: rest
+        ) else { return }
+        draft = next
     }
 
     private func guidance(for block: WorkoutTemplateBlock) -> some View {
@@ -352,5 +377,134 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                 RoundedRectangle(cornerRadius: 18)
                     .strokeBorder((advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline), lineWidth: 0.7)
             }
+    }
+}
+
+
+/// Lightweight shared table: recovery is visually secondary, with a full
+/// 44-point target. Numbering is local to the interval, not the workout.
+struct ATHLTHIntervalStepTable: View {
+    let blocks: [WorkoutTemplateBlock]
+    let onEdit: (WorkoutTemplateBlock) -> Void
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    var body: some View {
+        LazyVStack(spacing: 5) {
+            ForEach(Array(blocks.enumerated()), id: \.element.editorDragID) { index, step in
+                let rest = step.isRestOrActiveRecovery
+                let active = step.isActiveRecovery
+                Button {
+                    onEdit(step)
+                } label: {
+                    HStack(spacing: 9) {
+                        Text("\(index + 1)")
+                            .font(.caption2.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            .frame(width: 23)
+                        Image(systemName: rest ? (active ? "figure.walk" : "pause.fill") : "figure.run")
+                            .font(.system(size: rest ? 13 : 17))
+                            .frame(width: 22)
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(rest ? (active ? tr("Active recovery", "Aktiv pause") : tr("Recovery", "Pause")) :
+                                (step.cardioActivity == .walking ? tr("Walking interval", "Gåintervall") : tr("Effort", "Drag")))
+                                .font(rest ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                            Text(step.targetText)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 4)
+                        if !rest || active {
+                            Text(rest ? (step.cardioActivity == .walking ? tr("Walk", "Gå") : tr("Easy jog", "Rolig jogg")) :
+                                (step.cardioActivity == .walking ? tr("Walk", "Gå") : tr("Running", "Løping")))
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, rest ? 4 : 9)
+                    .frame(minHeight: rest ? 44 : 60)
+                    .background(ATHLTHPlanDesign.selectedSurface.opacity(rest ? 0.28 : 0.6),
+                                in: RoundedRectangle(cornerRadius: 11))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("athlth-interval-step-table-\(index + 1)")
+            }
+        }
+    }
+}
+
+struct ATHLTHIntervalIndividualStepEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var step: WorkoutTemplateBlock
+    let recipe: [WorkoutTemplateBlock]
+    let onSave: (WorkoutTemplateBlock) -> Void
+    private let recovery: Bool
+
+    init(step: WorkoutTemplateBlock, recipe: [WorkoutTemplateBlock], onSave: @escaping (WorkoutTemplateBlock) -> Void) {
+        _step = State(initialValue: step)
+        recovery = step.isRestOrActiveRecovery
+        self.recipe = recipe
+        self.onSave = onSave
+    }
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 15) {
+                    Text(tr("Changes apply only to this step.", "Endringene gjelder kun denne deløkten."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(ATHLTHWorkoutStepGuidance.detail(for: step, in: recipe).instructions)
+                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if recovery {
+                        Toggle(tr("Active recovery", "Aktiv pause"), isOn: Binding(
+                            get: { step.isActiveRecovery },
+                            set: { step = ATHLTHActiveRecovery.convert(step, active: $0) }
+                        ))
+                        .tint(ATHLTHTrainDesign.bronze)
+                    }
+                    if step.kind == .run {
+                        ATHLTHPlannedRunStepEditor(block: $step)
+                    } else {
+                        ATHLTHPlannedDurationEditor(durationSeconds: $step.durationSeconds)
+                    }
+                    TextField(tr("Instructions", "Instruksjoner"), text: Binding(
+                        get: { step.notes ?? "" },
+                        set: { step.notes = $0.isEmpty ? nil : $0 }
+                    ), axis: .vertical)
+                    .lineLimit(2...5)
+                }
+                .padding(16)
+            }
+            .navigationTitle(recovery ? tr("Edit recovery", "Rediger pause") : tr("Edit effort", "Rediger drag"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("Cancel", "Avbryt")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Save", "Lagre")) {
+                        onSave(step)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.large])
     }
 }

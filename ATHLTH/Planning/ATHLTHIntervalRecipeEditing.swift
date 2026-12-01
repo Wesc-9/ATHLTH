@@ -135,6 +135,8 @@ enum ATHLTHIntervalRecipeEditing {
                 updated[index].distanceMeters = sharedWork.distanceMeters
                 updated[index].targetPaceSecondsPerKilometer =
                     sharedWork.targetPaceSecondsPerKilometer
+                updated[index].targetPaceMaxSecondsPerKilometer = sharedWork.targetPaceMaxSecondsPerKilometer
+                updated[index].manuallyAdvance = sharedWork.manuallyAdvance
                 updated[index].targetHeartRateZone = sharedWork.targetHeartRateZone
                 updated[index].targetHeartRatePercentMin = sharedWork.targetHeartRatePercentMin
                 updated[index].targetHeartRatePercentMax = sharedWork.targetHeartRatePercentMax
@@ -167,6 +169,8 @@ enum ATHLTHIntervalRecipeEditing {
                     active ? sharedRecovery.distanceMeters : nil
                 updated[index].targetPaceSecondsPerKilometer =
                     active ? sharedRecovery.targetPaceSecondsPerKilometer : nil
+                updated[index].targetPaceMaxSecondsPerKilometer = active ? sharedRecovery.targetPaceMaxSecondsPerKilometer : nil
+                updated[index].manuallyAdvance = active ? sharedRecovery.manuallyAdvance : nil
                 updated[index].targetHeartRateZone =
                     active ? sharedRecovery.targetHeartRateZone : nil
                 updated[index].targetHeartRatePercentMin =
@@ -184,6 +188,22 @@ enum ATHLTHIntervalRecipeEditing {
             }
         }
         return updated
+    }
+
+    /// Commit a validated local edit transaction without touching other groups.
+    static func replacingGroup(
+        _ source: [WorkoutTemplateBlock], groupID: UUID,
+        with replacement: [WorkoutTemplateBlock]
+    ) -> [WorkoutTemplateBlock]? {
+        guard let range = contiguousRange(for: groupID, in: source),
+              !replacement.isEmpty,
+              replacement.allSatisfy({ $0.groupID == groupID }),
+              summary(for: groupID, in: replacement) != nil,
+              Set(replacement.map(\.editorDragID)).count == replacement.count,
+              source.count - range.count + replacement.count <= 200 else { return nil }
+        var updated = source
+        updated.replaceSubrange(range, with: replacement)
+        return renumbered(updated)
     }
 
     /// Explicit user choice, not a hidden intensity recommendation.
