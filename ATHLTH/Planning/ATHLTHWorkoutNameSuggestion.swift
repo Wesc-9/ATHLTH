@@ -90,10 +90,10 @@ enum ATHLTHWorkoutNameSuggestion {
         // Older imported/existing recipes can contain an English default,
         // even when the app is now displayed in Norwegian.
         switch block.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "running", "run":
+        case "running", "run", "free running", "fri løping":
             return ATHLTHLocalization.choose(english: "Running", norwegian: "Løping")
-        case "walking", "walk":
-            return ATHLTHLocalization.choose(english: "Walking", norwegian: "Gåing")
+        case "walking", "walk", "free walking", "fri gå", "gå":
+            return ATHLTHLocalization.choose(english: "Walking", norwegian: "Gå")
         case "rest", "recovery":
             return ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause")
         default:

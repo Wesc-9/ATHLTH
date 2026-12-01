@@ -8007,6 +8007,7 @@ struct WorkoutTemplateBuilderView: View {
                 switch initialActivity {
                 case .running, .walking, .strength:
                     var block = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+                    block.title = tr("Running", "Løping")
                     block.phase = phase
                     insertBlock(block, toGroup: nil)
                     synchronizeRunningEnvironment()
@@ -8021,7 +8022,7 @@ struct WorkoutTemplateBuilderView: View {
             onAddWalk: { phase in
                 selectedPhase = phase
                 var block = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
-                block.title = tr("Free walking", "Fri gå")
+                block.title = tr("Walking", "Gå")
                 block.cardioActivity = .walking
                 block.phase = phase
                 insertBlock(block, toGroup: nil)
@@ -9359,7 +9360,7 @@ struct WorkoutTemplateBuilderView: View {
                     .font(.caption)
             }
 
-            if block.kind != .rest {
+            if block.kind != .rest && block.kind != .run {
                 ATHLTHPlannedIntensityEditor(block: $blocks[index])
             }
             if !ATHLTHAssessmentMethod.available(for: block).isEmpty {

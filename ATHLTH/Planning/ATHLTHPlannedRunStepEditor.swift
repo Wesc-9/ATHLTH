@@ -22,65 +22,45 @@ enum ATHLTHWorkoutRunEnvironmentSync {
 struct ATHLTHPlannedRunStepEditor: View {
     @Binding var block: WorkoutTemplateBlock
     var routeDistanceMeters: Double? = nil
-    @State private var showSourceTargets = false
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
 
-    /// Explicit running assessments are not interchangeable with walking.
-    /// Ordinary run/walk blocks keep the activity picker. Only hide it for
-    /// recognized running-only tests, never for walking workouts.
-    static func allowsActivitySelection(for block: WorkoutTemplateBlock) -> Bool {
-        guard block.kind == .run else { return false }
-        if block.cardioActivity == .walking { return true }
-        let title = block.title.lowercased()
-        let runningOnlyMarkers = [
-            "maksimaltest", "all-out test", "all out test",
-            "sustained maximal effort", "testløp", "time trial",
-            "cooper-test", "cooper test", "shuttle test", "skytteltest",
-            "conconi-test", "conconi test", "laktat-trinntest",
-            "lactate step test", "maf-test", "maf test"
-        ]
-        return !runningOnlyMarkers.contains { title.contains($0) }
+    // Both fields nil means manual completion, not a 1 km target.
+    enum EndGoal: Hashable {
+        case open, distance, time
     }
 
-    private var activity: Binding<WorkoutCardioActivity> {
-        Binding(
-            get: { block.cardioActivity ?? .running },
-            set: { value in
-                let oldName = block.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                let standardNames = [
-                    "running", "run", "løping", "walking", "walk", "gåing",
-                    "løpeintervall", "run interval", "gåintervall", "walking interval"
-                ]
-                block.cardioActivity = value
-                if standardNames.contains(oldName) {
-                    let interval = block.groupKind == .intervals
-                    block.title = interval
-                        ? (value == .walking
-                            ? tr("Walking interval", "Gåintervall")
-                            : tr("Running interval", "Løpeintervall"))
-                        : (value == .walking
-                            ? tr("Walking", "Gåing")
-                            : tr("Running", "Løping"))
-                }
-            }
-        )
+    static func endGoal(for block: WorkoutTemplateBlock) -> EndGoal {
+        if block.durationSeconds != nil { return .time }
+        if block.distanceMeters != nil { return .distance }
+        return .open
     }
 
-    private var timed: Binding<Bool> {
+    static func applying(_ goal: EndGoal, to block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
+        guard block.routeID == nil else { return block }
+        var updated = block
+        switch goal {
+        case .open:
+            updated.durationSeconds = nil
+            updated.distanceMeters = nil
+        case .distance:
+            updated.distanceMeters = block.distanceMeters ?? 1_000
+            updated.durationSeconds = nil
+        case .time:
+            updated.durationSeconds = block.durationSeconds ?? 600
+            updated.distanceMeters = nil
+        }
+        return updated
+    }
+
+    private var endGoal: Binding<EndGoal> {
         Binding(
-            get: { block.durationSeconds != nil },
-            set: { value in
+            get: { Self.endGoal(for: block) },
+            set: { goal in
                 guard routeDistanceMeters == nil else { return }
-                if value {
-                    block.durationSeconds = block.durationSeconds ?? 600
-                    block.distanceMeters = nil
-                } else {
-                    block.distanceMeters = block.distanceMeters ?? 1_000
-                    block.durationSeconds = nil
-                }
+                block = Self.applying(goal, to: block)
             }
         )
     }
@@ -126,19 +106,16 @@ struct ATHLTHPlannedRunStepEditor: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if Self.allowsActivitySelection(for: block) {
-                Picker(tr("Activity", "Aktivitet"), selection: activity) {
-                    Text(tr("Run", "Løp")).tag(WorkoutCardioActivity.running)
-                    Text(tr("Walk", "Gå")).tag(WorkoutCardioActivity.walking)
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("athlth-run-step-activity-selector")
-            }
-
+            VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 9) {
-                Text(tr("STEP GOAL", "MÅL FOR DELØKTEN"))
-                    .font(.caption.weight(.semibold))
+                Text(tr("PLANNED TARGETS", "PLANLAGTE MÅL"))
+                    .font(.caption.weight(.bold))
+                    .tracking(1.1)
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .accessibilityAddTraits(.isHeader)
+                Label(tr("End goal", "Sluttmål"), systemImage: "flag.checkered")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
                 if let routeDistanceMeters {
                     HStack(spacing: 12) {
                         Text(tr("Distance", "Distanse"))
@@ -153,14 +130,26 @@ struct ATHLTHPlannedRunStepEditor: View {
                     }
                     .frame(minHeight: 44)
                 } else {
-                    Picker(tr("Goal", "Mål"), selection: timed) {
-                        Text(tr("Distance", "Distanse")).tag(false)
-                        Text(tr("Time", "Tid")).tag(true)
+                    Picker(tr("End goal", "Sluttmål"), selection: endGoal) {
+                        Text(tr("Open", "Uten sluttmål")).tag(EndGoal.open)
+                        Text(tr("Distance", "Distanse")).tag(EndGoal.distance)
+                        Text(tr("Time", "Tid")).tag(EndGoal.time)
                     }
                     .pickerStyle(.segmented)
-                    if block.durationSeconds != nil {
+                    .accessibilityIdentifier("athlth-run-step-end-goal")
+
+                    switch Self.endGoal(for: block) {
+                    case .open:
+                        Text(tr(
+                            "Continue until you choose Next or finish the workout.",
+                            "Fortsett så lenge du vil. Velg Neste eller avslutt økten selv."
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    case .time:
                         ATHLTHPlannedDurationEditor(durationSeconds: $block.durationSeconds)
-                    } else {
+                    case .distance:
                         Stepper(
                             value: Binding(
                                 get: { block.distanceMeters ?? 1_000 },
@@ -168,12 +157,15 @@ struct ATHLTHPlannedRunStepEditor: View {
                             ),
                             in: 1...100_000, step: 100
                         ) {
-                            Text("\(Int(block.distanceMeters ?? 1_000)) m")
-                                .font(.subheadline.weight(.medium))
+                            Text(Self.readOnlyRouteDistance(block.distanceMeters ?? 1_000))
+                                .font(.headline.monospacedDigit())
                         }
+                        .frame(minHeight: 44)
                     }
                 }
             }
+
+            Divider()
 
             // Indoor/outdoor/treadmill is selected once for the whole
             // workout in Workout Details. This step edits only its own pace
@@ -190,58 +182,16 @@ struct ATHLTHPlannedRunStepEditor: View {
                     )
                 }
             }
-            .padding(13)
-            .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55),
-                        in: RoundedRectangle(cornerRadius: 16))
-
-            DisclosureGroup(
-                tr("Additional workout targets", "Flere mål fra treningsøkten"),
-                isExpanded: $showSourceTargets
-            ) {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text(tr("VMA (% of VMA)", "VMA (% av VMA)"))
-                        Spacer()
-                        TextField("—", value: $block.targetVMAPercent, format: .number)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    HStack {
-                        Text(tr("Elevation (m)", "Høydemeter (m)"))
-                        Spacer()
-                        TextField("—", value: $block.targetElevationGainMeters, format: .number)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    HStack {
-                        Text(tr("Outdoor gradient (%)", "Stigning ute (%)"))
-                        Spacer()
-                        TextField("—", value: $block.targetGradientPercent, format: .number)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    TextField(
-                        tr("Source intensity", "Intensitetstype"),
-                        text: Binding(
-                            get: { block.targetIntensityType ?? "" },
-                            set: { block.targetIntensityType = $0.isEmpty ? nil : $0 }
-                        )
-                    )
-                    TextField(
-                        tr("Terrain", "Terreng"),
-                        text: Binding(
-                            get: { block.targetTerrainType ?? "" },
-                            set: { block.targetTerrainType = $0.isEmpty ? nil : $0 }
-                        )
-                    )
-                }
-                .font(.subheadline)
-                .padding(.top, 11)
+            Divider()
+            ATHLTHPlannedIntensityEditor(block: $block, embedded: true)
             }
-            .padding(13)
-            .background(ATHLTHPlanDesign.canvas,
-                        in: RoundedRectangle(cornerRadius: 16))
-            .accessibilityIdentifier("athlth-running-step-structured-source-targets")
+            .padding(14)
+            .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55),
+                        in: RoundedRectangle(cornerRadius: 20))
+            .overlay {
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
+            }
         }
     }
 }

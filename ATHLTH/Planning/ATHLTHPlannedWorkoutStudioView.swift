@@ -102,7 +102,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     @State private var queuedAddAction: AddSheetAction?
     @State private var addSubpageOverride: AddPage?
 
-    private enum AddPage { case root, freeCardio, recovery, runningMode, strengthMode }
+    private enum AddPage { case root, recovery, runningMode, strengthMode }
 
     /// The entry page belongs to the presented item, not a separate state
     /// write that SwiftUI may not observe on the first sheet presentation.
@@ -351,8 +351,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 }
                 .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas).ignoresSafeArea())
                 .navigationTitle(ATHLTHLocalization.choose(
-                    english: addPage == .runningMode ? "Running mode" : addPage == .strengthMode ? "Strength mode" : addPage == .recovery ? "Recovery" : addPage == .freeCardio ? "Free walking or running" : "Add to workout",
-                    norwegian: addPage == .runningMode ? "Løpemodus" : addPage == .strengthMode ? "Styrkemodus" : addPage == .recovery ? "Pause" : addPage == .freeCardio ? "Fri gå eller løping" : "Legg til i økten"
+                    english: addPage == .runningMode ? "Running mode" : addPage == .strengthMode ? "Strength mode" : addPage == .recovery ? "Recovery" : "Add to workout",
+                    norwegian: addPage == .runningMode ? "Løpemodus" : addPage == .strengthMode ? "Styrkemodus" : addPage == .recovery ? "Pause" : "Legg til i økten"
                 ))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -669,8 +669,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     emptyWorkoutAction(ATHLTHLocalization.choose(english: "Free strength", norwegian: "Fri styrke"),
                         symbol: "dumbbell", identifier: "athlth-workout-add-free-strength") { onAddFreeStrength(.main) }
                 }
-                emptyWorkoutAction(ATHLTHLocalization.choose(english: "Walk / run", norwegian: "Gå / løping"),
-                    symbol: "figure.walk", identifier: "athlth-workout-add-free-cardio") { openAddPage(.freeCardio, phase: .main) }
+                emptyWorkoutAction(ATHLTHLocalization.choose(english: "Running", norwegian: "Løping"),
+                    symbol: "figure.run", identifier: "athlth-workout-add-running") { onAddRun(.main) }
+                emptyWorkoutAction(ATHLTHLocalization.choose(english: "Walking", norwegian: "Gå"),
+                    symbol: "figure.walk", identifier: "athlth-workout-add-walking") { onAddWalk(.main) }
                 emptyWorkoutAction(ATHLTHLocalization.choose(english: "Exercise", norwegian: "Øvelse"),
                     symbol: activity == .strength ? "dumbbell" : "plus", identifier: "athlth-workout-add-exercise") { onAddExercise(.main) }
                 if activity != .strength {
@@ -1761,7 +1763,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             if activity == .strength {
                 addSheetRow(ATHLTHLocalization.choose(english: "Free strength", norwegian: "Fri styrkeøkt"), "dumbbell", action: .freeStrength(phase))
             }
-            addPageRow(ATHLTHLocalization.choose(english: "Walk / run", norwegian: "Gå / løping"), "figure.walk", page: .freeCardio)
+            addSheetRow(ATHLTHLocalization.choose(english: "Running", norwegian: "Løping"), "figure.run", action: .run(phase))
+            addSheetRow(ATHLTHLocalization.choose(english: "Walking", norwegian: "Gå"), "figure.walk", action: .walk(phase))
             addSheetRow(ATHLTHLocalization.choose(english: "Exercise", norwegian: "Øvelse"), activity == .strength ? "dumbbell" : "figure.run", action: .exercise(phase))
             if activity != .strength {
                 addSheetRow(ATHLTHLocalization.choose(english: "Route", norwegian: "Rute"), "map", action: .route(phase))
@@ -1845,9 +1848,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     private func addSubpage(_ page: AddPage, for phase: WorkoutPhaseKind) -> some View {
         switch page {
         case .root: EmptyView()
-        case .freeCardio:
-            addSheetRow(ATHLTHLocalization.choose(english: "Free walking", norwegian: "Fri gå"), "figure.walk", action: .walk(phase))
-            addSheetRow(ATHLTHLocalization.choose(english: "Free running", norwegian: "Fri løping"), "figure.run", action: .run(phase))
         case .recovery:
             addSheetRow(ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"), "pause", action: .rest(phase))
             addSheetRow(ATHLTHLocalization.choose(english: "Active rest", norwegian: "Aktiv pause"), "figure.walk", action: .activeRest(phase))

@@ -152,6 +152,18 @@ enum ATHLTHWorkoutStepGuidance {
                         " før neste drag. Bruk tiden til å roe ned pusten."
                 )
             }
+        } else if block.kind == .run && !isGroupedRun {
+            let walking = block.cardioActivity == .walking
+            let hasEndGoal = block.durationSeconds != nil || block.distanceMeters != nil
+            instruction = hasEndGoal
+                ? ATHLTHLocalization.choose(
+                    english: walking ? "Walk to your chosen end goal." : "Run to your chosen end goal.",
+                    norwegian: walking ? "Gå til valgt sluttmål." : "Løp til valgt sluttmål."
+                )
+                : ATHLTHLocalization.choose(
+                    english: walking ? "Walk as long as you want." : "Run as long as you want.",
+                    norwegian: walking ? "Gå så lenge du vil." : "Løp så lenge du vil."
+                )
         } else if block.kind == .run {
             instruction = ATHLTHLocalization.choose(
                 english: (isFourByFour ? "Run at a steady, controlled effort" :

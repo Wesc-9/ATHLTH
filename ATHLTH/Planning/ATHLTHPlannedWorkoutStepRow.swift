@@ -90,6 +90,9 @@ struct ATHLTHPlannedWorkoutStepRow: View {
             }
             return "\(Int(meters.rounded())) m"
         }
+        if block.kind == .run && !isPause {
+            return ATHLTHLocalization.choose(english: "Open", norwegian: "Uten sluttmål")
+        }
         if block.kind == .run || block.kind == .rest {
             // Open-ended tests and return-to-start recoveries deliberately
             // lack a time/distance target; they require an explicit Next.

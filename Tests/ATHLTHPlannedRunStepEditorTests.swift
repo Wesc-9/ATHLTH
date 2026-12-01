@@ -2,6 +2,40 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHPlannedRunStepEditorTests: XCTestCase {
+    func testOpenRunAndWalkRemainOpenWithOptionalIntensityTargets() throws {
+        for activity in [WorkoutCardioActivity.running, .walking] {
+            var block = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+            block.cardioActivity = activity
+            block.targetHeartRateZone = 2
+            block.targetPaceSecondsPerKilometer = 600
+            XCTAssertEqual(ATHLTHPlannedRunStepEditor.endGoal(for: block), .open)
+            let distance = ATHLTHPlannedRunStepEditor.applying(.distance, to: block)
+            XCTAssertEqual(distance.distanceMeters, 1_000)
+            XCTAssertNil(distance.durationSeconds)
+            let timed = ATHLTHPlannedRunStepEditor.applying(.time, to: distance)
+            XCTAssertEqual(timed.durationSeconds, 600)
+            XCTAssertNil(timed.distanceMeters)
+            let open = ATHLTHPlannedRunStepEditor.applying(.open, to: timed)
+            XCTAssertNil(open.distanceMeters)
+            XCTAssertNil(open.durationSeconds)
+            XCTAssertEqual(open.cardioActivity, activity)
+            XCTAssertEqual(open.targetHeartRateZone, 2)
+            XCTAssertEqual(open.targetPaceSecondsPerKilometer, 600)
+            let restored = try JSONDecoder().decode(
+                WorkoutTemplateBlock.self, from: JSONEncoder().encode(open)
+            )
+            XCTAssertEqual(ATHLTHPlannedRunStepEditor.endGoal(for: restored), .open)
+            XCTAssertNil(ATHLTHWorkoutDurationEstimator.previewSeconds(for: [restored]))
+        }
+    }
+
+    func testRouteEndGoalCannotBeCleared() {
+        var route = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+        route.routeID = UUID()
+        route.distanceMeters = 5_000
+        XCTAssertEqual(ATHLTHPlannedRunStepEditor.applying(.open, to: route), route)
+    }
+
     func testReadOnlyRouteDistanceShowsActualRouteLength() {
         XCTAssertEqual(ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(7_250),
                        "7" + Locale.current.decimalSeparator! + "25 km")

@@ -4,6 +4,7 @@ import SwiftUI
 /// secondary for strength, but retain their existing functionality.
 struct ATHLTHPlannedIntensityEditor: View {
     @Binding var block: WorkoutTemplateBlock
+    var embedded = false
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -94,10 +95,12 @@ struct ATHLTHPlannedIntensityEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            Text(tr("PLANNED INTENSITY", "PLANLAGT INTENSITET"))
-                .font(.caption.weight(.bold))
-                .tracking(1.1)
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
+            if !embedded {
+                Text(tr("PLANNED INTENSITY", "PLANLAGT INTENSITET"))
+                    .font(.caption.weight(.bold))
+                    .tracking(1.1)
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+            }
 
             if block.kind == .exercise {
                 HStack(alignment: .top, spacing: 10) {
@@ -220,8 +223,12 @@ struct ATHLTHPlannedIntensityEditor: View {
                 .foregroundStyle(.secondary)
             }
         }
-        .padding(14)
-        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55),
-                    in: RoundedRectangle(cornerRadius: 16))
+        .padding(embedded ? 0 : 14)
+        .background {
+            if !embedded {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(ATHLTHPlanDesign.selectedSurface.opacity(0.55))
+            }
+        }
     }
 }
