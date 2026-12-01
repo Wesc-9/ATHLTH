@@ -7,9 +7,10 @@ enum WatchTheme {
     static let planCanvas = Color(red: 0.991, green: 0.986, blue: 0.979)
     static let planInk = Color(red: 0.18, green: 0.18, blue: 0.17)
     static let planSecondary = Color(red: 0.43, green: 0.42, blue: 0.41)
-    static let planAccent = Color(red: 0.72, green: 0.55, blue: 0.31)
-    static let planSelected = Color(red: 0.975, green: 0.958, blue: 0.93)
-    static let planBorder = Color(red: 0.89, green: 0.87, blue: 0.84)
+    // Match the canonical iPhone/iPad training-plan colors exactly.
+    static let planAccent = Color(red: 197.0 / 255, green: 160.0 / 255, blue: 91.0 / 255)
+    static let planSelected = Color(red: 245.0 / 255, green: 231.0 / 255, blue: 203.0 / 255).opacity(0.45)
+    static let planBorder = Color(red: 228.0 / 255, green: 214.0 / 255, blue: 184.0 / 255)
     static let planConnected = Color(red: 0.19, green: 0.61, blue: 0.43)
 
     // One visual system for all ATHLTH Watch training surfaces: warm ivory,

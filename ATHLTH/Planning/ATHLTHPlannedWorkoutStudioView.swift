@@ -143,10 +143,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     private var ink: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink }
     private var bronze: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze }
     private var paper: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface }
-    private var workoutGold: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.gold : Color(red: 0.88, green: 0.70, blue: 0.36) }
-    private var workoutGoldInk: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : Color(red: 0.40, green: 0.28, blue: 0.10) }
-    private var groupGoldSurface: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.groupSurface : workoutGold.opacity(0.095) }
-    private var groupGoldIcon: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : workoutGold.opacity(0.22) }
+    private var workoutGold: Color { ATHLTHTheme.premiumGold }
+    private var workoutGoldInk: Color { ATHLTHTheme.planGoldInk }
+    private var groupGoldSurface: Color { ATHLTHAdvancedWorkoutPalette.groupSurface }
+    private var groupGoldIcon: Color { ATHLTHTheme.planPaleGold }
 
     private var phases: [WorkoutPhaseKind] {
         ATHLTHWorkoutPhaseDeletionPolicy.orderedVisiblePhases(
@@ -741,10 +741,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 english: "Add category", norwegian: "Legg til kategori"
             ), systemImage: "plus.circle.fill")
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : Color.white)
+            .foregroundStyle(ATHLTHTheme.primaryText)
             .padding(.horizontal, 13)
             .frame(minHeight: 44)
-            .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.gold : bronze).gradient, in: Capsule())
+            .background(ATHLTHTheme.premiumGold, in: Capsule())
         }
     }
 

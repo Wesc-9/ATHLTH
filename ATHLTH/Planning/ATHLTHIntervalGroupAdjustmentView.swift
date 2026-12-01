@@ -326,9 +326,9 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                     Label(tr("Save interval changes", "Lagre intervalljusteringer"),
                           systemImage: "checkmark.circle.fill")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : Color.white)
+                        .foregroundStyle(ATHLTHTheme.primaryText)
                         .frame(maxWidth: .infinity, minHeight: 50)
-                        .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.gold : bronze).gradient,
+                        .background(ATHLTHTheme.premiumGold,
                                     in: RoundedRectangle(cornerRadius: 15))
                 }
                 .padding(.horizontal, 16)

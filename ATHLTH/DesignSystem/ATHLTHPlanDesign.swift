@@ -7,17 +7,16 @@ enum ATHLTHPlanDesign {
     static let ink = ATHLTHTheme.primaryText
     static let secondaryInk = Color(red: 0.43, green: 0.42, blue: 0.41)
     static let accent = ATHLTHTheme.premiumGold
-    // Accessible bronze for compact text/icons on light surfaces (7:1+ on white).
-    // Reserve the brighter brand gold above for decoration and selected surfaces.
-    static let accentInk = Color(red: 0.43, green: 0.32, blue: 0.20)
-    static let outline = ATHLTHTheme.accentDeep.opacity(0.10)
+    // The same readable contrast companion as the training-plan palette.
+    static let accentInk = ATHLTHTheme.planGoldInk
+    static let outline = ATHLTHTheme.planGoldRule
     static let surface = ATHLTHTheme.card
-    static let selectedSurface = accent.opacity(0.085)
+    static let selectedSurface = ATHLTHTheme.planPaleGold.opacity(0.45)
     // Shared editorial surfaces for Train, Library, Community and onboarding.
     // Keep the legacy palette API intact while individual screens migrate.
     static let warmCanvas = Color(red: 0.986, green: 0.978, blue: 0.963)
     static let warmSurface = Color(red: 0.964, green: 0.951, blue: 0.929)
-    static let warmDivider = Color(red: 0.89, green: 0.87, blue: 0.84)
+    static let warmDivider = ATHLTHTheme.planGoldRule
     // Outgoing messages need white-text contrast; plain champagne is too light.
     static let outgoingMessage = Color(red: 0.38, green: 0.29, blue: 0.21)
     static let cardRadius: CGFloat = 20

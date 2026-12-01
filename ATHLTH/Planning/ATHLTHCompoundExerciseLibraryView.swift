@@ -572,8 +572,9 @@ struct ATHLTHCompoundExerciseDetailView: View {
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 52)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(ATHLTHPlanDesign.ink)
+                .buttonStyle(.plain)
+                .foregroundStyle(ATHLTHTheme.primaryText)
+                .background(ATHLTHTheme.premiumGold, in: Capsule())
                 .padding(12)
                 .background(.regularMaterial)
             }
@@ -586,11 +587,11 @@ struct ATHLTHCompoundExerciseDetailView: View {
             Text(ATHLTHLocalization.choose(english: "Training effect", norwegian: "Treningseffekt"))
                 .font(.headline)
             Text(guidance.effect)
-            Label(guidance.intensity, systemImage: "gauge.with.dots.needle.50percent")
-            Label(runningDifficulty, systemImage: "chart.bar.xaxis")
-            Label(exerciseZoneText ?? ATHLTHLocalization.choose(
+            guidanceMetric(guidance.intensity, symbol: "gauge.with.dots.needle.50percent")
+            guidanceMetric(runningDifficulty, symbol: "chart.bar.xaxis")
+            guidanceMetric(exerciseZoneText ?? ATHLTHLocalization.choose(
                 english: "Suggested: " + guidance.zone, norwegian: "Anbefalt: " + guidance.zone
-            ), systemImage: "heart")
+            ), symbol: "heart")
             if let paceSeconds = ATHLTHCompoundExerciseProgress.latestMeasuredPace(measuredIntervalResults) {
                 Label(
                     ATHLTHLocalization.choose(
@@ -690,11 +691,25 @@ struct ATHLTHCompoundExerciseDetailView: View {
         return result
     }
 
+    private func guidanceMetric(_ title: String, symbol: String) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHTheme.primaryText)
+                .frame(width: 29, height: 29)
+                .background(ATHLTHTheme.planPaleGold, in: RoundedRectangle(cornerRadius: 9))
+                .accessibilityHidden(true)
+            Text(title)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private func guidanceStep(_ number: Int, _ instruction: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Text("\(number)").font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHTheme.primaryText)
                 .frame(width: 25, height: 25)
-                .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                .background(ATHLTHTheme.planPaleGold, in: Circle())
             Text(instruction).fixedSize(horizontal: false, vertical: true)
         }
     }

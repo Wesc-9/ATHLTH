@@ -27,7 +27,12 @@ enum ATHLTHTheme {
     static let accent = Color(red: 0.29, green: 0.34, blue: 0.43)
     static let accentDeep = Color(red: 0.20, green: 0.24, blue: 0.31)
     static let accentSoft = accent.opacity(0.10)
-    static let premiumGold = Color(red: 0.72, green: 0.55, blue: 0.31)
+    // Canonical training-plan gold and companion colors.
+    static let premiumGold = Color(red: 197.0 / 255, green: 160.0 / 255, blue: 91.0 / 255)
+    static let planPaleGold = Color(red: 245.0 / 255, green: 231.0 / 255, blue: 203.0 / 255)
+    static let planGoldRule = Color(red: 228.0 / 255, green: 214.0 / 255, blue: 184.0 / 255)
+    // Readable foreground for small text and controls on light surfaces.
+    static let planGoldInk = Color(red: 128.0 / 255, green: 96.0 / 255, blue: 43.0 / 255)
     static let premiumGoldSoft = premiumGold.opacity(0.14)
     static let champagne = Color(red: 0.93, green: 0.87, blue: 0.76)
     static let champagneSoft = champagne.opacity(0.18)

@@ -4,10 +4,10 @@ import SwiftUI
 enum ATHLTHAdvancedWorkoutPalette {
     static let canvas = Color(red: 250.0 / 255, green: 248.0 / 255, blue: 244.0 / 255)
     static let paper = Color.white
-    static let gold = Color(red: 197.0 / 255, green: 160.0 / 255, blue: 91.0 / 255)
-    static let paleGold = Color(red: 245.0 / 255, green: 231.0 / 255, blue: 203.0 / 255)
-    static let rule = Color(red: 228.0 / 255, green: 214.0 / 255, blue: 184.0 / 255)
-    static let accentInk = Color(red: 128.0 / 255, green: 96.0 / 255, blue: 43.0 / 255)
+    static let gold = ATHLTHTheme.premiumGold
+    static let paleGold = ATHLTHTheme.planPaleGold
+    static let rule = ATHLTHTheme.planGoldRule
+    static let accentInk = ATHLTHTheme.planGoldInk
     static let ink = Color(red: 32.0 / 255, green: 32.0 / 255, blue: 32.0 / 255)
     static let secondary = Color(red: 105.0 / 255, green: 99.0 / 255, blue: 89.0 / 255)
     static let groupSurface = Color(red: 252.0 / 255, green: 249.0 / 255, blue: 242.0 / 255)
@@ -34,12 +34,11 @@ enum ATHLTHTrainDesign {
     static let ink = Color(red: 0.13, green: 0.15, blue: 0.14)
     static let inkLift = Color(red: 0.23, green: 0.25, blue: 0.21)
     static let secondary = Color(red: 0.39, green: 0.40, blue: 0.37)
-    static let bronze = Color(red: 0.43, green: 0.32, blue: 0.19)
-    // Use the same muted editorial gold as Insights. Keep bronze for text
-    // and white-on-dark controls; the lighter accent is not a text substitute.
-    static let gold = ATHLTHInsightsStyle.accent
-    static let paleGold = Color(red: 0.94, green: 0.90, blue: 0.81)
-    static let rule = Color(red: 0.85, green: 0.82, blue: 0.74)
+    // Compatibility name for existing text/control call sites.
+    static let bronze = ATHLTHTheme.planGoldInk
+    static let gold = ATHLTHTheme.premiumGold
+    static let paleGold = ATHLTHTheme.planPaleGold
+    static let rule = ATHLTHTheme.planGoldRule
     static let radius: CGFloat = 24
     static let readingWidth: CGFloat = 760
     static let sectionSpacing: CGFloat = 26
@@ -95,7 +94,7 @@ struct ATHLTHTrainEditorialCard: ViewModifier {
             .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .strokeBorder(
-                        selected ? ATHLTHTrainDesign.bronze.opacity(0.72) :
+                        selected ? ATHLTHTrainDesign.gold.opacity(0.72) :
                             ATHLTHTrainDesign.rule.opacity(enabled ? 0.45 : 0.21),
                         lineWidth: selected ? 1.1 : 0.7
                     )
