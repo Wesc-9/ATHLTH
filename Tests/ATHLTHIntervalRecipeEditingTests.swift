@@ -61,6 +61,28 @@ final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
     }
 
     @MainActor
+    func testReplacingDraftPreservesIndividualChangesAndOtherSteps() throws {
+        let (id, original) = recipe()
+        var changed = original
+        changed[2].durationSeconds = 45
+        changed[3].cardioActivity = .walking
+        changed[3].targetPaceSecondsPerKilometer = 700
+        var other = original[0]
+        other.groupID = nil
+        other.groupKind = nil
+        other.editorDragID = UUID()
+        let saved = try XCTUnwrap(ATHLTHIntervalRecipeEditing.replacingGroup(
+            [other] + original, groupID: id, with: changed
+        ))
+        XCTAssertEqual(saved.first?.editorDragID, other.editorDragID)
+        XCTAssertEqual(saved[3].durationSeconds, 45)
+        XCTAssertEqual(saved[4].cardioActivity, .walking)
+        XCTAssertEqual(saved[4].targetPaceSecondsPerKilometer, 700)
+        XCTAssertEqual(saved[5].durationSeconds, original[4].durationSeconds)
+        XCTAssertEqual(saved.count, original.count + 1)
+    }
+
+    @MainActor
     func testApplyFirstTargetsDoesNotTouchActiveRecoveries() throws {
         let (id, original) = recipe()
         var changed = original

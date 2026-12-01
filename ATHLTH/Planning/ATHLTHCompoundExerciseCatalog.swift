@@ -49,7 +49,8 @@ struct ATHLTHCompoundExercise: Identifiable {
 
     /// Reusing a compound exercise never changes the public original or
     /// doubles its warm-up. All internal group IDs are new for this insertion.
-    func blocksForReuse(in phase: WorkoutPhaseKind = .main) -> [WorkoutTemplateBlock] {
+    func blocksForReuse(in phase: WorkoutPhaseKind = .main, sourceBlocks: [WorkoutTemplateBlock]? = nil) -> [WorkoutTemplateBlock] {
+        let blocks = sourceBlocks ?? self.blocks
         var groupIDs: [UUID: UUID] = [:]
         // Legacy 4×4 recipes are expanded work/recovery rows without group
         // metadata. Group only genuinely alternating running intervals;

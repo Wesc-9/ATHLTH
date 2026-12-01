@@ -84,6 +84,28 @@ enum ATHLTHWorkoutMainSectionLibrary {
         return true
     }
 
+    /// Explicitly save a changed recipe as a separate account-owned exercise.
+    /// Neither a public original nor another personal exercise is overwritten.
+    @discardableResult
+    static func saveEditedExerciseCopy(
+        _ exercise: ATHLTHCompoundExercise, blocks: [WorkoutTemplateBlock], userID: UUID
+    ) -> Bool {
+        guard blocks.contains(where: { $0.kind == .run && !$0.isActiveRecovery }),
+              blocks.allSatisfy({ $0.kind == .run || $0.kind == .rest }) else { return false }
+        let id = UUID()
+        var saved = load(userID: userID)
+        saved.append(ATHLTHWorkoutMainSection(
+            id: id, sourceWorkoutID: id,
+            title: exercise.title + ATHLTHLocalization.choose(english: " · Custom", norwegian: " · Tilpasset"),
+            kind: blocks.contains(where: { $0.kind == .run && !$0.isActiveRecovery && $0.cardioActivity != .walking }) ? .running : .walking,
+            blocks: blocks, savedAt: Date(),
+            explicitlySavedAsExercise: true, originCompoundExerciseID: exercise.id
+        ))
+        AccountLocalStorage.write(saved, name: storageName, userID: userID)
+        ATHLTHTrainingDataChangeSignal.post(userID: userID)
+        return true
+    }
+
     static func removeExplicitExercise(_ id: UUID, userID: UUID) {
         let saved = load(userID: userID)
         let remaining = saved.filter { !($0.id == id && $0.explicitlySavedAsExercise == true) }

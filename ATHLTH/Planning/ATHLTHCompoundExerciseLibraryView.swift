@@ -226,6 +226,28 @@ struct ATHLTHCompoundExerciseDetailView: View {
     var onSelect: (([WorkoutTemplateBlock]) -> Void)? = nil
 
     @State private var savedPersonalCopy = false
+    @State private var intervalDraft: [WorkoutTemplateBlock]? = nil
+    @State private var editInterval: UUID? = nil
+    @State private var individualStep: WorkoutTemplateBlock? = nil
+    @State private var hasIntervalChanges = false
+
+    private var displayBlocks: [WorkoutTemplateBlock] { intervalDraft ?? exercise.blocks }
+    private var editableIntervalID: UUID? {
+        guard let id = intervalDraft?.first?.groupID,
+              intervalDraft?.allSatisfy({ $0.groupID == id }) == true,
+              ATHLTHIntervalRecipeEditing.summary(for: id, in: displayBlocks) != nil else { return nil }
+        return id
+    }
+
+    private func prepareIntervalDraft() {
+        guard intervalDraft == nil, exercise.isRunning,
+              exercise.blocks.contains(where: \.isRestOrActiveRecovery) else { return }
+        let prepared = exercise.blocksForReuse(in: insertionPhase)
+        guard let id = prepared.first?.groupID,
+              prepared.allSatisfy({ $0.groupID == id }),
+              ATHLTHIntervalRecipeEditing.summary(for: id, in: prepared) != nil else { return }
+        intervalDraft = prepared
+    }
     @State private var measuredIntervalResults: [ATHLTHCompoundExerciseProgress.Result] = []
     @State private var fourByFourResults: [ATHLTHFourByFourRecords.Result] = []
 
@@ -306,6 +328,20 @@ struct ATHLTHCompoundExerciseDetailView: View {
                         ))
                         .font(.headline.weight(.semibold))
                     }
+                    if let group = editableIntervalID {
+                        Button {
+                            editInterval = group
+                        } label: {
+                            Label(ATHLTHLocalization.choose(english: "Edit all efforts and recoveries", norwegian: "Rediger alle drag og pauser"), systemImage: "slider.horizontal.3")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(ATHLTHTrainDesign.bronze)
+                        ATHLTHIntervalStepTable(blocks: displayBlocks) { step in
+                            individualStep = step
+                        }
+                    } else {
                     ForEach(Array(exercise.blocks.enumerated()), id: \.offset) { index, step in
                         NavigationLink {
                             ScrollView {
@@ -348,6 +384,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                                     in: RoundedRectangle(cornerRadius: 13))
                         }
                         .buttonStyle(.plain)
+                    }
                     }
                 }
                 .padding(15)
@@ -441,20 +478,30 @@ struct ATHLTHCompoundExerciseDetailView: View {
                     .padding(16)
                     .athlthPlanCard(radius: 19)
                 }
-                if !exercise.isPersonal, session.signedIn, onSelect == nil {
+                if session.signedIn, onSelect == nil,
+                   (!exercise.isPersonal || hasIntervalChanges) {
                     Button {
-                        savedPersonalCopy = ATHLTHWorkoutMainSectionLibrary.saveExerciseCopy(
-                            exercise, userID: session.profile.userID
-                        )
+                        if hasIntervalChanges, let draft = intervalDraft {
+                            savedPersonalCopy = ATHLTHWorkoutMainSectionLibrary.saveEditedExerciseCopy(
+                                exercise, blocks: draft, userID: session.profile.userID
+                            )
+                            if savedPersonalCopy { hasIntervalChanges = false }
+                        } else {
+                            savedPersonalCopy = ATHLTHWorkoutMainSectionLibrary.saveExerciseCopy(
+                                exercise, userID: session.profile.userID
+                            )
+                        }
                     } label: {
-                        Label(savedPersonalCopy
-                            ? ATHLTHLocalization.choose(english: "Saved to Mine", norwegian: "Lagret i Mine")
-                            : ATHLTHLocalization.choose(english: "Save as my exercise", norwegian: "Lagre som min øvelse"),
+                        Label(hasIntervalChanges
+                            ? ATHLTHLocalization.choose(english: "Save edited copy", norwegian: "Lagre tilpasset kopi")
+                            : savedPersonalCopy
+                                ? ATHLTHLocalization.choose(english: "Saved to Mine", norwegian: "Lagret i Mine")
+                                : ATHLTHLocalization.choose(english: "Save as my exercise", norwegian: "Lagre som min øvelse"),
                             systemImage: savedPersonalCopy ? "checkmark.circle" : "plus.circle")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(savedPersonalCopy)
+                    .disabled(savedPersonalCopy && !hasIntervalChanges)
                 }
                 if exercise.isPersonal {
                     Label(
@@ -473,7 +520,33 @@ struct ATHLTHCompoundExerciseDetailView: View {
         .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
         .navigationTitle(exercise.title)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: session.profile.userID.uuidString + "|" + exercise.id) { reloadHistory() }
+        .task(id: session.profile.userID.uuidString + "|" + exercise.id) {
+            prepareIntervalDraft()
+            reloadHistory()
+        }
+        .sheet(isPresented: Binding(
+            get: { editInterval != nil },
+            set: { if !$0 { editInterval = nil } }
+        )) {
+            if let id = editInterval {
+                ATHLTHIntervalGroupAdjustmentView(groupID: id, blocks: displayBlocks) { updated in
+                    if updated != displayBlocks {
+                        intervalDraft = updated
+                        hasIntervalChanges = true
+                    }
+                }
+            }
+        }
+        .sheet(item: $individualStep) { step in
+            ATHLTHIntervalIndividualStepEditor(step: step, recipe: displayBlocks) { updated in
+                guard var draft = intervalDraft,
+                      let index = draft.firstIndex(where: { $0.editorDragID == updated.editorDragID }),
+                      draft[index] != updated else { return }
+                draft[index] = updated
+                intervalDraft = draft
+                hasIntervalChanges = true
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .athlthTrainingDataDidChange)) { _ in
             reloadHistory()
         }
@@ -490,7 +563,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
         .safeAreaInset(edge: .bottom) {
             if let onSelect {
                 Button {
-                    onSelect(exercise.blocksForReuse(in: insertionPhase))
+                    onSelect(exercise.blocksForReuse(in: insertionPhase, sourceBlocks: intervalDraft))
                     dismiss()
                 } label: {
                     Label(
