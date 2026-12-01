@@ -13,6 +13,7 @@ struct ATHLTHWorkoutExtrasMenu: View {
     let onNavigation: () -> Void
     /// Compact bottom-of-Basic menu instead of a competing top-right gear.
     var showsNavigation = true
+    var showsGear = true
     var showsExpandedLabel = false
     var showsPlanWithFriend = true
     var showsGhostRace = true
@@ -42,8 +43,10 @@ struct ATHLTHWorkoutExtrasMenu: View {
                           systemImage: "slider.horizontal.3")
                 }
             }
-            Button(action: onGear) {
-                Label(tr("Gear", "Utstyr"), systemImage: "shoeprints.fill")
+            if showsGear {
+                Button(action: onGear) {
+                    Label(tr("Gear", "Utstyr"), systemImage: "shoeprints.fill")
+                }
             }
             if showsPlanWithFriend {
                 Button(action: onPlanWithFriend) {

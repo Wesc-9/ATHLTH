@@ -6030,6 +6030,7 @@ struct WorkoutTemplateBuilderView: View {
                 selectedWorkoutExtra = .navigation
             },
             showsNavigation: activeRouteID != nil,
+            showsGear: studioAdvanced || !isPlannedWorkout || !basicHasStandaloneGear,
             showsExpandedLabel: !compactPlanWorkoutSettings && isPlannedWorkout &&
                 !studioAdvanced,
             showsPlanWithFriend: isPlannedWorkout && !studioAdvanced
@@ -7451,6 +7452,20 @@ struct WorkoutTemplateBuilderView: View {
                     .accessibilityIdentifier("athlth-basic-free-running")
                 }
 
+                if initialActivity == .running || initialActivity == .walking {
+                    basicAddAction(
+                        title: tr("Free walking", "Fri gå"),
+                        detail: tr("Add walking without a fixed time or distance.",
+                                   "Legg til gåing uten fast tid eller distanse."),
+                        symbol: "figure.walk",
+                        emphasized: true
+                    ) {
+                        appendOpenWalkingStep(in: .main)
+                        persistWorkoutDraft()
+                    }
+                    .accessibilityIdentifier("athlth-basic-free-walking")
+                }
+
                 if let activity = initialActivity,
                    ATHLTHBasicWorkoutQuickStepPolicy.makeStep(
                        for: activity
@@ -7526,8 +7541,7 @@ struct WorkoutTemplateBuilderView: View {
             }
             // Keep the existing availability and gear behavior. Only the
             // direct friend flow moves the route action into the action grid.
-            if basicRouteEligible {
-                if basicShowsGearInsteadOfRoute {
+            if basicHasStandaloneGear {
                     Button {
                         selectedWorkoutExtra = .gear
                     } label: {
@@ -7541,11 +7555,16 @@ struct WorkoutTemplateBuilderView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("athlth-basic-workout-gear")
-                } else if !usesDirectTrainTogetherSetup {
-                    basicRouteAction(inline: false)
-                }
+            }
+            if basicRouteEligible && !basicShowsGearInsteadOfRoute && !usesDirectTrainTogetherSetup {
+                basicRouteAction(inline: false)
             }
         }
+    }
+
+    private var basicHasStandaloneGear: Bool {
+        basicShowsGearInsteadOfRoute ||
+            (!compactPlanWorkoutSettings && !usesDirectTrainTogetherSetup && quickStartFooter == nil)
     }
 
     private var basicRouteEligible: Bool {
@@ -8034,13 +8053,7 @@ struct WorkoutTemplateBuilderView: View {
                 }
             },
             onAddWalk: { phase in
-                selectedPhase = phase
-                var block = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
-                block.title = tr("Walking", "Gå")
-                block.cardioActivity = .walking
-                block.phase = phase
-                insertBlock(block, toGroup: nil)
-                synchronizeRunningEnvironment()
+                appendOpenWalkingStep(in: phase)
             },
             onAddIntervals: { phase in
                 selectedPhase = phase
@@ -10119,6 +10132,18 @@ struct WorkoutTemplateBuilderView: View {
             expandedBlockIndex = position
         }
         resequence()
+    }
+
+    /// The same open-ended walking step for Basic and Advanced.
+    private func appendOpenWalkingStep(in phase: WorkoutPhaseKind) {
+        selectedPhase = phase
+        studioVisiblePhases.insert(phase)
+        var block = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+        block.title = tr("Walking", "Gå")
+        block.cardioActivity = .walking
+        block.phase = phase
+        insertBlock(block, toGroup: nil)
+        synchronizeRunningEnvironment()
     }
 
     private func addRunBlock(

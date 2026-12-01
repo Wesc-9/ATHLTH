@@ -2680,7 +2680,6 @@ struct TrainTogetherPostCreateView:
     @EnvironmentObject private var messaging: MessagingStore
 
     @State private var selectedInviteeIDs: Set<UUID> = []
-    @State private var showingParticipationSettings = false
     @State private var startIndependently = false
     @State private var isPublishing = false
     @State private var publishWarning: String?
@@ -2803,8 +2802,8 @@ struct TrainTogetherPostCreateView:
                             norwegian: "Bygg eller velg en økt før du inviterer deltakere."
                         )
                         : ATHLTHLocalization.choose(
-                            english: "Invite participants to the workout you have already created.",
-                            norwegian: "Inviter deltakere til økten du allerede har laget."
+                            english: "Choose how, when and with whom to train.",
+                            norwegian: "Velg hvordan, når og med hvem du vil trene."
                         )
                 )
                 if preparedWorkout == nil {
@@ -2815,6 +2814,7 @@ struct TrainTogetherPostCreateView:
                         preparedWorkoutSummary(preparedWorkout)
                     }
                     socialWorkoutCard
+                    participantCard
                     if participationMode == .physical {
                         createSectionHeader(
                             ATHLTHLocalization.choose(
@@ -3709,165 +3709,153 @@ struct TrainTogetherPostCreateView:
     }
 
     private var socialWorkoutCard: some View {
-        ATHLTHTrainTogetherSurface {
-            VStack(alignment: .leading, spacing: 15) {
-                HStack {
-                    Text(ATHLTHLocalization.choose(
-                        english: "Invite participants", norwegian: "Inviter deltakere"
-                    ))
-                    .font(.headline)
-                    Spacer()
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            showingParticipationSettings.toggle()
-                        }
-                    } label: {
-                        Label(
-                            ATHLTHLocalization.choose(
-                                english: "Settings", norwegian: "Innstillinger"
-                            ),
-                            systemImage: showingParticipationSettings
-                                ? "chevron.up" : "chevron.down"
-                        )
-                        .font(.subheadline)
-                    }
-                    .buttonStyle(.plain)
-                }
-                if showingParticipationSettings {
-                    WorkoutSocialModePicker(mode: $participationMode)
-                    createDivider
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(ATHLTHLocalization.choose(
-                            english: "HOW SHOULD THE WORKOUT START?",
-                            norwegian: "HVORDAN SKAL ØKTEN STARTE?"
-                        ))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-                        Picker(
-                            ATHLTHLocalization.choose(
-                                english: "Start mode", norwegian: "Startmodus"
-                            ),
-                            selection: $startIndependently
-                        ) {
-                            Text(ATHLTHLocalization.choose(
-                                english: "Together", norwegian: "Samtidig"
-                            )).tag(false)
-                            Text(ATHLTHLocalization.choose(
-                                english: "Individually", norwegian: "Hver for seg"
-                            )).tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        Text(startIndependently
-                            ? ATHLTHLocalization.choose(
-                                english: "Each participant starts their own recording on their own device when ready.",
-                                norwegian: "Hver deltaker starter sin egen registrering på sin egen enhet når de er klare."
-                              )
-                            : ATHLTHLocalization.choose(
-                                english: "Everyone must be ready before the organizer starts the shared countdown.",
-                                norwegian: "Alle må være klare før arrangøren starter felles nedtelling."
-                              ))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
-                    }
-                    createDivider
+        ATHLTHTrainTogetherSurface(spacing: 14) {
+            Text(ATHLTHLocalization.choose(english: "Workout setup", norwegian: "Øktoppsett"))
+                .font(.headline)
+                .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+                .accessibilityAddTraits(.isHeader)
+            WorkoutSocialModePicker(mode: $participationMode)
+            createDivider
+            Text(ATHLTHLocalization.choose(
+                english: "START MODE", norwegian: "HVORDAN STARTER DERE?"
+            ))
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+            HStack(spacing: 8) {
+                startModeChoice(false)
+                startModeChoice(true)
+            }
+            Text(startIndependently
+                 ? ATHLTHLocalization.choose(english: "Everyone starts when ready.", norwegian: "Alle starter når de er klare.")
+                 : ATHLTHLocalization.choose(english: "The organizer starts a shared countdown when everyone is ready.", norwegian: "Arrangøren starter felles nedtelling når alle er klare."))
+                .font(.caption)
+                .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
+            createDivider
+            DatePicker(
+                selection: $scheduledStart,
+                displayedComponents: [.date, .hourAndMinute]
+            ) {
+                Label(ATHLTHLocalization.choose(english: "Start time", norwegian: "Starttid"),
+                      systemImage: "calendar.badge.clock")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .tint(ATHLTHTrainTogetherDesign.accent)
+        }
+    }
 
-                Text(ATHLTHLocalization.choose(
-                    english: "WHO CAN JOIN?",
-                    norwegian: "HVEM KAN BLI MED?"
-                ))
+    private func startModeChoice(_ independent: Bool) -> some View {
+        let selected = startIndependently == independent
+        return Button {
+            startIndependently = independent
+        } label: {
+            Text(independent
+                 ? ATHLTHLocalization.choose(english: "Individually", norwegian: "Individuelt")
+                 : ATHLTHLocalization.choose(english: "Together", norwegian: "Samtidig"))
+                .font(.subheadline.weight(selected ? .semibold : .regular))
+                .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(selected ? ATHLTHTrainTogetherDesign.accentSoft : ATHLTHTrainTogetherDesign.surface,
+                            in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(selected ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.outline,
+                                      lineWidth: selected ? 1.2 : 0.7)
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    private var participantCard: some View {
+        ATHLTHTrainTogetherSurface(spacing: 14) {
+            HStack {
+                Text(ATHLTHLocalization.choose(english: "Participants", norwegian: "Deltakere"))
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text(ATHLTHLocalization.format(english: "%d selected", norwegian: "%d valgt", selectedInviteeIDs.count))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+            }
+            Text(ATHLTHLocalization.choose(english: "WHO CAN JOIN?", norwegian: "HVEM KAN BLI MED?"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
 
-                ForEach(TrainTogetherJoinPolicy.allCases) { policy in
-                    Button {
-                        joinPolicy = policy
-                        if policy == .open {
-                            selectedInviteeIDs.removeAll()
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: policy == .open
-                                ? "person.3.fill" : "person.badge.plus")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-                                .frame(width: 36, height: 36)
-                                .background(ATHLTHTrainTogetherDesign.accentSoft,
-                                            in: RoundedRectangle(cornerRadius: 12))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(policy.title)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
-                                Text(policy.subtitle)
-                                    .font(.caption)
-                                    .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer(minLength: 6)
-                            Image(systemName: joinPolicy == policy
-                                ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 19))
-                                .foregroundStyle(joinPolicy == policy
-                                    ? ATHLTHTrainTogetherDesign.accent
-                                    : ATHLTHTrainTogetherDesign.secondary)
-                        }
-                        .padding(12)
-                        .frame(maxWidth: .infinity, minHeight: 68)
-                        .background(
-                            joinPolicy == policy
-                                ? ATHLTHTrainTogetherDesign.accentSoft.opacity(0.45)
-                                : ATHLTHTrainTogetherDesign.surface,
-                            in: RoundedRectangle(cornerRadius: 16)
-                        )
+            ForEach(TrainTogetherJoinPolicy.allCases) { policy in
+                Button {
+                    joinPolicy = policy
+                    if policy == .open {
+                        selectedInviteeIDs.removeAll()
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(joinPolicy == policy ? [.isSelected] : [])
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: policy == .open ? "person.3.fill" : "person.badge.plus")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(joinPolicy == policy ? Color.white : ATHLTHTrainTogetherDesign.accent)
+                            .frame(width: 40, height: 40)
+                            .background(joinPolicy == policy ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.accentSoft,
+                                        in: RoundedRectangle(cornerRadius: 12))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(policy.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+                            Text(policy.subtitle)
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 6)
+                        Image(systemName: joinPolicy == policy ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(joinPolicy == policy ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+                    .background(joinPolicy == policy ? ATHLTHTrainTogetherDesign.accentSoft : ATHLTHTrainTogetherDesign.surface,
+                                in: RoundedRectangle(cornerRadius: 15))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 15)
+                            .strokeBorder(joinPolicy == policy ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.outline,
+                                          lineWidth: joinPolicy == policy ? 1.2 : 0.7)
+                    }
+                    .contentShape(Rectangle())
                 }
-
-                createDivider
-                HStack(spacing: 10) {
-                    Label(
-                        ATHLTHLocalization.choose(
-                            english: "Available spots", norwegian: "Ledige plasser"
-                        ), systemImage: "person.2.fill"
-                    )
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(joinPolicy == policy ? [.isSelected] : [])
+            }
+            createDivider
+            HStack(spacing: 10) {
+                Label(ATHLTHLocalization.choose(english: "Available spots", norwegian: "Ledige plasser"),
+                      systemImage: "person.2.fill")
                     .font(.subheadline.weight(.medium))
-                    Spacer()
-                    Text("\(maxGuests)")
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedDigit()
-                    Stepper(
-                        ATHLTHLocalization.choose(
-                            english: "Available spots", norwegian: "Ledige plasser"
-                        ),
-                        value: $maxGuests,
-                        in: 1...15
+                Spacer()
+                Text("\(maxGuests)")
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                Stepper(
+                    ATHLTHLocalization.choose(english: "Available spots", norwegian: "Ledige plasser"),
+                    value: $maxGuests,
+                    in: max(1, selectedInviteeIDs.count)...15
+                )
+                .labelsHidden()
+                .fixedSize()
+                .tint(ATHLTHTrainTogetherDesign.accent)
+            }
+            .frame(minHeight: 44)
+            if joinPolicy != .open {
+                createDivider
+                WorkoutFriendPicker(
+                    selectedFriendIDs: $selectedInviteeIDs,
+                    maximumPartners: maxGuests,
+                    invitationTitle: ATHLTHLocalization.choose(
+                        english: "Invite participants", norwegian: "Inviter deltakere"
                     )
-                    .labelsHidden()
-                    .fixedSize()
-                }
-                .frame(minHeight: 44)
-
-                }
-
-                if joinPolicy != .open {
-                    createDivider
-                    WorkoutFriendPicker(
-                        selectedFriendIDs: $selectedInviteeIDs,
-                        maximumPartners: maxGuests,
-                        invitationTitle: ATHLTHLocalization.choose(
-                            english: "Invite participants",
-                            norwegian: "Inviter deltakere"
-                        )
-                    )
-                    Text(ATHLTHLocalization.choose(
-                        english: "Selected people receive an invitation in Messages after publishing, and may request to join.",
-                        norwegian: "Valgte personer får invitasjon i Meldinger ved publisering, og kan be om å bli med."
-                    ))
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
-                }
+                )
             }
         }
+        .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
     }
 
     private var meetupCard:

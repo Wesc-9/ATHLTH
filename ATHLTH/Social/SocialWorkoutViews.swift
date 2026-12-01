@@ -360,134 +360,65 @@ struct WorkoutFriendPicker: View {
 }
 
 struct WorkoutSocialModePicker: View {
-    @Binding var mode:
-        SocialWorkoutParticipationMode
+    @Binding var mode: SocialWorkoutParticipationMode
 
     var body: some View {
-        VStack(
-            alignment: .leading,
-            spacing: 10
-        ) {
-            Text(
-                ATHLTHLocalization.choose(
-                    english: "HOW ARE YOU TRAINING?",
-                    norwegian: "HVORDAN TRENER DERE?"
-                )
-            )
-            .font(.caption2.weight(.bold))
-            .tracking(1.0)
-            .foregroundStyle(
-                ATHLTHTheme.mutedText
-            )
+        VStack(alignment: .leading, spacing: 10) {
+            Text(ATHLTHLocalization.choose(
+                english: "HOW ARE YOU TRAINING?", norwegian: "HVORDAN TRENER DERE?"
+            ))
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
 
-            ForEach(
-                SocialWorkoutParticipationMode
-                    .allCases
-            ) { option in
+            ForEach(SocialWorkoutParticipationMode.allCases) { option in
+                let selected = mode == option
                 Button {
                     mode = option
                 } label: {
-                    HStack(spacing: 11) {
-                        Image(
-                            systemName:
-                                option
-                                    .systemImage
-                        )
-                        .font(
-                            .system(
-                                size: 16,
-                                weight:
-                                    .semibold
+                    HStack(spacing: 12) {
+                        Image(systemName: option.systemImage)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(selected ? Color.white : ATHLTHTrainTogetherDesign.accent)
+                            .frame(width: 40, height: 40)
+                            .background(
+                                selected ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.accentSoft,
+                                in: RoundedRectangle(cornerRadius: 12)
                             )
-                        )
-                        .foregroundStyle(
-                            mode == option
-                                ? Color.white
-                                : ATHLTHTheme
-                                    .vitality
-                        )
-                        .frame(
-                            width: 36,
-                            height: 36
-                        )
-                        .background(
-                            mode == option
-                                ? ATHLTHTheme
-                                    .vitality
-                                : ATHLTHTheme
-                                    .vitalitySoft,
-                            in:
-                                RoundedRectangle(
-                                    cornerRadius: 11,
-                                    style:
-                                        .continuous
-                                )
-                        )
-
-                        VStack(
-                            alignment: .leading,
-                            spacing: 2
-                        ) {
-                            Text(option.title)
-                                .font(
-                                    .subheadline
-                                        .weight(
-                                            .semibold
-                                        )
-                                )
-                                .foregroundStyle(
-                                    ATHLTHTheme
-                                        .primaryText
-                                )
-
-                            Text(
-                                option.subtitle
-                            )
-                            .font(.caption2)
-                            .foregroundStyle(
-                                ATHLTHTheme
-                                    .mutedText
-                            )
-                            .fixedSize(
-                                horizontal:
-                                    false,
-                                vertical: true
-                            )
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(option == .physical ? option.title : ATHLTHLocalization.choose(
+                                english: "Different locations", norwegian: "Hver for seg"
+                            ))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+                            Text(option == .physical ? ATHLTHLocalization.choose(
+                                english: "Meet at the same place.", norwegian: "Møt hverandre på samme sted."
+                            ) : ATHLTHLocalization.choose(
+                                english: "Same workout, with live progress from different places.",
+                                norwegian: "Samme økt fra ulike steder, med live fremdrift."
+                            ))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                         }
-
-                        Spacer()
-
-                        Image(
-                            systemName:
-                                mode == option
-                                    ? "checkmark.circle.fill"
-                                    : "circle"
-                        )
-                        .foregroundStyle(
-                            mode == option
-                                ? ATHLTHTheme
-                                    .vitality
-                                : Color
-                                    .secondary
-                        )
+                        Spacer(minLength: 6)
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(selected ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.secondary)
+                            .accessibilityHidden(true)
                     }
-                    .padding(10)
-                    .background(
-                        mode == option
-                            ? ATHLTHTheme
-                                .vitalitySoft
-                                .opacity(0.65)
-                            : Color.primary
-                                .opacity(0.025),
-                        in:
-                            RoundedRectangle(
-                                cornerRadius: 15,
-                                style:
-                                    .continuous
-                            )
-                    )
+                    .padding(12)
+                    .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+                    .background(selected ? ATHLTHTrainTogetherDesign.accentSoft : ATHLTHTrainTogetherDesign.surface,
+                                in: RoundedRectangle(cornerRadius: 15))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 15)
+                            .strokeBorder(selected ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.outline,
+                                          lineWidth: selected ? 1.2 : 0.7)
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
         }
     }
