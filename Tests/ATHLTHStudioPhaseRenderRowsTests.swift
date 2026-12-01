@@ -44,6 +44,29 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
         XCTAssertEqual(pause.cardioActivity, .running)
     }
 
+    func testFiveKilometerEffortsCollapseWithoutAddingFinalRecovery() throws {
+        let id = UUID()
+        var effort = block("1 km", kind: .run, group: id, groupKind: .intervals)
+        effort.durationSeconds = nil
+        effort.distanceMeters = 1_000
+        var rest = block("Pause", kind: .rest, group: id, groupKind: .intervals)
+        rest.durationSeconds = 120
+        let recipe = (0..<5).flatMap { index -> [WorkoutTemplateBlock] in
+            index == 4 ? [effort] : [effort, rest]
+        }
+        let index = ATHLTHStudioPhaseRenderRows.GroupIndex(recipe)
+        let summary = try XCTUnwrap(index.intervalSummary(id))
+        let compact = try XCTUnwrap(index.compactInterval(id))
+        XCTAssertEqual(summary.rounds, 5)
+        XCTAssertEqual(summary.recoveryCount, 4)
+        XCTAssertFalse(summary.hasFinalRecovery)
+        XCTAssertEqual(compact.title, "5 × 1 km")
+        XCTAssertEqual(compact.effort, "5 × 1 km")
+        XCTAssertEqual(compact.recovery, "4 × 2 min")
+        XCTAssertEqual(ATHLTHStudioPhaseRenderRows.make(from: recipe).count, 1)
+        XCTAssertEqual(recipe.count, 9)
+    }
+
     func testIndexedIntervalSummaryPreservesContiguityAndPositions() {
         let id = UUID()
         let effort = block("Effort", kind: .run, group: id, groupKind: .intervals)

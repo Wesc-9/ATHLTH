@@ -229,6 +229,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
     @State private var intervalDraft: [WorkoutTemplateBlock]? = nil
     @State private var editInterval: UUID? = nil
     @State private var editRecoveryFirst = false
+    @State private var showingFullIntervalSequence = false
     @State private var individualStep: WorkoutTemplateBlock? = nil
     @State private var hasIntervalChanges = false
 
@@ -330,14 +331,9 @@ struct ATHLTHCompoundExerciseDetailView: View {
                         ))
                         .font(.headline.weight(.semibold))
                     }
-                    if let group = editableIntervalID {
-                        ATHLTHIntervalEditActions(
-                            onEfforts: { editRecoveryFirst = false; editInterval = group },
-                            onRecoveries: { editRecoveryFirst = true; editInterval = group }
-                        )
-                        ATHLTHIntervalStepTable(blocks: displayBlocks) { step in
-                            individualStep = step
-                        }
+                    if let group = editableIntervalID,
+                       let summary = ATHLTHIntervalRecipeEditing.summary(for: group, in: displayBlocks) {
+                        compactIntervalCard(group: group, summary: summary)
                     } else {
                     ForEach(Array(exercise.blocks.enumerated()), id: \.offset) { index, step in
                         NavigationLink {
@@ -578,6 +574,80 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 .padding(12)
                 .background(.regularMaterial)
             }
+        }
+    }
+
+    private func compactIntervalCard(
+        group: UUID, summary: ATHLTHIntervalRecipeEditing.Summary
+    ) -> some View {
+        let compact = ATHLTHStudioPhaseRenderRows.CompactInterval(summary: summary, members: displayBlocks)
+        return VStack(alignment: .leading, spacing: 10) {
+            Button {
+                showingFullIntervalSequence.toggle()
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "repeat")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .frame(width: 37, height: 37)
+                        .background(ATHLTHTheme.planPaleGold, in: RoundedRectangle(cornerRadius: 11))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(compact.displayTitle)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                        Text(ATHLTHLocalization.choose(
+                            english: "\(summary.rounds) efforts · \(summary.recoveryCount) recoveries",
+                            norwegian: "\(summary.rounds) drag · \(summary.recoveryCount) pauser"
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: showingFullIntervalSequence ? "chevron.up" : "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-library-interval-full-sequence")
+            .accessibilityHint(ATHLTHLocalization.choose(
+                english: "Show or hide every effort and recovery",
+                norwegian: "Vis eller skjul alle drag og pauser"
+            ))
+
+            ATHLTHCompactIntervalRows(
+                compact: compact,
+                onEffort: { editRecoveryFirst = false; editInterval = group },
+                onRecovery: { editRecoveryFirst = true; editInterval = group }
+            )
+
+            Label(
+                ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(summary),
+                systemImage: "info.circle"
+            )
+            .font(.caption)
+            .foregroundStyle(ATHLTHTheme.planGoldInk)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ATHLTHTheme.planPaleGold, in: RoundedRectangle(cornerRadius: 10))
+
+            if showingFullIntervalSequence {
+                ATHLTHIntervalStepTable(blocks: displayBlocks) { step in
+                    individualStep = step
+                }
+            }
+        }
+        .padding(10)
+        .background(ATHLTHAdvancedWorkoutPalette.groupSurface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(ATHLTHTheme.premiumGold.opacity(0.40), lineWidth: 0.8)
+                .allowsHitTesting(false)
         }
     }
 

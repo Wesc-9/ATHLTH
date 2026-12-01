@@ -221,7 +221,10 @@ enum ATHLTHStudioPhaseRenderRows {
         }
 
         private static func distance(_ meters: Double) -> String {
-            "\(Int(meters.rounded())) m"
+            if meters >= 1_000 {
+                return (meters / 1_000).formatted(.number.precision(.fractionLength(0...2))) + " km"
+            }
+            return "\(Int(meters.rounded())) m"
         }
 
         private static func line(_ items: [WorkoutTemplateBlock]) -> String {
