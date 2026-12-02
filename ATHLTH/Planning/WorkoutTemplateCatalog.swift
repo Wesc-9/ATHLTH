@@ -4992,6 +4992,12 @@ struct WorkoutTemplateBuilderView: View {
     @State private var showingStudioRoutePicker = false
     @State private var showingStudioRouteBuilder = false
     @State private var studioStepEditorSelection: ATHLTHWorkoutStudioStepEditorSelection?
+    @State private var inlineStudioStepID: UUID?
+    @State private var inlineStudioIntervalID: UUID?
+    @State private var studioEditorWidth: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var studioDynamicType
+    @SceneStorage("athlth.workoutStudio.summaryWidth") private var studioSummaryFraction = 0.29
+    @SceneStorage("athlth.workoutStudio.inspectorWidth") private var studioInspectorFraction = 0.34
     @State private var showingStudioStepSongPicker = false
     @State private var selectedWorkoutExtra: ATHLTHWorkoutExtraDestination?
     @AppStorage("athlth.watch.preferredQuickRunCompetition")
@@ -6355,6 +6361,8 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
             .onChange(of: blocks) { _, _ in
+                if let id = inlineStudioStepID, !blocks.contains(where: { $0.editorDragID == id }) { inlineStudioStepID = nil }
+                if let group = inlineStudioIntervalID, !blocks.contains(where: { $0.groupID == group }) { inlineStudioIntervalID = nil }
                 if isPlannedWorkout && initialActivity == .running {
                     // New running steps inherit the environment selected in
                     // Workout Details, including when added in Advanced.
@@ -6672,7 +6680,250 @@ struct WorkoutTemplateBuilderView: View {
 
     // Isolate the heavyweight ScrollView content from the many sheet and
     // onChange modifiers. Avoid a single extremely deep SwiftUI generic type.
+    private var studioPanelCount: Int {
+        ATHLTHWorkoutStudioLayoutPolicy.panelCount(
+            isIPad: ATHLTHDeviceRole.isIPad, planned: isPlannedWorkout,
+            advanced: studioAdvanced, width: studioEditorWidth,
+            accessibility: studioDynamicType.isAccessibilitySize
+        )
+    }
+
     private var editorScrollContent: AnyView {
+        AnyView(
+            Group {
+                if studioPanelCount > 1 {
+                    iPadWorkoutWorkbench
+                } else {
+                    legacyEditorScrollContent
+                }
+            }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+                studioEditorWidth = width
+            }
+            .onChange(of: studioPanelCount) { old, new in
+                if old == 3 && new != 3 {
+                    if let id = inlineStudioStepID,
+                       blocks.contains(where: { $0.editorDragID == id }) {
+                        inlineStudioStepID = nil
+                        inlineStudioIntervalID = nil
+                        openStudioStepEditor(blockID: id)
+                    } else {
+                        inlineStudioStepID = nil
+                        inlineStudioIntervalID = nil
+                    }
+                }
+            }
+        )
+    }
+
+    private var iPadWorkoutWorkbench: AnyView {
+        AnyView(
+            GeometryReader { geometry in
+                let widths = ATHLTHWorkoutStudioLayoutPolicy.widths(
+                    total: geometry.size.width - 24,
+                    summaryFraction: studioSummaryFraction,
+                    inspectorFraction: studioInspectorFraction,
+                    advanced: studioPanelCount == 3
+                )
+                HStack(alignment: .top, spacing: 8) {
+                    workbenchPanel {
+                        studioPlanHeader
+                        if studioAdvanced {
+                            workbenchExtras
+                        }
+                        if draftNotice {
+                            Label(tr("Recovered saved draft", "Gjenopprettet lagret utkast"), systemImage: "checkmark.circle.fill")
+                                .font(.caption).foregroundStyle(studioAccent)
+                        }
+                    }
+                    .frame(width: widths.summary)
+                    workbenchResizeHandle(fraction: $studioSummaryFraction, total: geometry.size.width, reversed: false)
+                    workbenchPanel {
+                        if studioAdvanced {
+                            plannedStudio
+                        } else {
+                            simplePlannedWorkoutComposer
+                            if !usesDirectTrainTogetherSetup && quickStartFooter == nil && !compactPlanWorkoutSettings {
+                                workoutExtrasMenu
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    if studioPanelCount == 3 {
+                        workbenchResizeHandle(fraction: $studioInspectorFraction, total: geometry.size.width, reversed: true)
+                        workbenchPanel {
+                            workbenchInspector
+                        }
+                        .frame(width: widths.inspector)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+            }
+            .background(studioBackground)
+            .accessibilityIdentifier("athlth-ipad-workout-workbench")
+        )
+    }
+
+    private func workbenchPanel<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12, content: content)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxHeight: .infinity)
+        .background(Color.white.opacity(0.75), in: RoundedRectangle(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(ATHLTHTheme.planGoldRule.opacity(0.6), lineWidth: 0.8).allowsHitTesting(false) }
+    }
+
+    private func workbenchResizeHandle(fraction: Binding<Double>, total: CGFloat, reversed: Bool) -> some View {
+        Rectangle().fill(.clear)
+            .frame(width: 10)
+            .overlay { Capsule().fill(ATHLTHTheme.planGoldRule).frame(width: 3, height: 44) }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 4).onEnded { value in
+                let delta = Double(value.translation.width / max(total, 1)) * (reversed ? -1 : 1)
+                fraction.wrappedValue = min(0.39, max(0.23, fraction.wrappedValue + delta))
+            })
+            .accessibilityLabel(tr("Resize panel", "Endre panelbredde"))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: fraction.wrappedValue = min(0.39, fraction.wrappedValue + 0.02)
+                case .decrement: fraction.wrappedValue = max(0.23, fraction.wrappedValue - 0.02)
+                @unknown default: break
+                }
+            }
+    }
+
+    private var workbenchExtras: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(tr("Extras", "Ekstra"))
+                .font(.headline).foregroundStyle(studioInk)
+            audioCoachEntry
+            if !usesDirectTrainTogetherSetup {
+                workbenchAction(tr("Gear", "Utstyr"), symbol: "shoeprints.fill") { selectedWorkoutExtra = .gear }
+                if initialActivity == .running || initialActivity == .walking || hasRunning || hasWalking {
+                    workbenchAction(activeRoute?.title ?? tr("Route", "Rute"), symbol: "map") {
+                        studioRoutePhase = selectedPhase
+                        showingStudioRoutePicker = true
+                    }
+                }
+                if initialActivity == .running {
+                    workbenchAction(tr("Ghost race", "Ghost race"), symbol: "trophy") {
+                        loadGuidanceDefaultsIfNeeded()
+                        if ghostDraft.targetTimeText.isEmpty { ghostDraft.load(route: activeRoute, settings: settings) }
+                        selectedWorkoutExtra = .ghostRace
+                    }
+                }
+                if onSaveSharedRevision == nil && onFinalizeSharedWorkout == nil {
+                    workbenchAction(tr("Train together", "Tren sammen"), symbol: "person.2") {
+                        persistWorkoutDraft()
+                        selectedWorkoutExtra = .planWithFriend
+                    }
+                }
+                workoutExtrasMenu
+            }
+        }
+    }
+
+    private func workbenchAction(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Image(systemName: symbol).foregroundStyle(studioAccent)
+                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(studioInk)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(studioAccent)
+            }
+            .padding(10)
+            .frame(minHeight: 44)
+            .background(studioBackground, in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private var workbenchInspector: AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(tr("EDIT BLOCK", "REDIGER BLOKK")).font(.caption2.weight(.bold)).tracking(1)
+                    .foregroundStyle(studioAccent)
+                Spacer()
+                if inlineStudioStepID != nil || inlineStudioIntervalID != nil {
+                    Button {
+                        inlineStudioStepID = nil
+                        inlineStudioIntervalID = nil
+                    } label: {
+                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tr("Close details", "Lukk detaljer"))
+                }
+            }
+            if let group = inlineStudioIntervalID,
+               let summary = ATHLTHIntervalRecipeEditing.summary(for: group, in: blocks) {
+                Text(summary.displayName).font(.title2.weight(.semibold))
+                Stepper(tr("Repetitions", "Repetisjoner") + ": \(summary.rounds)", value: Binding(
+                    get: { ATHLTHIntervalRecipeEditing.summary(for: group, in: blocks)?.rounds ?? summary.rounds },
+                    set: { updateWorkbenchInterval(group, rounds: $0, finalRecovery: summary.hasFinalRecovery) }
+                ), in: 1...20)
+                Toggle(tr("Recovery after final effort", "Pause etter siste drag"), isOn: Binding(
+                    get: { ATHLTHIntervalRecipeEditing.summary(for: group, in: blocks)?.hasFinalRecovery ?? false },
+                    set: { updateWorkbenchInterval(group, rounds: summary.rounds, finalRecovery: $0) }
+                )).tint(studioAccent)
+                ForEach(blocks.filter { $0.groupID == group }, id: \.editorDragID) { block in
+                    Button {
+                        inlineStudioStepID = block.editorDragID
+                    } label: {
+                        HStack {
+                            Text(ATHLTHWorkoutNameSuggestion.displayStepTitle(block)).font(.subheadline)
+                            Spacer()
+                            if inlineStudioStepID == block.editorDragID {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(studioAccent)
+                            }
+                        }
+                        .padding(8).frame(minHeight: 44)
+                        .background(inlineStudioStepID == block.editorDragID ? ATHLTHTheme.planPaleGold : studioBackground,
+                                    in: RoundedRectangle(cornerRadius: 10))
+                        .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+                Button(tr("Copy first effort targets to all", "Kopier mål fra første drag til alle")) {
+                    if let updated = ATHLTHIntervalRecipeEditing.copyingFirstEffortTargets(in: blocks, groupID: group) {
+                        blocks = updated
+                        persistWorkoutDraft()
+                    }
+                }.buttonStyle(.bordered)
+                Divider()
+            }
+            if let id = inlineStudioStepID,
+               let index = blocks.firstIndex(where: { $0.editorDragID == id }) {
+                Text(ATHLTHWorkoutNameSuggestion.displayStepTitle(blocks[index]))
+                    .font(.title3.weight(.semibold)).foregroundStyle(studioInk)
+                AnyView(blockDetails(index))
+                    .id(id)
+                workbenchAction(tr("More details and music", "Flere detaljer og musikk"), symbol: "slider.horizontal.3") {
+                    studioStepEditorSelection = ATHLTHWorkoutStudioStepEditorSelection(blockID: id, blocks: blocks)
+                }
+            } else if inlineStudioIntervalID == nil {
+                ContentUnavailableView(tr("Choose a workout block", "Velg en treningsblokk"),
+                                       systemImage: "slider.horizontal.3",
+                                       description: Text(tr("Edit duration, targets and exercises here.", "Rediger varighet, mål og øvelser her.")))
+            }
+        })
+    }
+
+    private func updateWorkbenchInterval(_ group: UUID, rounds: Int, finalRecovery: Bool) {
+        if let updated = ATHLTHIntervalRecipeEditing.changing(
+            blocks, groupID: group, rounds: rounds, finalRecovery: finalRecovery
+        ) {
+            blocks = updated
+            if !blocks.contains(where: { $0.editorDragID == inlineStudioStepID }) {
+                inlineStudioStepID = blocks.first(where: { $0.groupID == group })?.editorDragID
+            }
+            persistWorkoutDraft()
+        }
+    }
+
+    private var legacyEditorScrollContent: AnyView {
         AnyView(
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -7415,7 +7666,7 @@ struct WorkoutTemplateBuilderView: View {
     /// Every action edits the same canonical recipe and draft as Advanced.
     private var simplePlannedWorkoutComposer: some View {
         VStack(alignment: .leading, spacing: 13) {
-            studioPlanHeader
+            if studioPanelCount == 1 { studioPlanHeader }
 
             // The selected exercise is the primary content, not an option
             // buried beneath the activity and library add actions.
@@ -8246,6 +8497,13 @@ struct WorkoutTemplateBuilderView: View {
             onEdit: { id in
                 openStudioStepEditor(blockID: id)
             },
+            inlineSelectedID: inlineStudioIntervalID ?? inlineStudioStepID,
+            onInspectInterval: studioPanelCount == 3 ? { id, recovery in
+                inlineStudioIntervalID = id
+                inlineStudioStepID = blocks.first(where: {
+                    $0.groupID == id && $0.isRestOrActiveRecovery == recovery
+                })?.editorDragID ?? blocks.first(where: { $0.groupID == id })?.editorDragID
+            } : nil,
             onMove: { id, phase, targetID in
                 moveStudioBlock(id, to: phase, before: targetID)
             },
@@ -8373,7 +8631,12 @@ struct WorkoutTemplateBuilderView: View {
               let selection = ATHLTHWorkoutStudioStepEditorSelection(
                 blockID: blockID, blocks: blocks
               ) else { return }
-        studioStepEditorSelection = selection
+        if studioPanelCount == 3 {
+            inlineStudioIntervalID = nil
+            inlineStudioStepID = blockID
+        } else {
+            studioStepEditorSelection = selection
+        }
     }
 
     /// The same Basic entry hierarchy is used when planning a strength
@@ -10832,5 +11095,22 @@ private struct ATHLTHIntervalGhostSettingsView: View {
         .padding(15)
         .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
         .tint(ATHLTHPlanDesign.accentInk)
+    }
+}
+
+
+// Geometry-only rules: the workbench does not own a workout or capture session.
+enum ATHLTHWorkoutStudioLayoutPolicy {
+    static func panelCount(isIPad: Bool, planned: Bool, advanced: Bool, width: CGFloat, accessibility: Bool) -> Int {
+        guard isIPad, planned, width.isFinite, !accessibility else { return 1 }
+        if advanced { return width >= 1000 ? 3 : 1 }
+        return width >= 720 ? 2 : 1
+    }
+
+    static func widths(total: CGFloat, summaryFraction: Double, inspectorFraction: Double, advanced: Bool) -> (summary: CGFloat, inspector: CGFloat) {
+        let width = max(0, total - (advanced ? 52 : 26))
+        let summary = min(390, max(advanced ? 255 : 280, width * CGFloat(min(0.39, max(0.23, summaryFraction)))))
+        let inspector = advanced ? min(440, max(290, min(width - summary - 310, width * CGFloat(min(0.39, max(0.23, inspectorFraction)))))) : 0
+        return (summary, inspector)
     }
 }
