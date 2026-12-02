@@ -18,3 +18,22 @@ begin
    raise exception 'Incorrect shared exercise intervals';
  end if;
 end;$test$;
+
+-- Ensure ordinary table access cannot bypass the result-display RPCs.
+do $test$
+begin
+ if not exists(select 1 from pg_policies where schemaname='public'
+   and tablename='athlth_tournament_exercise_completions'
+   and policyname='strength_completion_sealed_until_both_submit' and permissive='RESTRICTIVE') then
+   raise exception 'Strength match result sealing policy missing';
+ end if;
+ if not exists(select 1 from pg_policies where schemaname='public'
+   and tablename='athlth_tournament_single_event_results'
+   and policyname='strength_legacy_results_sealed_until_all_submit' and permissive='RESTRICTIVE') then
+   raise exception 'Legacy strength result sealing policy missing';
+ end if;
+ if has_function_privilege('anon','private.athlth_strength_slot_result_released(uuid)','EXECUTE')
+   or has_function_privilege('anon','private.athlth_legacy_strength_results_released(uuid)','EXECUTE') then
+   raise exception 'Anonymous result seal access';
+ end if;
+end;$test$;

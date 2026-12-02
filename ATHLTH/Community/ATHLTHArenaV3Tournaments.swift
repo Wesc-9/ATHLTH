@@ -1323,7 +1323,7 @@ struct ATHLTHTournamentCreator: View {
             if allowedActivities.contains(.strength) {
                 Label("Manuell registrering · bygger på tillit. Ingen automatisk verifisering.", systemImage: "info.circle")
                     .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
-                Label("Motstanderens resultat vises først når begge har levert.", systemImage: "lock")
+                Label(isDuel ? "Motstanderens resultat vises først når begge har levert." : "Resultatene deles først når alle har levert øvelsen.", systemImage: "lock")
                     .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
             if !usesExplicitExercises {

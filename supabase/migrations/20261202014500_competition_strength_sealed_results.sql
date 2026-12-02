@@ -5,6 +5,7 @@ returns boolean language sql stable security definer set search_path='' as $$
  select coalesce((
    select case
      when not private.athlth_tournament_is_entrant(s.tournament_id) then false
+     when not (t.race_rules ? 'scoringMode') then true
      when c.exercise_id is null and coalesce(a.activity_type,'') <> 'strength' then true
      else m.away_id is not null and
        exists(select 1 from public.athlth_tournament_exercise_completions x
@@ -178,3 +179,25 @@ begin
      jsonb_build_object('slot',p_match_exercise,'athlete',p_athlete));
 end;
 $function$;
+
+create or replace function private.athlth_legacy_strength_results_released(p_tournament uuid)
+returns boolean language sql stable security definer set search_path='' as $$
+ select coalesce((
+   select case
+     when not private.athlth_tournament_is_entrant(t.id) then false
+     when t.race_rules->>'exerciseScoringVersion' is distinct from '1' then true
+     when not exists(select 1 from private.athlth_single_event_exercise_definitions(t.id) d where d.activity='strength') then true
+     else not exists(select 1 from public.athlth_tournament_entries participant
+       where participant.tournament_id=t.id and participant.response='accepted' and participant.removed_at is null
+         and not exists(select 1 from public.athlth_tournament_single_event_results finished
+           where finished.tournament_id=t.id and finished.user_id=participant.user_id
+             and finished.review_status in ('submitted','approved') and finished.exercise_scores is not null))
+   end
+   from public.athlth_tournaments t where t.id=p_tournament
+ ),false);
+$$;
+revoke all on function private.athlth_legacy_strength_results_released(uuid) from public,anon;
+grant execute on function private.athlth_legacy_strength_results_released(uuid) to authenticated;
+create policy strength_legacy_results_sealed_until_all_submit
+ on public.athlth_tournament_single_event_results as restrictive for select to authenticated
+ using (user_id=(select auth.uid()) or private.athlth_legacy_strength_results_released(tournament_id));
