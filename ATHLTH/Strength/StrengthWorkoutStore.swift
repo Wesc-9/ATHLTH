@@ -3861,9 +3861,9 @@ final class StrengthWorkoutStore: ObservableObject {
                 if block.kind == .rest {
                     if let lastExercise = additions.indices.last,
                        let lastSet = additions[lastExercise].sets.indices.last,
-                       let seconds = block.durationSeconds, seconds > 0 {
+                       let seconds = block.durationSeconds, seconds.isFinite, seconds > 0 {
                         additions[lastExercise].sets[lastSet].restSeconds =
-                            min(Int(seconds.rounded()), 3_600)
+                            Int(min(seconds.rounded(), 3_600))
                     }
                     continue
                 }
