@@ -9,6 +9,14 @@ enum ATHLTHWatchWorkoutRuntime {
     static var lastMirrorDetectedAt: Date?
 }
 
+/// Calendar resume requires the original planned ID and authenticated owner.
+/// Older snapshots lacking either field must use the generic live-workout UI.
+enum ATHLTHWatchCalendarResumePolicy {
+    static func matches(owner: UUID, workoutID: UUID, snapshotOwner: UUID?, snapshotWorkoutID: UUID?, active: Bool) -> Bool {
+        active && snapshotOwner == owner && snapshotWorkoutID == workoutID
+    }
+}
+
 @MainActor
 final class WorkoutMirroringStore: NSObject, ObservableObject {
     @Published private(set) var snapshot: WatchWorkoutLiveSnapshot?
@@ -329,6 +337,12 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
             state == .running ||
             state == .paused ||
             state == .ending
+    }
+
+    func matchesCalendarWorkout(_ workoutID: UUID, owner: UUID) -> Bool {
+        ATHLTHWatchCalendarResumePolicy.matches(owner: owner, workoutID: workoutID,
+            snapshotOwner: snapshot?.accountOwnerID, snapshotWorkoutID: snapshot?.plannedCalendarSessionID,
+            active: snapshot?.state == .running || snapshot?.state == .paused)
     }
 
     /// Async commands and their errors must belong to the original mirror.

@@ -2965,15 +2965,34 @@ struct ATHLTHHomeView: View {
         }
     }
 
-    private func homeCalendarWorkoutSheet(_ workout: PlannedSession) -> some View {
+    @ViewBuilder private func homeCalendarWorkoutSheet(_ workout: PlannedSession) -> some View {
         let planID = HomeWeeklyProgressCalendar.containingPlanID(for: workout, in: session.activePlan)
-        let completed = planID.map { homeIsPlanSessionCompleted(planID: $0, workout: workout) } ?? false
-        let skipped = planID.map { session.isPlanSessionSkipped(planID: $0, sessionID: workout.id) } ?? false
-        return HomeDailyRecommendedWorkoutSheet(
+        let completed = session.recordedTimes(for: workout.id)?.endedAt != nil || (planID.map { homeIsPlanSessionCompleted(planID: $0, workout: workout) } ?? false)
+        let skipped = homeCalendarIsCancelled(workout) || (planID.map { session.isPlanSessionSkipped(planID: $0, sessionID: workout.id) } ?? false)
+        let owner = session.profile.userID
+        let canResume = session.signedIn && !completed && !skipped && ((phoneWorkout.recordingAccountID == owner && phoneWorkout.active?.plannedSessionID == workout.id) || (strengthWorkout.recordingAccountID == owner && strengthWorkout.activeWorkout?.plannedSessionID == workout.id) || ATHLTHStructuredCaptureAdmission.activeWorkoutID == workout.id || workoutMirroring.matchesCalendarWorkout(workout.id, owner: owner))
+        if workout.trainTogetherMode != nil {
+            NavigationStack {
+                PlannedWorkoutLobbyView(workout: workout, onStartWorkout: { selected, device in
+                    startCalendarPreview(selected, planID: planID, device: device)
+                }, calendarOverview: true, onResumeWorkout: canResume ? {
+                    selectedHomeStandaloneWorkout = nil
+                    selectedHomeAllStandaloneWorkout = nil
+                    showingHomeTodayCalendarAll = false
+                    resumeHomeCalendarWorkout(workout)
+                } : nil)
+            }
+        } else {
+        HomeDailyRecommendedWorkoutSheet(
             workout: workout,
             isPlanWorkout: planID != nil,
             canStartWithWatch: watchConnection.isReady,
-            onOpenPlannedWorkout: { startCalendarPreview(workout, planID: planID, device: .appleWatch) },
+            onOpenPlannedWorkout: {
+                selectedHomeStandaloneWorkout = nil
+                selectedHomeAllStandaloneWorkout = nil
+                showingHomeTodayCalendarAll = false
+                if let planID { onOpenTrain(.workout(planID: planID, workoutID: workout.id)) }
+            },
             onStartOnPhone: { startCalendarPreview(workout, planID: planID, device: .iPhone) },
             onStartOnWatch: { startCalendarPreview(workout, planID: planID, device: .appleWatch) },
             onSendToWatch: {
@@ -2993,10 +3012,19 @@ struct ATHLTHHomeView: View {
             },
             isCalendarWorkout: true,
             canStart: !completed && !skipped && !workout.isExplicitRestDay
-                && session.recordedTimes(for: workout.id)?.endedAt == nil,
-            onDelete: completed || PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(workout)
+                && session.recordedTimes(for: workout.id) == nil,
+            isCancelled: skipped,
+            isCompleted: completed,
+            onResume: canResume ? {
+                selectedHomeStandaloneWorkout = nil
+                selectedHomeAllStandaloneWorkout = nil
+                showingHomeTodayCalendarAll = false
+                resumeHomeCalendarWorkout(workout)
+            } : nil,
+            onDelete: completed || skipped || PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(workout)
                 ? nil : { removeHomeCalendarWorkout(workout) }
         )
+        }
     }
 
     /// Validates the live calendar record before offering any delayed start.
@@ -3999,6 +4027,8 @@ struct ATHLTHHomeView: View {
             } else if strengthWorkout.recordingAccountID == owner, strengthWorkout.activeWorkout?.plannedSessionID == workout.id {
                 strengthWorkout.acknowledgeRecoveredWorkout()
                 showingHomeStrengthWorkout = true
+            } else if workoutMirroring.matchesCalendarWorkout(workout.id, owner: owner) {
+                workoutMirroring.presentWorkout()
             } else if ATHLTHStructuredCaptureAdmission.activeWorkoutID == workout.id {
                 selectedHomeStructuredWorkout = ATHLTHUnifiedWorkout.timedNonCardioProjection(from: workout) ?? workout
             } else {

@@ -3370,6 +3370,7 @@ private struct HomeWeeklyProgressDaySheet: View {
     @State private var scheduleConfirmation: String?
     @EnvironmentObject private var tournamentCalendar: ATHLTHTournamentCalendarStore
     @EnvironmentObject private var calendarPhone: IPhoneWorkoutStore
+    @EnvironmentObject private var calendarMirror: WorkoutMirroringStore
     @State private var selectedInvitationLobby: PlannedSession?
     @State private var selectedCalendarCompetition: UUID?
     @State private var selectedPlannedWorkout: PlannedSession?
@@ -5118,7 +5119,8 @@ private struct HomeWeeklyProgressDaySheet: View {
         let owner = session.profile.userID
         return (calendarPhone.recordingAccountID == owner && calendarPhone.active?.plannedSessionID == workout.id) ||
             (strength.recordingAccountID == owner && strength.activeWorkout?.plannedSessionID == workout.id) ||
-            ATHLTHStructuredCaptureAdmission.activeWorkoutID == workout.id
+            ATHLTHStructuredCaptureAdmission.activeWorkoutID == workout.id ||
+            calendarMirror.matchesCalendarWorkout(workout.id, owner: owner)
     }
 
     /// Resolve the live plan/standalone record before advertising a start.

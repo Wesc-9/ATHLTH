@@ -15,6 +15,20 @@ final class ATHLTHWatchWorkoutOwnershipTests: XCTestCase {
         )
     }
 
+    func testCalendarResumeRequiresExactActiveWatchOwnerAndPlannedID() {
+        let owner = UUID(), workout = UUID()
+        func matches(_ actualOwner: UUID?, _ actualWorkout: UUID?, active: Bool = true) -> Bool {
+            ATHLTHWatchCalendarResumePolicy.matches(owner: owner, workoutID: workout,
+                snapshotOwner: actualOwner, snapshotWorkoutID: actualWorkout, active: active)
+        }
+        XCTAssertTrue(matches(owner, workout))
+        XCTAssertFalse(matches(nil, workout))
+        XCTAssertFalse(matches(owner, nil))
+        XCTAssertFalse(matches(UUID(), workout))
+        XCTAssertFalse(matches(owner, UUID()))
+        XCTAssertFalse(matches(owner, workout, active: false))
+    }
+
     func testStandaloneOutboxNeverReassignsGuestOrOtherAccount() {
         let owner = UUID(), other = UUID()
         let guest = completedResult()
