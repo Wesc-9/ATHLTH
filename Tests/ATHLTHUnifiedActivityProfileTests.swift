@@ -32,6 +32,53 @@ final class ATHLTHUnifiedActivityProfileTests: XCTestCase {
         return plan
     }
 
+    func testStrengthMainWithRunningWarmupRemainsStrengthButExecutionIsMixed() {
+        var warmup = block(.run)
+        warmup.phase = .warmup
+        warmup.cardioActivity = .running
+        var cooldown = block(.run, sequence: 3)
+        cooldown.phase = .cooldown
+        cooldown.cardioActivity = .walking
+        let main = block(.exercise, sequence: 2)
+        let steps = [warmup, main, cooldown]
+        let profile = ATHLTHUnifiedActivityProfile(blocks: steps)
+        XCTAssertEqual(profile.category, "strength")
+        XCTAssertEqual(profile.workoutKind, .strength)
+        var saved = workout(blocks: steps)
+        ATHLTHUnifiedWorkout.apply(blocks: steps, title: "Strength", routeID: nil,
+            estimatedMinutes: 40, to: &saved)
+        XCTAssertEqual(saved.kind, .strength)
+        XCTAssertEqual(saved.workoutCategory, "strength")
+        XCTAssertEqual(ATHLTHUnifiedActivityProfile.executionCategory(for: saved), "hybrid")
+        XCTAssertEqual(saved.resolvedWorkoutBlocks.map(\.id), steps.map(\.id))
+        XCTAssertTrue(ATHLTHHybridWorkoutLaunchPlan.isCandidate(saved))
+        XCTAssertNil(ATHLTHWorkoutCaptureAdmission.watchKind(for: saved))
+        XCTAssertEqual(ATHLTHLiveWorkoutEngineRouter.engine(for: warmup), .endurance)
+        XCTAssertEqual(ATHLTHLiveWorkoutEngineRouter.engine(for: main), .strength)
+    }
+
+    func testTwoMainActivitiesStayHybridDespiteSupportingPhases() {
+        var warmup = block(.run)
+        warmup.phase = .warmup
+        let mainRun = block(.run, sequence: 2)
+        let lift = block(.exercise, sequence: 3)
+        let profile = ATHLTHUnifiedActivityProfile(blocks: [warmup, mainRun, lift])
+        XCTAssertEqual(profile.category, "hybrid")
+        XCTAssertEqual(profile.workoutKind, .custom)
+    }
+
+    func testCyclingWarmupAndMobilityCooldownDoNotOverrideMainStrength() {
+        var cycle = block(.note)
+        cycle.activityTag = "cycling"
+        cycle.phase = .warmup
+        var cooldown = block(.note, sequence: 3)
+        cooldown.wellnessKind = .stretching
+        cooldown.phase = .cooldown
+        let steps = [cycle, block(.exercise, sequence: 2), cooldown]
+        XCTAssertEqual(ATHLTHUnifiedActivityProfile(blocks: steps).category, "strength")
+        XCTAssertEqual(ATHLTHUnifiedActivityProfile(blocks: [cycle]).category, "cycling")
+    }
+
     func testRunningPlusMobilityIsHybridInEveryPlanner() {
         let run = block(.run)
         var yoga = block(.note, sequence: 2)

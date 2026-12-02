@@ -6734,11 +6734,11 @@ struct SessionEditorView: View {
                 title = directSetupName.trimmingCharacters(in: .whitespacesAndNewlines)
                 runEnvironment = directSetupIndoor ? .indoor : .outdoor
                 scheduledTimeEnabled = true
-                if allowInviteeExercises {
-                    showingScratchTypePicker = true
-                } else {
-                    showingSavedWorkoutPicker = true
-                }
+                // Both collaboration modes use one neutral workout builder.
+                // .custom is only the existing scratch lifecycle marker;
+                // the builder receives no preselected sport.
+                prepareBlankWorkout(for: .custom)
+                showingUnifiedWorkoutComposer = true
             }
         )
     }
@@ -7005,8 +7005,7 @@ struct SessionEditorView: View {
                 guard scheduledTime > Date() else { return }
                 onContinue()
             } label: {
-                Label(allowInviteeExercises ? "Velg treningsform" : "Velg øktinnhold",
-                      systemImage: "arrow.right")
+                Label("Velg øktinnhold", systemImage: "arrow.right")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 46)
             }
@@ -7327,9 +7326,10 @@ struct SessionEditorView: View {
                         : "session-scratch.\(session.profile.userID.uuidString).\(scratchTimelineDraftID.uuidString)",
                     resumeSavedScratchDraft: scratchResumingSavedComposer,
                     plannedDate: scheduledTime,
-                    initialActivity: showingImportedAdvancedWorkout
-                        ? ATHLTHPlannedWorkoutType.from(composeSession())
-                        : selectedScratchWorkoutType,
+                    initialActivity: directPartnerID != nil ? nil :
+                        (showingImportedAdvancedWorkout
+                            ? ATHLTHPlannedWorkoutType.from(composeSession())
+                            : selectedScratchWorkoutType),
                     initialStudioAdvanced: showingImportedAdvancedWorkout ? true : nil,
                     onScheduledTimeChanged: { scheduledTime = $0 },
                     collaborationPartnerName: isStandalone &&

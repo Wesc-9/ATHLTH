@@ -273,9 +273,20 @@ struct ATHLTHUnifiedActivityProfile: Equatable {
 
     init(
         blocks: [WorkoutTemplateBlock],
-        fallbackKind: WorkoutKind = .custom
+        fallbackKind: WorkoutKind = .custom,
+        includesSupportingPhases: Bool = false
     ) {
-        let cardio = blocks.filter {
+        // Classify the primary session by substantive main efforts. Warm-up,
+        // cool-down, active recovery and notes are still part of execution.
+        // If there is no main effort, retain the actual supporting activity
+        // (e.g. a standalone warm-up) rather than inventing a sport.
+        let main = blocks.filter { block in
+            guard block.resolvedPhase == .main, !block.isRestOrActiveRecovery else { return false }
+            let mode = ATHLTHWorkoutSportMode.forBlock(block)
+            return mode != .instructions && mode != .recovery
+        }
+        let classifiedBlocks = includesSupportingPhases || main.isEmpty ? blocks : main
+        let cardio = classifiedBlocks.filter {
             $0.kind == .run && !$0.isActiveRecovery
         }
         // Old walking recipes may contain untagged .run blocks. Do not
@@ -288,12 +299,12 @@ struct ATHLTHUnifiedActivityProfile: Equatable {
         let running = !legacyWalking && cardio.contains {
             $0.cardioActivity != .walking
         }
-        let strength = blocks.contains { $0.kind == .exercise }
-        let tagged = Set(blocks.compactMap {
+        let strength = classifiedBlocks.contains { $0.kind == .exercise }
+        let tagged = Set(classifiedBlocks.compactMap {
             ATHLTHWorkoutActivityTagPolicy.activity(for: $0)
         })
         let cycling = tagged.contains(.cycling)
-        let wellness = blocks.compactMap(\.wellnessKind)
+        let wellness = classifiedBlocks.compactMap(\.wellnessKind)
         let mobility = !wellness.isEmpty ||
             tagged.contains(.mobility) || tagged.contains(.yoga)
         // Yoga and mobility are one wellness family, not two workout
@@ -360,9 +371,21 @@ struct ATHLTHUnifiedActivityProfile: Equatable {
     /// Trust an explicit saved category when there are no structured blocks,
     /// then fall back to the original WorkoutKind. Never parse the title.
     static func category(for workout: PlannedSession) -> String {
+        category(for: workout, includesSupportingPhases: false)
+    }
+
+    /// Capture admission must validate every actual segment, not just the
+    /// primary training label. No warm-up is dropped from a device transfer.
+    static func executionCategory(for workout: PlannedSession) -> String {
+        category(for: workout, includesSupportingPhases: true)
+    }
+
+    private static func category(for workout: PlannedSession,
+                                 includesSupportingPhases: Bool) -> String {
         let blocks = workout.resolvedWorkoutBlocks
         if !blocks.isEmpty {
-            return Self(blocks: blocks, fallbackKind: workout.kind).category
+            return Self(blocks: blocks, fallbackKind: workout.kind,
+                        includesSupportingPhases: includesSupportingPhases).category
         }
         let saved = workout.workoutCategory?
             .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

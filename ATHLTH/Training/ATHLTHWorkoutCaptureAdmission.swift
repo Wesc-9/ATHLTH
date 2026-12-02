@@ -102,7 +102,7 @@ enum ATHLTHPlannedWorkoutCaptureRoute: Equatable {
             return device == .iPhone ? .phoneHybridStrength : .watchHybridStrength
         }
 
-        let category = ATHLTHUnifiedActivityProfile.category(for: workout)
+        let category = ATHLTHUnifiedActivityProfile.executionCategory(for: workout)
         let endurance = (workout.kind == .running &&
             ["running", "treadmill"].contains(category)) ||
             (workout.kind == .walking && category == "walking")
@@ -187,7 +187,7 @@ enum ATHLTHWorkoutCaptureAdmission {
     /// it does not allocate a new workout, change the saved plan, or claim
     /// support for a mixed scripted Watch session.
     static func watchKind(for workout: PlannedSession) -> WatchWorkoutKind? {
-        let category = ATHLTHUnifiedActivityProfile.category(for: workout)
+        let category = ATHLTHUnifiedActivityProfile.executionCategory(for: workout)
         guard category != "hybrid",
               !workout.resolvedWorkoutBlocks.contains(where: {
                   $0.kind == .note
@@ -285,7 +285,7 @@ enum ATHLTHWorkoutCaptureAdmission {
         }
         let hasStrength = !workout.exercises.isEmpty ||
             blocks.contains { $0.kind == .exercise }
-        let category = ATHLTHUnifiedActivityProfile.category(for: workout)
+        let category = ATHLTHUnifiedActivityProfile.executionCategory(for: workout)
 
         guard !hasOtherActivity, !hasWellness else {
             throw Rejection.requiresDedicatedActivityCapture

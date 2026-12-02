@@ -5708,28 +5708,19 @@ struct WorkoutTemplateBuilderView: View {
             && ($0.durationSeconds ?? 0) > 0 }
     }
 
-    // Infer the workout type from its actual content, instead of forcing a type
-    // before the user has added any blocks.
-    private var category: String {
-        let categories = [hasActualRunning, hasWalking, hasStrength,
-                          hasCycling, hasTimedWellness]
-        if categories.filter({ $0 }).count > 1 { return "hybrid" }
-        if hasWalking { return "walking" }
-        if hasRunning { return "running" }
-        if hasStrength { return "strength" }
-        if hasCycling { return "cycling" }
-        if hasTimedWellness {
-            return blocks.contains {
-                $0.wellnessKind != nil && $0.wellnessKind != .meditation
-            } ? "mobility" : "recovery"
-        }
-        return "custom"
+    // The same phase-aware classifier is used by plans, library and sharing.
+    // Individual activity flags above still drive the actual editor controls.
+    private var activityProfile: ATHLTHUnifiedActivityProfile {
+        ATHLTHUnifiedActivityProfile(blocks: blocks,
+            fallbackKind: blocks.isEmpty ? .custom : (initialActivity?.scratchWorkoutKind ?? .custom))
     }
+
+    private var category: String { activityProfile.category }
 
     private var categoryTitle: String {
         switch category {
         case "hybrid": return tr("Hybrid", "Hybrid")
-        case "running": return tr("Running", "Løping")
+        case "running", "treadmill": return tr("Running", "Løping")
         case "walking": return tr("Walking", "Gåing")
         case "cycling": return tr("Cycling", "Sykling")
         case "strength": return tr("Strength", "Styrke")
@@ -10413,7 +10404,7 @@ struct WorkoutTemplateBuilderView: View {
               )
             : nil
         if isPlannedWorkout, initialActivity == .running,
-           category == "running" || (blocks.isEmpty && !studioAdvanced) {
+           category == "running" || category == "treadmill" || (blocks.isEmpty && !studioAdvanced) {
             switch studioBasicRunEnvironment {
             case .outdoor: workout.workoutCategory = "running"
             case .indoor: workout.workoutCategory = "indoor"
@@ -10579,16 +10570,7 @@ struct WorkoutTemplateBuilderView: View {
         closeWorkoutEditor()
     }
 
-    private var resolvedWorkoutKind: WorkoutKind {
-        switch category {
-        case "running": return .running
-        case "walking": return .walking
-        case "strength": return .strength
-        case "mobility": return .mobility
-        case "recovery": return .recovery
-        default: return .custom
-        }
-    }
+    private var resolvedWorkoutKind: WorkoutKind { activityProfile.workoutKind }
 
     // Presentation preference only; the workout model always stores seconds.
     private func durationEntryEditor(_ index: Int) -> some View {
