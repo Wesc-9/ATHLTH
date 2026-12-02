@@ -5032,24 +5032,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
             guard workoutSession === session else { return nil }
             captureAppleLiveHeartRateZones(from: builder)
-            do {
-                try await session.startMirroringToCompanionDevice()
-                guard workoutSession === session else { return nil }
-                mirroringActive = true
-                mirroringRetryPending = false
-                await sendLiveSnapshot(
-                    stateOverride: .preparing,
-                    force: true
-                )
-            } catch {
-                guard workoutSession === session else { return nil }
-                // Keep the workout running even when iPhone mirroring fails.
-                mirroringActive = false
-                mirroringRetryPending = true
-            }
 
-            // Do not revive an ended session, nor mutate a replacement's
-            // GPS, live timer or Audio Coach after an awaited mirror send.
+            // HealthKit has accepted collection. Do not wait for iPhone
+            // mirroring before enabling local GPS, timers and live controls.
             guard workoutSession === session,
                   state != .ending, state != .completed,
                   !finishing else { return nil }
@@ -5087,6 +5072,13 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             if kind == .running || kind == .walking {
                 Task { await ATHLTHWatchActionButtonBridge.donateNextActionIfActive() }
             }
+            // The companion handshake may suspend for many seconds while
+            // iPhone wakes. Keep the Watch recording independently of it.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.connectInitialWorkoutMirror(session)
+            }
+
             // Return only the identity opened by THIS invocation. A different
             // active workout cannot acknowledge a competing prepared card.
             return workoutSession === session ? startedWorkoutID : nil
@@ -5105,6 +5097,28 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             }
             fail(error)
             return nil
+        }
+    }
+
+    private func connectInitialWorkoutMirror(_ session: HKWorkoutSession) async {
+        guard workoutSession === session, !finishing,
+              state == .running || state == .paused else { return }
+        do {
+            try await session.startMirroringToCompanionDevice()
+            guard workoutSession === session, !finishing,
+                  state == .running || state == .paused else { return }
+            mirroringActive = true
+            mirroringRetryPending = false
+            await sendLiveSnapshot(
+                stateOverride: state == .paused ? .paused : .running,
+                force: true
+            )
+        } catch {
+            guard workoutSession === session, !finishing,
+                  state == .running || state == .paused else { return }
+            mirroringActive = false
+            mirroringRetryPending = true
+            await retryMirroringIfNeeded(session)
         }
     }
 
@@ -5130,10 +5144,14 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             return
         }
 
+        // Claim the retry before suspending so a delegate callback cannot
+        // attempt a concurrent mirror connection for the same recording.
+        mirroringRetryPending = false
         do {
             try await session.startMirroringToCompanionDevice()
+            guard workoutSession === session, !finishing,
+                  state == .running || state == .paused else { return }
             mirroringActive = true
-            mirroringRetryPending = false
 
             publish {
                 if self.errorMessage?
@@ -5143,10 +5161,12 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             }
 
             await sendLiveSnapshot(
-                stateOverride: .running,
+                stateOverride: state == .paused ? .paused : .running,
                 force: true
             )
         } catch {
+            guard workoutSession === session, !finishing,
+                  state == .running || state == .paused else { return }
             mirroringRetryPending = false
             publish {
                 self.errorMessage =
