@@ -148,6 +148,23 @@ final class ATHLTHiPadLiveWorkoutTests: XCTestCase {
         XCTAssertEqual(ATHLTHiPadLiveMetrics.duration(548), "09:08")
     }
 
+    func testUnknownOrFutureSourceStateDoesNotAdvanceIPadClock() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        var frame = snapshot(paused: nil, capturedAt: now, stepRemaining: 70)
+        frame.strengthRestEndsAt = now.addingTimeInterval(70)
+        let later = now.addingTimeInterval(5)
+        XCTAssertEqual(ATHLTHiPadLiveMetrics.elapsed(frame, at: later), 540)
+        XCTAssertEqual(ATHLTHiPadLiveMetrics.remaining(frame, at: later), 70)
+        XCTAssertEqual(ATHLTHGymModeClock.restRemaining(frame, at: later), 70)
+        frame.paused = false
+        XCTAssertEqual(ATHLTHiPadLiveMetrics.elapsed(frame, at: now.addingTimeInterval(-10)), 540)
+        XCTAssertEqual(ATHLTHiPadLiveMetrics.remaining(frame, at: later), 65)
+        XCTAssertEqual(ATHLTHGymModeClock.restRemaining(frame, at: later), 65)
+        frame.capturedAt = nil
+        XCTAssertEqual(ATHLTHiPadLiveMetrics.elapsed(frame, at: later), 540)
+        XCTAssertEqual(ATHLTHiPadLiveMetrics.remaining(frame, at: later), 70)
+    }
+
     func testPausePreservesRecordedElapsedAndCountdown() {
         let now = Date(timeIntervalSince1970: 1_030)
         let paused = snapshot(paused: true)
