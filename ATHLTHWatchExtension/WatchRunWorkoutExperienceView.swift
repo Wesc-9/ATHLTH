@@ -67,7 +67,9 @@ struct WatchRunWorkoutExperienceView: View {
                         $selectedPage
                 ) {
                     Group {
-                        if workoutManager.kind == .walking && workoutManager.simplePresentation == true {
+                        if workoutManager.kind == .walking &&
+                           workoutManager.simplePresentation == true &&
+                           workoutManager.currentStructuredRunningStep == nil {
                             simpleWalkingReferencePage
                         } else {
                             metricsPage
