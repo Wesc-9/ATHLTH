@@ -114,10 +114,7 @@ struct ATHLTHWorkoutFinishSheet: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 54)
                     .background(
-                        simpleMode ? AnyShapeStyle(ATHLTHTrainDesign.ink) : AnyShapeStyle(LinearGradient(
-                            colors: [ATHLTHTrainDesign.bronze, ATHLTHTrainDesign.gold],
-                            startPoint: .leading, endPoint: .trailing
-                        )),
+                        Color(red: 0.91, green: 0.20, blue: 0.24),
                         in: RoundedRectangle(cornerRadius: 18)
                     )
                 }
