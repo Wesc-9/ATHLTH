@@ -79,10 +79,10 @@ struct ATHLTHTournamentLobbyRulesView: View {
                 if tournament.allowedActivities.contains(.strength) {
                     Label("Manuell registrering · bygger på tillit. Ingen automatisk verifisering.", systemImage: "info.circle")
                         .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
-                    Label("Resultatene deles først når alle har levert øvelsen.", systemImage: "lock")
-                        .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
                 }
                 if tournament.raceRules.scoringMode != nil {
+                    Label("Resultatene deles først når alle har levert øvelsen.", systemImage: "lock")
+                        .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
                     Label(tournament.raceRules.scoringSummary, systemImage: "chart.bar").font(.subheadline.weight(.medium))
                     if let hours = tournament.raceRules.reviewHours {
                         Text("Godkjenningsfrist: \(hours) timer. Ubestridte resultater godkjennes automatisk etter fristen, ikke som sensorverifiserte målinger.").font(.caption)
@@ -101,6 +101,12 @@ struct ATHLTHTournamentLobbyRulesView: View {
                             }
                             Text("\(tournament.raceRules.weight(for: item.lookupID))×")
                         }.font(.caption)
+                        if let rule = tournament.raceRules.manualStrengthRule(libraryID: item.exerciseID) {
+                            Text(rule.manualRuleSummary).font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                            if let details = rule.executionRules, !details.isEmpty {
+                                Text(details).font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                            }
+                        }
                     }
                 }
 

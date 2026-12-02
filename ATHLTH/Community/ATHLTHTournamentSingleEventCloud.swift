@@ -163,8 +163,11 @@ struct ATHLTHSharedEventExerciseRow: Decodable, Identifiable {
     }
     var unit: String {
         switch metric {
-        case "distance", "time": "sek"
+        case "distance", "time", "fastest_time": "sek"
         case "duration": "m"
+        case "kilograms": "kg"
+        case "volume": "kg × reps"
+        case "ratio": "× kroppsvekt"
         default: "repetisjoner"
         }
     }
@@ -173,6 +176,10 @@ struct ATHLTHSharedEventExerciseRow: Decodable, Identifiable {
         case "distance": "Lavest tid vinner · " + (targetValue.map { $0.formatted() + " m" } ?? "avtalt distanse")
         case "duration": "Lengst distanse vinner · " + (targetValue.map { $0.formatted() + " sek" } ?? "avtalt tid")
         case "time": "Lengst tid vinner"
+        case "fastest_time": "Kortest tid vinner"
+        case "kilograms": "Høyeste vekt vinner"
+        case "volume": "Høyest treningsvolum vinner"
+        case "ratio": "Høyest relativ styrke vinner"
         default: "Flest repetisjoner vinner"
         }
     }
@@ -233,6 +240,13 @@ private struct ATHLTHSharedEventSubmitParams: Encodable {
         try c.encode(p_source_workout, forKey: .p_source_workout)
     }
 }
+private struct ATHLTHSharedManualStrengthParams: Encodable {
+    let p_tournament: UUID
+    let p_candidate: UUID
+    let p_attempts: [ATHLTHManualStrengthAttempt]
+    let p_evidence: String
+}
+
 private struct ATHLTHSharedEventReviewParams: Encodable {
     let p_tournament: UUID
     let p_candidate: UUID
@@ -250,6 +264,13 @@ extension ATHLTHTournamentSingleEventCloud {
             p_tournament: tournamentID, p_candidate: candidateID, p_score: score,
             p_evidence: evidence, p_source_workout: sourceWorkoutID)).execute()
     }
+    func submitManualStrength(tournamentID: UUID, candidateID: UUID,
+                              attempts: [ATHLTHManualStrengthAttempt], evidence: String) async throws {
+        try await client.rpc("athlth_shared_event_submit_manual_strength", params: ATHLTHSharedManualStrengthParams(
+            p_tournament: tournamentID, p_candidate: candidateID, p_attempts: attempts,
+            p_evidence: evidence)).execute()
+    }
+
     func reviewShared(tournamentID: UUID, candidateID: UUID, athleteID: UUID, approve: Bool) async throws {
         try await client.rpc("athlth_shared_event_review", params: ATHLTHSharedEventReviewParams(
             p_tournament: tournamentID, p_candidate: candidateID, p_athlete: athleteID,

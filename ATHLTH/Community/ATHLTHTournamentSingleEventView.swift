@@ -495,12 +495,20 @@ private struct ATHLTHSharedEventProgressView: View {
         .onChange(of: session.profile.userID) { _, _ in ghostReview = nil; reporting = nil }
         .onChange(of: session.signedIn) { _, signedIn in if !signedIn { ghostReview = nil; reporting = nil } }
         .fullScreenCover(item: $reporting) { item in
-            ATHLTHSharedExerciseReportSheet(exercise: item, tournamentID: tournament.id, userID: userID, venue: ATHLTHCompetitionEnvironment(rawValue: tournament.requiredEnvironment) ?? .any) { score, note, source in
-                try await cloud.submitShared(tournamentID: tournament.id, candidateID: item.candidateID,
-                    score: score, evidence: note, sourceWorkoutID: source)
-                await reload()
-                await onChanged()
-            }
+            ATHLTHSharedExerciseReportSheet(exercise: item, tournamentID: tournament.id, userID: userID,
+                venue: ATHLTHCompetitionEnvironment(rawValue: tournament.requiredEnvironment) ?? .any,
+                raceRules: tournament.raceRules,
+                onSubmitManual: { attempts, note in
+                    try await cloud.submitManualStrength(tournamentID: tournament.id, candidateID: item.candidateID,
+                        attempts: attempts, evidence: note)
+                    await reload()
+                    await onChanged()
+                }) { score, note, source in
+                    try await cloud.submitShared(tournamentID: tournament.id, candidateID: item.candidateID,
+                        score: score, evidence: note, sourceWorkoutID: source)
+                    await reload()
+                    await onChanged()
+                }
         }
     }
     private var participantProgress: some View {
@@ -718,7 +726,10 @@ private struct ATHLTHSharedExerciseReportSheet: View {
     let tournamentID: UUID
     let userID: UUID
     var venue: ATHLTHCompetitionEnvironment = .any
+    var raceRules: ATHLTHCompetitionRaceRules = .init()
+    let onSubmitManual: @MainActor ([ATHLTHManualStrengthAttempt], String) async throws -> Void
     let onSubmit: @MainActor (Double?, String, UUID?) async throws -> Void
+    @State private var rulesLoaded = false
     @State private var score = ""
     @State private var note = ""
     @State private var source: UUID?
@@ -760,6 +771,16 @@ private struct ATHLTHSharedExerciseReportSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if exercise.activity == "strength" && !raceRules.plannedMeasures.isEmpty && !rulesLoaded {
+                    ProgressView("Henter avtalte regler")
+                    if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+                } else if let rule = raceRules.manualStrengthRule(libraryID: libraryExerciseID) {
+                    ATHLTHManualStrengthReportFields(rule: rule, unit: exercise.unit,
+                        enabled: ownsReport && exercise.canSubmit) { attempts, note in
+                            try await onSubmitManual(attempts, note)
+                            dismiss()
+                        }
+                } else {
                 Section(exercise.title) {
                     Text(exercise.instruction)
                     if exercise.activity == "strength" {
@@ -840,6 +861,7 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                 .disabled(busy || !ownsReport || !exercise.canSubmit || !(3...500).contains(note.trimmingCharacters(in: .whitespacesAndNewlines).count) ||
                     (source == nil && !(parsed.map { exercise.accepts($0) } ?? false)) ||
                     (source.map { id in !eligible.contains { $0.sourceWorkoutID == id } } ?? false))
+                }
             }
             .navigationTitle("Registrer resultat").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
@@ -848,6 +870,13 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                 let candidates = try? await ATHLTHTournamentLobbyCloudService().candidates(tournamentID: tournamentID)
                 guard ownsReport, !Task.isCancelled else { return }
                 libraryExerciseID = candidates?.first(where: { $0.id == exercise.candidateID })?.exerciseID
+                rulesLoaded = candidates != nil
+                if exercise.activity == "strength" && !raceRules.plannedMeasures.isEmpty && libraryExerciseID == nil {
+                    rulesLoaded = false
+                    errorMessage = "Kunne ikke hente øvelsesreglene. Lukk og prøv igjen."
+                    return
+                }
+                if raceRules.manualStrengthRule(libraryID: libraryExerciseID) != nil { return }
                 personalBaseline = ATHLTHCompetitionLocalResult.personalBaseline(
                     exercise: exercise, libraryExerciseID: libraryExerciseID,
                     health: ownHealthHistory, phone: ownPhoneHistory, strength: ownStrengthHistory, venue: venue
@@ -870,6 +899,168 @@ private struct ATHLTHSharedExerciseReportSheet: View {
     }
 }
 
+
+
+/// Typed fields for the locked competition rule. Raw points are never editable.
+/// No health data is uploaded by this form, including body mass unless the
+/// athlete explicitly enters it for a relative-strength attempt.
+private struct ATHLTHManualStrengthReportFields: View {
+    struct SetInput: Identifiable {
+        let id = UUID()
+        var reps = ""
+        var weight = ""
+    }
+    struct AttemptInput: Identifiable {
+        let id = UUID()
+        var reps = ""
+        var weight = ""
+        var seconds = ""
+        var mass = ""
+        var sets = [SetInput()]
+    }
+
+    let rule: ATHLTHCompetitionMeasureDraft
+    let unit: String
+    let enabled: Bool
+    let onSubmit: @MainActor ([ATHLTHManualStrengthAttempt], String) async throws -> Void
+    @State private var inputs = [AttemptInput()]
+    @State private var note = ""
+    @State private var busy = false
+    @State private var errorMessage: String?
+
+    private var needsReps: Bool { rule.measure != .holdTime && rule.measure != .volume }
+    private var needsTime: Bool { [.holdTime, .repsInTime, .fastestReps].contains(rule.measure) }
+    private var needsWeight: Bool {
+        [.heaviest, .heaviestForReps, .relativeStrength].contains(rule.measure) ||
+            (rule.acceptsFixedLoad && rule.effectiveLoadMode == .shared)
+    }
+    private func number(_ text: String) -> Double? {
+        Double(text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: "."))
+    }
+    private func weight(_ text: String) -> Double? {
+        if rule.acceptsFixedLoad && rule.effectiveLoadMode == .bodyweight { return 0 }
+        return number(text)
+    }
+    private var attempts: [ATHLTHManualStrengthAttempt]? {
+        let result = inputs.compactMap { input -> ATHLTHManualStrengthAttempt? in
+            var attempt = ATHLTHManualStrengthAttempt(loadBasis: rule.loadBasis ?? .totalKilograms)
+            if needsReps {
+                guard let reps = Int(input.reps) else { return nil }
+                attempt.repetitions = reps
+            }
+            if needsTime {
+                guard let seconds = number(input.seconds) else { return nil }
+                attempt.seconds = seconds
+            }
+            if needsWeight {
+                guard let kg = weight(input.weight) else { return nil }
+                attempt.kilograms = kg
+            } else if rule.acceptsFixedLoad && rule.effectiveLoadMode == .bodyweight {
+                attempt.kilograms = 0
+            }
+            if rule.measure == .relativeStrength {
+                guard let mass = number(input.mass) else { return nil }
+                attempt.bodyMassKG = mass
+            }
+            if rule.measure == .volume {
+                let sets = input.sets.compactMap { item -> ATHLTHManualStrengthAttempt.VolumeSet? in
+                    guard let reps = Int(item.reps), let kg = weight(item.weight) else { return nil }
+                    return .init(repetitions: reps, kilograms: kg)
+                }
+                guard sets.count == input.sets.count else { return nil }
+                attempt.volumeSets = sets
+            }
+            return attempt.result(for: rule) == nil ? nil : attempt
+        }
+        return result.count == inputs.count ? result : nil
+    }
+    private var best: Double? {
+        attempts.flatMap { ATHLTHManualStrengthAttempt.best($0, for: rule) }
+    }
+    private var weightTitle: String {
+        switch rule.loadBasis ?? .totalKilograms {
+        case .kilogramsPerHand: return "Kg per hånd"
+        case .machineStackKilograms: return "Kg på apparatet"
+        default: return "Totalvekt (kg)"
+        }
+    }
+
+    var body: some View {
+        Section(rule.libraryName ?? "Styrke") {
+            Text(rule.manualRuleSummary).font(.subheadline.weight(.medium))
+            if let rules = rule.executionRules, !rules.isEmpty { Text(rules).font(.caption) }
+            Label("Manuell registrering · tillitsbasert", systemImage: "info.circle")
+                .font(.caption).foregroundStyle(.secondary)
+            Label("Skjult for andre til alle har levert", systemImage: "lock")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        ForEach($inputs) { $input in
+            Section {
+                if needsReps { TextField("Repetisjoner", text: $input.reps).keyboardType(.numberPad) }
+                if needsWeight && rule.measure != .volume {
+                    TextField(weightTitle, text: $input.weight).keyboardType(.decimalPad)
+                }
+                if needsTime { TextField("Tid (sek)", text: $input.seconds).keyboardType(.decimalPad) }
+                if rule.measure == .relativeStrength {
+                    TextField("Egen kroppsvekt (kg)", text: $input.mass).keyboardType(.decimalPad)
+                    Text("Brukes til å beregne resultatet. Bare forholdstallet deles.").font(.caption).foregroundStyle(.secondary)
+                }
+                if rule.measure == .volume {
+                    ForEach($input.sets) { $set in
+                        HStack {
+                            TextField("Reps", text: $set.reps).keyboardType(.numberPad)
+                            TextField(weightTitle, text: $set.weight).keyboardType(.decimalPad)
+                            if input.sets.count > 1 {
+                                Button(role: .destructive) {
+                                    let id = set.id
+                                    input.sets.removeAll { $0.id == id }
+                                } label: { Image(systemName: "minus.circle") }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Fjern sett")
+                            }
+                        }
+                    }
+                    if input.sets.count < 100 {
+                        Button("Legg til sett", systemImage: "plus.circle") { input.sets.append(SetInput()) }
+                    }
+                }
+                if inputs.count > 1 {
+                    Button("Fjern forsøk", role: .destructive) {
+                        let id = input.id
+                        inputs.removeAll { $0.id == id }
+                    }
+                }
+            } header: {
+                Text("Forsøk " + String((inputs.firstIndex(where: { $0.id == input.id }) ?? 0) + 1))
+            }
+        }
+        if inputs.count < rule.attempts {
+            Button("Legg til forsøk", systemImage: "plus.circle") { inputs.append(AttemptInput()) }
+        }
+        Section("Resultat") {
+            if let best {
+                Text(best.formatted(.number.precision(.fractionLength(0...3))) + " " + unit)
+                    .font(.title2.weight(.semibold).monospacedDigit())
+                Text("Beste gyldige forsøk teller.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Fyll inn målingene i henhold til de avtalte reglene.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            TextField("Merknad (valgfritt)", text: $note, axis: .vertical).lineLimit(1...3)
+            if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+            Button("Send resultat") {
+                Task {
+                    guard enabled, !busy, let attempts, best != nil else { return }
+                    busy = true
+                    defer { busy = false }
+                    do { try await onSubmit(attempts, String(note.prefix(500))) }
+                    catch { errorMessage = error.localizedDescription }
+                }
+            }
+            .disabled(!enabled || busy || best == nil)
+        }
+    }
+}
 
 /// Private pacer setup only; official score and source-workout evidence remain
 /// in the normal competition submission flow.

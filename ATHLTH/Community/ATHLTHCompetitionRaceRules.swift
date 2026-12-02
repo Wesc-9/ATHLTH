@@ -205,6 +205,29 @@ struct ATHLTHCompetitionMeasureDraft: Codable, Hashable, Identifiable {
         }
     }
 
+    var manualMetric: String? {
+        guard activity == .strength, libraryID != nil else { return nil }
+        switch measure {
+        case .mostReps, .repsAtWeight, .repsInTime: return "repetitions"
+        case .heaviest, .heaviestForReps: return "kilograms"
+        case .volume: return "volume"
+        case .relativeStrength: return "ratio"
+        case .holdTime: return "time"
+        case .fastestReps: return "fastest_time"
+        default: return nil
+        }
+    }
+
+    var manualRuleSummary: String {
+        var details = [measure.title]
+        if measure.needsReps { details.append("\(repetitions) reps") }
+        if measure.needsDuration { details.append("\(durationSeconds) sek") }
+        if let loadDescription { details.append(loadDescription) }
+        details.append("\(attempts) forsøk")
+        details.append("\(pointsWeight)× poeng")
+        return details.joined(separator: " · ")
+    }
+
     var isValid: Bool {
         guard (executionRules?.count ?? 0) <= 500,
               activity.isAvailableForCreation, (1...10).contains(attempts),
@@ -391,6 +414,12 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
     var measureDrafts: [ATHLTHCompetitionMeasureDraft]? = nil
     var plannedMeasures: [ATHLTHCompetitionMeasureDraft] { measureDrafts ?? [] }
 
+    func manualStrengthRule(libraryID: UUID?) -> ATHLTHCompetitionMeasureDraft? {
+        guard let libraryID else { return nil }
+        let matches = plannedMeasures.filter { $0.libraryID == libraryID && $0.manualMetric != nil && $0.isValid }
+        return matches.count == 1 ? matches.first : nil
+    }
+
     // Transient creation request only; database removes these keys from
     // race_rules and stores personal values in member-protected tables.
     var lobbyPaceInvitationMode: String? = nil
@@ -415,7 +444,7 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
     static func previewPoints(mode: ATHLTHCompetitionScoringMode, metric: String,
                               values: [Double], handicaps: [Int],
                               basePoints: Int, weight: Int, goal: Double?) -> [Int]? {
-        guard ["distance", "duration", "time", "repetitions"].contains(metric),
+        guard ["distance", "duration", "time", "repetitions", "kilograms", "volume", "ratio", "fastest_time"].contains(metric),
               !values.isEmpty, values.count == handicaps.count, values.count <= 21,
               values.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 100_000_000 }),
               handicaps.allSatisfy({ (0...30).contains($0) }),
@@ -423,7 +452,7 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
         if mode.needsGoal {
             guard let goal, goal.isFinite, goal > 0, goal <= 100_000_000 else { return nil }
         }
-        let lowerIsBetter = metric == "distance"
+        let lowerIsBetter = metric == "distance" || metric == "fastest_time"
         let adjusted = zip(values, handicaps).map { value, handicap in
             let factor = 1 + (lowerIsBetter ? -1.0 : 1.0) * Double(handicap) / 100
             return (value * factor * 1_000_000).rounded() / 1_000_000

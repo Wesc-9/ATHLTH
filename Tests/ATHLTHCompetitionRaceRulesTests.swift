@@ -66,6 +66,24 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
         XCTAssertNil(ATHLTHManualStrengthAttempt(repetitions: 1, kilograms: 120).result(for: rule))
     }
 
+    func testManualMeasureMetricAndRuleIdentity() {
+        let id = UUID()
+        var rule = ATHLTHCompetitionMeasureDraft(activity: .strength, measure: .fastestReps,
+            libraryID: id, libraryName: "Front Squat")
+        var race = ATHLTHCompetitionRaceRules()
+        race.measureDrafts = [rule]
+        XCTAssertEqual(rule.manualMetric, "fastest_time")
+        XCTAssertEqual(race.manualStrengthRule(libraryID: id), rule)
+        XCTAssertNil(race.manualStrengthRule(libraryID: UUID()))
+        XCTAssertFalse(race.isOperational)
+        rule.id = UUID()
+        race.measureDrafts?.append(rule)
+        XCTAssertNil(race.manualStrengthRule(libraryID: id))
+        XCTAssertEqual(ATHLTHCompetitionRaceRules.previewPoints(mode: .winner,
+            metric: "fastest_time", values: [20, 30], handicaps: [0, 0],
+            basePoints: 1, weight: 1, goal: nil), [1, 0])
+    }
+
     func testUnifiedDuelModeRoundTripsThroughSharedRaceRules() throws {
         var rules = ATHLTHCompetitionRaceRules()
         rules.duelMode = true
