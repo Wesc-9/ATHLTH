@@ -7,6 +7,29 @@ final class ATHLTHInProgressWorkoutSummaryPolicyTests: XCTestCase {
         Date(timeIntervalSinceReferenceDate: 1000 + seconds)
     }
 
+    func testResumeGroupsFreeExerciseButKeepsPauseAndTransitionSeparate() throws {
+        let steps: [ATHLTHRecordedRunningStep] = [
+            .init(index: 0, title: "Run", phase: "free", activeSeconds: 300, distanceMeters: 1000),
+            .init(index: 1, title: "Pause", phase: "rest", activeSeconds: 60, distanceMeters: 15),
+            .init(index: 2, title: "Run", phase: "free", activeSeconds: 300, distanceMeters: 1000),
+            .init(index: 3, title: "Transition", phase: "rest", activeSeconds: 120, distanceMeters: 25),
+            .init(index: 4, title: "Run", phase: "free", activeSeconds: 180, distanceMeters: 600)
+        ]
+        let rows = try XCTUnwrap(Policy.groupedRunningRows(
+            completed: steps, transitionIndices: [3], exercisePauseIndices: [1]))
+        XCTAssertEqual(rows.map(\.kind), [.exercise, .exercisePause, .betweenExercises, .exercise])
+        XCTAssertEqual(rows[0].seconds, 600)
+        XCTAssertEqual(rows[0].meters, 2000)
+        XCTAssertEqual(rows[1].seconds, 60)
+        XCTAssertEqual(rows[1].meters, 0)
+        let active = try XCTUnwrap(Policy.currentFreeExercise(
+            completed: Array(steps.prefix(2)), transitionIndices: [],
+            exercisePauseIndices: [1], currentIndex: 2, currentIsPaused: false,
+            currentSeconds: 30, currentMeters: 100))
+        XCTAssertEqual(active.seconds, 330)
+        XCTAssertEqual(active.meters, 1100)
+    }
+
     func testWatchTransitionUsesRecordedTimeNotPlanTargets() throws {
         let recorded = ATHLTHRecordedRunningStep(index: 0, title: "Run", phase: "free",
             activeSeconds: 2113, distanceMeters: 3940)

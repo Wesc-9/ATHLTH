@@ -25,6 +25,71 @@ enum ATHLTHInProgressWorkoutSummaryPolicy {
         var totalSeconds: TimeInterval { activeSeconds + pauseSeconds }
     }
 
+    struct RunningRow: Equatable {
+        let index: Int
+        let kind: Kind
+        let title: String
+        var seconds: TimeInterval
+        var meters: Double
+    }
+
+    /// Merge only free stages explicitly separated by a recorder-created
+    /// exercise pause. Ordinary intervals and between-exercise rest remain
+    /// independent. Retain every recorded pause as its own timeline row.
+    static func groupedRunningRows(
+        completed: [ATHLTHRecordedRunningStep],
+        transitionIndices: Set<Int>, exercisePauseIndices: Set<Int>
+    ) -> [RunningRow]? {
+        let ordered = completed.sorted { $0.index < $1.index }
+        guard transitionIndices.isDisjoint(with: exercisePauseIndices) else { return nil }
+        var rows: [RunningRow] = []
+        var freeRow: Int?
+        var continuation = false
+        for (index, step) in ordered.enumerated() {
+            guard step.index == index, step.activeSeconds.isFinite, step.activeSeconds >= 0,
+                  step.distanceMeters.isFinite, step.distanceMeters >= 0 else { return nil }
+            let kind: Kind = transitionIndices.contains(index) ? .betweenExercises :
+                (exercisePauseIndices.contains(index) || step.phase == "rest" ? .exercisePause : .exercise)
+            if exercisePauseIndices.contains(index) {
+                guard step.phase == "rest", freeRow != nil, !continuation else { return nil }
+                continuation = true
+            } else if kind == .exercise, continuation {
+                guard step.phase == "free", let row = freeRow else { return nil }
+                rows[row].seconds += step.activeSeconds
+                rows[row].meters += step.distanceMeters
+                continuation = false
+                continue
+            } else {
+                continuation = false
+                freeRow = kind == .exercise && step.phase == "free" ? rows.count : nil
+            }
+            rows.append(RunningRow(index: index, kind: kind, title: step.title,
+                seconds: step.activeSeconds, meters: kind == .exercise ? step.distanceMeters : 0))
+        }
+        return rows
+    }
+
+    /// Current exercise projection includes verified resumed portions but
+    /// excludes distance/time recorded during the open pause itself.
+    static func currentFreeExercise(
+        completed: [ATHLTHRecordedRunningStep], transitionIndices: Set<Int>,
+        exercisePauseIndices: Set<Int>, currentIndex: Int, currentIsPaused: Bool,
+        currentSeconds: TimeInterval?, currentMeters: Double?
+    ) -> RunningRow? {
+        guard completed.count == currentIndex,
+              currentIndex >= 0, currentIndex <= 150 else { return nil }
+        var steps = completed
+        if !currentIsPaused {
+            guard let seconds = currentSeconds, let meters = currentMeters else { return nil }
+            steps.append(ATHLTHRecordedRunningStep(index: currentIndex,
+                title: "", phase: "free", activeSeconds: seconds, distanceMeters: meters))
+        }
+        guard let rows = groupedRunningRows(completed: steps,
+            transitionIndices: transitionIndices, exercisePauseIndices: exercisePauseIndices)
+        else { return nil }
+        return rows.last(where: { $0.kind == .exercise })
+    }
+
     /// The original Watch journal supplies all elapsed offsets.
     static func confirmedRunningTotals(
         completed: [ATHLTHRecordedRunningStep], transitionIndices: Set<Int>,

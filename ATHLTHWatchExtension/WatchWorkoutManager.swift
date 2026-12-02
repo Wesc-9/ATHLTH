@@ -10207,6 +10207,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 steps: structuredRunningWorkout?.steps ?? [], index: structuredStepIndex,
                 complete: structuredWorkoutComplete, awaitingStart: awaitingMainStart)
         snapshot.liveExercisePauseActive = currentRunningStep?.isLiveExercisePause == true
+        snapshot.liveExercisePauseIndices = structuredRunningWorkout?.steps.enumerated().compactMap {
+            $0.element.isLiveExercisePause == true ? $0.offset : nil
+        }
+        snapshot.liveRunningStepDistanceMeters = currentRunningStep == nil ? nil : currentStructuredStepDistanceMeters
         snapshot.liveRunningStepIDs = structuredRunningWorkout?.steps.map(\.id)
         snapshot.liveExerciseTransitionIndices = structuredRunningWorkout?.steps.enumerated().compactMap {
             $0.element.isLiveExerciseTransition == true ? $0.offset : nil

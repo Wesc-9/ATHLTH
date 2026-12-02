@@ -2378,6 +2378,8 @@ struct WatchWorkoutLiveSnapshot: Codable, Hashable {
     var liveExerciseTransitionActive: Bool? = nil
     var supportsLiveExercisePause: Bool? = nil
     var liveExercisePauseActive: Bool? = nil
+    var liveExercisePauseIndices: [Int]? = nil
+    var liveRunningStepDistanceMeters: Double? = nil
     var liveRunningStepIDs: [UUID]? = nil
     var liveExerciseTransitionIndices: [Int]? = nil
     /// Originates on Watch once per actual HKWorkoutSession and survives

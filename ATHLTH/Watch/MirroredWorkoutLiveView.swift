@@ -831,14 +831,19 @@ struct MirroredWorkoutLiveView: View {
                 confirmedElapsed: snapshot.confirmedActiveDuration
               ) else { return nil }
         let transitions = Set(transitionIndices)
-        var rows: [ATHLTHInProgressWorkoutSummaryView.Row] = completed.sorted { $0.index < $1.index }.map { step in
-            if transitions.contains(step.index) || step.phase == "rest" {
-                return .pause(id: ids[step.index], seconds: step.activeSeconds, ongoing: false, betweenExercises: transitions.contains(step.index))
+        guard let grouped = ATHLTHInProgressWorkoutSummaryPolicy.groupedRunningRows(
+            completed: completed, transitionIndices: transitions,
+            exercisePauseIndices: Set(snapshot.liveExercisePauseIndices ?? []))
+        else { return nil }
+        var rows: [ATHLTHInProgressWorkoutSummaryView.Row] = grouped.map { step in
+            if step.kind != .exercise {
+                return .pause(id: ids[step.index], seconds: step.seconds, ongoing: false,
+                    betweenExercises: step.kind == .betweenExercises)
             }
-            let pace = ATHLTHRunningPace.average(elapsedSeconds: step.activeSeconds, distanceMeters: step.distanceMeters)
+            let pace = ATHLTHRunningPace.average(elapsedSeconds: step.seconds, distanceMeters: step.meters)
             let detail = [
-                ATHLTHWorkoutSummaryEngine.durationText(step.activeSeconds),
-                ATHLTHWorkoutSummaryEngine.distanceText(step.distanceMeters),
+                ATHLTHWorkoutSummaryEngine.durationText(step.seconds),
+                ATHLTHWorkoutSummaryEngine.distanceText(step.meters),
                 ATHLTHWorkoutSummaryEngine.paceText(pace)
             ].joined(separator: " · ")
             return .exercise(.init(id: ids[step.index], title: step.title,
@@ -1492,7 +1497,8 @@ struct MirroredWorkoutLiveView: View {
             ? snapshot.currentPaceSecondsPerKilometer : nil
         let averagePace = averageRunningPaceText(snapshot)
         let averagePaceLine = ATHLTHLocalization.choose(
-            english: "Workout average", norwegian: "Snittempo økten"
+            english: currentFreeExercise(snapshot) == nil ? "Workout average" : "Exercise average",
+            norwegian: currentFreeExercise(snapshot) == nil ? "Snittempo økten" : "Snittempo øvelsen"
         ) + " · " + (averagePace == "—" ? averagePace : averagePace + " /km")
         let hasIntervalHero = snapshot.runningStepTitle != nil && snapshot.runningStepCount != nil
         // Never substitute whole-workout average for "current pace".
@@ -1503,9 +1509,10 @@ struct MirroredWorkoutLiveView: View {
         let livePace = snapshot.treadmillInclinePercent != nil
             ? rollingPaceSeconds
             : (currentPace ?? rollingPaceSeconds)
-        let paceValue = livePace.map(paceText) ?? "—"
-        let distance = snapshot.distanceMeters.isFinite
-            ? max(snapshot.distanceMeters, 0) : 0
+        let paceValue = snapshot.liveExercisePauseActive == true ? "—" : (livePace.map(paceText) ?? "—")
+        let exercise = currentFreeExercise(snapshot)
+        let distance = exercise?.meters ?? (snapshot.distanceMeters.isFinite
+            ? max(snapshot.distanceMeters, 0) : 0)
 
         return VStack(spacing: 12) {
             if snapshot.liveExercisePauseActive == true {
@@ -1518,6 +1525,17 @@ struct MirroredWorkoutLiveView: View {
                         Text(ATHLTHWorkoutSummaryEngine.durationText(snapshot.runningStepElapsedSeconds ?? 0))
                             .font(.system(size: 44, weight: .semibold, design: .rounded))
                             .monospacedDigit()
+                        if let exercise {
+                            Text([
+                                ATHLTHWorkoutSummaryEngine.durationText(exercise.seconds),
+                                ATHLTHWorkoutSummaryEngine.distanceText(exercise.meters),
+                                ATHLTHWorkoutSummaryEngine.paceText(ATHLTHRunningPace.average(
+                                    elapsedSeconds: exercise.seconds, distanceMeters: exercise.meters))
+                            ].joined(separator: " · "))
+                            .font(.subheadline.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(ATHLTHTrainDesign.ink)
+                        }
                         Text(ATHLTHLocalization.choose(english: "Workout time continues", norwegian: "Total økttid fortsetter"))
                             .font(.subheadline)
                             .foregroundStyle(ATHLTHTrainDesign.secondary)
@@ -2289,13 +2307,28 @@ struct MirroredWorkoutLiveView: View {
         ATHLTHLiveSpotifyExpandedBar()
     }
 
+    private func currentFreeExercise(_ snapshot: WatchWorkoutLiveSnapshot) -> ATHLTHInProgressWorkoutSummaryPolicy.RunningRow? {
+        guard snapshot.liveExercisePauseActive == true || snapshot.runningStepPhase == "free",
+              let index = snapshot.runningStepIndex,
+              let completed = snapshot.recordedLiveRunningSteps,
+              let pauses = snapshot.liveExercisePauseIndices, !pauses.isEmpty else { return nil }
+        return ATHLTHInProgressWorkoutSummaryPolicy.currentFreeExercise(
+            completed: completed,
+            transitionIndices: Set(snapshot.liveExerciseTransitionIndices ?? []),
+            exercisePauseIndices: Set(pauses),
+            currentIndex: index, currentIsPaused: snapshot.liveExercisePauseActive == true,
+            currentSeconds: snapshot.runningStepElapsedSeconds,
+            currentMeters: snapshot.liveRunningStepDistanceMeters)
+    }
+
     private func averageRunningPaceText(
         _ snapshot:
             WatchWorkoutLiveSnapshot
     ) -> String {
+        let exercise = currentFreeExercise(snapshot)
         guard let pace = ATHLTHRunningPace.average(
-            elapsedSeconds: snapshot.elapsedTime,
-            distanceMeters: snapshot.distanceMeters
+            elapsedSeconds: exercise?.seconds ?? snapshot.elapsedTime,
+            distanceMeters: exercise?.meters ?? snapshot.distanceMeters
         ) else { return "—" }
 
         return paceText(pace)

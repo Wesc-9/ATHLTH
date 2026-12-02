@@ -1,3 +1,9 @@
+## 3.1.2 – Exercise pause on free Watch run/walk
+
+- The capability-gated pause icon opens a recorder-owned rest stage followed by a reserved same-sport continuation. The Watch remains the recording owner; HealthKit is not paused. Resume is an expected-index advance; the existing checkpoint retains the cursor. Older paired builds retain earlier controls.
+- Summary rows merge only free portions explicitly separated by recorder-created exercise pauses, keep every pause visible, and exclude rest distance/time from grouped exercise pace. A paused free exercise can show its verified frozen metrics. Raw Apple Health measurements are not rewritten.
+- Scope is free Watch-owned running/walking. Cross-sport recording, native phone/strength/iPad paths, final feed presentation and physical verification remain outstanding. New regression cases are added; native build has not been confirmed.
+
 ## 3.1.2 – Active summary for free Watch run/walk (incremental)
  
 - The original Watch recording owner can explicitly close an unqueued open free run/walk stage and append an unbounded, recorder-created recovery stage. No second HealthKit session is started; transition time continues to accumulate. The snapshot is the confirmation, not the phone's queued command. The completed stage's measured time and distance remain fixed, and the summary computes its own pace from that stage only.
