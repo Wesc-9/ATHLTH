@@ -102,13 +102,13 @@ enum CommunityInterest: String, CaseIterable, Identifiable {
 
 private enum CommunityReferenceStyle {
     static let gold = ATHLTHInsightsStyle.accent
-    static let darkGold = ATHLTHTrainDesign.bronze
+    static let darkGold = ATHLTHInsightsStyle.accent
     static let ink = Color(red: 0.11, green: 0.12, blue: 0.16)
     static let muted = Color(red: 0.43, green: 0.44, blue: 0.48)
-    static let canvas = Color(red: 0.975, green: 0.974, blue: 0.966)
+    static let canvas = ATHLTHInsightsStyle.canvas
     static let paper = Color.white
     static let edge = Color(red: 0.91, green: 0.90, blue: 0.88)
-    static let cream = ATHLTHTrainDesign.paleGold.opacity(0.45)
+    static let cream = ATHLTHInsightsStyle.accent.opacity(0.09)
 }
 
 private struct CommunityReferenceCard: ViewModifier {
@@ -301,7 +301,7 @@ struct ATHLTHCommunityV5View: View {
     // MARK: - Community sections
 
     private var overview: some View {
-        VStack(spacing: 15) {
+        LazyVStack(alignment: .leading, spacing: 20) {
             if !social.mutualFollows.isEmpty {
                 CommunityFriendsVsFriendsCard(
                     currentUserID: session.profile.userID,
@@ -313,10 +313,15 @@ struct ATHLTHCommunityV5View: View {
                     isActive: isActive
                 )
             }
-            shortcuts
+            communityCircle
+            if pendingActionCount > 0 { pendingActions }
             trainTogetherOverviewCard
+            if !upcomingSharedWorkouts.isEmpty { sharedWorkoutsSection }
+            competitionSection
             myClubsSection
             if upcomingGathering != nil { nextGatheringCard }
+            if !sharedWeekItems.isEmpty { sharedWeekSection }
+            activitySection
         }
         .accessibilityIdentifier("athlth-community-overview")
     }
@@ -375,7 +380,7 @@ struct ATHLTHCommunityV5View: View {
                     Label(tr("Find workouts", "Finn økter"), systemImage: "magnifyingglass")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(CommunityReferenceStyle.darkGold)
-                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(CommunityReferenceStyle.cream, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -385,10 +390,10 @@ struct ATHLTHCommunityV5View: View {
                 } label: {
                     Label(tr("Create workout", "Opprett økt"), systemImage: "plus")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .foregroundStyle(CommunityReferenceStyle.ink)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(
-                            CommunityReferenceStyle.darkGold,
+                            CommunityReferenceStyle.gold.opacity(0.32),
                             in: Capsule()
                         )
                 }
@@ -405,13 +410,6 @@ struct ATHLTHCommunityV5View: View {
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
-    }
-
-    private func communitySectionHeading(_ title: String, icon: String) -> some View {
-        Label(title, systemImage: icon)
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(CommunityReferenceStyle.ink)
-            .labelStyle(.titleAndIcon)
     }
 
     private var weeklyChallengeHighlight: some View {
@@ -437,91 +435,297 @@ struct ATHLTHCommunityV5View: View {
         }
     }
 
-    /// One editorial navigation surface instead of four unrelated tiles.
-    private var shortcuts: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
+    // The new overview consumes the same account-scoped stores as Home and
+    // Inbox. No new presence polls, competition engine or feed cache.
+    private var accountFriends: [SocialProfileCard] {
+        guard social.currentUserID == session.profile.userID else { return [] }
+        return social.mutualFollows.filter { !social.isMuted($0.userID) }
+    }
+
+    private var friendFeed: [SocialFeedItem] {
+        guard social.currentUserID == session.profile.userID else { return [] }
+        let ids = Set(accountFriends.map(\.userID))
+        return social.feed.filter { ids.contains($0.actor.userID) }
+    }
+
+    private var sharedWeekItems: [SocialFeedItem] {
+        let now = Date()
+        guard let interval = Calendar.current.dateInterval(of: .weekOfYear, for: now) else { return [] }
+        return friendFeed.filter {
+            $0.activity.kind == "workout" &&
+            $0.activity.createdAt >= interval.start && $0.activity.createdAt <= now
+        }
+    }
+
+    private var pendingActionCount: Int {
+        guard session.signedIn, social.currentUserID == session.profile.userID else { return 0 }
+        return social.incomingRequests.count
+            + social.workoutInvites.filter { $0.participant.state == .invited }.count
+            + challenges.incomingInvitations(for: session.profile.userID).count
+            + groups.ownInvites.filter {
+                $0.userID == session.profile.userID && $0.status == "pending"
+            }.count
+    }
+
+    private var upcomingSharedWorkouts: [SocialWorkoutSessionRecord] {
+        guard session.signedIn, social.currentUserID == session.profile.userID else { return [] }
+        let owner = session.profile.userID
+        let acceptedIDs = Set(social.workoutParticipants.filter {
+            $0.userID == owner && ($0.state == .accepted || $0.state == .creator)
+        }.map(\.sessionID))
+        let now = Date()
+        return Array(social.workoutSessions.filter {
+            $0.status == .active &&
+            ($0.creatorID == owner || acceptedIDs.contains($0.id)) &&
+            ($0.coordinatedStartAt.map { $0 >= now } ?? false)
+        }.sorted {
+            ($0.coordinatedStartAt ?? .distantFuture) < ($1.coordinatedStartAt ?? .distantFuture)
+        }.prefix(3))
+    }
+
+    private var activeChallenges: [ATHLTHChallenge] {
+        guard session.signedIn, social.currentUserID == session.profile.userID else { return [] }
+        let owner = session.profile.userID
+        return challenges.visibleChallenges.filter { challenge in
+            challenge.status != .completed && challenge.status != .cancelled &&
+            (challenge.creatorID == owner || challenge.participants.contains {
+                $0.userID == owner && $0.state == .accepted
+            })
+        }
+    }
+
+    private var communityCircle: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                editorialHeading(tr("Your circle", "Ditt fellesskap"))
+                Spacer()
                 NavigationLink {
-                    ATHLTHClubsHubView(showsNavigationBack: true)
+                    SocialHubView(initialTab: .discover)
                 } label: {
-                    shortcutRow(tr("Clubs", "Klubber"), "person.3")
+                    Label(tr("Add friend", "Legg til venn"), systemImage: "person.badge.plus")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CommunityReferenceStyle.darkGold)
+                        .frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
+            }
+            if accountFriends.isEmpty {
+                NavigationLink {
+                    SocialHubView(initialTab: .discover)
+                } label: {
+                    overviewRow(tr("Find a training friend", "Finn en treningsvenn"),
+                                detail: tr("Share workouts and motivate each other.", "Del økter og motiver hverandre."),
+                                symbol: "person.2")
+                }.buttonStyle(.plain)
+            } else {
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: 14) {
+                        ForEach(accountFriends, id: \.userID) { friend in
+                            NavigationLink {
+                                FriendProfileView(userID: friend.userID)
+                            } label: {
+                                VStack(spacing: 5) {
+                                    ATHLTHSocialStatusAvatar(profile: friend, size: 48)
+                                        .frame(width: 56, height: 56)
+                                    Text(friend.resolvedName)
+                                        .font(.caption)
+                                        .foregroundStyle(CommunityReferenceStyle.ink)
+                                        .lineLimit(1)
+                                }
+                                .frame(width: 74)
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                .scrollIndicators(.hidden)
+                CommunityLiveFriendsSection(friends: accountFriends)
+            }
+        }
+        .padding(14)
+        .communityReferenceCard()
+        .accessibilityIdentifier("athlth-community-circle")
+    }
 
-                shortcutDivider
+    private var pendingActions: some View {
+        NavigationLink {
+            ATHLTHCommunityActionCenterView()
+        } label: {
+            overviewRow(tr("Needs your attention", "Venter på deg"),
+                        detail: tr("\(pendingActionCount) pending invitations or requests",
+                                   "\(pendingActionCount) ventende invitasjoner eller forespørsler"),
+                        symbol: "tray.full")
+                .padding(14)
+                .communityReferenceCard()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-community-pending-actions")
+    }
 
+    private var sharedWorkoutsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            editorialHeading(tr("Upcoming shared workouts", "Kommende fellesøkter"))
+            NavigationLink {
+                TrainTogetherMarketplaceView()
+            } label: {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(upcomingSharedWorkouts) { workout in
+                        HStack(spacing: 10) {
+                            Image(systemName: "calendar")
+                                .foregroundStyle(CommunityReferenceStyle.darkGold)
+                                .frame(width: 40, height: 40)
+                                .background(CommunityReferenceStyle.cream, in: Circle())
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(workout.title).font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(CommunityReferenceStyle.ink)
+                                if let date = workout.coordinatedStartAt {
+                                    Text(date, format: .dateTime.weekday(.abbreviated).day().month().hour().minute())
+                                        .font(.caption).foregroundStyle(CommunityReferenceStyle.muted)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(CommunityReferenceStyle.darkGold)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
+                .padding(14)
+                .communityReferenceCard()
+            }.buttonStyle(.plain)
+        }
+        .accessibilityIdentifier("athlth-community-upcoming-workouts")
+    }
+
+    private var competitionSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            editorialHeading(tr("Competition", "Konkurranse"))
+            VStack(spacing: 0) {
                 NavigationLink {
                     ATHLTHCompetitionEntryView()
                 } label: {
-                    shortcutRow(tr("Competition", "Konkurranse"), "trophy")
-                }
-                .buttonStyle(.plain)
-            }
-
-            Rectangle()
-                .fill(CommunityReferenceStyle.edge.opacity(0.7))
-                .frame(height: 1)
-                .padding(.horizontal, 14)
-                .accessibilityHidden(true)
-
-            HStack(spacing: 0) {
+                    overviewRow(tr("Your competitions", "Dine konkurranser"),
+                                detail: tr("Duels, leagues, cups and sprints", "Duell, liga, cup og sprint"),
+                                symbol: "trophy")
+                        .padding(14)
+                }.buttonStyle(.plain)
+                Divider().padding(.horizontal, 14)
                 NavigationLink {
                     ChallengeHubView()
                 } label: {
-                    shortcutRow(tr("Challenges", "Utfordringer"), "flag.checkered")
-                }
-                .buttonStyle(.plain)
+                    overviewRow(tr("Challenges", "Utfordringer"),
+                                detail: activeChallenges.isEmpty
+                                    ? tr("Explore shared goals", "Utforsk felles mål")
+                                    : tr("\(activeChallenges.count) ongoing challenges", "\(activeChallenges.count) pågående utfordringer"),
+                                symbol: "flag.checkered")
+                        .padding(14)
+                }.buttonStyle(.plain)
+            }
+            .communityReferenceCard()
+        }
+        .accessibilityIdentifier("athlth-community-competition")
+    }
 
-                shortcutDivider
-
-                NavigationLink {
-                    MessageInboxDestinationView()
-                } label: {
-                    shortcutRow(tr("Messages", "Meldinger"), "bubble.left.and.bubble.right")
-                }
-                .buttonStyle(.plain)
+    private var sharedWeekSection: some View {
+        let items = sharedWeekItems
+        return VStack(alignment: .leading, spacing: 12) {
+            editorialHeading(tr("Together this week", "Sammen denne uken"))
+            Text(tr("Based on workouts your friends shared in the feed this week.",
+                    "Basert på økter vennene dine har delt i feeden denne uken."))
+                .font(.caption).foregroundStyle(CommunityReferenceStyle.muted)
+            HStack(alignment: .top, spacing: 10) {
+                weekMetric(items.count, tr("Shared workouts", "Delte økter"))
+                weekMetric(Set(items.map { $0.actor.userID }).count, tr("Friends", "Venner"))
             }
         }
-        .padding(.vertical, 3)
+        .padding(14)
         .communityReferenceCard()
-        .accessibilityIdentifier("athlth-community-shortcuts")
+        .accessibilityIdentifier("athlth-community-week-summary")
     }
 
-    private var shortcutDivider: some View {
-        Rectangle()
-            .fill(CommunityReferenceStyle.edge.opacity(0.7))
-            .frame(width: 1, height: 30)
-            .accessibilityHidden(true)
-    }
-
-    private func shortcutRow(_ title: String, _ symbol: String) -> some View {
-        HStack(spacing: 9) {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
+    private func weekMetric(_ value: Int, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(value, format: .number)
+                .font(.system(.largeTitle, design: .serif))
                 .foregroundStyle(CommunityReferenceStyle.darkGold)
-                .frame(width: 25)
+                .monospacedDigit()
+            Text(label).font(.caption).foregroundStyle(CommunityReferenceStyle.ink)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(CommunityReferenceStyle.cream, in: RoundedRectangle(cornerRadius: 15))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var activitySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                editorialHeading(tr("Activity", "Aktivitet"))
+                Spacer()
+                NavigationLink {
+                    SocialHubView(initialTab: .feed)
+                } label: {
+                    Label(tr("See all", "Se alle"), systemImage: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CommunityReferenceStyle.darkGold)
+                        .frame(minHeight: 44)
+                }.buttonStyle(.plain)
+            }
+            if friendFeed.isEmpty {
+                Text(tr("Workouts and milestones your friends share will appear here.",
+                        "Økter og milepæler vennene dine deler, vises her."))
+                    .font(.subheadline)
+                    .foregroundStyle(CommunityReferenceStyle.muted)
+                    .padding(14)
+                    .communityReferenceCard()
+            } else {
+                ForEach(Array(friendFeed.prefix(3))) { item in
+                    SocialActivityCard(item: item, communityStyle: true)
+                }
+            }
+        }
+        .accessibilityIdentifier("athlth-community-activity")
+    }
+
+    private func editorialHeading(_ title: String) -> some View {
+        Text(title)
+            .font(.system(.title2, design: .serif).weight(.medium))
+            .foregroundStyle(CommunityReferenceStyle.ink)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func overviewRow(_ title: String, detail: String, symbol: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.title3.weight(.medium))
+                .foregroundStyle(CommunityReferenceStyle.darkGold)
+                .frame(width: 44, height: 44)
+                .background(CommunityReferenceStyle.cream, in: RoundedRectangle(cornerRadius: 13))
                 .accessibilityHidden(true)
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(CommunityReferenceStyle.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 2)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.subheadline.weight(.semibold))
+                    .foregroundStyle(CommunityReferenceStyle.ink)
+                Text(detail).font(.caption)
+                    .foregroundStyle(CommunityReferenceStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
             Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(CommunityReferenceStyle.muted)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(CommunityReferenceStyle.darkGold)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 13)
-        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     private var myClubsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(tr("My clubs", "Mine klubber"))
-                    .font(.headline).foregroundStyle(CommunityReferenceStyle.ink)
+                editorialHeading(tr("Clubs", "Klubber"))
                 Spacer()
                 NavigationLink {
                     ATHLTHClubsHubView(showsNavigationBack: true)
@@ -704,6 +908,47 @@ struct ATHLTHCommunityV5View: View {
     }
 }
 
+
+private struct CommunityLiveFriendsSection: View {
+    @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
+    let friends: [SocialProfileCard]
+
+    var body: some View {
+        let training = friends.filter {
+            social.isMutualFollow($0.userID) && !social.isMuted($0.userID) &&
+            realtime.isTrainingNow($0.userID)
+        }
+        if !training.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Divider()
+                Text(ATHLTHLocalization.choose(english: "Training now", norwegian: "Trener nå"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(CommunityReferenceStyle.darkGold)
+                ForEach(Array(training.prefix(3)), id: \.userID) { friend in
+                    NavigationLink {
+                        FriendProfileView(userID: friend.userID)
+                    } label: {
+                        HStack(spacing: 10) {
+                            ATHLTHSocialStatusAvatar(profile: friend, size: 32)
+                            Text(friend.resolvedName)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(CommunityReferenceStyle.ink)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(CommunityReferenceStyle.darkGold)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+            }
+            .accessibilityIdentifier("athlth-community-live-friends")
+        }
+    }
+}
 
 // MARK: - Standalone Clubs hub
 
