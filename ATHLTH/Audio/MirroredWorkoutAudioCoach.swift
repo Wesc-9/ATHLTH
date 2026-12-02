@@ -117,6 +117,7 @@ final class MirroredWorkoutAudioCoach:
     private var lastIntervalProgressKey: String?
     private var lastIntervalWarningKey: String?
     private var announcedStart = false
+    private var announcedPhoneConnection = false
     private var finished = false
 
     override init() {
@@ -152,6 +153,7 @@ final class MirroredWorkoutAudioCoach:
         lastIntervalProgressKey = nil
         lastIntervalWarningKey = nil
         announcedStart = false
+        announcedPhoneConnection = false
         finished = false
         workoutStartedAt = nil
         pendingLocalSpokenEvent = nil
@@ -408,6 +410,20 @@ final class MirroredWorkoutAudioCoach:
         )
     }
 
+    /// Confirm the first actual phone audio handoff, rather than marking
+    /// the start announcement as delivered without speaking. Do not replay
+    /// the Watch's workout-start event or announce on each lease renewal.
+    func announcePhoneConnectionIfNeeded(_ snapshot: WatchWorkoutLiveSnapshot) {
+        guard configuration.enabled, configuration.shouldAnnounceWorkoutStart,
+              !announcedPhoneConnection, snapshot.state == .running,
+              snapshot.kind == .running || snapshot.kind == .walking,
+              snapshot.elapsedTime <= 60, !finished else { return }
+        announcedPhoneConnection = true
+        speak(phrase(english: "Audio Coach connected on iPhone.",
+                     norwegian: "Audio Coach er tilkoblet iPhone."),
+              priority: .structuredStep)
+    }
+
     /// A Watch-originated attempt is not re-announced after a subsequent
     /// speech handoff to iPhone. Only the mirror store validates the receipt
     /// against its active workout before calling this method.
@@ -471,6 +487,7 @@ final class MirroredWorkoutAudioCoach:
         lastState = nil
         lastStepIndex = nil
         announcedStart = false
+        announcedPhoneConnection = false
         finished = false
         workoutStartedAt = nil
         pendingLocalSpokenEvent = nil
