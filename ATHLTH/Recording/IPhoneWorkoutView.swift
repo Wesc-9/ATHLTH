@@ -2524,7 +2524,10 @@ struct IPhoneWorkoutView: View {
             obstructed: confirmFinish || showingLiveAudioCoach || showingWorkoutOverview ||
                 showingAddRunningWorkout || showingTreadmillSpeedEditor ||
                 showingTreadmillInclineEditor || showingAIConversation ||
-                showingManualEnvironmentChoice || showingAutomaticIndoorSuggestion
+                showingManualEnvironmentChoice || showingAutomaticIndoorSuggestion ||
+                (recorder.active?.structuredRunningWorkout?.steps.isEmpty == false &&
+                 recorder.active?.structuredWorkoutComplete != true) ||
+                ghostRace.reference != nil
         ) { now in
             let tr = ATHLTHWorkoutLowLightMetrics.tr
             guard let workout = recorder.active else {
@@ -2552,7 +2555,14 @@ struct IPhoneWorkoutView: View {
                 leftLabel: workout.walking ? paceLabel : tr("Distance", "Distanse"),
                 leftValue: workout.walking ? paceText : distance,
                 rightLabel: tr("Time", "Tid"), rightValue: ATHLTHWorkoutLowLightMetrics.duration(elapsed),
-                footer: tr("Heart rate", "Puls") + " · " + ATHLTHWorkoutLowLightMetrics.pulse(pulse)
+                footer: ATHLTHWorkoutLowLightMetrics.pulseLine(pulse, maximum:
+                    workout.structuredRunningWorkout?.heartRateZoneMaximumBPM ??
+                    ATHLTHHeartRateZones.resolvedMaximumBPM(
+                        configured: session.onboardingProfile?.maximumHeartRateBPM,
+                        dateOfBirth: session.onboardingProfile?.dateOfBirth,
+                        now: now,
+                        usesFemaleEstimate: session.onboardingProfile?.healthSex == .female
+                    ))
             )
         }
     }
