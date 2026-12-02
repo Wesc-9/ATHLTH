@@ -183,7 +183,7 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
             VStack(spacing: 0) {
                 topBar
 
-                if ATHLTHStudioWeekRailLayout.useVerticalRail(
+                if selectedActivity == nil && ATHLTHStudioWeekRailLayout.useVerticalRail(
                     width: geometry.size.width, height: geometry.size.height
                 ) {
                     HStack(spacing: 0) {
