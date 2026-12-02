@@ -439,6 +439,7 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
             weights[Self.key(libraryID)] = rule.pointsWeight
         }
         result.exerciseWeights = weights
+        result.scoringMode = effectiveScoringMode
         result.scoringGoals = nil
         result.exerciseScoringVersion = 2
         return ManualPublication(selectedIDs: combined, rules: result)

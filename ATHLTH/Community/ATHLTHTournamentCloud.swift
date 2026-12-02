@@ -585,9 +585,17 @@ struct ATHLTHTournamentCloudService {
             throw NSError(domain: "ATHLTHCompetition", code: 2,
                           userInfo: [NSLocalizedDescriptionKey: "Velg kun tilgjengelige konkurransegrener: løping, gange eller styrke."])
         }
-        guard draft.competitionSettings.race.plannedMeasures.isEmpty else {
-            throw NSError(domain: "ATHLTHCompetition", code: 3,
-                          userInfo: [NSLocalizedDescriptionKey: "De nye måletypene kan foreløpig bare lagres som utkast eller mal."])
+        var publicationSettings = draft.competitionSettings
+        if !publicationSettings.race.plannedMeasures.isEmpty {
+            guard draft.singleEventMode, draft.exerciseMode == .owner, draft.proofMode == .opponent,
+                  let publication = publicationSettings.race.manualPublication(
+                    selectedIDs: publicationSettings.selectedExerciseIDs ?? [], allowed: Set(draft.allowedActivities)),
+                  publication.selectedIDs.count == draft.exerciseCount else {
+                throw NSError(domain: "ATHLTHCompetition", code: 3,
+                    userInfo: [NSLocalizedDescriptionKey: "Tilpassede styrkemål krever en gyldig duell eller enkeltkonkurranse."])
+            }
+            publicationSettings.selectedExerciseIDs = publication.selectedIDs
+            publicationSettings.race = publication.rules
         }
         let duel = draft.competitionSettings.race.duelMode == true
         guard (duel ? (draft.singleEventMode && draft.participants.count == 2) :
@@ -640,7 +648,7 @@ struct ATHLTHTournamentCloudService {
                 p_win_points: draft.winPoints,
                 p_draw_points: draft.drawPoints,
                 p_setup: ATHLTHTournamentCompetitionPayload(
-                    draft.competitionSettings,
+                    publicationSettings,
                     singleEventMode: draft.singleEventMode,
                     paceMode: paceMode, paceSeconds: paceSeconds
                 )

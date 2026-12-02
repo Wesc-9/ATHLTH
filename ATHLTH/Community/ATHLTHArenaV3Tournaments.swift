@@ -177,6 +177,12 @@ struct ATHLTHTournamentCreator: View {
     @State private var exerciseDetails: [UUID: ATHLTHTournamentExerciseSearchResult] = [:]
     @State private var exerciseActivities: [UUID: ATHLTHTournamentActivity] = [:]
     private var usesExplicitExercises: Bool { isRematch || competitionSettings.selectedExerciseIDs != nil || competitionSettings.race.effectiveScoringMode.needsGoal }
+    private var manualPublicationReady: Bool {
+        isSingleEvent && exerciseMode == .owner && proofMode == .opponent &&
+        competitionSettings.race.manualPublication(
+            selectedIDs: competitionSettings.selectedExerciseIDs ?? [], allowed: allowedActivities) != nil
+    }
+
     private var scoringValid: Bool {
         guard competitionSettings.race.discipline == .workout else { return true }
         guard proofMode == .opponent else { return false }
@@ -186,6 +192,9 @@ struct ATHLTHTournamentCreator: View {
             return !activity.isAvailableForCreation || !allowedActivities.contains(activity) ||
                 exerciseDetails[id]?.hasSupportedMetric != true
         }) { return false }
+        if !plannedMeasures.isEmpty {
+            return manualPublicationReady && totalExerciseCount == exerciseCount
+        }
         if usesExplicitExercises && (ids.isEmpty || exerciseMode != .owner || ids.count != exerciseCount) { return false }
         if competitionSettings.race.effectiveScoringMode.needsGoal {
             return ids.allSatisfy { competitionSettings.race.goal(for: $0).map { $0.isFinite && $0 > 0 } == true }
@@ -408,8 +417,8 @@ struct ATHLTHTournamentCreator: View {
         if allowedActivities.isEmpty { return "Velg minst én gren." }
         if !ATHLTHTournamentActivity.canCreate(with: allowedActivities) { return "Fjern grener som ikke er tilgjengelige ennå." }
         if isDuel && participantCount != 2 { return "Velg én motstander." }
-        if !plannedMeasures.isEmpty { return "Nye resultatmål kan foreløpig lagres som utkast eller mal." }
-        if usesExplicitExercises && (competitionSettings.selectedExerciseIDs ?? []).isEmpty { return "Legg til minst én konkurranseøvelse." }
+        if !plannedMeasures.isEmpty && !manualPublicationReady { return "Tilpassede styrkemål krever en enkeltkonkurranse eller duell, manuelt resultat og gyldige øvelser." }
+        if usesExplicitExercises && totalExerciseCount == 0 { return "Legg til minst én konkurranseøvelse." }
         if !scoringValid { return "Kontroller øvelser, mål og resultatgodkjenning." }
         if !competitionSettings.environmentsCanPublish(activities: allowedActivities) {
             return "Valgte miljøkrav støttes ikke ved publisering ennå."
@@ -434,9 +443,9 @@ struct ATHLTHTournamentCreator: View {
         (!isSingleEvent || competitionSettings.race.discipline == .workout ||
             (allowedActivities.count == 1 && exerciseCount == 1 && exerciseMode != .open)) &&
         competitionSettings.isValid &&
-        competitionSettings.race.isOperational && competitionSettings.environmentsCanPublish(activities: allowedActivities) &&
+        (competitionSettings.race.isOperational || manualPublicationReady) && competitionSettings.environmentsCanPublish(activities: allowedActivities) &&
         competitionSettings.environmentsValid(activities: allowedActivities, exerciseActivities: exerciseActivities) && scoringValid &&
-        (!isRematch || (exerciseMode == .owner && competitionSettings.selectedExerciseIDs?.count == exerciseCount && exerciseCount > 0)) &&
+        (!isRematch || (exerciseMode == .owner && totalExerciseCount == exerciseCount && exerciseCount > 0)) &&
         (!(isSingleEvent && competitionSettings.race.discipline == .workout && proofMode == .verified)) &&
         (competitionSettings.coachExerciseIDs.isEmpty ||
           (exerciseMode == .owner &&
@@ -764,8 +773,8 @@ struct ATHLTHTournamentCreator: View {
                         Label("Automatisk kildeverifisering dekker ikke alle øvelser ennå. Velg godkjenning av deltaker eller arrangør for å publisere.", systemImage: "info.circle")
                             .font(.caption).foregroundStyle(.orange)
                     }
-                    if !competitionSettings.race.isOperational {
-                        Label(plannedMeasures.isEmpty ? "Dette oppsettet kan lagres som mal, men publisering krever videre støtte i den universelle treningsmotoren." : "Nye resultatmål kan lagres som utkast eller mal, men støtter ikke publisering ennå.",
+                    if !competitionSettings.race.isOperational && !manualPublicationReady {
+                        Label(plannedMeasures.isEmpty ? "Dette oppsettet kan lagres som mal, men publisering krever videre støtte i den universelle treningsmotoren." : "Tilpassede mål som ikke støttes av valgt konkurranseform, kan lagres som mal.",
                               systemImage: "exclamationmark.triangle")
                             .font(.caption)
                             .foregroundStyle(.orange)
@@ -1444,7 +1453,9 @@ struct ATHLTHTournamentCreator: View {
                                     .foregroundStyle(ATHLTHArenaV3Style.gold)
                                 Text(reviewMeasureDetails(item))
                                     .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
-                                Text("Utkast").font(.caption2).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                                if !manualPublicationReady {
+                                    Text("Utkast").font(.caption2).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                                }
                             }
                             Spacer()
                             Image(systemName: "chevron.right")
@@ -2715,7 +2726,7 @@ private struct ATHLTHCompetitionMeasureEditor: View {
                         Text("Forsøk og poeng").font(.system(size: 21, design: .serif))
                         Stepper("Antall forsøk: \(draft.attempts)", value: $draft.attempts, in: 1...10)
                         Stepper("Poengvekt: \(draft.pointsWeight)×", value: $draft.pointsWeight, in: 1...5)
-                        Text("Beste gyldige forsøk teller. Tilpassede resultatmål kan foreløpig bare lagres som utkast eller mal.")
+                        Text("Beste gyldige forsøk teller. Styrkeresultater registreres manuelt og bygger på tillit.")
                             .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
                     }.padding(15).frame(maxWidth: .infinity, alignment: .leading).background(ATHLTHArenaV3Style.panel())
                 }
