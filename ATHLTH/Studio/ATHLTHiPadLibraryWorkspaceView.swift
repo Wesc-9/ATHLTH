@@ -115,6 +115,7 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
     @EnvironmentObject private var library: ExerciseLibraryStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var inspectedExerciseID: UUID?
+    @State private var showSavedRouteStudio = false
 
     private let ink = ATHLTHStudioStyle.ink
     private let gold = ATHLTHStudioStyle.gold
@@ -389,7 +390,19 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
         case .trainingPlans:
             ATHLTHUnifiedPlansLibraryView()
         case .routes:
-            RouteLibraryListView(source: .database)
+            VStack(spacing: 0) {
+                Picker(ATHLTHLocalization.choose(english: "Route workspace", norwegian: "Rutearbeidsområde"), selection: $showSavedRouteStudio) {
+                    Text(ATHLTHLocalization.choose(english: "Explore routes", norwegian: "Utforsk ruter")).tag(false)
+                    Text(ATHLTHLocalization.choose(english: "My routes", norwegian: "Mine ruter")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(12)
+                if showSavedRouteStudio {
+                    ATHLTHStudioRouteWorkspaceView()
+                } else {
+                    RouteLibraryListView(source: .database)
+                }
+            }
         }
     }
 

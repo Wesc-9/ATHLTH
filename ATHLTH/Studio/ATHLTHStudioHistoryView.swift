@@ -60,7 +60,7 @@ struct ATHLTHStudioHistoryView: View {
     var body: some View {
         let visibleWorkouts = workouts
         GeometryReader { geometry in
-            let wide = geometry.size.width >= 900 && !dynamicTypeSize.isAccessibilitySize && !showsFullReplay
+            let wide = geometry.size.width >= 760 && !dynamicTypeSize.isAccessibilitySize && !showsFullReplay
             HStack(spacing: 0) {
                 historyIndex(visibleWorkouts, inline: wide)
                     .frame(width: wide ? min(420, geometry.size.width * 0.41) : geometry.size.width)
@@ -183,7 +183,10 @@ struct ATHLTHStudioHistoryView: View {
                             systemImage: compared.contains(where: { $0.id == workout.id })
                                 ? "checkmark.circle.fill" : "plus.circle"
                         )
-                        .labelStyle(.titleAndIcon)
+                        .labelStyle(.iconOnly)
+                        .accessibilityLabel(compared.contains(where: { $0.id == workout.id })
+                            ? ATHLTHLocalization.choose(english: "Remove from comparison", norwegian: "Fjern fra sammenligning")
+                            : ATHLTHLocalization.choose(english: "Compare workout", norwegian: "Sammenlign økt"))
                     }
                     .buttonStyle(.bordered)
                     .tint(ATHLTHStudioStyle.gold)

@@ -14,6 +14,7 @@ struct ATHLTHStudioRouteWorkspaceView: View {
     @State private var showingRouteDetails = false
     @State private var showingExplore = false
     @State private var targetPaceSeconds = 300.0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var routes: [TrainingRoute] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -26,8 +27,7 @@ struct ATHLTHStudioRouteWorkspaceView: View {
     }
 
     private var selected: TrainingRoute? {
-        session.savedRoutes.first(where: { $0.id == selectedID })
-            ?? routes.first
+        routes.first(where: { $0.id == selectedID }) ?? routes.first
     }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
@@ -36,7 +36,7 @@ struct ATHLTHStudioRouteWorkspaceView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let wide = geo.size.width >= 860
+            let wide = geo.size.width >= 760 && !dynamicTypeSize.isAccessibilitySize
             Group {
                 if wide {
                     HStack(spacing: 0) {
@@ -77,10 +77,20 @@ struct ATHLTHStudioRouteWorkspaceView: View {
             }
         }
         .onChange(of: session.profile.userID) { _, _ in
-            selectedID = nil
-            query = ""
+            clearRoutePresentation()
+        }
+        .onChange(of: session.signedIn) { _, signedIn in
+            if !signedIn { clearRoutePresentation() }
         }
         .accessibilityIdentifier("athlth-ipad-route-studio")
+    }
+
+    private func clearRoutePresentation() {
+        selectedID = nil
+        query = ""
+        showingRouteBuilder = false
+        showingRouteDetails = false
+        showingExplore = false
     }
 
     private var routeList: some View {
@@ -214,7 +224,7 @@ struct ATHLTHStudioRouteWorkspaceView: View {
                             // Recreate the map when selecting another route
                             // so it never remains zoomed to the old location.
                             .id(route.id)
-                            .frame(height: narrow ? 235 : 320)
+                            .frame(height: narrow ? 250 : min(520, max(340, geo.size.height * 0.52)))
                             .clipShape(RoundedRectangle(cornerRadius: 20))
                             .accessibilityIdentifier("athlth-ipad-route-preview")
 

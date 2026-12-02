@@ -1886,6 +1886,7 @@ struct ATHLTHiPadStudioRootView: View {
 /// as iPhone; no duplicate recommendation algorithm or modal-only entry.
 private struct ATHLTHiPadCoachWorkspaceView: View {
     @EnvironmentObject private var session: AppSessionStore
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @SceneStorage("athlth.ipad.coach.selectedSection")
     private var selectedSection = "recovery"
     @SceneStorage("athlth.ipad.coach.selectedPlanID")
@@ -2047,8 +2048,18 @@ private struct ATHLTHiPadCoachWorkspaceView: View {
                     }
                 }
             } else {
-                RecoveryCoachInboxDestinationView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                GeometryReader { geometry in
+                    HStack(spacing: 0) {
+                        RecoveryCoachInboxDestinationView()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if geometry.size.width >= 760 && !dynamicTypeSize.isAccessibilitySize &&
+                            session.signedIn && session.hasPaidAccess {
+                            Divider()
+                            coachPlanRail
+                                .frame(width: min(330, geometry.size.width * 0.34))
+                        }
+                    }
+                }
             }
         }
         .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
@@ -2068,4 +2079,49 @@ private struct ATHLTHiPadCoachWorkspaceView: View {
             if !signedIn { selectedPlanID = ""; adaptationPlanID = nil }
         }
     }
+
+    private var coachPlanRail: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(tr("Training plans", "Treningsplaner"))
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(tr("Keep the conversation open while choosing a plan to review.", "Behold samtalen åpen mens du velger en plan du vil se nærmere på."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if session.trainingPlans.isEmpty {
+                    ContentUnavailableView(tr("No training plans", "Ingen treningsplaner"), systemImage: "calendar")
+                }
+                ForEach(session.trainingPlans) { plan in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(plan.title, systemImage: "calendar")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                        Button {
+                            selectedPlanID = plan.id.uuidString
+                            selectedSection = "progression"
+                        } label: {
+                            Label(tr("Review progression", "Se progresjon"), systemImage: "chart.line.uptrend.xyaxis")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.bordered)
+                        Button {
+                            adaptationPlanID = plan.id
+                        } label: {
+                            Label(tr("Adapt plan", "Tilpass plan"), systemImage: "slider.horizontal.3")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .padding(12)
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
+                }
+            }
+            .padding(16)
+        }
+        .background(ATHLTHPlanDesign.canvas)
+        .accessibilityIdentifier("athlth-ipad-coach-plan-rail")
+    }
+
 }
