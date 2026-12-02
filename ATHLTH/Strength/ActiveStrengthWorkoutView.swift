@@ -977,6 +977,33 @@ struct ActiveStrengthWorkoutView: View {
         .presentationBackground(
             ATHLTHTheme.canvasTop
         )
+        .athlthWorkoutLowLight(
+            active: strength.activeWorkout != nil && !finishInProgress && presentedCompletedWorkoutID == nil,
+            obstructed: showingLiveAddActions || showingFinishConfirmation || showingExerciseLibrary ||
+                showingAppendWorkout || showingAIExercisePlanner || showingQuickAISuggestion ||
+                pendingExercise != nil || editingSetResult != nil || showingExerciseSwap ||
+                showingExerciseGroupBuilder || showingExerciseRestEditor || showingPlateCalculator ||
+                editingBarMass != nil || showingLiveExerciseHistory || showingWorkoutReview ||
+                showingExerciseQueue || showingStrengthAudioCoachSettings || showingTrainingPlacePicker ||
+                showingOmitRemainingSetsConfirmation || showingSkipCurrentSetConfirmation ||
+                showingExerciseInstructions || showingNextExerciseDetails,
+            interval: 1
+        ) { now in
+            let tr = ATHLTHWorkoutLowLightMetrics.tr
+            let workout = strength.activeWorkout
+            let exercise = strength.currentExercise
+            let rest = strength.restEndsAt.map { max(0, $0.timeIntervalSince(now)) }
+            let elapsed = workout.map { strength.elapsedSessionSeconds(for: $0) } ?? 0
+            return ATHLTHWorkoutLowLightMetrics(
+                title: tr("Strength", "Styrke"),
+                primaryLabel: rest == nil ? tr("Current exercise", "Aktiv øvelse") : tr("Rest remaining", "Pause igjen"),
+                primaryValue: rest.map(ATHLTHWorkoutLowLightMetrics.duration) ?? exercise?.exercise.displayName ?? "—",
+                secondary: rest == nil ? nil : exercise?.exercise.displayName,
+                leftLabel: tr("Set", "Sett"),
+                leftValue: exercise.map { "\(min(strength.currentSetIndex + 1, $0.sets.count))/\($0.sets.count)" } ?? "—",
+                rightLabel: tr("Time", "Tid"), rightValue: ATHLTHWorkoutLowLightMetrics.duration(elapsed)
+            )
+        }
     }
 
     private func closeLiveAddMenu() {
