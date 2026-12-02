@@ -641,7 +641,7 @@ final class StrengthWorkoutStore: ObservableObject {
               workout.endedAt == nil else { return false }
         if workout.manualPausedAt != nil { return true }
         return recoveredCheckpointSavedAt == nil &&
-            !workout.exercises.contains { $0.groupID != nil || $0.isEmbeddedRunningInterval == true }
+            !workout.exercises.contains { $0.groupID != nil || ($0.isEmbeddedRunningInterval == true && !$0.sets.allSatisfy { $0.hybridPhaseKind == "free" }) }
     }
 
     func toggleManualWorkoutPause(expectedID: UUID, at now: Date = Date()) {
@@ -2352,7 +2352,7 @@ final class StrengthWorkoutStore: ObservableObject {
         // clock. Do not fabricate a duration or launch a countdown.
         if set.plannedDurationSeconds == nil &&
            (exercise.exercise.isTimeOnlyBodyweightStrength ||
-            set.hybridTargetDistanceMeters != nil) {
+            set.hybridTargetDistanceMeters != nil || set.hybridPhaseKind == "free") {
             timedSetCountdown = nil
             persistCheckpointNow()
             return
@@ -3787,6 +3787,54 @@ final class StrengthWorkoutStore: ObservableObject {
     /// Timed run/recovery blocks become one embedded interval exercise with
     /// phase-specific goals. No GPS or distance is invented for a treadmill.
     @discardableResult
+    /// A count-up treadmill part belongs to the original phone-owned journal.
+    var supportsFreeTreadmillPart: Bool {
+        guard let workout = activeWorkout, workout.captureDevice == .iPhone,
+              !isManuallyPaused, recoveredCheckpointSavedAt == nil,
+              workout.isOutdoorHybrid != true,
+              !workout.exercises.contains(where: { $0.groupID != nil })
+        else { return false }
+        return true
+    }
+
+    @discardableResult
+    func appendFreeTreadmillPart(startNow: Bool) -> Bool {
+        guard supportsFreeTreadmillPart, let original = activeWorkout else { return false }
+        if startNow && (currentSetEffortClock != nil || currentTimedSetCountdown != nil) { return false }
+        let title = ATHLTHLocalization.choose(english: "Free treadmill running", norwegian: "Fri løping på mølle")
+        let set = StrengthSetLog(id: UUID(), setNumber: 1,
+            plannedReps: nil, plannedWeightKilograms: nil, completedReps: nil,
+            completedWeightKilograms: nil, rpe: nil, completedAt: nil,
+            restSeconds: 0, isWarmUp: false, targetKind: .time,
+            plannedDurationSeconds: nil, recordsWeight: false,
+            loadKind: .weightKilograms, hybridPhaseTitle: title, hybridPhaseKind: "free")
+        let exercise = StrengthExerciseLog(id: UUID(), plannedExerciseID: nil,
+            exercise: ExerciseSnapshot(name: "Treadmill Running", instructions: [],
+                primaryMuscles: ["Quadriceps", "Gastrocnemius"], equipment: ["Treadmill"], imageURL: nil),
+            sets: [set], completedAt: nil, appendedWorkoutTitle: title,
+            appendedWorkoutID: UUID(), isEmbeddedRunningInterval: true)
+        finalizeActualRestIfNeeded()
+        guard var workout = activeWorkout, workout.id == original.id else { return false }
+        let first = workout.exercises.count
+        let focus = workout.exercises.isEmpty || workout.exercises.allSatisfy(\.isCompleted)
+        workout.exercises.append(exercise)
+        activeWorkout = workout
+        if focus {
+            isFreeTrainingBetweenExercises = false
+            currentExerciseIndex = first
+            currentSetIndex = 0
+            restStartedAt = nil
+            restEndsAt = nil
+            reloadDraftFromCurrentSet()
+        }
+        if startNow {
+            guard selectExerciseForNow(exercise.id) else { return false }
+            startOrResumeTimedSet()
+        }
+        persistCheckpointNow()
+        return true
+    }
+
     func appendWorkoutDuringSession(_ session: PlannedSession) -> Bool {
         guard !isManuallyPaused, var workout = activeWorkout else { return false }
 
@@ -4481,7 +4529,7 @@ final class StrengthWorkoutStore: ObservableObject {
                 targetKind == .time
                     ? (currentSet?.plannedDurationSeconds == nil &&
                        (currentExercise?.exercise.isTimeOnlyBodyweightStrength == true ||
-                        currentSet?.hybridTargetDistanceMeters != nil)
+                        currentSet?.hybridTargetDistanceMeters != nil || currentSet?.hybridPhaseKind == "free")
                         ? Int((currentSetEffortClock?.elapsedSeconds(at: completedAt) ?? 0).rounded())
                         : (currentTimedSetCountdown?.elapsedSeconds(at: completedAt) ?? draftDurationSeconds))
                     : nil,
