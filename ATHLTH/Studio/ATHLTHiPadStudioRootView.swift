@@ -524,7 +524,8 @@ struct ATHLTHiPadStudioRootView: View {
                 didRestoreStudioScene = true
                 // Restore exactly once per scene/view identity, not again
                 // when closing an inspector or returning from background.
-                sidebarVisibility = sidebarUserVisible ? .all : .detailOnly
+                sidebarVisibility = ATHLTHStudioLibraryLayoutPolicy.focusesLibrary(libraryPage)
+                    ? .detailOnly : (sidebarUserVisible ? .all : .detailOnly)
                 let compatibilityLaunch = ProcessInfo.processInfo.arguments
                     .contains {
                         $0.hasPrefix("--athlth-compatibility-tab=") ||
@@ -653,9 +654,16 @@ struct ATHLTHiPadStudioRootView: View {
             savedDestination = destination.rawValue
             if destination != .overview { focusedPlanningDate = nil }
         }
-        .onChange(of: libraryPage) { _, page in
+        .onChange(of: libraryPage) { previous, page in
             savedLibraryPage = page?.rawValue ?? ""
             if page != nil { savedSidebarPage = "" }
+            let wasFocused = ATHLTHStudioLibraryLayoutPolicy.focusesLibrary(previous)
+            let isFocused = ATHLTHStudioLibraryLayoutPolicy.focusesLibrary(page)
+            if isFocused && !wasFocused {
+                sidebarVisibility = .detailOnly
+            } else if wasFocused && !isFocused {
+                sidebarVisibility = sidebarUserVisible ? .all : .detailOnly
+            }
         }
         .onChange(of: sidebarPage) { _, page in
             savedSidebarPage = page?.rawValue ?? ""
@@ -685,6 +693,8 @@ struct ATHLTHiPadStudioRootView: View {
     private func persistSidebarVisibility(_ visibility: NavigationSplitViewVisibility) {
         // Persist only user-driven native sidebar changes after restore.
         guard didRestoreStudioScene else { return }
+        // Library focus is temporary; never overwrite the saved Studio sidebar preference.
+        guard !ATHLTHStudioLibraryLayoutPolicy.focusesLibrary(libraryPage) else { return }
         guard visibility != NavigationSplitViewVisibility.automatic else { return }
         sidebarUserVisible = visibility != NavigationSplitViewVisibility.detailOnly
     }
@@ -1208,7 +1218,8 @@ struct ATHLTHiPadStudioRootView: View {
         resetDetailNavigation(force: true)
         sidebarPage = nil
         libraryPage = page
-        // Replace the detail page only; do not force the sidebar open.
+        // The library-page observer temporarily collapses Studio's sidebar
+        // on entry to a category, and restores the user's preference on exit.
     }
 
     private func openPersonalLibrary(_ section: ATHLTHPersonalLibrarySection) {
@@ -1228,7 +1239,7 @@ struct ATHLTHiPadStudioRootView: View {
         resetDetailNavigation(force: true)
         libraryPage = nil
         sidebarPage = nil
-        // Back navigation leaves the sidebar unchanged.
+        // Exiting a focused library restores the previous Studio sidebar preference.
     }
 
     /// The native Studio destination keeps the sidebar visible; only
