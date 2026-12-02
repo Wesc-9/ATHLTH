@@ -422,7 +422,7 @@ struct ATHLTHCommunityV5View: View {
 
     private var weeklyChallengeHighlight: some View {
         Group {
-            if let challenge = weekly.activeChallenge {
+            if let challenge = weekly.activeChallenge ?? weekly.upcomingChallenges.first {
                 CommunityWeeklyChallengeHero(
                     challenge: challenge,
                     profiles: social.mutualFollows
@@ -433,11 +433,15 @@ struct ATHLTHCommunityV5View: View {
                     Text(tr("The next official challenge appears here when published.",
                             "Neste offisielle utfordring vises her når den er publisert."))
                         .font(.subheadline).foregroundStyle(CommunityReferenceStyle.muted)
-                    NavigationLink {
-                        ChallengeHubView()
-                    } label: {
-                        creamButton(tr("Explore", "Utforsk"), symbol: "arrow.right")
-                    }.buttonStyle(.plain)
+                    if weekly.isLoading {
+                        ProgressView().tint(CommunityReferenceStyle.darkGold)
+                    } else {
+                        Button {
+                            Task { await weekly.refresh(force: true) }
+                        } label: {
+                            creamButton(tr("Refresh", "Oppdater"), symbol: "arrow.clockwise")
+                        }.buttonStyle(.plain)
+                    }
                 }.padding(14).communityReferenceCard()
             }
         }
@@ -655,17 +659,6 @@ struct ATHLTHCommunityV5View: View {
                     overviewRow(tr("Your competitions", "Dine konkurranser"),
                                 detail: tr("Duels, leagues, cups and sprints", "Duell, liga, cup og sprint"),
                                 symbol: "trophy")
-                        .padding(14)
-                }.buttonStyle(.plain)
-                Divider().padding(.horizontal, 14)
-                NavigationLink {
-                    ChallengeHubView()
-                } label: {
-                    overviewRow(tr("Challenges", "Utfordringer"),
-                                detail: activeChallenges.isEmpty
-                                    ? tr("Explore shared goals", "Utforsk felles mål")
-                                    : tr("\(activeChallenges.count) ongoing challenges", "\(activeChallenges.count) pågående utfordringer"),
-                                symbol: "flag.checkered")
                         .padding(14)
                 }.buttonStyle(.plain)
             }
