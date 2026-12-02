@@ -812,7 +812,10 @@ struct MirroredWorkoutLiveView: View {
               current.universalWorkoutID == snapshot.universalWorkoutID,
               current.state == snapshot.state else { return }
         if current.state == .paused { _ = mirroring.sendCommand(.resume) }
-        else if current.state == .running { _ = mirroring.sendCommand(.pause) }
+        else if current.state == .running {
+            clearLiveAction()
+            _ = mirroring.sendCommand(.pause)
+        }
     }
 
     // Compatibility only: an open exercise pause from an earlier development
@@ -922,6 +925,7 @@ struct MirroredWorkoutLiveView: View {
 
     private func selectAddAction(_ action: AddAction) {
         guard isCurrentLiveAction(.add), let snapshot = mirroring.snapshot,
+              supportsMirroredAdd(snapshot), snapshot.liveExercisePauseActive != true,
               addActions(snapshot).contains(action) else {
             clearLiveAction()
             return
@@ -1444,7 +1448,7 @@ struct MirroredWorkoutLiveView: View {
     }
 
     private func supportsMirroredAdd(_ snapshot: WatchWorkoutLiveSnapshot) -> Bool {
-        (snapshot.state == .running || snapshot.state == .paused) &&
+        snapshot.state == .running &&
             (ATHLTHRunningWorkoutAppendPolicy.supportsLiveAppend(snapshot.kind) ||
              (snapshot.kind == .strength && strength.activeWorkout != nil))
     }
