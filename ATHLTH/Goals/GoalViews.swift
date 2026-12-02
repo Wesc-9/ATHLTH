@@ -1885,6 +1885,7 @@ struct GoalCreationView: View {
     @State private var targetValue = 5.0
     @State private var exerciseName = "Squat"
     @State private var selectedPlanMuscleRegion = ""
+    @State private var showingPlanImageChoices = false
     @FocusState private var planGoalNameFocused: Bool
     @State private var showingExercisePicker = false
     @State private var showingBodyGoalCreation = false
@@ -2188,7 +2189,7 @@ struct GoalCreationView: View {
                     )
                 )
                 .foregroundStyle(
-                    ATHLTHTheme.mutedText
+                    ATHLTHPlanDesign.secondaryInk
                 )
                 .textCase(.uppercase)
                 .tracking(0.6)
@@ -2278,8 +2279,8 @@ struct GoalCreationView: View {
 
     private var goalImageButtonTitle: String {
         imageData == nil
-            ? "Choose from Photos"
-            : "Change photo"
+            ? ATHLTHLocalization.choose(english: "Choose from Photos", norwegian: "Velg fra Bilder")
+            : ATHLTHLocalization.choose(english: "Change photo", norwegian: "Bytt bilde")
     }
 
     private var categoryStep: some View {
@@ -2374,14 +2375,14 @@ struct GoalCreationView: View {
                         )
                     )
                     .foregroundStyle(
-                        ATHLTHTheme.accentDeep
+                        ATHLTHPlanDesign.accentInk
                     )
                     .frame(
                         width: 38,
                         height: 38
                     )
                     .background(
-                        ATHLTHTheme.accentSoft,
+                        ATHLTHPlanDesign.selectedSurface,
                         in: RoundedRectangle(
                             cornerRadius: 11,
                             style: .continuous
@@ -2416,7 +2417,7 @@ struct GoalCreationView: View {
                 .foregroundStyle(
                     hasDeadline
                         ? ATHLTHTheme.primaryText
-                        : ATHLTHTheme.mutedText
+                        : ATHLTHPlanDesign.secondaryInk
                 )
 
                 Image(
@@ -2428,7 +2429,7 @@ struct GoalCreationView: View {
                         .weight(.semibold)
                 )
                 .foregroundStyle(
-                    ATHLTHTheme.mutedText
+                    ATHLTHPlanDesign.secondaryInk
                 )
             }
             .padding(.horizontal, 14)
@@ -2482,7 +2483,7 @@ struct GoalCreationView: View {
                 )
                 .font(.subheadline)
                 .foregroundStyle(
-                    ATHLTHTheme.mutedText
+                    ATHLTHPlanDesign.secondaryInk
                 )
 
                 DatePicker(
@@ -2564,12 +2565,17 @@ struct GoalCreationView: View {
             // One reusable hierarchy for standalone Goals and plans:
             // hero photo, chosen goal type, custom name, target, then notes.
             planGoalCoverPreview
+            if embeddedInPlan {
+                planImageDisclosure
+            }
             goalSelectedCategoryCard
             planGoalNameField
             if embeddedInPlan && planGoalChoice == "muscle" {
                 planGoalMuscleTargetFields
             }
-            compactGoalImagePicker
+            if !embeddedInPlan {
+                compactGoalImagePicker
+            }
 
             goalTargetDateRow
 
@@ -2662,7 +2668,7 @@ struct GoalCreationView: View {
                                     )
                                 )
                                 .foregroundStyle(
-                                    ATHLTHTheme.accentDeep
+                                    ATHLTHPlanDesign.accentInk
                                 )
 
                                 VStack(
@@ -3155,250 +3161,263 @@ struct GoalCreationView: View {
         }
     }
 
+    private var planImageDisclosure: some View {
+        DisclosureGroup(isExpanded: $showingPlanImageChoices) {
+            goalImageChoices
+                .padding(.top, 8)
+        } label: {
+            Label(ATHLTHLocalization.choose(english: "Change image", norwegian: "Endre bilde"),
+                  systemImage: "photo")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(minHeight: 44, alignment: .leading)
+        }
+        .tint(ATHLTHPlanDesign.accentInk)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 4)
+        .background(ATHLTHPlanDesign.canvas, in: RoundedRectangle(cornerRadius: 16))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(ATHLTHPlanDesign.outline.opacity(0.7), lineWidth: 0.7)
+                .allowsHitTesting(false)
+        }
+        .accessibilityIdentifier("athlth-plan-goal-image-disclosure")
+    }
+
     private var compactGoalImagePicker: some View {
-        let imageButtonTitle =
-            goalImageButtonTitle
+        goalInputCard(icon: "photo.fill", title: ATHLTHLocalization.choose(
+            english: "Goal image", norwegian: "Målbilde"
+        )) {
+            goalImageChoices
+        }
+    }
 
-        return VStack(
-            alignment: .leading,
-            spacing: 14
-        ) {
-            goalInputCard(
-                icon: "photo.fill",
-                title:
-                    ATHLTHLocalization.format(
-                        english: "Goal image",
-                        norwegian: "Målbilde"
+    private var goalImageChoices: some View {
+        let imageButtonTitle = goalImageButtonTitle
+        return
+        VStack(spacing: 10) {
+            if !embeddedInPlan, let imageData,
+               let image =
+                    UIImage(
+                        data: imageData
+                    ) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .athlthBoundedFill()
+                    .frame(height: 64)
+                    .frame(
+                        maxWidth:
+                            .infinity
                     )
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: 14,
+                            style:
+                                .continuous
+                        )
+                    )
+            }
+
+            PhotosPicker(
+                selection:
+                    $selectedPhoto,
+                matching: .images
             ) {
-                VStack(spacing: 10) {
-                    if let imageData,
-                       let image =
-                            UIImage(
-                                data: imageData
-                            ) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                            .athlthBoundedFill()
-                            .frame(height: 64)
-                            .frame(
-                                maxWidth:
-                                    .infinity
-                            )
-                            .clipShape(
-                                RoundedRectangle(
-                                    cornerRadius: 14,
-                                    style:
-                                        .continuous
-                                )
-                            )
-                    }
+                HStack(spacing: 8) {
+                    Image(
+                        systemName:
+                            "photo.on.rectangle.angled"
+                    )
 
-                    PhotosPicker(
-                        selection:
-                            $selectedPhoto,
-                        matching: .images
-                    ) {
-                        HStack(spacing: 8) {
-                            Image(
-                                systemName:
-                                    "photo.on.rectangle.angled"
+                    Text(
+                        imageButtonTitle
+                    )
+                    .font(
+                        .subheadline
+                            .weight(
+                                .semibold
                             )
+                    )
 
-                            Text(
-                                imageButtonTitle
-                            )
-                            .font(
-                                .subheadline
-                                    .weight(
-                                        .semibold
-                                    )
-                            )
+                    Spacer()
 
-                            Spacer()
-
-                            Image(
-                                systemName:
-                                    "chevron.right"
-                            )
-                            .font(
-                                .caption.bold()
-                            )
-                        }
-                        .foregroundStyle(
-                            ATHLTHTheme
-                                .primaryText
+                    Image(
+                        systemName:
+                            "chevron.right"
+                    )
+                    .font(
+                        .caption.bold()
+                    )
+                }
+                .foregroundStyle(
+                    ATHLTHTheme
+                        .primaryText
+                )
+                .padding(
+                    .horizontal,
+                    12
+                )
+                .frame(height: 42)
+                .background(
+                    Color.black
+                        .opacity(
+                            0.035
+                        ),
+                    in:
+                        RoundedRectangle(
+                            cornerRadius:
+                                12,
+                            style:
+                                .continuous
                         )
-                        .padding(
-                            .horizontal,
-                            12
-                        )
-                        .frame(height: 42)
-                        .background(
-                            Color.black
-                                .opacity(
-                                    0.035
-                                ),
-                            in:
-                                RoundedRectangle(
-                                    cornerRadius:
-                                        12,
-                                    style:
-                                        .continuous
-                                )
-                        )
-                    }
-                    .buttonStyle(.plain)
+                )
+            }
+            .buttonStyle(.plain)
 
-                    VStack(
-                        alignment: .leading,
-                        spacing: 9
-                    ) {
-                        Text(
-                            ATHLTHLocalization.format(
-                                english: "Choose an ATHLTH cover",
-                                norwegian: "Velg et ATHLTH-bilde"
-                            )
-                        )
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(
-                            ATHLTHTheme
-                                .mutedText
-                        )
+            VStack(
+                alignment: .leading,
+                spacing: 9
+            ) {
+                Text(
+                    ATHLTHLocalization.format(
+                        english: "Choose an ATHLTH cover",
+                        norwegian: "Velg et ATHLTH-bilde"
+                    )
+                )
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(
+                    ATHLTHPlanDesign.secondaryInk
+                )
 
-                        ScrollView(
-                            .horizontal,
-                            showsIndicators: false
-                        ) {
-                            HStack(spacing: 9) {
-                                ForEach(
-                                    GoalCoverStyle.selectableCases
-                                ) { style in
-                                    let isSelected =
-                                        imageData == nil &&
-                                        coverStyle == style
+                ScrollView(
+                    .horizontal,
+                    showsIndicators: false
+                ) {
+                    HStack(spacing: 9) {
+                        ForEach(
+                            GoalCoverStyle.selectableCases
+                        ) { style in
+                            let isSelected =
+                                imageData == nil &&
+                                coverStyle == style
 
-                                    Button {
-                                        selectedPhoto = nil
-                                        imageData = nil
-                                        coverStyle = style
-                                    } label: {
-                                        ZStack(
-                                            alignment:
-                                                .bottomLeading
-                                        ) {
-                                            Group {
-                                                if let image =
-                                                        style
-                                                            .resolvedUIImage {
-                                                    Image(
-                                                        uiImage:
-                                                            image
-                                                    )
-                                                    .resizable()
-                                                    .interpolation(
-                                                        .high
-                                                    )
-                                                    .scaledToFill()
-                                                } else {
-                                                    ATHLTHTheme
-                                                        .accentSoft
-                                                }
-                                            }
-                                            .frame(
-                                                width: 88,
-                                                height: 54
+                            Button {
+                                selectedPhoto = nil
+                                imageData = nil
+                                coverStyle = style
+                            } label: {
+                                ZStack(
+                                    alignment:
+                                        .bottomLeading
+                                ) {
+                                    Group {
+                                        if let image =
+                                                style
+                                                    .resolvedUIImage {
+                                            Image(
+                                                uiImage:
+                                                    image
                                             )
-                                            .clipped()
-
-                                            LinearGradient(
-                                                colors: [
-                                                    .clear,
-                                                    .black.opacity(
-                                                        0.62
-                                                    )
-                                                ],
-                                                startPoint: .top,
-                                                endPoint: .bottom
+                                            .resizable()
+                                            .interpolation(
+                                                .high
                                             )
-
-                                            Text(style.title)
-                                                .font(
-                                                    .system(
-                                                        size: 10,
-                                                        weight: .bold
-                                                    )
-                                                )
-                                                .foregroundStyle(
-                                                    .white
-                                                )
-                                                .padding(8)
-
-                                            if isSelected {
-                                                Image(
-                                                    systemName:
-                                                        "checkmark.circle.fill"
-                                                )
-                                                .font(
-                                                    .system(
-                                                        size: 17,
-                                                        weight: .bold
-                                                    )
-                                                )
-                                                .foregroundStyle(
-                                                    .white
-                                                )
-                                                .padding(7)
-                                                .frame(
-                                                    maxWidth:
-                                                        .infinity,
-                                                    maxHeight:
-                                                        .infinity,
-                                                    alignment:
-                                                        .topTrailing
-                                                )
-                                            }
-                                        }
-                                        .frame(
-                                            width: 88,
-                                            height: 54
-                                        )
-                                        .clipShape(
-                                            RoundedRectangle(
-                                                cornerRadius: 14,
-                                                style:
-                                                    .continuous
-                                            )
-                                        )
-                                        .overlay {
-                                            RoundedRectangle(
-                                                cornerRadius: 14,
-                                                style:
-                                                    .continuous
-                                            )
-                                            .stroke(
-                                                isSelected
-                                                    ? goalFlowGold
-                                                    : Color.black
-                                                        .opacity(
-                                                            0.06
-                                                        ),
-                                                lineWidth:
-                                                    isSelected
-                                                        ? 2
-                                                        : 0.7
-                                            )
+                                            .scaledToFill()
+                                        } else {
+                                            ATHLTHPlanDesign.selectedSurface
                                         }
                                     }
-                                    .buttonStyle(.plain)
+                                    .frame(
+                                        width: 88,
+                                        height: 54
+                                    )
+                                    .clipped()
+
+                                    LinearGradient(
+                                        colors: [
+                                            .clear,
+                                            .black.opacity(
+                                                0.62
+                                            )
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+
+                                    Text(style.title)
+                                        .font(
+                                            .system(
+                                                size: 10,
+                                                weight: .bold
+                                            )
+                                        )
+                                        .foregroundStyle(
+                                            .white
+                                        )
+                                        .padding(8)
+
+                                    if isSelected {
+                                        Image(
+                                            systemName:
+                                                "checkmark.circle.fill"
+                                        )
+                                        .font(
+                                            .system(
+                                                size: 17,
+                                                weight: .bold
+                                            )
+                                        )
+                                        .foregroundStyle(
+                                            .white
+                                        )
+                                        .padding(7)
+                                        .frame(
+                                            maxWidth:
+                                                .infinity,
+                                            maxHeight:
+                                                .infinity,
+                                            alignment:
+                                                .topTrailing
+                                        )
+                                    }
+                                }
+                                .frame(
+                                    width: 88,
+                                    height: 54
+                                )
+                                .clipShape(
+                                    RoundedRectangle(
+                                        cornerRadius: 14,
+                                        style:
+                                            .continuous
+                                    )
+                                )
+                                .overlay {
+                                    RoundedRectangle(
+                                        cornerRadius: 14,
+                                        style:
+                                            .continuous
+                                    )
+                                    .stroke(
+                                        isSelected
+                                            ? goalFlowGold
+                                            : Color.black
+                                                .opacity(
+                                                    0.06
+                                                ),
+                                        lineWidth:
+                                            isSelected
+                                                ? 2
+                                                : 0.7
+                                    )
                                 }
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
             }
-
         }
     }
 
@@ -3510,7 +3529,7 @@ struct GoalCreationView: View {
                     }
                     .pickerStyle(.menu)
                     .tint(
-                        ATHLTHTheme.accentDeep
+                        ATHLTHPlanDesign.accentInk
                     )
                 }
             }
@@ -3594,7 +3613,7 @@ struct GoalCreationView: View {
                     )
                     .font(.caption)
                     .foregroundStyle(
-                        ATHLTHTheme.mutedText
+                        ATHLTHPlanDesign.secondaryInk
                     )
                     .fixedSize(
                         horizontal: false,
@@ -3625,10 +3644,8 @@ struct GoalCreationView: View {
                         Circle()
                             .fill(
                                 isFinal
-                                    ? ATHLTHTheme
-                                        .accentDeep
-                                    : ATHLTHTheme
-                                        .accentSoft
+                                    ? ATHLTHPlanDesign.accentInk
+                                    : ATHLTHPlanDesign.selectedSurface
                             )
                             .frame(
                                 width: 34,
@@ -3658,8 +3675,7 @@ struct GoalCreationView: View {
                                     .weight(.bold)
                             )
                             .foregroundStyle(
-                                ATHLTHTheme
-                                    .accentDeep
+                                ATHLTHPlanDesign.accentInk
                             )
                         }
                     }
@@ -3710,8 +3726,7 @@ struct GoalCreationView: View {
                                 )
                                 .tracking(0.7)
                                 .foregroundStyle(
-                                    ATHLTHTheme
-                                        .accentDeep
+                                    ATHLTHPlanDesign.accentInk
                                 )
                             } else if isCustom {
                                 Button(role: .destructive) {
@@ -3747,8 +3762,7 @@ struct GoalCreationView: View {
                             )
                         )
                         .foregroundStyle(
-                            ATHLTHTheme
-                                .mutedText
+                            ATHLTHPlanDesign.secondaryInk
                         )
                         .fixedSize(
                             horizontal: false,
@@ -3805,8 +3819,7 @@ struct GoalCreationView: View {
                     )
                     .stroke(
                         isFinal
-                            ? ATHLTHTheme
-                                .accentDeep
+                            ? ATHLTHPlanDesign.accentInk
                                 .opacity(0.20)
                             : Color.black
                                 .opacity(0.045),
@@ -3926,7 +3939,7 @@ struct GoalCreationView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(
-                        ATHLTHTheme.accentDeep
+                        ATHLTHPlanDesign.accentInk
                     )
                     .disabled(
                         newMilestoneTitle
@@ -4007,8 +4020,7 @@ struct GoalCreationView: View {
                             )
                             .font(.caption)
                             .foregroundStyle(
-                                ATHLTHTheme
-                                    .mutedText
+                                ATHLTHPlanDesign.secondaryInk
                             )
                         }
 
@@ -4092,7 +4104,7 @@ struct GoalCreationView: View {
                     )
                 )
                 .foregroundStyle(
-                    ATHLTHTheme.mutedText
+                    ATHLTHPlanDesign.secondaryInk
                 )
                 .fixedSize(
                     horizontal: false,
@@ -4123,15 +4135,14 @@ struct GoalCreationView: View {
                     )
                 )
                 .foregroundStyle(
-                    ATHLTHTheme.accentDeep
+                    ATHLTHPlanDesign.accentInk
                 )
                 .frame(
                     width: 34,
                     height: 34
                 )
                 .background(
-                    ATHLTHTheme
-                        .accentSoft
+                    ATHLTHPlanDesign.selectedSurface
                         .opacity(0.80),
                     in: RoundedRectangle(
                         cornerRadius: 10,
@@ -4231,8 +4242,7 @@ struct GoalCreationView: View {
                         )
                     )
                     .foregroundStyle(
-                        ATHLTHTheme
-                            .mutedText
+                        ATHLTHPlanDesign.secondaryInk
                     )
             }
             .padding(.horizontal, 14)
@@ -4240,8 +4250,7 @@ struct GoalCreationView: View {
             .background(
                 LinearGradient(
                     colors: [
-                        ATHLTHTheme
-                            .accentSoft
+                        ATHLTHPlanDesign.selectedSurface
                             .opacity(0.50),
                         Color.black
                             .opacity(0.025)
@@ -4260,8 +4269,7 @@ struct GoalCreationView: View {
                     style: .continuous
                 )
                 .stroke(
-                    ATHLTHTheme
-                        .accentDeep
+                    ATHLTHPlanDesign.accentInk
                         .opacity(0.10),
                     lineWidth: 0.8
                 )
@@ -4340,8 +4348,7 @@ struct GoalCreationView: View {
             .frame(height: 58)
             .background(
                 isSelected
-                    ? ATHLTHTheme
-                        .accentDeep
+                    ? ATHLTHPlanDesign.accentInk
                     : Color.black
                         .opacity(0.03),
                 in: RoundedRectangle(
@@ -4356,8 +4363,7 @@ struct GoalCreationView: View {
                 )
                 .stroke(
                     isSelected
-                        ? ATHLTHTheme
-                            .accentDeep
+                        ? ATHLTHPlanDesign.accentInk
                         : Color.black
                             .opacity(0.045),
                     lineWidth:
@@ -4369,8 +4375,7 @@ struct GoalCreationView: View {
             .shadow(
                 color:
                     isSelected
-                        ? ATHLTHTheme
-                            .accentDeep
+                        ? ATHLTHPlanDesign.accentInk
                             .opacity(0.16)
                         : Color.clear,
                 radius: 8,
@@ -4415,7 +4420,7 @@ struct GoalCreationView: View {
                 )
             )
             .foregroundStyle(
-                ATHLTHTheme.accentDeep
+                ATHLTHPlanDesign.accentInk
             )
             .frame(
                 width: 36,
@@ -4452,8 +4457,7 @@ struct GoalCreationView: View {
                         )
                     )
                     .foregroundStyle(
-                        ATHLTHTheme
-                            .mutedText
+                        ATHLTHPlanDesign.secondaryInk
                     )
                     .fixedSize(
                         horizontal: false,
@@ -4469,11 +4473,9 @@ struct GoalCreationView: View {
         .background(
             LinearGradient(
                 colors: [
-                    ATHLTHTheme
-                        .accentSoft
+                    ATHLTHPlanDesign.selectedSurface
                         .opacity(0.62),
-                    ATHLTHTheme
-                        .accentSoft
+                    ATHLTHPlanDesign.selectedSurface
                         .opacity(0.28)
                 ],
                 startPoint: .topLeading,
@@ -4490,8 +4492,7 @@ struct GoalCreationView: View {
                 style: .continuous
             )
             .stroke(
-                ATHLTHTheme
-                    .accentDeep
+                ATHLTHPlanDesign.accentInk
                     .opacity(0.08),
                 lineWidth: 0.7
             )
@@ -4515,10 +4516,8 @@ struct GoalCreationView: View {
         )
         .foregroundStyle(
             emphasized
-                ? ATHLTHTheme
-                    .accentDeep
-                : ATHLTHTheme
-                    .mutedText
+                ? ATHLTHPlanDesign.accentInk
+                : ATHLTHPlanDesign.secondaryInk
         )
         .padding(
             .horizontal,
@@ -4527,8 +4526,7 @@ struct GoalCreationView: View {
         .frame(height: 24)
         .background(
             emphasized
-                ? ATHLTHTheme
-                    .accentSoft
+                ? ATHLTHPlanDesign.selectedSurface
                 : Color.black
                     .opacity(0.035),
             in: Capsule()
@@ -4657,16 +4655,14 @@ struct GoalCreationView: View {
                 )
             )
             .foregroundStyle(
-                ATHLTHTheme
-                    .accentDeep
+                ATHLTHPlanDesign.accentInk
             )
             .frame(
                 width: 32,
                 height: 32
             )
             .background(
-                ATHLTHTheme
-                    .accentSoft,
+                ATHLTHPlanDesign.selectedSurface,
                 in: RoundedRectangle(
                     cornerRadius: 10,
                     style: .continuous
@@ -4690,8 +4686,7 @@ struct GoalCreationView: View {
             Text(value)
                 .font(.caption)
                 .foregroundStyle(
-                    ATHLTHTheme
-                        .mutedText
+                    ATHLTHPlanDesign.secondaryInk
                 )
                 .lineLimit(1)
                 .minimumScaleFactor(
@@ -4746,7 +4741,7 @@ struct GoalCreationView: View {
                 )
             }
             .foregroundStyle(
-                canContinue ? ATHLTHPlanDesign.ink : ATHLTHTheme.mutedText
+                canContinue ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.secondaryInk
             )
             .frame(
                 maxWidth: .infinity,
@@ -5473,16 +5468,14 @@ private struct GoalExercisePickerSheet:
                                             )
                                         )
                                         .foregroundStyle(
-                                            ATHLTHTheme
-                                                .accentDeep
+                                            ATHLTHPlanDesign.accentInk
                                         )
                                         .frame(
                                             width: 34,
                                             height: 34
                                         )
                                         .background(
-                                            ATHLTHTheme
-                                                .accentSoft,
+                                            ATHLTHPlanDesign.selectedSurface,
                                             in: RoundedRectangle(
                                                 cornerRadius:
                                                     10,
