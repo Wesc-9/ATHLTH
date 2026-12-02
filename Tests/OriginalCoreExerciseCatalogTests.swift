@@ -91,7 +91,7 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
         XCTAssertEqual(Set(entries.map(\.id)).count, entries.count)
         XCTAssertTrue(entries.contains { $0.source == .repDB })
         XCTAssertFalse(entries.contains { $0.sourceIdentifier == "athlth-native-free-strength-training" })
-        XCTAssertTrue(entries.contains { $0.exercise.defaultStrengthTargetKind == .time })
+        XCTAssertTrue(entries.contains { $0.exercise.snapshot.defaultStrengthTargetKind == .time })
         let search = ATHLTHCompetitionExercisePicker.strengthEntries(in: library, query: "benkpress")
         XCTAssertFalse(search.isEmpty)
         XCTAssertTrue(Set(search.map(\.id)).isSubset(of: Set(entries.map(\.id))))
