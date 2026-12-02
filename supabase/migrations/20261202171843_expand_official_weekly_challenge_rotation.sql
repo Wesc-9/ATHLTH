@@ -255,10 +255,15 @@ to authenticated;
 -- Preserve IDs, dates, cover art, all manual/AI challenges, history, and any
 -- future challenge that already has a participant. Lock briefly against
 -- concurrent enrolment and rotation maintenance.
-select pg_advisory_xact_lock(hashtext('athlth_official_weekly_challenge_horizon'));
-lock table public.official_weekly_challenges, public.official_weekly_challenge_participants in share row exclusive mode;
+-- One DO statement provides a single transaction even when the migration
+-- runner executes each top-level statement separately. Both locks remain
+-- held until the participant check and update have finished.
+do $refresh_unjoined_rotation$
+begin
+  perform pg_advisory_xact_lock(hashtext('athlth_official_weekly_challenge_horizon'));
+  lock table public.official_weekly_challenges, public.official_weekly_challenge_participants in share row exclusive mode;
 
-with eligible as (
+  with eligible as (
   select c.id, d.title, d.subtitle, d.kind, d.target_value
   from public.official_weekly_challenges c
   cross join lateral private.official_weekly_rotation_definition(
@@ -275,3 +280,5 @@ set title = e.title, subtitle = e.subtitle, kind = e.kind,
 from eligible e
 where c.id = e.id and (c.title, c.subtitle, c.kind, c.target_value)
   is distinct from (e.title, e.subtitle, e.kind, e.target_value);
+end;
+$refresh_unjoined_rotation$;
