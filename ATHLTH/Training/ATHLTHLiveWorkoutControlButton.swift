@@ -395,7 +395,7 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
                 }
 
                 transportButton(
-                    symbol: "forward.end.fill",
+                    symbol: "chevron.right",
                     label: ATHLTHLocalization.choose(english: "Next track", norwegian: "Neste låt"),
                     identifier: "athlth-spotify-next-track"
                 ) {
