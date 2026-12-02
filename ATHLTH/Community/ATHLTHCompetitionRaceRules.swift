@@ -307,6 +307,85 @@ enum ATHLTHCompetitionMeasureCalculator {
     }
 }
 
+/// Athlete-entered attempt data; never evidence of sensor verification.
+/// A manual result is calculated from the agreed rules, not a free-form
+/// points value. The same contract is intended for the server validator.
+struct ATHLTHManualStrengthAttempt: Codable, Hashable {
+    var repetitions: Int? = nil
+    var kilograms: Double? = nil
+    var seconds: Double? = nil
+    var bodyMassKG: Double? = nil
+    var loadBasis: ATHLTHStrengthLoadBasis? = nil
+    var volumeSets: [VolumeSet]? = nil
+
+    struct VolumeSet: Codable, Hashable {
+        let repetitions: Int
+        let kilograms: Double
+    }
+
+    func result(for rule: ATHLTHCompetitionMeasureDraft) -> Double? {
+        guard rule.isValid, rule.activity == .strength,
+              ATHLTHCompetitionMeasure.strength.contains(rule.measure),
+              repetitions.map({ (0...100_000).contains($0) }) ?? true,
+              kilograms.map({ $0.isFinite && (0...1_000).contains($0) }) ?? true,
+              seconds.map({ $0.isFinite && $0 > 0 && $0 <= 86_400 }) ?? true,
+              bodyMassKG.map({ $0.isFinite && (20...500).contains($0) }) ?? true
+        else { return nil }
+        let agreedBasis = rule.loadBasis ?? .totalKilograms
+        if kilograms != nil || volumeSets != nil {
+            guard (loadBasis ?? .totalKilograms) == agreedBasis else { return nil }
+        }
+        func acceptsLoad(_ weight: Double?) -> Bool {
+            guard rule.acceptsFixedLoad else { return true }
+            switch rule.effectiveLoadMode {
+            case .individual: return true
+            case .bodyweight: return weight == 0
+            case .shared: return weight.map { abs($0 - rule.kilograms) <= 0.000_001 } ?? false
+            }
+        }
+        let value: Double?
+        switch rule.measure {
+        case .heaviest, .heaviestForReps:
+            let minimum = rule.measure == .heaviest ? 1 : rule.repetitions
+            guard let repetitions, repetitions >= minimum else { return nil }
+            value = kilograms
+        case .mostReps, .repsAtWeight:
+            guard acceptsLoad(kilograms) else { return nil }
+            value = repetitions.map(Double.init)
+        case .repsInTime:
+            guard acceptsLoad(kilograms), let seconds,
+                  seconds <= Double(rule.durationSeconds) else { return nil }
+            value = repetitions.map(Double.init)
+        case .fastestReps:
+            guard acceptsLoad(kilograms), repetitions == rule.repetitions else { return nil }
+            value = seconds
+        case .holdTime:
+            guard acceptsLoad(kilograms) else { return nil }
+            value = seconds
+        case .relativeStrength:
+            guard let repetitions, repetitions >= 1, let kilograms, let bodyMassKG else { return nil }
+            value = kilograms / bodyMassKG
+        case .volume:
+            guard let volumeSets, (1...100).contains(volumeSets.count),
+                  volumeSets.allSatisfy({ (1...100_000).contains($0.repetitions) &&
+                    $0.kilograms.isFinite && (0...1_000).contains($0.kilograms) &&
+                    acceptsLoad($0.kilograms) }) else { return nil }
+            let multiplier = agreedBasis == .kilogramsPerHand ? 2.0 : 1.0
+            value = volumeSets.reduce(0) { $0 + Double($1.repetitions) * $1.kilograms * multiplier }
+        default: return nil
+        }
+        guard let value, value.isFinite, value > 0, value <= 100_000_000 else { return nil }
+        return value
+    }
+
+    static func best(_ attempts: [Self], for rule: ATHLTHCompetitionMeasureDraft) -> Double? {
+        guard !attempts.isEmpty, attempts.count <= rule.attempts else { return nil }
+        let scores = attempts.compactMap { $0.result(for: rule) }
+        guard scores.count == attempts.count else { return nil }
+        return ATHLTHCompetitionMeasureCalculator.bestAttempt(rule, values: scores)
+    }
+}
+
 struct ATHLTHCompetitionRaceRules: Codable, Hashable {
     /// Local/template-only until server-side measurement validation is available.
     var measureDrafts: [ATHLTHCompetitionMeasureDraft]? = nil

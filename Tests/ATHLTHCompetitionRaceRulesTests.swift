@@ -24,6 +24,48 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
         XCTAssertFalse(rules.isOperational)
     }
 
+    func testManualStrengthAttemptsValidateAgreedLoadTimeAndBestAttempt() {
+        var rule = ATHLTHCompetitionMeasureDraft(activity: .strength, measure: .repsAtWeight,
+            libraryID: UUID(), libraryName: "Front Squat")
+        rule.kilograms = 60
+        rule.attempts = 2
+        let first = ATHLTHManualStrengthAttempt(repetitions: 8, kilograms: 60)
+        let second = ATHLTHManualStrengthAttempt(repetitions: 10, kilograms: 60)
+        XCTAssertEqual(ATHLTHManualStrengthAttempt.best([first, second], for: rule), 10)
+        XCTAssertNil(ATHLTHManualStrengthAttempt.best([first, second, first], for: rule))
+        XCTAssertNil(ATHLTHManualStrengthAttempt(repetitions: 20, kilograms: 40).result(for: rule))
+        XCTAssertNil(ATHLTHManualStrengthAttempt(repetitions: 20).result(for: rule))
+        rule.measure = .repsInTime
+        rule.loadMode = .shared
+        rule.durationSeconds = 60
+        XCTAssertEqual(ATHLTHManualStrengthAttempt(repetitions: 12, kilograms: 60, seconds: 60).result(for: rule), 12)
+        XCTAssertNil(ATHLTHManualStrengthAttempt(repetitions: 12, kilograms: 60, seconds: 61).result(for: rule))
+        rule.measure = .fastestReps
+        rule.repetitions = 10
+        let fast = ATHLTHManualStrengthAttempt(repetitions: 10, kilograms: 60, seconds: 21)
+        let slow = ATHLTHManualStrengthAttempt(repetitions: 10, kilograms: 60, seconds: 30)
+        XCTAssertEqual(ATHLTHManualStrengthAttempt.best([fast, slow], for: rule), 21)
+        XCTAssertNil(ATHLTHManualStrengthAttempt(repetitions: 9, kilograms: 60, seconds: 10).result(for: rule))
+    }
+
+    func testManualStrengthVolumeHoldAndRelativeStrength() {
+        var rule = ATHLTHCompetitionMeasureDraft(activity: .strength, measure: .volume,
+            libraryID: UUID(), libraryName: "Dumbbell Press")
+        rule.loadBasis = .kilogramsPerHand
+        let volume = ATHLTHManualStrengthAttempt(loadBasis: .kilogramsPerHand,
+            volumeSets: [.init(repetitions: 10, kilograms: 20), .init(repetitions: 8, kilograms: 20)])
+        XCTAssertEqual(volume.result(for: rule), 720)
+        rule.loadBasis = .totalKilograms
+        XCTAssertNil(volume.result(for: rule))
+        rule.measure = .holdTime
+        rule.loadMode = .bodyweight
+        XCTAssertEqual(ATHLTHManualStrengthAttempt(kilograms: 0, seconds: 45).result(for: rule), 45)
+        XCTAssertNil(ATHLTHManualStrengthAttempt(seconds: 45).result(for: rule))
+        rule.measure = .relativeStrength
+        XCTAssertEqual(ATHLTHManualStrengthAttempt(repetitions: 1, kilograms: 120, bodyMassKG: 80).result(for: rule), 1.5)
+        XCTAssertNil(ATHLTHManualStrengthAttempt(repetitions: 1, kilograms: 120).result(for: rule))
+    }
+
     func testUnifiedDuelModeRoundTripsThroughSharedRaceRules() throws {
         var rules = ATHLTHCompetitionRaceRules()
         rules.duelMode = true
