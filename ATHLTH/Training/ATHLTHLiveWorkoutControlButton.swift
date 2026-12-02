@@ -223,6 +223,11 @@ struct ATHLTHLiveWorkoutTopStrip: View {
     var anchorsLiveAddMenu = false
     var liveAddMenuExpanded = false
     var onOverview: (() -> Void)? = nil
+    // Opt in only when the original recorder supports exercise-only pause.
+    // Never substitute the legacy whole-HealthKit pause for this action.
+    var exercisePaused = false
+    var exercisePauseDisabled = false
+    var onToggleExercisePause: (() -> Void)? = nil
     let onMinimize: () -> Void
     let onSpotify: () -> Void
     let onAdd: () -> Void
@@ -302,6 +307,22 @@ struct ATHLTHLiveWorkoutTopStrip: View {
                     : ATHLTHLocalization.choose(english: "Add to workout", norwegian: "Legg til i økten"))
                 .anchorPreference(key: ATHLTHLiveAddMenuAnchor.self, value: .bounds) {
                     anchorsLiveAddMenu ? $0 : nil
+                }
+                if let onToggleExercisePause {
+                    Button(action: onToggleExercisePause) {
+                        Image(systemName: exercisePaused ? "play.fill" : "pause.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(ATHLTHTrainDesign.ink)
+                            .frame(width: 44, height: 48)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(exercisePauseDisabled)
+                    .opacity(exercisePauseDisabled ? 0.4 : 1)
+                    .accessibilityLabel(exercisePaused
+                        ? ATHLTHLocalization.choose(english: "Resume exercise", norwegian: "Fortsett øvelsen")
+                        : ATHLTHLocalization.choose(english: "Pause exercise", norwegian: "Pause øvelsen"))
+                    .accessibilityIdentifier("athlth-live-exercise-pause")
                 }
                 Button(action: onFinish) {
                     Text(ATHLTHLocalization.choose(
