@@ -189,4 +189,44 @@ final class MuscleRecoveryMinuteWeightingTests: XCTestCase {
             0.84
         )
     }
+
+    func testRecoveredRecordedMuscleReturnsToOneHundredPercent() {
+        let status = MuscleRecoveryStatus(
+            muscleGroup: "Quads",
+            lastTrainedAt: Date().addingTimeInterval(-96 * 3600),
+            completedSets: 10, strengthMinutes: 60,
+            estimatedRecoveryHours: 42, soreness: .none
+        )
+        XCTAssertEqual(status.readinessScore, 1, accuracy: 0.0001)
+    }
+
+    func testSorenessCanKeepRecoveredMuscleBelowOneHundredPercent() {
+        let status = MuscleRecoveryStatus(
+            muscleGroup: "Quads",
+            lastTrainedAt: Date().addingTimeInterval(-96 * 3600),
+            completedSets: 10, strengthMinutes: 60,
+            estimatedRecoveryHours: 42, soreness: .moderate
+        )
+        XCTAssertLessThan(status.readinessScore, 1)
+    }
+
+    func testFourteenDayMovementEvidenceDoesNotAlterAcuteRatio() {
+        let date = Date().addingTimeInterval(-10 * 86400)
+        let load = RecoveryTrainingLoadSummary(
+            acuteMinutes: 60, chronicWeeklyAverageMinutes: 120,
+            muscleRunningMinutes: 45, muscleWalkingMinutes: 0,
+            muscleLatestRunningAt: date
+        )
+        let statuses = MuscleRecoveryEngine.statuses(
+            history: [], sorenessRatings: [:], activityLoad: load
+        )
+        XCTAssertEqual(MuscleRecoveryEngine.historyDays, 14)
+        XCTAssertEqual(load.ratio ?? -1, 0.5, accuracy: 0.0001)
+        XCTAssertTrue(statuses.contains { $0.muscleGroup == "Calves" && $0.runningMinutes == 45 })
+    }
+
+    func testNoTrainingOrSorenessDoesNotInventReadiness() {
+        XCTAssertTrue(MuscleRecoveryEngine.statuses(history: [], sorenessRatings: [:]).isEmpty)
+    }
+
 }
