@@ -404,3 +404,5 @@ ATHLTH 3.1.0 build 150 — authorized TestFlight retry 2026-12-01. Align stale z
 ATHLTH 3.1.0 build 150 — authorized TestFlight retry 2026-12-01 after preserving pace range and manual progression through expanded running intervals and validating all 19 active recoveries in legacy draft round-trip. Require all exact-commit release gates; no bypass or frozen ref changes.
 
 ATHLTH 3.1.2 build 152 — user-authorized TestFlight upload 2026-12-02; latest training forms, live summary, recovery and iPad control fixes. Require exact-commit build, backend, hybrid engine, iPhone and iPad gates plus signed archive validation.
+
+ATHLTH 3.1.2 build 152 — user-authorized TestFlight retry 2026-12-02 after correcting live summary Swift compilation (9c5b802) and transactional weekly challenge rotation migration (0581f77). Preserve all five exact-commit release gates and signed archive verification. Previous archive failed before upload; retain build 152.
