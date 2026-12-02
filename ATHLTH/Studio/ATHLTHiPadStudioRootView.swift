@@ -943,15 +943,14 @@ struct ATHLTHiPadStudioRootView: View {
                             sidebarPage == nil
                     ) { openStudio(.insights) }
                     .keyboardShortcut("3", modifiers: [.command])
-                    .contextMenu {
-                        Button {
-                            openStudio(.history)
-                        } label: {
-                            Label(ATHLTHLocalization.choose(
-                                english: "Workout history", norwegian: "Treningshistorikk"
-                            ), systemImage: "clock.arrow.circlepath")
-                        }
-                    }
+
+                    sidebarAction(
+                        ATHLTHLocalization.choose(english: "Workout history", norwegian: "Treningshistorikk"),
+                        symbol: "clock.arrow.circlepath",
+                        selected: selection == .history && libraryPage == nil && sidebarPage == nil
+                    ) { openStudio(.history) }
+                    .keyboardShortcut("9", modifiers: [.command])
+                    .accessibilityIdentifier("athlth-ipad-sidebar-history")
 
                     sidebarAction("ATHLTH Coach", symbol: "sparkles",
                                   selected: selection == .coach &&

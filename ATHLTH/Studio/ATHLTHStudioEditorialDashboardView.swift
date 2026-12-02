@@ -207,6 +207,10 @@ struct ATHLTHStudioEditorialDashboardView: View {
     @Binding var selectedDate: Date
     let scrollToTopRequest: Int
     @State private var periodDays = 28
+    @SceneStorage("athlth.studio.home.showWeek") private var showWeek = true
+    @SceneStorage("athlth.studio.home.showProgress") private var showProgress = true
+    @SceneStorage("athlth.studio.home.showCommunity") private var showCommunity = true
+    @State private var showingHomeLayout = false
     @State private var featuredWorkoutID: String?
     /// Each iPad scene remembers whether the athlete deliberately browsed
     /// a different week; reopening must not silently jump back to today.
@@ -411,15 +415,32 @@ struct ATHLTHStudioEditorialDashboardView: View {
                                 compactReadinessCard
                             }
 
-                            weekCard(week, width: width)
-                            progressCard(wide: split, data: home.analytics, week: week)
-                            ATHLTHStudioHomeCommunitySummary(
-                                onOpenCommunity: onOpenCommunity,
-                                onOpenClubs: onOpenClubs,
-                                onOpenCompetition: onOpenCompetition,
-                                onOpenTrainTogether: onOpenTrainTogether,
-                                onOpenNotifications: onOpenNotifications
-                            )
+                            HStack {
+                                Text(tr("Your overview", "Din oversikt"))
+                                    .font(.headline)
+                                    .foregroundStyle(ink)
+                                Spacer()
+                                Button {
+                                    showingHomeLayout = true
+                                } label: {
+                                    Label(tr("Customize", "Tilpass"), systemImage: "slider.horizontal.3")
+                                        .font(.subheadline.weight(.medium))
+                                        .frame(minHeight: 44)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityIdentifier("athlth-ipad-home-customize")
+                            }
+                            if showWeek { weekCard(week, width: width) }
+                            if showProgress { progressCard(wide: split, data: home.analytics, week: week) }
+                            if showCommunity {
+                                ATHLTHStudioHomeCommunitySummary(
+                                    onOpenCommunity: onOpenCommunity,
+                                    onOpenClubs: onOpenClubs,
+                                    onOpenCompetition: onOpenCompetition,
+                                    onOpenTrainTogether: onOpenTrainTogether,
+                                    onOpenNotifications: onOpenNotifications
+                                )
+                            }
                         }
                         .padding(.horizontal, split ? 22 : 14)
                         .padding(.vertical, 17)
@@ -523,6 +544,36 @@ struct ATHLTHStudioEditorialDashboardView: View {
         }
         .onDisappear {
             pendingProjectionTask?.cancel()
+        }
+        .sheet(isPresented: $showingHomeLayout) {
+            NavigationStack {
+                Form {
+                    Section {
+                        Toggle(tr("Weekly overview", "Ukeoversikt"), isOn: $showWeek)
+                        Toggle(tr("Progress", "Fremgang"), isOn: $showProgress)
+                        Toggle(tr("Community", "Fellesskap"), isOn: $showCommunity)
+                    } header: {
+                        Text(tr("Optional cards", "Valgfrie kort"))
+                    } footer: {
+                        Text(tr("Live workouts, next workout, calendar and daily form always remain visible. Changes apply to this iPad window.", "Pågående økter, neste økt, kalender og dagens form vises alltid. Endringene gjelder dette iPad-vinduet."))
+                    }
+                    Section {
+                        Button(tr("Restore defaults", "Gjenopprett standard")) {
+                            showWeek = true
+                            showProgress = true
+                            showCommunity = true
+                        }
+                    }
+                }
+                .navigationTitle(tr("Customize Home", "Tilpass hjem"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(tr("Done", "Ferdig")) { showingHomeLayout = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showingDailyCheckIn) {
             NavigationStack { RecoverySorenessLogView(store: RecoverySorenessStore(accountID: session.profile.userID)) }

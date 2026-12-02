@@ -65,6 +65,8 @@ struct ATHLTHStudioRouteWorkspaceView: View {
                     $0.createdAt < $1.createdAt
                 }?.id
             })
+            .presentationSizing(.page)
+            .presentationDetents([.large])
         }
         .sheet(isPresented: $showingRouteDetails) {
             if let selected {
