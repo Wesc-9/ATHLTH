@@ -68,6 +68,46 @@ final class StrengthWorkoutCompletionRecoveryTests: XCTestCase {
     }
 
     @MainActor
+    func testExplicitPauseShiftsUnfinishedTimedGroupsAndExcludesTransitionOverlap() throws {
+        let store = StrengthWorkoutStore()
+        defer { store.discardActiveWorkout() }
+        store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
+        for name in ["First station", "Second station", "Completed group"] {
+            store.appendExercise(Exercise(
+                id: UUID(), origin: .publicCatalog, ownerID: nil,
+                name: name, instructions: [], primaryMuscles: [], secondaryMuscles: [],
+                equipment: [], imageURL: nil, isVisibleOutsideOwnerLibrary: true
+            ), sets: 1, reps: 8)
+        }
+        var workout = try XCTUnwrap(store.activeWorkout)
+        XCTAssertEqual(workout.exercises.count, 3)
+        let group = UUID()
+        let origin = workout.startedAt
+        for index in workout.exercises.indices {
+            workout.exercises[index].groupID = index == 2 ? UUID() : group
+            workout.exercises[index].groupStyle = .emom
+            workout.exercises[index].groupClockSeconds = 60
+            workout.exercises[index].groupStartedAt = origin
+        }
+        let completed = origin.addingTimeInterval(10)
+        for index in [0, 2] {
+            workout.exercises[index].sets[0].completedAt = completed
+            workout.exercises[index].completedAt = completed
+        }
+        let pause = origin.addingTimeInterval(20)
+        let resume = origin.addingTimeInterval(320)
+        XCTAssertTrue(workout.beginManualPause(at: pause))
+        let duration = try XCTUnwrap(workout.closeManualPause(at: resume))
+        workout.shiftOpenGroupClocksForPause(start: pause, duration: duration)
+        XCTAssertEqual(workout.exercises[0].groupStartedAt, origin.addingTimeInterval(300))
+        XCTAssertEqual(workout.exercises[1].groupStartedAt, origin.addingTimeInterval(300))
+        XCTAssertEqual(workout.exercises[2].groupStartedAt, origin)
+        XCTAssertEqual(workout.exercises[0].sets[0].completedAt, completed)
+        XCTAssertEqual(workout.recordedTransitionSeconds(from: completed, until: resume.addingTimeInterval(15)), 25, accuracy: 0.01)
+        XCTAssertEqual(workout.recordedTransitionSeconds(from: resume, until: resume.addingTimeInterval(15)), 15, accuracy: 0.01)
+    }
+
+    @MainActor
     func testDelayedWatchResultCannotEndOrModifyAnotherStrengthSession() throws {
         let owner = UUID()
         defer {
