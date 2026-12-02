@@ -75,7 +75,8 @@ enum ATHLTHTournamentLocalCoachPolicy {
         let eligible = catalog.filter { item in
             guard allowed.contains(item.activity), item.hasSupportedMetric,
                   !excludedIDs.contains(item.id), seen.insert(item.id).inserted else { return false }
-            if focus.isMuscle && item.activity == .strength {
+            if focus.isMuscle {
+                guard item.activity == .strength else { return false }
                 let searchable = item.name.lowercased() + " " + (muscleMetadata[item.id] ?? "").lowercased()
                 return focus.aliases.contains { searchable.contains($0) }
             }
@@ -97,11 +98,10 @@ enum ATHLTHTournamentLocalCoachPolicy {
         }.map(\.element)
         // Every selected branch gets a supported exercise first, when the
         // requested count permits it. Then fill with distinct catalog IDs.
-        guard exerciseCount >= allowed.count else { return nil }
         var selected: [ATHLTHTournamentExerciseSearchResult] = []
-        for activity in allowed.sorted(by: { $0.rawValue < $1.rawValue }) {
-            guard let first = sorted.first(where: { $0.activity == activity }) else { return nil }
-            selected.append(first)
+        let branches = focus.isMuscle ? [ATHLTHTournamentActivity.strength] : allowed.sorted(by: { $0.rawValue < $1.rawValue })
+        for activity in branches where selected.count < exerciseCount {
+            if let first = sorted.first(where: { $0.activity == activity }) { selected.append(first) }
         }
         for item in sorted where selected.count < exerciseCount && !selected.contains(where: { $0.id == item.id }) {
             selected.append(item)
@@ -137,7 +137,8 @@ struct ATHLTHTournamentCoachService {
         let strength = entries.map {
             ATHLTHTournamentExerciseSearchResult(id: $0.id, name: $0.name, isActivityTemplate: false)
         }
-        let metadata = Dictionary(entries.map { ($0.id, $0.bodyPart + " " + $0.category) },
+        func metadataText(_ value: String?) -> String { value ?? "" }
+        let metadata = Dictionary(entries.map { ($0.id, metadataText($0.bodyPart) + " " + metadataText($0.category)) },
                                   uniquingKeysWith: { first, _ in first })
         try Task.checkCancellation()
         guard let proposal = ATHLTHTournamentLocalCoachPolicy.suggest(prompt: prompt,
@@ -209,12 +210,14 @@ struct ATHLTHTournamentCoachWizard: View {
                             Text(item.title).tag(item)
                         }
                     }.pickerStyle(.menu)
+                        .disabled(busy)
                         .padding(15).background(ATHLTHArenaV3Style.panel())
                     TextField(
                         "Ønsker (valgfritt), f.eks. korte, morsomme øvelser",
                         text: $goal, axis: .vertical
                     )
                     .lineLimit(3...5)
+                    .disabled(busy)
                     .padding(15)
                     .background(ATHLTHArenaV3Style.panel())
                     .onChange(of: goal) { _, updated in
@@ -225,6 +228,7 @@ struct ATHLTHTournamentCoachWizard: View {
 
                     Stepper("Antall øvelser: inntil \(count)",
                             value: $count, in: 1...max(1, maximumCount))
+                        .disabled(busy)
                         .padding(15)
                         .background(ATHLTHArenaV3Style.panel())
 
@@ -291,12 +295,13 @@ struct ATHLTHTournamentCoachWizard: View {
                 .padding(18)
             }
             .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
+            .interactiveDismissDisabled(busy)
             .onAppear { count = min(count, max(1, maximumCount)) }
             .navigationTitle("ATHLTH Coach")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Lukk") { dismiss() }
+                    Button("Lukk") { dismiss() }.disabled(busy)
                 }
             }
         }

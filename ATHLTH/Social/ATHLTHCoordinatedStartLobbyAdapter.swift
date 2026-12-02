@@ -18,6 +18,19 @@ struct TrainTogetherCreatorLobbyView: View {
     @State private var confirmingCancellation = false
     @State private var reminderInFlight: Set<UUID> = []
     @State private var chatPartner: SocialProfileCard?
+    @State private var readyTab: ReadyTab = .overview
+
+    private enum ReadyTab: String, CaseIterable {
+        case overview, exercises, participants, ready
+        var title: String {
+            switch self {
+            case .overview: "Oversikt"
+            case .exercises: "Øvelser"
+            case .participants: "Deltakere"
+            case .ready: "Klar"
+            }
+        }
+    }
 
     private var hasStarted: Bool {
         participants.contains { $0.workoutStartedAt != nil }
@@ -76,6 +89,7 @@ struct TrainTogetherCreatorLobbyView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ATHLTHLobbyPage {
                     lobbyStatus
                     if let workout = session?.invitePayload?.workout {
@@ -93,13 +107,17 @@ struct TrainTogetherCreatorLobbyView: View {
                             state: companion.liveStates.first { $0.sessionID == sessionID && $0.userID == person.userID },
                             targetKilometers: session?.invitePayload?.workout.targetDistanceKilometers)
                     })
-                    ATHLTHLobbyParticipantManagement {
-                        ForEach(Array(participants.enumerated()), id: \.element.id) { index, person in
-                            if index > 0 { Divider() }
-                            participantRow(person)
+                    ATHLTHLobbyTabs(tabs: ReadyTab.allCases, selection: $readyTab, title: { $0.title })
+                        .id("ready-lobby-navigation")
+                    if readyTab == .participants {
+                        ATHLTHLobbyParticipantManagement {
+                            ForEach(Array(participants.enumerated()), id: \.element.id) { index, person in
+                                if index > 0 { Divider() }
+                                participantRow(person)
+                            }
                         }
                     }
-                    if let workout = session?.invitePayload?.workout {
+                    if readyTab == .exercises, let workout = session?.invitePayload?.workout {
                         ATHLTHLobbyExerciseCard(workout: workout, routes: appSession.savedRoutes) {
                             EmptyView()
                         }
@@ -111,12 +129,24 @@ struct TrainTogetherCreatorLobbyView: View {
                         countdownCard(
                             startAt: startAt
                         )
-                    } else {
+                    } else if readyTab == .ready {
                         actionCard
                     }
-                    if let meeting = session?.invitePayload?.workout.meetingPoint {
+                    if readyTab == .overview, let meeting = session?.invitePayload?.workout.meetingPoint {
                         ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
                     }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if session != nil, !hasStarted, session?.coordinatedStartAt == nil, (!creatorReady || everyoneReady) {
+                    ATHLTHLobbyApprovalAction(
+                        title: everyoneReady ? ATHLTHLocalization.choose(english: "Ready to start", norwegian: "Klar til start") :
+                            ATHLTHLocalization.choose(english: "Confirm ready", norwegian: "Bekreft at du er klar"),
+                        subtitle: ATHLTHLocalization.choose(english: "Recording and start", norwegian: "Opptaksenhet og oppstart")) {
+                            readyTab = .ready
+                            proxy.scrollTo("ready-lobby-navigation", anchor: .top)
+                        }
+                }
+            }
             }
             .navigationTitle(
                 ATHLTHLocalization.choose(

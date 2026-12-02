@@ -30,6 +30,7 @@ struct ATHLTHTournamentLobbyView: View {
     let matches: [ATHLTHTournamentRemoteMatch]
     var openChatInitially = false
     var requestedSection: String? = nil
+    var navigationRequest = UUID()
     var paceGate: ATHLTHCompetitionPaceGate = .unavailable
     let onChange: @MainActor () async -> Void
 
@@ -140,8 +141,8 @@ struct ATHLTHTournamentLobbyView: View {
             } else if openChatInitially { tab = .chat }
             await reload()
         }
-        .onChange(of: requestedSection) { _, section in
-            if let section, let destination = ATHLTHTournamentLobbyTab(rawValue: section) { tab = destination }
+        .onChange(of: navigationRequest) { _, _ in
+            if let requestedSection, let destination = ATHLTHTournamentLobbyTab(rawValue: requestedSection) { tab = destination }
         }
         .task(id: exerciseQuery) {
             guard canSuggest && exerciseQuery.trimmingCharacters(

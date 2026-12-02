@@ -804,6 +804,17 @@ struct PlannedWorkoutLobbyView: View {
             finishLabel: displayedWorkout.targetDistanceKilometers.map { $0.formatted(.number.precision(.fractionLength(0...1))) + " km" })
     }
 
+    @State private var showingApprovalRoom = false
+
+    private var needsSharedApproval: Bool {
+        guard let draft = sharedDraft.draft, !hasCancelledInvitation, !sharedDraft.isWithdrawn(sourceWorkoutID),
+              lobbySession?.coordinatedStartAt == nil, lobbySession?.resolvedWorkoutPhase != .completed,
+              draft.ownerID == session.profile.userID || draft.partnerID == session.profile.userID else { return false }
+        let mineApproved = isOrganizer ? draft.ownerApproved : draft.partnerApproved
+        return !mineApproved || (draft.proposedStart != nil && draft.proposedStartBy != session.profile.userID) ||
+            (draft.bothApproved && !paceGate.permitsCoordinatedStart)
+    }
+
     var body: some View {
         ATHLTHLobbyPage(maxWidth: 720) {
             if hasLoaded && loadError == nil { lobbyStatus }
@@ -839,6 +850,24 @@ struct PlannedWorkoutLobbyView: View {
                 norwegian: "Økten ligger i kalenderen din uansett om venner godtar, avslår eller ikke svarer. Du kan gjennomføre økten alene."
             ))
             .font(.caption).foregroundStyle(ATHLTHTheme.mutedText).padding(.horizontal, 5)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if needsSharedApproval {
+                ATHLTHLobbyApprovalAction(title: ATHLTHLocalization.choose(english: "To approve", norwegian: "Til godkjenning")) {
+                    showingApprovalRoom = true
+                }
+            }
+        }
+        .navigationDestination(isPresented: $showingApprovalRoom) {
+            TrainTogetherLiveDraftRoomView(
+                sourceWorkoutID: sourceWorkoutID,
+                fallbackWorkout: sharedDraft.draft?.workout ?? workout,
+                initiallyShowsApprovals: true,
+                onOpenReady: isOrganizer && canLaunchWorkout ? {
+                    if matchingReadyLobbyID != nil { social.presentCoordinatedLobby() }
+                    else if let friend = inviteeForReadyLobby { Task { await openReadyLobby(with: friend) } }
+                } : nil
+            )
         }
         .navigationTitle(ATHLTHLocalization.choose(english: "Shared workout", norwegian: "Fellesøkt"))
         .navigationBarTitleDisplayMode(.inline)
@@ -951,8 +980,8 @@ struct PlannedWorkoutLobbyView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label(
                     ATHLTHLocalization.choose(
-                        english: "Build and approve together",
-                        norwegian: "Bygg og godkjenn sammen"
+                        english: "Shared workout",
+                        norwegian: "Fellesøkten"
                     ),
                     systemImage: "person.2.fill"
                 )
@@ -973,8 +1002,8 @@ struct PlannedWorkoutLobbyView: View {
                 } label: {
                     Label(
                         ATHLTHLocalization.choose(
-                            english: "Open live planning lobby",
-                            norwegian: "Åpne planleggingslobbyen"
+                            english: "Open workout",
+                            norwegian: "Se økten"
                         ),
                         systemImage: "square.and.pencil"
                     )

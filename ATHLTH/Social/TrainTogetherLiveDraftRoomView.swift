@@ -526,7 +526,7 @@ struct TrainTogetherLiveDraftRoomView: View {
               draft.ownerID == session.profile.userID || draft.partnerID == session.profile.userID else { return false }
         let mineApproved = isOwner ? draft.ownerApproved : draft.partnerApproved
         return !mineApproved || (draft.proposedStart != nil && draft.proposedStartBy != session.profile.userID) ||
-            (paceLoaded && !paceGate.permitsCoordinatedStart && paceProposal?.needsResponse(from: session.profile.userID) == true)
+            (paceLoaded && !paceGate.permitsCoordinatedStart && (paceProposal?.needsResponse(from: session.profile.userID) == true || paceMode == "hidden"))
     }
 
     var body: some View {
@@ -536,7 +536,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                     lobbyStatus(draft)
                     lobbyOverview(workout, draft: draft)
                     ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
-                    if canEdit { presenceStrip(draft) }
+                    if canEdit && selectedTab == .workout { presenceStrip(draft) }
                     tabBar.id("shared-lobby-navigation")
                     if selectedTab == .overview {
                         ATHLTHTrainTogetherSurface {
@@ -568,6 +568,10 @@ struct TrainTogetherLiveDraftRoomView: View {
                         let count = approvalSummary(draft, workout: workout)
                         ATHLTHLobbyApprovalCard(resolved: count.resolved, total: count.total) {
                             approvalCard(draft)
+                            if (workout.kind == .running || workout.kind == .walking) && paceMode != "none" {
+                                Divider()
+                                paceControls(workout, draft: draft)
+                            }
                             if paceMode == "shared", let workout = live.workout, workout.kind == .running {
                                 Divider()
                                 sharedPaceApproval
@@ -771,9 +775,6 @@ struct TrainTogetherLiveDraftRoomView: View {
                 environment: workout.trainTogetherIndoor.map { $0 ? tr("Indoors", "Innendørs") : tr("Outdoors", "Utendørs") } ?? tr("Not specified", "Ikke oppgitt"),
                 goals: paceMode == "none" ? [] : paceLines(workout, draft: draft)
             )
-            if (workout.kind == .running || workout.kind == .walking) && paceMode != "none" {
-                paceControls(workout, draft: draft)
-            }
             if draft.isPhysical && workout.meetingPoint == nil && isOwner && canEdit {
                 Button {
                     meetingEdit = MeetingEdit(workout: workout, revision: draft.revision)
@@ -1258,8 +1259,19 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     private var tabBar: some View {
-        ATHLTHLobbyTabs(tabs: RoomTab.allCases, selection: $selectedTab,
-                        title: tabTitle, icon: { tabIcon($0) })
+        VStack(alignment: .trailing, spacing: 6) {
+            ATHLTHLobbyTabs(tabs: [RoomTab.overview, .workout, .approvals, .chat], selection: $selectedTab,
+                            title: tabTitle, icon: { tabIcon($0) })
+            Menu {
+                Button(tabTitle(.history), systemImage: tabIcon(.history)) { selectedTab = .history }
+                Button(tabTitle(.recap), systemImage: tabIcon(.recap)) { selectedTab = .recap }
+            } label: {
+                Label(selectedTab == .history || selectedTab == .recap ? tabTitle(selectedTab) : tr("More", "Mer"),
+                      systemImage: "ellipsis.circle")
+                    .font(.caption.weight(.medium)).foregroundStyle(accent)
+                    .frame(minHeight: 44)
+            }
+        }
     }
 
     private func workoutContent(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {

@@ -40,6 +40,7 @@ struct ATHLTHTournamentLiveDetailView: View {
     @State private var paceGate: ATHLTHCompetitionPaceGate = .unavailable
     @State private var selection: ATHLTHTournamentDetailTab = .overview
     @State private var requestedLobbySection: String? = nil
+    @State private var lobbyNavigationRequest = UUID()
     @State private var showingMatchReport: ATHLTHTournamentRemoteMatch?
     @State private var editingExerciseDeadlines: ATHLTHTournamentRemoteMatch?
     @State private var busy = false
@@ -160,6 +161,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                             matches: matches,
                             openChatInitially: openChatInitially,
                             requestedSection: requestedLobbySection,
+                            navigationRequest: lobbyNavigationRequest,
                             paceGate: paceGate
                         ) {
                             await reload()
@@ -208,6 +210,7 @@ struct ATHLTHTournamentLiveDetailView: View {
             if needsLobbyAction {
                 ATHLTHLobbyApprovalAction(title: "Til godkjenning") {
                     requestedLobbySection = "rules"
+                    lobbyNavigationRequest = UUID()
                     selection = .lobby
                     proxy.scrollTo("competition-lobby-navigation", anchor: .top)
                 }
@@ -373,6 +376,7 @@ struct ATHLTHTournamentLiveDetailView: View {
     private func overviewShortcut(_ title: String, symbol: String, section: String, proxy: ScrollViewProxy) -> some View {
         Button {
             requestedLobbySection = section
+            lobbyNavigationRequest = UUID()
             selection = .lobby
             proxy.scrollTo("competition-lobby-navigation", anchor: .top)
         } label: {
