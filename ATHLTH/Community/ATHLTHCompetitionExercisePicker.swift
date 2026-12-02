@@ -4,6 +4,7 @@ import SwiftUI
 /// competition. No fictitious IDs or local workout copies are created.
 struct ATHLTHCompetitionExercisePicker: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var library: ExerciseLibraryStore
     let allowed: Set<ATHLTHTournamentActivity>
     let selected: Set<UUID>
     var templatesOnly: Bool? = nil
@@ -18,8 +19,27 @@ struct ATHLTHCompetitionExercisePicker: View {
     @State private var retry = 0
     @State private var filter: ATHLTHTournamentActivity?
 
+    private var browseStrengthCatalog: Bool {
+        templatesOnly == false && allowed == [.strength]
+    }
+
+    private func displayName(_ item: ATHLTHTournamentExerciseSearchResult) -> String {
+        guard !item.isActivityTemplate, let entry = library.entry(withID: item.id) else {
+            return item.name
+        }
+        return library.localizedExerciseName(entry)
+    }
+
     private var visible: [ATHLTHTournamentExerciseSearchResult] {
-        results.filter { $0.activity.isAvailableForCreation && allowed.contains($0.activity) && (filter == nil || $0.activity == filter) && (templatesOnly == nil || $0.isActivityTemplate == templatesOnly) }
+        let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return results.filter {
+            $0.activity.isAvailableForCreation && allowed.contains($0.activity) &&
+            (filter == nil || $0.activity == filter) &&
+            (templatesOnly == nil || $0.isActivityTemplate == templatesOnly) &&
+            (!browseStrengthCatalog || clean.isEmpty ||
+                $0.name.localizedCaseInsensitiveContains(clean) ||
+                displayName($0).localizedCaseInsensitiveContains(clean))
+        }.sorted { displayName($0).localizedStandardCompare(displayName($1)) == .orderedAscending }
     }
 
     var body: some View {
@@ -40,7 +60,10 @@ struct ATHLTHCompetitionExercisePicker: View {
                             Button("Prøv igjen") { retry += 1 }
                         }
                     } else if visible.isEmpty {
-                        Text(query.count == 1 ? "Skriv minst to tegn." : "Ingen treff. Prøv et annet søk.")
+                        Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? "Ingen konkurransegodkjente øvelser er tilgjengelige."
+                            : (!browseStrengthCatalog && query.count == 1
+                                ? "Skriv minst to tegn." : "Ingen treff. Prøv et annet søk."))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -75,15 +98,15 @@ struct ATHLTHCompetitionExercisePicker: View {
                     Button("Ferdig") { dismiss() }.fontWeight(.semibold)
                 }
             }
-            .task(id: query + "|" + (filter?.rawValue ?? "all") + "|" + String(retry)) {
+            .task(id: (browseStrengthCatalog ? "" : query) + "|" + (filter?.rawValue ?? "all") + "|" + String(retry)) {
                 loading = true
                 failure = false
                 results = []
                 do {
-                    if !query.isEmpty { try await Task.sleep(for: .milliseconds(300)) }
+                    if !browseStrengthCatalog && !query.isEmpty { try await Task.sleep(for: .milliseconds(300)) }
                     let activities = (filter.map { [$0] } ?? Array(allowed)).filter(\.isAvailableForCreation)
                     let fetched = try await ATHLTHTournamentLobbyCloudService()
-                        .searchCompetitionExercises(query, allowed: activities, browse: true, templatesOnly: templatesOnly)
+                        .searchCompetitionExercises(browseStrengthCatalog ? "" : query, allowed: activities, browse: true, templatesOnly: templatesOnly)
                     guard !Task.isCancelled else { return }
                     results = fetched
                     loading = false
@@ -110,7 +133,7 @@ struct ATHLTHCompetitionExercisePicker: View {
                     .frame(width: 36, height: 36)
                     .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.name).font(.subheadline.weight(.semibold))
+                    Text(displayName(item)).font(.subheadline.weight(.semibold))
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
                     Text(item.isActivityTemplate ? item.resultDescription : item.activity.title).font(.caption)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)

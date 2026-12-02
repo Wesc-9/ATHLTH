@@ -400,9 +400,10 @@ struct ATHLTHTournamentLobbyCloudService {
         return try await client.from("exercise_catalog")
           .select("id,name")
           .eq("is_published",value: true)
+          .in("category", values: ["strength", "core", "strength-endurance", "carry", "conditioning"])
           .ilike("name",pattern: "%\(q)%")
           .order("name")
-          .limit(30).execute().value
+          .limit(100).execute().value
     }
 
     func searchCompetitionExercises(
@@ -435,7 +436,9 @@ struct ATHLTHTournamentLobbyCloudService {
             let exercises: [ATHLTHTournamentLibraryExerciseRemote]
             if clean.isEmpty {
                 exercises = try await client.from("exercise_catalog").select("id,name")
-                    .eq("is_published", value: true).order("name").limit(30).execute().value
+                    .eq("is_published", value: true)
+                    .in("category", values: ["strength", "core", "strength-endurance", "carry", "conditioning"])
+                    .order("name").limit(200).execute().value
             } else {
                 var matches = try await searchExercises(clean)
                 // The catalog includes English exercise titles.
