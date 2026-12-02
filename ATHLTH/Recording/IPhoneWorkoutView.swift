@@ -2098,6 +2098,11 @@ struct IPhoneWorkoutView: View {
                             addEnabled: !workout.walking,
                             finishDisabled: recorder.saving,
                             onOverview: { showingWorkoutOverview = true },
+                            recordingPaused: workout.resumedAt == nil,
+                            onToggleRecordingPause: recorder.saving ? nil : {
+                                if recorder.active?.resumedAt == nil { recorder.resume() }
+                                else { recorder.pause() }
+                            },
                             onMinimize: {
                                 recorder.minimizeWorkout()
                                 dismiss()

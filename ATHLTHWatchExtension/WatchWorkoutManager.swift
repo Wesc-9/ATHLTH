@@ -824,11 +824,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
     /// Freeze the completed free stage using recorder evidence. The original
     /// HKWorkoutSession keeps running and the open recovery stage counts time.
-    private func beginLiveExerciseTransition(expectedIndex: Int?, pauseExercise: Bool = false) {
+    private func beginLiveExerciseTransition(expectedIndex: Int?) {
         guard canBeginLiveExerciseTransition, expectedIndex == structuredStepIndex,
-              !pauseExercise || ATHLTHRunningWorkoutAppendPolicy.canBeginLivePause(
-                steps: structuredRunningWorkout?.steps ?? [], index: structuredStepIndex,
-                complete: structuredWorkoutComplete, awaitingStart: awaitingMainStart),
               elapsedTime.isFinite, elapsedTime >= 0,
               distanceMeters.isFinite, distanceMeters >= 0 else { return }
         var plan = structuredRunningWorkout ?? WatchRunningWorkoutTransfer(
@@ -848,13 +845,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             index: structuredStepIndex, title: current.title, phase: current.phase,
             activeSeconds: seconds, distanceMeters: meters
         ))
-        plan.steps.append(pauseExercise
-            ? ATHLTHRunningWorkoutAppendPolicy.exercisePauseStage()
-            : ATHLTHRunningWorkoutAppendPolicy.transitionStage())
+        plan.steps.append(ATHLTHRunningWorkoutAppendPolicy.transitionStage())
         let recoveryIndex = plan.steps.count - 1
-        if pauseExercise {
-            plan.steps.append(ATHLTHRunningWorkoutAppendPolicy.freeRunningStage(walking: kind == .walking))
-        }
         plan.sourceWorkoutID = nil
         structuredStepStartElapsedTime = elapsedTime
         structuredStepStartDistanceMeters = distanceMeters
@@ -10202,10 +10194,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         snapshot.recordedLiveRunningSteps = structuredRunningWorkout == nil ? nil : recordedStructuredRunSteps
         snapshot.supportsLiveExerciseTransition = canBeginLiveExerciseTransition
         snapshot.liveExerciseTransitionActive = currentRunningStep?.isLiveExerciseTransition == true
-        snapshot.supportsLiveExercisePause = canBeginLiveExerciseTransition &&
-            ATHLTHRunningWorkoutAppendPolicy.canBeginLivePause(
-                steps: structuredRunningWorkout?.steps ?? [], index: structuredStepIndex,
-                complete: structuredWorkoutComplete, awaitingStart: awaitingMainStart)
+        // Old development clients must not create counted manual pauses.
+        snapshot.supportsLiveExercisePause = false
         snapshot.liveExercisePauseActive = currentRunningStep?.isLiveExercisePause == true
         snapshot.liveExercisePauseIndices = structuredRunningWorkout?.steps.enumerated().compactMap {
             $0.element.isLiveExercisePause == true ? $0.offset : nil
@@ -11105,7 +11095,11 @@ extension WatchWorkoutManager:
                     }
                 case .appendRunningWorkout:
                     if command.beginLiveExercisePause == true {
-                        self.beginLiveExerciseTransition(expectedIndex: command.expectedRunningStepIndex, pauseExercise: true)
+                        // Compatibility: an earlier client used this command
+                        // for its top pause button. Pause the actual recording.
+                        if command.expectedRunningStepIndex == self.structuredStepIndex {
+                            self.pause()
+                        }
                     } else if command.beginLiveExerciseTransition == true {
                         self.beginLiveExerciseTransition(expectedIndex: command.expectedRunningStepIndex)
                     } else if let part = command.runningWorkoutToAppend {

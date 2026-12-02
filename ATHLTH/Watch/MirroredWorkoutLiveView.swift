@@ -733,13 +733,9 @@ struct MirroredWorkoutLiveView: View {
                                 snapshot.state == .ending,
                             anchorsLiveAddMenu: true,
                             liveAddMenuExpanded: pendingLiveAction == .add,
-                            exercisePaused: snapshot.liveExercisePauseActive == true,
-                            exercisePauseDisabled: snapshot.state != .running,
-                            onToggleExercisePause: snapshot.supportsLiveExercisePause == true || snapshot.liveExercisePauseActive == true
-                                ? { toggleMirroredExercisePause(snapshot) } : nil,
                             recordingPaused: snapshot.state == .paused,
-                            onToggleRecordingPause: snapshot.supportsLiveExerciseTransition == true && snapshot.supportsLiveExercisePause != true
-                                ? { _ = mirroring.sendCommand(.pause) } : nil,
+                            onToggleRecordingPause: (snapshot.state == .running || snapshot.state == .paused)
+                                ? { toggleMirroredRecordingPause(snapshot) } : nil,
                             onMinimize: {
                                 clearLiveAction()
                                 mirroring.minimizeWorkout()
@@ -810,12 +806,20 @@ struct MirroredWorkoutLiveView: View {
         }
     }
 
-    private func toggleMirroredExercisePause(_ snapshot: WatchWorkoutLiveSnapshot) {
-        if snapshot.liveExercisePauseActive == true, let index = snapshot.runningStepIndex {
-            _ = mirroring.advanceRunningStep(expectedIndex: index, startedAt: snapshot.startedAt)
-        } else {
-            _ = mirroring.beginLiveExercisePause()
-        }
+    private func toggleMirroredRecordingPause(_ snapshot: WatchWorkoutLiveSnapshot) {
+        guard let current = mirroring.snapshot,
+              current.startedAt == snapshot.startedAt,
+              current.universalWorkoutID == snapshot.universalWorkoutID,
+              current.state == snapshot.state else { return }
+        if current.state == .paused { _ = mirroring.sendCommand(.resume) }
+        else if current.state == .running { _ = mirroring.sendCommand(.pause) }
+    }
+
+    // Compatibility only: an open exercise pause from an earlier development
+    // build may be resumed, but no new such pause is initiated.
+    private func resumeLegacyExercisePause(_ snapshot: WatchWorkoutLiveSnapshot) {
+        guard snapshot.liveExercisePauseActive == true, let index = snapshot.runningStepIndex else { return }
+        _ = mirroring.advanceRunningStep(expectedIndex: index, startedAt: snapshot.startedAt)
     }
 
     private func liveTransitionSummary(_ snapshot: WatchWorkoutLiveSnapshot) -> ATHLTHInProgressWorkoutSummaryView? {
@@ -876,7 +880,9 @@ struct MirroredWorkoutLiveView: View {
             freeExerciseTitle: snapshot.kind == .walking
                 ? ATHLTHLocalization.choose(english: "Add free walking", norwegian: "Legg til fri gåing")
                 : ATHLTHLocalization.choose(english: "Add free running", norwegian: "Legg til fri løping"),
-            onAddFreeExercise: canQueueFree ? { _ = mirroring.queueFreeExerciseAfterTransition() } : nil
+            onAddFreeExercise: canQueueFree ? { _ = mirroring.queueFreeExerciseAfterTransition() } : nil,
+            recordingPaused: snapshot.state == .paused,
+            onToggleRecordingPause: { toggleMirroredRecordingPause(snapshot) }
         )
     }
 
@@ -2311,7 +2317,8 @@ struct MirroredWorkoutLiveView: View {
         guard snapshot.liveExercisePauseActive == true || snapshot.runningStepPhase == "free",
               let index = snapshot.runningStepIndex,
               let completed = snapshot.recordedLiveRunningSteps,
-              let pauses = snapshot.liveExercisePauseIndices, !pauses.isEmpty else { return nil }
+              let pauses = snapshot.liveExercisePauseIndices,
+              !pauses.isEmpty || !(snapshot.liveExerciseTransitionIndices ?? []).isEmpty else { return nil }
         return ATHLTHInProgressWorkoutSummaryPolicy.currentFreeExercise(
             completed: completed,
             transitionIndices: Set(snapshot.liveExerciseTransitionIndices ?? []),
@@ -2428,7 +2435,7 @@ struct MirroredWorkoutLiveView: View {
             .tint(ATHLTHTheme.accent)
         } else if snapshot.liveExercisePauseActive == true && snapshot.state == .running {
             Button {
-                toggleMirroredExercisePause(snapshot)
+                resumeLegacyExercisePause(snapshot)
             } label: {
                 Label(ATHLTHLocalization.choose(english: "Resume exercise", norwegian: "Fortsett øvelsen"),
                       systemImage: "play.fill")
@@ -2454,14 +2461,7 @@ struct MirroredWorkoutLiveView: View {
             .accessibilityIdentifier("athlth-mirrored-go-to-summary")
         } else {
             Button {
-                if snapshot.state == .paused {
-                    _ = mirroring.sendCommand(.resume)
-                } else if snapshot.kind != .running &&
-                            snapshot.kind != .walking {
-                    beginLiveAction(.pauseWholeWorkout, snapshot: snapshot)
-                } else {
-                    _ = mirroring.sendCommand(.pause)
-                }
+                toggleMirroredRecordingPause(snapshot)
             } label: {
                 Label(
                     snapshot.state == .paused

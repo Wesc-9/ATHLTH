@@ -34,6 +34,8 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
     var onMinimize: (() -> Void)? = nil
     var freeExerciseTitle: String? = nil
     var onAddFreeExercise: (() -> Void)? = nil
+    var recordingPaused = false
+    var onToggleRecordingPause: (() -> Void)? = nil
 
     var body: some View {
         ScrollView {
@@ -52,6 +54,17 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                     Text(tr("Workout summary", "Øktsammendrag"))
                         .font(.title2.weight(.semibold))
                     Spacer(minLength: 8)
+                    if let onToggleRecordingPause {
+                        Button(action: onToggleRecordingPause) {
+                            Image(systemName: recordingPaused ? "play.fill" : "pause.fill")
+                                .font(.headline)
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(recordingPaused
+                            ? tr("Resume workout", "Fortsett økten")
+                            : tr("Pause workout", "Pause hele økten"))
+                    }
                     Button(action: onFinish) {
                         Text(tr("Finish", "Avslutt"))
                             .font(.subheadline.weight(.semibold))
@@ -125,6 +138,7 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                         }
                 }
                 .buttonStyle(.plain)
+                .disabled(recordingPaused)
             }
             .padding(16)
             .frame(maxWidth: ATHLTHTrainDesign.readingWidth)
@@ -156,7 +170,7 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
                 Spacer()
-                Text(tr("In progress", "Pågående"))
+                Text(recordingPaused ? tr("Paused", "Pauset") : tr("In progress", "Pågående"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
             }

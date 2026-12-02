@@ -1,3 +1,9 @@
+## 3.1.2 – Corrected manual pause contract (supersedes earlier pause notes)
+
+- The top pause/play button pauses/resumes the **whole original recording**. Explicit recording pause is excluded from total workout time; rest between sets, intervals and exercises continues to count. The active summary uses the same recording control, freezes its confirmed timer while paused, and disables starting/adding a new exercise until resumed.
+- No new counted manual exercise-pause stage is created. Older development checkpoint markers remain readable; their continuation can be resumed without discarding historical evidence. Native phone run/walk uses its original recorder pause/resume.
+- Remaining: local strength recording pause, wider active-summary coverage and cross-sport switching, final feed integration and verified physical-device tests. Existing configurable auto-pause behavior is unchanged.
+
 ## 3.1.2 – Exercise pause on free Watch run/walk
 
 - The capability-gated pause icon opens a recorder-owned rest stage followed by a reserved same-sport continuation. The Watch remains the recording owner; HealthKit is not paused. Resume is an expected-index advance; the existing checkpoint retains the cursor. Older paired builds retain earlier controls.
