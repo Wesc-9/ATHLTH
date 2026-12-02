@@ -872,7 +872,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         requestedWorkoutStart: Date?
     ) {
         guard ATHLTHRunningWorkoutAppendPolicy.supportsLiveAppend(kind),
-              state == .running || state == .paused,
+              state == .running,
               let startedAt,
               let requestedWorkoutStart,
               abs(requestedWorkoutStart.timeIntervalSince(startedAt)) < 5 else {
