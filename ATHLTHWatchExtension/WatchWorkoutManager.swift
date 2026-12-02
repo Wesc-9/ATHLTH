@@ -618,6 +618,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
            (kind == .running || kind == .walking || kind == .strength) {
             effective.outputPreference = .automatic
         }
+        // Durable and immediate WatchConnectivity copies can arrive after
+        // start. Identical configuration must not reset trigger deadlines.
+        if isActive, effective == audioCoachConfiguration { return }
         publish {
             self.audioCoachConfiguration = effective
         }
