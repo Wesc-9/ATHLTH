@@ -167,11 +167,16 @@ struct ATHLTHCompetitionExercisePicker: View {
         }
     }
 
+    static func supportsCompetitionHold(_ entry: ExerciseLibraryEntry) -> Bool {
+        entry.exercise.defaultStrengthTargetKind == .time &&
+            (entry.exercise.isTimeOnlyBodyweightStrength ||
+             ATHLTHPlankDefaults.duration(name: entry.name, slug: entry.sourceIdentifier) != nil)
+    }
+
     private func canDraftHold(_ item: ATHLTHTournamentExerciseSearchResult) -> Bool {
         guard allowsHoldDrafts, browseStrengthCatalog, item.metric == "time",
               let entry = library.entry(withID: item.id) else { return false }
-        return entry.exercise.isTimeOnlyBodyweightStrength ||
-            ATHLTHPlankDefaults.duration(name: entry.name, slug: entry.sourceIdentifier) != nil
+        return Self.supportsCompetitionHold(entry)
     }
 
     private func select(_ item: ATHLTHTournamentExerciseSearchResult) {

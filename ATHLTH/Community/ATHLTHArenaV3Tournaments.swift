@@ -339,6 +339,15 @@ struct ATHLTHTournamentCreator: View {
         _drawPoints = State(initialValue:
             continuation?.drawPoints ?? 1)
         var initialSettings = continuation?.competitionSettings ?? .init()
+        // Older Coach drafts stored selections in a hidden separate list.
+        // Restore them as ordinary editable candidates instead.
+        if !initialSettings.coachExerciseIDs.isEmpty {
+            let manualIDs = Set(initialSettings.race.plannedMeasures.compactMap(\.libraryID))
+            var seen = manualIDs
+            initialSettings.selectedExerciseIDs = ((initialSettings.selectedExerciseIDs ?? []) + initialSettings.coachExerciseIDs)
+                .filter { seen.insert($0).inserted }
+            initialSettings.coachExerciseIDs = []
+        }
         if duelMode || continuation?.competitionSettings.race.duelMode == true {
             initialSettings.race.duelMode = true
             if continuation == nil { initialSettings.selectedExerciseIDs = [] }
@@ -664,10 +673,20 @@ struct ATHLTHTournamentCreator: View {
                 guard !suggested.isEmpty, totalExerciseCount + suggested.count <= 12 else { return }
                 exerciseMode = .owner
                 competitionSettings.coachExerciseIDs = []
-                competitionSettings.selectedExerciseIDs = existing + suggested
-                for (id, name) in zip(proposal.exerciseIDs, proposal.exerciseNames) {
+                var selected = existing
+                var manual = plannedMeasures
+                for (id, name) in zip(proposal.exerciseIDs, proposal.exerciseNames) where suggested.contains(id) {
                     rematchNames[id] = name
+                    if let entry = exerciseLibrary.entry(withID: id),
+                       ATHLTHCompetitionExercisePicker.supportsCompetitionHold(entry) {
+                        manual.append(ATHLTHCompetitionMeasureDraft(activity: .strength,
+                            measure: .holdTime, libraryID: id, libraryName: name))
+                    } else {
+                        selected.append(id)
+                    }
                 }
+                competitionSettings.selectedExerciseIDs = selected
+                competitionSettings.race.measureDrafts = manual.isEmpty ? nil : manual
                 exerciseCount = totalExerciseCount
             }
         }

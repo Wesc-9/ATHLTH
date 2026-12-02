@@ -29,6 +29,20 @@ final class ATHLTHTournamentLocalCoachPolicyTests: XCTestCase {
             focus: .shoulders, muscleMetadata: [a.id:"deltoid", b.id:"shoulders"], excludedIDs: [a.id]))
     }
 
+    func testPopularPromptPrioritizesFamiliarExercisesAndMixedFocusIsStrengthOnly() throws {
+        let press = ATHLTHTournamentExerciseSearchResult(id: UUID(), name: "Bench Press", isActivityTemplate: false)
+        let unfamiliar = ATHLTHTournamentExerciseSearchResult(id: UUID(), name: "Other movement", isActivityTemplate: false)
+        let run = ATHLTHTournamentExerciseSearchResult(id: UUID(), name: "5 km", isActivityTemplate: true,
+            metric: "distance", activity: .running, targetValue: 5000)
+        let catalog = [unfamiliar, press, run]
+        let popular = try XCTUnwrap(ATHLTHTournamentLocalCoachPolicy.suggest(prompt: "Finn noe populært",
+            activities: [.strength], exerciseCount: 1, catalog: catalog))
+        XCTAssertEqual(popular.exerciseIDs, [press.id])
+        let chest = try XCTUnwrap(ATHLTHTournamentLocalCoachPolicy.suggest(prompt: "",
+            activities: [.running, .strength], exerciseCount: 1, catalog: catalog, focus: .chest))
+        XCTAssertEqual(chest.exerciseIDs, [press.id])
+    }
+
     func testTogetherIntentDoesNotNeedPartnerHealthData() {
         let intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en fellesøkt for rygg i morgen")
         XCTAssertTrue(ATHLTHCoachChatWorkoutIntake.isRequest("Lag en fellesøkt for rygg i morgen"))

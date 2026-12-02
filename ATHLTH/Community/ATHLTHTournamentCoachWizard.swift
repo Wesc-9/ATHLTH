@@ -64,8 +64,15 @@ enum ATHLTHTournamentLocalCoachPolicy {
         // Only match words against known entries. Never manufacture IDs or
         // exercise names. If an explicit muscle focus cannot be resolved,
         // ask the athlete to choose manually rather than silently ignore it.
-        let inferred = ATHLTHTournamentCoachFocus.allCases.first { $0.isMuscle && clean.contains($0.title.lowercased()) }
-        let focus = requestedFocus == .free ? (inferred ?? .free) : requestedFocus
+        let inferred = ATHLTHTournamentCoachFocus.allCases.first {
+            $0.isMuscle && (clean.contains($0.title.lowercased()) ||
+                ($0 == .legs && clean.contains("lår")) ||
+                ($0 == .core && (clean.contains("mage") || clean.contains("kjerne"))))
+        }
+        let preferred: ATHLTHTournamentCoachFocus =
+            clean.contains("populær") || clean.contains("favoritt") || clean.contains("popular") ? .popular :
+            clean.contains("gøy") || clean.contains("morsom") || clean.contains("fun") ? .fun : .free
+        let focus = requestedFocus == .free ? (inferred ?? preferred) : requestedFocus
         if focus.isMuscle && !allowed.contains(.strength) { return nil }
         let familiar = ["bench press", "squat", "deadlift", "push up", "pull up", "row", "lunge", "shoulder press", "curl", "crunch"]
         let playful = ["burpee", "jump", "step up", "push up", "lunge", "mountain climber", "bear crawl", "pull up", "squat"]
@@ -129,13 +136,15 @@ struct ATHLTHTournamentCoachService {
         }
         let entries = activities.contains(.strength)
             ? ATHLTHCompetitionExercisePicker.strengthEntries(in: library, query: "").filter {
-                $0.exercise.defaultStrengthTargetKind != .time && $0.sourceIdentifier != nil
+                $0.sourceIdentifier != nil && ($0.exercise.defaultStrengthTargetKind != .time ||
+                    ATHLTHCompetitionExercisePicker.supportsCompetitionHold($0))
             } : []
         let cardio = activities.filter { $0 != .strength }
         let templates = cardio.isEmpty ? [] : try await cloud.searchCompetitionExercises(
             "", allowed: cardio, browse: true, templatesOnly: true)
         let strength = entries.map {
-            ATHLTHTournamentExerciseSearchResult(id: $0.id, name: $0.name, isActivityTemplate: false)
+            ATHLTHTournamentExerciseSearchResult(id: $0.id, name: $0.name, isActivityTemplate: false,
+                metric: ATHLTHCompetitionExercisePicker.supportsCompetitionHold($0) ? "time" : "repetitions")
         }
         func metadataText(_ value: String?) -> String { value ?? "" }
         let metadata = Dictionary(entries.map { ($0.id, metadataText($0.bodyPart) + " " + metadataText($0.category)) },
@@ -158,7 +167,8 @@ struct ATHLTHTournamentCoachService {
                     throw ATHLTHTournamentCoachFailure.unavailable("Øvelsen er ikke tilgjengelig for konkurranse.")
                 }
                 try await cloud.registerCompetitionExercise(id: id,
-                    source: entry.source == .repDB ? "repDB" : "athlthCatalog", sourceIdentifier: sourceID)
+                    source: entry.source == .repDB ? "repDB" : "athlthCatalog", sourceIdentifier: sourceID,
+                    holdOnly: ATHLTHCompetitionExercisePicker.supportsCompetitionHold(entry))
             }
         }
         let details = try await cloud.competitionExerciseDetails(ids: proposal.exerciseIDs)
@@ -271,9 +281,15 @@ struct ATHLTHTournamentCoachWizard: View {
                             Text("Øvelser fra biblioteket")
                                 .font(.subheadline.weight(.semibold))
                             ForEach(proposal.exerciseNames.indices, id: \.self) { index in
-                                Label("\(index + 1). \(proposal.exerciseNames[index])",
-                                      systemImage: "checkmark.circle")
-                                    .font(.subheadline)
+                                let entry = library.entry(withID: proposal.exerciseIDs[index])
+                                let label = entry.map { library.localizedExerciseName($0) } ?? proposal.exerciseNames[index]
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Label("\(index + 1). \(label)", systemImage: "checkmark.circle")
+                                        .font(.subheadline)
+                                    if let entry, ATHLTHCompetitionExercisePicker.supportsCompetitionHold(entry) {
+                                        Text("Lengst holdetid").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
                             }
                             Divider()
                             Button {
