@@ -16,10 +16,10 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
         case exercise(Exercise)
         case pause(id: UUID, seconds: TimeInterval, ongoing: Bool, betweenExercises: Bool)
 
-        var id: UUID {
+        var id: String {
             switch self {
-            case .exercise(let exercise): return exercise.id
-            case .pause(let id, _, _, _): return id
+            case .exercise(let exercise): return "exercise-\(exercise.id.uuidString)"
+            case .pause(let id, _, _, _): return "pause-\(id.uuidString)"
             }
         }
     }
@@ -36,6 +36,8 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
     var onAddFreeExercise: (() -> Void)? = nil
     var recordingPaused = false
     var onToggleRecordingPause: (() -> Void)? = nil
+    var onReturnToWorkout: (() -> Void)? = nil
+    var onAddWorkout: (() -> Void)? = nil
 
     var body: some View {
         ScrollView {
@@ -94,6 +96,17 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                     .buttonStyle(.plain)
                     .disabled(recordingPaused)
                 }
+                if let onAddWorkout {
+                    Button(action: onAddWorkout) {
+                        Label(tr("Add workout or intervals", "Legg til økt eller intervaller"), systemImage: "square.stack.3d.up")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(ATHLTHTrainDesign.paleGold, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(recordingPaused)
+                }
                 Button(action: onAdd) {
                     Label(tr("Add exercise", "Legg til øvelse"), systemImage: "plus")
                         .font(.headline)
@@ -140,7 +153,16 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
 
     private var summaryHeader: some View {
         HStack {
-            if let onMinimize {
+            if let onReturnToWorkout {
+                Button(action: onReturnToWorkout) {
+                    Image(systemName: "chevron.left")
+                        .font(.headline)
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr("Return to workout", "Tilbake til økten"))
+            } else if let onMinimize {
                 Button(action: onMinimize) {
                     Image(systemName: "chevron.down")
                         .font(.headline)
@@ -152,6 +174,8 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
             }
             Text(tr("Workout summary", "Øktsammendrag"))
                 .font(.title2.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Spacer(minLength: 8)
             if let onToggleRecordingPause {
                 Button(action: onToggleRecordingPause) {
