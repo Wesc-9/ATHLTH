@@ -478,7 +478,7 @@ final class StrengthWorkoutStore: ObservableObject {
             }
             // Ending the stale rest at the checkpoint preserves the actual
             // measured rest without counting hours while the app was closed.
-            if let restStartedAt {
+            if let restStartedAt, activeWorkout?.manualPausedAt == nil {
                 finalizeActualRestIfNeeded(at: max(savedAt, restStartedAt))
                 self.restStartedAt = nil
                 restEndsAt = nil
@@ -628,6 +628,65 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     func checkpoint() {
+        persistCheckpointNow()
+    }
+
+    var isManuallyPaused: Bool { activeWorkout?.manualPausedAt != nil }
+
+    /// Initial phone-owned implementation: ordinary strength and timed
+    /// sets. Group clocks are intentionally not admitted until their shared
+    /// EMOM/AMRAP deadlines can be shifted atomically.
+    var supportsManualWorkoutPause: Bool {
+        guard let workout = activeWorkout, workout.captureDevice == .iPhone,
+              workout.endedAt == nil else { return false }
+        if workout.manualPausedAt != nil { return true }
+        return recoveredCheckpointSavedAt == nil &&
+            !workout.exercises.contains { $0.groupID != nil || $0.isEmbeddedRunningInterval == true }
+    }
+
+    func toggleManualWorkoutPause(expectedID: UUID, at now: Date = Date()) {
+        guard var workout = activeWorkout, workout.id == expectedID,
+              supportsManualWorkoutPause else { return }
+        if let pausedAt = workout.manualPausedAt {
+            let resumeTimer = workout.resumeTimedSetAfterManualPause == true
+            let resumeEffort = workout.resumeEffortAfterManualPause == true
+            guard let delta = workout.closeManualPause(at: now) else { return }
+            if let start = restStartedAt {
+                restStartedAt = start.addingTimeInterval(delta)
+            }
+            if let end = restEndsAt {
+                restEndsAt = end.addingTimeInterval(delta)
+            }
+            if resumeTimer, var timer = timedSetCountdown,
+               timer.workoutID == workout.id, timer.resumedAt == nil {
+                timer.resumedAt = now
+                timedSetCountdown = timer
+            }
+            if resumeEffort, var effort = setEffortClock, effort.workoutID == workout.id,
+               effort.pausedAt == pausedAt {
+                effort.resume(at: now)
+                setEffortClock = effort
+            }
+            // Any recovered interval is covered by the exact manual window.
+            recoveredCheckpointSavedAt = nil
+        } else {
+            guard workout.beginManualPause(at: now) else { return }
+            workout.resumeTimedSetAfterManualPause = timedSetCountdown?.isRunning == true
+            workout.resumeEffortAfterManualPause = setEffortClock.map { $0.pausedAt == nil } ?? false
+            if var timer = timedSetCountdown {
+                timer.pause(at: now)
+                timedSetCountdown = timer
+            }
+            if var effort = setEffortClock {
+                effort.pause(at: now)
+                setEffortClock = effort
+            }
+        }
+        activeWorkout = workout
+        if let accountID {
+            HealthKitManager.shared.setStrengthSensorPaused(
+                workoutID: workout.id, ownerID: accountID, paused: workout.manualPausedAt != nil)
+        }
         persistCheckpointNow()
     }
 
@@ -4113,7 +4172,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// The active group is one workout on phone and Watch. Its window
     /// governs whether a new set may be recorded, not the HealthKit session.
     func canCompleteCurrentStrengthMode(at now: Date = Date()) -> Bool {
-        guard let workout = activeWorkout,
+        guard !isManuallyPaused, let workout = activeWorkout,
               workout.exercises.indices.contains(currentExerciseIndex)
         else { return false }
         let item = workout.exercises[currentExerciseIndex]
@@ -5574,7 +5633,7 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     func addRest(seconds: Int, at date: Date = Date()) {
-        guard activeWorkout != nil, seconds > 0, seconds <= 600 else { return }
+        guard activeWorkout != nil, !isManuallyPaused, seconds > 0, seconds <= 600 else { return }
         if restStartedAt == nil {
             restStartedAt = date
         }
@@ -6038,7 +6097,7 @@ final class StrengthWorkoutStore: ObservableObject {
 
     func freshPhoneHeartRate(at now: Date = Date()) -> Double? {
         guard let workout = activeWorkout, workout.captureDevice == .iPhone,
-              let accountID, recoveredCheckpointSavedAt == nil else { return nil }
+              !isManuallyPaused, let accountID, recoveredCheckpointSavedAt == nil else { return nil }
         return HealthKitManager.shared.strengthSensorHeartRate(workoutID: workout.id,
             ownerID: accountID, at: now)
     }
@@ -6068,12 +6127,16 @@ final class StrengthWorkoutStore: ObservableObject {
         // When the Watch owns HealthKit, its recorded end is authoritative.
         // Local Finish still defaults to the actual tap time.
         let finishDate = completedAt ?? Date()
-        finalizeActualRestIfNeeded(at: finishDate)
+        // A manual pause is not actual between-set rest.
+        finalizeActualRestIfNeeded(at: currentWorkout.manualPausedAt ?? finishDate)
         restStartedAt = nil
         restEndsAt = nil
 
         guard var workout = activeWorkout else { return false }
         completionSaveError = nil
+        if workout.manualPausedAt != nil {
+            guard workout.closeManualPause(at: finishDate) != nil else { return false }
+        }
 
         // A restored phone workout was suspended at its last checkpoint.
         // Closing it without pressing Resume must not count the offline
@@ -6176,7 +6239,7 @@ final class StrengthWorkoutStore: ObservableObject {
               let suspended = recoveredCheckpointSavedAt
         else { return }
 
-        if workout.captureDevice == .iPhone {
+        if workout.captureDevice == .iPhone, workout.manualPausedAt == nil {
             workout.recordRecoveredDowntime(
                 from: suspended, until: Date()
             )

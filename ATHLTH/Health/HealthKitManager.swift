@@ -298,6 +298,12 @@ final class HealthKitManager: ObservableObject {
         capture.start(store: healthStore, configuration: configuration)
     }
 
+    func setStrengthSensorPaused(workoutID: UUID, ownerID: UUID, paused: Bool) {
+        guard #available(iOS 26.0, *), strengthSensorOwner == ownerID,
+              let capture = nativeStrengthCapture, capture.workoutID == workoutID else { return }
+        capture.setPaused(paused)
+    }
+
     func strengthSensorHeartRate(workoutID: UUID, ownerID: UUID, at now: Date = Date()) -> Double? {
         guard #available(iOS 26.0, *), integrationEnabled, strengthSensorOwner == ownerID,
               let capture = nativeStrengthCapture, capture.workoutID == workoutID else { return nil }

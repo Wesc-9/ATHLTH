@@ -850,6 +850,10 @@ struct StrengthWorkoutLog: Identifiable, Codable, Hashable {
     /// Exact pause windows for HealthKit; optional for existing history.
     /// A second save/recovery cannot insert the same offline pause twice.
     var recoveryPauseIntervals: [DateInterval]? = nil
+    /// Open manual pause; persisted with the original workout, not a second timer.
+    var manualPausedAt: Date? = nil
+    var resumeTimedSetAfterManualPause: Bool? = nil
+    var resumeEffortAfterManualPause: Bool? = nil
     /// One Watch-owned cross-training workout may contain timed outdoor GPS
     /// segments. Optional keeps all earlier strength checkpoints decodable.
     var isOutdoorHybrid: Bool? = nil
@@ -878,10 +882,31 @@ struct StrengthWorkoutLog: Identifiable, Codable, Hashable {
         at now: Date = Date(),
         suspendedAt: Date? = nil
     ) -> TimeInterval {
-        let end = endedAt ?? suspendedAt ?? now
+        let end = endedAt ?? ([suspendedAt, manualPausedAt].compactMap { $0 }.min() ?? now)
         let inactive = excludedRecoverySeconds ?? 0
         let excluded = inactive.isFinite ? max(inactive, 0) : 0
         return max(end.timeIntervalSince(startedAt) - excluded, 0)
+    }
+
+    mutating func beginManualPause(at date: Date) -> Bool {
+        guard captureDevice == .iPhone, endedAt == nil, manualPausedAt == nil,
+              date >= startedAt, date.timeIntervalSinceReferenceDate.isFinite else { return false }
+        manualPausedAt = date
+        return true
+    }
+
+    /// Use the same merged exclusion windows as offline recovery and HealthKit
+    /// export. This avoids double-counting a restart during a manual pause.
+    @discardableResult
+    mutating func closeManualPause(at date: Date) -> TimeInterval? {
+        guard let start = manualPausedAt, date >= start,
+              date.timeIntervalSinceReferenceDate.isFinite else { return nil }
+        let duration = date.timeIntervalSince(start)
+        recordRecoveredDowntime(from: start, until: date)
+        manualPausedAt = nil
+        resumeTimedSetAfterManualPause = nil
+        resumeEffortAfterManualPause = nil
+        return duration
     }
 
     /// Reconcile overlapping/retried crash checkpoints, retaining the

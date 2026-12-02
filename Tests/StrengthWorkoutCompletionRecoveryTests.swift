@@ -4,6 +4,32 @@ import XCTest
 
 final class StrengthWorkoutCompletionRecoveryTests: XCTestCase {
     @MainActor
+    func testManualStrengthPauseExcludesOnlyExplicitPauseAndKeepsWorkoutIdentity() throws {
+        let owner = UUID()
+        defer {
+            UserDefaults.standard.removeObject(forKey: AccountLocalStorage.key("strengthActive", userID: owner))
+            UserDefaults.standard.removeObject(forKey: AccountLocalStorage.key("strengthHistory", userID: owner))
+            StrengthWorkoutCompletionJournal.remove(userID: owner)
+        }
+        let store = StrengthWorkoutStore()
+        store.switchAccount(owner)
+        store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
+        let original = try XCTUnwrap(store.activeWorkout)
+        let pause = original.startedAt.addingTimeInterval(300)
+        store.toggleManualWorkoutPause(expectedID: original.id, at: pause)
+        let paused = try XCTUnwrap(store.activeWorkout)
+        XCTAssertEqual(paused.manualPausedAt, pause)
+        XCTAssertEqual(store.elapsedSessionSeconds(for: paused, at: pause.addingTimeInterval(120)), 300, accuracy: 0.01)
+        store.toggleManualWorkoutPause(expectedID: original.id, at: pause.addingTimeInterval(120))
+        let resumed = try XCTUnwrap(store.activeWorkout)
+        XCTAssertEqual(resumed.id, original.id)
+        XCTAssertNil(resumed.manualPausedAt)
+        XCTAssertEqual(resumed.excludedRecoverySeconds ?? 0, 120, accuracy: 0.01)
+        XCTAssertEqual(store.elapsedSessionSeconds(for: resumed, at: pause.addingTimeInterval(180)), 360, accuracy: 0.01)
+        store.discardActiveWorkout()
+    }
+
+    @MainActor
     func testDelayedWatchResultCannotEndOrModifyAnotherStrengthSession() throws {
         let owner = UUID()
         defer {

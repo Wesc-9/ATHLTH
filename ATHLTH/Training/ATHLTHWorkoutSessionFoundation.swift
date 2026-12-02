@@ -451,7 +451,7 @@ enum ATHLTHWorkoutSessionFoundation {
         let phase: ATHLTHWorkoutSessionPhase
         if workout.endedAt != nil {
             phase = .completed
-        } else if suspendedAt != nil && workout.captureDevice == .iPhone {
+        } else if (suspendedAt != nil || workout.manualPausedAt != nil) && workout.captureDevice == .iPhone {
             phase = .paused
         } else if isResting {
             phase = .recovery

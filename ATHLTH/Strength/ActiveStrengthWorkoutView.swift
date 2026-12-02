@@ -107,6 +107,25 @@ struct ActiveStrengthWorkoutView: View {
                 } else if let workout = strength.activeWorkout {
                     if finishInProgress && workout.captureDevice == .appleWatch {
                         awaitingWatchFinishPreview(workout)
+                    } else if strength.isManuallyPaused {
+                        ScrollView {
+                            ATHLTHUnifiedCard {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    Label(ATHLTHLocalization.choose(english: "Workout paused", norwegian: "Økten er pauset"),
+                                          systemImage: "pause.fill")
+                                        .font(.headline)
+                                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                    Text(ATHLTHWorkoutSummaryEngine.durationText(strength.elapsedSessionSeconds(for: workout)))
+                                        .font(.system(size: 44, weight: .semibold, design: .rounded))
+                                        .monospacedDigit()
+                                    Text(ATHLTHLocalization.choose(english: "Workout time is stopped", norwegian: "Total økttid er stoppet"))
+                                        .font(.subheadline)
+                                        .foregroundStyle(ATHLTHTrainDesign.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .padding(16)
+                        }
                     } else if workout.exercises.isEmpty {
                         ScrollView {
                             VStack(spacing: 18) {
@@ -823,11 +842,16 @@ struct ActiveStrengthWorkoutView: View {
                         ),
                         subtitle: strengthLiveTopSummary(workout),
                         spotifyExpanded: showingSpotifyControls,
-                        addEnabled: !finishInProgress,
+                        addEnabled: !finishInProgress && !strength.isManuallyPaused,
                         finishDisabled: finishInProgress,
                         anchorsLiveAddMenu: true,
                         liveAddMenuExpanded: showingLiveAddActions,
-                        onOverview: { showingExerciseQueue = true },
+                        onOverview: strength.isManuallyPaused ? nil : { showingExerciseQueue = true },
+                        recordingPaused: strength.isManuallyPaused,
+                        onToggleRecordingPause: strength.supportsManualWorkoutPause ? {
+                            showingLiveAddActions = false
+                            strength.toggleManualWorkoutPause(expectedID: workout.id)
+                        } : nil,
                         onMinimize: {
                             strength.checkpoint()
                             dismiss()
@@ -908,7 +932,7 @@ struct ActiveStrengthWorkoutView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let workout = strength.activeWorkout, !finishInProgress,
-               presentedCompletedWorkoutID == nil, canLogOnIPhone(workout) {
+               presentedCompletedWorkoutID == nil, !strength.isManuallyPaused, canLogOnIPhone(workout) {
                 strengthLiveDock(workout: workout)
             }
         }
@@ -927,7 +951,7 @@ struct ActiveStrengthWorkoutView: View {
                             onSelect: { action in
                                 showingLiveAddActions = false
                                 guard strength.activeWorkout?.id == workoutID,
-                                      !finishInProgress else { return }
+                                      !finishInProgress, !strength.isManuallyPaused else { return }
                                 switch action {
                                 case .exercise: showingExerciseLibrary = true
                                 case .workout: showingAppendWorkout = true
