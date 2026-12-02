@@ -1018,9 +1018,8 @@ enum ATHLTHiPadLiveMetrics {
     static func elapsed(
         _ snapshot: ATHLTHCrossDeviceWorkoutSnapshot, at now: Date
     ) -> TimeInterval {
-        let extra = snapshot.paused == true ? 0 :
-            min(8, max(0, now.timeIntervalSince(snapshot.capturedAt ?? now)))
-        return max(0, snapshot.elapsedSeconds + extra)
+        guard snapshot.elapsedSeconds.isFinite, snapshot.elapsedSeconds >= 0 else { return 0 }
+        return snapshot.elapsedSeconds + clockExtrapolation(snapshot, at: now)
     }
 
     static func remaining(
@@ -1028,9 +1027,18 @@ enum ATHLTHiPadLiveMetrics {
     ) -> TimeInterval? {
         guard let remaining = snapshot.runningStepRemainingSeconds,
               remaining.isFinite, remaining >= 0 else { return nil }
-        let extra = snapshot.paused == true ? 0 :
-            min(8, max(0, now.timeIntervalSince(snapshot.capturedAt ?? now)))
-        return max(0, remaining - extra)
+        return max(0, remaining - clockExtrapolation(snapshot, at: now))
+    }
+
+    /// Only interpolate a few seconds from a confirmed running snapshot.
+    /// Missing state or impossible source timestamps never advance a clock.
+    static func clockExtrapolation(
+        _ snapshot: ATHLTHCrossDeviceWorkoutSnapshot, at now: Date
+    ) -> TimeInterval {
+        guard snapshot.paused == false, let captured = snapshot.capturedAt else { return 0 }
+        let age = now.timeIntervalSince(captured)
+        guard age.isFinite, age >= 0 else { return 0 }
+        return min(8, age)
     }
 
     static func isDelayed(
@@ -1158,8 +1166,7 @@ enum ATHLTHGymModeClock {
               captured.timeIntervalSince1970.isFinite else { return nil }
         let initial = deadline.timeIntervalSince(captured)
         guard initial > 0, initial <= 86_400 else { return nil }
-        let extra = snapshot.paused == true ? 0 : min(8, max(0, now.timeIntervalSince(captured)))
-        return max(0, initial - extra)
+        return max(0, initial - ATHLTHiPadLiveMetrics.clockExtrapolation(snapshot, at: now))
     }
 
     static func fraction(remaining: TimeInterval?, duration: TimeInterval?) -> Double? {
