@@ -183,12 +183,8 @@ struct ATHLTHCompetitionExercisePicker: View {
             onSelect(item)
             return
         }
-        if canDraftHold(item) {
-            added.insert(item.id)
-            onSelect(item)
-            return
-        }
-        guard item.metric == "repetitions",
+        let holdOnly = canDraftHold(item)
+        guard item.metric == "repetitions" || holdOnly,
               let entry = library.entry(withID: item.id),
               let sourceID = entry.sourceIdentifier else { return }
         registering = item.id
@@ -197,7 +193,7 @@ struct ATHLTHCompetitionExercisePicker: View {
             do {
                 try await ATHLTHTournamentLobbyCloudService().registerCompetitionExercise(
                     id: item.id, source: entry.source == .repDB ? "repDB" : "athlthCatalog",
-                    sourceIdentifier: sourceID)
+                    sourceIdentifier: sourceID, holdOnly: holdOnly)
                 try Task.checkCancellation()
                 added.insert(item.id)
                 onSelect(item)
@@ -223,7 +219,7 @@ struct ATHLTHCompetitionExercisePicker: View {
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
                     Text(item.isActivityTemplate ? item.resultDescription :
                         browseStrengthCatalog && item.metric == "time"
-                            ? (canDraftHold(item) ? "Lengst holdetid · utkast" : "Tidsbasert · resultatmåling ikke tilgjengelig ennå")
+                            ? (canDraftHold(item) ? "Lengst holdetid" : "Tidsbasert · resultatmåling ikke tilgjengelig ennå")
                             : item.activity.title).font(.caption)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
                 }

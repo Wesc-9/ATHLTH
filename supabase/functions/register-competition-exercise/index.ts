@@ -200,7 +200,7 @@ Deno.serve(async request=>{
   const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:{user},error:authError}=await admin.auth.getUser(auth.slice(7).trim());
   if(authError||!user) return json({error:"Sign-in required"},401);
-  let body: {id?:string; source?:string; sourceIdentifier?:string};
+  let body: {id?:string; source?:string; sourceIdentifier?:string; holdOnly?:boolean};
   try {
     const raw=await request.text();
     if(raw.length>2048) return json({error:"Invalid input"},400);
@@ -236,24 +236,33 @@ Deno.serve(async request=>{
   } catch {return json({error:"Source catalog unavailable"},503);}
   if(id!==body.id.toLowerCase()||!name.trim()||name.length>240||!isStrength(name))
     return json({error:"Identity mismatch"},422);
-  if(isTimed(name,equipment)) return json({error:"Timed exercise requires time scoring"},422);
+  // Static holds use a dedicated measurement contract. Do not register
+  // cardio machines or free training as holds, or dynamic reps as holds.
+  const normalized=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replaceAll("-"," ");
+  const staticHold=["plank","planke","side plank","sideplanke","weighted plank",
+    "plank with weight","planke med vekt","short side plank","six inch hold","6 inch hold",
+    "six inch leg hold","beinhold","hollow hold","hollow body hold","rkc plank","rkc planke",
+    "wall sit","dead hang","l sit","isometric hold"].includes(normalized);
+  const holdOnly=body.holdOnly===true;
+  if(holdOnly ? !staticHold : (staticHold||isTimed(name,equipment)))
+    return json({error:"Exercise requires the correct measurement type"},422);
   // Existing IDs are immutable; an unpublished row is never reactivated.
-  const previous=await admin.from("exercise_catalog").select("id,name,is_published,category")
+  const previous=await admin.from("exercise_catalog").select("id,name,is_published,category,competition_hold_only")
     .eq("id",id).maybeSingle();
   if(previous.error) return json({error:"Catalog unavailable"},503);
   if(previous.data) {
-    if(!previous.data.is_published||
+    if(!previous.data.is_published||previous.data.competition_hold_only!==holdOnly||
        !["strength","core","strength-endurance","carry","conditioning"].includes(previous.data.category))
       return json({error:"Exercise not available for competition"},409);
     return json({id:previous.data.id,name:previous.data.name});
   }
   const result=await admin.from("exercise_catalog").upsert({
-    id,slug,name,category:"strength",source_label:sourceLabel,is_published:true
+    id,slug,name,category:"strength",source_label:sourceLabel,is_published:true,competition_hold_only:holdOnly
   },{onConflict:"id",ignoreDuplicates:true});
   if(result.error) return json({error:"Could not register exercise"},503);
-  const saved=await admin.from("exercise_catalog").select("id,name,is_published,category")
+  const saved=await admin.from("exercise_catalog").select("id,name,is_published,category,competition_hold_only")
     .eq("id",id).maybeSingle();
-  if(saved.error||!saved.data?.is_published||
+  if(saved.error||!saved.data?.is_published||saved.data.competition_hold_only!==holdOnly||
     !["strength","core","strength-endurance","carry","conditioning"].includes(saved.data.category))
     return json({error:"Exercise unavailable"},503);
   return json({id:saved.data.id,name:saved.data.name});

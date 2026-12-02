@@ -587,12 +587,13 @@ struct ATHLTHTournamentCloudService {
         }
         var publicationSettings = draft.competitionSettings
         if !publicationSettings.race.plannedMeasures.isEmpty {
-            guard draft.singleEventMode, draft.exerciseMode == .owner, draft.proofMode == .opponent,
+            guard draft.exerciseMode == .owner, draft.proofMode == .opponent,
                   let publication = publicationSettings.race.manualPublication(
-                    selectedIDs: publicationSettings.selectedExerciseIDs ?? [], allowed: Set(draft.allowedActivities)),
+                    selectedIDs: publicationSettings.selectedExerciseIDs ?? [], allowed: Set(draft.allowedActivities),
+                    singleEvent: draft.singleEventMode),
                   publication.selectedIDs.count == draft.exerciseCount else {
                 throw NSError(domain: "ATHLTHCompetition", code: 3,
-                    userInfo: [NSLocalizedDescriptionKey: "Tilpassede styrkemål krever en gyldig duell eller enkeltkonkurranse."])
+                    userInfo: [NSLocalizedDescriptionKey: "Tilpassede styrkemål krever en gyldig, fast øvelsesliste og manuell registrering."])
             }
             publicationSettings.selectedExerciseIDs = publication.selectedIDs
             publicationSettings.race = publication.rules

@@ -218,6 +218,16 @@ struct ATHLTHCompetitionMeasureDraft: Codable, Hashable, Identifiable {
         }
     }
 
+    var manualResultUnit: String {
+        switch manualMetric {
+        case "kilograms": "kg"
+        case "volume": "kg × reps"
+        case "ratio": "× kroppsvekt"
+        case "time", "fastest_time": "sek"
+        default: "repetisjoner"
+        }
+    }
+
     var manualRuleSummary: String {
         var details = [measure.title]
         if measure.needsReps { details.append("\(repetitions) reps") }
@@ -244,6 +254,7 @@ struct ATHLTHCompetitionMeasureDraft: Codable, Hashable, Identifiable {
               speedToleranceKMH.isFinite, (0.1...5).contains(speedToleranceKMH)
         else { return false }
         if ATHLTHCompetitionMeasure.strength.contains(measure) {
+            if measure == .volume && effectiveLoadMode == .bodyweight { return false }
             return activity == .strength && libraryID != nil && routeID == nil &&
                 !(libraryName ?? "").isEmpty && (libraryName ?? "").count <= 240
         }
@@ -410,7 +421,7 @@ struct ATHLTHManualStrengthAttempt: Codable, Hashable {
 }
 
 struct ATHLTHCompetitionRaceRules: Codable, Hashable {
-    /// Local/template-only until server-side measurement validation is available.
+    /// Explicit per-exercise manual measurements; locked when published.
     var measureDrafts: [ATHLTHCompetitionMeasureDraft]? = nil
     var plannedMeasures: [ATHLTHCompetitionMeasureDraft] { measureDrafts ?? [] }
 
@@ -422,7 +433,8 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
         let rules: ATHLTHCompetitionRaceRules
     }
 
-    func manualPublication(selectedIDs: [UUID], allowed: Set<ATHLTHTournamentActivity>) -> ManualPublication? {
+    func manualPublication(selectedIDs: [UUID], allowed: Set<ATHLTHTournamentActivity>,
+                           singleEvent: Bool = true) -> ManualPublication? {
         guard !plannedMeasures.isEmpty, discipline == .workout, recordingDevice == .any,
               isValid, allowed.contains(.strength),
               !effectiveScoringMode.needsGoal,
@@ -441,7 +453,7 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
         result.exerciseWeights = weights
         result.scoringMode = effectiveScoringMode
         result.scoringGoals = nil
-        result.exerciseScoringVersion = 2
+        result.exerciseScoringVersion = singleEvent ? 2 : nil
         return ManualPublication(selectedIDs: combined, rules: result)
     }
 

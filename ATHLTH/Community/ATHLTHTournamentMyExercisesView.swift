@@ -3,6 +3,7 @@ import SwiftUI
 /// Exercise deadlines belong to the actual match, not a generic tournament
 /// calendar. One missing completion causes a walkover after the server cutoff.
 struct ATHLTHTournamentMyExercisesView: View {
+    @EnvironmentObject private var session: AppSessionStore
     let tournament: ATHLTHTournamentRemote
     let matches: [ATHLTHTournamentRemoteMatch]
     let userID: UUID
@@ -115,6 +116,22 @@ struct ATHLTHTournamentMyExercisesView: View {
             await reload()
         }
         .fullScreenCover(item: $reportSlot) { slot in
+            if let candidate = candidates.first(where: { $0.id == slot.candidateID }),
+               let rule = tournament.raceRules.manualStrengthRule(libraryID: candidate.exerciseID) {
+                NavigationStack {
+                    Form {
+                        ATHLTHManualStrengthReportFields(rule: rule, unit: rule.manualResultUnit,
+                            enabled: session.signedIn && session.profile.userID == userID &&
+                                slot.state == "pending" && slot.scheduledAt <= Date() && slot.deadlineAt > Date()) { attempts, note in
+                                    try await cloud.submitManualStrength(slotID: slot.id, attempts: attempts, evidence: note)
+                                    reportSlot = nil
+                                    await reload()
+                                }
+                    }
+                    .navigationTitle("Registrer resultat").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { reportSlot = nil } } }
+                }
+            } else {
             ATHLTHTournamentExerciseEvidenceSheet(
                 requiresVerifiedWorkout: tournament.raceRules.discipline == .sprint,
                 measuredMetric: tournament.raceRules.scoringMode == nil ? nil : candidates.first(where: { $0.id == slot.candidateID }).map { exerciseMetrics[$0.lookupID] ?? "repetitions" },
@@ -132,6 +149,7 @@ struct ATHLTHTournamentMyExercisesView: View {
                     try await cloud.completeExercise(slotID: slot.id, evidence: note, sourceWorkoutID: sourceWorkoutID)
                 }
                 await reload()
+            }
             }
         }
     }

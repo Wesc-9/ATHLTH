@@ -908,7 +908,7 @@ private struct ATHLTHSharedExerciseReportSheet: View {
 /// Typed fields for the locked competition rule. Raw points are never editable.
 /// No health data is uploaded by this form, including body mass unless the
 /// athlete explicitly enters it for a relative-strength attempt.
-private struct ATHLTHManualStrengthReportFields: View {
+struct ATHLTHManualStrengthReportFields: View {
     struct SetInput: Identifiable {
         let id = UUID()
         var reps = ""

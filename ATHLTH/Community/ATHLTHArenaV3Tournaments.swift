@@ -178,9 +178,10 @@ struct ATHLTHTournamentCreator: View {
     @State private var exerciseActivities: [UUID: ATHLTHTournamentActivity] = [:]
     private var usesExplicitExercises: Bool { isRematch || competitionSettings.selectedExerciseIDs != nil || competitionSettings.race.effectiveScoringMode.needsGoal }
     private var manualPublicationReady: Bool {
-        isSingleEvent && exerciseMode == .owner && proofMode == .opponent &&
+        exerciseMode == .owner && proofMode == .opponent &&
         competitionSettings.race.manualPublication(
-            selectedIDs: competitionSettings.selectedExerciseIDs ?? [], allowed: allowedActivities) != nil
+            selectedIDs: competitionSettings.selectedExerciseIDs ?? [], allowed: allowedActivities,
+            singleEvent: isSingleEvent) != nil
     }
 
     private var scoringValid: Bool {
@@ -417,7 +418,7 @@ struct ATHLTHTournamentCreator: View {
         if allowedActivities.isEmpty { return "Velg minst én gren." }
         if !ATHLTHTournamentActivity.canCreate(with: allowedActivities) { return "Fjern grener som ikke er tilgjengelige ennå." }
         if isDuel && participantCount != 2 { return "Velg én motstander." }
-        if !plannedMeasures.isEmpty && !manualPublicationReady { return "Tilpassede styrkemål krever en enkeltkonkurranse eller duell, manuelt resultat og gyldige øvelser." }
+        if !plannedMeasures.isEmpty && !manualPublicationReady { return "Tilpassede styrkemål krever manuelt resultat, en fast øvelsesliste og gyldige måleregler." }
         if usesExplicitExercises && totalExerciseCount == 0 { return "Legg til minst én konkurranseøvelse." }
         if !scoringValid { return "Kontroller øvelser, mål og resultatgodkjenning." }
         if !competitionSettings.environmentsCanPublish(activities: allowedActivities) {
@@ -1049,6 +1050,19 @@ struct ATHLTHTournamentCreator: View {
             if mode != "none", !clean.isEmpty, !(pace.map { (60...3600).contains($0) } ?? false) {
                 errorMessage = "Angi et gyldig måltempo, for eksempel 5:30/km, eller la feltet stå tomt."
                 return
+            }
+            // Re-register timed identities from older local templates before
+            // publishing. Never send fabricated names or private exercises.
+            for rule in plannedMeasures where rule.measure == .holdTime {
+                guard let id = rule.libraryID,
+                      let entry = exerciseLibrary.entry(withID: id),
+                      entry.source != .custom,
+                      let sourceID = entry.sourceIdentifier else {
+                    throw URLError(.resourceUnavailable)
+                }
+                try await ATHLTHTournamentLobbyCloudService().registerCompetitionExercise(
+                    id: id, source: entry.source == .repDB ? "repDB" : "athlthCatalog",
+                    sourceIdentifier: sourceID, holdOnly: true)
             }
             let publishedID = try await tournamentCloud.create(from: makeDraft(), paceMode: mode, paceSeconds: pace)
             onPublished?(publishedID)
@@ -2634,6 +2648,7 @@ private struct ATHLTHCompetitionMeasureEditor: View {
                             Button {
                                 draft.measure = option
                                 if option == .repsAtWeight { draft.loadMode = .shared }
+                                if option == .volume && draft.loadMode == .bodyweight { draft.loadMode = .individual }
                             } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: option == .holdTime || option.needsDuration ? "timer" :
@@ -2678,11 +2693,11 @@ private struct ATHLTHCompetitionMeasureEditor: View {
                             Text("Kun distansen i dragene inngår i resultatet.").font(.caption)
                         }
                     }.padding(15).frame(maxWidth: .infinity, alignment: .leading).background(ATHLTHArenaV3Style.panel())
-                    if draft.libraryID != nil && draft.acceptsFixedLoad {
+                    if draft.libraryID != nil && draft.manualMetric != nil {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Belastning").font(.headline)
-                            if draft.measure != .repsAtWeight {
-                                ForEach(ATHLTHCompetitionLoadMode.allCases, id: \.self) { mode in
+                            if draft.acceptsFixedLoad && draft.measure != .repsAtWeight {
+                                ForEach(ATHLTHCompetitionLoadMode.allCases.filter { draft.measure != .volume || $0 != .bodyweight }, id: \.self) { mode in
                                     Button {
                                         draft.loadMode = mode
                                     } label: {
@@ -2697,8 +2712,11 @@ private struct ATHLTHCompetitionMeasureEditor: View {
                                     .accessibilityAddTraits(draft.effectiveLoadMode == mode ? [.isSelected] : [])
                                 }
                             }
-                            if draft.effectiveLoadMode == .shared {
+                            if draft.acceptsFixedLoad && draft.effectiveLoadMode == .shared {
                                 numberField("Felles vekt (kg)", value: $draft.kilograms)
+                                Text("Samme avtalte belastning for alle deltakere.").font(.caption)
+                            }
+                            if !draft.acceptsFixedLoad || draft.effectiveLoadMode == .shared || draft.measure == .volume {
                                 Picker("Vektregistrering", selection: Binding(
                                     get: { draft.loadBasis ?? .totalKilograms },
                                     set: { draft.loadBasis = $0 })) {
@@ -2706,7 +2724,6 @@ private struct ATHLTHCompetitionMeasureEditor: View {
                                         Text(basis.localizedTitle).tag(basis)
                                     }
                                 }.pickerStyle(.menu)
-                                Text("Samme avtalte belastning for alle deltakere.").font(.caption)
                             }
                         }.padding(15).frame(maxWidth: .infinity, alignment: .leading)
                             .background(ATHLTHArenaV3Style.panel())
