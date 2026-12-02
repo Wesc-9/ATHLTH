@@ -425,6 +425,9 @@ struct ATHLTHiPadStudioRootView: View {
                 } else {
                     ATHLTHStudioStandaloneWorkoutDetailView(workoutID: workout.id, onStartSharedWorkout: { _, device in
                         relayApprovedStudioSharedWorkout(workoutID: workout.id, device: device)
+                    }, onStartIndividualWorkout: { selected in
+                        selectedStandaloneWorkout = nil
+                        openStudioWorkoutStart(.init(id: "calendar-\(selected.id)", workout: selected, date: selected.scheduledStart ?? .now, planTitle: nil, planID: nil))
                     })
                 }
             }

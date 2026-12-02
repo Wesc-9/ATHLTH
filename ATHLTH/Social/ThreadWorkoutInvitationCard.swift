@@ -776,23 +776,39 @@ struct PlannedWorkoutLobbyView: View {
         return social.profile(for: id)?.resolvedName ?? ATHLTHLocalization.choose(english: "Athlete", norwegian: "Deltaker")
     }
 
+    private func calendarProfile(_ id: UUID) -> SocialProfileCard? {
+        if id == session.profile.userID {
+            let own = session.profile
+            return SocialProfileCard(userID: own.userID, username: own.username, displayName: own.displayName,
+                bio: nil, avatarURL: own.avatarURL?.absoluteString, profileVisibility: nil, createdAt: nil, updatedAt: nil)
+        }
+        return social.profile(for: id)
+    }
+
     private var lobbyMarkers: [ATHLTHLobbyTrackMarker] {
         let people = lobbyParticipants.filter { $0.state != .declined }
         if !people.isEmpty {
             return people.map { person in
-                .workout(person: person, profile: social.profile(for: person.userID),
+                 .workout(person: person, profile: calendarProfile(person.userID),
                          state: lobbyCompanion.liveStates.first { $0.sessionID == person.sessionID && $0.userID == person.userID },
                          targetKilometers: displayedWorkout.targetDistanceKilometers)
             }
         }
         var markers: [ATHLTHLobbyTrackMarker] = [
-            .init(id: organizerID, name: lobbyName(organizerID), profile: social.profile(for: organizerID),
+             .init(id: organizerID, name: lobbyName(organizerID), profile: calendarProfile(organizerID),
                   accepted: true, fraction: 0, status: ATHLTHLocalization.choose(english: "Organizer", norwegian: "Arrangør"))
         ]
         for invite in invitedAthletes where invite.decision != .declined {
-            markers.append(.init(id: invite.id, name: lobbyName(invite.id), profile: social.profile(for: invite.id),
+            markers.append(.init(id: invite.id, name: lobbyName(invite.id), profile: calendarProfile(invite.id),
                                  accepted: invite.decision == .accepted, fraction: 0,
                                  status: invitationStatus(invite.decision).text))
+        }
+        // Show the known invited athlete even while the invitation history
+        // loads or is temporarily unavailable; do not assert acceptance.
+        let knownPartner = workout.sharedSourceOwnerID == nil ? workout.invitedPartnerID : session.profile.userID
+        if let knownPartner, !markers.contains(where: { $0.id == knownPartner }),
+           !invitedAthletes.contains(where: { $0.id == knownPartner && $0.decision == .declined }) {
+            markers.append(.init(id: knownPartner, name: lobbyName(knownPartner), profile: calendarProfile(knownPartner), accepted: false, fraction: 0, status: "Invitert"))
         }
         return markers
     }
@@ -840,7 +856,7 @@ struct PlannedWorkoutLobbyView: View {
                 environment: displayedWorkout.trainTogetherIndoor.map { $0 ? ATHLTHLocalization.choose(english: "Indoors", norwegian: "Innendørs") : ATHLTHLocalization.choose(english: "Outdoors", norwegian: "Utendørs") }
             )
             if compactCalendar && (hasLoaded && loadError == nil || calendarCancelled || calendarCompleted) { lobbyStatus }
-            if hasLoaded { ATHLTHLobbyPeopleCard(markers: lobbyMarkers) }
+            if hasLoaded || compactCalendar { ATHLTHLobbyPeopleCard(markers: lobbyMarkers) }
             if compactCalendar {
                 ATHLTHTrainTogetherSurface {
                     DisclosureGroup(isExpanded: $exercisesExpanded) {
@@ -882,22 +898,31 @@ struct PlannedWorkoutLobbyView: View {
                     if needsSharedApproval && !calendarCancelled && !calendarCompleted {
                         ATHLTHLobbyApprovalAction(title: "Til godkjenning") { showingApprovalRoom = true }
                     }
+                    if openingReadyLobby { ProgressView().controlSize(.small) }
+                    if let launchError { Text(launchError).font(.caption).foregroundStyle(.red) }
                     HStack(spacing: 10) {
                         Button { showingFullLobby = true } label: {
                             Label("Åpne lobby", systemImage: "person.2").frame(maxWidth: .infinity, minHeight: 44)
                         }.buttonStyle(.bordered)
                         if !calendarCancelled && !calendarCompleted && onStartWorkout != nil {
-                            Button {
-                                showingFullLobby = true
-                                if matchingReadyLobbyID != nil { social.presentCoordinatedLobby() }
-                                else if isOrganizer, let friend = inviteeForReadyLobby, canOpenCoordinatedLobby {
-                                    Task { await openReadyLobby(with: friend) }
+                            Menu {
+                                if matchingReadyLobbyID != nil {
+                                    Button("Fortsett til klar-lobby", systemImage: "person.2") { social.presentCoordinatedLobby() }
+                                } else if isOrganizer, let friend = inviteeForReadyLobby {
+                                    Button("Felles oppstart", systemImage: "person.2") { Task { await openReadyLobby(with: friend) } }
+                                        .disabled(!canOpenCoordinatedLobby || social.coordinatedLobbySessionID != nil)
+                                } else {
+                                    Button("Start på iPhone", systemImage: "iphone") { startIndependently(using: .iPhone) }
+                                        .disabled(!canOpenCoordinatedLobby || persistedWorkout == nil || social.coordinatedLobbySessionID != nil)
+                                    Button("Start på Watch", systemImage: "applewatch") { startIndependently(using: .appleWatch) }
+                                        .disabled(!canOpenCoordinatedLobby || persistedWorkout == nil || !watchConnection.isVerifiedForLiveLaunch || social.coordinatedLobbySessionID != nil)
                                 }
+                                if needsSharedApproval { Button("Til godkjenning", systemImage: "checkmark.shield") { showingApprovalRoom = true } }
                             } label: {
                                 Label(matchingReadyLobbyID != nil ? "Fortsett til lobby" : "Start økt", systemImage: "play.fill")
                                     .frame(maxWidth: .infinity, minHeight: 44)
                             }.buttonStyle(.borderedProminent)
-                            .disabled(!canLaunchWorkout || !hasLoaded || loadError != nil)
+                            .disabled(!canLaunchWorkout || !hasLoaded || loadError != nil || openingReadyLobby)
                         }
                     }.padding(.horizontal, 16)
                 }.padding(.vertical, 10).background(ATHLTHTrainTogetherDesign.canvas)

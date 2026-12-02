@@ -10,6 +10,8 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
 
     let workoutID: UUID
     var onStartSharedWorkout: ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
+    var onStartIndividualWorkout: ((PlannedSession) -> Void)? = nil
+    @State private var exercisesExpanded = false
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @State private var showingCheckIn = false
     @State private var showingLobby = false
@@ -66,24 +68,28 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
                 }
             }
             .scrollIndicators(.hidden)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let workout, !editing, !shared, workout.cancelledAt == nil, !workout.isExplicitRestDay,
+                   session.recordedTimes(for: workout.id)?.endedAt == nil, let onStartIndividualWorkout {
+                    Button { dismiss(); onStartIndividualWorkout(workout) } label: {
+                        Label("Start økt", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 46)
+                    }.buttonStyle(.borderedProminent).tint(ATHLTHStudioStyle.ink)
+                    .padding(16).background(ATHLTHStudioStyle.canvas)
+                }
+            }
             .background(ATHLTHStudioStyle.canvas.ignoresSafeArea())
             .navigationTitle(tr("Workout details", "Øktdetaljer"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("Close", "Lukk")) { dismiss() }
+                    if let workout, !shared, isFutureOrToday, !editing, workout.cancelledAt == nil {
+                        Button(tr("Edit", "Rediger")) { beginEdit() }
+                    } else { Button(tr("Close", "Lukk")) { dismiss() } }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    if workout != nil, isFutureOrToday {
-                        if editing {
-                            Button(tr("Save", "Lagre")) { save() }
-                                .fontWeight(.semibold)
-                        } else {
-                            Button(tr("Edit", "Rediger")) {
-                                if shared { showingLobby = true } else { beginEdit() }
-                            }
-                        }
-                    }
+                    if editing {
+                        Button(tr("Save", "Lagre")) { save() }.fontWeight(.semibold)
+                    } else { Button(tr("Done", "Ferdig")) { dismiss() } }
                 }
             }
         }
@@ -215,11 +221,10 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
                     }
                 }.padding(18).background(.white, in: RoundedRectangle(cornerRadius: 20))
             }
-            if !blocks.isEmpty {
-                ATHLTHWorkoutRecipePreview(title: workout.title, summary: "",
-                    category: workout.workoutCategory ?? (workout.kind == .strength ? "strength" : "running"),
-                    symbol: workout.kind.systemImage, difficulty: nil, durationMinutes: workout.durationMinutes,
-                    blocks: blocks, embeddedInDetails: true)
+            ATHLTHTrainTogetherSurface {
+                DisclosureGroup(isExpanded: $exercisesExpanded) {
+                    ATHLTHLobbyExerciseCard(workout: workout, routes: session.savedRoutes) { EmptyView() }
+                } label: { Label("Øvelser og deløkter", systemImage: "list.bullet.rectangle").font(.headline) }
             }
 
             if let notes = workout.notes, !notes.isEmpty {

@@ -111,7 +111,7 @@ struct HomeDailyRecommendedWorkoutSheet: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        HomeDailyRecommendedWorkoutHero(workout: workout)
+                        HomeDailyRecommendedWorkoutHero(workout: workout, isCalendarWorkout: isCalendarWorkout, isCancelled: isCancelled)
 
                         if isCalendarWorkout && !isPlanWorkout {
                             PlannedWorkoutWithdrawalButton(workout: workout)

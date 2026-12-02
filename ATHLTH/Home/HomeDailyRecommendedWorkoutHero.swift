@@ -4,16 +4,15 @@ import SwiftUI
 /// duration and notes rather than synthesizing a second recommendation.
 struct HomeDailyRecommendedWorkoutHero: View {
     let workout: PlannedSession
+    var isCalendarWorkout = false
+    var isCancelled = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(ATHLTHLocalization.choose(
-                english: "TODAY'S RECOMMENDATION",
-                norwegian: "DAGENS ANBEFALING"
-            ))
+            Text(isCancelled ? ATHLTHLocalization.choose(english: "CANCELLED", norwegian: "AVLYST") : isCalendarWorkout ? ATHLTHLocalization.choose(english: "SCHEDULED WORKOUT", norwegian: "PLANLAGT ØKT") : ATHLTHLocalization.choose(english: "TODAY'S RECOMMENDATION", norwegian: "DAGENS ANBEFALING"))
             .font(.caption2.weight(.bold))
             .tracking(1.6)
-            .foregroundStyle(ATHLTHTrainDesign.bronze)
+            .foregroundStyle(isCancelled ? Color.red : ATHLTHTrainDesign.bronze)
 
             HStack(alignment: .center, spacing: 14) {
                 Image(systemName: workout.kind.systemImage)
@@ -32,6 +31,9 @@ struct HomeDailyRecommendedWorkoutHero: View {
                         .foregroundStyle(ATHLTHTrainDesign.ink)
                         .fixedSize(horizontal: false, vertical: true)
 
+                    if isCalendarWorkout, let date = workout.scheduledStart {
+                        Label(date.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar").font(.subheadline).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
                     if let minutes = workout.durationMinutes {
                         Label("\(minutes) min", systemImage: "clock")
                             .font(.subheadline)
