@@ -65,6 +65,7 @@ struct ATHLTHStudioRouteWorkspaceView: View {
                     $0.createdAt < $1.createdAt
                 }?.id
             })
+            .environment(\.athlthStudioFullscreenEditing, true)
             .presentationSizing(.page)
             .presentationDetents([.large])
         }

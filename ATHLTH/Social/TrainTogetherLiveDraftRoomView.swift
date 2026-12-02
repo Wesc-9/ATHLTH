@@ -424,6 +424,12 @@ struct TrainTogetherLiveDraftRoomView: View {
     @StateObject private var lobbyCompanion = SocialWorkoutCompanionStore()
     @State private var editor: EditorSelection?
     @State private var selectedTab: RoomTab = .overview
+    @State private var lobbyWidth: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var showsLobbyRail: Bool {
+        ATHLTHDeviceRole.isIPad && ATHLTHStudioWorkspaceLayout.usesDetailRail(width: lobbyWidth, accessibility: dynamicTypeSize.isAccessibilitySize)
+    }
     @State private var presence: [RoomPresence] = []
     @State private var history: [RoomRevision] = []
     @State private var roomDataError: String?
@@ -544,7 +550,14 @@ struct TrainTogetherLiveDraftRoomView: View {
                     lobbyOverview(workout, draft: draft)
                     ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
                     if canEdit && selectedTab == .workout { presenceStrip(draft) }
-                    tabBar.id("shared-lobby-navigation")
+                    Group {
+                        if showsLobbyRail {
+                            Color.clear.frame(height: 1).accessibilityHidden(true)
+                        } else {
+                            tabBar
+                        }
+                    }
+                    .id("shared-lobby-navigation")
                     if selectedTab == .overview {
                         ATHLTHTrainTogetherSurface {
                             HStack {
@@ -638,6 +651,19 @@ struct TrainTogetherLiveDraftRoomView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .leading, spacing: 0) {
+            if showsLobbyRail && live.draft != nil && live.workout != nil {
+                ATHLTHLobbyNavigationRail(
+                    tabs: [.overview, .workout, .approvals, .chat, .history, .recap],
+                    selection: $selectedTab, title: tabTitle, icon: tabIcon,
+                    onNavigate: { proxy.scrollTo("shared-lobby-navigation", anchor: .top) }
+                )
+                .frame(width: 190)
+            }
+        }
+        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+            if ATHLTHDeviceRole.isIPad { lobbyWidth = width }
         }
         .navigationTitle(tr("Shared workout", "Fellesøkt"))
         .navigationBarTitleDisplayMode(.inline)

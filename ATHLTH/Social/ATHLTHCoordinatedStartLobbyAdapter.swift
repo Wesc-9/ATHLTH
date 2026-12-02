@@ -19,6 +19,12 @@ struct TrainTogetherCreatorLobbyView: View {
     @State private var reminderInFlight: Set<UUID> = []
     @State private var chatPartner: SocialProfileCard?
     @State private var readyTab: ReadyTab = .overview
+    @State private var lobbyWidth: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var showsLobbyRail: Bool {
+        ATHLTHDeviceRole.isIPad && ATHLTHStudioWorkspaceLayout.usesDetailRail(width: lobbyWidth, accessibility: dynamicTypeSize.isAccessibilitySize)
+    }
 
     private enum ReadyTab: String, CaseIterable {
         case overview, exercises, participants, ready
@@ -107,8 +113,14 @@ struct TrainTogetherCreatorLobbyView: View {
                             state: companion.liveStates.first { $0.sessionID == sessionID && $0.userID == person.userID },
                             targetKilometers: session?.invitePayload?.workout.targetDistanceKilometers)
                     })
-                    ATHLTHLobbyTabs(tabs: ReadyTab.allCases, selection: $readyTab, title: { $0.title })
-                        .id("ready-lobby-navigation")
+                    Group {
+                        if showsLobbyRail {
+                            Color.clear.frame(height: 1).accessibilityHidden(true)
+                        } else {
+                            ATHLTHLobbyTabs(tabs: ReadyTab.allCases, selection: $readyTab, title: { $0.title })
+                        }
+                    }
+                    .id("ready-lobby-navigation")
                     if readyTab == .participants {
                         ATHLTHLobbyParticipantManagement {
                             ForEach(Array(participants.enumerated()), id: \.element.id) { index, person in
@@ -147,6 +159,23 @@ struct TrainTogetherCreatorLobbyView: View {
                         }
                 }
             }
+            .safeAreaInset(edge: .leading, spacing: 0) {
+                if showsLobbyRail {
+                    ATHLTHLobbyNavigationRail(tabs: ReadyTab.allCases, selection: $readyTab,
+                        title: { $0.title }, icon: { tab in
+                            switch tab {
+                            case .overview: "square.grid.2x2"
+                            case .exercises: "list.bullet.rectangle"
+                            case .participants: "person.2"
+                            case .ready: "checkmark.circle"
+                            }
+                        }, onNavigate: { proxy.scrollTo("ready-lobby-navigation", anchor: .top) })
+                        .frame(width: 190)
+                }
+            }
+            }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+                if ATHLTHDeviceRole.isIPad { lobbyWidth = width }
             }
             .navigationTitle(
                 ATHLTHLocalization.choose(

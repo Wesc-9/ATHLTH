@@ -723,6 +723,48 @@ struct ATHLTHLobbyTabs<Tab: Hashable>: View {
     }
 }
 
+/// Shared, presentation-only navigation for wide iPad lobbies.
+struct ATHLTHLobbyNavigationRail<Tab: Hashable>: View {
+    let tabs: [Tab]
+    @Binding var selection: Tab
+    let title: (Tab) -> String
+    let icon: (Tab) -> String
+    var onNavigate: () -> Void = {}
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(ATHLTHLocalization.choose(english: "LOBBY", norwegian: "LOBBY"))
+                    .font(.caption2.weight(.semibold))
+                    .tracking(1.5)
+                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                    .padding(.bottom, 8)
+                ForEach(tabs, id: \.self) { tab in
+                    Button {
+                        selection = tab
+                        onNavigate()
+                    } label: {
+                        Label(title(tab), systemImage: icon(tab))
+                            .font(.subheadline.weight(selection == tab ? .semibold : .medium))
+                            .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .padding(.horizontal, 10)
+                            .background(selection == tab ? ATHLTHTrainTogetherDesign.accentSoft : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 11))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selection == tab ? .isSelected : [])
+                }
+            }
+            .padding(12)
+        }
+        .frame(maxHeight: .infinity, alignment: .topLeading)
+        .background(ATHLTHTrainTogetherDesign.canvas)
+        .accessibilityIdentifier("athlth-ipad-shared-lobby-navigation")
+    }
+}
+
 /// One workout-content card for planning and coordinated start. Additional
 /// actions belong to the feature adapter, not to the presentation layer.
 struct ATHLTHLobbyExerciseCard<Actions: View>: View {
