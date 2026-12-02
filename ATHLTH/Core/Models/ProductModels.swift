@@ -1154,6 +1154,8 @@ struct PlannedWorkoutMeetingPoint: Codable, Hashable {
     var address: String
     var latitude: Double
     var longitude: Double
+    // Optional for backward-compatible decoding of older workout snapshots.
+    var instructions: String? = nil
 }
 
 /// The workout's private, user-selected training location; separate from

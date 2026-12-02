@@ -44,6 +44,18 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         )
     }
 
+    func testMeetingInstructionsRoundTripAndLegacySnapshot() throws {
+        var source = workout(kind: .strength)
+        source.meetingPoint = PlannedWorkoutMeetingPoint(name: "Gym", address: "Testgata 1",
+            latitude: 63.4, longitude: 10.4, instructions: "Ved hovedinngangen")
+        let snapshot = TrainTogetherLiveDraftStore.invitationSnapshot(source)
+        let decoded = try JSONDecoder().decode(PlannedSession.self, from: JSONEncoder().encode(snapshot))
+        XCTAssertEqual(decoded.meetingPoint?.instructions, "Ved hovedinngangen")
+        let oldJSON = #"{"name":"Gym","address":"Testgata 1","latitude":63.4,"longitude":10.4}"#
+        let legacy = try JSONDecoder().decode(PlannedWorkoutMeetingPoint.self, from: Data(oldJSON.utf8))
+        XCTAssertNil(legacy.instructions)
+    }
+
     func testBothMustApproveTheSameRevisionBeforeReady() throws {
         let session = workout(kind: .running)
         let pending = try decodedDraft(

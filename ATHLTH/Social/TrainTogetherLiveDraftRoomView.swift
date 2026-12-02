@@ -1078,6 +1078,12 @@ struct TrainTogetherLiveDraftRoomView: View {
         VStack(spacing: 8) {
             if let meeting = workout.meetingPoint {
                 ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
+                if let instructions = meeting.instructions, !instructions.isEmpty {
+                    Label(instructions, systemImage: "info.circle")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             if isOwner && canEdit, let draft = live.draft {
                 Button {
@@ -1518,6 +1524,7 @@ private struct SharedWorkoutMeetingPicker: View {
     @Environment(\.dismiss) private var dismiss
     @State private var point: PlannedWorkoutMeetingPoint?
     @State private var query = ""
+    @State private var instructions = ""
     @State private var position: MapCameraPosition = .automatic
     @State private var busy = false
     @State private var error: String?
@@ -1526,6 +1533,7 @@ private struct SharedWorkoutMeetingPicker: View {
     init(initial: PlannedWorkoutMeetingPoint?, onSave: @escaping (PlannedWorkoutMeetingPoint?) async -> String?) {
         _point = State(initialValue: initial)
         _query = State(initialValue: initial?.address ?? initial?.name ?? "")
+        _instructions = State(initialValue: initial?.instructions ?? "")
         self.onSave = onSave
         if let initial {
             _position = State(initialValue: .region(MKCoordinateRegion(
@@ -1561,8 +1569,17 @@ private struct SharedWorkoutMeetingPicker: View {
                     }
                 }
                 .frame(minHeight: 220).clipShape(RoundedRectangle(cornerRadius: 16))
-                if let point { Label(point.name, systemImage: "mappin").font(.subheadline) }
-                Button(tr("Remove meeting point", "Fjern møtested"), role: .destructive) { point = nil }
+                if let point {
+                    Label(point.name, systemImage: "mappin").font(.subheadline)
+                    TextField(tr("Meeting instructions (optional)", "Oppmøtebeskrivelse (valgfritt)"),
+                              text: $instructions, axis: .vertical)
+                        .textFieldStyle(.roundedBorder)
+                        .lineLimit(1...3)
+                }
+                Button(tr("Remove meeting point", "Fjern møtested"), role: .destructive) {
+                    point = nil
+                    instructions = ""
+                }
                     .disabled(busy || point == nil)
                 if let error { Text(error).font(.caption).foregroundStyle(.red) }
             }
@@ -1578,7 +1595,10 @@ private struct SharedWorkoutMeetingPicker: View {
                     Button(tr("Save", "Lagre")) {
                         Task {
                             busy = true
-                            let failure = await onSave(point)
+                            var revised = point
+                            let clean = String(instructions.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+                            revised?.instructions = clean.isEmpty ? nil : clean
+                            let failure = await onSave(revised)
                             busy = false
                             if let failure { error = failure } else { dismiss() }
                         }
