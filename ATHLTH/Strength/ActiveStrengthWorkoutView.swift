@@ -773,6 +773,16 @@ struct ActiveStrengthWorkoutView: View {
                     if !finishInProgress && strength.pendingExecutionQueue.isEmpty { showingExerciseQueue = true }
                 }
             }
+            .onChange(of: strength.isManuallyPaused) { _, paused in
+                if paused {
+                    restCueTask?.cancel()
+                    statusCoachTask?.cancel()
+                    strengthCoach.stop()
+                } else {
+                    scheduleRestCues(for: strength.restEndsAt)
+                    scheduleStatusCoach()
+                }
+            }
             .onChange(
                 of: strength.restEndsAt
             ) { _, newValue in
@@ -1720,7 +1730,7 @@ struct ActiveStrengthWorkoutView: View {
         restCueTask?.cancel()
         restCueTask = nil
 
-        guard let restEndsAt,
+        guard !strength.isManuallyPaused, let restEndsAt,
               let workout =
                 strength.activeWorkout,
               workout.captureDevice ==
@@ -1787,7 +1797,7 @@ struct ActiveStrengthWorkoutView: View {
                     // Busy audio never queues a late number: missing ticks are skipped.
                     var previousNumber: Int? = nil
                     while !Task.isCancelled {
-                        guard strength.restEndsAt == restEndsAt else { return }
+                        guard !strength.isManuallyPaused, strength.restEndsAt == restEndsAt else { return }
                         let remaining = restEndsAt.timeIntervalSinceNow
                         if remaining <= 0 { break }
                         if let number = ATHLTHCoachSecondCountdown.dueNumber(
