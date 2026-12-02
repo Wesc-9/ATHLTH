@@ -1197,10 +1197,15 @@ struct SocialFeedView: View {
     }
 }
 
-private struct SocialActivityCard: View {
+struct SocialActivityCard: View {
     @EnvironmentObject private var social: SocialStore
 
     let item: SocialFeedItem
+    var communityStyle = false
+
+    private var accent: Color {
+        communityStyle ? ATHLTHInsightsStyle.accent : ATHLTHTheme.accent
+    }
 
     @State private var commentText = ""
 
@@ -1236,7 +1241,7 @@ private struct SocialActivityCard: View {
                 Spacer()
 
                 Image(systemName: activityIcon(item.activity.kind))
-                    .foregroundStyle(ATHLTHTheme.accent)
+                    .foregroundStyle(accent)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -1256,7 +1261,7 @@ private struct SocialActivityCard: View {
                         systemImage: "person.2.fill"
                     )
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHTheme.accent)
+                    .foregroundStyle(accent)
                 }
 
                 if let caption = item.activity.metadata?["caption"],
@@ -1336,9 +1341,16 @@ private struct SocialActivityCard: View {
         }
         .padding(15)
         .background(
-            Color(.secondarySystemGroupedBackground),
+            communityStyle ? Color.white : Color(.secondarySystemGroupedBackground),
             in: RoundedRectangle(cornerRadius: 20)
         )
+        .overlay {
+            if communityStyle {
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(ATHLTHInsightsStyle.track, lineWidth: 0.8)
+                    .allowsHitTesting(false)
+            }
+        }
 
     }
 
@@ -1379,7 +1391,7 @@ private struct SocialActivityCard: View {
                             $0.userID == social.currentUserID &&
                             $0.reaction == reaction
                         })
-                            ? ATHLTHTheme.accent.opacity(0.12)
+                            ? accent.opacity(0.12)
                             : Color(.tertiarySystemGroupedBackground),
                         in: Capsule()
                     )
