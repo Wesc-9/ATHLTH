@@ -62,6 +62,7 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertEqual(newPoint?.instructions?.count, 200)
     }
 
+    @MainActor
     func testMeetingInstructionsRoundTripAndLegacySnapshot() throws {
         var source = workout(kind: .strength)
         source.meetingPoint = PlannedWorkoutMeetingPoint(name: "Gym", address: "Testgata 1",
