@@ -95,6 +95,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     let activity: ATHLTHPlannedWorkoutType?
     let hasSelectedRoute: Bool
     let actions: ATHLTHPlannedStudioActions
+    var allowsStrengthForms: Bool = false
     private func onAddRun(_ phase: WorkoutPhaseKind) {
         _ = actions.perform(.addRun(phase))
     }
@@ -232,7 +233,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     @State private var queuedAddAction: AddSheetAction?
     @State private var addSubpageOverride: AddPage?
 
-    private enum AddPage { case root, recovery, runningMode, strengthMode }
+    private enum AddPage { case root, recovery, runningMode, strengthMode, trainingForms }
 
     /// The entry page belongs to the presented item, not a separate state
     /// write that SwiftUI may not observe on the first sheet presentation.
@@ -462,15 +463,19 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 }
                 .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas).ignoresSafeArea())
                 .navigationTitle(ATHLTHLocalization.choose(
-                    english: addPage == .runningMode ? "Running mode" : addPage == .strengthMode ? "Strength mode" : addPage == .recovery ? "Recovery" : "Add to workout",
-                    norwegian: addPage == .runningMode ? "Løpemodus" : addPage == .strengthMode ? "Styrkemodus" : addPage == .recovery ? "Pause" : "Legg til i økten"
+                    english: addPage == .trainingForms ? "Training forms" : addPage == .runningMode ? "Running mode" : addPage == .strengthMode ? "Strength mode" : addPage == .recovery ? "Recovery" : "Add to workout",
+                    norwegian: addPage == .trainingForms ? "Treningsformer" : addPage == .runningMode ? "Løpemodus" : addPage == .strengthMode ? "Styrkemodus" : addPage == .recovery ? "Pause" : "Legg til i økten"
                 ))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        if request.entryPage == .root && addPage != .root {
+                        if addSubpageOverride != nil && addPage != request.entryPage {
                             Button(ATHLTHLocalization.choose(english: "Back", norwegian: "Tilbake")) {
-                                addSubpageOverride = nil
+                                if addPage == .runningMode && request.entryPage == .root && !advanced {
+                                    addSubpageOverride = .trainingForms
+                                } else {
+                                    addSubpageOverride = nil
+                                }
                             }
                         }
                     }
@@ -790,13 +795,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 }
             }
             HStack(spacing: 7) {
-                if activity == .strength {
-                    emptyWorkoutAction(ATHLTHLocalization.choose(english: "Strength mode", norwegian: "Styrkemodus"),
-                        symbol: "square.stack.3d.up", identifier: "athlth-workout-add-strength-mode") { openAddPage(.strengthMode, phase: .main) }
-                } else {
-                    emptyWorkoutAction(ATHLTHLocalization.choose(english: "Running mode", norwegian: "Løpemodus"),
-                        symbol: "timer", identifier: "athlth-workout-add-running-mode") { openAddPage(.runningMode, phase: .main) }
-                }
+                emptyWorkoutAction(ATHLTHLocalization.choose(english: "Training forms", norwegian: "Treningsformer"),
+                    symbol: "square.stack.3d.up", identifier: activity == .strength ? "athlth-workout-add-strength-mode" : "athlth-workout-add-running-mode") { openAddPage(advanced ? .root : .trainingForms, phase: .main) }
                 emptyWorkoutAction(ATHLTHLocalization.choose(english: "Workout", norwegian: "Treningsøkt"),
                     symbol: "books.vertical", identifier: "athlth-workout-choose-from-library") { onAddWorkout(.main) }
                 emptyWorkoutAction(ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"),
@@ -1787,11 +1787,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             }
             addSheetRow(ATHLTHLocalization.choose(english: "Workout", norwegian: "Treningsøkt"), "books.vertical", action: .workout(phase))
             addPageRow(ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"), "pause", page: .recovery)
-            if activity == .strength {
-                addPageRow(ATHLTHLocalization.choose(english: "Strength mode", norwegian: "Styrkemodus"), "square.stack.3d.up", page: .strengthMode)
-            } else {
-                addPageRow(ATHLTHLocalization.choose(english: "Running mode", norwegian: "Løpemodus"), "timer", page: .runningMode)
-            }
+            trainingFormSection(for: phase)
             Divider().padding(.vertical, 4)
             addSheetRow(ATHLTHLocalization.choose(english: "Add other", norwegian: "Legg til annet"), "square.grid.2x2", action: .other(phase))
         } else {
@@ -1813,20 +1809,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     english: "Free strength training", norwegian: "Fri styrketrening"
                 ), "stopwatch", action: .freeStrength(phase)
             )
-            addSheetRow(
-                ATHLTHLocalization.choose(english: "Superset", norwegian: "Supersett"),
-                "square.stack.3d.up", action: .superset(phase)
-            )
-            addSheetRow(
-                WorkoutBlockGroupKind.circuit.title,
-                WorkoutBlockGroupKind.circuit.symbol,
-                action: .circuit(phase)
-            )
-            ForEach([WorkoutBlockGroupKind.emom, .amrap, .dropSet],
-                    id: \.self) { kind in
-                addSheetRow(kind.title, kind.symbol,
-                            action: .strengthMode(phase, kind))
-            }
         }
         if activity != .running {
             addSheetRow(
@@ -1835,11 +1817,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 ), "rectangle.stack", action: .workout(phase)
             )
         }
-        addSheetRow(
-            ATHLTHLocalization.choose(
-                english: "Intervals", norwegian: "Intervallrekke"
-            ), "repeat", action: .intervals(phase)
-        )
+        trainingFormSection(for: phase)
         addSheetRow(
             ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"),
             "pause", action: .rest(phase)
@@ -1861,9 +1839,42 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     }
 
     @ViewBuilder
+    private func trainingFormSection(for phase: WorkoutPhaseKind) -> some View {
+        if advanced {
+            Text(ATHLTHLocalization.choose(english: "TRAINING FORMS", norwegian: "TRENINGSFORMER"))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(bronze)
+                .padding(.top, 8)
+                .accessibilityAddTraits(.isHeader)
+            trainingFormRows(for: phase)
+        } else {
+            addPageRow(ATHLTHLocalization.choose(english: "Training forms", norwegian: "Treningsformer"),
+                       "square.stack.3d.up", page: .trainingForms)
+                .accessibilityIdentifier("athlth-studio-training-forms")
+        }
+    }
+
+    @ViewBuilder
+    private func trainingFormRows(for phase: WorkoutPhaseKind) -> some View {
+        addSheetRow(WorkoutBlockGroupKind.intervals.title, WorkoutBlockGroupKind.intervals.symbol,
+                    action: .intervals(phase))
+        addPageRow(ATHLTHLocalization.choose(english: "Running presets", norwegian: "Intervallmaler"),
+                   "timer", page: .runningMode)
+        if allowsStrengthForms {
+            addSheetRow(WorkoutBlockGroupKind.superset.title, WorkoutBlockGroupKind.superset.symbol, action: .superset(phase))
+            addSheetRow(WorkoutBlockGroupKind.circuit.title, WorkoutBlockGroupKind.circuit.symbol, action: .circuit(phase))
+            ForEach([WorkoutBlockGroupKind.emom, .amrap, .dropSet], id: \.self) { kind in
+                addSheetRow(kind.title, kind.symbol, action: .strengthMode(phase, kind))
+            }
+        }
+    }
+
+    @ViewBuilder
     private func addSubpage(_ page: AddPage, for phase: WorkoutPhaseKind) -> some View {
         switch page {
         case .root: EmptyView()
+        case .trainingForms:
+            trainingFormRows(for: phase)
         case .recovery:
             addSheetRow(ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"), "pause", action: .rest(phase))
             addSheetRow(ATHLTHLocalization.choose(english: "Active rest", norwegian: "Aktiv pause"), "figure.walk", action: .activeRest(phase))
