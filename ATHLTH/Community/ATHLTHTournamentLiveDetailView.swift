@@ -193,7 +193,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                                 .id("calendar-competition-exercises")
                                 eventInformation
                                 if current.status == "active" || current.status == "completed" {
-                                    if current.singleEventMode { singleEventSection }
+                                    if current.singleEventMode { singleEventSection.id("calendar-competition-results") }
                                     else if confirmedEntries.contains(where: { $0.userID == userID && $0.removedAt == nil }) {
                                         ATHLTHTournamentMyExercisesView(tournament: current, matches: matches, userID: userID)
                                     }
@@ -236,7 +236,12 @@ struct ATHLTHTournamentLiveDetailView: View {
                         Button { selection = .lobby; proxy.scrollTo("competition-lobby-navigation", anchor: .top) } label: {
                             Label("Åpne lobby", systemImage: "person.2").frame(maxWidth: .infinity, minHeight: 44)
                         }.buttonStyle(.bordered)
-                        if current.status == "active", myEntry?.response == "accepted", myEntry?.removedAt == nil {
+                        if current.status == "completed" {
+                            Button {
+                                if current.singleEventMode { proxy.scrollTo("calendar-competition-results", anchor: .top) }
+                                else { selection = .standings; proxy.scrollTo("competition-lobby-navigation", anchor: .top) }
+                            } label: { Label("Se resultat", systemImage: "chart.bar.xaxis").frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.borderedProminent)
+                        } else if current.status == "active", myEntry?.response == "accepted", myEntry?.removedAt == nil {
                             Button {
                                 if current.singleEventMode { calendarExercisesExpanded = true; proxy.scrollTo("calendar-competition-exercises", anchor: .top) }
                                 else { selection = .matches; proxy.scrollTo("competition-lobby-navigation", anchor: .top) }

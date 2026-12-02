@@ -16,6 +16,8 @@ struct HomeDailyRecommendedWorkoutSheet: View {
     var isCalendarWorkout = false
     var canStart = true
     var isCancelled = false
+    var isCompleted = false
+    var onResume: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
     var onCancel: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
@@ -208,7 +210,15 @@ struct HomeDailyRecommendedWorkoutSheet: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if canStart && !isCancelled {
+                if isCalendarWorkout && isCompleted {
+                    ATHLTHCalendarRecordedResult(workout: workout, confirmedComplete: true)
+                        .padding(16).background(ATHLTHPlanDesign.canvas)
+                } else if !isCancelled, let onResume {
+                    Button { onResume() } label: {
+                        Label("Fortsett økt", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 46)
+                    }.buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
+                        .padding(16).background(ATHLTHPlanDesign.canvas)
+                } else if canStart && !isCancelled {
                     HomeDailyRecommendedWorkoutActions(
                     // Calendar plan sessions can start directly on either
                     // device; only Coach recommendations open plan details.
@@ -294,6 +304,57 @@ struct PlannedWorkoutWithdrawalButton: View {
                 Text(tr("The shared workout will be cancelled for both participants. Recorded training is kept.",
                         "Fellesøkten avlyses for begge. Registrert trening beholdes."))
             }
+        }
+    }
+}
+
+
+// Calendar actions never infer a result from a title or same-day activity.
+struct ATHLTHCalendarRecordedResult: View {
+    let workout: PlannedSession
+    var confirmedComplete = false
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var health: HealthKitManager
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @EnvironmentObject private var strength: StrengthWorkoutStore
+    @State private var showingResult = false
+
+    private var result: SocialPublishableWorkout? {
+        guard session.signedIn else { return nil }
+        let owner = session.profile.userID
+        if strength.recordingAccountID == owner,
+           let log = strength.workoutHistory.filter({ $0.isFinished && $0.plannedSessionID == workout.id })
+                .max(by: { $0.startedAt < $1.startedAt }) {
+            return SocialPublishableWorkout(strengthWorkout: log)
+        }
+        if phone.recordingAccountID == owner,
+           let log = phone.history.filter({ $0.end != nil && $0.plannedSessionID == workout.id })
+                .max(by: { $0.start < $1.start }) {
+            return SocialPublishableWorkout(phoneWorkout: log)
+        }
+        if let plan = session.activePlan,
+           let id = session.linkedHealthWorkoutID(planID: plan.id, sessionID: workout.id),
+           let summary = health.workouts.first(where: { $0.id == id }) {
+            return SocialPublishableWorkout(summary: summary)
+        }
+        return nil
+    }
+
+    var body: some View {
+        if let result {
+            Button { showingResult = true } label: {
+                Label("Se resultat", systemImage: "chart.bar.xaxis")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }.buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
+                .sheet(isPresented: $showingResult) {
+                    NavigationStack { WorkoutHistoryDetailView(workout: result) }
+                        .presentationDetents([.large])
+                }
+        } else if confirmedComplete || session.recordedTimes(for: workout.id)?.endedAt != nil {
+            Label("Fullført · Resultat ikke tilgjengelig ennå", systemImage: "checkmark.circle")
+                .font(.subheadline).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
         }
     }
 }

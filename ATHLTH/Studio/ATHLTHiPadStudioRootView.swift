@@ -197,6 +197,8 @@ struct ATHLTHiPadStudioRootView: View {
     @State private var trainRequest: ATHLTHTrainNavigationRequest?
     @State private var showingTrain = false
     @State private var studioStartChoice: ATHLTHStudioSchedule.Occurrence?
+    @State private var pendingStandaloneStart: ATHLTHStudioSchedule.Occurrence?
+    @State private var pendingStandaloneResume: PlannedSession?
     @StateObject private var registeredPhone = ATHLTHRegisteredPhoneAvailability()
     @State private var pendingStudioStart: StudioStartAction?
 
@@ -414,7 +416,16 @@ struct ATHLTHiPadStudioRootView: View {
         .fullScreenCover(isPresented: $showingPresentation) {
             ATHLTHStudioPresentationView()
         }
-        .sheet(item: $selectedStandaloneWorkout) { workout in
+        .sheet(item: $selectedStandaloneWorkout, onDismiss: {
+            if let resume = pendingStandaloneResume {
+                pendingStandaloneResume = nil
+                guard ATHLTHStructuredCaptureAdmission.activeWorkoutID == resume.id else { return }
+                studioLocalLaunch = StudioLocalLaunch(workout: ATHLTHUnifiedWorkout.timedNonCardioProjection(from: resume) ?? resume, planID: nil)
+            } else if let start = pendingStandaloneStart {
+                pendingStandaloneStart = nil
+                openStudioWorkoutStart(start)
+            }
+        }) { workout in
             Group {
                 if ATHLTHStudioSharedWorkoutStatus.isShared(workout) {
                     NavigationStack {
@@ -426,8 +437,11 @@ struct ATHLTHiPadStudioRootView: View {
                     ATHLTHStudioStandaloneWorkoutDetailView(workoutID: workout.id, onStartSharedWorkout: { _, device in
                         relayApprovedStudioSharedWorkout(workoutID: workout.id, device: device)
                     }, onStartIndividualWorkout: { selected in
+                        pendingStandaloneStart = .init(id: "calendar-\(selected.id)", workout: selected, date: selected.scheduledStart ?? .now, planTitle: nil, planID: nil)
                         selectedStandaloneWorkout = nil
-                        openStudioWorkoutStart(.init(id: "calendar-\(selected.id)", workout: selected, date: selected.scheduledStart ?? .now, planTitle: nil, planID: nil))
+                    }, onResumeIndividualWorkout: { selected in
+                        pendingStandaloneResume = selected
+                        selectedStandaloneWorkout = nil
                     })
                 }
             }
@@ -1365,6 +1379,8 @@ struct ATHLTHiPadStudioRootView: View {
         selectedWorkout = nil
         pendingWeekTrainLaunch = false
         pendingWeekStandaloneWorkout = nil
+        pendingStandaloneStart = nil
+        pendingStandaloneResume = nil
         selectedStandaloneWorkout = nil
         studioStartChoice = nil
         pendingStudioStart = nil

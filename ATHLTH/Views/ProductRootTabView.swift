@@ -4015,6 +4015,18 @@ struct ATHLTHHomeView: View {
                 return
             }
 
+            // Resume the exact already-running recording, never start a second one.
+            if phoneWorkout.recordingAccountID == session.profile.userID,
+               phoneWorkout.active?.plannedSessionID == persisted.id {
+                phoneWorkout.presentWorkout()
+                return
+            }
+            if strengthWorkout.recordingAccountID == session.profile.userID,
+               strengthWorkout.activeWorkout?.plannedSessionID == persisted.id {
+                strengthWorkout.acknowledgeRecoveredWorkout()
+                showingHomeStrengthWorkout = true
+                return
+            }
             // An existing structured session reopens its original
             // checkpoint, including a projected legacy timed sport.
             if ATHLTHStructuredCaptureAdmission.activeWorkoutID == persisted.id {

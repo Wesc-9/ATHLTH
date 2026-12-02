@@ -598,6 +598,7 @@ struct PlannedWorkoutLobbyView: View {
     // Home retains ownership of the real iPhone/Watch workout engines.
     var onStartWorkout: ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
     var calendarOverview = false
+    var onResumeWorkout: (() -> Void)? = nil
     @State private var showingFullLobby = false
     @State private var exercisesExpanded = false
     private var compactCalendar: Bool { calendarOverview && !showingFullLobby }
@@ -904,7 +905,13 @@ struct PlannedWorkoutLobbyView: View {
                         Button { showingFullLobby = true } label: {
                             Label("Åpne lobby", systemImage: "person.2").frame(maxWidth: .infinity, minHeight: 44)
                         }.buttonStyle(.bordered)
-                        if !calendarCancelled && !calendarCompleted && onStartWorkout != nil {
+                        if calendarCompleted {
+                            ATHLTHCalendarRecordedResult(workout: workout, confirmedComplete: true)
+                        } else if !calendarCancelled, let onResumeWorkout {
+                            Button(action: onResumeWorkout) {
+                                Label("Fortsett økt", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 44)
+                            }.buttonStyle(.borderedProminent)
+                        } else if !calendarCancelled && !calendarCompleted && onStartWorkout != nil {
                             Menu {
                                 if matchingReadyLobbyID != nil {
                                     Button("Fortsett til klar-lobby", systemImage: "person.2") { social.presentCoordinatedLobby() }

@@ -11,6 +11,7 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
     let workoutID: UUID
     var onStartSharedWorkout: ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
     var onStartIndividualWorkout: ((PlannedSession) -> Void)? = nil
+    var onResumeIndividualWorkout: ((PlannedSession) -> Void)? = nil
     @State private var exercisesExpanded = false
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @State private var showingCheckIn = false
@@ -69,8 +70,15 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
             }
             .scrollIndicators(.hidden)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if let workout, !editing, !shared, workout.cancelledAt == nil, !workout.isExplicitRestDay,
-                   session.recordedTimes(for: workout.id)?.endedAt == nil, let onStartIndividualWorkout {
+                if let workout, !editing, session.recordedTimes(for: workout.id)?.endedAt != nil {
+                    ATHLTHCalendarRecordedResult(workout: workout, confirmedComplete: true).padding(16).background(ATHLTHStudioStyle.canvas)
+                } else if let workout, !editing, !shared, workout.cancelledAt == nil,
+                          ATHLTHStructuredCaptureAdmission.activeWorkoutID == workout.id, let onResumeIndividualWorkout {
+                    Button { onResumeIndividualWorkout(workout) } label: {
+                        Label("Fortsett økt", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 46)
+                    }.buttonStyle(.borderedProminent).tint(ATHLTHStudioStyle.ink).padding(16).background(ATHLTHStudioStyle.canvas)
+                } else if let workout, !editing, !shared, workout.cancelledAt == nil, !workout.isExplicitRestDay,
+                   session.recordedTimes(for: workout.id) == nil, let onStartIndividualWorkout {
                     Button { dismiss(); onStartIndividualWorkout(workout) } label: {
                         Label("Start økt", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 46)
                     }.buttonStyle(.borderedProminent).tint(ATHLTHStudioStyle.ink)

@@ -3362,6 +3362,7 @@ private struct HomeWeeklyProgressDaySheet: View {
     @State private var suggestionScheduleNeedsRefresh = false
     @State private var scheduleConfirmation: String?
     @EnvironmentObject private var tournamentCalendar: ATHLTHTournamentCalendarStore
+    @EnvironmentObject private var calendarPhone: IPhoneWorkoutStore
     @State private var selectedInvitationLobby: PlannedSession?
     @State private var selectedCalendarCompetition: UUID?
     @State private var selectedPlannedWorkout: PlannedSession?
@@ -3876,7 +3877,10 @@ private struct HomeWeeklyProgressDaySheet: View {
                         guard selected.cancelledAt == nil, session.recordedTimes(for: selected.id)?.endedAt == nil else { return }
                         selectedInvitationLobby = nil
                         onStartStandaloneWorkout?(selected, device)
-                    }, calendarOverview: true)
+                    }, calendarOverview: true, onResumeWorkout: canResumeCalendarWorkout(workout) ? {
+                        selectedInvitationLobby = nil
+                        onStartStandaloneWorkout?(workout, .iPhone)
+                    } : nil)
                 }
                 .presentationDetents([.fraction(0.85), .large])
             }
@@ -4047,6 +4051,11 @@ private struct HomeWeeklyProgressDaySheet: View {
                     isCalendarWorkout: true,
                     canStart: canLaunchPlannedWorkout(workout),
                     isCancelled: isCancelledPlannedWorkout(workout),
+                    isCompleted: selection.completedPlannedIDs.contains(workout.id) || session.recordedTimes(for: workout.id)?.endedAt != nil,
+                    onResume: canResumeCalendarWorkout(workout) ? {
+                        selectedPlannedWorkout = nil
+                        onStartStandaloneWorkout?(workout, .iPhone)
+                    } : nil,
                     onEdit: canModifyPlannedWorkout(workout)
                         ? { openWorkoutDetailsAfterSheet(workout) } : nil,
                     onCancel: canModifyPlannedWorkout(workout)
@@ -5094,6 +5103,15 @@ private struct HomeWeeklyProgressDaySheet: View {
             return
         }
         scheduleConfirmation = nil
+    }
+
+    private func canResumeCalendarWorkout(_ workout: PlannedSession) -> Bool {
+        guard session.signedIn, onStartStandaloneWorkout != nil, !isCancelledPlannedWorkout(workout),
+              session.recordedTimes(for: workout.id)?.endedAt == nil else { return false }
+        let owner = session.profile.userID
+        return (calendarPhone.recordingAccountID == owner && calendarPhone.active?.plannedSessionID == workout.id) ||
+            (strength.recordingAccountID == owner && strength.activeWorkout?.plannedSessionID == workout.id) ||
+            ATHLTHStructuredCaptureAdmission.activeWorkoutID == workout.id
     }
 
     /// Resolve the live plan/standalone record before advertising a start.
