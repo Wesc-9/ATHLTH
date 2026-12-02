@@ -4021,6 +4021,12 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                         configuration
                 )
 
+            // Request the actual Watch heart-rate stream for every sport,
+            // including free walking and recovered HealthKit recordings.
+            if let heartType = HKObjectType.quantityType(forIdentifier: .heartRate) {
+                builder.dataSource?.enableCollection(for: heartType, predicate: nil)
+            }
+
             if configuration.activityType == .play,
                let type = HKObjectType.quantityType(forIdentifier: .distanceWalkingRunning) {
                 builder.dataSource?.enableCollection(for: type, predicate: nil)
@@ -4979,6 +4985,12 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                   !recoveryInProgress, !finishing else { return nil }
 
             // Collect only measured walking/running distance for open sports, without adding a second recorder.
+            // Request the actual Watch heart-rate stream for every sport,
+            // including free walking and recovered HealthKit recordings.
+            if let heartType = HKObjectType.quantityType(forIdentifier: .heartRate) {
+                builder.dataSource?.enableCollection(for: heartType, predicate: nil)
+            }
+
             if configuration.activityType == .play,
                let type = HKObjectType.quantityType(forIdentifier: .distanceWalkingRunning) {
                 builder.dataSource?.enableCollection(for: type, predicate: nil)
@@ -5035,6 +5047,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
             guard workoutSession === session else { return nil }
             captureAppleLiveHeartRateZones(from: builder)
+            refreshCollectedHeartRate(from: builder)
 
             // HealthKit has accepted collection. Do not wait for iPhone
             // mirroring before enabling local GPS, timers and live controls.
@@ -5692,6 +5705,14 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 // Preserve the one-second deadline clock, but do not run
                 // unrelated strength, running or coach work for every sport.
                 let now = Date()
+                // A missed delegate delivery must not hide an already
+                // collected sensor sample. Never invent its timestamp.
+                if self.state == .running,
+                   !ATHLTHCoachSensorFreshness.validHeartRate(
+                       self.heartRate, sampledAt: self.coachHeartRateSampleAt, now: now
+                   ), Int(elapsed) % 5 == 0 {
+                    self.refreshCollectedHeartRate(from: builder)
+                }
                 if self.kind == .running {
                     self.evaluateIndoorSuggestion(now: now)
                 }
@@ -10132,6 +10153,28 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
     }
 
+    private func refreshCollectedHeartRate(from builder: HKLiveWorkoutBuilder) {
+        guard let heartType = HKObjectType.quantityType(forIdentifier: .heartRate),
+              let statistics = builder.statistics(for: heartType),
+              let quantity = statistics.mostRecentQuantity(),
+              let sampledAt = statistics.mostRecentQuantityDateInterval()?.end else { return }
+        let unit = HKUnit.count().unitDivided(by: .minute())
+        let latest = quantity.doubleValue(for: unit)
+        guard latest.isFinite, (30...240).contains(latest),
+              sampledAt.timeIntervalSinceNow <= 2,
+              startedAt.map({ sampledAt >= $0 }) ?? false,
+              coachHeartRateSampleAt.map({ sampledAt >= $0 }) ?? true else { return }
+        coachHeartRateSampleAt = sampledAt
+        captureAppleLiveHeartRateZones(from: builder)
+        let average = statistics.averageQuantity()?.doubleValue(for: unit)
+        let maximum = statistics.maximumQuantity()?.doubleValue(for: unit)
+        publish {
+            if self.heartRate != latest { self.heartRate = latest }
+            if let average, self.averageHeartRate != average { self.averageHeartRate = average }
+            if let maximum, self.maxHeartRate != maximum { self.maxHeartRate = maximum }
+        }
+    }
+
     private func updateStatistics(
         _ types: Set<HKSampleType>,
         builder: HKLiveWorkoutBuilder
@@ -10154,23 +10197,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             HKObjectType.quantityType(forIdentifier: $0)
         }
 
-        if let heartType, types.contains(heartType),
-           let statistics = builder.statistics(for: heartType),
-           let latestQuantity = statistics.mostRecentQuantity() {
-            let unit = HKUnit.count().unitDivided(by: .minute())
-            let latest = latestQuantity.doubleValue(for: unit)
-            coachHeartRateSampleAt = statistics.mostRecentQuantityDateInterval()?.end
-            captureAppleLiveHeartRateZones(from: builder)
-            let average = statistics.averageQuantity()?.doubleValue(for: unit)
-            let maximum = statistics.maximumQuantity()?.doubleValue(for: unit)
-
-            // Keep the sample's freshness even when its value is identical.
-            // Only changed observable values need to invalidate SwiftUI.
-            publish {
-                if self.heartRate != latest { self.heartRate = latest }
-                if let average, self.averageHeartRate != average { self.averageHeartRate = average }
-                if let maximum, self.maxHeartRate != maximum { self.maxHeartRate = maximum }
-            }
+        if let heartType, types.contains(heartType) {
+            refreshCollectedHeartRate(from: builder)
         }
 
         if kind == .running, usesOutdoorGPS, state == .running,
