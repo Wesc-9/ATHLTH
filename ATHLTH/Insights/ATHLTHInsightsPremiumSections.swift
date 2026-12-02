@@ -283,189 +283,190 @@ enum ATHLTHInsightsMuscleRanking {
     }
 }
 
-struct ATHLTHInsightsMuscleCard: View {
-    let summary: ATHLTHInsightsMuscleSummary
-    @State private var showAllMuscles = false
+/// One presentation scale for the shared recovery engine. Unknown groups
+/// remain neutral; the colors indicate an estimate, not a diagnosis.
+enum ATHLTHMuscleRecoveryPresentation {
+    static let groups = ["Chest", "Back", "Lower Back", "Shoulders", "Arms",
+                         "Core", "Glutes", "Adductors", "Hip Flexors",
+                         "Quads", "Hamstrings", "Calves", "Shins"]
 
-    private let concentrated = Color(red: 0.79, green: 0.29, blue: 0.26)
-    private let active = Color(red: 0.66, green: 0.50, blue: 0.32)
-    private let elevated = Color(red: 0.86, green: 0.52, blue: 0.22)
-
-    private func tint(for muscle: ATHLTHInsightsMuscleFocus) -> Color {
-        if muscle.needsLoadBalanceAttention { return concentrated }
-        return muscle.percentage >= 60 ? elevated : active
+    static func percent(_ status: MuscleRecoveryStatus) -> Int {
+        Int((status.readinessScore * 100).rounded())
     }
 
-    var body: some View {
-        // Compute muscle ranking once per render; the same result drives the
-        // empty state, map colors and most/least-trained summaries.
-        let allMuscles = ATHLTHInsightsMuscleRanking.all(summary)
-        let most = Array(allMuscles.prefix(2))
-        let mostRegions = Set(most.map(\.region))
-        let least = Array(allMuscles.reversed().filter {
-            !mostRegions.contains($0.region)
-        }.prefix(2))
-        let atlasTints = Dictionary(uniqueKeysWithValues: allMuscles.map {
-            ($0.region, tint(for: $0))
-        })
+    static func tint(_ percent: Int) -> Color {
+        switch percent {
+        case 90...: return Color(red: 0.68, green: 0.53, blue: 0.34)
+        case 70..<90: return Color(red: 0.78, green: 0.64, blue: 0.40)
+        case 40..<70: return Color(red: 0.86, green: 0.52, blue: 0.22)
+        default: return Color(red: 0.79, green: 0.29, blue: 0.26)
+        }
+    }
 
-        return VStack(alignment: .leading, spacing: 13) {
+    static func regions(_ group: String) -> [StrengthMuscleRegion] {
+        switch group {
+        case "Chest": return [.chest]
+        case "Back": return [.lats, .traps, .upperBack]
+        case "Lower Back": return [.lowerBack]
+        case "Shoulders": return [.frontDelts, .sideDelts, .rearDelts]
+        case "Arms": return [.biceps, .triceps, .forearms]
+        case "Core": return [.abs, .obliques, .serratus]
+        case "Glutes": return [.glutes, .outerHip]
+        case "Adductors": return [.innerThigh]
+        case "Hip Flexors": return [.hipFlexors]
+        case "Quads": return [.quads]
+        case "Hamstrings": return [.hamstrings]
+        case "Calves": return [.calves]
+        case "Shins": return [.shins]
+        default: return []
+        }
+    }
+}
+
+struct ATHLTHInsightsMuscleCard: View {
+    let statuses: [MuscleRecoveryStatus]
+    @State private var showAllMuscles = false
+
+    var body: some View {
+        let ranked = statuses.sorted {
+            let lhs = ATHLTHMuscleRecoveryPresentation.percent($0)
+            let rhs = ATHLTHMuscleRecoveryPresentation.percent($1)
+            return lhs == rhs ? $0.muscleGroup < $1.muscleGroup : lhs > rhs
+        }
+        let ready = Array(ranked.filter { ATHLTHMuscleRecoveryPresentation.percent($0) >= 90 }.prefix(2))
+        let rest = Array(ranked.reversed().filter { ATHLTHMuscleRecoveryPresentation.percent($0) < 90 }.prefix(2))
+        let byGroup = Dictionary(statuses.map { ($0.muscleGroup, $0) }, uniquingKeysWith: { first, _ in first })
+        var tints: [StrengthMuscleRegion: Color] = [:]
+        for status in ranked {
+            for region in ATHLTHMuscleRecoveryPresentation.regions(status.muscleGroup) {
+                tints[region] = ATHLTHMuscleRecoveryPresentation.tint(ATHLTHMuscleRecoveryPresentation.percent(status))
+            }
+        }
+        let profile = StrengthMuscleProfile(activations: tints.keys.map {
+            StrengthMuscleActivation(region: $0, score: 1)
+        })
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Label(ATHLTHLocalization.choose(
-                    english: "Your muscle balance", norwegian: "Din muskelbalanse"
-                ), systemImage: "figure.strengthtraining.traditional")
-                    .font(.system(size: 19, weight: .semibold, design: .serif))
+                Label(ATHLTHLocalization.choose(english: "Your muscle recovery", norwegian: "Din muskelrestitusjon"),
+                      systemImage: "figure.strengthtraining.traditional")
+                    .font(.system(.title2, design: .serif).weight(.semibold))
                     .foregroundStyle(ATHLTHInsightsStyle.ink)
                 Spacer(minLength: 3)
-                Text(ATHLTHLocalization.choose(
-                    english: "28 days", norwegian: "28 dager"
-                ))
-                .font(.caption2)
-                .foregroundStyle(ATHLTHInsightsStyle.muted)
+                Text(ATHLTHLocalization.choose(english: "14 days", norwegian: "14 dager"))
+                    .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
             }
 
-            if allMuscles.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    StrengthMuscleMapView(
-                        profile: .empty, compact: true, style: .activation,
-                        presentation: .insight,
-                        activationTint: ATHLTHInsightsStyle.accent
-                    )
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 188)
-                    Text(ATHLTHLocalization.choose(
-                        english: "Muscle balance appears after completed strength sessions with recorded muscle metadata.",
-                        norwegian: "Muskelbalansen vises etter fullførte styrkeøkter med registrerte muskelgrupper."
-                    ))
-                    .font(.subheadline)
-                    .foregroundStyle(ATHLTHInsightsStyle.muted)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 14) {
+                    muscleMap(profile, tints: tints).frame(width: 144)
+                    ranking(ready: ready, rest: rest).frame(minWidth: 145)
                 }
-                .padding(.vertical, 22)
-            } else {
-                HStack(alignment: .center, spacing: 10) {
-                    StrengthMuscleMapView(
-                        // Show every logged region, not just the four summaries.
-                        profile: summary.profile,
-                        compact: true,
-                        style: .activation,
-                        presentation: .insight,
-                        activationTint: active,
-                        regionTints: atlasTints
-                    )
-                    .frame(width: 144, height: 228)
-                    .accessibilityLabel(ATHLTHLocalization.choose(
-                        english: "All logged muscles, colored by relative training concentration",
-                        norwegian: "Alle registrerte muskler, farget etter relativ treningsandel"
-                    ))
-
-                    VStack(alignment: .leading, spacing: 13) {
-                        rankingSection(
-                            title: ATHLTHLocalization.choose(
-                                english: "MOST TRAINED", norwegian: "MEST TRENT"
-                            ),
-                            rows: most
-                        )
-                        if !least.isEmpty {
-                            rankingSection(
-                                title: ATHLTHLocalization.choose(
-                                    english: "LEAST TRAINED", norwegian: "MINST TRENT"
-                                ),
-                                rows: least
-                            )
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(spacing: 12) {
+                    muscleMap(profile, tints: tints).frame(maxWidth: 220)
+                    ranking(ready: ready, rest: rest)
                 }
+            }
 
-                HStack(spacing: 5) {
-                    Circle().fill(active).frame(width: 7, height: 7)
-                    Text(ATHLTHLocalization.choose(
-                        english: "Used", norwegian: "Brukt"))
-                    Circle().fill(elevated).frame(width: 7, height: 7)
-                    Text(ATHLTHLocalization.choose(
-                        english: "High", norwegian: "Høyt"))
-                    Circle().fill(concentrated).frame(width: 7, height: 7)
-                    Text(ATHLTHLocalization.choose(
-                        english: "Relative emphasis", norwegian: "Relativt mye"))
-                }
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(ATHLTHInsightsStyle.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { legend }
+                VStack(alignment: .leading, spacing: 5) { legend }
+            }
+            .font(.caption2)
+            .foregroundStyle(ATHLTHInsightsStyle.muted)
 
-                DisclosureGroup(isExpanded: $showAllMuscles) {
-                    VStack(spacing: 10) {
-                        ForEach(allMuscles) { muscle in
-                            muscleRow(muscle)
-                        }
+            DisclosureGroup(isExpanded: $showAllMuscles) {
+                VStack(spacing: 12) {
+                    ForEach(ATHLTHMuscleRecoveryPresentation.groups, id: \.self) { group in
+                        muscleRow(group, percent: byGroup[group].map(ATHLTHMuscleRecoveryPresentation.percent))
                     }
-                    .padding(.top, 12)
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(ATHLTHLocalization.choose(
-                            english: "All trained muscles", norwegian: "Alle trente muskler"))
-                        Spacer(minLength: 0)
-                        Text("\(allMuscles.count)")
-                            .font(.caption.monospacedDigit())
-                    }
+                }.padding(.top, 12)
+            } label: {
+                Text(ATHLTHLocalization.choose(english: "All muscle groups", norwegian: "Alle muskelgrupper"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHInsightsStyle.ink)
-                }
-                .tint(ATHLTHInsightsStyle.accent)
-                .padding(12)
-                .background(ATHLTHInsightsStyle.canvas,
-                            in: RoundedRectangle(cornerRadius: 15))
-
-                Text(ATHLTHLocalization.choose(
-                    english: "Estimated training activity from \(summary.sessionCount) strength sessions in 28 days. Older sessions count less. Compared with your prior training when available, otherwise a conservative reference. 100% is not muscle exhaustion. Red is not a diagnosis. Unlogged areas stay neutral.",
-                    norwegian: "Anslått treningsmengde fra \(summary.sessionCount) styrkeøkter på 28 dager. Eldre økter teller mindre. Sammenlignes med din historikk når mulig, ellers et nøkternt referansenivå. 100 % betyr ikke utmattet muskel. Rødt er ingen diagnose. Uregistrerte muskler er nøytrale."
-                ))
-                .font(.caption2)
-                .foregroundStyle(ATHLTHInsightsStyle.muted)
-                .fixedSize(horizontal: false, vertical: true)
             }
+            .tint(ATHLTHInsightsStyle.accent)
+            .padding(12)
+            .background(ATHLTHInsightsStyle.canvas, in: RoundedRectangle(cornerRadius: 15))
+
+            Text(ATHLTHLocalization.choose(
+                english: "Estimated recovery from the last 14 days of recorded training and check-ins. 100% means no remaining estimated load, not a guarantee that training is safe. Unknown groups remain neutral.",
+                norwegian: "Estimert restitusjon fra de siste 14 dagenes registrerte trening og innsjekk. 100 % betyr ingen gjenværende estimert belastning, ikke en garanti for at trening er trygg. Ukjente grupper er nøytrale."
+            ))
+            .font(.caption2).foregroundStyle(ATHLTHInsightsStyle.muted)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(17)
         .athlthInsightsSurface()
     }
 
-    private func rankingSection(
-        title: String, rows: [ATHLTHInsightsMuscleFocus]
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(title)
-                .font(.system(size: 10, weight: .bold))
-                .tracking(0.9)
+    private func muscleMap(_ profile: StrengthMuscleProfile, tints: [StrengthMuscleRegion: Color]) -> some View {
+        StrengthMuscleMapView(profile: profile, compact: true, style: .activation,
+                              presentation: .insight, activationTint: ATHLTHInsightsStyle.accent,
+                              regionTints: tints)
+            .frame(height: 190)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Estimated recovery by muscle group", norwegian: "Estimert restitusjon per muskelgruppe"))
+    }
+
+    private func ranking(ready: [MuscleRecoveryStatus], rest: [MuscleRecoveryStatus]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            rankingSection(ATHLTHLocalization.choose(english: "READY TO TRAIN", norwegian: "KLAR FOR TRENING"), rows: ready)
+            rankingSection(ATHLTHLocalization.choose(english: "NEEDS RECOVERY", norwegian: "TRENGER RESTITUSJON"), rows: rest)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func rankingSection(_ title: String, rows: [MuscleRecoveryStatus]) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title).font(.caption2.weight(.bold)).tracking(0.5)
                 .foregroundStyle(ATHLTHInsightsStyle.muted)
-            ForEach(rows) { muscle in
-                muscleRow(muscle)
+            if rows.isEmpty {
+                Text(statuses.isEmpty
+                     ? ATHLTHLocalization.choose(english: "Not enough data", norwegian: "For lite data")
+                     : ATHLTHLocalization.choose(english: "None in this category", norwegian: "Ingen i denne kategorien"))
+                    .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
+            } else {
+                ForEach(rows) { status in
+                    muscleRow(status.muscleGroup, percent: ATHLTHMuscleRecoveryPresentation.percent(status))
+                }
             }
         }
     }
 
-    private func muscleRow(_ muscle: ATHLTHInsightsMuscleFocus) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(muscle.region.activityDisplayTitle)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.77)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text("\(muscle.percentage)%")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(tint(for: muscle))
+    @ViewBuilder private var legend: some View {
+        legendItem(90, ATHLTHLocalization.choose(english: "Ready", norwegian: "Klar"))
+        legendItem(70, ATHLTHLocalization.choose(english: "Light", norwegian: "Lett"))
+        legendItem(40, ATHLTHLocalization.choose(english: "Moderate", norwegian: "Moderat"))
+        legendItem(0, ATHLTHLocalization.choose(english: "High load", norwegian: "Høy belastning"))
+    }
+
+    private func legendItem(_ percent: Int, _ title: String) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(ATHLTHMuscleRecoveryPresentation.tint(percent)).frame(width: 7, height: 7)
+            Text(title)
+        }
+    }
+
+    private func muscleRow(_ group: String, percent: Int?) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(recoveryCoachMuscleName(group)).font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHInsightsStyle.ink)
+                Spacer(minLength: 0)
+                Text(percent.map { "\($0)%" } ?? "–")
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(percent.map(ATHLTHMuscleRecoveryPresentation.tint) ?? ATHLTHInsightsStyle.muted)
             }
             GeometryReader { geometry in
                 Capsule().fill(ATHLTHInsightsStyle.track)
                     .overlay(alignment: .leading) {
-                        Capsule().fill(tint(for: muscle))
-                            .frame(width: max(2, geometry.size.width *
-                                CGFloat(muscle.percentage) / 100))
+                        if let percent {
+                            Capsule().fill(ATHLTHMuscleRecoveryPresentation.tint(percent))
+                                .frame(width: geometry.size.width * CGFloat(percent) / 100)
+                        }
                     }
-            }
-            .frame(height: 5)
+            }.frame(height: 5)
         }
-        .foregroundStyle(ATHLTHInsightsStyle.ink)
+        .accessibilityElement(children: .combine)
     }
 }
 
