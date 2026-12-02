@@ -105,6 +105,10 @@ struct WatchPersistedWorkoutState: Codable {
     var structuredStepStartElapsedTime: TimeInterval
     var structuredStepStartDistanceMeters: Double
     var awaitingMainStart: Bool? = nil
+    // Preserve actual completed stage evidence through HealthKit recovery.
+    // Optional for older checkpoints; do not synthesize it from plan targets.
+    var recordedRunningSteps: [ATHLTHRecordedRunningStep]? = nil
+    var structuredWorkoutComplete: Bool? = nil
     var ghostRace: WatchGhostRaceTransfer?
     var lapSummaries: [WatchWorkoutLapSummary]
     var lapCount: Int

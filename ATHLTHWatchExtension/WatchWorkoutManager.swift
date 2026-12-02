@@ -4264,6 +4264,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 structuredStepStartDistanceMeters:
                     structuredStepStartDistanceMeters,
                 awaitingMainStart: awaitingMainStart,
+                recordedRunningSteps: recordedStructuredRunSteps,
+                structuredWorkoutComplete: structuredWorkoutComplete,
                 ghostRace:
                     ghostRaceConfiguration,
                 lapSummaries:
@@ -4373,6 +4375,19 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             snapshot
                 .structuredStepStartDistanceMeters
         awaitingMainStart = snapshot.awaitingMainStart ?? false
+        let restoredPlanSteps = snapshot.structuredRunningWorkout?.steps ?? []
+        recordedStructuredRunSteps = []
+        for recorded in snapshot.recordedRunningSteps ?? [] {
+            guard restoredPlanSteps.indices.contains(recorded.index),
+                  recorded.activeSeconds.isFinite, recorded.activeSeconds >= 0,
+                  recorded.distanceMeters.isFinite, recorded.distanceMeters >= 0,
+                  !recordedStructuredRunSteps.contains(where: { $0.index == recorded.index })
+            else { continue }
+            recordedStructuredRunSteps.append(recorded)
+        }
+        structuredWorkoutComplete = snapshot.structuredWorkoutComplete == true &&
+            !restoredPlanSteps.isEmpty &&
+            recordedStructuredRunSteps.count == restoredPlanSteps.count
         lastLapElapsedTime =
             snapshot.lastLapElapsedTime
         lastLapDistanceMeters =
@@ -6461,6 +6476,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
         guard case .advance(let nextIndex) = stageDecision else {
             structuredWorkoutComplete = true
+            persistWorkoutRecoveryState()
             WKInterfaceDevice.current().play(.success)
             let scoped = ATHLTHCoachBoundaryCountdown.forRunningStep(
                 workout.steps, at: finishedIndex, configuration: audioCoachConfiguration
@@ -10089,6 +10105,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                     distanceMeters: step.distanceMeters
                 )
             }
+        snapshot.recordedLiveRunningSteps = structuredRunningWorkout == nil ? nil : recordedStructuredRunSteps
         snapshot.socialCompletedRunningStepIndices = structuredRunningWorkout == nil ? nil : recordedStructuredRunSteps.map(\.index)
         snapshot.socialCompletedStrengthExerciseCount = strengthSession?.exerciseQueue.map {
             $0.filter { $0.isCompleted == true && ($0.skippedSets ?? 0) == 0 }.count

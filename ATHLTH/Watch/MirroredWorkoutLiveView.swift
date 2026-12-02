@@ -89,12 +89,12 @@ struct MirroredWorkoutLiveView: View {
                     metrics: [
                         ATHLTHWorkoutFinishMetric(
                             title: ATHLTHLocalization.choose(english: "Elapsed", norwegian: "Varighet"),
-                            value: "\(Int(max(0, min(snapshot.confirmedActiveDuration, 31_536_000)) / 60)) min",
+                            value: ATHLTHWorkoutSummaryEngine.durationText(snapshot.confirmedActiveDuration),
                             symbol: "clock"
                         ),
                         ATHLTHWorkoutFinishMetric(
                             title: ATHLTHLocalization.choose(english: "Calories", norwegian: "Kalorier"),
-                            value: String(format: "%.0f kcal", max(0, snapshot.activeCalories)),
+                            value: ATHLTHWorkoutSummaryEngine.calorieText(snapshot.activeCalories),
                             symbol: "flame.fill"
                         )
                     ],
