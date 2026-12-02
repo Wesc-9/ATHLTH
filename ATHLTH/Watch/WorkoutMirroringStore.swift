@@ -582,7 +582,7 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
         guard hasActiveMirroredWorkout,
               let snapshot,
               ATHLTHRunningWorkoutAppendPolicy.supportsLiveAppend(snapshot.kind),
-              (snapshot.state == .running || snapshot.state == .paused),
+              snapshot.state == .running,
               let startedAt = snapshot.startedAt,
               let mirroredSession else { return false }
 
