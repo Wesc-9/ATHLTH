@@ -1284,15 +1284,20 @@ enum WorkoutLaunchCoordinator {
                     )
                     : nil
 
-        // A Watch-owned workout speaks through the Watch audio session.
-        // The iPhone mirror is visual/control-only: a phone voice lease
-        // would route routine prompts to the iPhone speaker while Ghost
-        // alerts still came from Watch, splitting the user's headphone
-        // experience across two devices.
+        // Preserve explicit output choices. Ordinary runs may use the
+        // iPhone's connected headphones, but only with an acknowledged
+        // voice lease. Ghost retains its single Watch-owned voice.
         var watchAudioCoach = resolvedAudioCoach
-        watchAudioCoach.preferIPhoneAudioWhenReachable = false
-        watchAudioCoach.useAcknowledgedVoiceLease = false
-        workoutMirroring?.clearIPhoneAudioCoach()
+        watchAudioCoach.outputPreference = preparedGhostRace != nil
+            ? .appleWatch : (resolvedAudioCoach.outputPreference ?? .automatic)
+        watchAudioCoach.preferIPhoneAudioWhenReachable =
+            watchAudioCoach.outputPreference != .appleWatch
+        watchAudioCoach.useAcknowledgedVoiceLease = true
+        if watchAudioCoach.enabled && watchAudioCoach.shouldPreferIPhoneAudioWhenReachable {
+            workoutMirroring?.prepareIPhoneAudioCoach(watchAudioCoach)
+        } else {
+            workoutMirroring?.clearIPhoneAudioCoach()
+        }
 
         let preparedSummary: String = {
             if let advanced = configuration.advancedWorkout {
@@ -1391,11 +1396,16 @@ enum WorkoutLaunchCoordinator {
         // Manual mode retains the existing ready-to-start Watch card.
         if configuration.watchStartMode != .onWatch ||
            relayRequestID != nil {
-            try await watchConnection.startWorkoutOnWatch(
-                .running,
-                indoor: configuration.environment != .outdoor,
-                relayRequestID: relayRequestID
-            )
+            do {
+                try await watchConnection.startWorkoutOnWatch(
+                    .running,
+                    indoor: configuration.environment != .outdoor,
+                    relayRequestID: relayRequestID
+                )
+            } catch {
+                workoutMirroring?.clearIPhoneAudioCoach()
+                throw error
+            }
         }
 
         // The HealthKit Watch request suspends this task. Do not continue
@@ -1634,10 +1644,17 @@ enum WorkoutLaunchCoordinator {
 
         var watchAudioCoach = walkingAudioCoach
 
-        // Walking on Watch uses the same single speaker rule as running.
-        watchAudioCoach.preferIPhoneAudioWhenReachable = false
-        watchAudioCoach.useAcknowledgedVoiceLease = false
-        workoutMirroring?.clearIPhoneAudioCoach()
+        // Capture remains Watch-owned; voice may use iPhone headphones
+        // after a session-bound acknowledgement, never reachability alone.
+        watchAudioCoach.outputPreference = walkingAudioCoach.outputPreference ?? .automatic
+        watchAudioCoach.preferIPhoneAudioWhenReachable =
+            watchAudioCoach.outputPreference != .appleWatch
+        watchAudioCoach.useAcknowledgedVoiceLease = true
+        if watchAudioCoach.enabled && watchAudioCoach.shouldPreferIPhoneAudioWhenReachable {
+            workoutMirroring?.prepareIPhoneAudioCoach(watchAudioCoach)
+        } else {
+            workoutMirroring?.clearIPhoneAudioCoach()
+        }
 
         watchConnection
             .sendAudioCoachConfiguration(
