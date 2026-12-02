@@ -16,7 +16,7 @@ enum OfficialRunningChallengeKind: String, Codable, CaseIterable, Identifiable {
         case .distance: return "Distance"
         case .sessions: return "Run / walk sessions"
         case .minutes: return "Run / walk time"
-        case .streak: return "Run / walk days"
+        case .streak: return ATHLTHLocalization.choose(english: "Consecutive run / walk days", norwegian: "Løpe- eller gådager på rad")
         }
     }
 
@@ -36,11 +36,11 @@ enum OfficialRunningChallengeKind: String, Codable, CaseIterable, Identifiable {
                 ? "\(Int(target)) km"
                 : String(format: "%.1f km", target)
         case .sessions:
-            return "\(Int(target.rounded())) workouts"
+            return "\(Int(target.rounded())) " + ATHLTHLocalization.choose(english: "workouts", norwegian: "økter")
         case .minutes:
             return "\(Int(target.rounded())) min"
         case .streak:
-            return "\(Int(target.rounded())) days"
+            return "\(Int(target.rounded())) " + ATHLTHLocalization.choose(english: "consecutive days", norwegian: "dager på rad")
         }
     }
 
@@ -1234,29 +1234,80 @@ private struct OfficialWeeklyCoverRecipe {
 
 private enum OfficialWeeklyNorwegianCopy {
     static func title(_ title: String) -> String {
-        guard ATHLTHLocalization.choose(english: "en", norwegian: "no") == "no" else { return title }
+        guard ATHLTHLocalization.isNorwegian else { return title }
         switch title {
-        case "Weekend Plus": return "Helgepluss"
+        case "Distance Builder": return "Bygg distanse"
+        case "Consistency Four": return "Fire økter"
+        case "Time on Feet": return "Tid i bevegelse"
+        case "Five-Day Flow": return "Fem dager på rad"
+        case "Long Week": return "Lang uke"
+        case "Easy Volume": return "Rolige minutter"
+        case "Four Corners": return "Fire varierte økter"
+        case "30K Week": return "30 km på en uke"
+        case "Momentum Streak": return "Fire dager på rad"
         case "Endurance Minutes": return "Utholdenhetsminutter"
-        case "Momentum Streak": return "Aktivitetsrekke"
+        case "Weekend Plus": return "Helgepluss"
         case "Run/Walk Five": return "Fem løpe- eller gåøkter"
+        case "Progressive 40": return "40 km på en uke"
+        case "Active 210": return "210 aktive minutter"
+        case "Weekly Spark": return "Ukens aktivitetsrekke"
+        case "Community 32": return "Fellesskapets 32 km"
+        case "New Year Kickoff": return "Nyttårsstart"
+        case "Heart Run": return "Hjerteuka"
+        case "17. mai Miles": return "17. mai-utfordringen"
+        case "Halloween Night Run": return "Halloween-utfordringen"
+        case "Christmas Run": return "Juleutfordringen"
+        case "Finish Strong": return "Sterk avslutning"
         default: return title
         }
     }
 
     static func subtitle(_ subtitle: String) -> String {
-        guard ATHLTHLocalization.choose(english: "en", norwegian: "no") == "no" else { return subtitle }
         switch subtitle {
-        case "Build a balanced week and finish with 28 kilometres.":
-            return "Bygg en balansert treningsuke og avslutt med 28 kilometer."
-        case "Collect four hours of run or walk time this week.":
-            return "Samle fire timer med løping eller gåing denne uken."
+        case "Build your week one kilometre at a time.":
+            return ATHLTHLocalization.choose(english: "Build your week one kilometre at a time.", norwegian: "Gå eller løp ukens distansemål i ditt eget tempo.")
+        case "Complete four run or walk sessions this week.":
+            return ATHLTHLocalization.choose(english: "Complete four run or walk sessions this week.", norwegian: "Fullfør fire løpe- eller gåøkter denne uken.")
+        case "Collect three hours of running or walking this week.":
+            return ATHLTHLocalization.choose(english: "Collect three hours of running or walking this week.", norwegian: "Samle tre timer med løping eller gåing denne uken.")
+        case "Move on five different days and keep the rhythm alive.":
+            return ATHLTHLocalization.choose(english: "Run or walk on five consecutive days this week.", norwegian: "Gå eller løp fem dager på rad denne uken.")
+        case "Stack steady kilometres across the whole week.":
+            return ATHLTHLocalization.choose(english: "Stack steady kilometres across the whole week.", norwegian: "Fordel kilometerne utover uken med løping eller gåing.")
+        case "Add up 150 minutes at your own pace.":
+            return ATHLTHLocalization.choose(english: "Add up 150 minutes at your own pace.", norwegian: "Samle 150 minutter med løping eller gåing i ditt eget tempo.")
+        case "Four sessions. Any mix of running and walking.":
+            return ATHLTHLocalization.choose(english: "Four sessions. Any mix of running and walking.", norwegian: "Fire økter med valgfri kombinasjon av løping og gåing.")
+        case "Reach 30 kilometres before the week is done.":
+            return ATHLTHLocalization.choose(english: "Reach 30 kilometres before the week is done.", norwegian: "Gå eller løp 30 kilometer før uken er over.")
         case "Build momentum with activity on four different days.":
-            return "Vær aktiv på fire forskjellige dager denne uken."
+            return ATHLTHLocalization.choose(english: "Run or walk on four consecutive days this week.", norwegian: "Gå eller løp fire dager på rad denne uken.")
+        case "Collect four hours of run or walk time this week.":
+            return ATHLTHLocalization.choose(english: "Collect four hours of run or walk time this week.", norwegian: "Samle fire timer med løping eller gåing denne uken.")
+        case "Build a balanced week and finish with 28 kilometres.":
+            return ATHLTHLocalization.choose(english: "Build a balanced week and finish with 28 kilometres.", norwegian: "Gå eller løp 28 kilometer fordelt utover uken.")
         case "Complete five qualifying sessions this week.":
-            return "Fullfør fem tellende økter denne uken."
+            return ATHLTHLocalization.choose(english: "Complete five qualifying sessions this week.", norwegian: "Fullfør fem løpe- eller gåøkter denne uken.")
+        case "Work toward 40 kilometres across seven days.":
+            return ATHLTHLocalization.choose(english: "Work toward 40 kilometres across seven days.", norwegian: "Gå eller løp 40 kilometer fordelt på sju dager.")
+        case "Reach 210 minutes of running or walking.":
+            return ATHLTHLocalization.choose(english: "Reach 210 minutes of running or walking.", norwegian: "Samle 210 minutter med løping eller gåing.")
+        case "Move on five days and keep your weekly spark going.":
+            return ATHLTHLocalization.choose(english: "Run or walk on five consecutive days this week.", norwegian: "Gå eller løp fem dager på rad denne uken.")
         case "Join the community and collect 32 kilometres this week.":
-            return "Gå eller løp 32 km denne uken."
+            return ATHLTHLocalization.choose(english: "Join the community and collect 32 kilometres this week.", norwegian: "Gå eller løp 32 km denne uken.")
+        case "Start the year strong with a fresh week of movement.":
+            return ATHLTHLocalization.choose(english: "Start the year strong with a fresh week of movement.", norwegian: "Start året med løping eller gåing i ditt eget tempo.")
+        case "Collect a week of heart-healthy kilometres.":
+            return ATHLTHLocalization.choose(english: "Collect a week of heart-healthy kilometres.", norwegian: "Samle kilometer med løping eller gåing denne uken.")
+        case "Celebrate Norway with a festive week of movement.":
+            return ATHLTHLocalization.choose(english: "Celebrate Norway with a festive week of movement.", norwegian: "Feir nasjonaldagen med en aktiv uke.")
+        case "A spooky week of running and walking before the final bell.":
+            return ATHLTHLocalization.choose(english: "A spooky week of running and walking before the final bell.", norwegian: "Gå eller løp i ditt eget tempo gjennom Halloween-uken.")
+        case "Move through Christmas week at your own pace.":
+            return ATHLTHLocalization.choose(english: "Move through Christmas week at your own pace.", norwegian: "Gå eller løp gjennom juleuken i ditt eget tempo.")
+        case "Close the year with one final push.":
+            return ATHLTHLocalization.choose(english: "Close the year with one final push.", norwegian: "Avslutt året med kilometer fra løping eller gåing.")
         default: return subtitle
         }
     }
@@ -1790,6 +1841,30 @@ struct CommunityWeeklyChallengeHero: View {
                     .foregroundStyle(.white.opacity(0.94))
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
+                if challenge.isActive {
+                    let value = max(store.completionValue(for: challenge.id) ?? 0,
+                                    OfficialWeeklyChallengeProgress.currentValue(challenge: challenge, workouts: health.workouts))
+                    let fraction = challenge.targetValue > 0 ? min(max(value / challenge.targetValue, 0), 1) : 0
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(ATHLTHLocalization.choose(english: "Your progress", norwegian: "Din fremgang"))
+                            Spacer()
+                            Text(fraction.formatted(.percent.precision(.fractionLength(0))))
+                                .monospacedDigit()
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        ProgressView(value: fraction)
+                            .tint(ATHLTHTrainDesign.gold)
+                        Text(ATHLTHLocalization.choose(english: "Target: ", norwegian: "Mål: ") + challenge.kind.targetText(challenge.targetValue))
+                            .font(.caption2)
+                            .foregroundStyle(.white)
+                    }
+                } else {
+                    Text(ATHLTHLocalization.choose(english: "Target: ", norwegian: "Mål: ") + challenge.kind.targetText(challenge.targetValue))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                }
                 Spacer(minLength: 2)
                 HStack(spacing: 8) {
                     participantAvatars
@@ -2955,7 +3030,10 @@ struct OfficialWeeklyChallengeDetailView: View {
         case .minutes:
             return "Qualifying workout minutes inside the challenge window count toward the target."
         case .streak:
-            return "Complete qualifying activity on separate days to build the required streak."
+            return ATHLTHLocalization.choose(
+                english: "Record a run or walk on consecutive days within the challenge week.",
+                norwegian: "Registrer en løpe- eller gåøkt på sammenhengende dager i utfordringsuken."
+            )
         }
     }
 }
