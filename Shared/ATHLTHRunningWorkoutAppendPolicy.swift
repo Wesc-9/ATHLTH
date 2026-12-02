@@ -14,11 +14,12 @@ enum ATHLTHRunningWorkoutAppendPolicy {
 
     /// One explicit, unbounded free segment; only the original recorder
     /// supplies elapsed seconds/meters. No new HealthKit session or timer.
-    static func freeRunningStage() -> WatchRunningWorkoutStep {
+    static func freeRunningStage(walking: Bool = false) -> WatchRunningWorkoutStep {
         WatchRunningWorkoutStep(
             id: UUID(),
             title: ATHLTHLocalization.choose(
-                english: "Free running", norwegian: "Fri løping"
+                english: walking ? "Free walking" : "Free running",
+                norwegian: walking ? "Fri gåing" : "Fri løping"
             ),
             measure: .open,
             distanceMeters: nil,
@@ -26,6 +27,24 @@ enum ATHLTHRunningWorkoutAppendPolicy {
             intensityText: nil,
             phase: "free"
         )
+    }
+
+    static func supportsLiveAppend(_ kind: WatchWorkoutKind) -> Bool {
+        kind == .running || kind == .walking
+    }
+
+    /// A walking part has one explicit time or distance target, not a
+    /// running template or a change to the original HealthKit activity.
+    static func walkingPart(durationSeconds: Double?, distanceMeters: Double?) -> WatchRunningWorkoutTransfer? {
+        guard (durationSeconds != nil) != (distanceMeters != nil) else { return nil }
+        let title = ATHLTHLocalization.choose(english: "Walking interval", norwegian: "Gåintervall")
+        let step = WatchRunningWorkoutStep(
+            id: UUID(), title: title, measure: durationSeconds != nil ? .time : .distance,
+            distanceMeters: distanceMeters, durationSeconds: durationSeconds,
+            intensityText: nil, phase: "interval"
+        )
+        guard canAppend(hasInProgressStructuredSteps: false, startNow: false, steps: [step]) else { return nil }
+        return WatchRunningWorkoutTransfer(title: title, steps: [step])
     }
 
     static func canAppend(
