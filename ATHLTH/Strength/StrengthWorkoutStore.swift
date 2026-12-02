@@ -5754,10 +5754,7 @@ final class StrengthWorkoutStore: ObservableObject {
                     ].sets[setIndex]
 
                 guard
-                    let completedAt =
-                        set.completedAt,
-                    set.actualRestAfterSeconds ==
-                        nil
+                    let completedAt = set.completedAt
                 else {
                     continue
                 }
@@ -5777,9 +5774,11 @@ final class StrengthWorkoutStore: ObservableObject {
             }
         }
 
-        guard let candidate else {
-            return
-        }
+        // Never backfill an older set when the latest set already owns
+        // this rest window (e.g. reopening the summary or adding a workout).
+        guard let candidate,
+              workout.exercises[candidate.exerciseIndex].sets[candidate.setIndex].actualRestAfterSeconds == nil
+        else { return }
 
         workout.exercises[
             candidate.exerciseIndex
