@@ -103,6 +103,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
     @State private var userCoordinate: CLLocationCoordinate2D?
     @State private var position: MapCameraPosition = .automatic
     @State private var initialized = false
+    @State private var initialLocationPending = false
     @State private var suggestions: [MKMapItem] = []
     @State private var nearby: [MKMapItem] = []
     @State private var searchAnchor: CLLocationCoordinate2D?
@@ -182,6 +183,11 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             .onReceive(location.$coordinate) { fix in
                 guard let fix else { return }
                 userCoordinate = fix
+                let isInitialLocation = initialLocationPending
+                initialLocationPending = false
+                // A late automatic fix must not move the map away from a
+                // meeting pin or a region the athlete has already chosen.
+                if isInitialLocation && (pin != nil || position.positionedByUser) { return }
                 focus(fix)
                 refreshNearby(around: fix)
             }
@@ -266,6 +272,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             .overlay(alignment: .topTrailing) {
                 Button {
                     addressFocused = false
+                    initialLocationPending = false
                     location.locate()
                 } label: {
                     Group {
@@ -374,6 +381,11 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             pin = coordinate
             focus(coordinate)
             refreshNearby(around: coordinate)
+        } else {
+            // Reuse the manual, foreground-only location request on first open.
+            // This only centers the map; it never selects a meeting pin.
+            initialLocationPending = true
+            location.locate()
         }
     }
 
