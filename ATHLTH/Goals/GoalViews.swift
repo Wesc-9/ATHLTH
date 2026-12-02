@@ -3194,8 +3194,7 @@ struct GoalCreationView: View {
 
     private var goalImageChoices: some View {
         let imageButtonTitle = goalImageButtonTitle
-        return
-        VStack(spacing: 10) {
+        return VStack(spacing: 10) {
             if !embeddedInPlan, let imageData,
                let image =
                     UIImage(
