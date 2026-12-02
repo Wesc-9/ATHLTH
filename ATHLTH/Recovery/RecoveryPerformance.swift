@@ -43,7 +43,7 @@ enum RecoveryDerivedSnapshotBuilder {
         ) {
             let baselineStart =
                 Date().addingTimeInterval(
-                    -35 * 86_400
+                    -Double(MuscleRecoveryEngine.baselineDays) * 86_400
                 )
 
             // StrengthWorkoutStore keeps history newest-first.
