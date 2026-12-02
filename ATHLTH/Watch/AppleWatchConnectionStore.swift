@@ -712,6 +712,7 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         // not pass the guard while the first request is still checking.
         workoutLaunchInProgress = true
         workoutLaunchError = nil
+        let launchMeasurementStart = ProcessInfo.processInfo.systemUptime
         defer { workoutLaunchInProgress = false }
 
         if relayRequestID == nil {
@@ -723,6 +724,7 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
             guard isReady else { throw AppleWatchWorkoutLaunchError.watchUnavailable }
         }
         try await requireNoActiveWatchWorkout(forNativeWatchLaunch: relayRequestID == nil)
+        NSLog("ATHLTH iPhone Watch start: admission ready %.2fs", ProcessInfo.processInfo.systemUptime - launchMeasurementStart)
         guard !hasActiveIPhoneWorkout else {
             throw AppleWatchWorkoutLaunchError.workoutAlreadyActive
         }
@@ -782,7 +784,9 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         }
 
         do {
+            let healthKitRequestStart = ProcessInfo.processInfo.systemUptime
             try await healthStore.startWatchApp(toHandle: configuration)
+            NSLog("ATHLTH iPhone Watch start: HealthKit handoff %.2fs", ProcessInfo.processInfo.systemUptime - healthKitRequestStart)
         } catch {
             let resolvedError =
                 Self.friendlyWorkoutLaunchError(
