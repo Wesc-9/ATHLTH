@@ -633,6 +633,10 @@ final class StrengthWorkoutStore: ObservableObject {
 
     var isManuallyPaused: Bool { activeWorkout?.manualPausedAt != nil }
 
+    var isPhoneRecoveryPending: Bool {
+        activeWorkout?.captureDevice == .iPhone && recoveredCheckpointSavedAt != nil
+    }
+
     /// Phone-owned recording pause covers set clocks and shared group clocks.
     /// Watch-owned workouts remain controlled by the original Watch recorder.
     var supportsManualWorkoutPause: Bool {
@@ -2389,7 +2393,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// HealthKit recording and Apple Watch ownership stay with the parent
     /// strength workout, preventing a second workout or duplicate calories.
     func advanceEmbeddedIntervalIfNeeded(at date: Date = Date()) {
-        guard !isManuallyPaused, controlsEmbeddedHybridClockOnIPhone else { return }
+        guard !isManuallyPaused, !isPhoneRecoveryPending, controlsEmbeddedHybridClockOnIPhone else { return }
         var advanced = 0
         // Date anchoring catches up after screen lock, foreground suspension
         // or a temporary Bluetooth handoff. Never count a paused phase.
@@ -4242,7 +4246,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// The active group is one workout on phone and Watch. Its window
     /// governs whether a new set may be recorded, not the HealthKit session.
     func canCompleteCurrentStrengthMode(at now: Date = Date()) -> Bool {
-        guard !isManuallyPaused, let workout = activeWorkout,
+        guard !isManuallyPaused, !isPhoneRecoveryPending, let workout = activeWorkout,
               workout.exercises.indices.contains(currentExerciseIndex)
         else { return false }
         let item = workout.exercises[currentExerciseIndex]
@@ -5247,7 +5251,10 @@ final class StrengthWorkoutStore: ObservableObject {
               rounds > 0 else { return nil }
         let totalSlots = rounds * members.count
         let elapsed = max(now.timeIntervalSince(started), 0)
-        let expiredSlots = min(totalSlots, max(0, Int(floor(elapsed / clock))))
+        guard elapsed.isFinite else { return nil }
+        // Clamp before converting to Int; corrupted or tiny legacy clocks
+        // must not crash the recorder on reopening a saved workout.
+        let expiredSlots = Int(min(Double(totalSlots), max(0, floor(elapsed / clock))))
         var skipped = 0
         if expiredSlots > 0 {
             for slot in 0..<expiredSlots {
@@ -5291,7 +5298,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// work is accounted for but will never appear in completed-set volume.
     @discardableResult
     func reconcileCurrentEMOM(at now: Date = Date()) -> Int {
-        guard !isManuallyPaused, var workout = activeWorkout,
+        guard !isManuallyPaused, !isPhoneRecoveryPending, var workout = activeWorkout,
               workout.exercises.indices.contains(currentExerciseIndex),
               let selected = workout.exercises[currentExerciseIndex].groupID,
               workout.exercises[currentExerciseIndex].groupStyle == .emom,
@@ -6303,15 +6310,18 @@ final class StrengthWorkoutStore: ObservableObject {
         return true
     }
 
-    func acknowledgeRecoveredWorkout() {
+    func acknowledgeRecoveredWorkout(at now: Date = Date()) {
         guard var workout = activeWorkout,
               let suspended = recoveredCheckpointSavedAt
         else { return }
 
         if workout.captureDevice == .iPhone, workout.manualPausedAt == nil {
-            workout.recordRecoveredDowntime(
-                from: suspended, until: Date()
-            )
+            guard now >= suspended, now.timeIntervalSinceReferenceDate.isFinite else { return }
+            let downtime = now.timeIntervalSince(suspended)
+            workout.recordRecoveredDowntime(from: suspended, until: now)
+            // The phone recorder excludes process downtime; the shared
+            // EMOM/AMRAP clock must exclude exactly the same interval.
+            workout.shiftOpenGroupClocksForPause(start: suspended, duration: downtime)
             activeWorkout = workout
         }
         recoveredCheckpointSavedAt = nil
