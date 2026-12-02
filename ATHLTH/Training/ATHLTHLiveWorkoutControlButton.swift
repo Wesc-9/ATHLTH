@@ -130,6 +130,26 @@ struct ATHLTHLiveAddMenu: View {
     let onClose: () -> Void
 
     var body: some View {
+        ATHLTHLiveWorkoutActionMenu(
+            actions: actions,
+            title: { $0.title },
+            subtitle: { $0.subtitle },
+            symbol: { $0.symbol },
+            onSelect: onSelect,
+            onClose: onClose
+        )
+    }
+}
+
+struct ATHLTHLiveWorkoutActionMenu<Action: Identifiable & Equatable>: View {
+    let actions: [Action]
+    let title: (Action) -> String
+    let subtitle: (Action) -> String
+    let symbol: (Action) -> String
+    let onSelect: (Action) -> Void
+    let onClose: () -> Void
+
+    var body: some View {
         ViewThatFits(in: .vertical) {
             menuRows
             ScrollView { menuRows }
@@ -168,7 +188,7 @@ struct ATHLTHLiveAddMenu: View {
                 }
                 Button { onSelect(action) } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: action.symbol)
+                        Image(systemName: symbol(action))
                             .font(.system(size: 17, weight: .medium))
                             .foregroundStyle(ATHLTHTrainDesign.bronze)
                             .frame(width: 36, height: 36)
@@ -176,11 +196,11 @@ struct ATHLTHLiveAddMenu: View {
                                         in: RoundedRectangle(cornerRadius: 11))
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(action.title)
+                            Text(title(action))
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(ATHLTHTrainDesign.ink)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Text(action.subtitle)
+                            Text(subtitle(action))
                                 .font(.caption)
                                 .foregroundStyle(ATHLTHTrainDesign.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -197,7 +217,7 @@ struct ATHLTHLiveAddMenu: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(ATHLTHLiveAddMenuRowStyle())
-                .accessibilityIdentifier("athlth-live-add-" + action.rawValue)
+                .accessibilityIdentifier("athlth-live-add-" + String(describing: action.id))
             }
         }
         .padding(7)
