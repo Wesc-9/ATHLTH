@@ -324,6 +324,43 @@ struct MirroredWorkoutLiveView: View {
         ) { _, _ in
             updateScreenAwakeState()
         }
+        .athlthWorkoutLowLight(
+            active: mirroring.snapshot?.state == .running &&
+                (mirroring.snapshot?.kind == .running || mirroring.snapshot?.kind == .walking),
+            obstructed: pendingLiveAction != nil || showingAIConversation ||
+                showingAddRunningWorkout || showingAddWalkingPart || showingAddStrengthWorkout ||
+                showingStrengthExerciseLibrary || pendingStrengthExercise != nil ||
+                showingTreadmillInclineEditor || showingBeltSpeedEditor ||
+                liveSharing.incomingRequest?.isPending == true,
+            interval: mirroring.snapshot?.runningStepRemainingSeconds == nil ? 5 : 1
+        ) { now in
+            let tr = ATHLTHWorkoutLowLightMetrics.tr
+            guard let snapshot = mirroring.snapshot else {
+                return ATHLTHWorkoutLowLightMetrics(title: "ATHLTH", primaryLabel: tr("Workout", "Trening"),
+                    primaryValue: "—", leftLabel: tr("Distance", "Distanse"), leftValue: "—",
+                    rightLabel: tr("Time", "Tid"), rightValue: "—")
+            }
+            let pace = ATHLTHCoachSensorFreshness.validPace(
+                snapshot.currentPaceSecondsPerKilometer, sampledAt: snapshot.coachPaceSampleAt, now: now
+            ) ? snapshot.currentPaceSecondsPerKilometer : nil
+            let pulse = ATHLTHCoachSensorFreshness.validHeartRate(
+                snapshot.heartRate, sampledAt: snapshot.coachHeartRateSampleAt, now: now
+            ) ? snapshot.heartRate : nil
+            let elapsed = displayedElapsedTime(snapshot: snapshot, now: now)
+            let avg = ATHLTHRunningPace.average(elapsedSeconds: snapshot.confirmedActiveDuration, distanceMeters: snapshot.distanceMeters)
+            let distance = String(format: "%.2f km", max(0, snapshot.distanceMeters.isFinite ? snapshot.distanceMeters : 0) / 1000)
+            let walking = snapshot.kind == .walking
+            return ATHLTHWorkoutLowLightMetrics(
+                title: walking ? tr("Walking", "Gåtur") : tr("Running", "Løping"),
+                primaryLabel: walking ? tr("Distance", "Distanse") : tr("Current pace", "Tempo nå"),
+                primaryValue: walking ? distance : ATHLTHWorkoutLowLightMetrics.pace(pace),
+                secondary: tr("Average pace", "Snittempo") + " · " + ATHLTHWorkoutLowLightMetrics.pace(avg),
+                leftLabel: walking ? tr("Current pace", "Tempo nå") : tr("Distance", "Distanse"),
+                leftValue: walking ? ATHLTHWorkoutLowLightMetrics.pace(pace) : distance,
+                rightLabel: tr("Time", "Tid"), rightValue: ATHLTHWorkoutLowLightMetrics.duration(elapsed),
+                footer: tr("Heart rate", "Puls") + " · " + ATHLTHWorkoutLowLightMetrics.pulse(pulse)
+            )
+        }
     }
 
     @ViewBuilder
