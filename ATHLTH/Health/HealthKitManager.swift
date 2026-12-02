@@ -2750,6 +2750,17 @@ final class HealthKitManager: ObservableObject {
             }
         }
 
+        // Muscle recovery has a separate rolling 14-day window. Keep the
+        // seven-day acute/chronic training-load ratio unchanged.
+        let muscleCutoff = now.addingTimeInterval(-14 * 86_400)
+        let muscleWorkouts = chronicWorkouts.filter {
+            $0.startDate >= muscleCutoff && $0.endDate <= now
+        }
+        let muscleRuns = muscleWorkouts.filter { $0.workoutActivityType == .running }
+        let muscleWalks = muscleWorkouts.filter {
+            $0.workoutActivityType == .walking || $0.workoutActivityType == .hiking
+        }
+
         let chronicMinutes = chronicWorkouts.reduce(0) {
             $0 + ($1.duration / 60)
         }
@@ -2771,7 +2782,11 @@ final class HealthKitManager: ObservableObject {
                 otherMinutes: otherMinutes,
                 latestStrengthAt: latestStrengthAt,
                 latestRunningAt: latestRunningAt,
-                latestWalkingAt: latestWalkingAt
+                latestWalkingAt: latestWalkingAt,
+                muscleRunningMinutes: muscleRuns.reduce(0) { $0 + max($1.duration / 60, 0) },
+                muscleWalkingMinutes: muscleWalks.reduce(0) { $0 + max($1.duration / 60, 0) },
+                muscleLatestRunningAt: muscleRuns.map(\.endDate).max(),
+                muscleLatestWalkingAt: muscleWalks.map(\.endDate).max()
             )
         )
 
