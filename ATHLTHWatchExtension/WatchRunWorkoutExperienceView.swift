@@ -508,6 +508,7 @@ struct WatchRunWorkoutExperienceView: View {
         GeometryReader { viewport in
             // Preserve both main metrics and the optional confirmed finish
             // action even on a small Watch without scrolling past the goal.
+            let freeMetrics = isFreeEnduranceWorkout
             let compact = viewport.size.height < 205 ||
                 viewport.size.width < 190 ||
                 workoutManager.isNearVerifiedRouteFinish
@@ -691,7 +692,11 @@ struct WatchRunWorkoutExperienceView: View {
                     .accessibilityIdentifier("athlth-watch-verified-route-finish")
                 }
 
-                Spacer(minLength: 0)
+                // Keep the free-workout metrics together instead of pinning
+                // the time and pulse against the rounded bottom edge.
+                if !freeMetrics {
+                    Spacer(minLength: 0)
+                }
 
                 HStack(spacing: 5) {
                     Label(
@@ -728,7 +733,8 @@ struct WatchRunWorkoutExperienceView: View {
                 .lineLimit(1)
             }
             .padding(.horizontal, compact ? 10 : 12)
-            .padding(.vertical, compact ? 6 : 8)
+            .padding(.top, freeMetrics ? 4 : (compact ? 6 : 8))
+            .padding(.bottom, compact ? 6 : 8)
             .frame(
                 width: viewport.size.width,
                 height: viewport.size.height,
@@ -736,6 +742,12 @@ struct WatchRunWorkoutExperienceView: View {
             )
             .background(WatchTheme.canvas)
         }
+        // The vertical page otherwise keeps the full navigation top
+        // inset even though the workout hides its navigation bar.
+        // Reclaim it for free workouts only; reserve a small top margin
+        // for the curved display and leave structured/social pages intact.
+        .padding(.top, isFreeEnduranceWorkout ? 12 : 0)
+        .ignoresSafeArea(.container, edges: isFreeEnduranceWorkout ? .top : [])
         .background(WatchTheme.canvas.ignoresSafeArea())
     }
 
