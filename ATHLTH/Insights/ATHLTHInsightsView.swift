@@ -37,6 +37,8 @@ struct ATHLTHInsightsView: View {
     @State private var recoverySnapshot = RecoveryTrendSnapshot.empty
     @State private var trainingDays: [ATHLTHInsightsTrainingDay] = []
     @State private var muscleSummary: ATHLTHInsightsMuscleSummary = .empty
+    @State private var muscleRecoveryStatuses: [MuscleRecoveryStatus] = []
+    @State private var muscleRecoveryRequest = UUID()
 
     @State private var trendSnapshot: HealthProgressSnapshot?
     @State private var isLoadingTrend = false
@@ -174,6 +176,8 @@ struct ATHLTHInsightsView: View {
                 lastInsightsWorkouts = nil
                 trainingDays = []
                 muscleSummary = .empty
+                muscleRecoveryStatuses = []
+                muscleRecoveryRequest = UUID()
                 sessionBaselines = .empty
                 cachedPersonalFindings = []
                 dailyFormHistory = []
@@ -195,6 +199,7 @@ struct ATHLTHInsightsView: View {
             )) { _ in
                 checkInStore.reloadFromStorage()
                 refreshDailyFormHistory()
+                refreshMuscleRecovery(strength.workoutHistory)
                 updatePersonalFindings()
             }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("athlth.workoutFeedbackDidUpdate"))) { _ in
@@ -218,6 +223,7 @@ struct ATHLTHInsightsView: View {
     }
 
     private func updateMuscleProjection(_ history: [StrengthWorkoutLog]) {
+        refreshMuscleRecovery(history)
         let now = Date()
         let calendar = Calendar.current
         let input = ProjectionInput(account: session.profile.userID,
@@ -227,6 +233,22 @@ struct ATHLTHInsightsView: View {
         let signpost = ATHLTHPerformance.begin("InsightsMuscleDerivedData")
         defer { ATHLTHPerformance.end("InsightsMuscleDerivedData", id: signpost) }
         muscleSummary = ATHLTHInsightsMuscleSummary.make(from: history, at: now)
+    }
+
+    private func refreshMuscleRecovery(_ history: [StrengthWorkoutLog]) {
+        let owner = session.profile.userID
+        let request = UUID()
+        muscleRecoveryRequest = request
+        let ratings = checkInStore.todayRatings
+        let load = recoverySnapshot.trainingLoad
+        Task { @MainActor in
+            let snapshot = await RecoveryDerivedSnapshotBuilder.build(
+                history: history, sorenessRatings: ratings, activityLoad: load
+            )
+            guard !Task.isCancelled, session.profile.userID == owner,
+                  muscleRecoveryRequest == request else { return }
+            muscleRecoveryStatuses = snapshot.statuses
+        }
     }
 
     // Each tab uses a distinct existing licensed image, following the
@@ -253,7 +275,7 @@ struct ATHLTHInsightsView: View {
         Group {
             readinessOverviewCard
             ATHLTHInsightsDailyRhythmCard()
-            ATHLTHInsightsMuscleCard(summary: muscleSummary)
+            ATHLTHInsightsMuscleCard(statuses: muscleRecoveryStatuses)
             ATHLTHInsightsSleepStagesCard()
             personalInsightsHighlights
             ATHLTHInsightsHealthLibraryEntry()
@@ -401,6 +423,7 @@ struct ATHLTHInsightsView: View {
               health.hasRequestedAuthorization,
               !health.shouldDeferAutomaticHealthWork else {
             recoverySnapshot = .empty
+            refreshMuscleRecovery(strength.workoutHistory)
             updatePersonalFindings()
             return
         }
@@ -410,6 +433,7 @@ struct ATHLTHInsightsView: View {
         let updated = await health.recoveryTrendSnapshot(days: 28)
         guard !Task.isCancelled, session.profile.userID == owner else { return }
         recoverySnapshot = updated
+        refreshMuscleRecovery(strength.workoutHistory)
         updatePersonalFindings()
     }
 
