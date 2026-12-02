@@ -587,6 +587,42 @@ final class StrengthWorkoutCompletionRecoveryTests: XCTestCase {
     }
 
     @MainActor
+    func testLiveSummaryKeepsChronologyAndAvoidsDuplicateTransitionRest() throws {
+        let store = StrengthWorkoutStore()
+        defer { store.discardActiveWorkout() }
+        store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
+        for name in ["Squat", "Treadmill Running"] {
+            store.appendExercise(Exercise(
+                id: UUID(), origin: .publicCatalog, ownerID: nil,
+                name: name, instructions: [], primaryMuscles: [], secondaryMuscles: [],
+                equipment: [], imageURL: nil, isVisibleOutsideOwnerLibrary: true
+            ), sets: 2, reps: 8)
+        }
+        var workout = try XCTUnwrap(store.activeWorkout)
+        let origin = workout.startedAt
+        workout.exercises[0].sets[0].completedAt = origin.addingTimeInterval(20)
+        workout.exercises[0].sets[0].actualRestAfterSeconds = 10
+        workout.exercises[0].sets[1].completedAt = origin.addingTimeInterval(60)
+        workout.exercises[0].sets[1].actualRestAfterSeconds = 40
+        workout.exercises[0].completedAt = origin.addingTimeInterval(60)
+        workout.exercises[0].transitionToNextExerciseSeconds = 40
+        workout.exercises[1].sets[0].completedAt = origin.addingTimeInterval(130)
+        workout.exercises[1].sets[0].hybridPhaseKind = "rest"
+        workout.exercises[1].sets[0].actualSetElapsedSeconds = 30
+        workout.exercises[1].sets[1].skippedAt = origin.addingTimeInterval(140)
+        workout.exercises[1].sets[1].actualRestAfterSeconds = 999
+        let projection = StrengthActiveSummaryProjection(workout: workout)
+        XCTAssertEqual(projection.entries.map { $0.set.id },
+            [workout.exercises[0].sets[0].id, workout.exercises[0].sets[1].id, workout.exercises[1].sets[0].id])
+        XCTAssertEqual(projection.recordedRestSeconds, 80, accuracy: 0.01)
+        XCTAssertTrue(projection.entries[1].betweenExercises)
+        XCTAssertTrue(projection.entries[2].isRecoveryPhase)
+        XCTAssertEqual(projection.ongoingRestSeconds(startedAt: origin.addingTimeInterval(140),
+            at: origin.addingTimeInterval(160)), 20, accuracy: 0.01)
+        XCTAssertEqual(projection.ongoingRestSeconds(startedAt: nil, at: origin.addingTimeInterval(160)), 0)
+    }
+
+    @MainActor
     func testHybridResultKeepsSensorDistanceSeparateFromManualEstimates() throws {
         let store = StrengthWorkoutStore()
         store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
