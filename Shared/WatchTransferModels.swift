@@ -1219,6 +1219,7 @@ struct WatchRunningWorkoutStep: Identifiable, Codable, Hashable {
     var manuallyAdvance: Bool? = nil
     /// Explicit athlete-entered transition, not a prescribed interval rest.
     var isLiveExerciseTransition: Bool? = nil
+    var isLiveExercisePause: Bool? = nil
 }
 
 enum ATHLTHRunningStepEngine {
@@ -2375,6 +2376,8 @@ struct WatchWorkoutLiveSnapshot: Codable, Hashable {
     var recordedLiveRunningSteps: [ATHLTHRecordedRunningStep]? = nil
     var supportsLiveExerciseTransition: Bool? = nil
     var liveExerciseTransitionActive: Bool? = nil
+    var supportsLiveExercisePause: Bool? = nil
+    var liveExercisePauseActive: Bool? = nil
     var liveRunningStepIDs: [UUID]? = nil
     var liveExerciseTransitionIndices: [Int]? = nil
     /// Originates on Watch once per actual HKWorkoutSession and survives
@@ -2821,6 +2824,7 @@ struct WatchWorkoutMirrorCommand: Codable, Hashable {
     var runningWorkoutStartImmediately: Bool? = nil
     /// A capability-gated operation on the same existing Watch recording.
     var beginLiveExerciseTransition: Bool? = nil
+    var beginLiveExercisePause: Bool? = nil
     /// Expected phase when advancing manually: repeated/stale taps cannot skip a second step.
     var expectedRunningStepIndex: Int? = nil
     var startMainAfterWarmup: Bool? = nil

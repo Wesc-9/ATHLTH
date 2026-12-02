@@ -326,6 +326,7 @@ struct MirroredWorkoutLiveView: View {
                 (mirroring.snapshot?.kind == .running || mirroring.snapshot?.kind == .walking),
             obstructed: pendingLiveAction != nil || showingAIConversation ||
                  mirroring.snapshot?.liveExerciseTransitionActive == true ||
+                 mirroring.snapshot?.liveExercisePauseActive == true ||
                 showingAddRunningWorkout || showingAddWalkingPart || showingAddStrengthWorkout ||
                 showingStrengthExerciseLibrary || pendingStrengthExercise != nil ||
                 showingTreadmillInclineEditor || showingBeltSpeedEditor ||
@@ -727,13 +728,17 @@ struct MirroredWorkoutLiveView: View {
                             title: snapshot.kind.title,
                             subtitle: mirroredTopSummary(snapshot),
                             spotifyExpanded: showingSpotifyControls,
-                            addEnabled: supportsMirroredAdd(snapshot),
+                            addEnabled: supportsMirroredAdd(snapshot) && snapshot.liveExercisePauseActive != true,
                             finishDisabled: snapshot.state == .preparing ||
                                 snapshot.state == .ending,
                             anchorsLiveAddMenu: true,
                             liveAddMenuExpanded: pendingLiveAction == .add,
+                            exercisePaused: snapshot.liveExercisePauseActive == true,
+                            exercisePauseDisabled: snapshot.state != .running,
+                            onToggleExercisePause: snapshot.supportsLiveExercisePause == true || snapshot.liveExercisePauseActive == true
+                                ? { toggleMirroredExercisePause(snapshot) } : nil,
                             recordingPaused: snapshot.state == .paused,
-                            onToggleRecordingPause: snapshot.supportsLiveExerciseTransition == true
+                            onToggleRecordingPause: snapshot.supportsLiveExerciseTransition == true && snapshot.supportsLiveExercisePause != true
                                 ? { _ = mirroring.sendCommand(.pause) } : nil,
                             onMinimize: {
                                 clearLiveAction()
@@ -805,6 +810,14 @@ struct MirroredWorkoutLiveView: View {
         }
     }
 
+    private func toggleMirroredExercisePause(_ snapshot: WatchWorkoutLiveSnapshot) {
+        if snapshot.liveExercisePauseActive == true, let index = snapshot.runningStepIndex {
+            _ = mirroring.advanceRunningStep(expectedIndex: index, startedAt: snapshot.startedAt)
+        } else {
+            _ = mirroring.beginLiveExercisePause()
+        }
+    }
+
     private func liveTransitionSummary(_ snapshot: WatchWorkoutLiveSnapshot) -> ATHLTHInProgressWorkoutSummaryView? {
         guard let completed = snapshot.recordedLiveRunningSteps,
               let ids = snapshot.liveRunningStepIDs,
@@ -820,7 +833,7 @@ struct MirroredWorkoutLiveView: View {
         let transitions = Set(transitionIndices)
         var rows: [ATHLTHInProgressWorkoutSummaryView.Row] = completed.sorted { $0.index < $1.index }.map { step in
             if transitions.contains(step.index) || step.phase == "rest" {
-                return .pause(id: ids[step.index], seconds: step.activeSeconds, ongoing: false)
+                return .pause(id: ids[step.index], seconds: step.activeSeconds, ongoing: false, betweenExercises: transitions.contains(step.index))
             }
             let pace = ATHLTHRunningPace.average(elapsedSeconds: step.activeSeconds, distanceMeters: step.distanceMeters)
             let detail = [
@@ -832,7 +845,7 @@ struct MirroredWorkoutLiveView: View {
                 symbol: snapshot.kind == .walking ? "figure.walk" : "figure.run",
                 detail: detail, openDetails: nil))
         }
-        rows.append(.pause(id: ids[index], seconds: seconds, ongoing: true))
+        rows.append(.pause(id: ids[index], seconds: seconds, ongoing: true, betweenExercises: true))
         let meters = completed.filter { !transitions.contains($0.index) && $0.phase != "rest" }
             .reduce(0.0) { $0 + $1.distanceMeters }
         let next = snapshot.runningStageSummaries?.filter { $0.index > index }.map(\.title) ?? []
@@ -1495,7 +1508,23 @@ struct MirroredWorkoutLiveView: View {
             ? max(snapshot.distanceMeters, 0) : 0
 
         return VStack(spacing: 12) {
-            if hasIntervalHero {
+            if snapshot.liveExercisePauseActive == true {
+                ATHLTHUnifiedCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label(ATHLTHLocalization.choose(english: "Exercise paused", norwegian: "Øvelsen er pauset"),
+                              systemImage: "pause.fill")
+                            .font(.headline)
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        Text(ATHLTHWorkoutSummaryEngine.durationText(snapshot.runningStepElapsedSeconds ?? 0))
+                            .font(.system(size: 44, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                        Text(ATHLTHLocalization.choose(english: "Workout time continues", norwegian: "Total økttid fortsetter"))
+                            .font(.subheadline)
+                            .foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else if hasIntervalHero {
                 ATHLTHMirroredRunIntervalHero(snapshot: snapshot)
                     .id(snapshot.runningStepIndex)
                     .animation(.easeInOut(duration: 0.28),
@@ -2364,6 +2393,19 @@ struct MirroredWorkoutLiveView: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(ATHLTHTheme.accent)
+        } else if snapshot.liveExercisePauseActive == true && snapshot.state == .running {
+            Button {
+                toggleMirroredExercisePause(snapshot)
+            } label: {
+                Label(ATHLTHLocalization.choose(english: "Resume exercise", norwegian: "Fortsett øvelsen"),
+                      systemImage: "play.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(ATHLTHTheme.premiumGoldSoft, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-mirrored-resume-exercise")
         } else if snapshot.supportsLiveExerciseTransition == true && snapshot.state == .running {
             Button {
                 _ = mirroring.beginLiveExerciseTransition()

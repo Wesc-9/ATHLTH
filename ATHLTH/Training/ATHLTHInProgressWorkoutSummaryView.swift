@@ -14,12 +14,12 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
 
     enum Row: Identifiable {
         case exercise(Exercise)
-        case pause(id: UUID, seconds: TimeInterval, ongoing: Bool)
+        case pause(id: UUID, seconds: TimeInterval, ongoing: Bool, betweenExercises: Bool)
 
         var id: UUID {
             switch self {
             case .exercise(let exercise): return exercise.id
-            case .pause(let id, _, _): return id
+            case .pause(let id, _, _, _): return id
             }
         }
     }
@@ -70,12 +70,14 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                         switch row {
                         case .exercise(let exercise):
                             exerciseRow(exercise)
-                        case .pause(_, let seconds, let ongoing):
+                        case .pause(_, let seconds, let ongoing, let betweenExercises):
                             HStack(spacing: 10) {
                                 Image(systemName: "timer")
                                 Text(ongoing
                                     ? tr("Current transition", "Pågående pause")
-                                    : tr("Between exercises", "Pause mellom øvelser"))
+                                    : (betweenExercises
+                                        ? tr("Between exercises", "Pause mellom øvelser")
+                                        : tr("Exercise pause", "Pause i øvelsen")))
                                     .font(.subheadline)
                                 Spacer()
                                 Text(clock(seconds)).monospacedDigit()

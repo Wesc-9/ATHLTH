@@ -556,6 +556,21 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
     }
 
     @discardableResult
+    func beginLiveExercisePause() -> Bool {
+        guard let mirroredSession, let snapshot, let startedAt = snapshot.startedAt,
+              hasActiveMirroredWorkout, snapshot.state == .running,
+              snapshot.supportsLiveExercisePause == true,
+              let data = try? JSONEncoder().encode(WatchWorkoutMirrorCommand(
+                command: .appendRunningWorkout, workoutStartedAt: startedAt,
+                beginLiveExercisePause: true,
+                expectedRunningStepIndex: snapshot.runningStepIndex ?? 0,
+                universalWorkoutID: snapshot.universalWorkoutID
+              )) else { return false }
+        dispatchMirroredCommand(data, using: mirroredSession)
+        return true
+    }
+
+    @discardableResult
     func beginLiveExerciseTransition() -> Bool {
         guard let mirroredSession, let snapshot, let startedAt = snapshot.startedAt,
               hasActiveMirroredWorkout, snapshot.state == .running,

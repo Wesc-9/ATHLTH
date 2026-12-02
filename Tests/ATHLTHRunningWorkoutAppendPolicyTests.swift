@@ -17,6 +17,20 @@ final class ATHLTHRunningWorkoutAppendPolicyTests: XCTestCase {
         )
     }
 
+    func testExercisePauseIsDistinctFromTransitionAndReservesResumeSlot() {
+        let pause = ATHLTHRunningWorkoutAppendPolicy.exercisePauseStage()
+        XCTAssertEqual(pause.phase, "rest")
+        XCTAssertEqual(pause.isLiveExercisePause, true)
+        XCTAssertNotEqual(pause.isLiveExerciseTransition, true)
+        XCTAssertFalse(ATHLTHRunningWorkoutAppendPolicy.canBeginLivePause(
+            steps: [pause], index: 0, complete: false, awaitingStart: false))
+        let free = ATHLTHRunningWorkoutAppendPolicy.freeRunningStage()
+        XCTAssertTrue(ATHLTHRunningWorkoutAppendPolicy.canBeginLivePause(
+            steps: [free], index: 0, complete: false, awaitingStart: false))
+        XCTAssertFalse(ATHLTHRunningWorkoutAppendPolicy.canBeginLivePause(
+            steps: Array(repeating: free, count: 149), index: 148, complete: false, awaitingStart: false))
+    }
+
     func testLiveTransitionOnlyCompletesUnqueuedFreeStage() {
         let free = ATHLTHRunningWorkoutAppendPolicy.freeRunningStage()
         let rest = ATHLTHRunningWorkoutAppendPolicy.transitionStage()

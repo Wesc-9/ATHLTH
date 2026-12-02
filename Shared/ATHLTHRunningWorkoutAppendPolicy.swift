@@ -39,6 +39,20 @@ enum ATHLTHRunningWorkoutAppendPolicy {
         )
     }
 
+    static func exercisePauseStage() -> WatchRunningWorkoutStep {
+        var step = transitionStage()
+        step.title = ATHLTHLocalization.choose(english: "Exercise paused", norwegian: "Øvelsen er pauset")
+        step.isLiveExerciseTransition = nil
+        step.isLiveExercisePause = true
+        return step
+    }
+
+    static func canBeginLivePause(steps: [WatchRunningWorkoutStep], index: Int,
+                                  complete: Bool, awaitingStart: Bool) -> Bool {
+        steps.count <= 148 && canBeginLiveTransition(
+            steps: steps, index: index, complete: complete, awaitingStart: awaitingStart)
+    }
+
     /// This first integration is deliberately limited to open free stages
     /// without queued work, so prescribed/competitive steps cannot be skipped.
     static func canBeginLiveTransition(steps: [WatchRunningWorkoutStep], index: Int,
@@ -47,7 +61,7 @@ enum ATHLTHRunningWorkoutAppendPolicy {
         if steps.isEmpty { return index == 0 }
         guard index == steps.count - 1, let current = steps.last else { return false }
         return current.measure == .open && current.phase == "free" &&
-            current.isLiveExerciseTransition != true
+            current.isLiveExerciseTransition != true && current.isLiveExercisePause != true
     }
 
     static func supportsLiveAppend(_ kind: WatchWorkoutKind) -> Bool {
