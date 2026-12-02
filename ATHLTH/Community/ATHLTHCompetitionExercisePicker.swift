@@ -18,9 +18,12 @@ struct ATHLTHCompetitionExercisePicker: View {
     @State private var failure = false
     @State private var retry = 0
     @State private var filter: ATHLTHTournamentActivity?
+    @State private var registering: UUID?
+    @State private var registrationTask: Task<Void, Never>?
+    @State private var registrationFailed = false
 
     private var browseStrengthCatalog: Bool {
-        templatesOnly == false && allowed == [.strength]
+        templatesOnly == false && allowed.contains(.strength)
     }
 
     private func displayName(_ item: ATHLTHTournamentExerciseSearchResult) -> String {
@@ -31,6 +34,22 @@ struct ATHLTHCompetitionExercisePicker: View {
     }
 
     private var visible: [ATHLTHTournamentExerciseSearchResult] {
+        if browseStrengthCatalog {
+            guard filter == nil || filter == .strength else { return [] }
+            // Use exactly the same public, deduplicated, localized catalog
+            // and search index as the Exercises library. No server page cap.
+            return library.search(query: query).filter { entry in
+                entry.source != .custom &&
+                ATHLTHFreeStrengthLibraryPresentation.includesInExerciseResults(
+                    sourceIdentifier: entry.sourceIdentifier) &&
+                ATHLTHExerciseBrowseActivity.single(name: entry.name,
+                    category: entry.category, bodyPart: entry.bodyPart) == .strength
+            }.map { entry in
+                ATHLTHTournamentExerciseSearchResult(id: entry.id, name: entry.name,
+                    isActivityTemplate: false,
+                    metric: entry.exercise.defaultStrengthTargetKind == .time ? "time" : "repetitions")
+            }
+        }
         let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return results.filter {
             $0.activity.isAvailableForCreation && allowed.contains($0.activity) &&
@@ -44,22 +63,29 @@ struct ATHLTHCompetitionExercisePicker: View {
 
     var body: some View {
         NavigationStack {
+            let displayed = visible
             List {
                 Section {
+                    if !browseStrengthCatalog {
                     Picker("Treningsform", selection: $filter) {
                         Text("Alle grener").tag(nil as ATHLTHTournamentActivity?)
                         ForEach(ATHLTHTournamentActivity.allCases.filter { allowed.contains($0) && $0.isAvailableForCreation }) {
                             Text($0.title).tag(Optional($0))
                         }
                     }
-                    if loading {
+                    }
+                    if browseStrengthCatalog {
+                        Text("\(displayed.count) øvelser")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if loading && displayed.isEmpty {
                         ProgressView("Henter bibliotek")
                     } else if failure {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Kunne ikke hente biblioteket.")
                             Button("Prøv igjen") { retry += 1 }
                         }
-                    } else if visible.isEmpty {
+                    } else if displayed.isEmpty {
                         Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             ? "Ingen konkurransegodkjente øvelser er tilgjengelige."
                             : (!browseStrengthCatalog && query.count == 1
@@ -78,14 +104,21 @@ struct ATHLTHCompetitionExercisePicker: View {
                         .disabled(selected.union(added).count >= selectionLimit)
                     }
                 }
-                if !visible.filter(\.isActivityTemplate).isEmpty {
+                if !displayed.filter(\.isActivityTemplate).isEmpty {
                     Section("Forhåndsdefinerte konkurranseøvelser og treningsøkter") {
-                        ForEach(visible.filter(\.isActivityTemplate)) { item in row(item) }
+                        ForEach(displayed.filter(\.isActivityTemplate)) { item in row(item) }
                     }
                 }
-                if !visible.filter({ !$0.isActivityTemplate }).isEmpty {
-                    Section("Øvelser") {
-                        ForEach(visible.filter { !$0.isActivityTemplate }) { item in row(item) }
+                if !displayed.filter({ !$0.isActivityTemplate }).isEmpty {
+                    Section {
+                        ForEach(displayed.filter { !$0.isActivityTemplate }) { item in row(item) }
+                    } header: {
+                        Text("Øvelser")
+                    } footer: {
+                        if browseStrengthCatalog {
+                            Link("Exercise data by RepDB (repdb.co)", destination: URL(string: "https://repdb.co")!)
+                                .font(.caption)
+                        }
                     }
                 }
             }
@@ -102,6 +135,12 @@ struct ATHLTHCompetitionExercisePicker: View {
                 loading = true
                 failure = false
                 results = []
+                if browseStrengthCatalog {
+                    if library.repDBExercises.isEmpty { await library.refresh() }
+                    guard !Task.isCancelled else { return }
+                    loading = false
+                    return
+                }
                 do {
                     if !browseStrengthCatalog && !query.isEmpty { try await Task.sleep(for: .milliseconds(300)) }
                     let activities = (filter.map { [$0] } ?? Array(allowed)).filter(\.isAvailableForCreation)
@@ -116,15 +155,47 @@ struct ATHLTHCompetitionExercisePicker: View {
                     loading = false
                 }
             }
+            .onDisappear { registrationTask?.cancel() }
+            .alert("Kunne ikke legge til øvelsen", isPresented: $registrationFailed) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text("Kontroller internettilkoblingen og prøv igjen. Øvelsen må bekreftes av konkurranseserveren.")
+            }
+        }
+    }
+
+    private func select(_ item: ATHLTHTournamentExerciseSearchResult) {
+        guard !selected.contains(item.id), !added.contains(item.id),
+              item.hasSupportedMetric, selected.union(added).count < selectionLimit,
+              registering == nil else { return }
+        guard browseStrengthCatalog else {
+            added.insert(item.id)
+            onSelect(item)
+            return
+        }
+        guard item.metric == "repetitions",
+              let entry = library.entry(withID: item.id),
+              let sourceID = entry.sourceIdentifier else { return }
+        registering = item.id
+        registrationTask = Task { @MainActor in
+            defer { registering = nil }
+            do {
+                try await ATHLTHTournamentLobbyCloudService().registerCompetitionExercise(
+                    id: item.id, source: entry.source == .repDB ? "repDB" : "athlthCatalog",
+                    sourceIdentifier: sourceID)
+                try Task.checkCancellation()
+                added.insert(item.id)
+                onSelect(item)
+            } catch {
+                if !Task.isCancelled { registrationFailed = true }
+            }
         }
     }
 
     private func row(_ item: ATHLTHTournamentExerciseSearchResult) -> some View {
         let alreadySelected = selected.contains(item.id) || added.contains(item.id)
         return Button {
-            guard !alreadySelected, item.hasSupportedMetric, selected.union(added).count < selectionLimit else { return }
-            added.insert(item.id)
-            onSelect(item)
+            select(item)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: item.activity.symbol)
@@ -135,16 +206,26 @@ struct ATHLTHCompetitionExercisePicker: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(displayName(item)).font(.subheadline.weight(.semibold))
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
-                    Text(item.isActivityTemplate ? item.resultDescription : item.activity.title).font(.caption)
+                    Text(item.isActivityTemplate ? item.resultDescription :
+                        browseStrengthCatalog && item.metric == "time"
+                            ? "Tidsbasert · resultatmåling ikke tilgjengelig ennå"
+                            : item.activity.title).font(.caption)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
                 }
                 Spacer()
-                Image(systemName: alreadySelected ? "checkmark.circle.fill" : "plus.circle")
-                    .foregroundStyle(ATHLTHArenaV3Style.gold)
+                if registering == item.id {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: alreadySelected ? "checkmark.circle.fill" :
+                        browseStrengthCatalog && item.metric == "time" ? "clock" : "plus.circle")
+                        .foregroundStyle(ATHLTHArenaV3Style.gold)
+                }
             }
             .frame(minHeight: 44)
         }
         .buttonStyle(.plain)
-        .disabled(alreadySelected || !item.hasSupportedMetric || selected.union(added).count >= selectionLimit)
+        .disabled(alreadySelected || !item.hasSupportedMetric ||
+                  (browseStrengthCatalog && item.metric == "time") ||
+                  registering != nil || selected.union(added).count >= selectionLimit)
     }
 }
