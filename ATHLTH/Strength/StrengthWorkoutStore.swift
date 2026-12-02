@@ -633,15 +633,13 @@ final class StrengthWorkoutStore: ObservableObject {
 
     var isManuallyPaused: Bool { activeWorkout?.manualPausedAt != nil }
 
-    /// Initial phone-owned implementation: ordinary strength and timed
-    /// sets. Group clocks are intentionally not admitted until their shared
-    /// EMOM/AMRAP deadlines can be shifted atomically.
+    /// Phone-owned recording pause covers set clocks and shared group clocks.
+    /// Watch-owned workouts remain controlled by the original Watch recorder.
     var supportsManualWorkoutPause: Bool {
         guard let workout = activeWorkout, workout.captureDevice == .iPhone,
               workout.endedAt == nil else { return false }
         if workout.manualPausedAt != nil { return true }
-        return recoveredCheckpointSavedAt == nil &&
-            !workout.exercises.contains { $0.groupID != nil || ($0.isEmbeddedRunningInterval == true && !$0.sets.allSatisfy { $0.hybridPhaseKind == "free" }) }
+        return recoveredCheckpointSavedAt == nil
     }
 
     func toggleManualWorkoutPause(expectedID: UUID, at now: Date = Date()) {
@@ -651,6 +649,7 @@ final class StrengthWorkoutStore: ObservableObject {
             let resumeTimer = workout.resumeTimedSetAfterManualPause == true
             let resumeEffort = workout.resumeEffortAfterManualPause == true
             guard let delta = workout.closeManualPause(at: now) else { return }
+            workout.shiftOpenGroupClocksForPause(start: pausedAt, duration: delta)
             if let start = restStartedAt {
                 restStartedAt = start.addingTimeInterval(delta)
             }
@@ -1633,7 +1632,7 @@ final class StrengthWorkoutStore: ObservableObject {
            let completedAt = workout.exercises[currentExerciseIndex].completedAt {
             workout.exercises[currentExerciseIndex]
                 .transitionToNextExerciseSeconds =
-                max(Date().timeIntervalSince(completedAt), 0)
+                workout.recordedTransitionSeconds(from: completedAt, until: Date())
         }
 
         Self.beginStrengthGroup(&workout, selected: target)
@@ -2390,7 +2389,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// HealthKit recording and Apple Watch ownership stay with the parent
     /// strength workout, preventing a second workout or duplicate calories.
     func advanceEmbeddedIntervalIfNeeded(at date: Date = Date()) {
-        guard controlsEmbeddedHybridClockOnIPhone else { return }
+        guard !isManuallyPaused, controlsEmbeddedHybridClockOnIPhone else { return }
         var advanced = 0
         // Date anchoring catches up after screen lock, foreground suspension
         // or a temporary Bluetooth handoff. Never count a paused phase.
@@ -5292,7 +5291,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// work is accounted for but will never appear in completed-set volume.
     @discardableResult
     func reconcileCurrentEMOM(at now: Date = Date()) -> Int {
-        guard var workout = activeWorkout,
+        guard !isManuallyPaused, var workout = activeWorkout,
               workout.exercises.indices.contains(currentExerciseIndex),
               let selected = workout.exercises[currentExerciseIndex].groupID,
               workout.exercises[currentExerciseIndex].groupStyle == .emom,
@@ -6074,7 +6073,7 @@ final class StrengthWorkoutStore: ObservableObject {
     func moveToNextExercise(at date: Date = Date()) {
         // Invalid Next commands cannot zero an active rest period. Validate
         // against the authoritative workout before changing any timer.
-        guard currentExerciseAllSetsCompleted, hasNextExercise else { return }
+        guard !isManuallyPaused, currentExerciseAllSetsCompleted, hasNextExercise else { return }
         finalizeActualRestIfNeeded(at: date)
         restStartedAt = nil
         guard
@@ -6094,7 +6093,7 @@ final class StrengthWorkoutStore: ObservableObject {
                                      restSeconds: 0, at: date) {
             if let completedAt = workout.exercises[previousIndex].completedAt {
                 workout.exercises[previousIndex].transitionToNextExerciseSeconds =
-                    max(date.timeIntervalSince(completedAt), 0)
+                    workout.recordedTransitionSeconds(from: completedAt, until: date)
             }
             activeWorkout = workout
             reloadDraftFromCurrentSet()
@@ -6137,13 +6136,7 @@ final class StrengthWorkoutStore: ObservableObject {
             workout.exercises[
                 currentExerciseIndex
             ].transitionToNextExerciseSeconds =
-                max(
-                    date
-                        .timeIntervalSince(
-                            completedAt
-                        ),
-                    0
-                )
+                workout.recordedTransitionSeconds(from: completedAt, until: date)
         }
 
         Self.beginStrengthGroup(&workout, selected: nextIndex, at: date)
