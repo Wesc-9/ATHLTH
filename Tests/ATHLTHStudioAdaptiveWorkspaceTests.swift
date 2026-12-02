@@ -47,4 +47,35 @@ final class ATHLTHStudioAdaptiveWorkspaceTests: XCTestCase {
             accuracy: 0.001
         )
     }
+    @MainActor
+    func testWorkoutWorkbenchUsesThreePanelsOnlyForWideAdvancedIPad() {
+        XCTAssertEqual(ATHLTHWorkoutStudioLayoutPolicy.panelCount(isIPad: true, planned: true, advanced: true, width: 1194, accessibility: false), 3)
+        XCTAssertEqual(ATHLTHWorkoutStudioLayoutPolicy.panelCount(isIPad: true, planned: true, advanced: false, width: 1194, accessibility: false), 2)
+        XCTAssertEqual(ATHLTHWorkoutStudioLayoutPolicy.panelCount(isIPad: true, planned: true, advanced: true, width: 750, accessibility: false), 1)
+        XCTAssertEqual(ATHLTHWorkoutStudioLayoutPolicy.panelCount(isIPad: false, planned: true, advanced: true, width: 1194, accessibility: false), 1)
+        XCTAssertEqual(ATHLTHWorkoutStudioLayoutPolicy.panelCount(isIPad: true, planned: true, advanced: true, width: 1194, accessibility: true), 1)
+        XCTAssertEqual(ATHLTHWorkoutStudioLayoutPolicy.panelCount(isIPad: true, planned: false, advanced: true, width: 1194, accessibility: false), 1)
+    }
+
+    @MainActor
+    func testWorkoutWorkbenchResizePreservesCentralColumnAtSmallestWideWidth() {
+        for total in [CGFloat(976), 1170, 1342] {
+            let widths = ATHLTHWorkoutStudioLayoutPolicy.widths(
+                total: total, summaryFraction: 0.39, inspectorFraction: 0.39, advanced: true
+            )
+            XCTAssertGreaterThanOrEqual(widths.summary, 255)
+            XCTAssertGreaterThanOrEqual(widths.inspector, 290)
+            XCTAssertGreaterThanOrEqual(total - 52 - widths.summary - widths.inspector, 310)
+        }
+    }
+
+    @MainActor
+    func testSimpleWorkbenchDoesNotAllocateInspectorSpace() {
+        let widths = ATHLTHWorkoutStudioLayoutPolicy.widths(
+            total: 696, summaryFraction: 0.39, inspectorFraction: 0.39, advanced: false
+        )
+        XCTAssertEqual(widths.inspector, 0)
+        XCTAssertGreaterThanOrEqual(696 - 26 - widths.summary, 320)
+    }
+
 }
