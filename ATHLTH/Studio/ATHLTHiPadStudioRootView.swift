@@ -415,9 +415,19 @@ struct ATHLTHiPadStudioRootView: View {
             ATHLTHStudioPresentationView()
         }
         .sheet(item: $selectedStandaloneWorkout) { workout in
-            ATHLTHStudioStandaloneWorkoutDetailView(workoutID: workout.id, onStartSharedWorkout: { _, device in
-                relayApprovedStudioSharedWorkout(workoutID: workout.id, device: device)
-            })
+            Group {
+                if ATHLTHStudioSharedWorkoutStatus.isShared(workout) {
+                    NavigationStack {
+                        PlannedWorkoutLobbyView(workout: workout, onStartWorkout: { _, device in
+                            relayApprovedStudioSharedWorkout(workoutID: workout.id, device: device)
+                        }, calendarOverview: true)
+                    }
+                } else {
+                    ATHLTHStudioStandaloneWorkoutDetailView(workoutID: workout.id, onStartSharedWorkout: { _, device in
+                        relayApprovedStudioSharedWorkout(workoutID: workout.id, device: device)
+                    })
+                }
+            }
                 .presentationSizing(.page)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)

@@ -1954,7 +1954,7 @@ private struct ATHLTHStudioHomeAgendaCard: View {
             }.buttonStyle(.plain)
         case .tournament(let item):
             if let tournament = tournaments.tournament(for: item.tournamentID) {
-                NavigationLink { ATHLTHTournamentLiveDetailView(tournament: tournament) } label: {
+                NavigationLink { ATHLTHTournamentLiveDetailView(tournament: tournament, calendarOverview: true) } label: {
                     line(item.exerciseTitle, time: entry.time, symbol: "trophy")
                 }.buttonStyle(.plain)
             }

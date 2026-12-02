@@ -3504,7 +3504,8 @@ struct ATHLTHHomeView: View {
                     startsAt: exercise.opensAt,
                     activityType: "arena",
                     systemImage: "trophy",
-                    detail: exercise.tournamentTitle
+                    detail: exercise.tournamentTitle,
+                    tournamentID: exercise.tournamentID
                 ))
             }
             if homeWeekInterval.contains(exercise.deadlineAt) {
@@ -3514,7 +3515,8 @@ struct ATHLTHHomeView: View {
                     startsAt: exercise.deadlineAt,
                     activityType: "arena",
                     systemImage: "clock.badge.exclamationmark",
-                    detail: exercise.tournamentTitle
+                    detail: exercise.tournamentTitle,
+                    tournamentID: exercise.tournamentID
                 ))
             }
         }

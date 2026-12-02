@@ -597,6 +597,14 @@ struct PlannedWorkoutLobbyView: View {
     let workout: PlannedSession
     // Home retains ownership of the real iPhone/Watch workout engines.
     var onStartWorkout: ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
+    var calendarOverview = false
+    @State private var showingFullLobby = false
+    @State private var exercisesExpanded = false
+    private var compactCalendar: Bool { calendarOverview && !showingFullLobby }
+    private var calendarCancelled: Bool {
+        workout.cancelledAt != nil || session.standalonePlannedSessions.first(where: { $0.id == workout.id })?.cancelledAt != nil || hasCancelledInvitation || sharedDraft.isWithdrawn(sourceWorkoutID) || lobbySession?.resolvedWorkoutPhase == .cancelled
+    }
+    private var calendarCompleted: Bool { session.recordedTimes(for: workout.id)?.endedAt != nil || lobbySession?.resolvedWorkoutPhase == .completed }
 
     @State private var messages: [DirectMessageRecord] = []
     @State private var isRefreshing = false
@@ -675,14 +683,14 @@ struct PlannedWorkoutLobbyView: View {
     private var canLaunchWorkout: Bool {
         // Planning covers all WorkoutKind cases; the recording callback
         // remains responsible for rejecting unsupported capture devices.
-        onStartWorkout != nil && !hasCancelledInvitation && !sharedDraft.isWithdrawn(sourceWorkoutID)
+        onStartWorkout != nil && !calendarCancelled && !calendarCompleted
     }
 
     private var canEnterReadyLobby: Bool {
         // Existing invitations (before the live-draft migration) keep their
         // old behavior. New invitations require both approvals of one revision.
         hasLoaded && loadError == nil &&
-            !hasCancelledInvitation && !sharedDraft.isWithdrawn(sourceWorkoutID) &&
+            !calendarCancelled && !calendarCompleted &&
             (sharedDraft.draft?.bothApproved ?? true)
     }
 
@@ -797,8 +805,8 @@ struct PlannedWorkoutLobbyView: View {
         let phase = ATHLTHLobbyPhase.resolve(total: markers.count, accepted: accepted, approved: approved,
             ready: ready, started: lobbySession?.coordinatedStartAt != nil,
             training: lobbyParticipants.contains(where: \.isTraining),
-            completed: lobbySession?.resolvedWorkoutPhase == .completed,
-            cancelled: hasCancelledInvitation || sharedDraft.isWithdrawn(sourceWorkoutID))
+            completed: calendarCompleted,
+            cancelled: calendarCancelled)
         return ATHLTHLobbyStatusCard(phase: phase, total: markers.count, accepted: accepted,
             approved: approved, ready: ready, markers: markers,
             finishLabel: displayedWorkout.targetDistanceKilometers.map { $0.formatted(.number.precision(.fractionLength(0...1))) + " km" })
@@ -817,7 +825,10 @@ struct PlannedWorkoutLobbyView: View {
 
     var body: some View {
         ATHLTHLobbyPage(maxWidth: 720) {
-            if hasLoaded && loadError == nil { lobbyStatus }
+            if let loadError {
+                Label(loadError, systemImage: "wifi.exclamationmark").font(.caption).foregroundStyle(.secondary)
+            }
+            if !compactCalendar && hasLoaded && loadError == nil { lobbyStatus }
             ATHLTHLobbyScheduleCard(
                 date: displayedWorkout.scheduledStart,
                 unscheduledText: ATHLTHLocalization.choose(english: "Not scheduled", norwegian: "Ikke avtalt"),
@@ -828,7 +839,20 @@ struct PlannedWorkoutLobbyView: View {
                 workoutTitle: displayedWorkout.title,
                 environment: displayedWorkout.trainTogetherIndoor.map { $0 ? ATHLTHLocalization.choose(english: "Indoors", norwegian: "Innendørs") : ATHLTHLocalization.choose(english: "Outdoors", norwegian: "Utendørs") }
             )
+            if compactCalendar && (hasLoaded && loadError == nil || calendarCancelled || calendarCompleted) { lobbyStatus }
             if hasLoaded { ATHLTHLobbyPeopleCard(markers: lobbyMarkers) }
+            if compactCalendar {
+                ATHLTHTrainTogetherSurface {
+                    DisclosureGroup(isExpanded: $exercisesExpanded) {
+                        ATHLTHLobbyExerciseCard(workout: displayedWorkout, routes: lobbyRoutes) { EmptyView() }
+                    } label: {
+                        Label("Øvelser og deløkter", systemImage: "list.bullet.rectangle").font(.headline)
+                    }.tint(ATHLTHTrainTogetherDesign.accent)
+                }
+                if let meeting = displayedWorkout.meetingPoint {
+                    ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
+                }
+            } else {
             if sharedDraft.draft != nil { sharedPlanningCard }
             ATHLTHLobbyExerciseCard(workout: displayedWorkout, routes: lobbyRoutes) {
                 if let minutes = displayedWorkout.durationMinutes {
@@ -836,8 +860,8 @@ struct PlannedWorkoutLobbyView: View {
                 }
             }
             ATHLTHLobbyParticipantManagement { participantsCard }
-            if hasCancelledInvitation || sharedDraft.isWithdrawn(sourceWorkoutID) {
-                Label(ATHLTHLocalization.choose(english: "Invitation withdrawn", norwegian: "Invitasjonen er trukket tilbake"), systemImage: "xmark.circle")
+            if calendarCancelled || calendarCompleted {
+                Label(calendarCancelled ? "Avlyst" : "Fullført", systemImage: calendarCancelled ? "xmark.circle" : "checkmark.circle")
             } else {
                 startOptionsCard
                 if isOrganizer { organizerActions }
@@ -850,9 +874,34 @@ struct PlannedWorkoutLobbyView: View {
                 norwegian: "Økten ligger i kalenderen din uansett om venner godtar, avslår eller ikke svarer. Du kan gjennomføre økten alene."
             ))
             .font(.caption).foregroundStyle(ATHLTHTheme.mutedText).padding(.horizontal, 5)
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if needsSharedApproval {
+            if compactCalendar {
+                VStack(spacing: 8) {
+                    if needsSharedApproval && !calendarCancelled && !calendarCompleted {
+                        ATHLTHLobbyApprovalAction(title: "Til godkjenning") { showingApprovalRoom = true }
+                    }
+                    HStack(spacing: 10) {
+                        Button { showingFullLobby = true } label: {
+                            Label("Åpne lobby", systemImage: "person.2").frame(maxWidth: .infinity, minHeight: 44)
+                        }.buttonStyle(.bordered)
+                        if !calendarCancelled && !calendarCompleted && onStartWorkout != nil {
+                            Button {
+                                showingFullLobby = true
+                                if matchingReadyLobbyID != nil { social.presentCoordinatedLobby() }
+                                else if isOrganizer, let friend = inviteeForReadyLobby, canOpenCoordinatedLobby {
+                                    Task { await openReadyLobby(with: friend) }
+                                }
+                            } label: {
+                                Label(matchingReadyLobbyID != nil ? "Fortsett til lobby" : "Start økt", systemImage: "play.fill")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }.buttonStyle(.borderedProminent)
+                            .disabled(!canLaunchWorkout || !hasLoaded || loadError != nil)
+                        }
+                    }.padding(.horizontal, 16)
+                }.padding(.vertical, 10).background(ATHLTHTrainTogetherDesign.canvas)
+            } else if needsSharedApproval && !calendarCancelled && !calendarCompleted {
                 ATHLTHLobbyApprovalAction(title: ATHLTHLocalization.choose(english: "To approve", norwegian: "Til godkjenning")) {
                     showingApprovalRoom = true
                 }
@@ -872,7 +921,15 @@ struct PlannedWorkoutLobbyView: View {
         .navigationTitle(ATHLTHLocalization.choose(english: "Shared workout", norwegian: "Fellesøkt"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if isOrganizer && !hasCancelledInvitation && !sharedDraft.isWithdrawn(sourceWorkoutID) && !lobbyParticipants.contains(where: { $0.workoutStartedAt != nil }) {
+            if calendarOverview {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showingFullLobby.toggle() } label: {
+                        Label(showingFullLobby ? "Øktoversikt" : "Tren sammen", systemImage: showingFullLobby ? "calendar" : "person.2")
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } }
+            }
+            if !compactCalendar && isOrganizer && !calendarCancelled && !calendarCompleted && !lobbyParticipants.contains(where: { $0.workoutStartedAt != nil }) {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avlys"), role: .destructive) {
                         confirmingCancelWorkout = true
@@ -1303,7 +1360,7 @@ struct PlannedWorkoutLobbyView: View {
 
     private func startIndependently(using device: WorkoutCaptureDevice) {
         guard let persistedWorkout, canLaunchWorkout,
-              canEnterReadyLobby, !openingReadyLobby,
+              canOpenCoordinatedLobby, !openingReadyLobby,
               social.coordinatedLobbySessionID == nil else {
             return
         }

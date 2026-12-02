@@ -26,6 +26,9 @@ struct ATHLTHTournamentLiveDetailView: View {
 
     let tournament: ATHLTHTournamentRemote
     var openChatInitially = false
+    var calendarOverview = false
+    @Environment(\.dismiss) private var dismiss
+    @State private var calendarExercisesExpanded = false
     @State private var latest: ATHLTHTournamentRemote?
     @State private var entries: [ATHLTHTournamentRemoteEntry] = []
     @State private var matches: [ATHLTHTournamentRemoteMatch] = []
@@ -181,7 +184,21 @@ struct ATHLTHTournamentLiveDetailView: View {
                                     overviewShortcut("Deltakere", symbol: "person.2", section: "members", proxy: proxy)
                                 }
                             }
-                            if current.status != "inviting" { overview }
+                            if calendarOverview {
+                                ATHLTHTrainTogetherSurface {
+                                    DisclosureGroup(isExpanded: $calendarExercisesExpanded) { competitionExercises } label: {
+                                        Label("Øvelser og deløkter", systemImage: "list.bullet.rectangle").font(.headline)
+                                    }
+                                }
+                                .id("calendar-competition-exercises")
+                                eventInformation
+                                if current.status == "active" || current.status == "completed" {
+                                    if current.singleEventMode { singleEventSection }
+                                    else if confirmedEntries.contains(where: { $0.userID == userID && $0.removedAt == nil }) {
+                                        ATHLTHTournamentMyExercisesView(tournament: current, matches: matches, userID: userID)
+                                    }
+                                }
+                            } else if current.status != "inviting" { overview }
                         }
                     case .matches:
                         if current.singleEventMode {
@@ -207,7 +224,27 @@ struct ATHLTHTournamentLiveDetailView: View {
                 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if needsLobbyAction {
+            if calendarOverview && selection == .overview {
+                VStack(spacing: 8) {
+                    if needsLobbyAction {
+                        ATHLTHLobbyApprovalAction(title: "Til godkjenning") {
+                            requestedLobbySection = "rules"; lobbyNavigationRequest = UUID(); selection = .lobby
+                            proxy.scrollTo("competition-lobby-navigation", anchor: .top)
+                        }
+                    }
+                    HStack(spacing: 10) {
+                        Button { selection = .lobby; proxy.scrollTo("competition-lobby-navigation", anchor: .top) } label: {
+                            Label("Åpne lobby", systemImage: "person.2").frame(maxWidth: .infinity, minHeight: 44)
+                        }.buttonStyle(.bordered)
+                        if current.status == "active", myEntry?.response == "accepted", myEntry?.removedAt == nil {
+                            Button {
+                                if current.singleEventMode { calendarExercisesExpanded = true; proxy.scrollTo("calendar-competition-exercises", anchor: .top) }
+                                else { selection = .matches; proxy.scrollTo("competition-lobby-navigation", anchor: .top) }
+                            } label: { Label("Til øktene", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.borderedProminent)
+                        }
+                    }.padding(.horizontal, 16)
+                }.padding(.vertical, 10).background(ATHLTHTrainTogetherDesign.canvas)
+            } else if needsLobbyAction {
                 ATHLTHLobbyApprovalAction(title: "Til godkjenning") {
                     requestedLobbySection = "rules"
                     lobbyNavigationRequest = UUID()
@@ -220,6 +257,12 @@ struct ATHLTHTournamentLiveDetailView: View {
         .navigationTitle(current.displayFormatTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if calendarOverview {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { selection = selection == .lobby ? .overview : .lobby } label: { Label(selection == .lobby ? "Øktoversikt" : "Konkurranse", systemImage: "trophy") }
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
                     ATHLTHTournamentGroupConversationView(tournament: current)

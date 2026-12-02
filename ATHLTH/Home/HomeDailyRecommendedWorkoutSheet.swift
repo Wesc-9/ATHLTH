@@ -21,8 +21,11 @@ struct HomeDailyRecommendedWorkoutSheet: View {
     var onDelete: (() -> Void)? = nil
     @State private var confirmingDeletion = false
     @State private var confirmingCancellation = false
+    @State private var exercisesExpanded = false
 
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var calendarSession: AppSessionStore
+    private var calendarRoutes: [TrainingRoute] { calendarSession.savedRoutes }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -32,8 +35,10 @@ struct HomeDailyRecommendedWorkoutSheet: View {
         NavigationStack {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
-                    Button(action: { dismiss() }) {
-                        Image(systemName: "xmark")
+                    Button(action: {
+                        if isCalendarWorkout { onOpenPlannedWorkout(); dismiss() } else { dismiss() }
+                    }) {
+                        Image(systemName: isCalendarWorkout ? "list.bullet.rectangle" : "xmark")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ATHLTHTrainDesign.ink)
                             .frame(width: 42, height: 42)
@@ -43,7 +48,7 @@ struct HomeDailyRecommendedWorkoutSheet: View {
                             )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(tr("Close", "Lukk"))
+                    .accessibilityLabel(isCalendarWorkout ? tr("Workout details", "Øktdetaljer") : tr("Close", "Lukk"))
 
                     Spacer(minLength: 0)
 
@@ -60,6 +65,9 @@ struct HomeDailyRecommendedWorkoutSheet: View {
                     Spacer(minLength: 0)
                     // Calendar actions are distinct: edit, cancel and delete.
                     // Never display these controls for a completed workout.
+                    if isCalendarWorkout {
+                        Button(tr("Done", "Ferdig")) { dismiss() }.font(.subheadline.weight(.semibold))
+                    }
                     if onEdit != nil || onCancel != nil || onDelete != nil {
                         Menu {
                             if let onEdit {
@@ -109,7 +117,13 @@ struct HomeDailyRecommendedWorkoutSheet: View {
                             PlannedWorkoutWithdrawalButton(workout: workout)
                         }
 
-                        if !workout.resolvedWorkoutBlocks.isEmpty {
+                        if isCalendarWorkout {
+                            ATHLTHTrainTogetherSurface {
+                                DisclosureGroup(isExpanded: $exercisesExpanded) {
+                                    ATHLTHLobbyExerciseCard(workout: workout, routes: calendarRoutes) { EmptyView() }
+                                } label: { Label(tr("Exercises and intervals", "Øvelser og deløkter"), systemImage: "list.bullet.rectangle").font(.headline) }
+                            }
+                        } else if !workout.resolvedWorkoutBlocks.isEmpty {
                             // Use the same grouped phases as the Simple
                             // workout details, never 26 flat repetitions.
                             ATHLTHWorkoutRecipePreview(
@@ -194,7 +208,7 @@ struct HomeDailyRecommendedWorkoutSheet: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if canStart {
+                if canStart && !isCancelled {
                     HomeDailyRecommendedWorkoutActions(
                     // Calendar plan sessions can start directly on either
                     // device; only Coach recommendations open plan details.
