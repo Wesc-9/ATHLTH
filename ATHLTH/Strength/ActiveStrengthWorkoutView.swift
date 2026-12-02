@@ -89,6 +89,7 @@ struct ActiveStrengthWorkoutView: View {
     @State private var liveHistoryExerciseName: String = ""
     @State private var liveHistoryReferenceID: UUID?
     @State private var showingWorkoutReview = false
+    @State private var activeSummaryWorkoutID: UUID?
     @State private var showingExerciseQueue = false
     @State private var isolatedSetID: UUID?
     @State private var showingSpotifyControls = false
@@ -107,6 +108,8 @@ struct ActiveStrengthWorkoutView: View {
                 } else if let workout = strength.activeWorkout {
                     if finishInProgress && workout.captureDevice == .appleWatch {
                         awaitingWatchFinishPreview(workout)
+                    } else if activeSummaryWorkoutID == workout.id && workout.captureDevice == .iPhone {
+                        phoneActiveStrengthSummary(workout)
                     } else if strength.isManuallyPaused {
                         ScrollView {
                             ATHLTHUnifiedCard {
@@ -406,6 +409,7 @@ struct ActiveStrengthWorkoutView: View {
                     )
                     pendingExercise = nil
                     showingWorkoutReview = false
+                    activeSummaryWorkoutID = nil
                     loadDefaultsFromCurrentSet()
                 }
             }
@@ -750,6 +754,7 @@ struct ActiveStrengthWorkoutView: View {
                 focusedExerciseMediaIndex = 0
                 showingExerciseInstructions = false
                 showingWorkoutReview = false
+                activeSummaryWorkoutID = nil
                 announceNextExerciseIfNeeded(previousIndex: oldValue)
                 evaluateCustomStrengthEvents()
             }
@@ -847,7 +852,7 @@ struct ActiveStrengthWorkoutView: View {
         // media/instructions never scrolls away load, reps or the main action.
         .safeAreaInset(edge: .top, spacing: 0) {
             if let workout = strength.activeWorkout, !finishInProgress,
-               presentedCompletedWorkoutID == nil {
+               presentedCompletedWorkoutID == nil, activeSummaryWorkoutID != workout.id {
                 VStack(spacing: 6) {
                     ATHLTHLiveWorkoutTopStrip(
                         title: ATHLTHLocalization.choose(
@@ -945,7 +950,7 @@ struct ActiveStrengthWorkoutView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let workout = strength.activeWorkout, !finishInProgress,
-               presentedCompletedWorkoutID == nil, !strength.isManuallyPaused, canLogOnIPhone(workout) {
+               presentedCompletedWorkoutID == nil, activeSummaryWorkoutID != workout.id, !strength.isManuallyPaused, canLogOnIPhone(workout) {
                 strengthLiveDock(workout: workout)
             }
         }
@@ -1020,7 +1025,7 @@ struct ActiveStrengthWorkoutView: View {
                 showingAppendWorkout || showingAIExercisePlanner || showingQuickAISuggestion ||
                 pendingExercise != nil || editingSetResult != nil || showingExerciseSwap ||
                 showingExerciseGroupBuilder || showingExerciseRestEditor || showingPlateCalculator ||
-                editingBarMass != nil || showingLiveExerciseHistory || showingWorkoutReview ||
+                editingBarMass != nil || showingLiveExerciseHistory || showingWorkoutReview || activeSummaryWorkoutID != nil ||
                 showingExerciseQueue || showingStrengthAudioCoachSettings || showingTrainingPlacePicker ||
                 showingOmitRemainingSetsConfirmation || showingSkipCurrentSetConfirmation ||
                 showingExerciseInstructions || showingNextExerciseDetails ||
@@ -3192,7 +3197,12 @@ struct ActiveStrengthWorkoutView: View {
                                 if strength.allExercisesComplete {
                                     _ = strength.continueFreeTrainingBetweenExercises()
                                 }
-                                showingExerciseQueue = true
+                                if let current = strength.activeWorkout, current.captureDevice == .iPhone,
+                                   strength.currentExerciseAllSetsCompleted {
+                                    activeSummaryWorkoutID = current.id
+                                } else {
+                                    showingExerciseQueue = true
+                                }
                             } label: {
                                 Label(ATHLTHLocalization.choose(english: "Go to summary", norwegian: "Gå til sammendrag"), systemImage: "arrow.right")
                                     .frame(maxWidth: .infinity, minHeight: 46)
@@ -3357,6 +3367,73 @@ struct ActiveStrengthWorkoutView: View {
 
     /// Count the interval after the last completed exercise as rest, not as
     /// an extension of its training time. Date anchors survive app suspension.
+    private func phoneActiveStrengthSummary(_ workout: StrengthWorkoutLog) -> some View {
+        let projection = StrengthActiveSummaryProjection(workout: workout)
+        let rows: [ATHLTHInProgressWorkoutSummaryView.Row] = projection.entries.flatMap { entry in
+            let set = entry.set
+            var result: [ATHLTHInProgressWorkoutSummaryView.Row] = []
+            if !entry.isRecoveryPhase {
+                var details: [String] = []
+                if let reps = set.resolvedCompletedReps { details.append("\(reps) " + ATHLTHLocalization.choose(english: "reps", norwegian: "reps")) }
+                if let weight = set.completedWeightKilograms, weight.isFinite, weight > 0 {
+                    details.append(String(format: "%.1f kg", weight))
+                }
+                if let seconds = set.actualSetElapsedSeconds ?? set.watchActiveDurationSeconds ??
+                    set.resolvedCompletedDurationSeconds.map({ TimeInterval($0) }), seconds.isFinite, seconds >= 0 {
+                    details.append(ATHLTHWorkoutSummaryEngine.durationText(seconds))
+                }
+                if let distance = set.watchMeasuredDistanceMeters ?? set.resolvedCompletedDistanceMeters,
+                   distance.isFinite, distance > 0 {
+                    details.append(ATHLTHWorkoutSummaryEngine.distanceText(distance))
+                }
+                let title = set.hybridPhaseTitle ?? (entry.exercise.exercise.displayName + " · " +
+                    ATHLTHLocalization.choose(english: "Set", norwegian: "Sett") + " \(set.setNumber)")
+                result.append(.exercise(.init(id: set.id, title: title,
+                    symbol: entry.exercise.isEmbeddedRunningInterval == true ? "figure.run" : "figure.strengthtraining.traditional",
+                    detail: details.isEmpty ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") : details.joined(separator: " · "),
+                    openDetails: nil)))
+            }
+            if entry.restSeconds > 0 {
+                result.append(.pause(id: set.id, seconds: entry.restSeconds, ongoing: false,
+                    betweenExercises: entry.betweenExercises && !entry.isRecoveryPhase))
+            }
+            return result
+        }
+        let transition = projection.entries.filter { $0.betweenExercises && !$0.isRecoveryPhase }.reduce(0.0) { $0 + $1.restSeconds }
+        let upcoming = workout.exercises.filter { !$0.isCompleted }.map { $0.exercise.displayName }
+        let metrics = [
+            ATHLTHLocalization.choose(english: "\(workout.totalCompletedSets) completed sets", norwegian: "\(workout.totalCompletedSets) fullførte sett")
+        ]
+        return TimelineView(.periodic(from: .now, by: 1)) { context in
+            let now = workout.manualPausedAt ?? context.date
+            let ongoing = projection.ongoingRestSeconds(startedAt: strength.restStartedAt, at: now)
+            let total = strength.elapsedSessionSeconds(for: workout, at: now)
+            let recorded = min(max(projection.recordedRestSeconds, 0), total)
+            let live = min(ongoing, max(total - recorded, 0))
+            let transitionSeconds = min(transition, recorded) + live
+            let totals = ATHLTHInProgressWorkoutSummaryPolicy.Totals(
+                activeSeconds: max(0, total - recorded - live),
+                exercisePauseSeconds: max(0, recorded - min(transition, recorded)),
+                transitionSeconds: transitionSeconds)
+            let liveRows = live > 0 ? rows + [.pause(id: workout.id, seconds: live, ongoing: true, betweenExercises: true)] : rows
+            ATHLTHInProgressWorkoutSummaryView(
+                totals: totals, rows: liveRows, metrics: metrics, upcoming: upcoming,
+                onAdd: { showingExerciseLibrary = true },
+                onStartNext: strength.hasNextExercise && strength.currentExerciseAllSetsCompleted && !strength.isManuallyPaused ? {
+                    strength.moveToNextExercise()
+                    activeSummaryWorkoutID = nil
+                } : nil,
+                onFinish: { showingFinishConfirmation = true },
+                recordingPaused: strength.isManuallyPaused,
+                onToggleRecordingPause: strength.supportsManualWorkoutPause ? {
+                    strength.toggleManualWorkoutPause(expectedID: workout.id)
+                } : nil,
+                onReturnToWorkout: { activeSummaryWorkoutID = nil },
+                onAddWorkout: { showingAppendWorkout = true }
+            )
+        }
+    }
+
     private func focusedBetweenExerciseRestCard(
         _ workout: StrengthWorkoutLog
     ) -> some View {
@@ -6401,7 +6478,10 @@ struct ActiveStrengthWorkoutView: View {
                     subtitle: workout.title,
                     primaryDisabled: finishInProgress,
                     onPrimary: { showingFinishConfirmation = true },
-                    onSecondary: { showingExerciseQueue = true },
+                    onSecondary: {
+                        if workout.captureDevice == .iPhone { activeSummaryWorkoutID = workout.id }
+                        else { showingExerciseQueue = true }
+                    },
                     detailsCollapsed: hiddenStrengthDockWorkoutID == workout.id,
                     onCollapse: { toggleStrengthDockDetails(for: workout.id) }
                 ) {
@@ -7539,11 +7619,15 @@ struct ActiveStrengthWorkoutView: View {
                             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
 
                             Button {
-                                showingWorkoutReview = true
+                                if workout.captureDevice == .iPhone {
+                                    activeSummaryWorkoutID = workout.id
+                                } else {
+                                    showingWorkoutReview = true
+                                }
                             } label: {
                                 Label(ATHLTHLocalization.choose(
-                                    english: "Finish / View summary",
-                                    norwegian: "Avslutt / Se sammendrag"
+                                    english: "Go to summary",
+                                    norwegian: "Gå til sammendrag"
                                 ), systemImage: "checkmark.circle")
                                 .font(.headline)
                                 .foregroundStyle(.white)
