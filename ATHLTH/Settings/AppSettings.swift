@@ -570,6 +570,9 @@ final class AppSettingsStore: ObservableObject {
             ATHLTHWorkoutScreenAwake.refresh()
         }
     }
+    @Published var dimWorkoutScreen: Bool { didSet { persist() } }
+    @Published var dimWorkoutDelaySeconds: Int { didSet { persist() } }
+    @Published var dimWorkoutBrightnessPercent: Int { didSet { persist() } }
     @Published var quickRunStartCountdown: ATHLTHQuickRunCountdownPreference { didSet { persist() } }
     @Published var appleHealthIntegrationEnabled: Bool { didSet { persist() } }
     @Published var backgroundHealthSyncEnabled: Bool { didSet { persist() } }
@@ -994,6 +997,10 @@ final class AppSettingsStore: ObservableObject {
         autoPauseOutdoorWorkouts = defaults.object(forKey: "settings.autoPauseOutdoor") as? Bool ?? false
         defaultFreeRunEnvironment = RunEnvironment(rawValue: defaults.string(forKey: "settings.defaultFreeRunEnvironment") ?? "") ?? .outdoor
         keepWorkoutScreenAwake = defaults.object(forKey: "settings.keepWorkoutScreenAwake") as? Bool ?? true
+        dimWorkoutScreen = defaults.object(forKey: "settings.dimWorkoutScreen") as? Bool ?? false
+        dimWorkoutDelaySeconds = [5, 10, 15, 30, 60].contains(defaults.integer(forKey: "settings.dimWorkoutDelaySeconds"))
+            ? defaults.integer(forKey: "settings.dimWorkoutDelaySeconds") : 15
+        dimWorkoutBrightnessPercent = min(50, max(5, defaults.object(forKey: "settings.dimWorkoutBrightnessPercent") as? Int ?? 15))
         quickRunStartCountdown = ATHLTHQuickRunCountdownPreference(rawValue: defaults.integer(forKey: "settings.quickRunStartCountdown")) ?? .immediate
         appleHealthIntegrationEnabled = defaults.object(forKey: "settings.appleHealthIntegrationEnabled") as? Bool ?? true
         backgroundHealthSyncEnabled = defaults.object(forKey: "settings.backgroundHealthSyncEnabled") as? Bool ?? true
@@ -1407,6 +1414,9 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(autoPauseOutdoorWorkouts, forKey: "settings.autoPauseOutdoor")
         defaults.set(defaultFreeRunEnvironment.rawValue, forKey: "settings.defaultFreeRunEnvironment")
         defaults.set(keepWorkoutScreenAwake, forKey: "settings.keepWorkoutScreenAwake")
+        defaults.set(dimWorkoutScreen, forKey: "settings.dimWorkoutScreen")
+        defaults.set(dimWorkoutDelaySeconds, forKey: "settings.dimWorkoutDelaySeconds")
+        defaults.set(dimWorkoutBrightnessPercent, forKey: "settings.dimWorkoutBrightnessPercent")
         defaults.set(quickRunStartCountdown.rawValue, forKey: "settings.quickRunStartCountdown")
         defaults.set(appleHealthIntegrationEnabled, forKey: "settings.appleHealthIntegrationEnabled")
         defaults.set(backgroundHealthSyncEnabled, forKey: "settings.backgroundHealthSyncEnabled")
