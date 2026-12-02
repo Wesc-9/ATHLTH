@@ -7966,7 +7966,11 @@ struct WorkoutTemplateBuilderView: View {
                                 icon: "clock"
                             )
                         }
-                        metricPill(categoryTitle, icon: "chart.bar.fill")
+                        if let detected = ATHLTHUnifiedActivityProfile.detected(
+                            blocks: blocks, fallbackKind: initialActivity?.scratchWorkoutKind ?? .custom
+                        ) {
+                            metricPill(detected.displayTitle, icon: detected.displaySymbol)
+                        }
                     }
 
                     Text(tr("Build your workout, step by step.",

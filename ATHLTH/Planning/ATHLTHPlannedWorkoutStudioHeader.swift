@@ -220,22 +220,30 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         let distanceText = self.distanceText(previewDistance)
         let zoneText = self.zoneText(metrics)
         let inclineText = self.inclineText(metrics)
+        let detected = ATHLTHUnifiedActivityProfile.detected(
+            blocks: blocks, fallbackKind: activity?.scratchWorkoutKind ?? .custom)
+        // Explicit quick starts and saved read-only sessions may have no
+        // authored blocks; preserve their known activity. New planned
+        // workouts stay neutral until an actual movement is added.
+        let knownActivity = readOnly || scheduledAt == nil ? activity : nil
         // Planlegg økt and Quick Run now render the same shared
         // workout-details card. The planned date is editable, whereas
         // Quick Run continues to show a read-only start-now timestamp.
         return ATHLTHWorkoutDetailsCard(
-            activityTitle: activity?.title ?? ATHLTHLocalization.choose(
+            activityTitle: detected?.displayTitle ?? knownActivity?.title ?? ATHLTHLocalization.choose(
                 english: "Your workout", norwegian: "Din økt"
             ),
-            symbol: activity?.symbol ?? "figure.run",
+            symbol: detected?.displaySymbol ?? knownActivity?.symbol ?? "list.bullet.rectangle",
             name: readOnly ? nil : $workoutName,
             scheduledAt: scheduledAt,
-            namePlaceholder: ATHLTHWorkoutNameSuggestion.suggested(
-                activity: activity,
-                blocks: blocks,
-                durationMinutes: durationMinutes,
-                routeTitle: route?.title
-            ),
+            namePlaceholder: detected == nil && knownActivity == nil
+                ? ATHLTHLocalization.choose(english: "Workout name (optional)", norwegian: "Øktnavn (valgfritt)")
+                : ATHLTHWorkoutNameSuggestion.suggested(
+                    activity: activity,
+                    blocks: blocks,
+                    durationMinutes: durationMinutes,
+                    routeTitle: route?.title
+                ),
             showsTimingLabel: scheduledAt != nil,
             scheduleEditable: !readOnly && !scheduleReadOnly,
             dateSelectionLocked: dateSelectionLocked

@@ -271,6 +271,36 @@ struct ATHLTHUnifiedActivityProfile: Equatable {
     let category: String
     let workoutKind: WorkoutKind
 
+    /// A new editor has no sport until the athlete adds a real activity.
+    /// Keep the legacy nonoptional model intact for existing saved workouts.
+    static func detected(blocks: [WorkoutTemplateBlock],
+                         fallbackKind: WorkoutKind = .custom) -> Self? {
+        guard blocks.contains(where: { block in
+            guard !block.isRestOrActiveRecovery else { return false }
+            let mode = ATHLTHWorkoutSportMode.forBlock(block)
+            return mode != .instructions && mode != .recovery
+        }) else { return nil }
+        return Self(blocks: blocks, fallbackKind: fallbackKind)
+    }
+
+    var displayTitle: String {
+        switch category {
+        case "hybrid": return "Hybrid"
+        case "recovery": return ATHLTHLocalization.choose(english: "Recovery", norwegian: "Restitusjon")
+        case "custom": return ATHLTHLocalization.choose(english: "Custom", norwegian: "Egendefinert")
+        default: return ATHLTHWorkoutSportMode(category: category).title
+        }
+    }
+
+    var displaySymbol: String {
+        switch category {
+        case "hybrid": return "figure.mixed.cardio"
+        case "custom": return "slider.horizontal.3"
+        case "treadmill": return "figure.run.treadmill"
+        default: return ATHLTHWorkoutSportMode(category: category).systemImage
+        }
+    }
+
     init(
         blocks: [WorkoutTemplateBlock],
         fallbackKind: WorkoutKind = .custom,

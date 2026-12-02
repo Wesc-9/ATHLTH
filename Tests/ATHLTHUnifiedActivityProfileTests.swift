@@ -32,6 +32,22 @@ final class ATHLTHUnifiedActivityProfileTests: XCTestCase {
         return plan
     }
 
+    func testNewDraftDetectionStaysBlankUntilActualActivityAndResetsAfterRemoval() {
+        let rest = block(.rest)
+        let instruction = block(.note)
+        var warmup = block(.run)
+        warmup.phase = .warmup
+        let strength = block(.exercise, sequence: 2)
+        let running = block(.run, sequence: 3)
+        XCTAssertNil(ATHLTHUnifiedActivityProfile.detected(blocks: []))
+        XCTAssertNil(ATHLTHUnifiedActivityProfile.detected(blocks: [rest, instruction]))
+        XCTAssertEqual(ATHLTHUnifiedActivityProfile.detected(blocks: [warmup])?.category, "running")
+        XCTAssertEqual(ATHLTHUnifiedActivityProfile.detected(blocks: [warmup, strength])?.category, "strength")
+        XCTAssertEqual(ATHLTHUnifiedActivityProfile.detected(blocks: [warmup, strength, running])?.category, "hybrid")
+        XCTAssertEqual(ATHLTHUnifiedActivityProfile.detected(blocks: [strength])?.category, "strength")
+        XCTAssertNil(ATHLTHUnifiedActivityProfile.detected(blocks: [rest]))
+    }
+
     func testStrengthMainWithRunningWarmupRemainsStrengthButExecutionIsMixed() {
         var warmup = block(.run)
         warmup.phase = .warmup

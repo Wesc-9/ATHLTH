@@ -9,6 +9,19 @@ enum ATHLTHWorkoutNameSuggestion {
         durationMinutes: Int?,
         routeTitle: String?
     ) -> String {
+        // Neutral builders derive their name from the same phase-aware
+        // activity as the header, rather than counting a warm-up as hybrid.
+        if activity == nil || activity == .custom,
+           let detected = ATHLTHUnifiedActivityProfile.detected(blocks: blocks),
+           detected.category == "strength" || detected.category == "hybrid" {
+            let label = detected.category == "strength"
+                ? ATHLTHLocalization.choose(english: "Strength workout", norwegian: "Styrkeøkt")
+                : ATHLTHLocalization.choose(english: "Hybrid workout", norwegian: "Hybridøkt")
+            if let minutes = durationMinutes, minutes > 0 {
+                return "\(label) • \(minutes) min"
+            }
+            return label
+        }
         let hasRun = blocks.contains { $0.kind == .run && $0.cardioActivity != .walking }
         let hasWalk = blocks.contains { $0.kind == .run && $0.cardioActivity == .walking }
         let hasStrength = blocks.contains {
