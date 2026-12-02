@@ -78,4 +78,32 @@ final class ATHLTHStudioAdaptiveWorkspaceTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(696 - 26 - widths.summary, 320)
     }
 
+    func testWorkbenchUndoRedoKeepsRecipeAndPhasesTogether() {
+        var history = ATHLTHWorkoutWorkbenchHistory()
+        let original = ATHLTHWorkoutWorkbenchHistory.Recipe(blocks: [], phases: [], routeID: nil)
+        let edited = ATHLTHWorkoutWorkbenchHistory.Recipe(blocks: [], phases: [.main], routeID: nil)
+        history.reset(to: original)
+        XCTAssertFalse(history.canUndo)
+        history.record(edited)
+        XCTAssertTrue(history.canUndo)
+        XCTAssertEqual(history.undo(), original)
+        history.record(original)
+        XCTAssertTrue(history.canRedo)
+        XCTAssertEqual(history.redo(), edited)
+        XCTAssertFalse(history.canRedo)
+    }
+
+    func testWorkbenchNewEditInvalidatesRedoAndRouteChangesResetHistory() {
+        var history = ATHLTHWorkoutWorkbenchHistory()
+        let original = ATHLTHWorkoutWorkbenchHistory.Recipe(blocks: [], phases: [], routeID: nil)
+        history.reset(to: original)
+        history.record(.init(blocks: [], phases: [.main], routeID: nil))
+        _ = history.undo()
+        history.record(.init(blocks: [], phases: [.warmup], routeID: nil))
+        XCTAssertFalse(history.canRedo)
+        history.record(.init(blocks: [], phases: [.main], routeID: UUID()))
+        XCTAssertFalse(history.canUndo)
+        XCTAssertFalse(history.canRedo)
+    }
+
 }
