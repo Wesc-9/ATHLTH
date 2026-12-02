@@ -172,7 +172,25 @@ struct ATHLTHStrengthWatchReplayDeduplication {
 
 @MainActor
 final class StrengthWorkoutStore: ObservableObject {
-    @Published private(set) var activeWorkout: StrengthWorkoutLog? { didSet { scheduleCheckpointPersist() } }
+    @Published private(set) var activeWorkout: StrengthWorkoutLog? {
+        didSet {
+            if !loadingAccount, oldValue?.id != activeWorkout?.id {
+                activeSummaryWorkoutID = nil
+            }
+            scheduleCheckpointPersist()
+        }
+    }
+    @Published private(set) var activeSummaryWorkoutID: UUID?
+
+    /// UI state belongs to the account's original active recording only.
+    /// Persist immediately so minimizing or restoring the view does not
+    /// lose the selected summary; never change recording ownership.
+    func setActiveSummaryWorkoutID(_ id: UUID?) {
+        guard id == nil || (activeWorkout?.id == id && activeWorkout?.captureDevice == .iPhone),
+              activeSummaryWorkoutID != id else { return }
+        activeSummaryWorkoutID = id
+        persistCheckpointNow()
+    }
 
     /// Same session-state contract as running, derived from the strength
     /// checkpoint. It cannot create an extra HealthKit session or log.
@@ -187,7 +205,14 @@ final class StrengthWorkoutStore: ObservableObject {
             )
         }
     }
-    @Published private(set) var currentExerciseIndex = 0 { didSet { scheduleCheckpointPersist() } }
+    @Published private(set) var currentExerciseIndex = 0 {
+        didSet {
+            if !loadingAccount, oldValue != currentExerciseIndex {
+                activeSummaryWorkoutID = nil
+            }
+            scheduleCheckpointPersist()
+        }
+    }
     @Published private(set) var currentSetIndex = 0 { didSet { scheduleCheckpointPersist() } }
     @Published private(set) var restEndsAt: Date? { didSet { scheduleCheckpointPersist() } }
     @Published private(set) var restStartedAt: Date? { didSet { scheduleCheckpointPersist() } }
@@ -332,6 +357,7 @@ final class StrengthWorkoutStore: ObservableObject {
         var restEndsAt: Date?
         var restStartedAt: Date? = nil
         var isFreeTrainingBetweenExercises: Bool? = nil
+        var activeSummaryWorkoutID: UUID? = nil
         var reps: Int
         var durationSeconds: Int? = nil
         var weight: Double
@@ -440,7 +466,10 @@ final class StrengthWorkoutStore: ObservableObject {
         restStartedAt =
             checkpoint?.restStartedAt
         isFreeTrainingBetweenExercises =
-            checkpoint?.isFreeTrainingBetweenExercises ?? false
+            activeWorkout != nil && (checkpoint?.isFreeTrainingBetweenExercises ?? false)
+        activeSummaryWorkoutID = activeWorkout?.captureDevice == .iPhone &&
+            checkpoint?.activeSummaryWorkoutID == activeWorkout?.id
+            ? activeWorkout?.id : nil
         draftReps = checkpoint?.reps ?? 8
         draftDurationSeconds =
             checkpoint?.durationSeconds ?? 60
@@ -602,6 +631,7 @@ final class StrengthWorkoutStore: ObservableObject {
                 restStartedAt:
                     restStartedAt,
                 isFreeTrainingBetweenExercises: isFreeTrainingBetweenExercises,
+                activeSummaryWorkoutID: activeSummaryWorkoutID,
                 reps: draftReps,
                 durationSeconds: draftDurationSeconds,
                 weight: draftWeightKilograms,
@@ -6310,7 +6340,11 @@ final class StrengthWorkoutStore: ObservableObject {
         return true
     }
 
-    func acknowledgeRecoveredWorkout(at now: Date = Date()) {
+    func acknowledgeRecoveredWorkout() {
+        acknowledgeRecoveredWorkout(at: Date())
+    }
+
+    func acknowledgeRecoveredWorkout(at now: Date) {
         guard var workout = activeWorkout,
               let suspended = recoveredCheckpointSavedAt
         else { return }
