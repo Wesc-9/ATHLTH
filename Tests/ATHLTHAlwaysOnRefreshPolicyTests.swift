@@ -23,4 +23,19 @@ final class ATHLTHAlwaysOnRefreshPolicyTests: XCTestCase {
         XCTAssertEqual(ATHLTHWatchPerformancePolicy.locationDistanceFilter(lowPower: true, isFreeWalk: true, needsLivePrecision: false), 5)
         XCTAssertEqual(ATHLTHWatchPerformancePolicy.locationDistanceFilter(lowPower: false, isFreeWalk: true, needsLivePrecision: false), 3)
     }
+    func testPhoneDimmingRequiresIdleForegroundAndUnobstructedScreen() {
+        XCTAssertTrue(ATHLTHWorkoutDimPolicy.shouldDim(enabled: true, awake: true, active: true, unobstructed: true, idleSeconds: 15, delay: 15))
+        XCTAssertFalse(ATHLTHWorkoutDimPolicy.shouldDim(enabled: false, awake: true, active: true, unobstructed: true, idleSeconds: 30, delay: 15))
+        XCTAssertFalse(ATHLTHWorkoutDimPolicy.shouldDim(enabled: true, awake: false, active: true, unobstructed: true, idleSeconds: 30, delay: 15))
+        XCTAssertFalse(ATHLTHWorkoutDimPolicy.shouldDim(enabled: true, awake: true, active: false, unobstructed: true, idleSeconds: 30, delay: 15))
+        XCTAssertFalse(ATHLTHWorkoutDimPolicy.shouldDim(enabled: true, awake: true, active: true, unobstructed: false, idleSeconds: 30, delay: 15))
+        XCTAssertFalse(ATHLTHWorkoutDimPolicy.shouldDim(enabled: true, awake: true, active: true, unobstructed: true, idleSeconds: 14.9, delay: 15))
+    }
+
+    func testDimBrightnessNeverRaisesAnAlreadyDimDisplay() {
+        XCTAssertEqual(ATHLTHWorkoutDimPolicy.targetBrightness(original: 0.8, percent: 15), 0.15, accuracy: 0.001)
+        XCTAssertEqual(ATHLTHWorkoutDimPolicy.targetBrightness(original: 0.1, percent: 15), 0.1, accuracy: 0.001)
+        XCTAssertEqual(ATHLTHWorkoutDimPolicy.targetBrightness(original: 0.8, percent: -1), 0.05, accuracy: 0.001)
+        XCTAssertEqual(ATHLTHWorkoutDimPolicy.targetBrightness(original: 0.8, percent: 100), 0.5, accuracy: 0.001)
+    }
 }
