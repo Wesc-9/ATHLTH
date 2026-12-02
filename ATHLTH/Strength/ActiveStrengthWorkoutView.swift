@@ -688,6 +688,7 @@ struct ActiveStrengthWorkoutView: View {
             .onReceive(
                 Timer.publish(every: 1, on: .main, in: .common).autoconnect()
             ) { timestamp in
+                guard !strength.isManuallyPaused else { return }
                 if strength.controlsEmbeddedHybridClockOnIPhone &&
                     strength.currentExercise?.isEmbeddedRunningInterval == true {
                     strength.advanceEmbeddedIntervalIfNeeded(at: timestamp)
@@ -1091,7 +1092,7 @@ struct ActiveStrengthWorkoutView: View {
     /// Watch-owned workouts have their own authoritative voice scheduler.
     @MainActor
     private func evaluateCustomStrengthEvents(restOnly: Bool = false) {
-        guard !finishInProgress,
+        guard !finishInProgress, !strength.isManuallyPaused,
               let workout = strength.activeWorkout,
               workout.captureDevice == .iPhone,
               let config = workout.advancedConfiguration?.audioCoach,
