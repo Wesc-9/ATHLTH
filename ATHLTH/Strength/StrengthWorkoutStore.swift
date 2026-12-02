@@ -3794,8 +3794,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// recording, captured sets, Watch workout ID and original training plan.
     /// Timed run/recovery blocks become one embedded interval exercise with
     /// phase-specific goals. No GPS or distance is invented for a treadmill.
-    @discardableResult
-    /// A count-up treadmill part belongs to the original phone-owned journal.
+    /// A count-up treadmill part belongs to the original recording owner's journal.
     var supportsFreeTreadmillPart: Bool {
         guard let workout = activeWorkout,
               !isManuallyPaused, recoveredCheckpointSavedAt == nil,
