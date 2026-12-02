@@ -414,6 +414,36 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
     var measureDrafts: [ATHLTHCompetitionMeasureDraft]? = nil
     var plannedMeasures: [ATHLTHCompetitionMeasureDraft] { measureDrafts ?? [] }
 
+    /// Build a candidate list for the shared-event publication contract.
+    /// The editor stores custom rules separately from ordinary selections;
+    /// the server needs each actual catalog identity exactly once.
+    struct ManualPublication: Equatable {
+        let selectedIDs: [UUID]
+        let rules: ATHLTHCompetitionRaceRules
+    }
+
+    func manualPublication(selectedIDs: [UUID], allowed: Set<ATHLTHTournamentActivity>) -> ManualPublication? {
+        guard !plannedMeasures.isEmpty, discipline == .workout, recordingDevice == .any,
+              isValid, allowed.contains(.strength),
+              !effectiveScoringMode.needsGoal,
+              plannedMeasures.allSatisfy({ $0.isValid && $0.manualMetric != nil }) else { return nil }
+        let manualIDs = plannedMeasures.compactMap(\.libraryID)
+        let combined = selectedIDs + manualIDs
+        guard manualIDs.count == plannedMeasures.count, (1...12).contains(combined.count),
+              Set(combined).count == combined.count else { return nil }
+        var result = self
+        let keys = Set(combined.map(Self.key))
+        var weights = (exerciseWeights ?? [:]).filter { keys.contains($0.key) }
+        for rule in plannedMeasures {
+            guard let libraryID = rule.libraryID else { return nil }
+            weights[Self.key(libraryID)] = rule.pointsWeight
+        }
+        result.exerciseWeights = weights
+        result.scoringGoals = nil
+        result.exerciseScoringVersion = 2
+        return ManualPublication(selectedIDs: combined, rules: result)
+    }
+
     func manualStrengthRule(libraryID: UUID?) -> ATHLTHCompetitionMeasureDraft? {
         guard let libraryID else { return nil }
         let matches = plannedMeasures.filter { $0.libraryID == libraryID && $0.manualMetric != nil && $0.isValid }

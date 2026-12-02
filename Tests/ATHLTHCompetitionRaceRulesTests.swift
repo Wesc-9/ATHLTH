@@ -84,6 +84,29 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
             basePoints: 1, weight: 1, goal: nil), [1, 0])
     }
 
+    func testManualPublicationUsesCatalogIdentityAndAgreedPointsWeight() {
+        let runningID = UUID()
+        let strengthID = UUID()
+        var rule = ATHLTHCompetitionMeasureDraft(activity: .strength, measure: .repsAtWeight,
+            libraryID: strengthID, libraryName: "Front Squat")
+        rule.pointsWeight = 3
+        var race = ATHLTHCompetitionRaceRules()
+        race.measureDrafts = [rule]
+        race.exerciseWeights = [ATHLTHCompetitionRaceRules.key(runningID): 2,
+                                ATHLTHCompetitionRaceRules.key(UUID()): 5]
+        let payload = race.manualPublication(selectedIDs: [runningID], allowed: [.running, .strength])
+        XCTAssertEqual(payload?.selectedIDs, [runningID, strengthID])
+        XCTAssertEqual(payload?.rules.weight(for: runningID), 2)
+        XCTAssertEqual(payload?.rules.weight(for: strengthID), 3)
+        XCTAssertEqual(payload?.rules.exerciseWeights?.count, 2)
+        XCTAssertEqual(payload?.rules.exerciseScoringVersion, 2)
+        XCTAssertNil(race.manualPublication(selectedIDs: [strengthID], allowed: [.strength]))
+        XCTAssertNil(race.manualPublication(selectedIDs: [], allowed: [.running]))
+        race.scoringMode = .target
+        XCTAssertNil(race.manualPublication(selectedIDs: [], allowed: [.strength]))
+        XCTAssertFalse(race.isOperational)
+    }
+
     func testUnifiedDuelModeRoundTripsThroughSharedRaceRules() throws {
         var rules = ATHLTHCompetitionRaceRules()
         rules.duelMode = true
