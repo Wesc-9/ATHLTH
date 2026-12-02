@@ -4987,6 +4987,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var draftNotice = false
     @State private var pendingDraftCheckpoint: Task<Void, Never>?
     @State private var showingBlockPicker = false
+    @State private var showingPickerTrainingForms = false
     @State private var addingOtherRunningContent = false
     @State private var savedWorkoutActivityScope: ATHLTHWorkoutLibraryActivityScope = .all
     @State private var showingSavedWorkoutPicker = false
@@ -7418,6 +7419,7 @@ struct WorkoutTemplateBuilderView: View {
             }
             .sheet(isPresented: $showingBlockPicker.keepingPresentedWhenInactive(scenePhase), onDismiss: {
                 guard !showingBlockPicker else { return }
+                showingPickerTrainingForms = false
                 if pendingStandaloneExercise {
                     pendingStandaloneExercise = false
                     if addingOtherRunningContent {
@@ -8603,6 +8605,7 @@ struct WorkoutTemplateBuilderView: View {
             activity: initialActivity,
             hasSelectedRoute: activeRouteID != nil,
             actions: actions,
+            allowsStrengthForms: mayInsertStrengthModes,
             showsEmbeddedDragLibrary: studioPanelCount != 3,
             inlineSelectedID: inlineStudioIntervalID ?? inlineStudioStepID
         ))
@@ -10326,6 +10329,24 @@ struct WorkoutTemplateBuilderView: View {
         .buttonStyle(.plain)
     }
 
+    @ViewBuilder
+    private var blockPickerTrainingFormRows: some View {
+        if !addingOtherRunningContent || initialActivity == .strength {
+            pickerRow(WorkoutBlockGroupKind.intervals.title, icon: WorkoutBlockGroupKind.intervals.symbol) {
+                createIntervals()
+                showingBlockPicker = false
+            }
+        }
+        if mayInsertStrengthModes && !(addingOtherRunningContent && initialActivity == .strength) {
+            ForEach([WorkoutBlockGroupKind.superset, .circuit, .emom, .amrap, .dropSet], id: \.self) { kind in
+                pickerRow(kind.title, icon: kind.symbol) {
+                    pendingExerciseChoice = kind
+                    showingBlockPicker = false
+                }
+            }
+        }
+    }
+
     private var blockPickerSheet: some View {
         NavigationStack {
             ScrollViewReader { proxy in
@@ -10364,37 +10385,30 @@ struct WorkoutTemplateBuilderView: View {
                             showingBlockPicker = false
                         }
                         Divider().padding(.vertical, 10)
-                        if !addingOtherRunningContent {
-                            pickerRow(tr("Intervals", "Intervall"), icon: "repeat") {
-                                createIntervals()
-                                showingBlockPicker = false
-                            }
-                        } else if initialActivity != .strength {
+                        if addingOtherRunningContent && initialActivity != .strength {
                             pickerRow(tr("Free strength training", "Fri styrketrening"), icon: "dumbbell") {
                                 addFreeStrengthBlock(in: selectedPhase)
                                 showingBlockPicker = false
                             }
                         }
-                        if mayInsertStrengthModes && !(addingOtherRunningContent && initialActivity == .strength) {
-                            ForEach([
-                                WorkoutBlockGroupKind.superset, .circuit,
-                                .emom, .amrap, .dropSet
-                            ], id: \.self) { kind in
-                                pickerRow(kind.title, icon: kind.symbol) {
-                                    pendingExerciseChoice = kind
-                                    showingBlockPicker = false
-                                }
+                        if studioAdvanced || !isPlannedWorkout {
+                            blockPickerTrainingFormRows
+                        } else {
+                            DisclosureGroup(isExpanded: $showingPickerTrainingForms) {
+                                blockPickerTrainingFormRows
+                            } label: {
+                                Label(tr("Training forms", "Treningsformer"), systemImage: "square.stack.3d.up")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(studioInk)
+                                    .padding(.vertical, 12)
                             }
+                            .padding(.horizontal, 16)
+                            .tint(studioAccent)
+                            .accessibilityIdentifier("athlth-block-picker-training-forms")
                         }
                         if !addingOtherRunningContent {
                             pickerRow(tr("Rest", "Pause"), icon: "pause.fill") {
                                 addRestBlock()
-                                showingBlockPicker = false
-                            }
-                        }
-                        if addingOtherRunningContent && initialActivity == .strength {
-                            pickerRow(tr("Running intervals", "Løpeintervall"), icon: "repeat") {
-                                createIntervals()
                                 showingBlockPicker = false
                             }
                         }
