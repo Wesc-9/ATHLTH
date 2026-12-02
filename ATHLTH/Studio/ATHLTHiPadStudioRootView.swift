@@ -524,7 +524,7 @@ struct ATHLTHiPadStudioRootView: View {
                 didRestoreStudioScene = true
                 // Restore exactly once per scene/view identity, not again
                 // when closing an inspector or returning from background.
-                sidebarVisibility = ATHLTHStudioLibraryLayoutPolicy.focusesLibrary(libraryPage)
+                sidebarVisibility = studioAutoFocus
                     ? .detailOnly : (sidebarUserVisible ? .all : .detailOnly)
                 let compatibilityLaunch = ProcessInfo.processInfo.arguments
                     .contains {
@@ -654,16 +654,12 @@ struct ATHLTHiPadStudioRootView: View {
             savedDestination = destination.rawValue
             if destination != .overview { focusedPlanningDate = nil }
         }
-        .onChange(of: libraryPage) { previous, page in
+        .onChange(of: libraryPage) { _, page in
             savedLibraryPage = page?.rawValue ?? ""
             if page != nil { savedSidebarPage = "" }
-            let wasFocused = ATHLTHStudioLibraryLayoutPolicy.focusesLibrary(previous)
-            let isFocused = ATHLTHStudioLibraryLayoutPolicy.focusesLibrary(page)
-            if isFocused && !wasFocused {
-                sidebarVisibility = .detailOnly
-            } else if wasFocused && !isFocused {
-                sidebarVisibility = sidebarUserVisible ? .all : .detailOnly
-            }
+        }
+        .onChange(of: studioAutoFocus) { _, focused in
+            sidebarVisibility = focused ? .detailOnly : (sidebarUserVisible ? .all : .detailOnly)
         }
         .onChange(of: sidebarPage) { _, page in
             savedSidebarPage = page?.rawValue ?? ""
@@ -686,15 +682,20 @@ struct ATHLTHiPadStudioRootView: View {
                 clearWeekInspectorIfNeeded()
                 showingInspector = false
             }
-            // Opening a planning day changes only the detail/inspector.
+            // The focused planning workspace temporarily hides Studio navigation.
         }
+    }
+
+    private var studioAutoFocus: Bool {
+        ATHLTHStudioLibraryLayoutPolicy.focusesLibrary(libraryPage) ||
+            (selection == .overview && libraryPage == nil && sidebarPage == nil && focusedPlanningDate != nil)
     }
 
     private func persistSidebarVisibility(_ visibility: NavigationSplitViewVisibility) {
         // Persist only user-driven native sidebar changes after restore.
         guard didRestoreStudioScene else { return }
         // Library focus is temporary; never overwrite the saved Studio sidebar preference.
-        guard !ATHLTHStudioLibraryLayoutPolicy.focusesLibrary(libraryPage) else { return }
+        guard !studioAutoFocus else { return }
         guard visibility != NavigationSplitViewVisibility.automatic else { return }
         sidebarUserVisible = visibility != NavigationSplitViewVisibility.detailOnly
     }
