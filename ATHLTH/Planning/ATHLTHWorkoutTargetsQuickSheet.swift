@@ -9,12 +9,19 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
     /// The selected Basic exercise, if opened from its own card. Global
     /// workout settings keep nil and edit the entire running prescription.
     var includedBlockIDs: Set<UUID>? = nil
+    /// A selected exercise opens directly here; global target editing is unchanged.
+    var exerciseTitle: String? = nil
+    var routeLockedBlockIDs: Set<UUID> = []
+    @Environment(\.locale) private var locale
+
+    private var isExerciseEditor: Bool { exerciseTitle != nil }
 
     private let bronze = ATHLTHTrainDesign.bronze
     private let ink = ATHLTHPlanDesign.ink
 
     private var treadmillSelected: Bool {
         blocks.contains {
+            (includedBlockIDs == nil || includedBlockIDs?.contains($0.editorDragID) == true) &&
             $0.kind == .run && $0.isIndoor == true &&
                 $0.treadmillInclinePercent != nil
         }
@@ -120,9 +127,143 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
             : "\(prefix)\(range.lowerBound)–\(prefix)\(range.upperBound)"
     }
 
+    private enum BasicEndGoal: Hashable {
+        case time, distance, open, mixed
+    }
+
+    private func goalBlocks(recovery: Bool) -> [WorkoutTemplateBlock] {
+        matchingBlocks(recovery: recovery).filter { $0.kind == .run }
+    }
+
+    private func selectedGoal(recovery: Bool) -> BasicEndGoal {
+        let goals = Set(goalBlocks(recovery: recovery).map {
+            ATHLTHPlannedRunStepEditor.endGoal(for: $0)
+        })
+        guard goals.count == 1, let goal = goals.first else { return .mixed }
+        switch goal {
+        case .time: return .time
+        case .distance: return .distance
+        case .open: return .open
+        }
+    }
+
+    private func endGoalBinding(recovery: Bool) -> Binding<BasicEndGoal> {
+        Binding(get: { selectedGoal(recovery: recovery) }, set: { goal in
+            let target: ATHLTHPlannedRunStepEditor.EndGoal
+            switch goal {
+            case .time: target = .time
+            case .distance: target = .distance
+            case .open: target = .open
+            case .mixed: return
+            }
+            blocks = ATHLTHBasicExerciseEndGoalPolicy.applying(target, to: blocks,
+                selectedIDs: Set(goalBlocks(recovery: recovery).map(\.editorDragID)),
+                routeLockedIDs: routeLockedBlockIDs)
+        })
+    }
+
+    private func goalValue(recovery: Bool, time: Bool) -> Binding<Double> {
+        Binding(get: {
+            let values = goalBlocks(recovery: recovery)
+            return time ? (values.first?.durationSeconds ?? 600) / 60
+                        : (values.first?.distanceMeters ?? 1_000) / 1_000
+        }, set: { value in
+            guard value.isFinite else { return }
+            let ids = Set(goalBlocks(recovery: recovery).map(\.editorDragID))
+            blocks = ATHLTHBasicExerciseEndGoalPolicy.settingValue(value, time: time,
+                in: blocks, selectedIDs: ids, routeLockedIDs: routeLockedBlockIDs)
+        })
+    }
+
+    @ViewBuilder private func endGoalControls(recovery: Bool) -> some View {
+        let targets = goalBlocks(recovery: recovery)
+        if !targets.isEmpty {
+            let locked = targets.contains {
+                $0.routeID != nil || routeLockedBlockIDs.contains($0.editorDragID)
+            }
+            if locked {
+                Label(tr("Distance follows the selected route", "Distansen følger valgt rute"),
+                      systemImage: "map")
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                if targets.count == 1, let distance = targets.first?.distanceMeters {
+                    Text(ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(distance))
+                        .font(.headline.monospacedDigit())
+                }
+            } else {
+                Label(tr("End goal", "Sluttmål"), systemImage: "flag.checkered")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ink)
+                Picker(tr("End goal", "Sluttmål"), selection: endGoalBinding(recovery: recovery)) {
+                    Text(tr("Time", "Tid")).tag(BasicEndGoal.time)
+                    Text(tr("Distance", "Distanse")).tag(BasicEndGoal.distance)
+                    Text(tr("None", "Uten mål")).tag(BasicEndGoal.open)
+                    if selectedGoal(recovery: recovery) == .mixed {
+                        Text(tr("Different", "Ulike mål")).tag(BasicEndGoal.mixed)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("athlth-basic-exercise-end-goal")
+                switch selectedGoal(recovery: recovery) {
+                case .time, .distance:
+                    let time = selectedGoal(recovery: recovery) == .time
+                    let values = targets.compactMap { time ? $0.durationSeconds : $0.distanceMeters }
+                    let mixed = Set(values).count > 1
+                    HStack(spacing: 10) {
+                        Text(time ? tr("Duration", "Varighet") : tr("Distance", "Distanse"))
+                            .font(.subheadline.weight(.medium))
+                        Spacer()
+                        TextField(time ? tr("Minutes", "Minutter") : tr("Kilometres", "Kilometer"),
+                                  value: goalValue(recovery: recovery, time: time),
+                                  format: .number.precision(.fractionLength(0...3)).locale(locale))
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .font(.headline.monospacedDigit())
+                            .frame(minWidth: 60, maxWidth: 100, minHeight: 44)
+                            .padding(.horizontal, 8)
+                            .background(ATHLTHPlanDesign.selectedSurface,
+                                        in: RoundedRectangle(cornerRadius: 10))
+                        Text(time ? "min" : "km")
+                            .font(.subheadline)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    if mixed {
+                        Text(tr("Different values are kept until you enter a common value.",
+                                "Ulike verdier beholdes til du angir en felles verdi."))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                case .open:
+                    Text(tr("Continue until you choose Next or finish.",
+                            "Fortsett til du selv velger Neste eller avslutter."))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                case .mixed:
+                    Text(tr("Individual goals are preserved. Choose a common goal to change them.",
+                            "Individuelle mål beholdes. Velg et felles mål for å endre dem."))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+            }
+            Divider().overlay(ATHLTHPlanDesign.outline)
+        }
+    }
+
     private var basicEditor: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 15) {
+                if let exerciseTitle {
+                    Text(exerciseTitle)
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(ink)
+                    if matchingBlocks(recovery: false).count > 1 ||
+                        !matchingBlocks(recovery: true).isEmpty {
+                        Text(tr("Shared targets for efforts and recoveries. Edit each step in Advanced.",
+                                "Felles mål for drag og pauser. Tilpass hver deløkt i Avansert."))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                } else {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(tr("One target for the whole exercise",
                             "Ett mål for hele øvelsen"))
@@ -136,6 +277,7 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
                 .padding(.bottom, 4)
+                }
 
                 if !matchingBlocks(recovery: false).isEmpty {
                     targetCard(recovery: false)
@@ -164,7 +306,8 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
         let pace = paceValue(recovery: recovery)
         return VStack(alignment: .leading, spacing: 15) {
             HStack(spacing: 11) {
-                Image(systemName: recovery ? "pause.fill" : "figure.run")
+                Image(systemName: recovery ? "pause.fill" :
+                    (target.allSatisfy { $0.cardioActivity == .walking } ? "figure.walk" : "figure.run"))
                     .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(bronze)
                     .frame(width: 44, height: 44)
@@ -172,17 +315,27 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
                                 in: RoundedRectangle(cornerRadius: 13))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(recovery ? tr("Recoveries", "Pauser")
-                                  : tr("Work intervals", "Arbeidsdrag"))
+                                  : isExerciseEditor && target.count == 1 &&
+                                      matchingBlocks(recovery: true).isEmpty
+                                    ? tr("Goals", "Mål")
+                                    : tr("Work intervals", "Arbeidsdrag"))
                         .font(.headline)
                         .foregroundStyle(ink)
-                    Text("\(target.count) " +
-                         (recovery ? tr("recovery steps", "pauser")
-                                   : tr("work steps", "drag")) +
-                         " · " + zoneText(recovery: recovery))
+                    Text(isExerciseEditor && target.count == 1 &&
+                         !recovery && matchingBlocks(recovery: true).isEmpty
+                         ? zoneText(recovery: recovery)
+                         : "\(target.count) " +
+                           (recovery ? tr("recovery steps", "pauser")
+                                     : tr("work steps", "drag")) +
+                           " · " + zoneText(recovery: recovery))
                         .font(.caption)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
                 Spacer()
+            }
+
+            if isExerciseEditor {
+                endGoalControls(recovery: recovery)
             }
 
             HStack(spacing: 8) {
@@ -336,7 +489,9 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
                     basicEditor
                 }
             }
-            .navigationTitle(tr("Heart rate and pace", "Puls og tempo"))
+            .navigationTitle(isExerciseEditor
+                ? tr("Exercise details", "Øvelsesdetaljer")
+                : tr("Heart rate and pace", "Puls og tempo"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -348,199 +503,35 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
 }
 
 
-/// Tapping the single exercise in Basic must open its full prescribed
-/// sequence. The source workout remains unchanged; the separate target editor
-/// only modifies explicitly selected blocks, not unrelated exercises.
-struct ATHLTHBasicWorkoutExerciseDetailSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Binding var blocks: [WorkoutTemplateBlock]
-    let includedBlockIDs: Set<UUID>
-    let exerciseTitle: String
-
-    @State private var showingTargets = false
-
-    private let ink = ATHLTHPlanDesign.ink
-    private let muted = ATHLTHPlanDesign.secondaryInk
-    private let bronze = ATHLTHTrainDesign.bronze
-
-    private func tr(_ english: String, _ norwegian: String) -> String {
-        ATHLTHLocalization.choose(english: english, norwegian: norwegian)
-    }
-
-    private var exerciseBlocks: [WorkoutTemplateBlock] {
-        blocks.filter { includedBlockIDs.contains($0.editorDragID) }
-    }
-
-    private var isFourByFour: Bool {
-        ATHLTHCompoundExerciseCatalog.fourByFourRecovery(exerciseBlocks) != nil
-    }
-
-    private var headerTitle: String {
-        if isFourByFour { return tr("4 × 4 intervals", "4 × 4 intervaller") }
-        return exerciseTitle.isEmpty
-            ? (exerciseBlocks.first?.title ?? tr("Exercise", "Øvelse"))
-            : exerciseTitle
-    }
-
-    private var plannedZone: String? {
-        let effort = exerciseBlocks.filter { !$0.isRestOrActiveRecovery }
-        if let range = ATHLTHPlannedWorkoutMetrics.plannedHeartRateZoneRange(
-            for: effort
-        ) {
-            let prefix = ATHLTHLocalization.isNorwegian ? "S" : "Z"
-            return range.lowerBound == range.upperBound
-                ? "\(prefix)\(range.lowerBound)"
-                : "\(prefix)\(range.lowerBound)–\(prefix)\(range.upperBound)"
+/// Pure scoped mutation: retain IDs, phases, interval structure and unrelated
+/// exercise targets. Never overwrite a selected route's measured distance.
+enum ATHLTHBasicExerciseEndGoalPolicy {
+    static func applying(_ goal: ATHLTHPlannedRunStepEditor.EndGoal,
+                         to blocks: [WorkoutTemplateBlock], selectedIDs: Set<UUID>,
+                         routeLockedIDs: Set<UUID> = []) -> [WorkoutTemplateBlock] {
+        blocks.map { block in
+            guard block.kind == .run, selectedIDs.contains(block.editorDragID),
+                  block.routeID == nil, !routeLockedIDs.contains(block.editorDragID)
+            else { return block }
+            return ATHLTHPlannedRunStepEditor.applying(goal, to: block)
         }
-        return isFourByFour
-            ? (ATHLTHLocalization.isNorwegian ? "S4–S5" : "Z4–Z5")
-            : nil
     }
 
-    private var plannedSeconds: TimeInterval? {
-        ATHLTHWorkoutDurationEstimator.previewSeconds(for: exerciseBlocks)
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 15) {
-                    ATHLTHWorkoutDetailsCard(
-                        activityTitle: headerTitle,
-                        symbol: exerciseBlocks.contains {
-                            $0.kind == .run &&
-                            $0.treadmillInclinePercent != nil
-                        } ? "figure.run.treadmill" : "figure.run",
-                        showsTimingLabel: false
-                    ) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(spacing: 12) {
-                                if let plannedSeconds {
-                                    Label(
-                                        ATHLTHWorkoutDurationEstimator
-                                            .conciseDuration(plannedSeconds),
-                                        systemImage: "clock"
-                                    )
-                                }
-                                if let plannedZone {
-                                    Label(plannedZone, systemImage: "heart")
-                                }
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(bronze)
-
-                            Text(isFourByFour
-                                ? tr(
-                                    "Four 4-minute efforts, with active recovery between efforts. Follow your own pace and heart-rate targets; each recovery stays directly after its effort.",
-                                    "Fire drag på fire minutter, med aktiv pause mellom dragene. Følg dine egne tempo- og pulsmål. Hver pause ligger rett etter tilhørende drag."
-                                  )
-                                : tr(
-                                    "Review each step and its planned targets before the workout.",
-                                    "Se alle deløktene og de planlagte målene før treningsøkten."
-                                  ))
-                                .font(.subheadline)
-                                .foregroundStyle(muted)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 12) {
-                        Label(tr("Exercise contents", "Øvelsens innhold"),
-                              systemImage: "list.number")
-                            .font(.headline)
-                            .foregroundStyle(ink)
-                        ForEach(exerciseBlocks, id: \.editorDragID) { block in
-                            exerciseStepRow(block)
-                        }
-                    }
-                    .padding(15)
-                    .athlthPlanCard(radius: 20)
-                    .accessibilityIdentifier("athlth-basic-exercise-timeline")
-                }
-                .padding(16)
+    static func settingValue(_ value: Double, time: Bool,
+                             in blocks: [WorkoutTemplateBlock], selectedIDs: Set<UUID>,
+                             routeLockedIDs: Set<UUID> = []) -> [WorkoutTemplateBlock] {
+        guard value.isFinite, value > 0 else { return blocks }
+        return blocks.map { block in
+            guard block.kind == .run, selectedIDs.contains(block.editorDragID),
+                  block.routeID == nil, !routeLockedIDs.contains(block.editorDragID)
+            else { return block }
+            var updated = ATHLTHPlannedRunStepEditor.applying(time ? .time : .distance, to: block)
+            if time {
+                updated.durationSeconds = min(max((value * 60).rounded(), 1), 86_399)
+            } else {
+                updated.distanceMeters = min(max((value * 1_000).rounded(), 1), 100_000)
             }
-            .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
-            .navigationTitle(tr("Exercise details", "Øvelsesdetaljer"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Done", "Ferdig")) { dismiss() }
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                Button {
-                    showingTargets = true
-                } label: {
-                    Label(tr("Edit pace and heart-rate targets",
-                             "Juster tempo og pulssone"),
-                          systemImage: "slider.horizontal.3")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(bronze)
-                .disabled(exerciseBlocks.isEmpty)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(.regularMaterial)
-            }
+            return updated
         }
-        .sheet(isPresented: $showingTargets) {
-            ATHLTHWorkoutTargetsQuickSheet(
-                blocks: $blocks,
-                advanced: false,
-                includedBlockIDs: includedBlockIDs
-            )
-        }
-        .presentationDetents([.large])
-        .accessibilityIdentifier("athlth-basic-exercise-details")
-    }
-
-    private func exerciseStepRow(_ block: WorkoutTemplateBlock) -> some View {
-        let guidance = ATHLTHWorkoutStepGuidance.detail(
-            for: block, in: exerciseBlocks
-        )
-        return HStack(alignment: .top, spacing: 11) {
-            Image(systemName: block.isActiveRecovery
-                  ? "figure.walk" : block.isRestOrActiveRecovery
-                    ? "pause.fill" : "figure.run")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(bronze)
-                .frame(width: 39, height: 39)
-                .background(ATHLTHPlanDesign.surface,
-                            in: RoundedRectangle(cornerRadius: 12))
-            VStack(alignment: .leading, spacing: 6) {
-                Text(guidance.context)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ink)
-                Text(guidance.instructions)
-                    .font(.caption)
-                    .foregroundStyle(muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 12) {
-                    if let duration = block.durationSeconds,
-                       duration.isFinite, duration > 0 {
-                        Label(ATHLTHWorkoutStepCopy.duration(duration),
-                              systemImage: "timer")
-                    }
-                    if let pace = block.targetPaceSecondsPerKilometer,
-                       pace.isFinite, pace > 0 {
-                        let rounded = Int(pace.rounded())
-                        Label(String(format: "%d:%02d min/km",
-                                     rounded / 60, rounded % 60),
-                              systemImage: "speedometer")
-                    }
-                    if let zone = guidance.zone {
-                        Label(zone, systemImage: "heart")
-                    }
-                }
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(bronze)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(12)
-        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.53),
-                    in: RoundedRectangle(cornerRadius: 14))
     }
 }

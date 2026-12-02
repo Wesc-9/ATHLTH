@@ -43,6 +43,36 @@ final class ATHLTHPlannedRunStepEditorTests: XCTestCase {
         }
     }
 
+    func testBasicEndGoalEditsOnlySelectedRunAndWalkBlocks() {
+        var run = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+        run.targetHeartRateZone = 3
+        run.targetPaceSecondsPerKilometer = 360
+        var walk = WorkoutTemplateBlock(sequence: 2, kind: .run, title: "Walk",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: nil,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+        walk.cardioActivity = .walking
+        let source = [run, walk]
+        let ids: Set<UUID> = [run.editorDragID]
+        let timed = ATHLTHBasicExerciseEndGoalPolicy.settingValue(10, time: true,
+            in: source, selectedIDs: ids)
+        XCTAssertEqual(timed[0].durationSeconds, 600)
+        XCTAssertNil(timed[0].distanceMeters)
+        XCTAssertEqual(timed[1], walk)
+        let distance = ATHLTHBasicExerciseEndGoalPolicy.settingValue(2.5, time: false,
+            in: timed, selectedIDs: ids)
+        XCTAssertEqual(distance[0].distanceMeters, 2500)
+        XCTAssertNil(distance[0].durationSeconds)
+        let open = ATHLTHBasicExerciseEndGoalPolicy.applying(.open, to: distance, selectedIDs: ids)
+        XCTAssertNil(open[0].distanceMeters)
+        XCTAssertNil(open[0].durationSeconds)
+        XCTAssertEqual(open[0].targetHeartRateZone, 3)
+        XCTAssertEqual(open[0].targetPaceSecondsPerKilometer, 360)
+        XCTAssertEqual(open[1], walk)
+        XCTAssertEqual(open[0].editorDragID, run.editorDragID)
+        XCTAssertEqual(ATHLTHBasicExerciseEndGoalPolicy.applying(.open, to: distance,
+            selectedIDs: ids, routeLockedIDs: ids), distance)
+    }
+
     func testRouteEndGoalCannotBeCleared() {
         var route = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
         route.routeID = UUID()

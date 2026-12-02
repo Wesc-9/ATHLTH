@@ -5481,6 +5481,12 @@ struct WorkoutTemplateBuilderView: View {
     /// Preserve the actual child sheet instead of returning to Studio.
     /// The work recipe is saved independently and always restored first.
     private var activeAuxiliarySheetKey: String? {
+        if selectedWorkoutExtra == .basicExercise, let ids = selectedBasicTargetBlockIDs {
+            let positions = blocks.indices.filter { ids.contains(blocks[$0].editorDragID) }
+            if !positions.isEmpty {
+                return "basicExercise:" + positions.map { String($0) }.joined(separator: ",")
+            }
+        }
         if let extra = selectedWorkoutExtra { return "extra:" + extra.rawValue }
         if let selection = studioStepEditorSelection,
            let index = selection.index(in: blocks) {
@@ -5511,11 +5517,28 @@ struct WorkoutTemplateBuilderView: View {
         case "copyPicker": showingCopyPicker = true
         case "workoutReview": showingWorkoutReview = true
         default:
-            if key.hasPrefix("extra:"),
+            if key.hasPrefix("basicExercise:") {
+                let parts = key.dropFirst("basicExercise:".count).split(separator: ",")
+                let indices = parts.compactMap { Int($0) }
+                if !indices.isEmpty, indices.count == parts.count,
+                   indices.allSatisfy({ blocks.indices.contains($0) }) {
+                    let selected = indices.map { blocks[$0] }
+                    if selected.contains(where: { $0.kind == .run }) &&
+                       selected.allSatisfy({ $0.kind == .run || $0.kind == .rest }) {
+                        selectedBasicTargetBlockIDs = Set(selected.map(\.editorDragID))
+                        selectedBasicExerciseTitle = ATHLTHCompoundExerciseCatalog.fourByFourRecovery(selected) != nil
+                            ? tr("4 × 4 intervals", "4 × 4 intervaller")
+                            : (selected.first?.title ?? tr("Exercise", "Øvelse"))
+                        selectedWorkoutExtra = .basicExercise
+                    }
+                }
+            } else if key.hasPrefix("extra:"),
                let extra = ATHLTHWorkoutExtraDestination(
                    rawValue: String(key.dropFirst("extra:".count))
                ) {
-                selectedWorkoutExtra = extra
+                // A legacy unscoped exercise checkpoint must not edit an
+                // arbitrary first block after restoration.
+                if extra != .basicExercise { selectedWorkoutExtra = extra }
             } else if key.hasPrefix("step:"),
                       let index = Int(key.dropFirst("step:".count)),
                       blocks.indices.contains(index) {
@@ -6998,16 +7021,13 @@ struct WorkoutTemplateBuilderView: View {
                         includedBlockIDs: selectedBasicTargetBlockIDs
                     )
                 case .basicExercise:
-                    ATHLTHBasicWorkoutExerciseDetailSheet(
-                        blocks: $blocks,
-                        includedBlockIDs: selectedBasicTargetBlockIDs ?? Set(
-                            blocks.prefix(
-                                ATHLTHBasicRunningExerciseOutline.items(
-                                    for: blocks
-                                ).first?.representedSteps ?? 1
-                            ).map(\.editorDragID)
-                        ),
-                        exerciseTitle: selectedBasicExerciseTitle
+                    ATHLTHWorkoutTargetsQuickSheet(
+                        blocks: $blocks, advanced: false,
+                        includedBlockIDs: selectedBasicTargetBlockIDs ?? [],
+                        exerciseTitle: selectedBasicExerciseTitle,
+                        routeLockedBlockIDs: Set(blocks.indices.compactMap { index in
+                            routeForRunBlock(index) != nil ? blocks[index].editorDragID : nil
+                        })
                     )
                 case .audioCoach:
                     NavigationStack {
@@ -7695,7 +7715,8 @@ struct WorkoutTemplateBuilderView: View {
                 )
                 HStack(spacing: 7) {
                     Button {
-                        if initialActivity == .running {
+                        if portion.contains(where: { $0.kind == .run }) &&
+                           portion.allSatisfy({ $0.kind == .run || $0.kind == .rest }) {
                             selectedBasicTargetBlockIDs = Set(
                                 portion.map(\.editorDragID)
                             )
