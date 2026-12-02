@@ -1,5 +1,4 @@
 import Foundation
-import MapKit
 import SwiftUI
 import Supabase
 
@@ -693,13 +692,14 @@ struct TrainTogetherLiveDraftRoomView: View {
             Task { await updateRoomPresence("away") }
         }
         .sheet(item: $meetingEdit) { selection in
-            SharedWorkoutMeetingPicker(initial: selection.workout.meetingPoint) { point in
+            ATHLTHCompetitionMeetingPointPicker(settings: .constant(.init()),
+                initialSharedPoint: selection.workout.meetingPoint, onSaveSharedPoint: { point in
                 guard isOwner && canEdit else { return tr("Editing is unavailable.", "Redigering er ikke tilgjengelig.") }
                 var revised = selection.workout
                 revised.meetingPoint = point
                 return await live.save(revised, basedOn: selection.revision)
                     ? nil : (live.errorMessage ?? tr("Could not save meeting point.", "Kunne ikke lagre møtested."))
-            }
+            })
         }
         .sheet(isPresented: $showingGuestLobby) {
             if let invite = matchingInvite {
@@ -1580,116 +1580,6 @@ struct TrainTogetherLiveDraftRoomView: View {
                 return saved ? nil : (live.errorMessage ?? tr("Could not save the workout.", "Kunne ikke lagre økten."))
             }
         )
-    }
-}
-
-/// Only a deliberately chosen meeting pin is shared, never live GPS.
-private struct SharedWorkoutMeetingPicker: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var point: PlannedWorkoutMeetingPoint?
-    @State private var query = ""
-    @State private var instructions = ""
-    @State private var position: MapCameraPosition = .automatic
-    @State private var busy = false
-    @State private var error: String?
-    let onSave: (PlannedWorkoutMeetingPoint?) async -> String?
-
-    init(initial: PlannedWorkoutMeetingPoint?, onSave: @escaping (PlannedWorkoutMeetingPoint?) async -> String?) {
-        _point = State(initialValue: initial)
-        _query = State(initialValue: initial?.address ?? initial?.name ?? "")
-        _instructions = State(initialValue: initial?.instructions ?? "")
-        self.onSave = onSave
-        if let initial {
-            _position = State(initialValue: .region(MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: initial.latitude, longitude: initial.longitude),
-                span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02))))
-        }
-    }
-    private func tr(_ en: String, _ no: String) -> String {
-        ATHLTHLocalization.choose(english: en, norwegian: no)
-    }
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 12) {
-                HStack {
-                    TextField(tr("Search for an address", "Søk etter sted eller adresse"), text: $query)
-                        .textFieldStyle(.roundedBorder).submitLabel(.search)
-                        .onSubmit { Task { await lookup() } }
-                    Button { Task { await lookup() } } label: {
-                        Image(systemName: "magnifyingglass")
-                    }.disabled(busy || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                MapReader { proxy in
-                    Map(position: $position) {
-                        if let point {
-                            Marker(point.name, coordinate: CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude))
-                        }
-                    }
-                    .onTapGesture { location in
-                        if let coordinate = proxy.convert(location, from: .local), !busy {
-                            point = PlannedWorkoutMeetingPoint(name: query.isEmpty ? tr("Meeting point", "Møtested") : query,
-                                address: "", latitude: coordinate.latitude, longitude: coordinate.longitude)
-                        }
-                    }
-                }
-                .frame(minHeight: 220).clipShape(RoundedRectangle(cornerRadius: 16))
-                if let point {
-                    Label(point.name, systemImage: "mappin").font(.subheadline)
-                    TextField(tr("Meeting instructions (optional)", "Oppmøtebeskrivelse (valgfritt)"),
-                              text: $instructions, axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
-                        .lineLimit(1...3)
-                }
-                Button(tr("Remove meeting point", "Fjern møtested"), role: .destructive) {
-                    point = nil
-                    instructions = ""
-                }
-                    .disabled(busy || point == nil)
-                if let error { Text(error).font(.caption).foregroundStyle(.red) }
-            }
-            .padding(16)
-            .background(ATHLTHTrainTogetherDesign.canvas)
-            .navigationTitle(tr("Meeting point", "Møtested"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("Cancel", "Avbryt")) { dismiss() }.disabled(busy)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Save", "Lagre")) {
-                        Task {
-                            busy = true
-                            var revised = point
-                            let clean = String(instructions.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
-                            revised?.instructions = clean.isEmpty ? nil : clean
-                            let failure = await onSave(revised)
-                            busy = false
-                            if let failure { error = failure } else { dismiss() }
-                        }
-                    }.disabled(busy)
-                }
-            }
-        }
-        .interactiveDismissDisabled(busy)
-    }
-    @MainActor private func lookup() async {
-        let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, !busy else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            let request = MKLocalSearch.Request()
-            request.naturalLanguageQuery = clean
-            let response = try await MKLocalSearch(request: request).start()
-            guard let item = response.mapItems.first else {
-                error = tr("No place found.", "Fant ikke stedet."); return
-            }
-            let coordinate = item.placemark.coordinate
-            point = PlannedWorkoutMeetingPoint(name: item.name ?? clean,
-                address: item.placemark.title ?? clean, latitude: coordinate.latitude, longitude: coordinate.longitude)
-            position = .region(MKCoordinateRegion(center: coordinate, span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)))
-            error = nil
-        } catch { self.error = error.localizedDescription }
     }
 }
 

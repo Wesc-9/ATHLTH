@@ -44,6 +44,24 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testSharedMeetingPickerPreservesExplicitPlaceAndDoesNotSaveDeviceLocation() {
+        let selected = PlannedWorkoutMeetingPoint(name: "Gym", address: "Testgata 1", latitude: 63.4, longitude: 10.4)
+        let updated = ATHLTHCompetitionMeetingPointPicker.sharedPoint(latitude: 63.4, longitude: 10.4,
+            address: "Testgata 1", instructions: " Ved inngangen ", selected: selected)
+        XCTAssertEqual(updated?.name, "Gym")
+        XCTAssertEqual(updated?.address, "Testgata 1")
+        XCTAssertEqual(updated?.instructions, "Ved inngangen")
+        XCTAssertNil(ATHLTHCompetitionMeetingPointPicker.sharedPoint(latitude: nil, longitude: nil,
+            address: "", instructions: "", selected: selected))
+        XCTAssertNil(ATHLTHCompetitionMeetingPointPicker.sharedPoint(latitude: 91, longitude: 10,
+            address: "Ugyldig", instructions: "", selected: nil))
+        let newPoint = ATHLTHCompetitionMeetingPointPicker.sharedPoint(latitude: 60, longitude: 11,
+            address: "Ny adresse", instructions: String(repeating: "a", count: 220), selected: selected)
+        XCTAssertEqual(newPoint?.name, "Ny adresse")
+        XCTAssertEqual(newPoint?.instructions?.count, 200)
+    }
+
     func testMeetingInstructionsRoundTripAndLegacySnapshot() throws {
         var source = workout(kind: .strength)
         source.meetingPoint = PlannedWorkoutMeetingPoint(name: "Gym", address: "Testgata 1",

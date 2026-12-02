@@ -18,7 +18,7 @@ on:
         options: [Release, Debug]
         default: Release
   push:
-    branches: [release/v3.0.9]
+    branches: [release/v3.0.9, release/v3.1.2]
     paths:
       - UITests/**
       - Tests/**

@@ -95,6 +95,11 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var settings: ATHLTHTournamentCompetitionSettings
     var lapPointOnly = false
+    var initialSharedPoint: PlannedWorkoutMeetingPoint? = nil
+    var onSaveSharedPoint: (@MainActor (PlannedWorkoutMeetingPoint?) async -> String?)? = nil
+    @State private var selectedSharedPoint: PlannedWorkoutMeetingPoint?
+    @State private var savingSharedPoint = false
+    @State private var sharedSaveError: String?
     @StateObject private var location = ATHLTHMeetingLocationRequest()
     @FocusState private var addressFocused: Bool
     @State private var address = ""
@@ -120,6 +125,11 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
     }
     private var canFinish: Bool {
         if lapPointOnly { return pin != nil }
+        if onSaveSharedPoint != nil {
+            // Shared workouts require an explicitly selected coordinate, or
+            // a completely empty draft to deliberately remove the point.
+            return pin != nil || (query.isEmpty && instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
         return combined.count <= 240 && (instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !query.isEmpty || pin != nil)
     }
     private var addressBinding: Binding<String> {
@@ -127,6 +137,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             address = value
             // A manually changed address must not retain a different old pin.
             pin = nil
+            selectedSharedPoint = nil
             reverseLookupID = nil
             suggestions = []
             searchMessage = nil
@@ -141,6 +152,9 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
                     mapCard
                     nearbyCard
                     if !lapPointOnly { instructionCard }
+                    if let sharedSaveError {
+                        Text(sharedSaveError).font(.caption).foregroundStyle(.red)
+                    }
                     if let error = location.error {
                         Text(error).font(.caption).foregroundStyle(.orange)
                     }
@@ -148,6 +162,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
                         address = ""
                         instructions = ""
                         pin = nil
+                        selectedSharedPoint = nil
                         reverseLookupID = nil
                         suggestions = []
                         searchMessage = nil
@@ -164,6 +179,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
                 .frame(maxWidth: 700)
                 .frame(maxWidth: .infinity)
             }
+            .disabled(savingSharedPoint)
             .scrollDismissesKeyboard(.interactively)
             .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
             .foregroundStyle(ATHLTHArenaV3Style.ink)
@@ -171,13 +187,18 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             .navigationTitle(lapPointOnly ? "Velg rundepassasje" : "Velg møtepunkt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() }.disabled(savingSharedPoint) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Ferdig") { commit(); dismiss() }
-                        .fontWeight(.semibold)
-                        .disabled(!canFinish)
+                    Button("Ferdig") {
+                        if onSaveSharedPoint != nil {
+                            Task { await saveSharedPoint() }
+                        } else { commit(); dismiss() }
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(!canFinish || savingSharedPoint)
                 }
             }
+            .interactiveDismissDisabled(savingSharedPoint)
             .onAppear { restore() }
             .onDisappear { location.cancel() }
             .onReceive(location.$coordinate) { fix in
@@ -264,6 +285,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
                 guard let coordinate = proxy.convert(point, from: .local) else { return }
                 addressFocused = false
                 pin = coordinate
+                selectedSharedPoint = nil
                 address = "Valgt punkt på kart"
                 reverseLookupID = UUID()
                 refreshNearby(around: coordinate)
@@ -328,7 +350,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             Text("Valgfritt. Beskriv hvor på den valgte adressen dere skal møtes. Din posisjon deles ikke automatisk.")
                 .font(.caption)
                 .foregroundStyle(ATHLTHArenaV3Style.secondary)
-            if combined.count > 240 {
+            if onSaveSharedPoint == nil && combined.count > 240 {
                 Text("Adresse og beskrivelse kan til sammen være maks 240 tegn.")
                     .font(.caption).foregroundStyle(.orange)
             }
@@ -370,6 +392,23 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
     private func restore() {
         guard !initialized else { return }
         initialized = true
+        if onSaveSharedPoint != nil {
+            if let initial = initialSharedPoint {
+                selectedSharedPoint = initial
+                address = initial.address.isEmpty ? initial.name : initial.address
+                instructions = initial.instructions ?? ""
+                let coordinate = CLLocationCoordinate2D(latitude: initial.latitude, longitude: initial.longitude)
+                if CLLocationCoordinate2DIsValid(coordinate) {
+                    pin = coordinate
+                    focus(coordinate)
+                    refreshNearby(around: coordinate)
+                    return
+                }
+            }
+            initialLocationPending = true
+            location.locate()
+            return
+        }
         if !lapPointOnly {
             address = settings.meetingAddress ?? settings.meetingPlace
             instructions = settings.meetingDescription ?? ""
@@ -387,6 +426,31 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             initialLocationPending = true
             location.locate()
         }
+    }
+
+    @MainActor private func saveSharedPoint() async {
+        guard let onSaveSharedPoint, canFinish, !savingSharedPoint else { return }
+        savingSharedPoint = true
+        sharedSaveError = nil
+        defer { savingSharedPoint = false }
+        let point = Self.sharedPoint(latitude: pin?.latitude, longitude: pin?.longitude,
+            address: address, instructions: instructions, selected: selectedSharedPoint)
+        if let failure = await onSaveSharedPoint(point) {
+            sharedSaveError = failure
+        } else { dismiss() }
+    }
+
+    // No device location is accepted here: only the explicitly selected pin.
+    static func sharedPoint(latitude: Double?, longitude: Double?, address: String,
+                            instructions: String, selected: PlannedWorkoutMeetingPoint?) -> PlannedWorkoutMeetingPoint? {
+        guard let latitude, let longitude,
+              CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(latitude: latitude, longitude: longitude)) else { return nil }
+        let clean = String(instructions.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+        var point = selected.flatMap { $0.latitude == latitude && $0.longitude == longitude ? $0 : nil }
+            ?? PlannedWorkoutMeetingPoint(name: address.isEmpty ? "Valgt punkt på kart" : address,
+                address: address, latitude: latitude, longitude: longitude)
+        point.instructions = clean.isEmpty ? nil : clean
+        return point
     }
 
     private func commit() {
@@ -412,6 +476,8 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
         let coordinate = item.placemark.coordinate
         pin = coordinate
         address = addressLabel(item)
+        selectedSharedPoint = PlannedWorkoutMeetingPoint(name: item.name ?? address,
+            address: item.placemark.title ?? address, latitude: coordinate.latitude, longitude: coordinate.longitude)
         suggestions = []
         searchMessage = nil
         focus(coordinate)

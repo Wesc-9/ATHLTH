@@ -7178,16 +7178,11 @@ struct SessionEditorView: View {
                 .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $showingMeetingPointPicker) {
-                NavigationStack {
-                    TrainTogetherMapPlacePickerView { place in
-                        meetingPoint = PlannedWorkoutMeetingPoint(
-                            name: place.name,
-                            address: place.address,
-                            latitude: place.latitude,
-                            longitude: place.longitude
-                        )
-                    }
-                }
+                ATHLTHCompetitionMeetingPointPicker(settings: .constant(.init()),
+                    initialSharedPoint: meetingPoint, onSaveSharedPoint: { point in
+                        meetingPoint = point
+                        return nil
+                    })
             }
             .sheet(isPresented: $showingRecoveryRestPlanner, onDismiss: {
                 if scenePhase == .active && !draftFinalized {

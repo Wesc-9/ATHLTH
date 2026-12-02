@@ -48,6 +48,16 @@ on:
       - release/v3.1.1
       - release/v3.1.2
     paths:
+      # Shared UI, workout and competition changes can affect the same engine.
+      - ATHLTH/Community/**
+      - ATHLTH/Social/**
+      - ATHLTH/Planning/**
+      - ATHLTH/Watch/**
+      - ATHLTHWatchApp/**
+      - ATHLTHWatchExtension/**
+      - Shared/**
+      - Tests/**
+      - project.yml
       - ATHLTH/GhostRace/**
       - Shared/ATHLTHIntervalGhostPacer.swift
       - Tests/ATHLTHGhostRaceScenarioTests.swift
@@ -436,6 +446,8 @@ jobs:
             -only-testing:ATHLTHTests/TrainingPlanBlockTests \
             -only-testing:ATHLTHTests/ATHLTHDirectMessageDeliveryTests \
             -only-testing:ATHLTHTests/ATHLTHCompetitionRaceRulesTests \
+            -only-testing:ATHLTHTests/ATHLTHTournamentLocalCoachPolicyTests \
+            -only-testing:ATHLTHTests/TrainTogetherLiveDraftTests \
             -only-testing:ATHLTHTests/ATHLTHTournamentSeasonContinuationTests \
             -only-testing:ATHLTHTests/ATHLTHPlannedHeartRatePreviewTests \
             -only-testing:ATHLTHTests/ATHLTHQuickRunTimelineAdapterTests \
