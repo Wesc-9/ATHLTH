@@ -237,6 +237,7 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
 
         if !wasActive {
             iPhoneAudioCoach.synchronizeOnHandoff(current)
+            iPhoneAudioCoach.announcePhoneConnectionIfNeeded(current)
         }
     }
 
