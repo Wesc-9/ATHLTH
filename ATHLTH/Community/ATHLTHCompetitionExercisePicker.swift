@@ -53,7 +53,7 @@ struct ATHLTHCompetitionExercisePicker: View {
             return Self.strengthEntries(in: library, query: query).map { entry in
                 ATHLTHTournamentExerciseSearchResult(id: entry.id, name: entry.name,
                     isActivityTemplate: false,
-                    metric: entry.exercise.defaultStrengthTargetKind == .time ? "time" : "repetitions")
+                    metric: entry.exercise.snapshot.defaultStrengthTargetKind == .time ? "time" : "repetitions")
             }
         }
         return results.filter {
@@ -168,8 +168,8 @@ struct ATHLTHCompetitionExercisePicker: View {
     }
 
     static func supportsCompetitionHold(_ entry: ExerciseLibraryEntry) -> Bool {
-        entry.exercise.defaultStrengthTargetKind == .time &&
-            (entry.exercise.isTimeOnlyBodyweightStrength ||
+        entry.exercise.snapshot.defaultStrengthTargetKind == .time &&
+            (entry.exercise.snapshot.isTimeOnlyBodyweightStrength ||
              ATHLTHPlankDefaults.duration(name: entry.name, slug: entry.sourceIdentifier) != nil)
     }
 

@@ -136,7 +136,7 @@ struct ATHLTHTournamentCoachService {
         }
         let entries = activities.contains(.strength)
             ? ATHLTHCompetitionExercisePicker.strengthEntries(in: library, query: "").filter {
-                $0.sourceIdentifier != nil && ($0.exercise.defaultStrengthTargetKind != .time ||
+                $0.sourceIdentifier != nil && ($0.exercise.snapshot.defaultStrengthTargetKind != .time ||
                     ATHLTHCompetitionExercisePicker.supportsCompetitionHold($0))
             } : []
         let cardio = activities.filter { $0 != .strength }
