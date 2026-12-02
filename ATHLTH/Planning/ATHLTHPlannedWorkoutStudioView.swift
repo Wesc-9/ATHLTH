@@ -1202,9 +1202,15 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 ))
 
                 Menu {
+                    if onInspectInterval != nil {
+                        Button {
+                            intervalDetails = IntervalSelection(id: id)
+                        } label: {
+                            Label(ATHLTHLocalization.choose(english: "Full interval sequence", norwegian: "Hele intervalloppsettet"), systemImage: "list.number")
+                        }
+                    }
                     Button {
-                        if let onInspectInterval { onInspectInterval(id, false) }
-                        else { intervalToAdjust = IntervalSelection(id: id) }
+                        intervalToAdjust = IntervalSelection(id: id)
                     } label: {
                         Label(ATHLTHLocalization.choose(
                             english: "Adjust whole interval",
@@ -1289,7 +1295,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     in: RoundedRectangle(cornerRadius: 16))
         .overlay {
             RoundedRectangle(cornerRadius: 16).strokeBorder(
-                workoutGold.opacity(0.40), lineWidth: 0.8
+                workoutGold.opacity(inlineSelectedID == id ? 1 : 0.40), lineWidth: inlineSelectedID == id ? 1.6 : 0.8
             )
         }
     }
@@ -1420,6 +1426,14 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 !block.isRestOrActiveRecovery && block.assessmentMethod == nil
                 ? { onDuplicate(block.editorDragID) } : nil
         )
+        .overlay {
+            if inlineSelectedID == block.editorDragID {
+                RoundedRectangle(cornerRadius: 13)
+                    .strokeBorder(workoutGold, lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+        }
+        .accessibilityAddTraits(inlineSelectedID == block.editorDragID ? .isSelected : [])
         .onGeometryChange(for: CGRect.self) { geometry in
             geometry.frame(in: .named("athlthWorkoutStudio"))
         } action: { _, frame in
