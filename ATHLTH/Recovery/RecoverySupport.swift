@@ -59,6 +59,10 @@ struct RecoveryTrainingLoadSummary: Equatable, Hashable, Sendable {
     let latestStrengthAt: Date?
     let latestRunningAt: Date?
     let latestWalkingAt: Date?
+    let muscleRunningMinutes: Double?
+    let muscleWalkingMinutes: Double?
+    let muscleLatestRunningAt: Date?
+    let muscleLatestWalkingAt: Date?
 
     init(
         acuteMinutes: Double,
@@ -69,7 +73,11 @@ struct RecoveryTrainingLoadSummary: Equatable, Hashable, Sendable {
         otherMinutes: Double = 0,
         latestStrengthAt: Date? = nil,
         latestRunningAt: Date? = nil,
-        latestWalkingAt: Date? = nil
+        latestWalkingAt: Date? = nil,
+        muscleRunningMinutes: Double? = nil,
+        muscleWalkingMinutes: Double? = nil,
+        muscleLatestRunningAt: Date? = nil,
+        muscleLatestWalkingAt: Date? = nil
     ) {
         self.acuteMinutes = acuteMinutes
         self.chronicWeeklyAverageMinutes = chronicWeeklyAverageMinutes
@@ -80,6 +88,10 @@ struct RecoveryTrainingLoadSummary: Equatable, Hashable, Sendable {
         self.latestStrengthAt = latestStrengthAt
         self.latestRunningAt = latestRunningAt
         self.latestWalkingAt = latestWalkingAt
+        self.muscleRunningMinutes = muscleRunningMinutes
+        self.muscleWalkingMinutes = muscleWalkingMinutes
+        self.muscleLatestRunningAt = muscleLatestRunningAt
+        self.muscleLatestWalkingAt = muscleLatestWalkingAt
     }
 
     var ratio: Double? {
@@ -589,8 +601,8 @@ struct MuscleRecoveryStatus: Identifiable, Equatable {
     var currentLoadScore: Double {
         let remainingLoad =
             max(
-                1 - (progress * 0.88),
-                0.05
+                1 - progress,
+                0
             )
         var score =
             loadScore *
@@ -721,6 +733,9 @@ struct MuscleRecoveryStatus: Identifiable, Equatable {
 }
 
 enum MuscleRecoveryEngine {
+    static let historyDays = 14
+    static let baselineDays = 42
+
     static func statuses(
         history: [StrengthWorkoutLog],
         soreness: RecoverySorenessStore,
@@ -739,9 +754,9 @@ enum MuscleRecoveryEngine {
         activityLoad: RecoveryTrainingLoadSummary = RecoveryTrendSnapshot.empty.trainingLoad
     ) -> [MuscleRecoveryStatus] {
         let now = Date()
-        let cutoff = now.addingTimeInterval(-7 * 86_400)
+        let cutoff = now.addingTimeInterval(-Double(historyDays) * 86_400)
         let baselineStart =
-            now.addingTimeInterval(-35 * 86_400)
+            now.addingTimeInterval(-Double(baselineDays) * 86_400)
 
         struct StrengthContribution {
             let group: String
@@ -876,7 +891,8 @@ enum MuscleRecoveryEngine {
 
         for workout in history
         where workout.isFinished &&
-            workout.startedAt >= cutoff {
+            workout.startedAt >= cutoff &&
+            (workout.endedAt ?? workout.startedAt) <= now {
             let workoutDate =
                 workout.endedAt ??
                 workout.startedAt
@@ -937,17 +953,17 @@ enum MuscleRecoveryEngine {
         }
 
         let run =
-            activityLoad.runningMinutes
+            (activityLoad.muscleRunningMinutes ?? activityLoad.runningMinutes)
         let walk =
-            activityLoad.walkingMinutes
+            (activityLoad.muscleWalkingMinutes ?? activityLoad.walkingMinutes)
 
         addMovement(
             group: "Quads",
             runningMinutes: run,
             walkingMinutes: walk * 0.48,
             date: maxDate(
-                activityLoad.latestRunningAt,
-                activityLoad.latestWalkingAt
+                (activityLoad.muscleLatestRunningAt ?? activityLoad.latestRunningAt),
+                (activityLoad.muscleLatestWalkingAt ?? activityLoad.latestWalkingAt)
             )
         )
         addMovement(
@@ -955,8 +971,8 @@ enum MuscleRecoveryEngine {
             runningMinutes: run,
             walkingMinutes: walk * 0.58,
             date: maxDate(
-                activityLoad.latestRunningAt,
-                activityLoad.latestWalkingAt
+                (activityLoad.muscleLatestRunningAt ?? activityLoad.latestRunningAt),
+                (activityLoad.muscleLatestWalkingAt ?? activityLoad.latestWalkingAt)
             )
         )
         addMovement(
@@ -964,8 +980,8 @@ enum MuscleRecoveryEngine {
             runningMinutes: run * 0.82,
             walkingMinutes: walk * 0.28,
             date: maxDate(
-                activityLoad.latestRunningAt,
-                activityLoad.latestWalkingAt
+                (activityLoad.muscleLatestRunningAt ?? activityLoad.latestRunningAt),
+                (activityLoad.muscleLatestWalkingAt ?? activityLoad.latestWalkingAt)
             )
         )
         addMovement(
@@ -973,8 +989,8 @@ enum MuscleRecoveryEngine {
             runningMinutes: run * 0.88,
             walkingMinutes: walk * 0.42,
             date: maxDate(
-                activityLoad.latestRunningAt,
-                activityLoad.latestWalkingAt
+                (activityLoad.muscleLatestRunningAt ?? activityLoad.latestRunningAt),
+                (activityLoad.muscleLatestWalkingAt ?? activityLoad.latestWalkingAt)
             )
         )
         addMovement(
@@ -982,8 +998,8 @@ enum MuscleRecoveryEngine {
             runningMinutes: run * 0.34,
             walkingMinutes: walk * 0.16,
             date: maxDate(
-                activityLoad.latestRunningAt,
-                activityLoad.latestWalkingAt
+                (activityLoad.muscleLatestRunningAt ?? activityLoad.latestRunningAt),
+                (activityLoad.muscleLatestWalkingAt ?? activityLoad.latestWalkingAt)
             )
         )
 
@@ -1123,7 +1139,7 @@ enum MuscleRecoveryEngine {
 
     static func unmappedExerciseNames(
         history: [StrengthWorkoutLog],
-        days: Int = 7
+        days: Int = MuscleRecoveryEngine.historyDays
     ) -> [String] {
         let cutoff =
             Date().addingTimeInterval(
@@ -2176,7 +2192,7 @@ struct MuscleRecoveryCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Label(recoveryText(
-                        "Your last 7 days", "Dine siste 7 dager"),
+                        "Your last 14 days", "Dine siste 14 dager"),
                         systemImage: "chart.bar.xaxis")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ATHLTHPlanDesign.ink)
