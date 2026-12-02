@@ -895,6 +895,35 @@ struct StrengthWorkoutLog: Identifiable, Codable, Hashable {
         return true
     }
 
+    /// Freeze the effective clock origin of unfinished timed groups during
+    /// an explicit recording pause. Keep historical completed groups and
+    /// every completed/skipped set timestamp intact.
+    mutating func shiftOpenGroupClocksForPause(start: Date, duration: TimeInterval) {
+        guard duration.isFinite, duration > 0 else { return }
+        let openGroups = Set(exercises.compactMap { item -> UUID? in
+            guard item.groupStyle == .emom || item.groupStyle == .amrap,
+                  item.sets.contains(where: { !$0.isResolved }) else { return nil }
+            return item.groupID
+        })
+        for index in exercises.indices {
+            guard let group = exercises[index].groupID, openGroups.contains(group),
+                  let origin = exercises[index].groupStartedAt, origin <= start else { continue }
+            exercises[index].groupStartedAt = origin.addingTimeInterval(duration)
+        }
+    }
+
+    /// Count actual time between exercises, excluding only recorder-owned
+    /// pause windows. Ordinary between-exercise rest still counts.
+    func recordedTransitionSeconds(from start: Date, until end: Date) -> TimeInterval {
+        guard end > start else { return 0 }
+        let elapsed = end.timeIntervalSince(start)
+        guard elapsed.isFinite else { return 0 }
+        let excluded = (recoveryPauseIntervals ?? []).reduce(0.0) { sum, interval in
+            sum + max(0, min(end, interval.end).timeIntervalSince(max(start, interval.start)))
+        }
+        return max(0, elapsed - excluded)
+    }
+
     /// Use the same merged exclusion windows as offline recovery and HealthKit
     /// export. This avoids double-counting a restart during a manual pause.
     @discardableResult
