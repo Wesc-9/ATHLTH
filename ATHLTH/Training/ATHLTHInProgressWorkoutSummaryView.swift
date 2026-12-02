@@ -87,7 +87,9 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                             HStack(spacing: 10) {
                                 Image(systemName: "timer")
                                 Text(ongoing
-                                    ? tr("Current transition", "Pågående pause")
+                                    ? (recordingPaused
+                                        ? tr("Transition timer paused", "Overgangstid stoppet")
+                                        : tr("Current transition", "Pågående pause"))
                                     : (betweenExercises
                                         ? tr("Between exercises", "Pause mellom øvelser")
                                         : tr("Exercise pause", "Pause i øvelsen")))

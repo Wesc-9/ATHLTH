@@ -2100,7 +2100,8 @@ struct IPhoneWorkoutView: View {
                             onOverview: { showingWorkoutOverview = true },
                             recordingPaused: workout.resumedAt == nil,
                             onToggleRecordingPause: recorder.saving ? nil : {
-                                if recorder.active?.resumedAt == nil { recorder.resume() }
+                                guard let current = recorder.active, current.id == workout.id else { return }
+                                if current.resumedAt == nil { recorder.resume() }
                                 else { recorder.pause() }
                             },
                             onMinimize: {

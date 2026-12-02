@@ -30,6 +30,32 @@ final class ATHLTHInProgressWorkoutSummaryPolicyTests: XCTestCase {
         XCTAssertEqual(active.meters, 1100)
     }
 
+    func testManualRecordingPauseFreezesTransitionAndTotalUntilResume() throws {
+        let run = ATHLTHRecordedRunningStep(index: 0, title: "Run", phase: "free",
+            activeSeconds: 1800, distanceMeters: 5000)
+        // 30 minutes exercise + 5 minutes transition. A manual pause
+        // for another 5 minutes is excluded by the original recorder.
+        let pausedElapsed = ATHLTHWorkoutSessionClock.elapsed(
+            startedAt: at(0), pausedAt: at(2100), excludedPauseSeconds: 0,
+            at: at(2400))
+        let paused = try XCTUnwrap(Policy.confirmedRunningTotals(
+            completed: [run], transitionIndices: [1],
+            currentTransitionIndex: 1, currentTransitionSeconds: pausedElapsed - 1800,
+            confirmedElapsed: pausedElapsed))
+        XCTAssertEqual(paused.totalSeconds, 2100)
+        XCTAssertEqual(paused.transitionSeconds, 300)
+        let resumedElapsed = ATHLTHWorkoutSessionClock.elapsed(
+            startedAt: at(0), pausedAt: nil, excludedPauseSeconds: 300,
+            at: at(2460))
+        let resumed = try XCTUnwrap(Policy.confirmedRunningTotals(
+            completed: [run], transitionIndices: [1],
+            currentTransitionIndex: 1, currentTransitionSeconds: resumedElapsed - 1800,
+            confirmedElapsed: resumedElapsed))
+        XCTAssertEqual(resumed.totalSeconds, 2160)
+        XCTAssertEqual(resumed.transitionSeconds, 360)
+        XCTAssertEqual(resumed.activeSeconds, 1800)
+    }
+
     func testWatchTransitionUsesRecordedTimeNotPlanTargets() throws {
         let recorded = ATHLTHRecordedRunningStep(index: 0, title: "Run", phase: "free",
             activeSeconds: 2113, distanceMeters: 3940)
