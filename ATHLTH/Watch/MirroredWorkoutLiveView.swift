@@ -732,6 +732,9 @@ struct MirroredWorkoutLiveView: View {
                                 snapshot.state == .ending,
                             anchorsLiveAddMenu: true,
                             liveAddMenuExpanded: pendingLiveAction == .add,
+                            recordingPaused: snapshot.state == .paused,
+                            onToggleRecordingPause: snapshot.supportsLiveExerciseTransition == true
+                                ? { _ = mirroring.sendCommand(.pause) } : nil,
                             onMinimize: {
                                 clearLiveAction()
                                 mirroring.minimizeWorkout()

@@ -248,6 +248,10 @@ struct ATHLTHLiveWorkoutTopStrip: View {
     var exercisePaused = false
     var exercisePauseDisabled = false
     var onToggleExercisePause: (() -> Void)? = nil
+    // Temporary compatibility control. Unlike exercise-only pause, this
+    // explicitly stops HealthKit's active duration and sensor recording.
+    var recordingPaused = false
+    var onToggleRecordingPause: (() -> Void)? = nil
     let onMinimize: () -> Void
     let onSpotify: () -> Void
     let onAdd: () -> Void
@@ -343,6 +347,20 @@ struct ATHLTHLiveWorkoutTopStrip: View {
                         ? ATHLTHLocalization.choose(english: "Resume exercise", norwegian: "Fortsett øvelsen")
                         : ATHLTHLocalization.choose(english: "Pause exercise", norwegian: "Pause øvelsen"))
                     .accessibilityIdentifier("athlth-live-exercise-pause")
+                }
+                if onToggleExercisePause == nil, let onToggleRecordingPause {
+                    Button(action: onToggleRecordingPause) {
+                        Image(systemName: recordingPaused ? "play.fill" : "pause.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(ATHLTHTrainDesign.ink)
+                            .frame(width: 44, height: 48)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(recordingPaused
+                        ? ATHLTHLocalization.choose(english: "Resume recording", norwegian: "Fortsett opptaket")
+                        : ATHLTHLocalization.choose(english: "Pause recording", norwegian: "Pause opptaket"))
+                    .accessibilityIdentifier("athlth-live-recording-pause")
                 }
                 Button(action: onFinish) {
                     Text(ATHLTHLocalization.choose(

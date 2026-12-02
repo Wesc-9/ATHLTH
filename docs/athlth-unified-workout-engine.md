@@ -1,3 +1,10 @@
+## 3.1.2 – Active summary for free Watch run/walk (incremental)
+ 
+- The original Watch recording owner can explicitly close an unqueued open free run/walk stage and append an unbounded, recorder-created recovery stage. No second HealthKit session is started; transition time continues to accumulate. The snapshot is the confirmation, not the phone's queued command. The completed stage's measured time and distance remain fixed, and the summary computes its own pace from that stage only.
+- The cream/gold summary shows verified completed stages, transition times, total recorded duration, calories and average pulse if available. Additional same-sport free stages or interval workouts are queued on the original recording; explicit Next advances the current recovery stage. Stage markers and actual results survive existing checkpoint recovery. Old paired Watch builds keep the previous controls.
+- The first integration is scoped to unqueued free run/walk without prescribed plan, route or competitive/ghost context. It is not a cross-sport recorder migration. The existing HealthKit pause is temporarily available in the top strip; it is NOT the new exercise-only pause and excludes time from Apple's recording. Native iPhone/strength/iPad and Watch-originating transition UI, cross-sport switching, final feed integration and physical verification remain outstanding.
+- New XCTest cases cover admission and recorded transition arithmetic. Native CI and physical testing remain mandatory; no TestFlight upload authorized.
+
 ## 3.1.2 – build 150: stack exhaustion in planned workout sheet
 
 - Incident 419D758E-8081-4891-B575-1CBC39DF68EF, 2 December 2026: iOS 27.3 beta, main-thread stack guard, EXC_BAD_ACCESS / Thread stack size exceeded. The archived build-150 dSYM UUID 2634804d-4330-3382-8525-0b5fa0db4270 matches. Image offset 79724048 (unslid 0x104c07e10) resolves to WorkoutTemplateBuilderView.plannedStudio, with studioPlanWorkspace, editorScrollContent and editorWithPresentation in the calling chain.
