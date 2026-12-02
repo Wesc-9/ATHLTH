@@ -1358,8 +1358,6 @@ private enum OfficialWeeklyNorwegianCopy {
             return ATHLTHLocalization.choose(english: "Build your week one kilometre at a time.", norwegian: "Gå eller løp ukens distansemål i ditt eget tempo.")
         case "Complete four run or walk sessions this week.":
             return ATHLTHLocalization.choose(english: "Complete four run or walk sessions this week.", norwegian: "Fullfør fire løpe- eller gåøkter denne uken.")
-        case "Collect three hours of running or walking this week.":
-            return ATHLTHLocalization.choose(english: "Collect three hours of running or walking this week.", norwegian: "Samle tre timer med løping eller gåing denne uken.")
         case "Move on five different days and keep the rhythm alive.":
             return ATHLTHLocalization.choose(english: "Run or walk on five consecutive days this week.", norwegian: "Gå eller løp fem dager på rad denne uken.")
         case "Stack steady kilometres across the whole week.":
@@ -1912,6 +1910,25 @@ struct CommunityWeeklyChallengeHero: View {
     let profiles: [SocialProfileCard]
     var embeddedInTopHero = false
 
+    // Indicative difficulty for the weekly target, not a personal fitness assessment.
+    private var difficultyTitle: String {
+        let easy: Double
+        let demanding: Double
+        switch challenge.kind {
+        case .distance: (easy, demanding) = (10, 30)
+        case .sessions: (easy, demanding) = (3, 5)
+        case .minutes: (easy, demanding) = (90, 210)
+        case .streak: (easy, demanding) = (3, 5)
+        }
+        if challenge.targetValue <= easy {
+            return ATHLTHLocalization.choose(english: "Accessible", norwegian: "Lavterskel")
+        }
+        if challenge.targetValue >= demanding {
+            return ATHLTHLocalization.choose(english: "Challenging", norwegian: "Krevende")
+        }
+        return ATHLTHLocalization.choose(english: "Moderate", norwegian: "Middels")
+    }
+
     var body: some View {
         NavigationLink {
             OfficialWeeklyChallengeDetailView(challengeID: challenge.id)
@@ -1922,6 +1939,9 @@ struct CommunityWeeklyChallengeHero: View {
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(ATHLTHTrainDesign.paleGold, in: Capsule())
+                Text(difficultyTitle)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.9))
                 Text(OfficialWeeklyNorwegianCopy.title(challenge.title))
                     .font(.title3.weight(.bold))
                     .foregroundStyle(.white)
