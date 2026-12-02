@@ -30,6 +30,44 @@ final class StrengthWorkoutCompletionRecoveryTests: XCTestCase {
     }
 
     @MainActor
+    func testManualPauseRejectsStrengthQueueMutationsUntilResumed() throws {
+        let owner = UUID()
+        defer {
+            UserDefaults.standard.removeObject(forKey: AccountLocalStorage.key("strengthActive", userID: owner))
+            UserDefaults.standard.removeObject(forKey: AccountLocalStorage.key("strengthHistory", userID: owner))
+            StrengthWorkoutCompletionJournal.remove(userID: owner)
+        }
+        let store = StrengthWorkoutStore()
+        store.switchAccount(owner)
+        store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
+        let exercise = Exercise(
+            id: UUID(), origin: .publicCatalog, ownerID: nil,
+            name: "Pause regression squat", instructions: [],
+            primaryMuscles: ["Quadriceps"], secondaryMuscles: [],
+            equipment: [], imageURL: nil, isVisibleOutsideOwnerLibrary: true
+        )
+        store.appendExercise(exercise, sets: 2, reps: 8, restSeconds: 60)
+        let original = try XCTUnwrap(store.activeWorkout)
+        let item = try XCTUnwrap(original.exercises.first)
+        let second = try XCTUnwrap(item.sets.last)
+        let pause = original.startedAt.addingTimeInterval(300)
+        store.toggleManualWorkoutPause(expectedID: original.id, at: pause)
+        XCTAssertTrue(store.isManuallyPaused)
+        XCTAssertFalse(store.selectSetForNow(exerciseID: item.id, setID: second.id))
+        XCTAssertFalse(store.skipCurrentSet())
+        XCTAssertFalse(store.addExtraSetToCurrentExercise())
+        store.appendExercise(exercise)
+        let paused = try XCTUnwrap(store.activeWorkout)
+        XCTAssertEqual(paused.exercises.map(\.id), original.exercises.map(\.id))
+        XCTAssertEqual(paused.exercises.first?.sets.map(\.id), item.sets.map(\.id))
+        store.toggleManualWorkoutPause(expectedID: original.id, at: pause.addingTimeInterval(30))
+        XCTAssertFalse(store.isManuallyPaused)
+        XCTAssertTrue(store.addExtraSetToCurrentExercise())
+        XCTAssertEqual(store.activeWorkout?.exercises.first?.sets.count, 3)
+        store.discardActiveWorkout()
+    }
+
+    @MainActor
     func testDelayedWatchResultCannotEndOrModifyAnotherStrengthSession() throws {
         let owner = UUID()
         defer {
