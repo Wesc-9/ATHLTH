@@ -131,4 +131,19 @@ final class ATHLTHRunningWorkoutAppendPolicyTests: XCTestCase {
         )
     }
 
+    func testWalkingPartsHaveValidatedTargetsAndRetainWalkingActivity() {
+        XCTAssertTrue(ATHLTHRunningWorkoutAppendPolicy.supportsLiveAppend(.walking))
+        XCTAssertTrue(ATHLTHRunningWorkoutAppendPolicy.supportsLiveAppend(.running))
+        XCTAssertFalse(ATHLTHRunningWorkoutAppendPolicy.supportsLiveAppend(.strength))
+        let timed = ATHLTHRunningWorkoutAppendPolicy.walkingPart(durationSeconds: 300, distanceMeters: nil)
+        XCTAssertEqual(timed?.steps.first?.measure, .time)
+        XCTAssertEqual(timed?.steps.first?.durationSeconds, 300)
+        let distance = ATHLTHRunningWorkoutAppendPolicy.walkingPart(durationSeconds: nil, distanceMeters: 500)
+        XCTAssertEqual(distance?.steps.first?.measure, .distance)
+        XCTAssertEqual(distance?.steps.first?.distanceMeters, 500)
+        XCTAssertNil(ATHLTHRunningWorkoutAppendPolicy.walkingPart(durationSeconds: 300, distanceMeters: 500))
+        XCTAssertNil(ATHLTHRunningWorkoutAppendPolicy.walkingPart(durationSeconds: nil, distanceMeters: nil))
+        XCTAssertNil(ATHLTHRunningWorkoutAppendPolicy.walkingPart(durationSeconds: .nan, distanceMeters: nil))
+        XCTAssertEqual(ATHLTHRunningWorkoutAppendPolicy.freeRunningStage(walking: true).measure, .open)
+    }
 }
