@@ -658,6 +658,7 @@ struct ActiveStrengthWorkoutView: View {
             ) { oldValue, newValue in
                 updateScreenAwakeState()
                 isolatedSetID = nil
+                activeSummaryWorkoutID = nil
 
                 guard oldValue != nil,
                       newValue == nil
@@ -1025,7 +1026,7 @@ struct ActiveStrengthWorkoutView: View {
                 showingAppendWorkout || showingAIExercisePlanner || showingQuickAISuggestion ||
                 pendingExercise != nil || editingSetResult != nil || showingExerciseSwap ||
                 showingExerciseGroupBuilder || showingExerciseRestEditor || showingPlateCalculator ||
-                editingBarMass != nil || showingLiveExerciseHistory || showingWorkoutReview || activeSummaryWorkoutID != nil ||
+                editingBarMass != nil || showingLiveExerciseHistory || showingWorkoutReview || activeSummaryWorkoutID == strength.activeWorkout?.id && activeSummaryWorkoutID != nil ||
                 showingExerciseQueue || showingStrengthAudioCoachSettings || showingTrainingPlacePicker ||
                 showingOmitRemainingSetsConfirmation || showingSkipCurrentSetConfirmation ||
                 showingExerciseInstructions || showingNextExerciseDetails ||
