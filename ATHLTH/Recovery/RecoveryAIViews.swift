@@ -1983,6 +1983,45 @@ struct RecoveryCoachView: View {
         .accessibilityLabel(recoveryAIText("Collapse insight", "Skjul dagens innsikt"))
     }
 
+    // Symbol-only vector traced from the supplied ATHLTH brand artwork.
+    // Keep the original proportions; the small badge does not include the wordmark.
+    private var coachBrandMark: some View {
+        let contours: [[(CGFloat, CGFloat)]] = [
+            [
+                (254, 3), (247, 0), (235, 1), (230, 4), (222, 14), (222, 16), (198, 63),
+                (196, 65), (196, 67), (194, 69), (165, 128), (163, 130), (148, 161), (146, 163),
+                (146, 165), (144, 167), (98, 257), (88, 266), (78, 270), (14, 270), (10, 271),
+                (3, 276), (0, 283), (0, 290), (5, 299), (13, 303), (105, 303), (117, 300),
+                (125, 295), (133, 287), (138, 276), (140, 274), (146, 260), (148, 258), (167, 219),
+                (169, 217), (200, 155), (202, 153), (202, 151), (204, 149), (223, 110), (230, 103),
+                (234, 101), (244, 101), (248, 103), (254, 109), (309, 237), (319, 246), (329, 249),
+                (367, 249), (368, 248), (335, 176), (327, 156), (322, 147), (322, 145), (317, 136),
+                (313, 125), (308, 116), (304, 105), (289, 74), (286, 65), (279, 52), (262, 12)
+            ],
+            [
+                (211, 218), (212, 230), (224, 256), (228, 268), (260, 342), (272, 373), (276, 380),
+                (282, 386), (288, 389), (300, 390), (311, 385), (320, 375), (359, 319), (368, 310),
+                (377, 305), (383, 303), (469, 303), (475, 301), (482, 293), (483, 284), (481, 278),
+                (478, 274), (469, 270), (358, 270), (346, 273), (337, 278), (326, 289), (308, 315),
+                (302, 321), (299, 318), (292, 298), (289, 293), (278, 264), (253, 206), (249, 202),
+                (242, 198), (229, 197), (221, 201), (215, 207)
+            ]
+        ]
+        let scale: CGFloat = 25 / 483
+        return Path { path in
+            for contour in contours {
+                guard let first = contour.first else { continue }
+                path.move(to: CGPoint(x: first.0 * scale, y: first.1 * scale))
+                for point in contour.dropFirst() {
+                    path.addLine(to: CGPoint(x: point.0 * scale, y: point.1 * scale))
+                }
+                path.closeSubpath()
+            }
+        }
+        .fill(Color.white)
+        .frame(width: 25, height: 390 * scale)
+    }
+
     private var coachConversationHero:
         some View {
         RecoveryCoachCompactHeader(
@@ -2017,20 +2056,8 @@ struct RecoveryCoachView: View {
                         )
                     )
 
-                Image(
-                    systemName:
-                        "sparkles"
-                )
-                .font(
-                    .system(
-                        size: 16,
-                        weight:
-                            .semibold
-                    )
-                )
-                .foregroundStyle(
-                    .white
-                )
+                coachBrandMark
+                    .accessibilityHidden(true)
             }
             .overlay {
                 Circle()
