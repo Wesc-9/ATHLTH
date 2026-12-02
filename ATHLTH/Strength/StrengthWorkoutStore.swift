@@ -1592,7 +1592,7 @@ final class StrengthWorkoutStore: ObservableObject {
 
     @discardableResult
     func selectExerciseForNow(_ exerciseID: UUID) -> Bool {
-        guard let existing = activeWorkout,
+        guard !isManuallyPaused, let existing = activeWorkout,
               let targetIndex = existing.exercises.firstIndex(where: {
                   $0.id == exerciseID && !$0.isCompleted
               }) else { return false }
@@ -3788,7 +3788,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// phase-specific goals. No GPS or distance is invented for a treadmill.
     @discardableResult
     func appendWorkoutDuringSession(_ session: PlannedSession) -> Bool {
-        guard var workout = activeWorkout else { return false }
+        guard !isManuallyPaused, var workout = activeWorkout else { return false }
 
         var additions = Self.strengthExerciseLogs(from: session)
 
@@ -3953,6 +3953,10 @@ final class StrengthWorkoutStore: ObservableObject {
         guard !additions.isEmpty else { return false }
         applyBarDefaults(&additions)
         finalizeActualRestIfNeeded()
+        // Finalizing rest updates the live journal; do not overwrite it with
+        // the copy captured before preparing the new exercise.
+        guard let refreshed = activeWorkout, refreshed.id == workout.id else { return false }
+        workout = refreshed
         let shouldFocus = workout.exercises.isEmpty ||
             workout.exercises.allSatisfy(\.isCompleted)
         let firstNew = workout.exercises.count
@@ -3978,6 +3982,12 @@ final class StrengthWorkoutStore: ObservableObject {
         _ session: PlannedSession,
         startNow: Bool
     ) -> Bool {
+        // Never append into a paused recording or discard a started effort
+        // when the new part cannot be safely selected.
+        guard !isManuallyPaused, activeWorkout != nil else { return false }
+        if startNow, let effort = currentSetEffortClock,
+           currentTimedSetCountdown == nil, effort.elapsedSeconds() > 0,
+           currentSet?.isResolved == false { return false }
         let before = Set(activeWorkout?.exercises.map(\.id) ?? [])
         guard appendWorkoutDuringSession(session) else { return false }
         guard startNow else { return true }

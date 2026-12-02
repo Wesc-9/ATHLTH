@@ -29,6 +29,23 @@ final class HybridStrengthRunningSessionTests: XCTestCase {
     }
 
     @MainActor
+    func testQuickTreadmillSwitchKeepsOriginalStrengthRecording() throws {
+        let store = StrengthWorkoutStore()
+        let watchID = UUID()
+        store.start(session: emptyStrengthPlan(), watchSessionID: watchID,
+            trackingMode: .advanced, captureDevice: .appleWatch)
+        let original = try XCTUnwrap(store.activeWorkout)
+        let run = try XCTUnwrap(ATHLTHHybridWorkoutLaunchPlan.quickTreadmillPart(minutes: 12))
+        XCTAssertTrue(store.appendWorkoutDuringSession(run, startNow: true))
+        XCTAssertEqual(store.activeWorkout?.id, original.id)
+        XCTAssertEqual(store.activeWorkout?.watchSessionID, watchID)
+        XCTAssertEqual(store.currentExercise?.isEmbeddedRunningInterval, true)
+        XCTAssertEqual(store.currentSet?.plannedDurationSeconds, 720)
+        XCTAssertNil(ATHLTHHybridWorkoutLaunchPlan.quickTreadmillPart(minutes: 0))
+        XCTAssertNil(ATHLTHHybridWorkoutLaunchPlan.quickTreadmillPart(minutes: 121))
+    }
+
+    @MainActor
     func testFourByFourAppendsNinePhasesUnderOneWorkoutID() throws {
         let store = StrengthWorkoutStore()
         let watchSessionID = UUID()

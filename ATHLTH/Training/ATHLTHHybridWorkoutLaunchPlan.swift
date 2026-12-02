@@ -6,6 +6,23 @@ import Foundation
 /// intentionally unsupported until a single HealthKit capture coordinator
 /// can cover outdoor and strength metrics reliably.
 enum ATHLTHHybridWorkoutLaunchPlan {
+    /// An explicitly chosen treadmill duration, not an invented GPS target.
+    static func quickTreadmillPart(minutes: Int) -> PlannedSession? {
+        guard (1...120).contains(minutes) else { return nil }
+        let title = ATHLTHLocalization.choose(english: "Treadmill running", norwegian: "Løping på mølle")
+        var part = PlannedSession(id: UUID(), title: title, kind: .running,
+            scheduledStart: nil, durationMinutes: minutes,
+            targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+            routeID: nil, exercises: [], notes: nil)
+        part.workoutCategory = "treadmill"
+        part.workoutBlocks = [WorkoutTemplateBlock(
+            sequence: 1, kind: .run, title: title, exerciseSlug: nil,
+            distanceMeters: nil, repetitions: nil, durationSeconds: Double(minutes * 60),
+            targetWeightKilograms: nil, loadNote: nil, notes: nil,
+            phase: .main, isIndoor: true)]
+        return part
+    }
+
     static func isCandidate(_ workout: PlannedSession) -> Bool {
         let projected = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
         return projected.contains(where: { $0.kind == .run }) &&

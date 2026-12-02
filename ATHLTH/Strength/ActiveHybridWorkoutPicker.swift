@@ -11,6 +11,7 @@ struct ActiveHybridWorkoutPicker: View {
     let onAppend: (PlannedSession, Bool) -> Bool
 
     @State private var unsupportedMessage: String?
+    @State private var treadmillMinutes = 10
 
     private var plannedWorkouts: [PlannedSession] {
         let all = session.trainingPlans.flatMap { plan in
@@ -105,6 +106,52 @@ struct ActiveHybridWorkoutPicker: View {
                         }
                     }
                     .padding(.vertical, 7)
+                }
+
+                if !runningOnly {
+                    Section(ATHLTHLocalization.choose(english: "Switch activity", norwegian: "Bytt aktivitet")) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Label(ATHLTHLocalization.choose(english: "Treadmill running", norwegian: "Løping på mølle"),
+                                  systemImage: "figure.run")
+                                .font(.headline)
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                            Stepper(value: $treadmillMinutes, in: 1...120) {
+                                Text("\(treadmillMinutes) min").monospacedDigit()
+                            }
+                            Text(ATHLTHLocalization.choose(
+                                english: "Choose a duration or queue the run. Your strength sets stay in the same workout.",
+                                norwegian: "Velg varighet eller legg løpingen i kø. Styrkesettene beholdes i samme økt."))
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            HStack(spacing: 8) {
+                                Button {
+                                    if let part = ATHLTHHybridWorkoutLaunchPlan.quickTreadmillPart(minutes: treadmillMinutes) {
+                                        append(part, startNow: true)
+                                    }
+                                } label: {
+                                    Label(ATHLTHLocalization.choose(english: "Start running", norwegian: "Start løping"),
+                                          systemImage: "play.fill")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                                .background(ATHLTHTheme.champagne, in: Capsule())
+                                Button {
+                                    if let part = ATHLTHHybridWorkoutLaunchPlan.quickTreadmillPart(minutes: treadmillMinutes) {
+                                        append(part, startNow: false)
+                                    }
+                                } label: {
+                                    Text(ATHLTHLocalization.choose(english: "Queue", norwegian: "Legg i kø"))
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                .background(ATHLTHPlanDesign.warmSurface, in: Capsule())
+                            }
+                            .font(.subheadline.weight(.semibold))
+                        }
+                        .padding(.vertical, 6)
+                    }
                 }
 
                 Section(ATHLTHLocalization.choose(
