@@ -1484,10 +1484,6 @@ struct HomePersonalRecentActivitySection:
         )
     }
 
-    // Store calculated muscle maps for the few Home cards rather than
-    // rebuilding the full strength anatomy on every SwiftUI body update.
-    @State private var recentStrengthProfiles: [UUID: StrengthMuscleProfile] = [:]
-
     var body: some View {
         #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
         let cached = visibleGarminOwner == garminAccount &&
@@ -1555,7 +1551,6 @@ struct HomePersonalRecentActivitySection:
             previewGeneration = UUID()
             visibleItems = []
             myWorkouts = []
-            recentStrengthProfiles = [:]
             #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
             visibleGarminItems = []
             visibleGarminOwner = nil
@@ -1638,19 +1633,6 @@ struct HomePersonalRecentActivitySection:
         }
 
         if refreshed != myWorkouts {
-            let recentStrengthHistory = Array(strength.workoutHistory.prefix(32))
-            var profiles: [UUID: StrengthMuscleProfile] = [:]
-            // Only the newest six personal sessions can appear on Home.
-            // Full-history cards retain their existing on-demand calculation.
-            for workout in refreshed.prefix(6) where workout.activity == .strength {
-                guard let log = HomePersonalWorkoutCatalog.strengthWorkout(
-                    for: workout, in: recentStrengthHistory
-                ) else { continue }
-                profiles[workout.id] = StrengthMuscleProfileBuilder.make(
-                    workout: log, library: []
-                ).profile
-            }
-            recentStrengthProfiles = profiles
             myWorkouts = refreshed
             rebuildVisibleItems(mine: refreshed, feed: social.feed)
         }
@@ -1779,8 +1761,8 @@ struct HomePersonalRecentActivitySection:
                         strengthWorkout: strengthLog,
                         phoneWorkout: phoneLog,
                         height: recentArtworkHeight,
-                        precomputedStrengthProfile: recentStrengthProfiles[workout.id],
-                        recentActivityStrip: true
+                        recentActivityStrip: true,
+                        summaryOnly: true
                     )
                     .frame(maxWidth: .infinity)
                     .clipped()
@@ -1873,7 +1855,8 @@ struct HomePersonalRecentActivitySection:
                         item: feedItem,
                         activity: HomeFollowingWorkoutPresentation.activity(for: feedItem),
                         height: recentArtworkHeight,
-                        embeddedInFeedCard: true
+                        embeddedInFeedCard: true,
+                        summaryOnly: true
                     )
                     .equatable()
                     .frame(maxWidth: .infinity)
@@ -3002,6 +2985,8 @@ private struct HomeFollowingWorkoutArtwork:
     let height: CGFloat
 
     var embeddedInFeedCard = false
+    // Home uses bundled artwork and recorded summary values only.
+    var summaryOnly = false
     @State private var sharedRouteImage: UIImage?
 
     // Reactions/comments are not artwork inputs. Keep the same rendered
@@ -3010,6 +2995,7 @@ private struct HomeFollowingWorkoutArtwork:
         lhs.activity == rhs.activity &&
         lhs.height == rhs.height &&
         lhs.embeddedInFeedCard == rhs.embeddedInFeedCard &&
+        lhs.summaryOnly == rhs.summaryOnly &&
         lhs.item.activity.metadata == rhs.item.activity.metadata
     }
 
@@ -3077,7 +3063,7 @@ private struct HomeFollowingWorkoutArtwork:
         .frame(height: height)
         .clipped()
         .task(id: item.activity.metadata?["route_preview"]) {
-            guard embeddedInFeedCard else { return }
+            guard embeddedInFeedCard, !summaryOnly else { return }
             sharedRouteImage = nil
             guard activity == .running || activity == .walking || activity == .hiking || activity == .cycling else { return }
             // Never request another athlete's private route. Only the
@@ -3096,6 +3082,8 @@ private struct HomeFollowingWorkoutArtwork:
     @ViewBuilder private var backgroundArtwork: some View {
         if ATHLTHSportCategory.isSport(metadata: item.activity.metadata) {
             ATHLTHHomeSportsFeedPhoto(height: height)
+        } else if activity == .strength && summaryOnly {
+            HomeFeedStrengthSummaryArtwork(height: height)
         } else if activity == .strength {
             ATHLTHStrengthCompletedHeroCard(
                 profile: strengthMuscleProfile,
@@ -3107,7 +3095,7 @@ private struct HomeFollowingWorkoutArtwork:
                 recentActivityStrip: embeddedInFeedCard && height < 170,
                 feedBackgroundOnly: embeddedInFeedCard
             )
-        } else if let sharedRouteImage {
+        } else if !summaryOnly, let sharedRouteImage {
             Image(uiImage: sharedRouteImage).resizable().scaledToFill().athlthBoundedFill()
         } else if ATHLTHHomeFeedFallbackPolicy.imageName(for: activity) != nil {
             ATHLTHHomeRunningFeedPhoto(height: height)
@@ -5259,6 +5247,31 @@ private struct HomeStrengthRecentPhotoArtwork: View {
     }
 }
 
+// Home must never render anatomy or create a map merely because a card
+// becomes visible. Reuse the existing bundled gym photo behind the metric overlay.
+private struct HomeFeedStrengthSummaryArtwork: View {
+    let height: CGFloat
+
+    var body: some View {
+        GeometryReader { geometry in
+            Image("StrengthFeedGym")
+                .resizable()
+                .scaledToFill()
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .clipped()
+                .overlay {
+                    LinearGradient(
+                        colors: [.clear, .black.opacity(0.30)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Rich own-workout visual
 
 private struct HomePersonalWorkoutVisual:
@@ -5270,10 +5283,9 @@ private struct HomePersonalWorkoutVisual:
     let strengthWorkout: StrengthWorkoutLog?
     let phoneWorkout: PhoneWorkout?
     let height: CGFloat
-    var precomputedStrengthProfile:
-        StrengthMuscleProfile? = nil
     var recentActivityStrip = false
     var embeddedInFeedCard = false
+    var summaryOnly = false
 
     @State private var hasLoadedRoute = false
     @State private var routePreviewImage: UIImage?
@@ -5288,9 +5300,6 @@ private struct HomePersonalWorkoutVisual:
 
     private var muscleProfile:
         StrengthMuscleProfile {
-        if let precomputedStrengthProfile {
-            return precomputedStrengthProfile
-        }
         if let strengthWorkout {
             let actual = StrengthMuscleProfileBuilder.make(
                 workout: strengthWorkout,
@@ -5360,6 +5369,7 @@ private struct HomePersonalWorkoutVisual:
             .frame(height: height)
             .clipped()
             .task(id: workout.id) {
+                guard !summaryOnly else { return }
                 await loadRoutePreviewIfNeeded()
                 await loadTreadmillHeartRateIfNeeded()
             }
@@ -5374,13 +5384,15 @@ private struct HomePersonalWorkoutVisual:
            workout.isIndoor == true {
             HomeTreadmillRecentArtwork(
                 workout: workout,
-                averageHeartRate: treadmillAverageHeartRate,
+                averageHeartRate: summaryOnly ? workout.recordedAverageHeartRate : treadmillAverageHeartRate,
                 height: height
             )
+        } else if workout.activity == .strength && summaryOnly {
+            HomeFeedStrengthSummaryArtwork(height: height)
         } else if workout.activity ==
             .strength {
             strengthBackground
-        } else if isOutdoorActivity,
+        } else if !summaryOnly, isOutdoorActivity,
                   (hasLocalRoute ||
                    hasLoadedRoute) {
             routeMap
