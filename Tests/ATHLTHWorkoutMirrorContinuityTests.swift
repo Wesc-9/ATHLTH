@@ -25,6 +25,26 @@ final class ATHLTHWorkoutMirrorContinuityTests: XCTestCase {
         )
     }
 
+    func testRecordedLiveStageEvidenceRoundTripsWithoutInventingLegacyResults() throws {
+        var live = snapshot()
+        live.recordedLiveRunningSteps = [
+            ATHLTHRecordedRunningStep(
+                index: 0, title: "Run", phase: "interval",
+                activeSeconds: 120, distanceMeters: 420
+            )
+        ]
+        let encoded = try JSONEncoder().encode(live)
+        let decoded = try JSONDecoder().decode(WatchWorkoutLiveSnapshot.self, from: encoded)
+        XCTAssertEqual(decoded.recordedLiveRunningSteps, live.recordedLiveRunningSteps)
+
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        legacy.removeValue(forKey: "recordedLiveRunningSteps")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacy)
+        let old = try JSONDecoder().decode(WatchWorkoutLiveSnapshot.self, from: legacyData)
+        XCTAssertNil(old.recordedLiveRunningSteps)
+        XCTAssertEqual(old.confirmedActiveDuration, 180)
+    }
+
     func testHealthKitSessionEndDoesNotPretendWorkoutWasSaved() {
         XCTAssertEqual(ATHLTHWorkoutMirrorStatePolicy.state(for: .stopped), .ending)
         XCTAssertEqual(ATHLTHWorkoutMirrorStatePolicy.state(for: .ended), .ending)
