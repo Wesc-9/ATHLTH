@@ -51,6 +51,7 @@ extension Binding {
 
 // MARK: - Foreground, low-light workout display (not native system AOD)
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 enum ATHLTHWorkoutDimPolicy {
     static func shouldDim(enabled: Bool, awake: Bool, active: Bool,
@@ -66,7 +67,15 @@ enum ATHLTHWorkoutDimPolicy {
 /// Observes physical touches without consuming the workout's own gestures.
 private final class ATHLTHWorkoutTouchObserver: UIGestureRecognizer {
     var touched: (() -> Void)?
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { touched?() }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { touched?() }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        touched?()
+        state = .failed
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
         touched?()
         state = .failed
     }
@@ -187,6 +196,13 @@ struct ATHLTHWorkoutLowLightMetrics {
         guard let bpm, bpm.isFinite, (30...240).contains(bpm) else { return "—" }
         return "\(Int(bpm.rounded())) bpm"
     }
+    static func pulseLine(_ bpm: Double?, maximum: Double?) -> String {
+        let result = tr("Heart rate", "Puls") + " · " + pulse(bpm)
+        guard let bpm, let maximum, let zone = ATHLTHHeartRateZones.measuredZone(
+            heartRateBPM: bpm, maximumBPM: maximum
+        ) else { return result }
+        return result + " · " + tr("Zone", "Sone") + " \(zone)"
+    }
     static func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
@@ -263,8 +279,10 @@ private struct ATHLTHWorkoutLowLightModifier: ViewModifier {
         content
             .accessibilityHidden(controller.dimmed)
             .background {
-                ATHLTHWorkoutDimProbe(controller: controller)
-                    .frame(width: 0, height: 0)
+                if armed {
+                    ATHLTHWorkoutDimProbe(controller: controller)
+                        .frame(width: 0, height: 0)
+                }
             }
             .overlay {
                 if controller.dimmed && armed {
