@@ -556,7 +556,7 @@ private struct ATHLTHSharedEventProgressView: View {
                     HStack {
                         Text(result.userID == userID ? "Du" : names[result.userID] ?? "Utøver")
                         Spacer()
-                        if exercise.activity == "strength", result.userID != userID, result.score == nil,
+                        if result.userID != userID, result.score == nil,
                            ["submitted", "approved", "auto_approved"].contains(result.progress) {
                             Label("Levert · skjult", systemImage: "lock").foregroundStyle(ATHLTHTrainDesign.secondary)
                         } else {
@@ -765,9 +765,9 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                     if exercise.activity == "strength" {
                         Label("Manuell registrering · bygger på tillit. Ingen automatisk verifisering.", systemImage: "info.circle")
                             .font(.caption).foregroundStyle(.secondary)
-                        Text("Resultatet er skjult for andre til alle har levert.")
-                            .font(.caption).foregroundStyle(.secondary)
                     }
+                    Text("Resultatet er skjult for andre til alle har levert.")
+                        .font(.caption).foregroundStyle(.secondary)
                     if venue != .any {
                         Label(venue.title, systemImage: "checkmark.shield")
                         Text(venue.detail + " Dokumenter treningsmiljøet ved innsending.").font(.caption)
