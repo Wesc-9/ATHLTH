@@ -40,45 +40,10 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    if let onMinimize {
-                        Button(action: onMinimize) {
-                            Image(systemName: "chevron.down")
-                                .font(.headline)
-                                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                .frame(width: 44, height: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(tr("Minimize workout", "Legg ned økten"))
-                    }
-                    Text(tr("Workout summary", "Øktsammendrag"))
-                        .font(.title2.weight(.semibold))
-                    Spacer(minLength: 8)
-                    if let onToggleRecordingPause {
-                        Button(action: onToggleRecordingPause) {
-                            Image(systemName: recordingPaused ? "play.fill" : "pause.fill")
-                                .font(.headline)
-                                .frame(width: 44, height: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(recordingPaused
-                            ? tr("Resume workout", "Fortsett økten")
-                            : tr("Pause workout", "Pause hele økten"))
-                    }
-                    Button(action: onFinish) {
-                        Text(tr("Finish", "Avslutt"))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 44)
-                            .background(Color.red, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
                 summaryCard
                 Text(tr("Completed", "Gjennomført"))
                     .font(.headline)
-                VStack(alignment: .leading, spacing: 12) {
+                LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(rows) { row in
                         switch row {
                         case .exercise(let exercise):
@@ -127,6 +92,7 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                             .background(ATHLTHTrainDesign.paleGold, in: RoundedRectangle(cornerRadius: 16))
                     }
                     .buttonStyle(.plain)
+                    .disabled(recordingPaused)
                 }
                 Button(action: onAdd) {
                     Label(tr("Add exercise", "Legg til øvelse"), systemImage: "plus")
@@ -148,6 +114,12 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
         }
         .foregroundStyle(ATHLTHTrainDesign.ink)
         .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
+        .safeAreaInset(edge: .top, spacing: 0) {
+            summaryHeader
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .background(ATHLTHTrainDesign.canvas)
+        }
         .safeAreaInset(edge: .bottom) {
             if let onStartNext {
                 Button(action: onStartNext) {
@@ -158,11 +130,50 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                         .background(ATHLTHTrainDesign.paleGold, in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .disabled(recordingPaused)
                 .padding(16)
                 .background(ATHLTHTrainDesign.canvas)
             }
         }
         .accessibilityIdentifier("athlth-in-progress-workout-summary")
+    }
+
+    private var summaryHeader: some View {
+        HStack {
+            if let onMinimize {
+                Button(action: onMinimize) {
+                    Image(systemName: "chevron.down")
+                        .font(.headline)
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr("Minimize workout", "Legg ned økten"))
+            }
+            Text(tr("Workout summary", "Øktsammendrag"))
+                .font(.title2.weight(.semibold))
+            Spacer(minLength: 8)
+            if let onToggleRecordingPause {
+                Button(action: onToggleRecordingPause) {
+                    Image(systemName: recordingPaused ? "play.fill" : "pause.fill")
+                        .font(.headline)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(recordingPaused
+                    ? tr("Resume workout", "Fortsett økten")
+                    : tr("Pause workout", "Pause hele økten"))
+            }
+            Button(action: onFinish) {
+                Text(tr("Finish", "Avslutt"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background(Color.red, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private var summaryCard: some View {
