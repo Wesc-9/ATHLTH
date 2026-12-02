@@ -110,7 +110,7 @@ for token in (
     "personalInsightsLibrary",
     "ATHLTHPersonalInsightsView(",
     "ATHLTHInsightsDailyCheckInCard(",
-    "ATHLTHInsightsMuscleCard(summary: muscleSummary)",
+    "ATHLTHInsightsMuscleCard(statuses: muscleRecoveryStatuses)",
     "whatChangedCard",
     "whatIfCard",
     "ATHLTHInsightsWhatIfView(",
@@ -132,12 +132,12 @@ overview = between(insights,
     "private var overviewSection: some View {",
     "private var trainingSection: some View {")
 if not (
-    overview.index("ATHLTHInsightsMuscleCard(summary: muscleSummary)") <
+    overview.index("ATHLTHInsightsMuscleCard(statuses: muscleRecoveryStatuses)") <
     overview.index("ATHLTHInsightsSleepStagesCard()")
 ):
-    fail("Muscle balance must appear on Overview above sleep stages")
+    fail("Muscle recovery must appear on Overview above sleep stages")
 if "ATHLTHInsightsMuscleCard(" in training:
-    fail("Muscle balance must not be repeated on Training")
+    fail("Muscle recovery must not be repeated on Training")
 if "trainingRhythmCard" in training or "ATHLTHInsightsReferenceDistributionCard(" in training:
     fail("The new Training layout must not show legacy duplicate cards")
 for marker in (
@@ -223,9 +223,13 @@ for token in (
 print("PASS: production and preview tab 2 both use the reference Insights view.")
 if "struct ATHLTHRecoveryView: View" in root or "ATHLTHRecoveryView(" in insights:
     fail("The obsolete Recovery/Insights view or route must stay removed")
-if "regionTints: atlasTints" not in sections or "ForEach(allMuscles)" not in sections:
-    fail("Muscle map and expanded list must cover every recorded region")
-if "ATHLTHInsightsMuscleRanking.all(summary)" not in sections:
-    fail("All-muscle 100% reference ranking missing")
+for token in ("regionTints: tints", "ForEach(ATHLTHMuscleRecoveryPresentation.groups", "status.readinessScore", "READY TO TRAIN", "NEEDS RECOVERY"):
+    if token not in sections:
+        fail(f"Shared muscle recovery presentation missing: {token}")
+if "RecoveryDerivedSnapshotBuilder.build(" not in insights:
+    fail("Insights must consume the shared recovery engine")
+recovery = Path("ATHLTH/Recovery/RecoverySupport.swift").read_text()
+if "static let historyDays = 14" not in recovery:
+    fail("Muscle recovery must use the approved 14-day history")
 print("PASS: obsolete Recovery screen removed; readiness opens a local factor explanation.")
 print("PASS: three editorial sections preserve readiness, training and trends without a duplicate health tab.")
