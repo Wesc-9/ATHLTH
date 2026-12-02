@@ -813,8 +813,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         commandID: UUID?,
         requestedWorkoutStart: Date?
     ) {
-        guard kind == .running,
-              isActive,
+        guard ATHLTHRunningWorkoutAppendPolicy.supportsLiveAppend(kind),
+              state == .running || state == .paused,
               let startedAt,
               let requestedWorkoutStart,
               abs(requestedWorkoutStart.timeIntervalSince(startedAt)) < 5 else {
@@ -826,7 +826,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
 
         let hasActivePart =
-            structuredRunningWorkout != nil && !structuredWorkoutComplete
+            currentStructuredRunningStep != nil && !structuredWorkoutComplete
         var upcoming = addition
         if !hasActivePart && !startNow {
             upcoming.steps =
@@ -845,8 +845,12 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             // A previously completed interval program remains in recorded
             // evidence. Add a new free portion instead of restarting it.
             let freeStep =
-                ATHLTHRunningWorkoutAppendPolicy.freeRunningStage()
-            upcoming.steps = priorSteps + [freeStep] + upcoming.steps
+                ATHLTHRunningWorkoutAppendPolicy.freeRunningStage(walking: kind == .walking)
+            let queuedSteps = priorSteps + [freeStep] + upcoming.steps
+            // Keep the original sport/route/coach settings, even when the
+            // quick-start payload originally contained zero steps.
+            upcoming = structuredRunningWorkout ?? upcoming
+            upcoming.steps = queuedSteps
             upcoming.sourceWorkoutID = nil
             if priorSteps.isEmpty {
                 // The full free portion begins with this HealthKit recording.
