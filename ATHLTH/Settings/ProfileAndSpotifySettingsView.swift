@@ -4171,25 +4171,26 @@ struct SpotifySettingsView: View {
                     english: "Music shortcuts during workouts",
                     norwegian: "Musikksnarveier under trening"
                 )) {
-                    Button {
-                        showingQuickPlaylistOne = true
-                    } label: {
-                        shortcutRow(
-                            number: 1,
-                            playlist: settings.spotifyQuickPlaylistOne
-                        )
+                    HStack(spacing: 12) {
+                        emojiMenu(index: 1, selection: $settings.spotifyQuickPlaylistOneEmoji)
+                        Button { showingQuickPlaylistOne = true } label: {
+                            shortcutRow(number: 1, playlist: settings.spotifyQuickPlaylistOne)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        showingQuickPlaylistTwo = true
-                    } label: {
-                        shortcutRow(
-                            number: 2,
-                            playlist: settings.spotifyQuickPlaylistTwo
-                        )
+                    HStack(spacing: 12) {
+                        emojiMenu(index: 2, selection: $settings.spotifyQuickPlaylistTwoEmoji)
+                        Button { showingQuickPlaylistTwo = true } label: {
+                            shortcutRow(number: 2, playlist: settings.spotifyQuickPlaylistTwo)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                    Text(localized(
+                        english: "Tap an emoji to change the shortcut icon. Tap the playlist name to choose its music.",
+                        norwegian: "Trykk på emojien for å endre ikonet. Trykk på spillelisten for å velge musikk."
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
                     Text(localized(
                         english: "Tap a shortcut during a workout to switch playlists. Music only starts when you choose it.",
@@ -4324,16 +4325,28 @@ struct SpotifySettingsView: View {
         }
     }
 
+    private func emojiMenu(index: Int, selection: Binding<String>) -> some View {
+        Menu {
+            Picker(localized(english: "Emoji", norwegian: "Emoji"), selection: selection) {
+                ForEach(AppSettingsStore.spotifyShortcutEmojiOptions, id: \.self) { emoji in
+                    Text(emoji).tag(emoji)
+                }
+            }
+        } label: {
+            Text(selection.wrappedValue)
+                .font(.system(size: 25))
+                .frame(width: 46, height: 46)
+                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 13))
+        }
+        .accessibilityLabel(localized(english: "Change emoji for playlist \(index)", norwegian: "Endre emoji for spilleliste \(index)"))
+        .accessibilityValue(selection.wrappedValue)
+    }
+
     private func shortcutRow(
         number: Int,
         playlist: SpotifyPlaylistReference?
     ) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "\(number).circle")
-                .font(.title2)
-                .foregroundStyle(ATHLTHTheme.accentDeep)
-                .frame(width: 40, height: 44)
-                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(localized(
