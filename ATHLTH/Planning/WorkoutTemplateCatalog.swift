@@ -6879,18 +6879,56 @@ struct WorkoutTemplateBuilderView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    ATHLTHCoachChatWorkoutIntakeCard(
-                        intake: workbenchCoachIntake,
-                        onChange: { workbenchCoachIntake = $0; workbenchCoachDrafts = []; workbenchCoachNotice = nil },
-                        onGenerate: { intake in
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(tr("Build a workout with Coach", "Bygg en økt med Coach"))
+                            .font(.system(.title2, design: .serif).weight(.semibold))
+                        Picker(tr("Focus", "Fokus"), selection: $workbenchCoachIntake.focus) {
+                            ForEach(ATHLTHCoachChatWorkoutIntake.Focus.allCases, id: \.self) {
+                                Text($0.title).tag($0)
+                            }
+                        }
+                        Stepper(tr("Duration", "Varighet") + ": \(workbenchCoachIntake.minutes) min",
+                                value: $workbenchCoachIntake.minutes, in: 15...60, step: 5)
+                        if workbenchCoachIntake.focus != .running && workbenchCoachIntake.focus != .walking {
+                            Stepper(tr("Alternatives", "Alternativer") + ": \(workbenchCoachIntake.alternatives)",
+                                    value: $workbenchCoachIntake.alternatives, in: 1...3)
+                            Picker(tr("Place", "Treningssted"), selection: $workbenchCoachIntake.place) {
+                                ForEach([ATHLTHCoachChatPlanIntake.Place.gym, .home, .outdoors], id: \.self) {
+                                    Text($0.title).tag($0)
+                                }
+                            }
+                            Picker(tr("Experience", "Erfaring"), selection: $workbenchCoachIntake.experience) {
+                                ForEach(ATHLTHCoachChatPlanIntake.Experience.allCases, id: \.self) {
+                                    Text($0.title).tag($0)
+                                }
+                            }
+                            Toggle(tr("Only my exercises", "Kun mine øvelser"), isOn: $workbenchCoachIntake.ownOnly)
+                        }
+                        Text(tr("Suggestions use the workout library. Nothing is added until you confirm.",
+                                "Forslagene bruker øvelsesbiblioteket. Ingenting legges til før du godkjenner."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button {
                             guard session.signedIn, session.profile.userID == workbenchCoachOwner else { return }
+                            var intake = workbenchCoachIntake
+                            if intake.focus == .running || intake.focus == .walking { intake.alternatives = 1 }
                             workbenchCoachDrafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(
                                 intake, library: exerciseLibrary.selectableExercises
                             )
                             workbenchCoachNotice = workbenchCoachDrafts.isEmpty
                                 ? tr("No matching workout. Adjust the choices.", "Fant ingen passende økt. Endre valgene.") : nil
+                        } label: {
+                            Text(tr("Create suggestions", "Lag øktforslag"))
+                                .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
                         }
-                    )
+                        .buttonStyle(.borderedProminent)
+                        .tint(studioAccent)
+                    }
+                    .padding(16)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                    .onChange(of: workbenchCoachIntake) { _, _ in
+                        workbenchCoachDrafts = []
+                        workbenchCoachNotice = nil
+                    }
                     if let notice = workbenchCoachNotice {
                         Text(notice).font(.subheadline).foregroundStyle(.secondary)
                     }
@@ -7019,23 +7057,19 @@ struct WorkoutTemplateBuilderView: View {
                     get: { ATHLTHIntervalRecipeEditing.summary(for: group, in: blocks)?.hasFinalRecovery ?? false },
                     set: { updateWorkbenchInterval(group, rounds: summary.rounds, finalRecovery: $0) }
                 )).tint(studioAccent)
-                ForEach(blocks.filter { $0.groupID == group }, id: \.editorDragID) { block in
-                    Button {
-                        inlineStudioStepID = block.editorDragID
-                    } label: {
-                        HStack {
-                            Text(ATHLTHWorkoutNameSuggestion.displayStepTitle(block)).font(.subheadline)
-                            Spacer()
-                            if inlineStudioStepID == block.editorDragID {
-                                Image(systemName: "checkmark.circle.fill").foregroundStyle(studioAccent)
-                            }
-                        }
-                        .padding(8).frame(minHeight: 44)
-                        .background(inlineStudioStepID == block.editorDragID ? ATHLTHTheme.planPaleGold : studioBackground,
-                                    in: RoundedRectangle(cornerRadius: 10))
-                        .contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                let members = blocks.filter { $0.groupID == group }
+                Picker(tr("Step", "Deløkt"), selection: Binding<UUID?>(
+                    get: { inlineStudioStepID },
+                    set: { inlineStudioStepID = $0 }
+                )) {
+                    Text(tr("Choose step", "Velg deløkt")).tag(nil as UUID?)
+                    ForEach(Array(members.enumerated()), id: \.element.editorDragID) { item in
+                        Text("\(item.offset + 1). " + ATHLTHWorkoutNameSuggestion.displayStepTitle(item.element))
+                            .tag(Optional(item.element.editorDragID))
+                    }
                 }
+                .pickerStyle(.menu)
+                .tint(studioAccent)
                 Button(tr("Copy first effort targets to all", "Kopier mål fra første drag til alle")) {
                     if let updated = ATHLTHIntervalRecipeEditing.copyingFirstEffortTargets(in: blocks, groupID: group) {
                         blocks = updated
