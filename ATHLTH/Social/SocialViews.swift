@@ -1246,7 +1246,7 @@ struct SocialActivityCard: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.activity.title)
-                    .font(.headline)
+                    .font(communityStyle ? .system(.title3, design: .serif).weight(.medium) : .headline)
 
                 if let subtitle = item.activity.subtitle {
                     Text(subtitle)
@@ -1272,6 +1272,10 @@ struct SocialActivityCard: View {
                 }
             }
 
+            if communityStyle && item.activity.kind == "workout" {
+                CommunitySharedWorkoutVisual(activity: item.activity)
+            }
+
             reactionRow
 
             if !item.comments.isEmpty {
@@ -1293,7 +1297,7 @@ struct SocialActivityCard: View {
 
             HStack(spacing: 8) {
                 TextField(
-                    "Add a comment…",
+                    ATHLTHLocalization.choose(english: "Add a comment…", norwegian: "Skriv en kommentar…"),
                     text: $commentText,
                     axis: .vertical
                 )
@@ -1328,7 +1332,7 @@ struct SocialActivityCard: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(cleanComment.isEmpty)
-                .accessibilityLabel("Post comment")
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Post comment", norwegian: "Publiser kommentar"))
 
                 if canChallenge {
                     ATHLTHFriendChallengeLauncher(
@@ -1506,6 +1510,66 @@ struct SocialActivityCard: View {
         case "personal_record": return "bolt.fill"
         default: return "sparkles"
         }
+    }
+}
+
+private struct CommunitySharedWorkoutVisual: View {
+    let activity: SocialActivityRecord
+    private var safe: [String: String] {
+        WorkoutFeedSafety.sanitizedMetadata(activity.metadata ?? [:])
+    }
+    private func positive(_ key: String) -> Double? {
+        guard let value = safe[key].flatMap(Double.init), value.isFinite, value > 0 else { return nil }
+        return value
+    }
+    private var route: [RouteCoordinate] {
+        WorkoutRouteSharing.decode(safe["route_preview"])
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !route.isEmpty {
+                WorkoutRouteSharePreview(coordinates: route)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 12) { metrics }
+                VStack(alignment: .leading, spacing: 10) { metrics }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var metrics: some View {
+        if let distance = positive("distance_meters") {
+            metric((distance / 1000).formatted(.number.precision(.fractionLength(2))) + " km",
+                   ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"))
+        }
+        if let seconds = positive("duration_seconds"), seconds < Double(Int.max / 2) {
+            let minutes = Int(seconds / 60)
+            let remainder = Int(seconds) % 60
+            metric("\(minutes):" + remainder.formatted(.number.precision(.integerLength(2))),
+                   ATHLTHLocalization.choose(english: "Time", norwegian: "Tid"))
+        }
+        if let exercises = positive("exercise_count"), exercises < Double(Int.max / 2) {
+            metric(exercises.formatted(.number.precision(.fractionLength(0))),
+                   ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"))
+        }
+        if let volume = positive("volume_kg") {
+            metric(volume.formatted(.number.precision(.fractionLength(0))) + " kg",
+                   ATHLTHLocalization.choose(english: "Volume", norwegian: "Volum"))
+        }
+    }
+
+    private func metric(_ value: String, _ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(value)
+                .font(.system(.title3, design: .serif).weight(.medium))
+                .foregroundStyle(ATHLTHInsightsStyle.ink)
+                .monospacedDigit()
+            Text(title).font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
