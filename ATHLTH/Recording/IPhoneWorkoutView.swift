@@ -2519,6 +2519,42 @@ struct IPhoneWorkoutView: View {
         ) { _, _ in
             updateScreenAwakeState()
         }
+        .athlthWorkoutLowLight(
+            active: recorder.active?.resumedAt != nil,
+            obstructed: confirmFinish || showingLiveAudioCoach || showingWorkoutOverview ||
+                showingAddRunningWorkout || showingTreadmillSpeedEditor ||
+                showingTreadmillInclineEditor || showingAIConversation ||
+                showingManualEnvironmentChoice || showingAutomaticIndoorSuggestion
+        ) { now in
+            let tr = ATHLTHWorkoutLowLightMetrics.tr
+            guard let workout = recorder.active else {
+                return ATHLTHWorkoutLowLightMetrics(title: "ATHLTH", primaryLabel: tr("Workout", "Trening"),
+                    primaryValue: "—", leftLabel: tr("Distance", "Distanse"), leftValue: "—",
+                    rightLabel: tr("Time", "Tid"), rightValue: "—")
+            }
+            let elapsed = workout.elapsed(at: now)
+            let metric = settings.measurementPreference == .metric
+            let factor = metric ? 1.0 : 1.609344
+            let unit = metric ? "/km" : "/mi"
+            let distance = String(format: "%.2f %@", max(0, workout.distanceMeters.isFinite ? workout.distanceMeters : 0) / (1000 * factor), metric ? "km" : "mi")
+            let indoor = ATHLTHPhoneRunEnvironmentPolicy.isIndoor(workout.runEnvironment)
+            let treadmill = workout.runEnvironment == .treadmill && workout.indoorVenue != .indoorRunning
+            let pace = indoor ? (treadmill ? workout.treadmillSpeedKilometersPerHour.flatMap { $0 > 0 ? 3600 / $0 : nil } : nil) : workout.currentPaceSecondsPerKilometer
+            let paceText = ATHLTHWorkoutLowLightMetrics.pace(pace.map { $0 * factor }, unit: unit)
+            let average = ATHLTHRunningPace.average(elapsedSeconds: elapsed, distanceMeters: workout.distanceMeters)
+            let pulse = recorder.freshWorkoutHeartRate(at: now)
+            let paceLabel = treadmill ? tr("Belt pace", "Mølletempo") : tr("Current pace", "Tempo nå")
+            return ATHLTHWorkoutLowLightMetrics(
+                title: workout.walking ? tr("Walking", "Gåtur") : tr("Running", "Løping"),
+                primaryLabel: workout.walking ? tr("Distance", "Distanse") : paceLabel,
+                primaryValue: workout.walking ? distance : paceText,
+                secondary: tr("Average pace", "Snittempo") + " · " + ATHLTHWorkoutLowLightMetrics.pace(average.map { $0 * factor }, unit: unit),
+                leftLabel: workout.walking ? paceLabel : tr("Distance", "Distanse"),
+                leftValue: workout.walking ? paceText : distance,
+                rightLabel: tr("Time", "Tid"), rightValue: ATHLTHWorkoutLowLightMetrics.duration(elapsed),
+                footer: tr("Heart rate", "Puls") + " · " + ATHLTHWorkoutLowLightMetrics.pulse(pulse)
+            )
+        }
     }
 
     private func updateScreenAwakeState() {
