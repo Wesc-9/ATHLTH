@@ -48,6 +48,8 @@ enum ATHLTHInProgressWorkoutSummaryPolicy {
         for (index, step) in ordered.enumerated() {
             guard step.index == index, step.activeSeconds.isFinite, step.activeSeconds >= 0,
                   step.distanceMeters.isFinite, step.distanceMeters >= 0 else { return nil }
+            // A marker cannot turn a recorded exercise into rest.
+            if transitionIndices.contains(index) && step.phase != "rest" { return nil }
             let kind: Kind = transitionIndices.contains(index) ? .betweenExercises :
                 (exercisePauseIndices.contains(index) || step.phase == "rest" ? .exercisePause : .exercise)
             if exercisePauseIndices.contains(index) {
@@ -106,7 +108,10 @@ enum ATHLTHInProgressWorkoutSummaryPolicy {
         for (index, step) in completed.sorted(by: { $0.index < $1.index }).enumerated() {
             guard step.index == index, step.activeSeconds.isFinite, step.activeSeconds >= 0,
                   step.distanceMeters.isFinite, step.distanceMeters >= 0 else { return nil }
-            if transitionIndices.contains(index) { rest += step.activeSeconds }
+            if transitionIndices.contains(index) {
+                guard step.phase == "rest" else { return nil }
+                rest += step.activeSeconds
+            }
             else if step.phase == "rest" { otherRest += step.activeSeconds }
             else { active += step.activeSeconds }
         }
