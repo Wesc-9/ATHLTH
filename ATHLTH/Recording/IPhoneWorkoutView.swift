@@ -2095,7 +2095,7 @@ struct IPhoneWorkoutView: View {
                                 : ATHLTHLocalization.choose(english: "Running", norwegian: "Løping"),
                             subtitle: workout.title,
                             spotifyExpanded: showingSpotifyControls,
-                            addEnabled: !workout.walking,
+                            addEnabled: !workout.walking && workout.resumedAt != nil && !recorder.saving,
                             finishDisabled: recorder.saving,
                             onOverview: { showingWorkoutOverview = true },
                             recordingPaused: workout.resumedAt == nil,
