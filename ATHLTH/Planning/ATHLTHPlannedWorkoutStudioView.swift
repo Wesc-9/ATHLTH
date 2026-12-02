@@ -49,6 +49,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     let onBuildRoute: (WorkoutPhaseKind) -> Void
     var onAddOther: (WorkoutPhaseKind) -> Void = { _ in }
     let onEdit: (UUID) -> Void
+    var inlineSelectedID: UUID? = nil
+    var onInspectInterval: ((UUID, Bool) -> Void)? = nil
     let onMove: (UUID, WorkoutPhaseKind, UUID?) -> Void
     var onDuplicate: (UUID) -> Void = { _ in }
     let onRemove: (UUID) -> Void
@@ -1112,7 +1114,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     in: RoundedRectangle(cornerRadius: 16))
         .overlay {
             RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(workoutGold.opacity(0.40), lineWidth: 0.8)
+                .strokeBorder(workoutGold.opacity(inlineSelectedID == id ? 1 : 0.40), lineWidth: inlineSelectedID == id ? 1.6 : 0.8)
         }
     }
 
@@ -1162,7 +1164,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     .frame(width: 37, height: 37)
                     .background(groupGoldIcon, in: RoundedRectangle(cornerRadius: 11))
                 Button {
-                    intervalDetails = IntervalSelection(id: id)
+                    if let onInspectInterval { onInspectInterval(id, false) }
+                    else { intervalDetails = IntervalSelection(id: id) }
                 } label: {
                     HStack(spacing: 9) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -1200,7 +1203,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
 
                 Menu {
                     Button {
-                        intervalToAdjust = IntervalSelection(id: id)
+                        if let onInspectInterval { onInspectInterval(id, false) }
+                        else { intervalToAdjust = IntervalSelection(id: id) }
                     } label: {
                         Label(ATHLTHLocalization.choose(
                             english: "Adjust whole interval",
@@ -1262,8 +1266,14 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             if let compact {
                 ATHLTHCompactIntervalRows(
                     compact: compact,
-                    onEffort: { intervalToAdjust = IntervalSelection(id: id) },
-                    onRecovery: { intervalToAdjust = IntervalSelection(id: id, showRecovery: true) }
+                    onEffort: {
+                        if let onInspectInterval { onInspectInterval(id, false) }
+                        else { intervalToAdjust = IntervalSelection(id: id) }
+                    },
+                    onRecovery: {
+                        if let onInspectInterval { onInspectInterval(id, true) }
+                        else { intervalToAdjust = IntervalSelection(id: id, showRecovery: true) }
+                    }
                 )
             }
             if let summary {
