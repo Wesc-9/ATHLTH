@@ -385,7 +385,6 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
             HStack(spacing: 2) {
                 transportButton(
                     symbol: spotify.isPlaying ? "pause.fill" : "play.fill",
-                    primary: true,
                     label: spotify.isPlaying
                         ? ATHLTHLocalization.choose(english: "Pause Spotify", norwegian: "Pause Spotify")
                         : ATHLTHLocalization.choose(english: "Play Spotify", norwegian: "Spill Spotify"),
@@ -396,8 +395,7 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
                 }
 
                 transportButton(
-                    symbol: "forward.end.fill",
-                    primary: false,
+                    symbol: "chevron.right",
                     label: ATHLTHLocalization.choose(english: "Next track", norwegian: "Neste låt"),
                     identifier: "athlth-spotify-next-track"
                 ) {
@@ -408,7 +406,9 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
 
             Rectangle()
                 .fill(ATHLTHTrainDesign.rule)
-                .frame(width: 1, height: 22)
+                .frame(width: 1, height: 24)
+                .padding(.horizontal, 3)
+                .accessibilityHidden(true)
 
             playlistButton(index: 1, playlist: settings.spotifyQuickPlaylistOne,
                            emoji: settings.spotifyQuickPlaylistOneEmoji)
@@ -441,24 +441,17 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
         }
     }
 
-    // Large, independent touch targets for moving athletes. The play/pause
-    // action is visually primary; next-track is separated by its own surface.
+    // Plain black transport glyphs with independent 44-point touch targets.
     private func transportButton(
         symbol: String,
-        primary: Bool,
         label: String,
         identifier: String,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: primary ? 19 : 17, weight: .semibold))
-                .foregroundStyle(primary ? Color.white : ATHLTHTrainDesign.bronze)
-                .frame(width: 38, height: 38)
-                .background(
-                    primary ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.paleGold.opacity(0.65),
-                    in: Circle()
-                )
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(Color.black)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
