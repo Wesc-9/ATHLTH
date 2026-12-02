@@ -22,6 +22,7 @@ struct MirroredWorkoutLiveView: View {
     // advertises an AI-chat button.
     @State private var showingAIConversation = false
     @State private var showingAddRunningWorkout = false
+    @State private var showingAddWalkingPart = false
     @State private var showingAddStrengthWorkout = false
     @State private var showingStrengthExerciseLibrary = false
     @State private var pendingStrengthExercise: ExerciseLibraryEntry?
@@ -98,6 +99,13 @@ struct MirroredWorkoutLiveView: View {
                         }
                     }
                 }
+                if mirroring.snapshot?.kind == .walking {
+                    Button(ATHLTHLocalization.choose(
+                        english: "Add walking interval", norwegian: "Legg til gåintervall"
+                    )) {
+                        showingAddWalkingPart = true
+                    }
+                }
                 if mirroring.snapshot?.kind == .strength,
                    strength.activeWorkout != nil {
                     Button(ATHLTHLocalization.choose(
@@ -171,7 +179,12 @@ struct MirroredWorkoutLiveView: View {
                 strength.appendWorkoutDuringSession(session, startNow: startNow)
             }
         }
-        .sheet(isPresented: $showingAddRunningWorkout) {
+        .sheet(isPresented: $showingAddWalkingPart.keepingPresentedWhenInactive(scenePhase)) {
+            MirroredWalkingPartEditor { duration, distance in
+                mirroring.appendWalkingPart(durationSeconds: duration, distanceMeters: distance)
+            }
+        }
+        .sheet(isPresented: $showingAddRunningWorkout.keepingPresentedWhenInactive(scenePhase)) {
             ActiveHybridWorkoutPicker(runningOnly: true) { session, startNow in
                 guard let template = session.runningWorkout else {
                     return false
@@ -1207,8 +1220,9 @@ struct MirroredWorkoutLiveView: View {
     }
 
     private func supportsMirroredAdd(_ snapshot: WatchWorkoutLiveSnapshot) -> Bool {
-        snapshot.kind == .running ||
-            (snapshot.kind == .strength && strength.activeWorkout != nil)
+        (snapshot.state == .running || snapshot.state == .paused) &&
+            (ATHLTHRunningWorkoutAppendPolicy.supportsLiveAppend(snapshot.kind) ||
+             (snapshot.kind == .strength && strength.activeWorkout != nil))
     }
 
     private func mirroredTopSummary(_ snapshot: WatchWorkoutLiveSnapshot) -> String {
@@ -2334,4 +2348,69 @@ struct MirroredWorkoutLiveView: View {
             )
     }
 
+}
+
+
+/// A small editor for a walking phase; it never opens a second recorder.
+private struct MirroredWalkingPartEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var byDistance = false
+    @State private var minutes = 5
+    @State private var meters = 500
+    @State private var rejected = false
+    let onAppend: (Double?, Double?) -> Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker(ATHLTHLocalization.choose(english: "Target", norwegian: "Mål"), selection: $byDistance) {
+                        Text(ATHLTHLocalization.choose(english: "Time", norwegian: "Tid")).tag(false)
+                        Text(ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse")).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    if byDistance {
+                        Stepper("\(meters) m", value: $meters, in: 100...20000, step: 100)
+                    } else {
+                        Stepper("\(minutes) min", value: $minutes, in: 1...120)
+                    }
+                } footer: {
+                    Text(ATHLTHLocalization.choose(
+                        english: "The interval is queued in your current walk. Previous time and distance are preserved. Start it with Next phase when ready.",
+                        norwegian: "Intervallet legges til i gåturen din. Tid og distanse fra før beholdes. Trykk Neste del når du er klar."
+                    ))
+                }
+                Section {
+                    Button {
+                        if onAppend(byDistance ? nil : Double(minutes * 60),
+                                    byDistance ? Double(meters) : nil) {
+                            dismiss()
+                        } else {
+                            rejected = true
+                        }
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "Add interval", norwegian: "Legg til intervall"), systemImage: "plus.circle.fill")
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(ATHLTHPlanDesign.canvas)
+            .navigationTitle(ATHLTHLocalization.choose(english: "Walking interval", norwegian: "Gåintervall"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt")) { dismiss() }
+                }
+            }
+            .alert(ATHLTHLocalization.choose(english: "Interval could not be added", norwegian: "Kunne ikke legge til intervallet"), isPresented: $rejected) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(ATHLTHLocalization.choose(english: "Check that the Apple Watch workout is connected.", norwegian: "Kontroller at Apple Watch-økten er tilkoblet."))
+            }
+        }
+        .tint(ATHLTHPlanDesign.accentInk)
+        .presentationDetents([.medium, .large])
+    }
 }
