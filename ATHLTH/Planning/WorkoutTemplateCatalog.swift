@@ -6295,8 +6295,8 @@ struct WorkoutTemplateBuilderView: View {
 
     // Separate sheet presentation from draft observers to keep SwiftUI
     // type checking tractable in Xcode 27, without changing behavior.
-    private var editorWithDraftLifecycle: some View {
-        editorWithPresentation
+    private var editorWithDraftLifecycle: AnyView {
+        AnyView(editorWithPresentation
             .onAppear {
                 guard !draftActive else { return }
                 restoreWorkoutDraft()
@@ -6596,7 +6596,7 @@ struct WorkoutTemplateBuilderView: View {
                 if exerciseLibrary.allExercises.isEmpty {
                     await exerciseLibrary.refresh()
                 }
-            }
+            })
     }
 
     // One shared iPhone/iPad editor: only the presentation adapts.
@@ -6664,35 +6664,16 @@ struct WorkoutTemplateBuilderView: View {
     // main thread hit its stack guard while presenting a step editor.
     // Erase the workbench boundary, not the workout state or bindings.
     private var studioPlanWorkspace: AnyView {
-        if studioFullscreenEditing {
-            return AnyView(
-                VStack(alignment: .leading, spacing: 8) {
-                    // Preserve the original adaptive two-column workspace.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .top, spacing: 20) {
-                            AnyView(studioPlanHeader)
-                                .frame(minWidth: 330, idealWidth: 370, maxWidth: 415,
-                                       alignment: .topLeading)
-                            AnyView(plannedStudio)
-                                .frame(minWidth: 490, maxWidth: .infinity,
-                                       alignment: .topLeading)
-                        }
-                        VStack(alignment: .leading, spacing: 16) {
-                            AnyView(studioPlanHeader)
-                            AnyView(plannedStudio)
-                        }
-                    }
-                }
-            )
-        }
-        // Group remains layout-transparent, as the original ViewBuilder was
-        // on iPhone. Do not introduce an extra VStack or change spacing.
-        return AnyView(
-            Group {
-                AnyView(studioPlanHeader)
-                AnyView(plannedStudio)
-            }
-        )
+        // Construct each child exactly once. ViewThatFits previously built
+        // both a horizontal and vertical copy of the full workout editor.
+        let header = AnyView(studioPlanHeader)
+        let timeline = plannedStudio
+        return AnyView(ATHLTHPlannedStudioContentLayout(
+            header: header, timeline: timeline,
+            fullScreen: studioFullscreenEditing,
+            sideBySide: studioFullscreenEditing && studioEditorWidth >= 860 &&
+                !studioDynamicType.isAccessibilitySize
+        ))
     }
 
     // Isolate the heavyweight ScrollView content from the many sheet and
@@ -7302,8 +7283,8 @@ struct WorkoutTemplateBuilderView: View {
         )
     }
 
-    private var editorWithPresentation: some View {
-            editorScrollContent
+    private var editorWithPresentation: AnyView {
+        AnyView(editorScrollContent
             .disabled(quickStartBusy)
             // Mode choice belongs to the shared workout editor rather than
             // either Basic or Advanced content. Keep it pinned while scrolling
@@ -7821,7 +7802,7 @@ struct WorkoutTemplateBuilderView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(24)
-            }
+            })
     }
 
     // The step editor is created only when a step is selected. Erasing its
@@ -8598,347 +8579,596 @@ struct WorkoutTemplateBuilderView: View {
 
     // Replaces the old fixed warmup/main/cooldown selector AND the second
     // legacy timeline on planned workouts. Only one phase/step UI exists.
-    private var plannedStudio: some View {
-        ATHLTHPlannedWorkoutStudioView(
+    private var plannedStudio: AnyView {
+        makePlannedStudio()
+    }
+
+    // Keep construction out of the enclosing layout's stack frame. The
+    // build-150 dSYM identifies this accessor as the first app frame at
+    // __chkstk_darwin during sheet presentation.
+    @inline(never)
+    private func makePlannedStudio() -> AnyView {
+        let actions = ATHLTHPlannedStudioActions(
+            canDropLibraryExercise: acceptsLibraryExerciseDrops,
+            canMoveNativeBlock: ATHLTHDeviceRole.isIPad && session.signedIn,
+            canInspectInterval: studioPanelCount == 3,
+            dispatch: { action in performPlannedStudioAction(action) }
+        )
+        return AnyView(ATHLTHPlannedWorkoutStudioView(
             blocks: $blocks,
             visiblePhases: $studioVisiblePhases,
             selectedPhase: $selectedPhase,
             advanced: studioAdvanced,
             activity: initialActivity,
             hasSelectedRoute: activeRouteID != nil,
-            onAddRun: { phase in
-                selectedPhase = phase
-                switch initialActivity {
-                case .running, .walking, .strength:
-                    var block = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
-                    block.title = tr("Running", "Løping")
-                    block.phase = phase
-                    insertBlock(block, toGroup: nil)
-                    synchronizeRunningEnvironment()
-                case .cycling:
-                    addCyclingBlock()
-                case .mobility:
-                    addWellnessBlock(.stretching)
-                default:
-                    addRunBlock()
-                }
-            },
-            onAddWalk: { phase in
-                appendOpenWalkingStep(in: phase)
-            },
-            onAddIntervals: { phase in
-                selectedPhase = phase
-                studioVisiblePhases.insert(phase)
-                let existingGroups = Set(blocks.compactMap(\.groupID))
-                createIntervals()
-                // Only individualize the NEW interval group. A warm-up
-                // insert must never unexpectedly rewrite a later group.
-                if let id = blocks.first(where: {
-                    $0.groupKind == .intervals &&
-                    $0.groupID.map { !existingGroups.contains($0) } == true
-                })?.groupID,
-                   let individual = ATHLTHIntervalGroupEditing.individualSteps(
-                    in: blocks, groupID: id, keepingEditableGroup: true
-                   ) {
-                    blocks = individual
-                }
-            },
-            onAddRunningPreset: { phase, preset in
-                selectedPhase = phase
-                appendRunningExerciseBlocks(ATHLTHIntervalRecipeEditing.forEditing(preset.blocks(in: phase)))
-            },
-            onAddExercise: { phase in
-                selectedPhase = phase
-                openExercisePicker()
-            },
-            onDropLibraryExercise: acceptsLibraryExerciseDrops ? { id, phase, target in
-                insertStudioLibraryExercise(id, phase: phase, before: target)
-            } : nil,
+            actions: actions,
             showsEmbeddedDragLibrary: studioPanelCount != 3,
-            onNativeMove: { id, phase, target in
-                moveStudioNativeBlock(id, to: phase, before: target)
-            },
-            onAddFreeStrength: { phase in
-                guard mayInsertStrengthModes else { return }
-                selectedPhase = phase
-                studioVisiblePhases.insert(phase)
-                addFreeStrengthBlock(in: phase)
-            },
-            onAddSuperset: { phase in
-                guard mayInsertStrengthModes else { return }
-                selectedPhase = phase
-                studioVisiblePhases.insert(phase)
-                createSuperset()
-            },
-            onAddCircuit: { phase in
-                guard mayInsertStrengthModes else { return }
-                selectedPhase = phase
-                studioVisiblePhases.insert(phase)
-                createCircuit()
-            },
-            onAddStrengthMode: { phase, kind in
-                guard mayInsertStrengthModes,
-                      [.emom, .amrap, .dropSet].contains(kind) else { return }
-                selectedPhase = phase
-                studioVisiblePhases.insert(phase)
-                createStrengthMode(kind)
-            },
-            onSetGroupClock: { id, seconds in
-                guard mayInsertStrengthModes,
-                      blocks.contains(where: {
-                          $0.groupID == id && $0.groupKind?.usesGroupClock == true
-                      }),
-                      seconds.isFinite && (30...3_600).contains(seconds) else { return }
-                for index in blocks.indices where blocks[index].groupID == id {
-                    blocks[index].groupClockSeconds = seconds
-                }
-            },
-            onSetStationTransition: { id, seconds in
-                guard (0...60).contains(seconds) else { return }
-                for index in blocks.indices where blocks[index].groupID == id &&
-                    blocks[index].groupKind?.canInsertRoundPause == true {
-                    blocks[index].restBetweenSetsSeconds = Double(seconds)
-                }
-            },
-            onAddDropStage: { id in
-                guard mayInsertStrengthModes,
-                      blocks.filter({ $0.groupID == id }).count < 12,
-                      let previous = blocks.last(where: {
-                        $0.groupID == id && $0.groupKind == .dropSet &&
-                        $0.kind == .exercise
-                      }) else { return }
-                // Repeat the same actual exercise with another independent
-                // set target, not a new catalog exercise.
-                var stage = previous
-                stage.editorDragID = UUID()
-                stage.targetWeightKilograms =
-                    previous.targetWeightKilograms.flatMap { previousWeight in
-                        previousWeight > 1
-                            ? max(0.5, floor(previousWeight * 0.8 * 2) / 2)
-                            : nil
-                    }
-                stage.repetitions = max((previous.repetitions ?? 8) - 2, 1)
-                stage.setCount = nil
-                stage.restBetweenSetsSeconds = nil
-                insertBlock(stage, toGroup: id)
-            },
-            onAddExerciseToSuperset: { phase, id in
-                guard mayInsertStrengthModes,
-                      blocks.contains(where: {
-                          $0.groupID == id && $0.groupKind?.isStrengthGroup == true
-                      }) else { return }
-                selectedPhase = phase
-                studioVisiblePhases.insert(phase)
-                openExercisePicker(for: id)
-            },
-            onAddRestToSuperset: { phase, id in
-                guard mayInsertStrengthModes,
-                      blocks.contains(where: {
-                          $0.groupID == id && $0.groupKind?.canInsertRoundPause == true
-                      }) else { return }
-                selectedPhase = phase
-                studioVisiblePhases.insert(phase)
-                // One end-of-round rest; the execution engine omits the
-                // final recovery on the last round.
-                guard !blocks.contains(where: {
-                    $0.groupID == id && $0.isRestOrActiveRecovery
-                }) else { return }
-                addRestBlock(toGroup: id)
-            },
-            onMoveSupersetMember: { id, targetID in
-                moveDraggedGroupMember(id, over: targetID)
-            },
-            onSetSupersetRounds: { id, rounds in
-                guard (1...20).contains(rounds) else { return }
-                for index in blocks.indices where
-                    blocks[index].groupID == id &&
-                    blocks[index].groupKind?.isStrengthGroup == true {
-                    blocks[index].groupRounds = rounds
-                }
-            },
-            onUngroupSuperset: { id in
-                for index in blocks.indices where
-                    blocks[index].groupID == id &&
-                    blocks[index].groupKind?.isStrengthGroup == true {
-                    blocks[index].groupID = nil
-                    blocks[index].groupKind = nil
-                    blocks[index].groupRounds = nil
-                    // An ungrouped exercise executes once rather than
-                    // inheriting rounds from a supersett or circuit.
-                    blocks[index].setCount = 1
-                }
-            },
-            onDeleteSuperset: { id in
-                blocks.removeAll {
-                    $0.groupID == id && $0.groupKind?.isStrengthGroup == true
-                }
-                resequence()
-            },
-            onAddRest: { phase in
-                selectedPhase = phase
-                studioVisiblePhases.insert(phase)
-                addRestBlock()
-            },
-            onAddActiveRest: { phase in
-                selectedPhase = phase
-                studioVisiblePhases.insert(phase)
-                addActiveRecoveryBlock(preservingSelectedPhase: true)
-            },
-            onAddWorkout: { phase in
-                selectedPhase = phase
-                savedWorkoutActivityScope = .primary(for: initialActivity)
-                showingSavedWorkoutPicker = true
-            },
-            onChooseLibraryWorkout: {
-                savedWorkoutActivityScope = .primary(for: initialActivity)
-                // Reuse the existing ATHLTH / Mine workout selection, not a
-                // file picker or a second workout engine.
-                showingSavedWorkoutPicker = true
-            },
-            onSelectRoute: { phase in
-                selectedPhase = phase
-                studioRoutePhase = phase
-                showingStudioRoutePicker = true
-            },
-            onBuildRoute: { phase in
-                selectedPhase = phase
-                studioRoutePhase = phase
-                showingStudioRouteBuilder = true
-            },
-            onAddOther: { phase in
-                selectedPhase = phase
-                addingOtherRunningContent = true
-                showingBlockPicker = true
-            },
-            onEdit: { id in
-                openStudioStepEditor(blockID: id)
-            },
-            inlineSelectedID: inlineStudioIntervalID ?? inlineStudioStepID,
-            onInspectInterval: studioPanelCount == 3 ? { id, recovery in
-                inlineStudioIntervalID = id
-                inlineStudioStepID = blocks.first(where: {
-                    $0.groupID == id && $0.isRestOrActiveRecovery == recovery
-                })?.editorDragID ?? blocks.first(where: { $0.groupID == id })?.editorDragID
-            } : nil,
-            onMove: { id, phase, targetID in
-                moveStudioBlock(id, to: phase, before: targetID)
-            },
-            onDuplicate: { id in
-                guard let index = blocks.firstIndex(where: { $0.editorDragID == id }),
-                      blocks[index].kind == .run,
-                      blocks[index].groupID == nil,
-                      !blocks[index].isRestOrActiveRecovery,
-                      blocks[index].assessmentMethod == nil else { return }
-                var copy = blocks[index]
-                copy.editorDragID = UUID()
-                copy.measurementStepID = nil
-                copy.ghostSegmentID = nil
-                copy.intervalGhostConfiguration = nil
-                copy.assessmentScope = nil
-                blocks.insert(copy, at: index + 1)
-                resequence()
-            },
-            onRemove: { id in
-                guard let index = blocks.firstIndex(where: {
-                    $0.editorDragID == id
-                }) else { return }
-                let removed = blocks[index]
-                let groupID = removed.groupID
-                let previousTitle = session.savedRoutes.first {
-                    $0.id == selectedRouteID
-                }?.title
-                selectedRouteID =
-                    ATHLTHPlannedRoutePreviewPolicy.selectedRouteIDAfterDeleting(
-                        removed, selectedRouteID: selectedRouteID,
-                        routeTitle: previousTitle
-                    )
-                blocks.remove(at: index)
-                if let groupID,
-                   blocks.filter({ $0.groupID == groupID }).count < 2 {
-                    for i in blocks.indices where blocks[i].groupID == groupID {
-                        blocks[i].groupID = nil
-                        blocks[i].groupKind = nil
-                        blocks[i].groupRounds = nil
-                    }
-                }
-                resequence()
-            },
-            onRemovePhase: { phase in
-                // Delete the entire visible category and its underlying
-                // execution steps. A hidden recovery phase can be displayed
-                // inside Hoveddel; those steps must be removed with it.
-                let routeTitle = session.savedRoutes.first {
-                    $0.id == selectedRouteID
-                }?.title
-                let remaining = ATHLTHWorkoutPhaseDeletionPolicy.removing(
-                    phase, from: blocks, visiblePhases: studioVisiblePhases
-                )
-                blocks = remaining
-                selectedRouteID = ATHLTHPlannedRoutePreviewPolicy.activeRouteID(
-                    selectedRouteID: selectedRouteID,
-                    routeTitle: routeTitle,
-                    blocks: remaining
-                )
-                studioBasicOwnedBlockIDs.formIntersection(
-                    Set(remaining.map(\.editorDragID))
-                )
-                studioVisiblePhases.remove(phase)
-                if selectedPhase == phase {
-                    selectedPhase = studioVisiblePhases.first ??
-                        remaining.first?.resolvedPhase ?? .main
-                }
-                // Deleting a category does not remove another category
-                // or implicitly recreate the one just removed.
-            },
-            onUpdateIntervalGroup: { id, rounds, finalRecovery in
-                if let updated = ATHLTHIntervalRecipeEditing.changing(
-                    blocks, groupID: id, rounds: rounds,
-                    finalRecovery: finalRecovery
-                ) {
-                    blocks = updated
-                    persistWorkoutDraft()
-                }
-            },
-            onAdjustInterval: { id, replacement in
-                if let updated = ATHLTHIntervalRecipeEditing.replacingGroup(
-                    blocks, groupID: id, with: replacement
-                ) {
-                    blocks = updated
-                    persistWorkoutDraft()
-                }
-            },
-            onCopyIntervalTargets: { id in
-                if let updated = ATHLTHIntervalRecipeEditing.copyingFirstEffortTargets(
-                    in: blocks, groupID: id
-                ) {
-                    blocks = updated
-                    persistWorkoutDraft()
-                }
-            },
-            onUngroupIntervals: { id in
-                blocks = ATHLTHIntervalRecipeEditing.ungrouping(
-                    blocks, groupID: id
-                )
-                persistWorkoutDraft()
-            },
-            onDeleteInterval: { id in
-                guard let remaining = ATHLTHIntervalRecipeEditing.removing(
-                    blocks, groupID: id
-                ) else { return }
-                let routeTitle = session.savedRoutes.first {
-                    $0.id == selectedRouteID
-                }?.title
-                blocks = remaining
-                selectedRouteID = ATHLTHPlannedRoutePreviewPolicy.activeRouteID(
-                    selectedRouteID: selectedRouteID,
-                    routeTitle: routeTitle, blocks: remaining
-                )
-                studioBasicOwnedBlockIDs.formIntersection(
-                    Set(remaining.map(\.editorDragID))
-                )
-                persistWorkoutDraft()
+            inlineSelectedID: inlineStudioIntervalID ?? inlineStudioStepID
+        ))
+    }
+
+    // Do not inline these operations into view construction. Every case
+    // invokes the same original recipe mutation or presentation action.
+    @inline(never)
+    private func performPlannedStudioAction(_ action: ATHLTHPlannedStudioAction) -> Bool {
+        switch action {
+        case .addRun(let phase):
+            studioActionAddRun(phase)
+            return true
+        case .addWalk(let phase):
+            studioActionAddWalk(phase)
+            return true
+        case .addIntervals(let phase):
+            studioActionAddIntervals(phase)
+            return true
+        case .addRunningPreset(let phase, let preset):
+            studioActionAddRunningPreset(phase, preset)
+            return true
+        case .addExercise(let phase):
+            studioActionAddExercise(phase)
+            return true
+        case .dropLibraryExercise(let id, let phase, let target):
+            return studioActionDropLibraryExercise(id, phase, target)
+        case .nativeMove(let id, let phase, let target):
+            return studioActionNativeMove(id, phase, target)
+        case .addFreeStrength(let phase):
+            studioActionAddFreeStrength(phase)
+            return true
+        case .addSuperset(let phase):
+            studioActionAddSuperset(phase)
+            return true
+        case .addCircuit(let phase):
+            studioActionAddCircuit(phase)
+            return true
+        case .addStrengthMode(let phase, let kind):
+            studioActionAddStrengthMode(phase, kind)
+            return true
+        case .setGroupClock(let id, let seconds):
+            studioActionSetGroupClock(id, seconds)
+            return true
+        case .setStationTransition(let id, let seconds):
+            studioActionSetStationTransition(id, seconds)
+            return true
+        case .addDropStage(let id):
+            studioActionAddDropStage(id)
+            return true
+        case .addExerciseToSuperset(let phase, let id):
+            studioActionAddExerciseToSuperset(phase, id)
+            return true
+        case .addRestToSuperset(let phase, let id):
+            studioActionAddRestToSuperset(phase, id)
+            return true
+        case .moveSupersetMember(let id, let targetID):
+            studioActionMoveSupersetMember(id, targetID)
+            return true
+        case .setSupersetRounds(let id, let rounds):
+            studioActionSetSupersetRounds(id, rounds)
+            return true
+        case .ungroupSuperset(let id):
+            studioActionUngroupSuperset(id)
+            return true
+        case .deleteSuperset(let id):
+            studioActionDeleteSuperset(id)
+            return true
+        case .addRest(let phase):
+            studioActionAddRest(phase)
+            return true
+        case .addActiveRest(let phase):
+            studioActionAddActiveRest(phase)
+            return true
+        case .addWorkout(let phase):
+            studioActionAddWorkout(phase)
+            return true
+        case .chooseLibraryWorkout:
+            studioActionChooseLibraryWorkout()
+            return true
+        case .selectRoute(let phase):
+            studioActionSelectRoute(phase)
+            return true
+        case .buildRoute(let phase):
+            studioActionBuildRoute(phase)
+            return true
+        case .addOther(let phase):
+            studioActionAddOther(phase)
+            return true
+        case .edit(let id):
+            studioActionEdit(id)
+            return true
+        case .inspectInterval(let id, let recovery):
+            studioActionInspectInterval(id, recovery)
+            return true
+        case .move(let id, let phase, let targetID):
+            studioActionMove(id, phase, targetID)
+            return true
+        case .duplicate(let id):
+            studioActionDuplicate(id)
+            return true
+        case .remove(let id):
+            studioActionRemove(id)
+            return true
+        case .removePhase(let phase):
+            studioActionRemovePhase(phase)
+            return true
+        case .updateIntervalGroup(let id, let rounds, let finalRecovery):
+            studioActionUpdateIntervalGroup(id, rounds, finalRecovery)
+            return true
+        case .adjustInterval(let id, let replacement):
+            studioActionAdjustInterval(id, replacement)
+            return true
+        case .copyIntervalTargets(let id):
+            studioActionCopyIntervalTargets(id)
+            return true
+        case .ungroupIntervals(let id):
+            studioActionUngroupIntervals(id)
+            return true
+        case .deleteInterval(let id):
+            studioActionDeleteInterval(id)
+            return true
+        }
+    }
+
+    @inline(never)
+    private func studioActionAddRun(_ phase: WorkoutPhaseKind) {
+        selectedPhase = phase
+        switch initialActivity {
+        case .running, .walking, .strength:
+            var block = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+            block.title = tr("Running", "Løping")
+            block.phase = phase
+            insertBlock(block, toGroup: nil)
+            synchronizeRunningEnvironment()
+        case .cycling:
+            addCyclingBlock()
+        case .mobility:
+            addWellnessBlock(.stretching)
+        default:
+            addRunBlock()
+        }
+
+    }
+
+    @inline(never)
+    private func studioActionAddWalk(_ phase: WorkoutPhaseKind) {
+        appendOpenWalkingStep(in: phase)
+
+    }
+
+    @inline(never)
+    private func studioActionAddIntervals(_ phase: WorkoutPhaseKind) {
+        selectedPhase = phase
+        studioVisiblePhases.insert(phase)
+        let existingGroups = Set(blocks.compactMap(\.groupID))
+        createIntervals()
+        // Only individualize the NEW interval group. A warm-up
+        // insert must never unexpectedly rewrite a later group.
+        if let id = blocks.first(where: {
+            $0.groupKind == .intervals &&
+            $0.groupID.map { !existingGroups.contains($0) } == true
+        })?.groupID,
+           let individual = ATHLTHIntervalGroupEditing.individualSteps(
+            in: blocks, groupID: id, keepingEditableGroup: true
+           ) {
+            blocks = individual
+        }
+
+    }
+
+    @inline(never)
+    private func studioActionAddRunningPreset(_ phase: WorkoutPhaseKind, _ preset: ATHLTHRunningExercisePreset) {
+        selectedPhase = phase
+        appendRunningExerciseBlocks(ATHLTHIntervalRecipeEditing.forEditing(preset.blocks(in: phase)))
+
+    }
+
+    @inline(never)
+    private func studioActionAddExercise(_ phase: WorkoutPhaseKind) {
+        selectedPhase = phase
+        openExercisePicker()
+
+    }
+
+    @inline(never)
+    private func studioActionDropLibraryExercise(_ id: UUID, _ phase: WorkoutPhaseKind, _ target: UUID?) -> Bool {
+        insertStudioLibraryExercise(id, phase: phase, before: target)
+
+    }
+
+    @inline(never)
+    private func studioActionNativeMove(_ id: UUID, _ phase: WorkoutPhaseKind, _ target: UUID?) -> Bool {
+        moveStudioNativeBlock(id, to: phase, before: target)
+
+    }
+
+    @inline(never)
+    private func studioActionAddFreeStrength(_ phase: WorkoutPhaseKind) {
+        guard mayInsertStrengthModes else { return }
+        selectedPhase = phase
+        studioVisiblePhases.insert(phase)
+        addFreeStrengthBlock(in: phase)
+
+    }
+
+    @inline(never)
+    private func studioActionAddSuperset(_ phase: WorkoutPhaseKind) {
+        guard mayInsertStrengthModes else { return }
+        selectedPhase = phase
+        studioVisiblePhases.insert(phase)
+        createSuperset()
+
+    }
+
+    @inline(never)
+    private func studioActionAddCircuit(_ phase: WorkoutPhaseKind) {
+        guard mayInsertStrengthModes else { return }
+        selectedPhase = phase
+        studioVisiblePhases.insert(phase)
+        createCircuit()
+
+    }
+
+    @inline(never)
+    private func studioActionAddStrengthMode(_ phase: WorkoutPhaseKind, _ kind: WorkoutBlockGroupKind) {
+        guard mayInsertStrengthModes,
+              [.emom, .amrap, .dropSet].contains(kind) else { return }
+        selectedPhase = phase
+        studioVisiblePhases.insert(phase)
+        createStrengthMode(kind)
+
+    }
+
+    @inline(never)
+    private func studioActionSetGroupClock(_ id: UUID, _ seconds: TimeInterval) {
+        guard mayInsertStrengthModes,
+              blocks.contains(where: {
+                  $0.groupID == id && $0.groupKind?.usesGroupClock == true
+              }),
+              seconds.isFinite && (30...3_600).contains(seconds) else { return }
+        for index in blocks.indices where blocks[index].groupID == id {
+            blocks[index].groupClockSeconds = seconds
+        }
+
+    }
+
+    @inline(never)
+    private func studioActionSetStationTransition(_ id: UUID, _ seconds: Int) {
+        guard (0...60).contains(seconds) else { return }
+        for index in blocks.indices where blocks[index].groupID == id &&
+            blocks[index].groupKind?.canInsertRoundPause == true {
+            blocks[index].restBetweenSetsSeconds = Double(seconds)
+        }
+
+    }
+
+    @inline(never)
+    private func studioActionAddDropStage(_ id: UUID) {
+        guard mayInsertStrengthModes,
+              blocks.filter({ $0.groupID == id }).count < 12,
+              let previous = blocks.last(where: {
+                $0.groupID == id && $0.groupKind == .dropSet &&
+                $0.kind == .exercise
+              }) else { return }
+        // Repeat the same actual exercise with another independent
+        // set target, not a new catalog exercise.
+        var stage = previous
+        stage.editorDragID = UUID()
+        stage.targetWeightKilograms =
+            previous.targetWeightKilograms.flatMap { previousWeight in
+                previousWeight > 1
+                    ? max(0.5, floor(previousWeight * 0.8 * 2) / 2)
+                    : nil
             }
+        stage.repetitions = max((previous.repetitions ?? 8) - 2, 1)
+        stage.setCount = nil
+        stage.restBetweenSetsSeconds = nil
+        insertBlock(stage, toGroup: id)
+
+    }
+
+    @inline(never)
+    private func studioActionAddExerciseToSuperset(_ phase: WorkoutPhaseKind, _ id: UUID) {
+        guard mayInsertStrengthModes,
+              blocks.contains(where: {
+                  $0.groupID == id && $0.groupKind?.isStrengthGroup == true
+              }) else { return }
+        selectedPhase = phase
+        studioVisiblePhases.insert(phase)
+        openExercisePicker(for: id)
+
+    }
+
+    @inline(never)
+    private func studioActionAddRestToSuperset(_ phase: WorkoutPhaseKind, _ id: UUID) {
+        guard mayInsertStrengthModes,
+              blocks.contains(where: {
+                  $0.groupID == id && $0.groupKind?.canInsertRoundPause == true
+              }) else { return }
+        selectedPhase = phase
+        studioVisiblePhases.insert(phase)
+        // One end-of-round rest; the execution engine omits the
+        // final recovery on the last round.
+        guard !blocks.contains(where: {
+            $0.groupID == id && $0.isRestOrActiveRecovery
+        }) else { return }
+        addRestBlock(toGroup: id)
+
+    }
+
+    @inline(never)
+    private func studioActionMoveSupersetMember(_ id: UUID, _ targetID: UUID) {
+        moveDraggedGroupMember(id, over: targetID)
+
+    }
+
+    @inline(never)
+    private func studioActionSetSupersetRounds(_ id: UUID, _ rounds: Int) {
+        guard (1...20).contains(rounds) else { return }
+        for index in blocks.indices where
+            blocks[index].groupID == id &&
+            blocks[index].groupKind?.isStrengthGroup == true {
+            blocks[index].groupRounds = rounds
+        }
+
+    }
+
+    @inline(never)
+    private func studioActionUngroupSuperset(_ id: UUID) {
+        for index in blocks.indices where
+            blocks[index].groupID == id &&
+            blocks[index].groupKind?.isStrengthGroup == true {
+            blocks[index].groupID = nil
+            blocks[index].groupKind = nil
+            blocks[index].groupRounds = nil
+            // An ungrouped exercise executes once rather than
+            // inheriting rounds from a supersett or circuit.
+            blocks[index].setCount = 1
+        }
+
+    }
+
+    @inline(never)
+    private func studioActionDeleteSuperset(_ id: UUID) {
+        blocks.removeAll {
+            $0.groupID == id && $0.groupKind?.isStrengthGroup == true
+        }
+        resequence()
+
+    }
+
+    @inline(never)
+    private func studioActionAddRest(_ phase: WorkoutPhaseKind) {
+        selectedPhase = phase
+        studioVisiblePhases.insert(phase)
+        addRestBlock()
+
+    }
+
+    @inline(never)
+    private func studioActionAddActiveRest(_ phase: WorkoutPhaseKind) {
+        selectedPhase = phase
+        studioVisiblePhases.insert(phase)
+        addActiveRecoveryBlock(preservingSelectedPhase: true)
+
+    }
+
+    @inline(never)
+    private func studioActionAddWorkout(_ phase: WorkoutPhaseKind) {
+        selectedPhase = phase
+        savedWorkoutActivityScope = .primary(for: initialActivity)
+        showingSavedWorkoutPicker = true
+
+    }
+
+    @inline(never)
+    private func studioActionChooseLibraryWorkout() {
+        savedWorkoutActivityScope = .primary(for: initialActivity)
+        // Reuse the existing ATHLTH / Mine workout selection, not a
+        // file picker or a second workout engine.
+        showingSavedWorkoutPicker = true
+
+    }
+
+    @inline(never)
+    private func studioActionSelectRoute(_ phase: WorkoutPhaseKind) {
+        selectedPhase = phase
+        studioRoutePhase = phase
+        showingStudioRoutePicker = true
+
+    }
+
+    @inline(never)
+    private func studioActionBuildRoute(_ phase: WorkoutPhaseKind) {
+        selectedPhase = phase
+        studioRoutePhase = phase
+        showingStudioRouteBuilder = true
+
+    }
+
+    @inline(never)
+    private func studioActionAddOther(_ phase: WorkoutPhaseKind) {
+        selectedPhase = phase
+        addingOtherRunningContent = true
+        showingBlockPicker = true
+
+    }
+
+    @inline(never)
+    private func studioActionEdit(_ id: UUID) {
+        openStudioStepEditor(blockID: id)
+
+    }
+
+    @inline(never)
+    private func studioActionInspectInterval(_ id: UUID, _ recovery: Bool) {
+        inlineStudioIntervalID = id
+        inlineStudioStepID = blocks.first(where: {
+            $0.groupID == id && $0.isRestOrActiveRecovery == recovery
+        })?.editorDragID ?? blocks.first(where: { $0.groupID == id })?.editorDragID
+
+    }
+
+    @inline(never)
+    private func studioActionMove(_ id: UUID, _ phase: WorkoutPhaseKind, _ targetID: UUID?) {
+        moveStudioBlock(id, to: phase, before: targetID)
+
+    }
+
+    @inline(never)
+    private func studioActionDuplicate(_ id: UUID) {
+        guard let index = blocks.firstIndex(where: { $0.editorDragID == id }),
+              blocks[index].kind == .run,
+              blocks[index].groupID == nil,
+              !blocks[index].isRestOrActiveRecovery,
+              blocks[index].assessmentMethod == nil else { return }
+        var copy = blocks[index]
+        copy.editorDragID = UUID()
+        copy.measurementStepID = nil
+        copy.ghostSegmentID = nil
+        copy.intervalGhostConfiguration = nil
+        copy.assessmentScope = nil
+        blocks.insert(copy, at: index + 1)
+        resequence()
+
+    }
+
+    @inline(never)
+    private func studioActionRemove(_ id: UUID) {
+        guard let index = blocks.firstIndex(where: {
+            $0.editorDragID == id
+        }) else { return }
+        let removed = blocks[index]
+        let groupID = removed.groupID
+        let previousTitle = session.savedRoutes.first {
+            $0.id == selectedRouteID
+        }?.title
+        selectedRouteID =
+            ATHLTHPlannedRoutePreviewPolicy.selectedRouteIDAfterDeleting(
+                removed, selectedRouteID: selectedRouteID,
+                routeTitle: previousTitle
+            )
+        blocks.remove(at: index)
+        if let groupID,
+           blocks.filter({ $0.groupID == groupID }).count < 2 {
+            for i in blocks.indices where blocks[i].groupID == groupID {
+                blocks[i].groupID = nil
+                blocks[i].groupKind = nil
+                blocks[i].groupRounds = nil
+            }
+        }
+        resequence()
+
+    }
+
+    @inline(never)
+    private func studioActionRemovePhase(_ phase: WorkoutPhaseKind) {
+        // Delete the entire visible category and its underlying
+        // execution steps. A hidden recovery phase can be displayed
+        // inside Hoveddel; those steps must be removed with it.
+        let routeTitle = session.savedRoutes.first {
+            $0.id == selectedRouteID
+        }?.title
+        let remaining = ATHLTHWorkoutPhaseDeletionPolicy.removing(
+            phase, from: blocks, visiblePhases: studioVisiblePhases
         )
+        blocks = remaining
+        selectedRouteID = ATHLTHPlannedRoutePreviewPolicy.activeRouteID(
+            selectedRouteID: selectedRouteID,
+            routeTitle: routeTitle,
+            blocks: remaining
+        )
+        studioBasicOwnedBlockIDs.formIntersection(
+            Set(remaining.map(\.editorDragID))
+        )
+        studioVisiblePhases.remove(phase)
+        if selectedPhase == phase {
+            selectedPhase = studioVisiblePhases.first ??
+                remaining.first?.resolvedPhase ?? .main
+        }
+        // Deleting a category does not remove another category
+        // or implicitly recreate the one just removed.
+
+    }
+
+    @inline(never)
+    private func studioActionUpdateIntervalGroup(_ id: UUID, _ rounds: Int, _ finalRecovery: Bool) {
+        if let updated = ATHLTHIntervalRecipeEditing.changing(
+            blocks, groupID: id, rounds: rounds,
+            finalRecovery: finalRecovery
+        ) {
+            blocks = updated
+            persistWorkoutDraft()
+        }
+
+    }
+
+    @inline(never)
+    private func studioActionAdjustInterval(_ id: UUID, _ replacement: [WorkoutTemplateBlock]) {
+        if let updated = ATHLTHIntervalRecipeEditing.replacingGroup(
+            blocks, groupID: id, with: replacement
+        ) {
+            blocks = updated
+            persistWorkoutDraft()
+        }
+
+    }
+
+    @inline(never)
+    private func studioActionCopyIntervalTargets(_ id: UUID) {
+        if let updated = ATHLTHIntervalRecipeEditing.copyingFirstEffortTargets(
+            in: blocks, groupID: id
+        ) {
+            blocks = updated
+            persistWorkoutDraft()
+        }
+
+    }
+
+    @inline(never)
+    private func studioActionUngroupIntervals(_ id: UUID) {
+        blocks = ATHLTHIntervalRecipeEditing.ungrouping(
+            blocks, groupID: id
+        )
+        persistWorkoutDraft()
+
+    }
+
+    @inline(never)
+    private func studioActionDeleteInterval(_ id: UUID) {
+        guard let remaining = ATHLTHIntervalRecipeEditing.removing(
+            blocks, groupID: id
+        ) else { return }
+        let routeTitle = session.savedRoutes.first {
+            $0.id == selectedRouteID
+        }?.title
+        blocks = remaining
+        selectedRouteID = ATHLTHPlannedRoutePreviewPolicy.activeRouteID(
+            selectedRouteID: selectedRouteID,
+            routeTitle: routeTitle, blocks: remaining
+        )
+        studioBasicOwnedBlockIDs.formIntersection(
+            Set(remaining.map(\.editorDragID))
+        )
+        persistWorkoutDraft()
+
     }
 
     private func openStudioStepEditor(blockID: UUID) {
@@ -11534,5 +11764,34 @@ struct ATHLTHWorkoutWorkbenchHistory {
         previous.append(current)
         self.current = target
         return target
+    }
+}
+
+
+/// Layout is independent from workout state. A single pair of children is
+/// used for either layout; no speculative full editor trees are constructed.
+private struct ATHLTHPlannedStudioContentLayout: View {
+    let header: AnyView
+    let timeline: AnyView
+    let fullScreen: Bool
+    let sideBySide: Bool
+
+    var body: some View {
+        if sideBySide {
+            HStack(alignment: .top, spacing: 20) {
+                header.frame(minWidth: 330, idealWidth: 370, maxWidth: 415, alignment: .topLeading)
+                timeline.frame(minWidth: 490, maxWidth: .infinity, alignment: .topLeading)
+            }
+        } else if fullScreen {
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                timeline
+            }
+        } else {
+            Group {
+                header
+                timeline
+            }
+        }
     }
 }

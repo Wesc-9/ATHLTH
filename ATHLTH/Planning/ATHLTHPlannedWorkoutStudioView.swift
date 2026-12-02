@@ -1,5 +1,71 @@
 import SwiftUI
 
+/// A single reference and dispatcher replaces the large tuple of closures in
+/// the workout editor. Each SwiftUI render captures its current bindings once;
+/// no long-lived model, duplicated draft or workout state is introduced.
+enum ATHLTHPlannedStudioAction {
+    case addRun(WorkoutPhaseKind)
+    case addWalk(WorkoutPhaseKind)
+    case addIntervals(WorkoutPhaseKind)
+    case addRunningPreset(WorkoutPhaseKind, ATHLTHRunningExercisePreset)
+    case addExercise(WorkoutPhaseKind)
+    case dropLibraryExercise(UUID, WorkoutPhaseKind, UUID?)
+    case nativeMove(UUID, WorkoutPhaseKind, UUID?)
+    case addFreeStrength(WorkoutPhaseKind)
+    case addSuperset(WorkoutPhaseKind)
+    case addCircuit(WorkoutPhaseKind)
+    case addStrengthMode(WorkoutPhaseKind, WorkoutBlockGroupKind)
+    case setGroupClock(UUID, TimeInterval)
+    case setStationTransition(UUID, Int)
+    case addDropStage(UUID)
+    case addExerciseToSuperset(WorkoutPhaseKind, UUID)
+    case addRestToSuperset(WorkoutPhaseKind, UUID)
+    case moveSupersetMember(UUID, UUID)
+    case setSupersetRounds(UUID, Int)
+    case ungroupSuperset(UUID)
+    case deleteSuperset(UUID)
+    case addRest(WorkoutPhaseKind)
+    case addActiveRest(WorkoutPhaseKind)
+    case addWorkout(WorkoutPhaseKind)
+    case chooseLibraryWorkout
+    case selectRoute(WorkoutPhaseKind)
+    case buildRoute(WorkoutPhaseKind)
+    case addOther(WorkoutPhaseKind)
+    case edit(UUID)
+    case inspectInterval(UUID, Bool)
+    case move(UUID, WorkoutPhaseKind, UUID?)
+    case duplicate(UUID)
+    case remove(UUID)
+    case removePhase(WorkoutPhaseKind)
+    case updateIntervalGroup(UUID, Int, Bool)
+    case adjustInterval(UUID, [WorkoutTemplateBlock])
+    case copyIntervalTargets(UUID)
+    case ungroupIntervals(UUID)
+    case deleteInterval(UUID)
+}
+
+@MainActor
+final class ATHLTHPlannedStudioActions {
+    let canDropLibraryExercise: Bool
+    let canMoveNativeBlock: Bool
+    let canInspectInterval: Bool
+    private let dispatch: (ATHLTHPlannedStudioAction) -> Bool
+
+    init(canDropLibraryExercise: Bool, canMoveNativeBlock: Bool,
+         canInspectInterval: Bool, dispatch: @escaping (ATHLTHPlannedStudioAction) -> Bool) {
+        self.canDropLibraryExercise = canDropLibraryExercise
+        self.canMoveNativeBlock = canMoveNativeBlock
+        self.canInspectInterval = canInspectInterval
+        self.dispatch = dispatch
+    }
+
+    @discardableResult
+    func perform(_ action: ATHLTHPlannedStudioAction) -> Bool {
+        dispatch(action)
+    }
+}
+
+
 /// Geometry used only by live reordering. A reference buffer avoids
 /// invalidating the entire SwiftUI workout editor every time scrolling
 /// changes the onscreen position of one of dozens of exercise rows.
@@ -21,48 +87,128 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     let advanced: Bool
     let activity: ATHLTHPlannedWorkoutType?
     let hasSelectedRoute: Bool
-    let onAddRun: (WorkoutPhaseKind) -> Void
-    let onAddWalk: (WorkoutPhaseKind) -> Void
-    let onAddIntervals: (WorkoutPhaseKind) -> Void
-    var onAddRunningPreset: (WorkoutPhaseKind, ATHLTHRunningExercisePreset) -> Void = { _, _ in }
-    let onAddExercise: (WorkoutPhaseKind) -> Void
-    var onDropLibraryExercise: ((UUID, WorkoutPhaseKind, UUID?) -> Bool)? = nil
+    let actions: ATHLTHPlannedStudioActions
+    private func onAddRun(_ phase: WorkoutPhaseKind) {
+        _ = actions.perform(.addRun(phase))
+    }
+    private func onAddWalk(_ phase: WorkoutPhaseKind) {
+        _ = actions.perform(.addWalk(phase))
+    }
+    private func onAddIntervals(_ phase: WorkoutPhaseKind) {
+        _ = actions.perform(.addIntervals(phase))
+    }
+    private func onAddRunningPreset(_ phase: WorkoutPhaseKind, _ preset: ATHLTHRunningExercisePreset) {
+        _ = actions.perform(.addRunningPreset(phase, preset))
+    }
+    private func onAddExercise(_ phase: WorkoutPhaseKind) {
+        _ = actions.perform(.addExercise(phase))
+    }
+    private var onDropLibraryExercise: ((UUID, WorkoutPhaseKind, UUID?) -> Bool)? {
+        guard actions.canDropLibraryExercise else { return nil }
+        return { [actions] id, phase, target in actions.perform(.dropLibraryExercise(id, phase, target)) }
+    }
     var showsEmbeddedDragLibrary = true
-    var onNativeMove: ((UUID, WorkoutPhaseKind, UUID?) -> Bool)? = nil
+    private var onNativeMove: ((UUID, WorkoutPhaseKind, UUID?) -> Bool)? {
+        guard actions.canMoveNativeBlock else { return nil }
+        return { [actions] id, phase, target in actions.perform(.nativeMove(id, phase, target)) }
+    }
     @State private var nativeDragEditorID = UUID()
     @State private var libraryDropPhase: WorkoutPhaseKind?
-    let onAddFreeStrength: (WorkoutPhaseKind) -> Void
-    let onAddSuperset: (WorkoutPhaseKind) -> Void
-    let onAddCircuit: (WorkoutPhaseKind) -> Void
-    let onAddStrengthMode: (WorkoutPhaseKind, WorkoutBlockGroupKind) -> Void
-    let onSetGroupClock: (UUID, TimeInterval) -> Void
-    let onSetStationTransition: (UUID, Int) -> Void
-    let onAddDropStage: (UUID) -> Void
-    let onAddExerciseToSuperset: (WorkoutPhaseKind, UUID) -> Void
-    let onAddRestToSuperset: (WorkoutPhaseKind, UUID) -> Void
-    let onMoveSupersetMember: (UUID, UUID) -> Void
-    let onSetSupersetRounds: (UUID, Int) -> Void
-    let onUngroupSuperset: (UUID) -> Void
-    let onDeleteSuperset: (UUID) -> Void
-    let onAddRest: (WorkoutPhaseKind) -> Void
-    let onAddActiveRest: (WorkoutPhaseKind) -> Void
-    let onAddWorkout: (WorkoutPhaseKind) -> Void
-    let onChooseLibraryWorkout: () -> Void
-    let onSelectRoute: (WorkoutPhaseKind) -> Void
-    let onBuildRoute: (WorkoutPhaseKind) -> Void
-    var onAddOther: (WorkoutPhaseKind) -> Void = { _ in }
-    let onEdit: (UUID) -> Void
+    private func onAddFreeStrength(_ phase: WorkoutPhaseKind) {
+        _ = actions.perform(.addFreeStrength(phase))
+    }
+    private func onAddSuperset(_ phase: WorkoutPhaseKind) {
+        _ = actions.perform(.addSuperset(phase))
+    }
+    private func onAddCircuit(_ phase: WorkoutPhaseKind) {
+        _ = actions.perform(.addCircuit(phase))
+    }
+    private func onAddStrengthMode(_ phase: WorkoutPhaseKind, _ kind: WorkoutBlockGroupKind) {
+        _ = actions.perform(.addStrengthMode(phase, kind))
+    }
+    private func onSetGroupClock(_ id: UUID, _ seconds: TimeInterval) {
+        _ = actions.perform(.setGroupClock(id, seconds))
+    }
+    private func onSetStationTransition(_ id: UUID, _ seconds: Int) {
+        _ = actions.perform(.setStationTransition(id, seconds))
+    }
+    private func onAddDropStage(_ id: UUID) {
+        _ = actions.perform(.addDropStage(id))
+    }
+    private func onAddExerciseToSuperset(_ phase: WorkoutPhaseKind, _ id: UUID) {
+        _ = actions.perform(.addExerciseToSuperset(phase, id))
+    }
+    private func onAddRestToSuperset(_ phase: WorkoutPhaseKind, _ id: UUID) {
+        _ = actions.perform(.addRestToSuperset(phase, id))
+    }
+    private func onMoveSupersetMember(_ id: UUID, _ targetID: UUID) {
+        _ = actions.perform(.moveSupersetMember(id, targetID))
+    }
+    private func onSetSupersetRounds(_ id: UUID, _ rounds: Int) {
+        _ = actions.perform(.setSupersetRounds(id, rounds))
+    }
+    private func onUngroupSuperset(_ id: UUID) {
+        _ = actions.perform(.ungroupSuperset(id))
+    }
+    private func onDeleteSuperset(_ id: UUID) {
+        _ = actions.perform(.deleteSuperset(id))
+    }
+    private func onAddRest(_ phase: WorkoutPhaseKind) {
+        _ = actions.perform(.addRest(phase))
+    }
+    private func onAddActiveRest(_ phase: WorkoutPhaseKind) {
+        _ = actions.perform(.addActiveRest(phase))
+    }
+    private func onAddWorkout(_ phase: WorkoutPhaseKind) {
+        _ = actions.perform(.addWorkout(phase))
+    }
+    private func onChooseLibraryWorkout() {
+        _ = actions.perform(.chooseLibraryWorkout)
+    }
+    private func onSelectRoute(_ phase: WorkoutPhaseKind) {
+        _ = actions.perform(.selectRoute(phase))
+    }
+    private func onBuildRoute(_ phase: WorkoutPhaseKind) {
+        _ = actions.perform(.buildRoute(phase))
+    }
+    private func onAddOther(_ phase: WorkoutPhaseKind) {
+        _ = actions.perform(.addOther(phase))
+    }
+    private func onEdit(_ id: UUID) {
+        _ = actions.perform(.edit(id))
+    }
     var inlineSelectedID: UUID? = nil
-    var onInspectInterval: ((UUID, Bool) -> Void)? = nil
-    let onMove: (UUID, WorkoutPhaseKind, UUID?) -> Void
-    var onDuplicate: (UUID) -> Void = { _ in }
-    let onRemove: (UUID) -> Void
-    let onRemovePhase: (WorkoutPhaseKind) -> Void
-    let onUpdateIntervalGroup: (UUID, Int, Bool) -> Void
-    let onAdjustInterval: (UUID, [WorkoutTemplateBlock]) -> Void
-    let onCopyIntervalTargets: (UUID) -> Void
-    let onUngroupIntervals: (UUID) -> Void
-    let onDeleteInterval: (UUID) -> Void
+    private var onInspectInterval: ((UUID, Bool) -> Void)? {
+        guard actions.canInspectInterval else { return nil }
+        return { [actions] id, recovery in _ = actions.perform(.inspectInterval(id, recovery)) }
+    }
+    private func onMove(_ id: UUID, _ phase: WorkoutPhaseKind, _ targetID: UUID?) {
+        _ = actions.perform(.move(id, phase, targetID))
+    }
+    private func onDuplicate(_ id: UUID) {
+        _ = actions.perform(.duplicate(id))
+    }
+    private func onRemove(_ id: UUID) {
+        _ = actions.perform(.remove(id))
+    }
+    private func onRemovePhase(_ phase: WorkoutPhaseKind) {
+        _ = actions.perform(.removePhase(phase))
+    }
+    private func onUpdateIntervalGroup(_ id: UUID, _ rounds: Int, _ finalRecovery: Bool) {
+        _ = actions.perform(.updateIntervalGroup(id, rounds, finalRecovery))
+    }
+    private func onAdjustInterval(_ id: UUID, _ replacement: [WorkoutTemplateBlock]) {
+        _ = actions.perform(.adjustInterval(id, replacement))
+    }
+    private func onCopyIntervalTargets(_ id: UUID) {
+        _ = actions.perform(.copyIntervalTargets(id))
+    }
+    private func onUngroupIntervals(_ id: UUID) {
+        _ = actions.perform(.ungroupIntervals(id))
+    }
+    private func onDeleteInterval(_ id: UUID) {
+        _ = actions.perform(.deleteInterval(id))
+    }
 
     @State private var phasePendingDeletion: WorkoutPhaseKind?
     @State private var collapsedPhases: Set<WorkoutPhaseKind> = []
