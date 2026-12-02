@@ -18,6 +18,10 @@ struct HomeDailyRecommendedWorkoutSheet: View {
     var isCancelled = false
     var isCompleted = false
     var onResume: (() -> Void)? = nil
+    var onChooseDevice: (() -> Void)? = nil
+    var calendarPlanID: UUID? = nil
+    var opensStandaloneDetailsInline = false
+    @State private var showingStandaloneDetails = false
     var onEdit: (() -> Void)? = nil
     var onCancel: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
@@ -38,7 +42,8 @@ struct HomeDailyRecommendedWorkoutSheet: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Button(action: {
-                        if isCalendarWorkout { onOpenPlannedWorkout(); dismiss() } else { dismiss() }
+                        if isCalendarWorkout && opensStandaloneDetailsInline { showingStandaloneDetails = true }
+                        else if isCalendarWorkout { onOpenPlannedWorkout(); dismiss() } else { dismiss() }
                     }) {
                         Image(systemName: isCalendarWorkout ? "list.bullet.rectangle" : "xmark")
                             .font(.subheadline.weight(.semibold))
@@ -209,13 +214,22 @@ struct HomeDailyRecommendedWorkoutSheet: View {
                 Text(tr("This removes the planned workout. Completed training stays in your history.", "Dette sletter den planlagte økten. Fullført trening beholdes i historikken."))
             }
             .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showingStandaloneDetails) {
+                HomeWeeklyStandaloneWorkoutDetailView(workout: workout)
+                    .presentationDetents([.large])
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if isCalendarWorkout && isCompleted {
-                    ATHLTHCalendarRecordedResult(workout: workout, confirmedComplete: true)
+                    ATHLTHCalendarRecordedResult(workout: workout, confirmedComplete: true, planID: calendarPlanID)
                         .padding(16).background(ATHLTHPlanDesign.canvas)
                 } else if !isCancelled, let onResume {
                     Button { onResume() } label: {
                         Label("Fortsett økt", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 46)
+                    }.buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
+                        .padding(16).background(ATHLTHPlanDesign.canvas)
+                } else if canStart && !isCancelled, let onChooseDevice {
+                    Button(action: onChooseDevice) {
+                        Label("Start økt", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 46)
                     }.buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
                         .padding(16).background(ATHLTHPlanDesign.canvas)
                 } else if canStart && !isCancelled {
@@ -313,6 +327,7 @@ struct PlannedWorkoutWithdrawalButton: View {
 struct ATHLTHCalendarRecordedResult: View {
     let workout: PlannedSession
     var confirmedComplete = false
+    var planID: UUID? = nil
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var phone: IPhoneWorkoutStore
@@ -332,8 +347,8 @@ struct ATHLTHCalendarRecordedResult: View {
                 .max(by: { $0.start < $1.start }) {
             return SocialPublishableWorkout(phoneWorkout: log)
         }
-        if let plan = session.activePlan,
-           let id = session.linkedHealthWorkoutID(planID: plan.id, sessionID: workout.id),
+        if let resolvedPlanID = planID ?? session.activePlan?.id,
+           let id = session.linkedHealthWorkoutID(planID: resolvedPlanID, sessionID: workout.id),
            let summary = health.workouts.first(where: { $0.id == id }) {
             return SocialPublishableWorkout(summary: summary)
         }

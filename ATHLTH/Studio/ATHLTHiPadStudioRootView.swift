@@ -170,6 +170,11 @@ struct ATHLTHiPadStudioRootView: View {
     @State private var showingWorkoutDetail = false
     @State private var pendingWeekTrainLaunch = false
     @State private var pendingWeekStandaloneWorkout: PlannedSession?
+    @State private var pendingWeekPlanOverview: ATHLTHStudioSchedule.Occurrence?
+    @State private var selectedCalendarPlanOverview: ATHLTHStudioSchedule.Occurrence?
+    @State private var pendingCalendarPlanDetail = false
+    @State private var pendingCalendarPlanStart: ATHLTHStudioSchedule.Occurrence?
+    @State private var pendingCalendarPlanResume: ATHLTHStudioSchedule.Occurrence?
     @State private var selectedHomeWeekDate: Date = .now
     /// Side-menu libraries live in the Studio detail column.
     @State private var libraryPage: ATHLTHStudioLibraryPage?
@@ -305,6 +310,9 @@ struct ATHLTHiPadStudioRootView: View {
             if pendingWeekTrainLaunch {
                 pendingWeekTrainLaunch = false
                 showingTrain = true
+            } else if let occurrence = pendingWeekPlanOverview {
+                pendingWeekPlanOverview = nil
+                selectedCalendarPlanOverview = occurrence
             } else if let standalone = pendingWeekStandaloneWorkout {
                 pendingWeekStandaloneWorkout = nil
                 selectedStandaloneWorkout = standalone
@@ -393,6 +401,24 @@ struct ATHLTHiPadStudioRootView: View {
                 workout: launch.workout, linkedPlanID: launch.planID
             )
             .environmentObject(session)
+        }
+        .sheet(item: $selectedCalendarPlanOverview, onDismiss: {
+            if pendingCalendarPlanDetail {
+                pendingCalendarPlanDetail = false
+                showingTrain = true
+            } else if let item = pendingCalendarPlanResume {
+                pendingCalendarPlanResume = nil
+                if ATHLTHStructuredCaptureAdmission.activeWorkoutID == item.workout.id {
+                    studioLocalLaunch = StudioLocalLaunch(workout: ATHLTHUnifiedWorkout.timedNonCardioProjection(from: item.workout) ?? item.workout, planID: item.planID)
+                }
+            } else if let item = pendingCalendarPlanStart {
+                pendingCalendarPlanStart = nil
+                openStudioWorkoutStart(item)
+            }
+        }) { item in
+            studioCalendarPlanOverview(item)
+                .presentationSizing(.page)
+                .presentationDetents([.large])
         }
         .sheet(item: $studioStartChoice, onDismiss: performPendingStudioStart) { item in
             studioDevicePicker(item)
@@ -1261,17 +1287,8 @@ struct ATHLTHiPadStudioRootView: View {
                     openSidebarPage(.notifications)
                 },
                 onOpenWorkout: { entry in
-                    if let planID = entry.planID {
-                        trainRequest = .workout(
-                            planID: planID,
-                            workoutID: entry.workout.id
-                        )
-                        showingTrain = true
-                    } else {
-                        // Open this precise standalone entry, not the
-                        // generic Train landing page.
-                        selectedStandaloneWorkout = entry.workout
-                    }
+                    if entry.planID != nil { selectedCalendarPlanOverview = entry }
+                    else { selectedStandaloneWorkout = entry.workout }
                 },
                 onStartWorkout: { entry in
                     openStudioWorkoutStart(entry)
@@ -1379,6 +1396,11 @@ struct ATHLTHiPadStudioRootView: View {
         selectedWorkout = nil
         pendingWeekTrainLaunch = false
         pendingWeekStandaloneWorkout = nil
+        pendingWeekPlanOverview = nil
+        selectedCalendarPlanOverview = nil
+        pendingCalendarPlanDetail = false
+        pendingCalendarPlanStart = nil
+        pendingCalendarPlanResume = nil
         pendingStandaloneStart = nil
         pendingStandaloneResume = nil
         selectedStandaloneWorkout = nil
@@ -1777,11 +1799,37 @@ struct ATHLTHiPadStudioRootView: View {
         selectedWorkout = workout
     }
 
+    private func studioCalendarPlanOverview(_ item: ATHLTHStudioSchedule.Occurrence) -> some View {
+        let workout = item.planID.flatMap { session.trainingPlan(withID: $0) }?.weeks.flatMap(\.days).flatMap(\.sessions).first { $0.id == item.workout.id } ?? item.workout
+        let completed = session.recordedTimes(for: workout.id)?.endedAt != nil || (item.planID.map { session.isPlanSessionCompleted(planID: $0, sessionID: workout.id, healthWorkouts: health.workouts, strengthHistory: strengthWorkout.workoutHistory) } ?? false)
+        let cancelled = workout.cancelledAt != nil || (item.planID.map { session.isPlanSessionSkipped(planID: $0, sessionID: workout.id) } ?? false)
+        return HomeDailyRecommendedWorkoutSheet(workout: workout, isPlanWorkout: true, canStartWithWatch: false,
+            onOpenPlannedWorkout: {
+                guard let planID = item.planID else { return }
+                trainRequest = .workout(planID: planID, workoutID: workout.id)
+                pendingCalendarPlanDetail = true
+                selectedCalendarPlanOverview = nil
+            }, onStartOnPhone: {}, onStartOnWatch: {}, isCalendarWorkout: true,
+            canStart: session.signedIn && !completed && !cancelled && !workout.isExplicitRestDay && session.recordedTimes(for: workout.id) == nil,
+            isCancelled: cancelled, isCompleted: completed,
+            onResume: !completed && !cancelled && ATHLTHStructuredCaptureAdmission.activeWorkoutID == workout.id ? {
+                pendingCalendarPlanResume = item
+                selectedCalendarPlanOverview = nil
+            } : nil,
+            onChooseDevice: {
+                pendingCalendarPlanStart = item
+                selectedCalendarPlanOverview = nil
+            }, calendarPlanID: item.planID)
+    }
+
     private func openWeekWorkout(
         _ item: ATHLTHStudioSchedule.Occurrence,
         start: Bool
     ) {
-        if let planID = item.planID {
+        if item.planID != nil && !start {
+            pendingWeekPlanOverview = item
+            showingWorkoutDetail = false
+        } else if let planID = item.planID {
             trainRequest = start
                 ? .startPlannedWorkout(
                     planID: planID, workoutID: item.workout.id

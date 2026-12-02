@@ -3021,6 +3021,8 @@ struct ATHLTHHomeView: View {
                 showingHomeTodayCalendarAll = false
                 resumeHomeCalendarWorkout(workout)
             } : nil,
+            calendarPlanID: planID,
+            opensStandaloneDetailsInline: planID == nil,
             onDelete: completed || skipped || PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(workout)
                 ? nil : { removeHomeCalendarWorkout(workout) }
         )
