@@ -291,8 +291,20 @@ struct ATHLTHiPadLiveWorkoutView: View {
         ScrollView {
             VStack(spacing: 18) {
                 HStack {
-                    Label("GYM MODE", systemImage: "display")
-                        .font(.caption.weight(.bold)).tracking(2)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Label("GYM MODE", systemImage: "display")
+                            .font(.caption.weight(.bold)).tracking(2)
+                        Label(
+                            ATHLTHSpectatorSportMetricPolicy.isManual(snapshot.captureEvidence)
+                                ? tr("Manual data · iPhone timer", "Manuelle data · iPhone-tidtaker")
+                                : isWatch ? tr("Recording on Apple Watch", "Registreres på Apple Watch")
+                                : tr("Recording on iPhone", "Registreres på iPhone"),
+                            systemImage: isWatch ? "applewatch" : "iphone"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.8))
+                        .accessibilityIdentifier("athlth-ipad-gym-recording-source")
+                    }
                     Spacer()
                     ATHLTHGymControlLockButton(locked: $gymControlsLocked)
                     Button {

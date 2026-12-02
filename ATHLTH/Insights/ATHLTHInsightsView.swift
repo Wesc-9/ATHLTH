@@ -74,7 +74,6 @@ struct ATHLTHInsightsView: View {
                     phoneInsightsContent
                 }
             }
-            .athlthScrollPhaseProbe(.insights)
             .background(ATHLTHInsightsStyle.canvas.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showingScenarioCoach) {
@@ -224,7 +223,7 @@ struct ATHLTHInsightsView: View {
 
     private var studioInsightsContent: some View {
         GeometryReader { geometry in
-            let wide = geometry.size.width >= 760 && !dynamicTypeSize.isAccessibilitySize
+            let wide = ATHLTHStudioWorkspaceLayout.usesDetailRail(width: geometry.size.width, accessibility: dynamicTypeSize.isAccessibilitySize)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
@@ -258,6 +257,7 @@ struct ATHLTHInsightsView: View {
                 .frame(maxWidth: 1440)
                 .frame(maxWidth: .infinity)
             }
+            .athlthScrollPhaseProbe(.insights)
         }
         .accessibilityIdentifier("athlth-ipad-insights-shared-dashboard")
     }

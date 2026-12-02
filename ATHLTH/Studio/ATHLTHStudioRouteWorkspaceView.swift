@@ -36,7 +36,7 @@ struct ATHLTHStudioRouteWorkspaceView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let wide = geo.size.width >= 760 && !dynamicTypeSize.isAccessibilitySize
+            let wide = ATHLTHStudioWorkspaceLayout.usesDetailRail(width: geo.size.width, accessibility: dynamicTypeSize.isAccessibilitySize)
             Group {
                 if wide {
                     HStack(spacing: 0) {

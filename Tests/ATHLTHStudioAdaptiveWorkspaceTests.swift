@@ -106,4 +106,16 @@ final class ATHLTHStudioAdaptiveWorkspaceTests: XCTestCase {
         XCTAssertFalse(history.canRedo)
     }
 
+
+    @MainActor
+    func testDetailRailUsesActualAvailableWidthAndAccessibilityFallback() {
+        XCTAssertFalse(ATHLTHStudioWorkspaceLayout.usesDetailRail(width: 500, accessibility: false))
+        XCTAssertFalse(ATHLTHStudioWorkspaceLayout.usesDetailRail(width: 759, accessibility: false))
+        XCTAssertTrue(ATHLTHStudioWorkspaceLayout.usesDetailRail(width: 760, accessibility: false))
+        XCTAssertTrue(ATHLTHStudioWorkspaceLayout.usesDetailRail(width: 1194, accessibility: false))
+        XCTAssertFalse(ATHLTHStudioWorkspaceLayout.usesDetailRail(width: 1194, accessibility: true))
+        XCTAssertFalse(ATHLTHStudioWorkspaceLayout.usesDetailRail(width: .infinity, accessibility: false))
+        XCTAssertFalse(ATHLTHStudioWorkspaceLayout.usesDetailRail(width: .nan, accessibility: false))
+    }
+
 }

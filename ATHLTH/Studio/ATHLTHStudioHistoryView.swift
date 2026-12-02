@@ -60,7 +60,7 @@ struct ATHLTHStudioHistoryView: View {
     var body: some View {
         let visibleWorkouts = workouts
         GeometryReader { geometry in
-            let wide = geometry.size.width >= 760 && !dynamicTypeSize.isAccessibilitySize && !showsFullReplay
+            let wide = ATHLTHStudioWorkspaceLayout.usesDetailRail(width: geometry.size.width, accessibility: dynamicTypeSize.isAccessibilitySize) && !showsFullReplay
             HStack(spacing: 0) {
                 historyIndex(visibleWorkouts, inline: wide)
                     .frame(width: wide ? min(420, geometry.size.width * 0.41) : geometry.size.width)

@@ -23,6 +23,8 @@ struct ATHLTHTournamentLiveDetailView: View {
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var lobbyWidth: CGFloat = 0
 
     let tournament: ATHLTHTournamentRemote
     var openChatInitially = false
@@ -116,6 +118,12 @@ struct ATHLTHTournamentLiveDetailView: View {
             (isOwner && readyToStart && current.startMode == "manual")
     }
 
+    private var showsStudioLobbyRail: Bool {
+        ATHLTHDeviceRole.isIPad && ATHLTHStudioWorkspaceLayout.usesDetailRail(
+            width: lobbyWidth, accessibility: dynamicTypeSize.isAccessibilitySize
+        )
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
         ATHLTHLobbyPage {
@@ -131,9 +139,15 @@ struct ATHLTHTournamentLiveDetailView: View {
                    myEntry?.response == "accepted", myEntry?.removedAt == nil {
                     competitionLiveGhostCard
                 }
-                ATHLTHLobbyTabs(tabs: current.singleEventMode ? [.overview, .lobby] : ATHLTHTournamentDetailTab.allCases,
-                                selection: $selection, title: { $0.title })
-                    .id("competition-lobby-navigation")
+                Group {
+                    if showsStudioLobbyRail {
+                        Color.clear.frame(height: 1).accessibilityHidden(true)
+                    } else {
+                        ATHLTHLobbyTabs(tabs: current.singleEventMode ? [.overview, .lobby] : ATHLTHTournamentDetailTab.allCases,
+                                        selection: $selection, title: { $0.title })
+                    }
+                }
+                .id("competition-lobby-navigation")
                 if loading {
                     ProgressView("Laster konkurranse…")
                         .frame(maxWidth: .infinity, minHeight: 180)
@@ -258,6 +272,15 @@ struct ATHLTHTournamentLiveDetailView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .leading, spacing: 0) {
+            if showsStudioLobbyRail {
+                studioLobbyRail(proxy: proxy)
+                    .frame(width: 190)
+            }
+        }
+        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+            if ATHLTHDeviceRole.isIPad { lobbyWidth = width }
         }
         .navigationTitle(current.displayFormatTitle)
         .navigationBarTitleDisplayMode(.inline)
@@ -419,6 +442,65 @@ struct ATHLTHTournamentLiveDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(ATHLTHArenaV3Style.panel())
         .task(id: current.id) { await realtime.refreshVisibleLiveSessions() }
+    }
+
+    private func studioLobbyRail(proxy: ScrollViewProxy) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(current.displayFormatTitle.uppercased())
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(ATHLTHArenaV3Style.gold)
+                    .padding(.bottom, 6)
+                ForEach(current.singleEventMode ? [ATHLTHTournamentDetailTab.overview, .lobby] : ATHLTHTournamentDetailTab.allCases) { tab in
+                    studioLobbyButton(tab.title,
+                        symbol: tab == .overview ? "square.grid.2x2" : tab == .lobby ? "person.2" : tab == .matches ? "list.bullet.rectangle" : "chart.bar.xaxis",
+                        selected: selection == tab) {
+                        requestedLobbySection = nil
+                        selection = tab
+                        proxy.scrollTo("competition-lobby-navigation", anchor: .top)
+                    }
+                }
+                Divider().padding(.vertical, 6)
+                ForEach(["rules", "exercises", "members"], id: \.self) { section in
+                    studioLobbyButton(section == "rules" ? "Regler" : section == "exercises" ? "Øvelser" : "Deltakere",
+                        symbol: section == "rules" ? "checkmark.seal" : section == "exercises" ? "list.bullet.rectangle" : "person.2",
+                        selected: selection == .lobby && requestedLobbySection == section) {
+                        requestedLobbySection = section
+                        lobbyNavigationRequest = UUID()
+                        selection = .lobby
+                        proxy.scrollTo("competition-lobby-navigation", anchor: .top)
+                    }
+                }
+                NavigationLink {
+                    ATHLTHTournamentGroupConversationView(tournament: current)
+                } label: {
+                    Label("Samtale", systemImage: "bubble.left.and.bubble.right")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(ATHLTHArenaV3Style.ink)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(.horizontal, 8)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(12)
+        }
+        .frame(maxHeight: .infinity, alignment: .topLeading)
+        .background(ATHLTHTrainTogetherDesign.canvas)
+        .accessibilityIdentifier("athlth-ipad-competition-lobby-rail")
+    }
+
+    private func studioLobbyButton(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.subheadline.weight(selected ? .semibold : .medium))
+                .foregroundStyle(ATHLTHArenaV3Style.ink)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 8)
+                .background(selected ? ATHLTHArenaV3Style.gold.opacity(0.19) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func overviewShortcut(_ title: String, symbol: String, section: String, proxy: ScrollViewProxy) -> some View {

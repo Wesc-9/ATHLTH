@@ -2052,7 +2052,7 @@ private struct ATHLTHiPadCoachWorkspaceView: View {
                     HStack(spacing: 0) {
                         RecoveryCoachInboxDestinationView()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        if geometry.size.width >= 760 && !dynamicTypeSize.isAccessibilitySize &&
+                        if ATHLTHStudioWorkspaceLayout.usesDetailRail(width: geometry.size.width, accessibility: dynamicTypeSize.isAccessibilitySize) &&
                             session.signedIn && session.hasPaidAccess {
                             Divider()
                             coachPlanRail
@@ -2087,7 +2087,7 @@ private struct ATHLTHiPadCoachWorkspaceView: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text(tr("Keep the conversation open while choosing a plan to review.", "Behold samtalen åpen mens du velger en plan du vil se nærmere på."))
+                Text(tr("Choose a plan to review or adapt. Suggestions require your approval.", "Velg en plan for å vurdere progresjon eller tilpasning. Du må godkjenne forslagene."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if session.trainingPlans.isEmpty {

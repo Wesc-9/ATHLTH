@@ -3,6 +3,12 @@ import SwiftUI
 /// Pure geometry rules make Stage Manager and split-view sizing testable
 /// without building an alternate set of workout editing views.
 enum ATHLTHStudioWorkspaceLayout {
+    /// Use the actual available column/window width, never the device screen.
+    /// Keep a one-column fallback for accessibility and small Stage Manager windows.
+    static func usesDetailRail(width: CGFloat, accessibility: Bool) -> Bool {
+        width.isFinite && width >= 760 && !accessibility
+    }
+
     static func planWidth(
         totalWidth: CGFloat,
         fraction: Double,
