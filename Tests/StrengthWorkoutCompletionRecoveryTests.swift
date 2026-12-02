@@ -30,6 +30,40 @@ final class StrengthWorkoutCompletionRecoveryTests: XCTestCase {
     }
 
     @MainActor
+    func testActiveSummarySurvivesCheckpointRecoveryWithoutCrossingAccounts() throws {
+        let owner = UUID()
+        let other = UUID()
+        defer {
+            for id in [owner, other] {
+                UserDefaults.standard.removeObject(forKey: AccountLocalStorage.key("strengthActive", userID: id))
+                UserDefaults.standard.removeObject(forKey: AccountLocalStorage.key("strengthHistory", userID: id))
+                StrengthWorkoutCompletionJournal.remove(userID: id)
+            }
+        }
+        let store = StrengthWorkoutStore()
+        store.switchAccount(owner)
+        store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
+        let original = try XCTUnwrap(store.activeWorkout)
+        store.setActiveSummaryWorkoutID(original.id)
+        XCTAssertEqual(store.activeSummaryWorkoutID, original.id)
+        store.setActiveSummaryWorkoutID(UUID())
+        XCTAssertEqual(store.activeSummaryWorkoutID, original.id)
+        store.switchAccount(other)
+        XCTAssertNil(store.activeSummaryWorkoutID)
+        store.switchAccount(owner)
+        XCTAssertEqual(store.activeWorkout?.id, original.id)
+        XCTAssertEqual(store.activeSummaryWorkoutID, original.id)
+        XCTAssertTrue(store.isPhoneRecoveryPending)
+        let savedAt = try XCTUnwrap(store.recoveredCheckpointSavedAt)
+        store.acknowledgeRecoveredWorkout(at: savedAt.addingTimeInterval(120))
+        XCTAssertFalse(store.isPhoneRecoveryPending)
+        XCTAssertEqual(store.activeWorkout?.excludedRecoverySeconds ?? 0, 120, accuracy: 0.01)
+        XCTAssertEqual(store.activeSummaryWorkoutID, original.id)
+        store.discardActiveWorkout()
+        XCTAssertNil(store.activeSummaryWorkoutID)
+    }
+
+    @MainActor
     func testManualPauseRejectsStrengthQueueMutationsUntilResumed() throws {
         let owner = UUID()
         defer {
