@@ -1120,3 +1120,61 @@ struct StrengthWorkoutResultBreakdown {
         segments = includeSegments ? workout.exercises.map(StrengthWorkoutResultSegment.init) : []
     }
 }
+
+/// Read-only chronological snapshot for an ongoing phone-owned workout.
+/// Uses completed set evidence; never starts, saves or ends a recording.
+struct StrengthActiveSummaryProjection {
+    struct Entry {
+        let exercise: StrengthExerciseLog
+        let set: StrengthSetLog
+        let restSeconds: TimeInterval
+        let betweenExercises: Bool
+        let isRecoveryPhase: Bool
+    }
+
+    let entries: [Entry]
+    let recordedRestSeconds: TimeInterval
+
+    init(workout: StrengthWorkoutLog) {
+        func valid(_ seconds: TimeInterval?) -> TimeInterval {
+            guard let seconds, seconds.isFinite else { return 0 }
+            return max(0, seconds)
+        }
+        entries = workout.exercises.flatMap { exercise -> [Entry] in
+            let completed = exercise.sets.filter(\.isCompleted)
+            let last = completed.max {
+                ($0.completedAt ?? .distantPast) < ($1.completedAt ?? .distantPast)
+            }?.id
+            return completed.map { set in
+                let between = exercise.isCompleted && set.id == last
+                let transition = between ? valid(exercise.transitionToNextExerciseSeconds) : 0
+                // Final-set rest and its transition describe the same window.
+                let restAfter = max(valid(set.actualRestAfterSeconds), transition)
+                let recovery = set.hybridPhaseKind == "rest" || set.hybridPhaseKind == "recovery"
+                let recoveryTime = recovery ? valid(set.actualSetElapsedSeconds ??
+                    set.watchActiveDurationSeconds ??
+                    set.resolvedCompletedDurationSeconds.map { TimeInterval($0) }) : 0
+                return Entry(exercise: exercise, set: set,
+                    restSeconds: restAfter + recoveryTime,
+                    betweenExercises: between, isRecoveryPhase: recovery)
+            }
+        }.sorted {
+            let left = $0.set.completedAt ?? .distantPast
+            let right = $1.set.completedAt ?? .distantPast
+            if left != right { return left < right }
+            return $0.set.id.uuidString < $1.set.id.uuidString
+        }
+        recordedRestSeconds = entries.reduce(0) { $0 + $1.restSeconds }
+    }
+
+    func ongoingRestSeconds(startedAt: Date?, at now: Date) -> TimeInterval {
+        guard let startedAt, let latest = entries.last,
+              latest.set.actualRestAfterSeconds == nil,
+              latest.exercise.transitionToNextExerciseSeconds == nil || !latest.betweenExercises,
+              let completedAt = latest.set.completedAt,
+              now >= startedAt, now >= completedAt else { return 0 }
+        // The store shifts its live rest anchor when resuming a manual pause.
+        let seconds = now.timeIntervalSince(max(startedAt, completedAt))
+        return seconds.isFinite ? max(seconds, 0) : 0
+    }
+}
