@@ -6761,7 +6761,16 @@ struct WorkoutTemplateBuilderView: View {
                     workbenchPanel {
                         studioPlanHeader
                         if studioAdvanced {
+                            workbenchPhaseOverview
+                            Divider()
                             workbenchExtras
+                        }
+                        if let actionNotice {
+                            Label(actionNotice, systemImage: "info.circle")
+                                .font(.subheadline)
+                                .foregroundStyle(studioInk)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("athlth-ipad-workbench-notice")
                         }
                         if draftNotice {
                             Label(tr("Recovered saved draft", "Gjenopprettet lagret utkast"), systemImage: "checkmark.circle.fill")
@@ -6772,6 +6781,10 @@ struct WorkoutTemplateBuilderView: View {
                     workbenchResizeHandle(fraction: $studioSummaryFraction, total: geometry.size.width, reversed: false)
                     workbenchPanel {
                         if studioAdvanced {
+                            Text(tr("Workout blocks", "Treningsblokker"))
+                                .font(.title2.weight(.semibold))
+                                .foregroundStyle(studioInk)
+                                .accessibilityAddTraits(.isHeader)
                             workbenchHistoryBar
                             plannedStudio
                         } else {
@@ -7005,6 +7018,54 @@ struct WorkoutTemplateBuilderView: View {
         }
     }
 
+    private var workbenchPhaseOverview: some View {
+        let presented = ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(
+            for: blocks, visiblePhases: studioVisiblePhases
+        )
+        let phases = WorkoutPhaseKind.allCases.filter { phase in
+            studioVisiblePhases.contains(phase) || presented.contains(phase)
+        }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(tr("Workout overview", "Øktoversikt"))
+                .font(.headline)
+                .foregroundStyle(studioInk)
+                .accessibilityAddTraits(.isHeader)
+            if phases.isEmpty {
+                Text(tr("Add a workout block to begin.", "Legg til en treningsblokk for å begynne."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(phases) { phase in
+                let rows = zip(blocks, presented).compactMap { pair in
+                    pair.1 == phase ? pair.0 : nil
+                }
+                let minutes = ATHLTHWorkoutDurationEstimator.minutes(for: rows)
+                HStack(spacing: 9) {
+                    Image(systemName: phase.symbol)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(studioAccent)
+                        .frame(width: 24)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(phase.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(studioInk)
+                        Text(rows.isEmpty ? tr("Empty", "Tom") :
+                            minutes.map { "\($0) min" } ?? tr("Open duration", "Åpen varighet"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(studioBackground, in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .accessibilityIdentifier("athlth-ipad-workbench-phase-overview")
+    }
+
     private var workbenchExtras: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(tr("Extras", "Ekstra"))
@@ -7106,8 +7167,16 @@ struct WorkoutTemplateBuilderView: View {
             }
             if let id = inlineStudioStepID,
                let index = blocks.firstIndex(where: { $0.editorDragID == id }) {
-                Text(ATHLTHWorkoutNameSuggestion.displayStepTitle(blocks[index]))
-                    .font(.title3.weight(.semibold)).foregroundStyle(studioInk)
+                HStack(alignment: .center, spacing: 10) {
+                    blockArtwork(blocks[index], size: 68)
+                        .accessibilityHidden(true)
+                    Text(ATHLTHWorkoutNameSuggestion.displayStepTitle(blocks[index]))
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(studioInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                Divider()
                 AnyView(blockDetails(index))
                     .id(id)
                 workbenchAction(tr("More details and music", "Flere detaljer og musikk"), symbol: "slider.horizontal.3") {
