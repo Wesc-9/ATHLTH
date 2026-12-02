@@ -3261,9 +3261,9 @@ struct ActiveStrengthWorkoutView: View {
                         } else if !set.isResolved {
                             Button {
                                 strength.completeCurrentDraftSet()
-                                if strength.allExercisesComplete {
-                                    _ = strength.continueFreeTrainingBetweenExercises()
-                                }
+                                // The store already validates that every exercise
+                                // is complete before entering free training.
+                                _ = strength.continueFreeTrainingBetweenExercises()
                                 if let current = strength.activeWorkout, current.captureDevice == .iPhone,
                                    strength.currentExerciseAllSetsCompleted {
                                     activeSummaryWorkoutID = current.id
