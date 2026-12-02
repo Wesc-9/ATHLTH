@@ -29,7 +29,8 @@ extension EnvironmentValues {
 /// Train's editorial identity. Gold marks structure and selection; dark bronze
 /// carries small text. These tokens are scoped to Train, not the global app.
 enum ATHLTHTrainDesign {
-    static let canvas = Color(red: 0.980, green: 0.971, blue: 0.951)
+    // Near-white cream: reserve stronger gold for controls and selection.
+    static let canvas = Color(red: 252.0 / 255, green: 251.0 / 255, blue: 248.0 / 255)
     static let paper = Color(red: 1.0, green: 0.997, blue: 0.985)
     static let ink = Color(red: 0.13, green: 0.15, blue: 0.14)
     static let inkLift = Color(red: 0.23, green: 0.25, blue: 0.21)
