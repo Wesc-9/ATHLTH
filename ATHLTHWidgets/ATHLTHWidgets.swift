@@ -1056,16 +1056,25 @@ private struct ATHLTHWorkoutReducedLuminanceLockScreen<Normal: View>: View {
                     Text(step).font(.caption).lineLimit(1)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Text(elapsed)
-                        .font(.system(size: 28, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
+                    Group {
+                        if let end = state.strengthRestEndsAt,
+                           state.phase == "running", end > state.updatedAt {
+                            Text(timerInterval: state.updatedAt...end, countsDown: true)
+                        } else if state.phase == "running", state.elapsedTime.isFinite, state.elapsedTime >= 0 {
+                            Text(state.updatedAt.addingTimeInterval(-state.elapsedTime), style: .timer)
+                        } else {
+                            Text(elapsed)
+                        }
+                    }
+                    .font(.system(size: 28, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
                     Spacer(minLength: 4)
                     if cardio {
                         Text(ATHLTHLiveActivityDisplayPolicy.compactDistance(state.distanceMeters))
                             .font(.title3.weight(.semibold))
                             .monospacedDigit()
-                    } else if let set = state.strengthSetIndex, let count = state.strengthSetCount {
-                        Text("\(set + 1)/\(count)").font(.title3.weight(.semibold))
+                    } else if let set = state.strengthSetIndex, let count = state.strengthSetCount, count > 0 {
+                        Text("\(min(max(set, 1), count))/\(count)").font(.title3.weight(.semibold))
                     }
                 }
             }
