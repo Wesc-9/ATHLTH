@@ -169,6 +169,25 @@ function isStrength(name:string,category?:string,bodyPart?:string):boolean {
        "treadmill walking","gå på tredemølle"].includes(title)) return false;
   return ![category,bodyPart].some(x=>typeof x==="string" && x.toLowerCase()==="cardio");
 }
+// The deployed competition engine currently measures library entries in
+// repetitions. Do not let a direct API call bypass the app's timed guard.
+function isTimed(name:string,equipment?:string):boolean {
+  const normalized=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
+  const plankName=normalized.replaceAll("-"," ");
+  if (["plank","planke","side plank","sideplanke","weighted plank",
+       "plank with weight","planke med vekt"].includes(plankName)) return true;
+  if (["six inch hold","six-inch hold","6 inch hold","six inch leg hold","beinhold",
+       "hollow hold","hollow body hold","rkc plank","rkc-planke","wall sit","dead hang",
+       "l-sit","l sit","isometric hold","fri styrketrening","free strength training"]
+      .includes(normalized)) return true;
+  const combined=(normalized+" "+(equipment??"").replaceAll("_"," ").toLowerCase());
+  return ["rowing machine","rower","concept2 row","ski erg","skierg","treadmill",
+    "stationary bike","exercise bike","air bike","assault bike","elliptical","stair climber",
+    "stairmaster","battle rope","six inch hold","six-inch hold","6 inch hold","hollow body hold",
+    "free strength training","fri styrketrening","l-sit","wall sit","dead hang","hollow hold",
+    "isometric hold","90/90 hold","90 90 hold","90/90 stretch hold"]
+    .some(keyword=>combined.includes(keyword));
+}
 function json(data:unknown,status=200) {
   return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 }
@@ -193,7 +212,7 @@ Deno.serve(async request=>{
       !/^[A-Za-z0-9:_-]{1,200}$/.test(body.sourceIdentifier))
     return json({error:"Invalid identity"},400);
   const sourceID=body.sourceIdentifier;
-  let id:string, name:string, slug:string, sourceLabel:string;
+  let id:string, name:string, slug:string, sourceLabel:string, equipment:string|undefined;
   try {
     if(body.source==="repDB") {
       const row=(await sourceEntries()).get(sourceID);
@@ -201,6 +220,7 @@ Deno.serve(async request=>{
         return json({error:"Not a strength exercise"},422);
       id=await stableID("repdb:"+sourceID);
       name=row.name_en;
+      equipment=row.equipment;
       slug="repdb-competition-"+sourceID;
       sourceLabel="Exercise data by RepDB (repdb.co)";
     } else if(body.source==="athlthCatalog") {
@@ -216,6 +236,7 @@ Deno.serve(async request=>{
   } catch {return json({error:"Source catalog unavailable"},503);}
   if(id!==body.id.toLowerCase()||!name.trim()||name.length>240||!isStrength(name))
     return json({error:"Identity mismatch"},422);
+  if(isTimed(name,equipment)) return json({error:"Timed exercise requires time scoring"},422);
   // Existing IDs are immutable; an unpublished row is never reactivated.
   const previous=await admin.from("exercise_catalog").select("id,name,is_published,category")
     .eq("id",id).maybeSingle();

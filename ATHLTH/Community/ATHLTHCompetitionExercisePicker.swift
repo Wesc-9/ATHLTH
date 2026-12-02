@@ -26,6 +26,17 @@ struct ATHLTHCompetitionExercisePicker: View {
         templatesOnly == false && allowed.contains(.strength)
     }
 
+    @MainActor
+    static func strengthEntries(in library: ExerciseLibraryStore, query: String) -> [ExerciseLibraryEntry] {
+        library.search(query: query).filter { entry in
+            entry.source != .custom &&
+            ATHLTHFreeStrengthLibraryPresentation.includesInExerciseResults(
+                sourceIdentifier: entry.sourceIdentifier) &&
+            ATHLTHExerciseBrowseActivity.single(name: entry.name,
+                category: entry.category, bodyPart: entry.bodyPart) == .strength
+        }
+    }
+
     private func displayName(_ item: ATHLTHTournamentExerciseSearchResult) -> String {
         guard !item.isActivityTemplate, let entry = library.entry(withID: item.id) else {
             return item.name
@@ -38,26 +49,16 @@ struct ATHLTHCompetitionExercisePicker: View {
             guard filter == nil || filter == .strength else { return [] }
             // Use exactly the same public, deduplicated, localized catalog
             // and search index as the Exercises library. No server page cap.
-            return library.search(query: query).filter { entry in
-                entry.source != .custom &&
-                ATHLTHFreeStrengthLibraryPresentation.includesInExerciseResults(
-                    sourceIdentifier: entry.sourceIdentifier) &&
-                ATHLTHExerciseBrowseActivity.single(name: entry.name,
-                    category: entry.category, bodyPart: entry.bodyPart) == .strength
-            }.map { entry in
+            return Self.strengthEntries(in: library, query: query).map { entry in
                 ATHLTHTournamentExerciseSearchResult(id: entry.id, name: entry.name,
                     isActivityTemplate: false,
                     metric: entry.exercise.defaultStrengthTargetKind == .time ? "time" : "repetitions")
             }
         }
-        let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return results.filter {
             $0.activity.isAvailableForCreation && allowed.contains($0.activity) &&
             (filter == nil || $0.activity == filter) &&
-            (templatesOnly == nil || $0.isActivityTemplate == templatesOnly) &&
-            (!browseStrengthCatalog || clean.isEmpty ||
-                $0.name.localizedCaseInsensitiveContains(clean) ||
-                displayName($0).localizedCaseInsensitiveContains(clean))
+            (templatesOnly == nil || $0.isActivityTemplate == templatesOnly)
         }.sorted { displayName($0).localizedStandardCompare(displayName($1)) == .orderedAscending }
     }
 
@@ -136,8 +137,9 @@ struct ATHLTHCompetitionExercisePicker: View {
                 failure = false
                 results = []
                 if browseStrengthCatalog {
-                    if library.repDBExercises.isEmpty { await library.refresh() }
+                    if library.repDBExercises.isEmpty { await library.refresh(force: retry > 0) }
                     guard !Task.isCancelled else { return }
+                    failure = library.repDBExercises.isEmpty && library.errorMessage != nil
                     loading = false
                     return
                 }

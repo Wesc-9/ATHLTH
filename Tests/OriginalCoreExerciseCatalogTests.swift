@@ -77,6 +77,27 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
     }
 
     @MainActor
+    func testCompetitionStrengthPickerUsesCompleteSelectableLibrary() {
+        let library = ExerciseLibraryStore()
+        let entries = ATHLTHCompetitionExercisePicker.strengthEntries(in: library, query: "")
+        let expected = library.search(query: "").filter {
+            $0.source != .custom &&
+            ATHLTHFreeStrengthLibraryPresentation.includesInExerciseResults(sourceIdentifier: $0.sourceIdentifier) &&
+            ATHLTHExerciseBrowseActivity.single(name: $0.name, category: $0.category,
+                bodyPart: $0.bodyPart) == .strength
+        }
+        XCTAssertEqual(entries.map(\.id), expected.map(\.id))
+        XCTAssertGreaterThan(entries.count, 200)
+        XCTAssertEqual(Set(entries.map(\.id)).count, entries.count)
+        XCTAssertTrue(entries.contains { $0.source == .repDB })
+        XCTAssertFalse(entries.contains { $0.sourceIdentifier == "athlth-native-free-strength-training" })
+        XCTAssertTrue(entries.contains { $0.exercise.defaultStrengthTargetKind == .time })
+        let search = ATHLTHCompetitionExercisePicker.strengthEntries(in: library, query: "benkpress")
+        XCTAssertFalse(search.isEmpty)
+        XCTAssertTrue(Set(search.map(\.id)).isSubset(of: Set(entries.map(\.id))))
+    }
+
+    @MainActor
     func testOriginalArtworkRequiresCompleteExactIDPair() {
         let start = URL(fileURLWithPath: "/fixture/bench-press-start.webp")
         let peak = URL(fileURLWithPath: "/fixture/bench-press-peak.webp")
