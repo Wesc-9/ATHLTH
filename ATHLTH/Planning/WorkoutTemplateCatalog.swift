@@ -6328,7 +6328,7 @@ struct WorkoutTemplateBuilderView: View {
                     }
                 }
                 draftActive = true
-                workbenchHistory.reset(to: workbenchRecipe)
+                if tracksWorkbenchHistory { workbenchHistory.reset(to: workbenchRecipe) }
                 // Save the opened source immediately, including an imported
                 // workout with no subsequent user edits before app suspension.
                 // Never overwrite an existing snapshot until restore finishes.
@@ -6706,7 +6706,10 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var editorScrollContent: AnyView {
-        AnyView(
+        // Keep the phone editor's original view hierarchy and avoid geometry,
+        // recipe-history and Coach observers on devices that cannot use the workbench.
+        guard ATHLTHDeviceRole.isIPad, isPlannedWorkout else { return legacyEditorScrollContent }
+        return AnyView(
             Group {
                 if studioPanelCount > 1 {
                     iPadWorkoutWorkbench
@@ -6717,18 +6720,22 @@ struct WorkoutTemplateBuilderView: View {
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
                 studioEditorWidth = width
             }
-            .onChange(of: workbenchRecipe) { _, recipe in
-                if draftActive && ATHLTHDeviceRole.isIPad && studioAdvanced && isPlannedWorkout {
-                    workbenchHistory.record(recipe)
-                } else {
-                    workbenchHistory.reset(to: recipe)
+            .onChange(of: trackedWorkbenchRecipe) { old, recipe in
+                guard draftActive, let recipe else {
+                    workbenchHistory = ATHLTHWorkoutWorkbenchHistory()
+                    return
                 }
-            }
-            .onChange(of: studioAdvanced) { _, _ in
-                workbenchHistory.reset(to: workbenchRecipe)
+                if old == nil { workbenchHistory.reset(to: recipe) }
+                else { workbenchHistory.record(recipe) }
             }
             .sheet(isPresented: $showingWorkbenchCoach) {
                 workbenchCoachSheet
+            }
+            .onChange(of: session.profile.userID) { _, _ in
+                resetWorkbenchTransientState()
+            }
+            .onChange(of: session.signedIn) { _, signedIn in
+                if !signedIn { resetWorkbenchTransientState() }
             }
             .onChange(of: studioPanelCount) { old, new in
                 if old == 3 && new != 3 {
@@ -6841,6 +6848,25 @@ struct WorkoutTemplateBuilderView: View {
             }
     }
 
+    private var tracksWorkbenchHistory: Bool {
+        ATHLTHDeviceRole.isIPad && isPlannedWorkout && studioAdvanced
+    }
+
+    private var trackedWorkbenchRecipe: ATHLTHWorkoutWorkbenchHistory.Recipe? {
+        tracksWorkbenchHistory ? workbenchRecipe : nil
+    }
+
+    private func resetWorkbenchTransientState() {
+        showingWorkbenchCoach = false
+        workbenchCoachOwner = nil
+        workbenchCoachDrafts = []
+        workbenchCoachPrompt = ""
+        workbenchCoachNotice = nil
+        inlineStudioStepID = nil
+        inlineStudioIntervalID = nil
+        workbenchHistory = ATHLTHWorkoutWorkbenchHistory()
+    }
+
     private var workbenchRecipe: ATHLTHWorkoutWorkbenchHistory.Recipe {
         .init(blocks: blocks, phases: studioVisiblePhases, routeID: selectedRouteID)
     }
@@ -6887,6 +6913,10 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func openWorkbenchCoach() {
+        guard session.signedIn else {
+            actionNotice = tr("Sign in to use Coach.", "Logg inn for å bruke Coach.")
+            return
+        }
         var intake = ATHLTHCoachChatWorkoutIntake()
         if initialActivity == .running { intake.focus = .running }
         if initialActivity == .walking { intake.focus = .walking }
@@ -7039,7 +7069,9 @@ struct WorkoutTemplateBuilderView: View {
                 let rows = zip(blocks, presented).compactMap { pair in
                     pair.1 == phase ? pair.0 : nil
                 }
-                let minutes = ATHLTHWorkoutDurationEstimator.minutes(for: rows)
+                let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(
+                    for: rows, defaultActivity: initialActivity == .walking ? .walking : .running
+                )
                 HStack(spacing: 9) {
                     Image(systemName: phase.symbol)
                         .font(.subheadline.weight(.medium))
@@ -7051,7 +7083,7 @@ struct WorkoutTemplateBuilderView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(studioInk)
                         Text(rows.isEmpty ? tr("Empty", "Tom") :
-                            minutes.map { "\($0) min" } ?? tr("Open duration", "Åpen varighet"))
+                            seconds.map(ATHLTHWorkoutDurationEstimator.conciseDuration) ?? tr("Open duration", "Åpen varighet"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
