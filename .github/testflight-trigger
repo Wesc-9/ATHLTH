@@ -406,3 +406,5 @@ ATHLTH 3.1.0 build 150 — authorized TestFlight retry 2026-12-01 after preservi
 ATHLTH 3.1.2 build 152 — user-authorized TestFlight upload 2026-12-02; latest training forms, live summary, recovery and iPad control fixes. Require exact-commit build, backend, hybrid engine, iPhone and iPad gates plus signed archive validation.
 
 ATHLTH 3.1.2 build 152 — user-authorized TestFlight retry 2026-12-02 after correcting live summary Swift compilation (9c5b802) and transactional weekly challenge rotation migration (0581f77). Preserve all five exact-commit release gates and signed archive verification. Previous archive failed before upload; retain build 152.
+
+ATHLTH 3.1.2 build 152 — user-authorized TestFlight retry after fixing MainActor isolation in TrainTogetherLiveDraftTests (7a4b5a9). Prior unsigned release archive succeeded and backend passed; retain full exact-commit checks and signed archive validation. No prior upload.
