@@ -149,4 +149,71 @@ final class ATHLTHStudioBlockReorderTests: XCTestCase {
         XCTAssertEqual(reordered.map(\.sequence), [1, 2, 3])
     }
 
+
+    func testNativeDropAlwaysInsertsBeforeTargetInsteadOfSwappingDirection() {
+        let a = step("A"), b = step("B"), c = step("C")
+        let result = ATHLTHStudioBlockReorder.moving(
+            a.editorDragID, to: .warmup, over: c.editorDragID,
+            in: [a, b, c], insertBeforeTarget: true
+        )
+        XCTAssertEqual(result.map(\.editorDragID), [b.editorDragID, a.editorDragID, c.editorDragID])
+        XCTAssertEqual(result.map(\.sequence), [1, 2, 3])
+    }
+
+    func testNativeDropBeforeGroupDoesNotSplitIntervalMembers() {
+        let group = UUID()
+        let a = step("Effort", phase: .main, groupID: group)
+        let b = step("Recovery", phase: .main, groupID: group)
+        var copied = step("Library exercise", phase: .main)
+        copied.exerciseID = UUID()
+        copied.targetWeightKilograms = 40
+        let result = ATHLTHStudioBlockReorder.moving(
+            copied.editorDragID, to: .main, over: b.editorDragID,
+            in: [a, b, copied], insertBeforeTarget: true
+        )
+        XCTAssertEqual(result.map(\.editorDragID), [copied.editorDragID, a.editorDragID, b.editorDragID])
+        XCTAssertEqual(result.first?.exerciseID, copied.exerciseID)
+        XCTAssertEqual(result.first?.targetWeightKilograms, 40)
+        XCTAssertTrue(result.suffix(2).allSatisfy { $0.groupID == group })
+    }
+
+    func testNativeMoveBetweenPhasesRetainsWholeGroupAndTargets() {
+        let group = UUID()
+        var a = step("Effort", phase: .warmup, groupID: group)
+        a.targetHeartRateZone = 4
+        let b = step("Recovery", phase: .warmup, groupID: group)
+        let c = step("Main", phase: .main)
+        let result = ATHLTHStudioBlockReorder.moving(
+            b.editorDragID, to: .main, over: c.editorDragID,
+            in: [a, b, c], insertBeforeTarget: true
+        )
+        XCTAssertEqual(result.map(\.editorDragID), [a.editorDragID, b.editorDragID, c.editorDragID])
+        XCTAssertEqual(result.first?.targetHeartRateZone, 4)
+        XCTAssertTrue(result.allSatisfy { $0.resolvedPhase == .main })
+        XCTAssertEqual(result.map(\.sequence), [1, 2, 3])
+    }
+
+    func testNativeDragTokenRoundTripAndEditorIsolation() {
+        let id = UUID(), editor = UUID(), otherEditor = UUID()
+        let exercise = ATHLTHStudioDragPayload.exercise(id)
+        let block = ATHLTHStudioDragPayload.block(editor: editor, id: id)
+        XCTAssertEqual(ATHLTHStudioDragPayload.decode([exercise.encoded]), exercise)
+        XCTAssertEqual(ATHLTHStudioDragPayload.decode([block.encoded]), block)
+        XCTAssertEqual(block.localBlockID(in: editor), id)
+        XCTAssertNil(block.localBlockID(in: otherEditor))
+        XCTAssertNil(exercise.localBlockID(in: editor))
+    }
+
+    func testInvalidAndMultipleDragTokensAreRejected() {
+        let id = UUID()
+        let valid = ATHLTHStudioDragPayload.exercise(id).encoded
+        XCTAssertNil(ATHLTHStudioDragPayload.decode([]))
+        XCTAssertNil(ATHLTHStudioDragPayload.decode([valid, valid]))
+        XCTAssertNil(ATHLTHStudioDragPayload.decode(["athlth-exercise:not-a-uuid"]))
+        XCTAssertNil(ATHLTHStudioDragPayload.decode(["athlth-exercise:" + id.uuidString + ":extra"]))
+        XCTAssertNil(ATHLTHStudioDragPayload.decode(["athlth-block:" + id.uuidString]))
+        XCTAssertNil(ATHLTHStudioDragPayload.decode([String(repeating: "x", count: 101)]))
+        XCTAssertNil(ATHLTHStudioDragPayload.decode([id.uuidString]))
+    }
+
 }
