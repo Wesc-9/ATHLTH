@@ -18,6 +18,7 @@ enum ATHLTHInsightsCoverLayout {
 struct ATHLTHInsightsView: View {
     var onSelectTab: (Int) -> Void = { _ in }
     var isActive: Bool = true
+    var studioLayout: Bool = false
 
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var strength: StrengthWorkoutStore
@@ -66,48 +67,14 @@ struct ATHLTHInsightsView: View {
             // Match Train's single vertically scrolling editorial cover.
             // This ScrollView expands behind the status bar; the cover alone
             // compensates for the real device top inset so controls stay safe.
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    ATHLTHInsightsCoverHero(
-                        imageName: insightsHeroImage,
-                        subtitle: insightsHeroSubtitle,
-                        selection: $selectedSection
-                    )
-                    .padding(.horizontal, -17)
-                    // Section transitions may animate the content below,
-                    // but must not animate the hero's measured dimensions.
-                    .transaction { transaction in
-                        transaction.animation = nil
-                    }
-
-                    LazyVStack(alignment: .leading, spacing: 16) {
-                        switch selectedSection {
-                        case .overview:
-                            overviewSection
-                        case .training:
-                            trainingSection
-                        case .development:
-                            developmentSection
-                        }
-                    }
-                    // Training begins with the load/balance surface floating
-                    // over the cover image, matching Train's premium hero.
-                    // Keep the existing Overview/Development offset unchanged.
-                    // Reduce overlap for accessibility-sized titles.
-                    .padding(.top, ATHLTHInsightsCoverLayout.contentTopInset(
-                        section: selectedSection,
-                        accessibilitySize: dynamicTypeSize.isAccessibilitySize
-                    ))
-                    .padding(.bottom, 40)
-                    .zIndex(1)
+            Group {
+                if studioLayout {
+                    studioInsightsContent
+                } else {
+                    phoneInsightsContent
                 }
-                .padding(.horizontal, 17)
-                .frame(maxWidth: ATHLTHTrainDesign.readingWidth)
-                .frame(maxWidth: .infinity)
             }
-            .scrollIndicators(.hidden)
             .athlthScrollPhaseProbe(.insights)
-            .ignoresSafeArea(.container, edges: .top)
             .background(ATHLTHInsightsStyle.canvas.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showingScenarioCoach) {
@@ -206,6 +173,93 @@ struct ATHLTHInsightsView: View {
                 if isActive { refreshWorkoutFeedback() }
             }
         }
+    }
+
+    private var phoneInsightsContent: some View {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ATHLTHInsightsCoverHero(
+                        imageName: insightsHeroImage,
+                        subtitle: insightsHeroSubtitle,
+                        selection: $selectedSection
+                    )
+                    .padding(.horizontal, -17)
+                    // Section transitions may animate the content below,
+                    // but must not animate the hero's measured dimensions.
+                    .transaction { transaction in
+                        transaction.animation = nil
+                    }
+
+                    LazyVStack(alignment: .leading, spacing: 16) {
+                        switch selectedSection {
+                        case .overview:
+                            overviewSection
+                        case .training:
+                            trainingSection
+                        case .development:
+                            developmentSection
+                        }
+                    }
+                    // Training begins with the load/balance surface floating
+                    // over the cover image, matching Train's premium hero.
+                    // Keep the existing Overview/Development offset unchanged.
+                    // Reduce overlap for accessibility-sized titles.
+                    .padding(.top, ATHLTHInsightsCoverLayout.contentTopInset(
+                        section: selectedSection,
+                        accessibilitySize: dynamicTypeSize.isAccessibilitySize
+                    ))
+                    .padding(.bottom, 40)
+                    .zIndex(1)
+                }
+                .padding(.horizontal, 17)
+                .frame(maxWidth: ATHLTHTrainDesign.readingWidth)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollIndicators(.hidden)
+            .athlthScrollPhaseProbe(.insights)
+            .ignoresSafeArea(.container, edges: .top)
+            .background(ATHLTHInsightsStyle.canvas.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var studioInsightsContent: some View {
+        GeometryReader { geometry in
+            let wide = geometry.size.width >= 760 && !dynamicTypeSize.isAccessibilitySize
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack {
+                        Text(tr("Insights", "Innsikt"))
+                            .font(.system(.largeTitle, design: .serif).weight(.semibold))
+                            .foregroundStyle(ATHLTHInsightsStyle.ink)
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 8)
+                    }
+                    ATHLTHInsightsNavigation(selection: $selectedSection)
+                    if selectedSection == .overview && wide {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], alignment: .leading, spacing: 16) {
+                            readinessOverviewCard
+                            ATHLTHInsightsMuscleCard(statuses: muscleRecoveryStatuses)
+                            ATHLTHInsightsDailyRhythmCard()
+                            ATHLTHInsightsSleepStagesCard()
+                            personalInsightsHighlights
+                            ATHLTHInsightsHealthLibraryEntry()
+                        }
+                    } else {
+                        LazyVStack(alignment: .leading, spacing: 16) {
+                            switch selectedSection {
+                            case .overview: overviewSection
+                            case .training: trainingSection
+                            case .development: developmentSection
+                            }
+                        }
+                    }
+                }
+                .padding(wide ? 24 : 16)
+                .frame(maxWidth: 1440)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .accessibilityIdentifier("athlth-ipad-insights-shared-dashboard")
     }
 
     private func updateWorkoutProjection(_ workouts: [WorkoutSummary]) {

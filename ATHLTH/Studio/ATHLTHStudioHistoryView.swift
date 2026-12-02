@@ -15,6 +15,10 @@ struct ATHLTHStudioHistoryView: View {
     let onInspect: (WorkoutSummary) -> Void
     @State private var searchText = ""
     @State private var showsFullReplay = false
+    @State private var inspectedID: UUID?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @SceneStorage("athlth.studio.history.period") private var period = 0
+    @State private var activityFilter = ""
     @State private var compared: [WorkoutSummary] = []
     @State private var comparisonMessage: String?
     @State private var showingWorkoutLab = false
@@ -24,6 +28,9 @@ struct ATHLTHStudioHistoryView: View {
         let timeZone: String
         let calendar: Calendar.Identifier
         let workouts: [WorkoutSummary]
+        let period: Int
+        let activity: String
+        let day: Date
     }
     @State private var sortedMemo = ATHLTHProjectionMemo<[WorkoutSummary], [WorkoutSummary]>()
     @State private var searchMemo = ATHLTHProjectionMemo<SearchKey, [WorkoutSummary]>()
@@ -34,21 +41,40 @@ struct ATHLTHStudioHistoryView: View {
             source.sorted { $0.startDate > $1.startDate }
         }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return ordered }
+        let day = Calendar.current.startOfDay(for: Date())
         let key = SearchKey(query: query, locale: Locale.current.identifier,
                             timeZone: TimeZone.current.identifier,
-                            calendar: Calendar.current.identifier, workouts: ordered)
+                            calendar: Calendar.current.identifier, workouts: ordered,
+                            period: period, activity: activityFilter, day: day)
         return searchMemo.value(for: key) {
-            ordered.filter {
-                $0.activity.rawValue.localizedCaseInsensitiveContains(query)
-                || $0.startDate.formatted(date: .abbreviated, time: .omitted)
-                    .localizedCaseInsensitiveContains(query)
+            let start = period > 0 ? Calendar.current.date(byAdding: .day, value: 1 - period, to: day) : nil
+            return ordered.filter { workout in
+                (start.map { date in workout.startDate >= date } ?? true)
+                && (activityFilter.isEmpty || workout.activity.rawValue == activityFilter)
+                && (query.isEmpty || workout.activity.rawValue.localizedCaseInsensitiveContains(query)
+                    || workout.startDate.formatted(date: .abbreviated, time: .omitted).localizedCaseInsensitiveContains(query))
             }
         }
     }
 
     var body: some View {
         let visibleWorkouts = workouts
+        GeometryReader { geometry in
+            let wide = geometry.size.width >= 900 && !dynamicTypeSize.isAccessibilitySize && !showsFullReplay
+            HStack(spacing: 0) {
+                historyIndex(visibleWorkouts, inline: wide)
+                    .frame(width: wide ? min(420, geometry.size.width * 0.41) : geometry.size.width)
+                if wide {
+                    Divider()
+                    historyInspector(visibleWorkouts)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .background(ATHLTHStudioStyle.canvas)
+    }
+
+    private func historyIndex(_ visibleWorkouts: [WorkoutSummary], inline: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
@@ -80,7 +106,29 @@ struct ATHLTHStudioHistoryView: View {
             .padding(.horizontal, 24)
             .padding(.top, 25)
 
-            if compared.count == 2 && !showsFullReplay {
+            if !showsFullReplay {
+                HStack(spacing: 8) {
+                    Picker(ATHLTHLocalization.choose(english: "Period", norwegian: "Periode"), selection: $period) {
+                        Text(ATHLTHLocalization.choose(english: "All", norwegian: "Alle")).tag(0)
+                        Text("7").tag(7)
+                        Text("30").tag(30)
+                        Text("90").tag(90)
+                    }
+                    .pickerStyle(.segmented)
+                    Menu {
+                        Button(ATHLTHLocalization.choose(english: "All activities", norwegian: "Alle aktiviteter")) { activityFilter = "" }
+                        ForEach(Array(Set(recordings.map { $0.activity.rawValue })).sorted(), id: \.self) { activity in
+                            Button(activity) { activityFilter = activity }
+                        }
+                    } label: {
+                        Label(activityFilter.isEmpty ? ATHLTHLocalization.choose(english: "Activity", norwegian: "Aktivitet") : activityFilter,
+                              systemImage: "line.3.horizontal.decrease.circle")
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            if compared.count == 2 && !showsFullReplay && !inline {
                 comparisonSection
                     .padding(.horizontal, 24)
             }
@@ -93,7 +141,8 @@ struct ATHLTHStudioHistoryView: View {
             List(visibleWorkouts) { workout in
                 HStack(spacing: 10) {
                     Button {
-                        onInspect(workout)
+                        if inline { inspectedID = workout.id }
+                        else { onInspect(workout) }
                     } label: {
                         HStack(spacing: 16) {
                             Image(systemName: "figure.mixed.cardio")
@@ -118,6 +167,7 @@ struct ATHLTHStudioHistoryView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(inline && inspectedID == workout.id ? .isSelected : [])
 
                     Button {
                         toggleCompare(workout)
@@ -139,7 +189,7 @@ struct ATHLTHStudioHistoryView: View {
                     .tint(ATHLTHStudioStyle.gold)
                     .accessibilityIdentifier("athlth-ipad-history-compare")
                 }
-                .listRowBackground(Color.white)
+                .listRowBackground(inline && inspectedID == workout.id ? ATHLTHStudioStyle.gold.opacity(0.15) : Color.white)
             }
             .listStyle(.plain)
             .searchable(text: $searchText, prompt: ATHLTHLocalization.choose(
@@ -149,10 +199,10 @@ struct ATHLTHStudioHistoryView: View {
         }
         .background(ATHLTHStudioStyle.canvas)
         .onChange(of: session.profile.userID) { _, _ in
-            compared.removeAll()
-            showingWorkoutLab = false
-            comparisonMessage = nil
-            searchText = ""
+            clearHistorySelection()
+        }
+        .onChange(of: session.signedIn) { _, signedIn in
+            if !signedIn { clearHistorySelection() }
         }
         .sheet(isPresented: $showingWorkoutLab) {
             if compared.count == 2 {
@@ -173,6 +223,37 @@ struct ATHLTHStudioHistoryView: View {
             Button("OK", role: .cancel) { comparisonMessage = nil }
         } message: {
             Text(comparisonMessage ?? "")
+        }
+    }
+
+    private func clearHistorySelection() {
+        inspectedID = nil
+        compared.removeAll()
+        showingWorkoutLab = false
+        comparisonMessage = nil
+        searchText = ""
+        activityFilter = ""
+    }
+
+    @ViewBuilder
+    private func historyInspector(_ visibleWorkouts: [WorkoutSummary]) -> some View {
+        VStack(spacing: 0) {
+            if compared.count == 2 {
+                comparisonSection.padding(16)
+            }
+            if let workout = visibleWorkouts.first(where: { $0.id == inspectedID }) {
+                ATHLTHStudioWorkoutInspectionView(workout: workout)
+                    .id(workout.id)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("athlth-ipad-history-inspector")
+            } else {
+                ContentUnavailableView(
+                    ATHLTHLocalization.choose(english: "Select a workout", norwegian: "Velg en økt"),
+                    systemImage: "chart.xyaxis.line",
+                    description: Text(ATHLTHLocalization.choose(english: "Recorded details appear here.", norwegian: "Registrerte øktdetaljer vises her."))
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
     }
 

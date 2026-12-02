@@ -15,7 +15,7 @@ struct ATHLTHStudioInsightsView: View {
         recordingProjection.recordings(session: session, health: health, strength: strength, phone: phone)
     }
     @SceneStorage("athlth.studio.insights.periodDays") private var periodDays = 28
-    @State private var showingDetailedInsights = false
+    @SceneStorage("athlth.studio.insights.workspace") private var workspace = "overview"
     @State private var showingSpecificProgress = false
     @State private var showingReportExport = false
     @State private var showingWorkoutComparison = false
@@ -34,6 +34,42 @@ struct ATHLTHStudioInsightsView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Picker(ATHLTHLocalization.choose(english: "Insights workspace", norwegian: "Innsiktsområde"), selection: $workspace) {
+                    Text(ATHLTHLocalization.choose(english: "Your insights", norwegian: "Din innsikt")).tag("overview")
+                    Text(ATHLTHLocalization.choose(english: "Analysis Lab", norwegian: "Analyse")).tag("lab")
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 420)
+                Spacer(minLength: 0)
+                if let onOpenCoach, session.signedIn {
+                    Button(action: onOpenCoach) {
+                        Label("ATHLTH Coach", systemImage: "sparkles")
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            .padding(14)
+            .background(ATHLTHStudioStyle.canvas)
+            Divider()
+            if workspace == "lab" {
+                analysisLab
+            } else {
+                ATHLTHInsightsView(studioLayout: true)
+            }
+        }
+        .onChange(of: session.profile.userID) { _, _ in
+            workspace = "overview"
+            closePersonalSheets()
+        }
+        .onChange(of: session.signedIn) { _, signedIn in
+            if !signedIn { workspace = "overview"; closePersonalSheets() }
+        }
+        .accessibilityIdentifier("athlth-ipad-insights-workspace")
+    }
+
+    private var analysisLab: some View {
         GeometryReader { geometry in
             // Aggregate once per render, rather than re-filtering the complete
             // history for every metric and both charts.
@@ -188,11 +224,11 @@ struct ATHLTHStudioInsightsView: View {
                 }
                 .buttonStyle(.bordered)
                 Button {
-                    showingDetailedInsights = true
+                    workspace = "overview"
                 } label: {
                     Label(ATHLTHLocalization.choose(
-                        english: "Open existing detailed training signals",
-                        norwegian: "Åpne eksisterende avanserte treningssignaler"
+                        english: "Recovery and health insights",
+                        norwegian: "Restitusjon og helseinnsikt"
                     ), systemImage: "waveform.path.ecg")
                 }
                 .buttonStyle(.bordered)
@@ -241,9 +277,6 @@ struct ATHLTHStudioInsightsView: View {
             ATHLTHStudioReportExportView()
                 .presentationDetents([.large])
         }
-        .sheet(isPresented: $showingDetailedInsights) {
-            ATHLTHInsightsView()
-        }
         .sheet(isPresented: $showingSpecificProgress) {
             NavigationStack {
                 ATHLTHSpecificProgressView()
@@ -261,7 +294,6 @@ struct ATHLTHStudioInsightsView: View {
         inspectedComparisonWorkout = nil
         showingWorkoutComparison = false
         showingReportExport = false
-        showingDetailedInsights = false
         showingSpecificProgress = false
     }
 
