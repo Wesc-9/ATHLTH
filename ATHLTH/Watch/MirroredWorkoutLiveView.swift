@@ -1278,6 +1278,10 @@ struct MirroredWorkoutLiveView: View {
         let currentPace = freshPace
             ? snapshot.currentPaceSecondsPerKilometer : nil
         let averagePace = averageRunningPaceText(snapshot)
+        let averagePaceLine = ATHLTHLocalization.choose(
+            english: "Workout average", norwegian: "Snittempo økten"
+        ) + " · " + (averagePace == "—" ? averagePace : averagePace + " /km")
+        let hasIntervalHero = snapshot.runningStepTitle != nil && snapshot.runningStepCount != nil
         // Never substitute whole-workout average for "current pace".
         let paceLabel = ATHLTHLocalization.choose(
             english: "CURRENT PACE", norwegian: "TEMPO NÅ")
@@ -1291,8 +1295,7 @@ struct MirroredWorkoutLiveView: View {
             ? max(snapshot.distanceMeters, 0) : 0
 
         return VStack(spacing: 12) {
-            if snapshot.runningStepTitle != nil,
-               snapshot.runningStepCount != nil {
+            if hasIntervalHero {
                 ATHLTHMirroredRunIntervalHero(snapshot: snapshot)
                     .id(snapshot.runningStepIndex)
                     .animation(.easeInOut(duration: 0.28),
@@ -1435,17 +1438,20 @@ struct MirroredWorkoutLiveView: View {
                             .foregroundStyle(ATHLTHTheme.accentDeep)
                     }
 
-                    Text(
-                        snapshot.treadmillInclinePercent != nil
-                            ? ATHLTHLocalization.choose(
-                                english: "Live from Watch · treadmill",
-                                norwegian: "Direkte fra klokke · tredemølle"
-                              )
-                            : mirroring.connectionText
-                    )
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-                    .lineLimit(1)
+                    if walkFirst {
+                        Text(mirroring.connectionText)
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHTheme.mutedText)
+                            .lineLimit(1)
+                    } else {
+                        Text(averagePaceLine)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(ATHLTHTheme.mutedText)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .accessibilityIdentifier("athlth-mirrored-average-pace")
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 4)
@@ -1534,7 +1540,8 @@ struct MirroredWorkoutLiveView: View {
                     ),
                     value: walkFirst
                         ? paceValue : String(format: "%.2f", distance / 1_000),
-                    unit: walkFirst ? "/km" : "km"
+                    unit: walkFirst ? "/km" : "km",
+                    detail: walkFirst ? averagePaceLine : nil
                 )
 
                 ATHLTHUnifiedCard {
@@ -1567,47 +1574,36 @@ struct MirroredWorkoutLiveView: View {
                 }
             }
 
-            HStack(spacing: 10) {
-                runningMetric(
-                    title: ATHLTHLocalization.choose(
-                        english: "WORKOUT AVERAGE", norwegian: "SNITTEMPO ØKTEN"),
-                    value: averagePace,
-                    unit: "/km"
-                )
-                if snapshot.kind == .running &&
-                   snapshot.treadmillInclinePercent != nil {
-                    Button {
-                        showingBeltSpeedEditor = true
-                    } label: {
-                        runningMetric(
-                            title: ATHLTHLocalization.choose(
-                                english: "BELT SPEED", norwegian: "MØLLEFART"),
-                            value: snapshot.manualBeltSpeedKilometersPerHour.map {
-                                String(format: "%.1f", $0)
-                            } ?? ATHLTHLocalization.choose(
-                                english: "Choose", norwegian: "Velg"),
-                            unit: "km/t"
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
+            // Intervals have their own hero. Keep whole-workout average
+            // visible without adding another full-height metric card.
+            if hasIntervalHero && !walkFirst {
+                Text(averagePaceLine)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 6)
+                    .accessibilityIdentifier("athlth-mirrored-average-pace")
             }
 
-            HStack(spacing: 10) {
-                let heartFresh = ATHLTHCoachSensorFreshness.validHeartRate(
-                    snapshot.heartRate,
-                    sampledAt: snapshot.coachHeartRateSampleAt
-                )
-                runningMetric(
-                    title: ATHLTHLocalization.choose(
-                        english: "HEART RATE", norwegian: "PULS"
-                    ),
-                    value: heartFresh
-                        ? "\(Int(snapshot.heartRate.rounded()))" : "—",
-                    unit: "bpm"
-                )
-
-                if let incline = snapshot.treadmillInclinePercent {
+            if let incline = snapshot.treadmillInclinePercent {
+                HStack(spacing: 10) {
+                    if snapshot.kind == .running {
+                        Button {
+                            showingBeltSpeedEditor = true
+                        } label: {
+                            runningMetric(
+                                title: ATHLTHLocalization.choose(
+                                    english: "BELT SPEED", norwegian: "MØLLEFART"),
+                                value: snapshot.manualBeltSpeedKilometersPerHour.map {
+                                    String(format: "%.1f", $0)
+                                } ?? ATHLTHLocalization.choose(
+                                    english: "Choose", norwegian: "Velg"),
+                                unit: "km/t"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
                     Button {
                         treadmillInclineDraft = incline
                         showingTreadmillInclineEditor = true
@@ -1630,6 +1626,8 @@ struct MirroredWorkoutLiveView: View {
                 }
             }
 
+            // The zone gauge already shows the current measured pulse.
+            // Do not duplicate it in a separate metric card.
             ATHLTHRunningPulseZoneGauge(
                 heartRateBPM: ATHLTHCoachSensorFreshness.validHeartRate(
                     snapshot.heartRate,
@@ -1947,7 +1945,8 @@ struct MirroredWorkoutLiveView: View {
     private func runningMetric(
         title: String,
         value: String,
-        unit: String
+        unit: String,
+        detail: String? = nil
     ) -> some View {
         ATHLTHUnifiedCard {
             VStack(
@@ -1992,6 +1991,16 @@ struct MirroredWorkoutLiveView: View {
                     .foregroundStyle(
                         .secondary
                     )
+
+                if let detail {
+                    Text(detail)
+                        .font(.caption2)
+                        .foregroundStyle(ATHLTHTheme.mutedText)
+                        .monospacedDigit()
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .accessibilityIdentifier("athlth-mirrored-average-pace")
+                }
             }
             .frame(
                 maxWidth: .infinity,
