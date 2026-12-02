@@ -90,7 +90,7 @@ private struct RecoveryCoachCompactHeader<Avatar: View, Trailing: View>: View {
     }
 }
 
-private func recoveryCoachMuscleName(_ value: String) -> String {
+func recoveryCoachMuscleName(_ value: String) -> String {
     guard ATHLTHLocalization.isNorwegian else { return value }
     switch value {
     case "Chest": return "Bryst"
@@ -786,7 +786,11 @@ struct RecoveryCoachInboxDestinationView:
                     submitInitialQuestion:
                         submitInitialQuestion,
                     insightMostTrainedMuscles:
-                        RecoveryCoachMuscleRanking.mostTrained(derivedSnapshot.statuses)
+                        derivedSnapshot.statuses.map { status in
+                            RecoveryAIMuscleInput(name: status.muscleGroup,
+                                recoveryPercent: Int((status.readinessScore * 100).rounded()),
+                                status: status.statusTitle, completedSets: status.completedSets)
+                        }
                 )
             }
         }
@@ -849,7 +853,7 @@ struct RecoveryCoachInboxDestinationView:
             muscles:
                 derivedSnapshot
                     .statuses
-                    .sorted { $0.progress < $1.progress }
+                    .sorted { $0.readinessScore < $1.readinessScore }
                     .prefix(10)
                     .map {
                         RecoveryAIMuscleInput(
@@ -858,7 +862,7 @@ struct RecoveryCoachInboxDestinationView:
                             recoveryPercent:
                                 Int(
                                     (
-                                        $0.progress *
+                                        $0.readinessScore *
                                         100
                                     )
                                     .rounded()
@@ -2233,7 +2237,7 @@ struct RecoveryCoachView: View {
     }
 
     private var coachVisibleMuscles: [RecoveryAIMuscleInput] {
-        insightMostTrainedMuscles ?? RecoveryCoachMuscleRanking.fromContext(context.muscles)
+        insightMostTrainedMuscles ?? context.muscles
     }
 
     private var coachMuscleReadinessSection: some View {
@@ -2241,7 +2245,7 @@ struct RecoveryCoachView: View {
             HStack(spacing: 6) {
                 Image(systemName: "figure.strengthtraining.traditional")
                     .foregroundStyle(ATHLTHTheme.accentDeep)
-                Text(recoveryAIText("MUSCLE RECOVERY · LAST 7 DAYS", "MUSKELRESTITUSJON · SISTE 7 DAGER"))
+                Text(recoveryAIText("MUSCLE RECOVERY · LAST 14 DAYS", "MUSKELRESTITUSJON · SISTE 14 DAGER"))
                     .font(.system(size: 10, weight: .bold))
                     .tracking(0.5)
                     .foregroundStyle(ATHLTHTheme.mutedText)
@@ -2250,43 +2254,50 @@ struct RecoveryCoachView: View {
 
             if coachVisibleMuscles.isEmpty {
                 Text(recoveryAIText(
-                    "No recorded muscle training in the last seven days.",
-                    "Ingen registrert muskeltrening de siste syv dagene."
+                    "Not enough recorded muscle data in the last 14 days.",
+                    "For lite registrerte muskeldata de siste 14 dagene."
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             } else {
-                ForEach(coachVisibleMuscles, id: \.name) { muscle in
-                    HStack(spacing: 7) {
-                        Circle()
-                            .fill(muscle.recoveryPercent < 60 ? Color.orange :
-                                  (muscle.recoveryPercent < 85 ? Color.yellow : Color.green))
-                            .frame(width: 6, height: 6)
-
-                        Text(recoveryCoachMuscleName(muscle.name))
-                            .font(.system(size: 11, weight: .medium))
-                            .lineLimit(1)
-
-                        Spacer(minLength: 5)
-
-                        Text("\(muscle.recoveryPercent)%")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(ATHLTHTheme.mutedText)
-                    }
-                }
-
+                let ready = coachVisibleMuscles.filter { $0.recoveryPercent >= 90 }
+                    .sorted { $0.recoveryPercent > $1.recoveryPercent }
+                let rest = coachVisibleMuscles.filter { $0.recoveryPercent < 90 }
+                    .sorted { $0.recoveryPercent < $1.recoveryPercent }
+                coachRecoveryRows(recoveryAIText("READY TO TRAIN", "KLAR FOR TRENING"), muscles: Array(ready.prefix(2)))
+                coachRecoveryRows(recoveryAIText("NEEDS RECOVERY", "TRENGER RESTITUSJON"), muscles: Array(rest.prefix(2)))
             }
 
             Text(recoveryAIText(
-                "Most trained muscles. Recovery is an estimate.",
-                "Mest trente muskler. Restitusjon er estimert."
+                "Estimated recovery based on logged training, not a medical assessment.",
+                "Estimert restitusjon basert på registrert trening, ikke en medisinsk vurdering."
             ))
             .font(.system(size: 10))
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.top, 3)
+    }
+
+    @ViewBuilder
+    private func coachRecoveryRows(_ title: String, muscles: [RecoveryAIMuscleInput]) -> some View {
+        if !muscles.isEmpty {
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(ATHLTHInsightsStyle.muted)
+            ForEach(muscles, id: \.name) { muscle in
+                HStack(spacing: 7) {
+                    Circle().fill(ATHLTHMuscleRecoveryPresentation.tint(muscle.recoveryPercent))
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                    Text(recoveryCoachMuscleName(muscle.name)).font(.caption)
+                    Spacer(minLength: 4)
+                    Text("\(muscle.recoveryPercent)%")
+                        .font(.caption.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(ATHLTHMuscleRecoveryPresentation.tint(muscle.recoveryPercent))
+                }
+            }
+        }
     }
 
     private var scoreBadge:
