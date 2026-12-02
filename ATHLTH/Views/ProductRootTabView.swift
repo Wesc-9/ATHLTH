@@ -1168,8 +1168,7 @@ private struct ATHLTHMirroredWorkoutPresenter: View {
     }
 
     private var canPresentMirroredWorkout: Bool {
-        guard scenePhase == .active,
-              workoutMirroring.isPresentationRequested,
+        guard workoutMirroring.isPresentationRequested,
               !workoutMirroring.isUserMinimized
         else {
             return false
@@ -1187,7 +1186,7 @@ private struct ATHLTHMirroredWorkoutPresenter: View {
         Color.clear
             .frame(width: 0, height: 0)
             .fullScreenCover(
-                isPresented: $showingLiveWorkout,
+                isPresented: $showingLiveWorkout.keepingPresentedWhenInactive(scenePhase),
                 onDismiss: {
                     guard !workoutMirroring
                         .hasActiveMirroredWorkout
@@ -1214,41 +1213,31 @@ private struct ATHLTHMirroredWorkoutPresenter: View {
                     .environmentObject(workoutMirroring)
             }
             .task(id: presentationTrigger) {
+                // Leaving the app is not a request to minimize the workout.
+                // Retain the actual cover and scroll position while suspended.
                 guard canPresentMirroredWorkout else {
                     showingLiveWorkout = false
                     return
                 }
+                guard scenePhase == .active, !Task.isCancelled else { return }
 
-                // Mirroring can attach while the quick-start sheet is still
-                // dismissing. Own the cover with local state and retry the
-                // actual presentation, so SwiftUI cannot leave an active
-                // workout hidden behind a stale true binding.
-                while canPresentMirroredWorkout && !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(650))
+                // No delay on normal foreground/first presentation.
+                if workoutMirroring.liveViewIsVisible && showingLiveWorkout { return }
+                showingLiveWorkout = true
 
-                    guard !Task.isCancelled,
-                          canPresentMirroredWorkout
-                    else {
-                        showingLiveWorkout = false
-                        return
-                    }
-
-                    if workoutMirroring.liveViewIsVisible {
-                        return
-                    }
-
+                // Only retry when a competing setup sheet actually prevented
+                // presentation. A cancelled foreground task cannot close it.
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .milliseconds(650)) }
+                    catch { return }
+                    guard scenePhase == .active,
+                          canPresentMirroredWorkout, !Task.isCancelled else { return }
+                    if workoutMirroring.liveViewIsVisible { return }
                     showingLiveWorkout = false
-                    await Task.yield()
-                    try? await Task.sleep(
-                        for: .milliseconds(70)
-                    )
-
-                    guard !Task.isCancelled,
-                          canPresentMirroredWorkout
-                    else {
-                        return
-                    }
-
+                    do { try await Task.sleep(for: .milliseconds(70)) }
+                    catch { return }
+                    guard scenePhase == .active,
+                          canPresentMirroredWorkout, !Task.isCancelled else { return }
                     showingLiveWorkout = true
                 }
             }
