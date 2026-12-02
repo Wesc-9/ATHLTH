@@ -7,7 +7,8 @@ enum ATHLTHStudioBlockReorder {
         _ id: UUID,
         to phase: WorkoutPhaseKind,
         over targetID: UUID?,
-        in source: [WorkoutTemplateBlock]
+        in source: [WorkoutTemplateBlock],
+        insertBeforeTarget: Bool = false
     ) -> [WorkoutTemplateBlock] {
         guard let original = source.firstIndex(where: { $0.editorDragID == id }) else {
             return source
@@ -38,7 +39,7 @@ enum ATHLTHStudioBlockReorder {
                 guard let group = target.groupID else { return index == targetIndex }
                 return remaining[index].groupID == group
             }
-            let movingDown = movingIndices[0] < oldTargetIndex
+            let movingDown = !insertBeforeTarget && movingIndices[0] < oldTargetIndex
             destination = movingDown
                 ? (groupIndices.last ?? targetIndex) + 1
                 : (groupIndices.first ?? targetIndex)
@@ -51,5 +52,43 @@ enum ATHLTHStudioBlockReorder {
         return remaining.enumerated().map { index, block in
             ATHLTHWorkoutPhasePlacement.renumbered(block, sequence: index + 1)
         }
+    }
+}
+
+
+/// Native drag tokens carry only opaque library/recipe identifiers, never
+/// health data or exercise prescriptions. A move is valid only in the editor
+/// which issued its transient token; other windows may only copy library items.
+enum ATHLTHStudioDragPayload: Equatable {
+    case exercise(UUID)
+    case block(editor: UUID, id: UUID)
+
+    var encoded: String {
+        switch self {
+        case .exercise(let id):
+            return "athlth-exercise:" + id.uuidString
+        case .block(let editor, let id):
+            return "athlth-block:" + editor.uuidString + ":" + id.uuidString
+        }
+    }
+
+    static func decode(_ values: [String]) -> Self? {
+        guard values.count == 1, let value = values.first, value.utf8.count <= 100 else { return nil }
+        let parts = value.split(separator: ":", omittingEmptySubsequences: false)
+        if parts.count == 2, parts[0] == "athlth-exercise",
+           let id = UUID(uuidString: String(parts[1])) {
+            return .exercise(id)
+        }
+        if parts.count == 3, parts[0] == "athlth-block",
+           let editor = UUID(uuidString: String(parts[1])),
+           let id = UUID(uuidString: String(parts[2])) {
+            return .block(editor: editor, id: id)
+        }
+        return nil
+    }
+
+    func localBlockID(in editor: UUID) -> UUID? {
+        guard case .block(let source, let id) = self, source == editor else { return nil }
+        return id
     }
 }

@@ -1898,6 +1898,20 @@ struct ExerciseLibraryView: View {
 
     @ViewBuilder
     private func exerciseBrowseLink(_ entry: ExerciseLibraryEntry) -> some View {
+        if ATHLTHDeviceRole.isIPad && session.signedIn && onSelect == nil {
+            exerciseBrowseNavigation(entry)
+                .draggable(ATHLTHStudioDragPayload.exercise(entry.id).encoded)
+                .accessibilityHint(ATHLTHLocalization.choose(
+                    english: "Drag to a workout editor to add a copy.",
+                    norwegian: "Dra til en øktbygger for å legge til en kopi."
+                ))
+        } else {
+            exerciseBrowseNavigation(entry)
+        }
+    }
+
+    @ViewBuilder
+    private func exerciseBrowseNavigation(_ entry: ExerciseLibraryEntry) -> some View {
         if let onInspect, onSelect == nil {
             Button {
                 recordExerciseSelection(entry)

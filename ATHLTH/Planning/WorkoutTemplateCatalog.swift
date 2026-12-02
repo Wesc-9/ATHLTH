@@ -6769,6 +6769,11 @@ struct WorkoutTemplateBuilderView: View {
                         studioPlanHeader
                         if studioAdvanced {
                             workbenchPhaseOverview
+                            if acceptsLibraryExerciseDrops {
+                                ATHLTHStudioDragExerciseLibrary(vertical: true) { id in
+                                    _ = insertStudioLibraryExercise(id, phase: selectedPhase, before: nil)
+                                }
+                            }
                             Divider()
                             workbenchExtras
                         }
@@ -8646,13 +8651,13 @@ struct WorkoutTemplateBuilderView: View {
                 selectedPhase = phase
                 openExercisePicker()
             },
-            onDropLibraryExercise: (initialActivity == .strength || initialActivity == nil) ? { id, phase in
-                guard let entry = exerciseLibrary.selectableExercises.first(where: { $0.id == id }) else { return false }
-                selectedPhase = phase
-                studioVisiblePhases.insert(phase)
-                addExerciseBlock(entry)
-                return true
+            onDropLibraryExercise: acceptsLibraryExerciseDrops ? { id, phase, target in
+                insertStudioLibraryExercise(id, phase: phase, before: target)
             } : nil,
+            showsEmbeddedDragLibrary: studioPanelCount != 3,
+            onNativeMove: { id, phase, target in
+                moveStudioNativeBlock(id, to: phase, before: target)
+            },
             onAddFreeStrength: { phase in
                 guard mayInsertStrengthModes else { return }
                 selectedPhase = phase
@@ -9119,6 +9124,56 @@ struct WorkoutTemplateBuilderView: View {
            let added = blocks.last {
             studioBasicOwnedBlockIDs.insert(added.editorDragID)
         }
+    }
+
+    private var acceptsLibraryExerciseDrops: Bool {
+        ATHLTHDeviceRole.isIPad && session.signedIn &&
+            (initialActivity == .strength || initialActivity == nil || allowsMixedRunningContent)
+    }
+
+    private func validStudioDropTarget(_ target: UUID?, phase: WorkoutPhaseKind) -> Bool {
+        guard let target else { return true }
+        guard let index = blocks.firstIndex(where: { $0.editorDragID == target }) else { return false }
+        return ATHLTHWorkoutPhaseDeletionPolicy.presentedPhase(
+            at: index, in: blocks, visiblePhases: studioVisiblePhases
+        ) == phase
+    }
+
+    private func insertStudioLibraryExercise(_ id: UUID, phase: WorkoutPhaseKind, before target: UUID?) -> Bool {
+        guard acceptsLibraryExerciseDrops,
+              validStudioDropTarget(target, phase: phase),
+              let entry = exerciseLibrary.selectableExercises.first(where: { $0.id == id }) else { return false }
+        let previousIDs = Set(blocks.map(\.editorDragID))
+        selectedPhase = phase
+        studioVisiblePhases.insert(phase)
+        addExerciseBlock(entry)
+        guard let inserted = blocks.first(where: { !previousIDs.contains($0.editorDragID) }) else { return false }
+        if let target {
+            blocks = ATHLTHStudioBlockReorder.moving(
+                inserted.editorDragID, to: phase, over: target, in: blocks, insertBeforeTarget: true
+            )
+        }
+        if studioPanelCount == 3 {
+            inlineStudioIntervalID = nil
+            inlineStudioStepID = inserted.editorDragID
+        }
+        persistWorkoutDraft()
+        return true
+    }
+
+    private func moveStudioNativeBlock(_ id: UUID, to phase: WorkoutPhaseKind, before target: UUID?) -> Bool {
+        guard ATHLTHDeviceRole.isIPad, session.signedIn,
+              blocks.contains(where: { $0.editorDragID == id }),
+              validStudioDropTarget(target, phase: phase) else { return false }
+        let updated = ATHLTHStudioBlockReorder.moving(
+            id, to: phase, over: target, in: blocks, insertBeforeTarget: true
+        )
+        guard updated != blocks else { return false }
+        studioVisiblePhases.insert(phase)
+        blocks = updated
+        expandedBlockIndex = nil
+        persistWorkoutDraft()
+        return true
     }
 
     private func moveStudioBlock(

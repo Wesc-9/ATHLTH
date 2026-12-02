@@ -26,7 +26,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     let onAddIntervals: (WorkoutPhaseKind) -> Void
     var onAddRunningPreset: (WorkoutPhaseKind, ATHLTHRunningExercisePreset) -> Void = { _, _ in }
     let onAddExercise: (WorkoutPhaseKind) -> Void
-    var onDropLibraryExercise: ((UUID, WorkoutPhaseKind) -> Bool)? = nil
+    var onDropLibraryExercise: ((UUID, WorkoutPhaseKind, UUID?) -> Bool)? = nil
+    var showsEmbeddedDragLibrary = true
+    var onNativeMove: ((UUID, WorkoutPhaseKind, UUID?) -> Bool)? = nil
+    @State private var nativeDragEditorID = UUID()
     @State private var libraryDropPhase: WorkoutPhaseKind?
     let onAddFreeStrength: (WorkoutPhaseKind) -> Void
     let onAddSuperset: (WorkoutPhaseKind) -> Void
@@ -177,9 +180,9 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 addSectionMenu
             }
 
-            if ATHLTHDeviceRole.isIPad, let onDropLibraryExercise {
+            if ATHLTHDeviceRole.isIPad, showsEmbeddedDragLibrary, let onDropLibraryExercise {
                 ATHLTHStudioDragExerciseLibrary { id in
-                    if onDropLibraryExercise(id, selectedPhase) { collapsedPhases.remove(selectedPhase) }
+                    if onDropLibraryExercise(id, selectedPhase, nil) { collapsedPhases.remove(selectedPhase) }
                 }
             }
 
@@ -704,15 +707,45 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         }
     }
 
-    private func receiveLibraryExercise(_ values: [String], phase: WorkoutPhaseKind) -> Bool {
-        guard ATHLTHDeviceRole.isIPad, let onDropLibraryExercise,
-              values.count == 1, let value = values.first,
-              value.hasPrefix("athlth-exercise:"),
-              let id = UUID(uuidString: String(value.dropFirst("athlth-exercise:".count)))
-        else { return false }
-        let inserted = onDropLibraryExercise(id, phase)
-        if inserted { collapsedPhases.remove(phase) }
-        return inserted
+    private func receiveLibraryExercise(_ values: [String], phase: WorkoutPhaseKind, before target: UUID? = nil) -> Bool {
+        guard ATHLTHDeviceRole.isIPad, let payload = ATHLTHStudioDragPayload.decode(values) else { return false }
+        let accepted: Bool
+        switch payload {
+        case .exercise(let id):
+            accepted = onDropLibraryExercise?(id, phase, target) ?? false
+        case .block:
+            guard let id = payload.localBlockID(in: nativeDragEditorID) else { return false }
+            accepted = onNativeMove?(id, phase, target) ?? false
+        }
+        if accepted {
+            collapsedPhases.remove(phase)
+            selectedPhase = phase
+        }
+        return accepted
+    }
+
+    @ViewBuilder
+    private func nativeDragRow<Content: View>(
+        id: UUID, phase: WorkoutPhaseKind, @ViewBuilder content: () -> Content
+    ) -> some View {
+        if ATHLTHDeviceRole.isIPad, onNativeMove != nil {
+            HStack(alignment: .top, spacing: 4) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(bronze)
+                    .frame(width: 25, height: 44)
+                    .contentShape(Rectangle())
+                    .draggable(ATHLTHStudioDragPayload.block(editor: nativeDragEditorID, id: id).encoded)
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Drag workout block", norwegian: "Dra treningsblokk"))
+                content()
+                    .frame(maxWidth: .infinity)
+            }
+            .modifier(ATHLTHStudioRowDropTarget { values in
+                receiveLibraryExercise(values, phase: phase, before: id)
+            })
+        } else {
+            content()
+        }
     }
 
     private func phaseCard(_ phase: WorkoutPhaseKind) -> some View {
@@ -803,6 +836,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     // individual gestures, menus and expensive labels.
                     LazyVStack(spacing: 3) {
                         ForEach(displayRows) { item in
+                            nativeDragRow(id: item.block.editorDragID, phase: phase) {
                             switch item.kind {
                             case .strengthGroup(let groupID):
                                 strengthGroupCard(groupID, rows: rows, phase: phase,
@@ -848,6 +882,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                                     phase: phase, phaseRows: rows
                                 )
                             }
+                            }
                         }
                     }
                     .padding(.horizontal, 8)
@@ -872,7 +907,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             libraryDropPhase = nil
             return receiveLibraryExercise(values, phase: phase)
         } isTargeted: { targeted in
-            guard ATHLTHDeviceRole.isIPad, onDropLibraryExercise != nil else { return }
+            guard ATHLTHDeviceRole.isIPad, onDropLibraryExercise != nil || onNativeMove != nil else { return }
             if targeted { libraryDropPhase = phase }
             else if libraryDropPhase == phase { libraryDropPhase = nil }
         }
@@ -1765,11 +1800,12 @@ struct ATHLTHPlannedWorkoutStudioView: View {
 
 /// Scope the library's publications and search state to the iPad panel.
 /// The main timeline must not observe library refreshes when it doesn't use them.
-private struct ATHLTHStudioDragExerciseLibrary: View {
+struct ATHLTHStudioDragExerciseLibrary: View {
     @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @State private var showingDragLibrary = false
     @State private var dragLibraryQuery = ""
+    var vertical = false
     let onSelect: (UUID) -> Void
     private var bronze: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze }
     private var ink: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink }
@@ -1805,24 +1841,18 @@ private struct ATHLTHStudioDragExerciseLibrary: View {
                     Text(ATHLTHLocalization.choose(english: "No matching exercises", norwegian: "Ingen øvelser funnet"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 8) {
+                if vertical {
+                    LazyVStack(spacing: 7) {
                         ForEach(Array(entries), id: \.id) { entry in
-                            Button {
-                                onSelect(entry.id)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Image(systemName: "dumbbell").foregroundStyle(bronze)
-                                    Text(exerciseLibrary.localizedExerciseName(entry))
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(ink).lineLimit(2)
-                                }
-                                .frame(width: 116, height: 62, alignment: .leading)
-                                .padding(9)
-                                .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface), in: RoundedRectangle(cornerRadius: 12))
+                            libraryTile(entry)
+                        }
+                    }
+                } else {
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 8) {
+                            ForEach(Array(entries), id: \.id) { entry in
+                                libraryTile(entry)
                             }
-                            .buttonStyle(.plain)
-                            .draggable("athlth-exercise:\(entry.id.uuidString)")
                         }
                     }
                 }
@@ -1831,5 +1861,47 @@ private struct ATHLTHStudioDragExerciseLibrary: View {
         .padding(12)
         .athlthPlanCard(radius: 19)
         .accessibilityIdentifier("athlth-ipad-exercise-drag-library")
+    }
+
+    private func libraryTile(_ entry: ExerciseLibraryEntry) -> some View {
+        Button {
+            onSelect(entry.id)
+        } label: {
+            HStack(spacing: 8) {
+                ExerciseArtwork(entry: entry, size: 42).equatable()
+                Text(exerciseLibrary.localizedExerciseName(entry))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ink)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+                Image(systemName: "plus.circle").foregroundStyle(bronze)
+            }
+            .frame(minHeight: 44)
+            .frame(maxWidth: vertical ? .infinity : 150, alignment: .leading)
+            .padding(8)
+            .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .draggable(ATHLTHStudioDragPayload.exercise(entry.id).encoded)
+        .accessibilityHint(ATHLTHLocalization.choose(english: "Drag to a workout section or tap to add.", norwegian: "Dra til en øktdel eller trykk for å legge til."))
+    }
+}
+
+private struct ATHLTHStudioRowDropTarget: ViewModifier {
+    let receive: ([String]) -> Bool
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if targeted {
+                    Capsule().fill(ATHLTHTheme.planGoldInk)
+                        .frame(height: 4)
+                        .allowsHitTesting(false)
+                }
+            }
+            .dropDestination(for: String.self) { values, _ in
+                receive(values)
+            } isTargeted: { targeted = $0 }
     }
 }
