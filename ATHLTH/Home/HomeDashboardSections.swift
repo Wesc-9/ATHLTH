@@ -1903,6 +1903,7 @@ struct HomeWeeklyProgressStrip:
     var canStartWithWatch = false
     var onStartStandaloneWorkout:
         ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
+    var onResumeStandaloneWorkout: ((PlannedSession) -> Void)? = nil
     var onSendWorkoutToWatch: ((PlannedSession) -> Void)? = nil
     var onDelayWorkoutStart: ((PlannedSession, TimeInterval) -> Void)? = nil
     var onDelayWatchStart: ((PlannedSession) -> Void)? = nil
@@ -2036,6 +2037,11 @@ struct HomeWeeklyProgressStrip:
                     selectedDay = nil
                     persistedOpenDay = 0
                     onStartStandaloneWorkout?(workout, device)
+                },
+                onResumeStandaloneWorkout: onResumeStandaloneWorkout == nil ? nil : { workout in
+                    selectedDay = nil
+                    persistedOpenDay = 0
+                    onResumeStandaloneWorkout?(workout)
                 },
                 onSendWorkoutToWatch: { workout in
                     selectedDay = nil
@@ -3341,6 +3347,7 @@ private struct HomeWeeklyProgressDaySheet: View {
     var canStartWithWatch = false
     var onStartStandaloneWorkout:
         ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
+    var onResumeStandaloneWorkout: ((PlannedSession) -> Void)? = nil
     var onSendWorkoutToWatch: ((PlannedSession) -> Void)? = nil
     var onDelayWorkoutStart: ((PlannedSession, TimeInterval) -> Void)? = nil
     var onDelayWatchStart: ((PlannedSession) -> Void)? = nil
@@ -3879,7 +3886,7 @@ private struct HomeWeeklyProgressDaySheet: View {
                         onStartStandaloneWorkout?(selected, device)
                     }, calendarOverview: true, onResumeWorkout: canResumeCalendarWorkout(workout) ? {
                         selectedInvitationLobby = nil
-                        onStartStandaloneWorkout?(workout, .iPhone)
+                        onResumeStandaloneWorkout?(workout)
                     } : nil)
                 }
                 .presentationDetents([.fraction(0.85), .large])
@@ -4054,7 +4061,7 @@ private struct HomeWeeklyProgressDaySheet: View {
                     isCompleted: selection.completedPlannedIDs.contains(workout.id) || session.recordedTimes(for: workout.id)?.endedAt != nil,
                     onResume: canResumeCalendarWorkout(workout) ? {
                         selectedPlannedWorkout = nil
-                        onStartStandaloneWorkout?(workout, .iPhone)
+                        onResumeStandaloneWorkout?(workout)
                     } : nil,
                     onEdit: canModifyPlannedWorkout(workout)
                         ? { openWorkoutDetailsAfterSheet(workout) } : nil,
@@ -5106,7 +5113,7 @@ private struct HomeWeeklyProgressDaySheet: View {
     }
 
     private func canResumeCalendarWorkout(_ workout: PlannedSession) -> Bool {
-        guard session.signedIn, onStartStandaloneWorkout != nil, !isCancelledPlannedWorkout(workout),
+        guard session.signedIn, onResumeStandaloneWorkout != nil, !isCancelledPlannedWorkout(workout),
               session.recordedTimes(for: workout.id)?.endedAt == nil else { return false }
         let owner = session.profile.userID
         return (calendarPhone.recordingAccountID == owner && calendarPhone.active?.plannedSessionID == workout.id) ||

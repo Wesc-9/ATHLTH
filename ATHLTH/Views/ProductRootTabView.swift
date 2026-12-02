@@ -1475,6 +1475,9 @@ struct ATHLTHHomeView: View {
                         onStartStandaloneWorkout: { workout, device in
                             startHomeStandaloneWorkout(workout, device: device)
                         },
+                        onResumeStandaloneWorkout: { workout in
+                            resumeHomeCalendarWorkout(workout)
+                        },
                         onSendWorkoutToWatch: { workout in
                             prepareHomeCalendarWorkoutForWatch(workout, mode: .onWatch)
                         },
@@ -3981,6 +3984,27 @@ struct ATHLTHHomeView: View {
             startedOnWatch: startedOnWatch
         ) else { return }
         syncHomeTodayWorkoutToWatch()
+    }
+
+    /// Resume-only calendar action; a disappearing checkpoint must never
+    /// fall through to the fresh-start path after sheet dismissal.
+    private func resumeHomeCalendarWorkout(_ workout: PlannedSession) {
+        let owner = session.profile.userID
+        Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            guard session.signedIn, session.profile.userID == owner,
+                  session.recordedTimes(for: workout.id)?.endedAt == nil else { return }
+            if phoneWorkout.recordingAccountID == owner, phoneWorkout.active?.plannedSessionID == workout.id {
+                phoneWorkout.presentWorkout()
+            } else if strengthWorkout.recordingAccountID == owner, strengthWorkout.activeWorkout?.plannedSessionID == workout.id {
+                strengthWorkout.acknowledgeRecoveredWorkout()
+                showingHomeStrengthWorkout = true
+            } else if ATHLTHStructuredCaptureAdmission.activeWorkoutID == workout.id {
+                selectedHomeStructuredWorkout = ATHLTHUnifiedWorkout.timedNonCardioProjection(from: workout) ?? workout
+            } else {
+                homeWatchTransferError = ATHLTHLocalization.choose(english: "This workout is no longer active.", norwegian: "Denne økten pågår ikke lenger.")
+            }
+        }
     }
 
     private func startHomeStandaloneWorkout(
