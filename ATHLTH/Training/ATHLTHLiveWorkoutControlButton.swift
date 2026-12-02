@@ -356,6 +356,7 @@ struct ATHLTHLiveWorkoutTopStrip: View {
 struct ATHLTHLiveSpotifyExpandedBar: View {
     @EnvironmentObject private var spotify: SpotifyPlaybackStore
     @EnvironmentObject private var settings: AppSettingsStore
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         HStack(spacing: 6) {
@@ -363,9 +364,23 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
                 .frame(width: 22, height: 22)
                 .accessibilityHidden(true)
 
-            Text("Spotify")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(spotify.watchTrackTitle ?? ATHLTHLocalization.choose(
+                    english: "No track", norwegian: "Ingen låt"
+                ))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(ATHLTHTrainDesign.ink)
+                .lineLimit(1)
+
+                if let artist = spotify.watchArtistName, !artist.isEmpty {
+                    Text(artist)
+                        .font(.system(size: 10))
+                        .foregroundStyle(ATHLTHTrainDesign.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
 
             Button {
                 Task {
@@ -402,27 +417,10 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
                 .fill(ATHLTHTrainDesign.rule)
                 .frame(width: 1, height: 22)
 
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 5) {
-                    playlistButton(index: 1, playlist: settings.spotifyQuickPlaylistOne)
-                    playlistButton(index: 2, playlist: settings.spotifyQuickPlaylistTwo)
-                }
-                .frame(minWidth: 150)
-
-                playlistButton(index: 1, playlist: settings.spotifyQuickPlaylistOne)
-
-                Text(
-                    spotify.watchTrackTitle ??
-                        spotify.activePlaylist?.name ??
-                        ATHLTHLocalization.choose(
-                            english: "No active playlist", norwegian: "Ingen aktiv spilleliste"
-                        )
-                )
-                .font(.system(size: 10, weight: .medium))
-                .lineLimit(1)
-                .foregroundStyle(ATHLTHTrainDesign.secondary)
-            }
-            .frame(maxWidth: .infinity)
+            playlistButton(index: 1, playlist: settings.spotifyQuickPlaylistOne,
+                           emoji: settings.spotifyQuickPlaylistOneEmoji)
+            playlistButton(index: 2, playlist: settings.spotifyQuickPlaylistTwo,
+                           emoji: settings.spotifyQuickPlaylistTwoEmoji)
         }
         .buttonStyle(.plain)
         .foregroundStyle(ATHLTHTrainDesign.ink)
@@ -435,20 +433,24 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
             )
         }
         .accessibilityIdentifier("athlth-live-expanded-spotify")
-        .task {
-            // Ask the existing App Remote for fresh playback state only when
-            // the expanded player is visible. This never starts music.
-            guard spotify.isConnected else { return }
+        .task(id: scenePhase == .active && spotify.isConnected) {
+            guard scenePhase == .active, spotify.isConnected else { return }
             await spotify.handleIPhoneAudioDockCommand(.requestState)
-            if spotify.playlists.isEmpty {
-                await spotify.refreshPlaylists()
+            // Refresh only the lightweight current-playback endpoint while
+            // visible. Do not load playlists or reconnect on every tick.
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(10)) }
+                catch { return }
+                guard !Task.isCancelled else { return }
+                await spotify.refreshPlaybackForLiveSpectator()
             }
         }
     }
 
     private func playlistButton(
         index: Int,
-        playlist: SpotifyPlaylistReference?
+        playlist: SpotifyPlaylistReference?,
+        emoji: String
     ) -> some View {
         Button {
             guard let playlist else { return }
@@ -459,12 +461,9 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
                 )
             }
         } label: {
-            Text(playlist?.name ?? "\(index)")
-                .font(.system(size: 10, weight: .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .padding(.horizontal, 7)
-                .frame(maxWidth: .infinity, minHeight: 34)
+            Text(AppSettingsStore.resolvedSpotifyShortcutEmoji(emoji, index: index))
+                .font(.system(size: 21))
+                .frame(width: 44, height: 44)
                 .background(
                     ATHLTHTheme.premiumGoldSoft,
                     in: RoundedRectangle(cornerRadius: 10)
