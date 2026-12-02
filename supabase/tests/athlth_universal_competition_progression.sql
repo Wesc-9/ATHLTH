@@ -37,3 +37,13 @@ begin
    raise exception 'Anonymous result seal access';
  end if;
 end;$test$;
+
+-- Manual report RPCs must keep explicit authentication checks and private implementation.
+do $test$
+begin
+ if has_function_privilege('anon','public.athlth_shared_event_submit_manual_strength(uuid,uuid,jsonb,text)','EXECUTE')
+ or has_function_privilege('authenticated','private.athlth_shared_event_submit_impl(uuid,uuid,numeric,text,uuid,jsonb)','EXECUTE')
+ or position('auth.uid()' in pg_get_functiondef('public.athlth_shared_event_submit_manual_strength(uuid,uuid,jsonb,text)'::regprocedure))=0
+ or position('auth.uid()' in pg_get_functiondef('public.athlth_shared_event_submit(uuid,uuid,numeric,text,uuid)'::regprocedure))=0 then raise exception 'Manual report authentication contract'; end if;
+ if position('case when all_done then r.pos end' in pg_get_functiondef('public.athlth_tournament_single_event_status(uuid)'::regprocedure))=0 then raise exception 'Hidden rank ordering'; end if;
+end;$test$;
