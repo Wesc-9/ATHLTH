@@ -986,7 +986,9 @@ struct ActiveStrengthWorkoutView: View {
                 editingBarMass != nil || showingLiveExerciseHistory || showingWorkoutReview ||
                 showingExerciseQueue || showingStrengthAudioCoachSettings || showingTrainingPlacePicker ||
                 showingOmitRemainingSetsConfirmation || showingSkipCurrentSetConfirmation ||
-                showingExerciseInstructions || showingNextExerciseDetails,
+                showingExerciseInstructions || showingNextExerciseDetails ||
+                strength.currentTimedSetCountdown != nil ||
+                strength.currentExercise?.isEmbeddedRunningInterval == true,
             interval: 1
         ) { now in
             let tr = ATHLTHWorkoutLowLightMetrics.tr
