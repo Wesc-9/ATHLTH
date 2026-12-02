@@ -7004,7 +7004,7 @@ struct WorkoutTemplateBuilderView: View {
                         if compactPlanWorkoutSettings {
                             AnyView(compactLibrarySaveButton)
                         }
-                        if !usesDirectTrainTogetherSetup && (compactPlanWorkoutSettings || studioAdvanced || quickStartFooter != nil) {
+                        if !(studioPanelCount == 3) && !usesDirectTrainTogetherSetup && (compactPlanWorkoutSettings || studioAdvanced || quickStartFooter != nil) {
                             AnyView(workoutExtrasMenu)
                                 .accessibilityIdentifier("athlth-ipad-plan-workout-settings")
                         }
@@ -7380,7 +7380,7 @@ struct WorkoutTemplateBuilderView: View {
                 if isPlannedWorkout && !studioFullscreenEditing {
                     ToolbarItem(placement: .confirmationAction) {
                         HStack(spacing: 6) {
-                            if (studioAdvanced || quickStartFooter != nil) && !usesDirectTrainTogetherSetup {
+                            if studioPanelCount != 3 && (studioAdvanced || quickStartFooter != nil) && !usesDirectTrainTogetherSetup {
                                 AnyView(workoutExtrasMenu)
                                     .accessibilityIdentifier("athlth-workout-extra-settings")
                             }
@@ -8634,6 +8634,14 @@ struct WorkoutTemplateBuilderView: View {
         if studioPanelCount == 3 {
             inlineStudioIntervalID = nil
             inlineStudioStepID = blockID
+            if let index = blocks.firstIndex(where: { $0.editorDragID == blockID }) {
+                let original = blocks[index]
+                let normalized = ATHLTHZonedLocalization.normalizeLegacyImportedStep(
+                    ATHLTHRunningLibraryExerciseAdapter.adapt(original)
+                )
+                if original != normalized { blocks[index] = normalized }
+                updateRouteStepIfNeeded(blockID)
+            }
         } else {
             studioStepEditorSelection = selection
         }
@@ -11109,7 +11117,8 @@ enum ATHLTHWorkoutStudioLayoutPolicy {
 
     static func widths(total: CGFloat, summaryFraction: Double, inspectorFraction: Double, advanced: Bool) -> (summary: CGFloat, inspector: CGFloat) {
         let width = max(0, total - (advanced ? 52 : 26))
-        let summary = min(390, max(advanced ? 255 : 280, width * CGFloat(min(0.39, max(0.23, summaryFraction)))))
+        let maximumSummary = advanced ? min(390, max(255, width - 290 - 310)) : min(390, max(280, width - 320))
+        let summary = min(maximumSummary, max(advanced ? 255 : 280, width * CGFloat(min(0.39, max(0.23, summaryFraction)))))
         let inspector = advanced ? min(440, max(290, min(width - summary - 310, width * CGFloat(min(0.39, max(0.23, inspectorFraction)))))) : 0
         return (summary, inspector)
     }
