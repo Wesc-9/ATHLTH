@@ -57,6 +57,7 @@ struct ATHLTHiPadLiveWorkoutView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var liveSharing: ATHLTHCrossDeviceWorkoutStore
     @State private var confirmingRemoteEnd = false
+    @State private var confirmedEndSessionID: UUID?
     @State private var gymMode = false
     @State private var gymControlsLocked = false
     private var screenAwake: Bool { (keepAwake || gymMode) && scenePhase == .active }
@@ -258,9 +259,11 @@ struct ATHLTHiPadLiveWorkoutView: View {
             isPresented: $confirmingRemoteEnd, titleVisibility: .visible
         ) {
             Button(tr("End workout", "Avslutt økt"), role: .destructive) {
+                guard confirmedEndSessionID == snapshot.sessionID else { return }
+                confirmedEndSessionID = nil
                 sendRemoteAction(.end)
             }
-            Button(tr("Cancel", "Avbryt"), role: .cancel) {}
+            Button(tr("Cancel", "Avbryt"), role: .cancel) { confirmedEndSessionID = nil }
         } message: {
             Text(tr("The original recording device will finish and save this workout.",
                     "Den opprinnelige treningsenheten avslutter og lagrer økten."))
@@ -273,6 +276,7 @@ struct ATHLTHiPadLiveWorkoutView: View {
         .onChange(of: snapshot.id) { _, _ in
             gymControlsLocked = false
             confirmingRemoteEnd = false
+            confirmedEndSessionID = nil
         }
         .onChange(of: gymMode) { _, enabled in
             if !enabled { gymControlsLocked = false }
@@ -366,7 +370,8 @@ struct ATHLTHiPadLiveWorkoutView: View {
     }
 
     private func sendRemoteAction(_ action: ATHLTHRemoteWorkoutAction) {
-        guard !gymControlsLocked else { return }
+        guard !gymControlsLocked, liveSharing.pendingRemoteControlID == nil,
+              ATHLTHiPadLiveMetrics.permitsControl(action, snapshot: snapshot, at: Date()) else { return }
         Task {
             await liveSharing.enqueueRemoteControl(action, snapshot: snapshot,
                                                    accountID: session.profile.userID)
@@ -393,16 +398,31 @@ struct ATHLTHiPadLiveWorkoutView: View {
             }
             if let actions = snapshot.supportedControls, !actions.isEmpty,
                snapshot.controlGrantID != nil {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) {
-                        ForEach(actions, id: \.self) { action in remoteActionButton(action) }
-                    }
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let delayed = ATHLTHiPadLiveMetrics.isDelayed(snapshot, at: context.date)
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(actions, id: \.self) { action in remoteActionButton(action) }
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 10) {
+                                ForEach(actions, id: \.self) { action in
+                                    remoteActionButton(action)
+                                        .disabled(!ATHLTHiPadLiveMetrics.permitsControl(action, snapshot: snapshot, at: context.date))
+                                }
+                            }
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(actions, id: \.self) { action in
+                                    remoteActionButton(action)
+                                        .disabled(!ATHLTHiPadLiveMetrics.permitsControl(action, snapshot: snapshot, at: context.date))
+                                }
+                            }
+                        }
+                        .disabled(liveSharing.pendingRemoteControlID != nil || delayed)
+                        if delayed {
+                            Text(tr("Waiting for the recording device before controls are available.",
+                                    "Venter på registreringsenheten før øktstyringen blir tilgjengelig."))
+                                .font(.caption).foregroundStyle(secondary)
+                        }
                     }
                 }
-                .disabled(liveSharing.pendingRemoteControlID != nil ||
-                          ATHLTHiPadLiveMetrics.isDelayed(snapshot, at: .now))
             } else {
                 Text(tr("Ask your iPhone for permission to control this session.",
                         "Be iPhone om tillatelse til å styre denne økten."))
@@ -434,8 +454,11 @@ struct ATHLTHiPadLiveWorkoutView: View {
     private func remoteActionButton(_ action: ATHLTHRemoteWorkoutAction) -> some View {
         let label = controlLabel(action)
         return Button {
-            if action == .end { confirmingRemoteEnd = true }
-            else { sendRemoteAction(action) }
+            guard !gymControlsLocked, ATHLTHiPadLiveMetrics.permitsControl(action, snapshot: snapshot, at: Date()) else { return }
+            if action == .end {
+                confirmedEndSessionID = snapshot.sessionID
+                confirmingRemoteEnd = true
+            } else { sendRemoteAction(action) }
         } label: {
             Label(label.0, systemImage: label.1)
                 .font(.subheadline.weight(.semibold))
@@ -1014,7 +1037,25 @@ enum ATHLTHiPadLiveMetrics {
         _ snapshot: ATHLTHCrossDeviceWorkoutSnapshot, at now: Date
     ) -> Bool {
         guard let captured = snapshot.capturedAt else { return true }
-        return now.timeIntervalSince(captured) > 14
+        let age = now.timeIntervalSince(captured)
+        return !age.isFinite || age < -5 || age > 14
+    }
+
+    /// A grant is not sufficient on its own: the displayed action must
+    /// still be valid for a fresh, original recorder snapshot at tap time.
+    static func permitsControl(
+        _ action: ATHLTHRemoteWorkoutAction,
+        snapshot: ATHLTHCrossDeviceWorkoutSnapshot, at now: Date
+    ) -> Bool {
+        guard snapshot.controlGrantID != nil,
+              snapshot.supportedControls?.contains(action) == true,
+              !isDelayed(snapshot, at: now) else { return false }
+        switch action {
+        case .pause: return snapshot.paused == false
+        case .resume: return snapshot.paused == true
+        case .next, .skipRest: return snapshot.paused == false
+        case .end: return true
+        }
     }
 
     static func normalized(_ progress: Double?) -> Double? {
