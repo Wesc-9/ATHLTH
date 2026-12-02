@@ -1030,6 +1030,57 @@ private struct ATHLTHCompactCardioIslandReadout: View {
     }
 }
 
+/// The system, not ATHLTH, decides when the Lock Screen is in Always-On.
+private struct ATHLTHWorkoutReducedLuminanceLockScreen<Normal: View>: View {
+    @Environment(\.isLuminanceReduced) private var reduced
+    let context: ActivityViewContext<ATHLTHWorkoutActivityAttributes>
+    @ViewBuilder let normal: () -> Normal
+
+    var body: some View {
+        if reduced {
+            let state = context.state
+            let cardio = state.workoutKindRaw == "running" || state.workoutKindRaw == "walking"
+            let elapsed = ATHLTHLiveActivityDisplayPolicy.compactDuration(state.elapsedTime)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label(state.workoutDisplayTitle ?? context.attributes.workoutTitle,
+                          systemImage: context.attributes.systemImage)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    if state.phase == "paused" {
+                        Image(systemName: "pause.fill")
+                    }
+                }
+                if let step = state.runningStepTitle ?? state.strengthExerciseName {
+                    Text(step).font(.caption).lineLimit(1)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    Text(elapsed)
+                        .font(.system(size: 28, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                    Spacer(minLength: 4)
+                    if cardio {
+                        Text(ATHLTHLiveActivityDisplayPolicy.compactDistance(state.distanceMeters))
+                            .font(.title3.weight(.semibold))
+                            .monospacedDigit()
+                    } else if let set = state.strengthSetIndex, let count = state.strengthSetCount {
+                        Text("\(set + 1)/\(count)").font(.title3.weight(.semibold))
+                    }
+                }
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 12)
+            .foregroundStyle(Color.white)
+            .activityBackgroundTint(Color.black)
+            .activitySystemActionForegroundColor(Color.white)
+            .transaction { $0.animation = nil }
+        } else {
+            normal()
+        }
+    }
+}
+
 struct ATHLTHWorkoutLiveActivity: Widget {
     private typealias Context =
         ActivityViewContext<ATHLTHWorkoutActivityAttributes>
@@ -1038,10 +1089,12 @@ struct ATHLTHWorkoutLiveActivity: Widget {
         ActivityConfiguration(
             for: ATHLTHWorkoutActivityAttributes.self
         ) { context in
-            unifiedLightLockScreenContent(context)
-                .foregroundStyle(ATHLTHWidgetPalette.ink)
-                .activityBackgroundTint(Color.white)
-                .activitySystemActionForegroundColor(ATHLTHWidgetPalette.ink)
+            ATHLTHWorkoutReducedLuminanceLockScreen(context: context) {
+                unifiedLightLockScreenContent(context)
+                    .foregroundStyle(ATHLTHWidgetPalette.ink)
+                    .activityBackgroundTint(Color.white)
+                    .activitySystemActionForegroundColor(ATHLTHWidgetPalette.ink)
+            }
                 // Each sport supplies its own interior insets once. ActivityKit
                 // owns the outer rounded card, not the content's safe margins.
         } dynamicIsland: { context in
