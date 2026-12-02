@@ -30,6 +30,41 @@ struct MirroredWorkoutLiveView: View {
         case add, finish, pauseWholeWorkout
     }
     @State private var pendingLiveAction: LiveAction?
+    @State private var pendingActionWorkoutStart: Date?
+
+    private enum AddAction: String, Identifiable {
+        case interval, walking, exercise, workout, incline, returnRoute
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .interval: return ATHLTHLocalization.choose(english: "Add interval workout", norwegian: "Legg til intervalløkt")
+            case .walking: return ATHLTHLocalization.choose(english: "Add walking interval", norwegian: "Legg til gåintervall")
+            case .exercise: return ATHLTHLocalization.choose(english: "Add exercise", norwegian: "Legg til øvelse")
+            case .workout: return ATHLTHLocalization.choose(english: "Add workout", norwegian: "Legg til treningsøkt")
+            case .incline: return ATHLTHLocalization.choose(english: "Adjust treadmill incline", norwegian: "Juster stigning på mølle")
+            case .returnRoute: return ATHLTHLocalization.choose(english: "Run back to start", norwegian: "Løp tilbake til start")
+            }
+        }
+        var subtitle: String {
+            switch self {
+            case .interval, .workout: return ATHLTHLocalization.choose(english: "Choose from your library", norwegian: "Velg fra biblioteket")
+            case .walking: return ATHLTHLocalization.choose(english: "Time or distance", norwegian: "Tid eller distanse")
+            case .exercise: return ATHLTHLocalization.choose(english: "Choose a single exercise", norwegian: "Velg en enkeltøvelse")
+            case .incline: return ATHLTHLocalization.choose(english: "Adjust your current treadmill", norwegian: "Endre stigning under økten")
+            case .returnRoute: return ATHLTHLocalization.choose(english: "Continue the same recording", norwegian: "Fortsett samme økt")
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .interval: return "figure.run"
+            case .walking: return "figure.walk"
+            case .exercise: return "dumbbell"
+            case .workout: return "rectangle.stack"
+            case .incline: return "arrow.up.right"
+            case .returnRoute: return "arrow.uturn.backward"
+            }
+        }
+    }
     @State private var showingSpotifyControls = false
     @State private var showingBeltSpeedEditor = false
     @State private var paceSamples: [(elapsed: Double, distance: Double)] = []
@@ -44,102 +79,58 @@ struct MirroredWorkoutLiveView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             liveViewingApprovalBanner
         }
-        .confirmationDialog(
-            pendingLiveAction == .finish
-                ? ATHLTHLocalization.choose(
-                    english: "Finish workout?", norwegian: "Avslutte treningsøkten?"
-                )
-                : pendingLiveAction == .pauseWholeWorkout
-                    ? ATHLTHLocalization.choose(
-                        english: "Pause the entire workout?",
-                        norwegian: "Pause hele treningsøkten?"
-                    )
-                    : ATHLTHLocalization.choose(
-                        english: "Add to workout", norwegian: "Legg til i økten"
+        .sheet(isPresented: Binding(
+            get: { pendingLiveAction == .finish },
+            set: { if !$0 && pendingLiveAction == .finish { clearLiveAction() } }
+        )) {
+            if let snapshot = mirroring.snapshot,
+               snapshot.startedAt == pendingActionWorkoutStart {
+                ATHLTHWorkoutFinishSheet(
+                    metrics: [
+                        ATHLTHWorkoutFinishMetric(
+                            title: ATHLTHLocalization.choose(english: "Elapsed", norwegian: "Varighet"),
+                            value: "\(Int(max(0, min(snapshot.confirmedActiveDuration, 31_536_000)) / 60)) min",
+                            symbol: "clock"
+                        ),
+                        ATHLTHWorkoutFinishMetric(
+                            title: ATHLTHLocalization.choose(english: "Calories", norwegian: "Kalorier"),
+                            value: String(format: "%.0f kcal", max(0, snapshot.activeCalories)),
+                            symbol: "flame.fill"
+                        )
+                    ],
+                    progress: nil,
+                    remainingWarning: nil,
+                    saveExplanation: ATHLTHLocalization.choose(
+                        english: "Finish the entire workout. Apple Watch saves your recording to Apple Health.",
+                        norwegian: "Avslutt hele økten. Apple Watch lagrer opptaket i Apple Health."
                     ),
+                    saving: snapshot.state == .ending,
+                    onFinish: {
+                        guard isCurrentLiveAction(.finish) else { return }
+                        if mirroring.sendCommand(.end) { clearLiveAction() }
+                    },
+                    onContinue: { clearLiveAction() },
+                    simpleMode: true
+                )
+            }
+        }
+        .confirmationDialog(
+            ATHLTHLocalization.choose(english: "Pause the entire workout?", norwegian: "Pause hele treningsøkten?"),
             isPresented: Binding(
-                get: { pendingLiveAction != nil },
-                set: { if !$0 { pendingLiveAction = nil } }
+                get: { pendingLiveAction == .pauseWholeWorkout },
+                set: { if !$0 && pendingLiveAction == .pauseWholeWorkout { clearLiveAction() } }
             ),
             titleVisibility: .visible
         ) {
-            if pendingLiveAction == .finish {
-                Button(ATHLTHLocalization.choose(
-                    english: "Finish workout", norwegian: "Avslutt økten"
-                ), role: .destructive) {
-                    _ = mirroring.sendCommand(.end)
-                }
-            } else if pendingLiveAction == .pauseWholeWorkout {
-                Button(ATHLTHLocalization.choose(
-                    english: "Pause whole workout", norwegian: "Pause hele økten"
-                )) {
-                    _ = mirroring.sendCommand(.pause)
-                }
-            } else if pendingLiveAction == .add {
-                if let snapshot = mirroring.snapshot, snapshot.kind == .running {
-                    Button(ATHLTHLocalization.choose(
-                        english: "Add interval workout", norwegian: "Legg til intervalløkt"
-                    )) {
-                        showingAddRunningWorkout = true
-                    }
-                    if let incline = snapshot.treadmillInclinePercent {
-                        Button(ATHLTHLocalization.choose(
-                            english: "Adjust treadmill incline",
-                            norwegian: "Juster stigning på mølle"
-                        )) {
-                            treadmillInclineDraft = incline
-                            showingTreadmillInclineEditor = true
-                        }
-                    }
-                    if snapshot.routeCanReturnToStart == true {
-                        Button(ATHLTHLocalization.choose(
-                            english: "Run back to start", norwegian: "Løp tilbake til start"
-                        )) {
-                            _ = mirroring.requestRunBackToStart()
-                        }
-                    }
-                }
-                if mirroring.snapshot?.kind == .walking {
-                    Button(ATHLTHLocalization.choose(
-                        english: "Add walking interval", norwegian: "Legg til gåintervall"
-                    )) {
-                        showingAddWalkingPart = true
-                    }
-                }
-                if mirroring.snapshot?.kind == .strength,
-                   strength.activeWorkout != nil {
-                    Button(ATHLTHLocalization.choose(
-                        english: "Add exercise", norwegian: "Legg til øvelse"
-                    )) {
-                        showingStrengthExerciseLibrary = true
-                    }
-                    Button(ATHLTHLocalization.choose(
-                        english: "Add workout", norwegian: "Legg til treningsøkt"
-                    )) {
-                        showingAddStrengthWorkout = true
-                    }
-                }
-                if mirroring.canReplayMirroredCoachMessage {
-                    Button(ATHLTHLocalization.choose(
-                        english: "Replay last coach message",
-                        norwegian: "Hør siste coachbeskjed"
-                    )) {
-                        mirroring.replayMirroredCoachMessage()
-                    }
-                }
+            Button(ATHLTHLocalization.choose(english: "Pause whole workout", norwegian: "Pause hele økten")) {
+                if isCurrentLiveAction(.pauseWholeWorkout) { _ = mirroring.sendCommand(.pause) }
+                clearLiveAction()
             }
         } message: {
-            if pendingLiveAction == .finish {
-                Text(ATHLTHLocalization.choose(
-                    english: "Apple Watch will save the recording to Apple Health.",
-                    norwegian: "Apple Watch lagrer økten i Apple Health."
-                ))
-            } else if pendingLiveAction == .pauseWholeWorkout {
-                Text(ATHLTHLocalization.choose(
-                    english: "Apple Health stops counting workout time while paused. Rest between sets does not require this.",
-                    norwegian: "Apple Health stopper registreringen av økttid mens den er pauset. Hvile mellom sett krever ikke dette."
-                ))
-            }
+            Text(ATHLTHLocalization.choose(
+                english: "Apple Health stops counting workout time while paused. Rest between sets does not require this.",
+                norwegian: "Apple Health stopper registreringen av økttid mens den er pauset. Hvile mellom sett krever ikke dette."
+            ))
         }
         .sheet(isPresented: $showingAIConversation) {
             ATHLTHGroqVoiceCoachView(source: .mirroredWatchWorkout)
@@ -316,8 +307,14 @@ struct MirroredWorkoutLiveView: View {
                 mirroring
                     .hasActiveMirroredWorkout
         ) { _, isActive in
-            if !isActive { showingAIConversation = false }
+            if !isActive {
+                showingAIConversation = false
+                clearLiveAction()
+            }
             updateScreenAwakeState()
+        }
+        .onChange(of: mirroring.snapshot?.startedAt) { _, _ in
+            clearLiveAction()
         }
         .onChange(
             of: scenePhase
@@ -726,14 +723,22 @@ struct MirroredWorkoutLiveView: View {
                             addEnabled: supportsMirroredAdd(snapshot),
                             finishDisabled: snapshot.state == .preparing ||
                                 snapshot.state == .ending,
-                            onMinimize: { mirroring.minimizeWorkout() },
+                            anchorsLiveAddMenu: true,
+                            liveAddMenuExpanded: pendingLiveAction == .add,
+                            onMinimize: {
+                                clearLiveAction()
+                                mirroring.minimizeWorkout()
+                            },
                             onSpotify: {
                                 withAnimation(.easeInOut(duration: 0.22)) {
                                     showingSpotifyControls.toggle()
                                 }
                             },
-                            onAdd: { pendingLiveAction = .add },
-                            onFinish: { pendingLiveAction = .finish }
+                            onAdd: {
+                                if pendingLiveAction == .add { clearLiveAction() }
+                                else { beginLiveAction(.add, snapshot: snapshot) }
+                            },
+                            onFinish: { beginLiveAction(.finish, snapshot: snapshot) }
                         )
 
                         if showingSpotifyControls {
@@ -758,10 +763,90 @@ struct MirroredWorkoutLiveView: View {
                         .background(.regularMaterial)
                 }
             }
+            .overlayPreferenceValue(ATHLTHLiveAddMenuAnchor.self) { anchor in
+                if pendingLiveAction == .add, let anchor,
+                   let snapshot = mirroring.snapshot,
+                   isCurrentLiveAction(.add) {
+                    GeometryReader { geometry in
+                        let frame = ATHLTHLiveAddMenuLayout.frame(
+                            anchor: geometry[anchor], container: geometry.size)
+                        ZStack(alignment: .topLeading) {
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .onTapGesture { clearLiveAction() }
+                                .accessibilityHidden(true)
+                            ATHLTHLiveWorkoutActionMenu(
+                                actions: addActions(snapshot),
+                                title: { $0.title },
+                                subtitle: { $0.subtitle },
+                                symbol: { $0.symbol },
+                                onSelect: { selectAddAction($0) },
+                                onClose: { clearLiveAction() }
+                            )
+                            .frame(width: frame.width)
+                            .frame(maxHeight: frame.height, alignment: .top)
+                            .offset(x: frame.minX, y: frame.minY)
+                        }
+                    }
+                }
+            }
 
         }
     }
 
+    private func beginLiveAction(_ action: LiveAction, snapshot: WatchWorkoutLiveSnapshot) {
+        guard mirroring.hasActiveMirroredWorkout, let start = snapshot.startedAt,
+              snapshot.state == .running || snapshot.state == .paused else { return }
+        pendingActionWorkoutStart = start
+        pendingLiveAction = action
+    }
+
+    private func clearLiveAction() {
+        pendingLiveAction = nil
+        pendingActionWorkoutStart = nil
+    }
+
+    private func isCurrentLiveAction(_ action: LiveAction) -> Bool {
+        guard pendingLiveAction == action,
+              let start = pendingActionWorkoutStart,
+              mirroring.hasActiveMirroredWorkout,
+              let snapshot = mirroring.snapshot,
+              snapshot.startedAt == start else { return false }
+        return snapshot.state == .running || snapshot.state == .paused
+    }
+
+    private func addActions(_ snapshot: WatchWorkoutLiveSnapshot) -> [AddAction] {
+        switch snapshot.kind {
+        case .running:
+            var actions: [AddAction] = [.interval]
+            if snapshot.treadmillInclinePercent != nil { actions.append(.incline) }
+            if snapshot.routeCanReturnToStart == true { actions.append(.returnRoute) }
+            return actions
+        case .walking: return [.walking]
+        case .strength: return strength.activeWorkout != nil ? [.exercise, .workout] : []
+        default: return []
+        }
+    }
+
+    private func selectAddAction(_ action: AddAction) {
+        guard isCurrentLiveAction(.add), let snapshot = mirroring.snapshot,
+              addActions(snapshot).contains(action) else {
+            clearLiveAction()
+            return
+        }
+        clearLiveAction()
+        switch action {
+        case .interval: showingAddRunningWorkout = true
+        case .walking: showingAddWalkingPart = true
+        case .exercise: showingStrengthExerciseLibrary = true
+        case .workout: showingAddStrengthWorkout = true
+        case .incline:
+            guard let incline = snapshot.treadmillInclinePercent else { return }
+            treadmillInclineDraft = incline
+            showingTreadmillInclineEditor = true
+        case .returnRoute: _ = mirroring.requestRunBackToStart()
+        }
+    }
 
     private var mirroredAudioCoachCard: some View {
         ATHLTHUnifiedCard {
@@ -2217,7 +2302,7 @@ struct MirroredWorkoutLiveView: View {
                     _ = mirroring.sendCommand(.resume)
                 } else if snapshot.kind != .running &&
                             snapshot.kind != .walking {
-                    pendingLiveAction = .pauseWholeWorkout
+                    beginLiveAction(.pauseWholeWorkout, snapshot: snapshot)
                 } else {
                     _ = mirroring.sendCommand(.pause)
                 }
