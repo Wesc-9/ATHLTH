@@ -741,6 +741,10 @@ private struct ATHLTHSharedExerciseReportSheet: View {
     @State private var busy = false
     @State private var errorMessage: String?
     private var parsed: Double? { Double(score.replacingOccurrences(of: ",", with: ".")) }
+    private var submissionNote: String {
+        let clean = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        return exercise.activity == "strength" && clean.isEmpty ? "Manuelt registrert · tillitsbasert" : clean
+    }
     private var ownsReport: Bool { session.signedIn && session.profile.userID == userID }
     private var ownPhoneHistory: [PhoneWorkout] { ownsReport && phone.recordingAccountID == userID ? phone.history : [] }
     private var ownStrengthHistory: [StrengthWorkoutLog] { ownsReport && strength.recordingAccountID == userID ? strength.workoutHistory : [] }
@@ -842,8 +846,8 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                     } else {
                         Text("Resultatet beregnes fra originaløkten på serveren.").font(.caption)
                     }
-                    TextField("Beskriv gjennomføringen", text: $note, axis: .vertical)
-                        .lineLimit(2...4)
+                    TextField(exercise.activity == "strength" ? "Merknad (valgfritt)" : "Beskriv gjennomføringen", text: $note, axis: .vertical)
+                        .lineLimit(1...4)
                 }
                 if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
                 Button("Send til godkjenning") {
@@ -853,12 +857,12 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                         busy = true
                         defer { busy = false }
                         do {
-                            try await onSubmit(parsed, note, source)
+                            try await onSubmit(parsed, submissionNote, source)
                             dismiss()
                         } catch { errorMessage = error.localizedDescription }
                     }
                 }
-                .disabled(busy || !ownsReport || !exercise.canSubmit || !(3...500).contains(note.trimmingCharacters(in: .whitespacesAndNewlines).count) ||
+                .disabled(busy || !ownsReport || !exercise.canSubmit || !(3...500).contains(submissionNote.count) ||
                     (source == nil && !(parsed.map { exercise.accepts($0) } ?? false)) ||
                     (source.map { id in !eligible.contains { $0.sourceWorkoutID == id } } ?? false))
                 }
@@ -931,8 +935,10 @@ private struct ATHLTHManualStrengthReportFields: View {
     private var needsReps: Bool { rule.measure != .holdTime && rule.measure != .volume }
     private var needsTime: Bool { [.holdTime, .repsInTime, .fastestReps].contains(rule.measure) }
     private var needsWeight: Bool {
-        [.heaviest, .heaviestForReps, .relativeStrength].contains(rule.measure) ||
+        rule.measure != .volume && (
+            [.heaviest, .heaviestForReps, .relativeStrength].contains(rule.measure) ||
             (rule.acceptsFixedLoad && rule.effectiveLoadMode == .shared)
+        )
     }
     private func number(_ text: String) -> Double? {
         Double(text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: "."))
@@ -1009,7 +1015,9 @@ private struct ATHLTHManualStrengthReportFields: View {
                     ForEach($input.sets) { $set in
                         HStack {
                             TextField("Reps", text: $set.reps).keyboardType(.numberPad)
-                            TextField(weightTitle, text: $set.weight).keyboardType(.decimalPad)
+                            if rule.effectiveLoadMode != .bodyweight {
+                                TextField(weightTitle, text: $set.weight).keyboardType(.decimalPad)
+                            }
                             if input.sets.count > 1 {
                                 Button(role: .destructive) {
                                     let id = set.id
