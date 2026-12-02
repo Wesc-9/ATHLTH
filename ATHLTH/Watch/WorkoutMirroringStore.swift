@@ -542,14 +542,27 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
         _ template: RunningWorkoutTemplate,
         startNow: Bool
     ) -> Bool {
+        guard snapshot?.kind == .running else { return false }
+        return appendEndurancePart(watchRunningWorkoutTransfer(from: template), startNow: startNow)
+    }
+
+    @discardableResult
+    func appendWalkingPart(durationSeconds: Double?, distanceMeters: Double?) -> Bool {
+        guard snapshot?.kind == .walking,
+              let transfer = ATHLTHRunningWorkoutAppendPolicy.walkingPart(
+                durationSeconds: durationSeconds, distanceMeters: distanceMeters
+              ) else { return false }
+        return appendEndurancePart(transfer, startNow: false)
+    }
+
+    private func appendEndurancePart(_ transfer: WatchRunningWorkoutTransfer, startNow: Bool) -> Bool {
         guard hasActiveMirroredWorkout,
               let snapshot,
-              snapshot.kind == .running,
+              ATHLTHRunningWorkoutAppendPolicy.supportsLiveAppend(snapshot.kind),
               (snapshot.state == .running || snapshot.state == .paused),
               let startedAt = snapshot.startedAt,
               let mirroredSession else { return false }
 
-        let transfer = watchRunningWorkoutTransfer(from: template)
         // An active structured step must be queued, never replaced.
         guard ATHLTHRunningWorkoutAppendPolicy.canAppend(
             hasInProgressStructuredSteps: snapshot.runningStepTitle != nil,
@@ -681,16 +694,20 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
 
         publish {
             self.snapshot = initialSnapshot
-            self.liveViewIsVisible = false
-            self.isUserMinimized = false
+            // Reattaching the same live recording must not close an
+            // existing cover or override the athlete's minimize decision.
+            if !carry {
+                self.liveViewIsVisible = false
+                self.isUserMinimized = false
+            }
             self.connectionText =
                 ATHLTHLocalization.choose(
                     english: "Live from Apple Watch",
                     norwegian: "Direkte fra Apple Watch"
                 )
             self.errorMessage = nil
-            self.presentationGeneration &+= 1
-            self.isPresentationRequested = true
+            if !carry { self.presentationGeneration &+= 1 }
+            self.isPresentationRequested = !self.isUserMinimized
         }
     }
 
