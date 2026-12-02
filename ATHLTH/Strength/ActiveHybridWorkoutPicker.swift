@@ -8,6 +8,7 @@ struct ActiveHybridWorkoutPicker: View {
     @EnvironmentObject private var runningLibrary: RunningWorkoutLibraryStore
 
     var runningOnly = false
+    var onAppendFreeTreadmill: ((Bool) -> Bool)? = nil
     let onAppend: (PlannedSession, Bool) -> Bool
 
     @State private var unsupportedMessage: String?
@@ -110,6 +111,36 @@ struct ActiveHybridWorkoutPicker: View {
 
                 if !runningOnly {
                     Section(ATHLTHLocalization.choose(english: "Switch activity", norwegian: "Bytt aktivitet")) {
+                        if let onAppendFreeTreadmill {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Label(ATHLTHLocalization.choose(english: "Free treadmill running", norwegian: "Fri løping på mølle"),
+                                      systemImage: "figure.run")
+                                    .font(.headline)
+                                Text(ATHLTHLocalization.choose(english: "No time or distance target", norwegian: "Uten tids- eller distansemål"))
+                                    .font(.caption)
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                HStack(spacing: 8) {
+                                    Button {
+                                        appendFree(onAppendFreeTreadmill, startNow: true)
+                                    } label: {
+                                        Text(ATHLTHLocalization.choose(english: "Start", norwegian: "Start"))
+                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .background(ATHLTHTheme.champagne, in: Capsule())
+                                    Button {
+                                        appendFree(onAppendFreeTreadmill, startNow: false)
+                                    } label: {
+                                        Text(ATHLTHLocalization.choose(english: "Queue", norwegian: "Legg i kø"))
+                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .background(ATHLTHPlanDesign.warmSurface, in: Capsule())
+                                }
+                                .font(.subheadline.weight(.semibold))
+                            }
+                            .padding(.vertical, 6)
+                        }
                         VStack(alignment: .leading, spacing: 12) {
                             Label(ATHLTHLocalization.choose(english: "Treadmill running", norwegian: "Løping på mølle"),
                                   systemImage: "figure.run")
@@ -216,6 +247,15 @@ struct ActiveHybridWorkoutPicker: View {
             } message: {
                 Text(unsupportedMessage ?? "")
             }
+        }
+    }
+
+    private func appendFree(_ action: (Bool) -> Bool, startNow: Bool) {
+        if action(startNow) { dismiss() }
+        else {
+            unsupportedMessage = ATHLTHLocalization.choose(
+                english: "Finish the current set or add the run to your queue.",
+                norwegian: "Fullfør det pågående settet eller legg løpingen i kø.")
         }
     }
 

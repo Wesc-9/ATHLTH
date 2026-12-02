@@ -226,7 +226,9 @@ struct ActiveStrengthWorkoutView: View {
                 .environmentObject(appSession)
             }
             .sheet(isPresented: $showingAppendWorkout.keepingPresentedWhenInactive(scenePhase)) {
-                ActiveHybridWorkoutPicker { session, startNow in
+                ActiveHybridWorkoutPicker(onAppendFreeTreadmill: strength.supportsFreeTreadmillPart ? {
+                    strength.appendFreeTreadmillPart(startNow: $0)
+                } : nil) { session, startNow in
                     strength.appendWorkoutDuringSession(
                         session,
                         startNow: startNow
@@ -3080,7 +3082,20 @@ struct ActiveStrengthWorkoutView: View {
                     .font(.system(size: 27, weight: .semibold, design: .rounded))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
 
-                    if let distance = set.hybridTargetDistanceMeters {
+                    if set.hybridPhaseKind == "free" {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(ATHLTHWorkoutSummaryEngine.durationText(
+                                    strength.currentSetEffortClock?.elapsedSeconds(at: context.date) ?? 0))
+                                    .font(.system(size: 48, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                                Text(ATHLTHLocalization.choose(english: "Elapsed running time", norwegian: "Løpetid"))
+                                    .font(.caption)
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            }
+                        }
+                    } else if let distance = set.hybridTargetDistanceMeters {
                         HStack(alignment: .firstTextBaseline) {
                             Text(String(format: "%.2f km", distance / 1000))
                                 .font(.system(size: 48, weight: .bold, design: .rounded))
@@ -3151,6 +3166,31 @@ struct ActiveStrengthWorkoutView: View {
                         }
                     }
 
+                    if set.hybridPhaseKind == "free" {
+                        if strength.currentSetEffortClock == nil && !set.isResolved {
+                            Button {
+                                strength.startOrResumeTimedSet()
+                            } label: {
+                                Label(ATHLTHLocalization.choose(english: "Start running", norwegian: "Start løping"), systemImage: "play.fill")
+                                    .frame(maxWidth: .infinity, minHeight: 46)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(ATHLTHPlanDesign.accentInk)
+                        } else if !set.isResolved {
+                            Button {
+                                strength.completeCurrentDraftSet()
+                                if strength.allExercisesComplete {
+                                    _ = strength.continueFreeTrainingBetweenExercises()
+                                }
+                                showingExerciseQueue = true
+                            } label: {
+                                Label(ATHLTHLocalization.choose(english: "Go to summary", norwegian: "Gå til sammendrag"), systemImage: "arrow.right")
+                                    .frame(maxWidth: .infinity, minHeight: 46)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(ATHLTHPlanDesign.accentInk)
+                        }
+                    } else {
                     HStack(spacing: 10) {
                         Button {
                             if strength.currentTimedSetCountdown?.isRunning == true {
@@ -3192,6 +3232,8 @@ struct ActiveStrengthWorkoutView: View {
                             english: "Finish current phase now",
                             norwegian: "Fullfør fasen nå"
                         ))
+                    }
+
                     }
 
                     Text(ATHLTHLocalization.choose(

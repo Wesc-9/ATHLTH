@@ -29,6 +29,23 @@ final class HybridStrengthRunningSessionTests: XCTestCase {
     }
 
     @MainActor
+    func testFreeTreadmillUsesCountUpAndKeepsOneRecording() throws {
+        let store = StrengthWorkoutStore()
+        store.start(session: emptyStrengthPlan(), watchSessionID: nil,
+            trackingMode: .advanced, captureDevice: .iPhone)
+        let original = try XCTUnwrap(store.activeWorkout)
+        XCTAssertTrue(store.appendFreeTreadmillPart(startNow: true))
+        XCTAssertEqual(store.currentSet?.hybridPhaseKind, "free")
+        XCTAssertNil(store.currentSet?.plannedDurationSeconds)
+        XCTAssertNil(store.currentTimedSetCountdown)
+        let clock = try XCTUnwrap(store.currentSetEffortClock)
+        store.completeCurrentDraftSet(completedAt: clock.startedAt.addingTimeInterval(360))
+        XCTAssertEqual(store.activeWorkout?.id, original.id)
+        XCTAssertEqual(store.activeWorkout?.exercises.first?.sets.first?.completedDurationSeconds, 360)
+        XCTAssertTrue(store.continueFreeTrainingBetweenExercises())
+    }
+
+    @MainActor
     func testQuickTreadmillSwitchKeepsOriginalStrengthRecording() throws {
         let store = StrengthWorkoutStore()
         let watchID = UUID()
