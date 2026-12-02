@@ -331,6 +331,10 @@ struct MirroredWorkoutLiveView: View {
                 showingAddRunningWorkout || showingAddWalkingPart || showingAddStrengthWorkout ||
                 showingStrengthExerciseLibrary || pendingStrengthExercise != nil ||
                 showingTreadmillInclineEditor || showingBeltSpeedEditor ||
+                mirroring.snapshot?.runningStepTitle != nil ||
+                mirroring.snapshot?.routeTitle != nil ||
+                mirroring.snapshot?.ghostRaceTitle != nil ||
+                realtime.selectedLiveGhostSessionID != nil ||
                 liveSharing.incomingRequest?.isPending == true,
             interval: mirroring.snapshot?.runningStepRemainingSeconds == nil ? 5 : 1
         ) { now in
@@ -358,7 +362,13 @@ struct MirroredWorkoutLiveView: View {
                 leftLabel: walking ? tr("Current pace", "Tempo nå") : tr("Distance", "Distanse"),
                 leftValue: walking ? ATHLTHWorkoutLowLightMetrics.pace(pace) : distance,
                 rightLabel: tr("Time", "Tid"), rightValue: ATHLTHWorkoutLowLightMetrics.duration(elapsed),
-                footer: tr("Heart rate", "Puls") + " · " + ATHLTHWorkoutLowLightMetrics.pulse(pulse)
+                footer: ATHLTHWorkoutLowLightMetrics.pulseLine(pulse, maximum:
+                    snapshot.coachResolvedMaximumHeartRateBPM ??
+                    ATHLTHHeartRateZones.resolvedMaximumBPM(
+                        configured: appSession.onboardingProfile?.maximumHeartRateBPM,
+                        dateOfBirth: appSession.onboardingProfile?.dateOfBirth,
+                        usesFemaleEstimate: appSession.onboardingProfile?.healthSex == .female
+                    ))
             )
         }
     }
