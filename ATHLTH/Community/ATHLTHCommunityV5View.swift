@@ -152,6 +152,14 @@ struct ATHLTHCommunityV5View: View {
     init(initialTab: ATHLTHCommunityMainTab = .overview, isActive: Bool = true) {
         self.isActive = isActive
     }
+    @State private var tournamentSnapshot: TournamentSnapshot?
+    private struct TournamentSnapshot {
+        let owner: UUID
+        let records: [ATHLTHTournamentRemote]
+        let pending: Set<UUID>
+        let members: Set<UUID>
+    }
+
     @State private var lastBackgroundRefreshAt: Date?
     @State private var lastBackgroundRefreshAccountID: UUID?
 
@@ -446,6 +454,7 @@ struct ATHLTHCommunityV5View: View {
         guard social.currentUserID == session.profile.userID else { return [] }
         let ids = Set(accountFriends.map(\.userID))
         return social.feed.filter { ids.contains($0.actor.userID) }
+            .sorted { $0.activity.createdAt > $1.activity.createdAt }
     }
 
     private var sharedWeekItems: [SocialFeedItem] {
@@ -477,10 +486,15 @@ struct ATHLTHCommunityV5View: View {
         return Array(social.workoutSessions.filter {
             $0.status == .active &&
             ($0.creatorID == owner || acceptedIDs.contains($0.id)) &&
-            ($0.coordinatedStartAt.map { $0 >= now } ?? false)
+            $0.resolvedWorkoutPhase == .planned &&
+            (scheduledDate($0).map { $0 >= now } ?? false)
         }.sorted {
-            ($0.coordinatedStartAt ?? .distantFuture) < ($1.coordinatedStartAt ?? .distantFuture)
+            (scheduledDate($0) ?? .distantFuture) < (scheduledDate($1) ?? .distantFuture)
         }.prefix(3))
+    }
+
+    private func scheduledDate(_ workout: SocialWorkoutSessionRecord) -> Date? {
+        workout.invitePayload?.workout.scheduledStart ?? workout.coordinatedStartAt
     }
 
     private var activeChallenges: [ATHLTHChallenge] {
@@ -565,43 +579,75 @@ struct ATHLTHCommunityV5View: View {
     private var sharedWorkoutsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             editorialHeading(tr("Upcoming shared workouts", "Kommende fellesøkter"))
-            NavigationLink {
-                TrainTogetherMarketplaceView()
-            } label: {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(upcomingSharedWorkouts) { workout in
-                        HStack(spacing: 10) {
-                            Image(systemName: "calendar")
-                                .foregroundStyle(CommunityReferenceStyle.darkGold)
-                                .frame(width: 40, height: 40)
-                                .background(CommunityReferenceStyle.cream, in: Circle())
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(workout.title).font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(CommunityReferenceStyle.ink)
-                                if let date = workout.coordinatedStartAt {
-                                    Text(date, format: .dateTime.weekday(.abbreviated).day().month().hour().minute())
-                                        .font(.caption).foregroundStyle(CommunityReferenceStyle.muted)
-                                }
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(CommunityReferenceStyle.darkGold)
-                                .accessibilityHidden(true)
-                        }
-                    }
+            ForEach(upcomingSharedWorkouts) { workout in
+                NavigationLink {
+                    TrainTogetherCreatorLobbyView(sessionID: workout.id)
+                } label: {
+                    CommunityUpcomingWorkoutCard(
+                        workout: workout,
+                        participants: social.workoutParticipants.filter { $0.sessionID == workout.id }
+                    )
                 }
-                .padding(14)
-                .communityReferenceCard()
-            }.buttonStyle(.plain)
+                .buttonStyle(.plain)
+            }
         }
         .accessibilityIdentifier("athlth-community-upcoming-workouts")
+    }
+
+    private var activeTournaments: [ATHLTHTournamentRemote] {
+        guard session.signedIn, let snapshot = tournamentSnapshot,
+              snapshot.owner == session.profile.userID else { return [] }
+        return snapshot.records.filter {
+            ATHLTHArenaV3Filter.active.includes(status: $0.status,
+                isMember: snapshot.members.contains($0.id),
+                isInvited: snapshot.pending.contains($0.id))
+        }.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    private var tournamentInvitations: [ATHLTHTournamentRemote] {
+        guard session.signedIn, let snapshot = tournamentSnapshot,
+              snapshot.owner == session.profile.userID else { return [] }
+        return snapshot.records.filter {
+            ATHLTHArenaV3Filter.invitations.includes(status: $0.status,
+                isMember: snapshot.members.contains($0.id),
+                isInvited: snapshot.pending.contains($0.id))
+        }
     }
 
     private var competitionSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             editorialHeading(tr("Competition", "Konkurranse"))
+            ForEach(Array(tournamentInvitations.prefix(3))) { tournament in
+                NavigationLink {
+                    ATHLTHTournamentLiveDetailView(tournament: tournament)
+                } label: {
+                    overviewRow(tournament.title,
+                                detail: tournament.displayFormatTitle + " · " + tr("Respond to invitation", "Svar på invitasjon"),
+                                symbol: tournament.displayFormatSymbol)
+                        .padding(14).communityReferenceCard()
+                }.buttonStyle(.plain)
+            }
+            ForEach(Array(activeTournaments.prefix(3))) { tournament in
+                NavigationLink {
+                    ATHLTHTournamentLiveDetailView(tournament: tournament)
+                } label: {
+                    overviewRow(tournament.title,
+                                detail: tournament.displayFormatTitle + " · " +
+                                    (tournament.status == "inviting" ? tr("Inviting", "Invitasjonsfase") : tr("Active", "Pågår")),
+                                symbol: tournament.displayFormatSymbol)
+                        .padding(14).communityReferenceCard()
+                }.buttonStyle(.plain)
+            }
+            ForEach(Array(activeChallenges.prefix(3))) { challenge in
+                NavigationLink {
+                    ChallengeDetailView(challengeID: challenge.id)
+                } label: {
+                    overviewRow(challenge.title,
+                                detail: tr("Duel", "Duell") + " · " + challenge.sport.title,
+                                symbol: "flag.checkered")
+                        .padding(14).communityReferenceCard()
+                }.buttonStyle(.plain)
+            }
             VStack(spacing: 0) {
                 NavigationLink {
                     ATHLTHCompetitionEntryView()
@@ -896,6 +942,25 @@ struct ATHLTHCommunityV5View: View {
     }
 
     @MainActor
+    private func refreshTournamentSnapshot() async {
+        let owner = session.profile.userID
+        guard session.signedIn else { tournamentSnapshot = nil; return }
+        if tournamentSnapshot?.owner != owner { tournamentSnapshot = nil }
+        let cloud = ATHLTHTournamentCloudService()
+        do {
+            async let records = cloud.visibleTournaments()
+            async let pending = cloud.pendingInvitationIDs(userID: owner)
+            async let members = cloud.myTournamentIDs(userID: owner)
+            let result = try await (records, pending, members)
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == owner else { return }
+            tournamentSnapshot = TournamentSnapshot(owner: owner, records: result.0,
+                                                    pending: result.1, members: result.2)
+        } catch {
+            // Keep only the same-account snapshot during transient network errors.
+        }
+    }
+
+    @MainActor
     private func refreshContent(force: Bool) async {
         async let a: Void = groups.refresh(force: force)
         async let b: Void = groups.refreshHomeUpcomingEvents(force: force)
@@ -904,7 +969,8 @@ struct ATHLTHCommunityV5View: View {
         async let f: Void = force
             ? social.refresh(challengeStore: challenges)
             : social.refreshIfStale(challengeStore: challenges)
-        _ = await (a, b, d, e, f)
+        async let g: Void = refreshTournamentSnapshot()
+        _ = await (a, b, d, e, f, g)
     }
 }
 
@@ -946,6 +1012,94 @@ private struct CommunityLiveFriendsSection: View {
                 }
             }
             .accessibilityIdentifier("athlth-community-live-friends")
+        }
+    }
+}
+
+private struct CommunityUpcomingWorkoutCard: View {
+    @EnvironmentObject private var social: SocialStore
+    let workout: SocialWorkoutSessionRecord
+    let participants: [SocialWorkoutParticipantRecord]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "calendar")
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(CommunityReferenceStyle.gold)
+                    .frame(width: 44, height: 44)
+                    .background(CommunityReferenceStyle.cream, in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(workout.title).font(.headline)
+                        .foregroundStyle(CommunityReferenceStyle.ink)
+                    if let date = workout.invitePayload?.workout.scheduledStart ?? workout.coordinatedStartAt {
+                        Text(date, format: .dateTime.weekday(.abbreviated).day().month().hour().minute())
+                            .font(.subheadline).foregroundStyle(CommunityReferenceStyle.muted)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(CommunityReferenceStyle.gold)
+                    .accessibilityHidden(true)
+            }
+            if !participants.isEmpty {
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(participants) { participant in
+                            VStack(spacing: 4) {
+                                if let profile = social.profile(for: participant.userID) {
+                                    SocialAvatar(profile: profile, size: 38)
+                                } else {
+                                    Image(systemName: "person.crop.circle.fill")
+                                        .font(.system(size: 38))
+                                        .foregroundStyle(CommunityReferenceStyle.gold)
+                                        .accessibilityHidden(true)
+                                }
+                                Text(participant.displayNameSnapshot)
+                                    .font(.caption.weight(.medium)).lineLimit(1)
+                                    .foregroundStyle(CommunityReferenceStyle.ink)
+                                Label(statusTitle(participant), systemImage: statusSymbol(participant))
+                                    .font(.caption2)
+                                    .foregroundStyle(CommunityReferenceStyle.muted)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(width: 84)
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+            Text(ATHLTHLocalization.choose(english: "Open lobby", norwegian: "Åpne lobby"))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(CommunityReferenceStyle.ink)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(CommunityReferenceStyle.gold.opacity(0.23), in: Capsule())
+        }
+        .padding(14)
+        .communityReferenceCard()
+    }
+
+    private func statusTitle(_ participant: SocialWorkoutParticipantRecord) -> String {
+        switch participant.state {
+        case .creator: return ATHLTHLocalization.choose(english: "Organizer", norwegian: "Arrangør")
+        case .invited: return ATHLTHLocalization.choose(english: "Awaiting reply", norwegian: "Venter på svar")
+        case .accepted:
+            return participant.isReady
+                ? ATHLTHLocalization.choose(english: "Ready", norwegian: "Klar")
+                : ATHLTHLocalization.choose(english: "Accepted", norwegian: "Godkjent")
+        case .declined: return ATHLTHLocalization.choose(english: "Declined", norwegian: "Avslått")
+        }
+    }
+
+    private func statusSymbol(_ participant: SocialWorkoutParticipantRecord) -> String {
+        switch participant.state {
+        case .creator: return "person.fill"
+        case .invited: return "clock"
+        case .accepted: return "checkmark.circle"
+        case .declined: return "xmark.circle"
         }
     }
 }
