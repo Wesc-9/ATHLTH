@@ -1030,11 +1030,12 @@ struct ActiveStrengthWorkoutView: View {
             let tr = ATHLTHWorkoutLowLightMetrics.tr
             let workout = strength.activeWorkout
             let exercise = strength.currentExercise
-            let rest = strength.restEndsAt.map { max(0, $0.timeIntervalSince(now)) }
-            let elapsed = workout.map { strength.elapsedSessionSeconds(for: $0) } ?? 0
+            let effectiveNow = workout?.manualPausedAt ?? now
+            let rest = strength.restEndsAt.map { max(0, $0.timeIntervalSince(effectiveNow)) }
+            let elapsed = workout.map { strength.elapsedSessionSeconds(for: $0, at: effectiveNow) } ?? 0
             return ATHLTHWorkoutLowLightMetrics(
                 title: tr("Strength", "Styrke"),
-                primaryLabel: rest == nil ? tr("Current exercise", "Aktiv øvelse") : tr("Rest remaining", "Pause igjen"),
+                primaryLabel: workout?.manualPausedAt != nil ? tr("Workout paused", "Økten er pauset") : (rest == nil ? tr("Current exercise", "Aktiv øvelse") : tr("Rest remaining", "Pause igjen")),
                 primaryValue: rest.map(ATHLTHWorkoutLowLightMetrics.duration) ?? exercise?.exercise.displayName ?? "—",
                 secondary: rest == nil ? nil : exercise?.exercise.displayName,
                 leftLabel: tr("Set", "Sett"),
