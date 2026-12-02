@@ -402,12 +402,12 @@ struct ATHLTHStudioEditorialDashboardView: View {
                             if let cardWidths {
                                 StudioHomeThreeCardRow(spacing: 18, centerWidth: cardWidths.calendar, rightWidth: cardWidths.readiness) {
                                     nextWorkoutCard(upcoming, availableWidth: max(0, cardWidths.workout - 32))
-                                    ATHLTHStudioHomeAgendaCard(onOpenWorkout: onOpenWorkout)
+                                    StudioHomeCalendarAndFriendsColumn(onOpenWorkout: onOpenWorkout, isActive: scenePhase == .active)
                                     compactReadinessCard
                                 }
                             } else {
                                 nextWorkoutCard(upcoming, availableWidth: max(280, width - 64))
-                                ATHLTHStudioHomeAgendaCard(onOpenWorkout: onOpenWorkout)
+                                StudioHomeCalendarAndFriendsColumn(onOpenWorkout: onOpenWorkout, isActive: scenePhase == .active)
                                 compactReadinessCard
                             }
 
@@ -1804,6 +1804,28 @@ struct ATHLTHStudioEditorialDashboardView: View {
 
 
 /// Studio uses the same agenda window, entries and ordering as iPhone Home.
+/// The existing iPhone friend strip owns its own social data and actions.
+/// Keep it directly below the agenda, inside the middle column, without
+/// another heading, profile implementation or separate presence polling.
+private struct StudioHomeCalendarAndFriendsColumn: View {
+    let onOpenWorkout: (ATHLTHStudioSchedule.Occurrence) -> Void
+    let isActive: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ATHLTHStudioHomeAgendaCard(onOpenWorkout: onOpenWorkout)
+            HomeActiveFriendsStrip(
+                isActive: isActive,
+                showsFriendsOnlyHeading: true,
+                compactHome: true
+            )
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("athlth-ipad-home-friends")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
 private struct ATHLTHStudioHomeAgendaCard: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var health: HealthKitManager
@@ -1852,16 +1874,17 @@ private struct ATHLTHStudioHomeAgendaCard: View {
             if entries.isEmpty {
                 Label(tr("Nothing on the calendar", "Ingen aktiviteter i kalenderen"), systemImage: "calendar")
                     .font(.subheadline).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 130)
+                    .frame(maxWidth: .infinity, minHeight: 78)
             } else {
-                agenda(Array(entries.prefix(4)), inSheet: false)
+                agenda(Array(entries.prefix(2)), inSheet: false)
             }
             Spacer(minLength: 0)
         }
         .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 222, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 148, maxHeight: .infinity, alignment: .topLeading)
         .background(.white, in: RoundedRectangle(cornerRadius: 20))
         .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(ATHLTHStudioStyle.outline.opacity(0.5), lineWidth: 0.7).allowsHitTesting(false) }
+        .accessibilityIdentifier("athlth-ipad-home-calendar")
         .sheet(isPresented: $all, onDismiss: {
             if let pending { self.pending = nil; onOpenWorkout(pending) }
         }) {
@@ -1963,7 +1986,8 @@ private struct ATHLTHStudioHomeAgendaCard: View {
 
 
 /// Preserve the featured workout on the left and readiness on the right.
-/// The agenda occupies its own center column; all three share their row height.
+/// The agenda and friend strip share the center column; all three columns
+/// retain their existing widths and equal total row height.
 private struct StudioHomeThreeCardRow: Layout {
     let spacing: CGFloat
     let centerWidth: CGFloat
