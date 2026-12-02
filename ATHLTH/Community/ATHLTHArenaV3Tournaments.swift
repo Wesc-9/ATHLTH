@@ -2581,7 +2581,7 @@ private struct ATHLTHCompetitionMeasureEditor: View {
 
     private var options: [ATHLTHCompetitionMeasure] {
         if let id = draft.libraryID {
-            if library.entry(withID: id)?.exercise.defaultStrengthTargetKind == .time {
+            if library.entry(withID: id)?.exercise.snapshot.defaultStrengthTargetKind == .time {
                 return [.holdTime]
             }
             return ATHLTHCompetitionMeasure.strength.filter { $0 != .holdTime || draft.measure == .holdTime }

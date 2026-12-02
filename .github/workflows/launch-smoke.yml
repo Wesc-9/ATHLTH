@@ -177,6 +177,11 @@ jobs:
           result=$?
           set -e
           tail -n 120 "$LOG" || true
+          if [ "$result" -ne 0 ]; then
+            echo "::group::Compiler diagnostics from complete build log"
+            grep -nE '(^|[[:space:]])(fatal )?error:|Swift compiler error' "$LOG" | tail -n 100 || true
+            echo "::endgroup::"
+          fi
           exit "$result"
 
       - name: Upload iPhone simulator build diagnostics
