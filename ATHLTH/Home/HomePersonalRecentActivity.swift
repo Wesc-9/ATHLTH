@@ -689,8 +689,8 @@ enum ATHLTHFriendsStripLayout {
     static let visibleCount = 5
     static let spacing: CGFloat = 6
     static let compactTileWidth: CGFloat = 48
-    static let compactAvatarSize: CGFloat = 32
-    static let compactTileMinHeight: CGFloat = 54
+    static let compactAvatarSize: CGFloat = 34
+    static let compactTileMinHeight: CGFloat = 56
 
     static func tileWidth(for availableWidth: CGFloat) -> CGFloat {
         max(1, (availableWidth - CGFloat(visibleCount - 1) * spacing) / CGFloat(visibleCount))
@@ -848,51 +848,56 @@ struct HomeActiveFriendsStrip: View {
     }
 
     private var usesCompactLayout: Bool {
-        compactHome && !showsAll && !dynamicTypeSize.isAccessibilitySize
+        compactHome && !showsAll
     }
 
     private var compactRow: some View {
-        HStack(spacing: 8) {
-            NavigationLink {
-                AnyView(
-                    ScrollView {
-                        HomeActiveFriendsStrip(isActive: isActive, showsAll: true, showsFriendsOnlyHeading: true)
-                            .padding(16)
-                    }
-                    .navigationTitle(ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner"))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar(.visible, for: .navigationBar)
-                )
-            } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHTheme.primaryText)
-                    Label(ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"), systemImage: "chevron.right")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                }
-                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: ATHLTHFriendsStripLayout.spacing) {
-                    ForEach(visibleFriends) { friend in
-                        friendTile(friend, width: ATHLTHFriendsStripLayout.compactTileWidth)
-                    }
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: ATHLTHFriendsStripLayout.spacing) {
+                ForEach(visibleFriends) { friend in
+                    friendTile(friend, width: dynamicTypeSize.isAccessibilitySize
+                        ? 86 : ATHLTHFriendsStripLayout.compactTileWidth)
                 }
             }
-            .accessibilityIdentifier("athlth-home-friends-strip")
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .accessibilityIdentifier("athlth-home-friends-strip")
         .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
         .overlay {
             RoundedRectangle(cornerRadius: 15)
                 .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
                 .allowsHitTesting(false)
         }
+    }
+
+    private var compactEmptyRow: some View {
+        NavigationLink {
+            SocialHubView(initialTab: .discover)
+        } label: {
+            HStack(spacing: 10) {
+                Label(ATHLTHLocalization.choose(english: "Add a friend", norwegian: "Legg til en venn"),
+                      systemImage: "person.badge.plus")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
+        .overlay {
+            RoundedRectangle(cornerRadius: 15)
+                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
+                .allowsHitTesting(false)
+        }
+        .accessibilityIdentifier("athlth-home-add-friend")
     }
 
     var body: some View {
@@ -1001,31 +1006,19 @@ struct HomeActiveFriendsStrip: View {
             }
         } else if social.isRefreshing || social.isHomeFriendsRefreshing {
             HStack(spacing: 8) {
-                Text(ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner"))
-                    .font(.system(size: 14, weight: .bold))
+                if !usesCompactLayout {
+                    Text(ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner"))
+                        .font(.system(size: 14, weight: .bold))
+                }
                 Spacer(minLength: 0)
                 ProgressView().controlSize(.small)
+                if usesCompactLayout { Spacer(minLength: 0) }
             }
             .foregroundStyle(ATHLTHTheme.mutedText)
             .frame(height: usesCompactLayout ? 44 : 75, alignment: .center)
             .padding(.top, usesCompactLayout ? 0 : 2)
         } else if usesCompactLayout {
-            HStack {
-                Text(ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner"))
-                    .font(.subheadline.weight(.semibold))
-                Spacer(minLength: 8)
-                NavigationLink {
-                    SocialHubView(initialTab: .discover)
-                } label: {
-                    Label(ATHLTHLocalization.choose(english: "Find friends", norwegian: "Finn venner"), systemImage: "person.badge.plus")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 10)
-            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
+            compactEmptyRow
         } else {
             VStack(alignment: .leading, spacing: 9) {
                 Text(showsFriendsOnlyHeading
@@ -1102,8 +1095,6 @@ struct HomeActiveFriendsStrip: View {
         let compact = usesCompactLayout
         let avatarSize = compact ? ATHLTHFriendsStripLayout.compactAvatarSize
             : ATHLTHFriendsStripLayout.avatarSize(for: width)
-        let mutual = social.isMutualFollow(friend.userID)
-        let hasVisibleStatus = mutual && (realtime.isTrainingNow(friend.userID) || realtime.isOnline(friend.userID))
         return Button {
             selectedFriendID = friend.userID
         } label: {
@@ -1112,12 +1103,8 @@ struct HomeActiveFriendsStrip: View {
                     profile: friend, size: avatarSize
                 )
                 .frame(width: avatarSize + 10, height: avatarSize + 10)
-                .overlay {
-                    if !hasVisibleStatus {
-                        Circle().strokeBorder(ATHLTHTheme.mutedText.opacity(0.30), lineWidth: 1.5)
-                            .allowsHitTesting(false)
-                    }
-                }
+                // Only the shared live-status avatar draws a ring.
+                // Offline friends have no decorative outline.
 
                 if !compact {
                     statusLabel(friend)
