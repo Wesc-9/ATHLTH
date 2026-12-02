@@ -730,6 +730,16 @@ final class AppSettingsStore: ObservableObject {
         SpotifyPlaylistReference? { didSet { persist() } }
     @Published var spotifyQuickPlaylistTwo:
         SpotifyPlaylistReference? { didSet { persist() } }
+    static let spotifyShortcutEmojiOptions = ["🎵", "⚡", "🔥", "🏃", "🚶", "💪", "🏋️", "🎧", "🎸", "🎹", "🎶", "🚀", "🌿", "☀️", "🌙", "❤️", "🏔️", "🏆", "🧘", "🥁"]
+    @Published var spotifyQuickPlaylistOneEmoji: String { didSet { persist() } }
+    @Published var spotifyQuickPlaylistTwoEmoji: String { didSet { persist() } }
+
+    static func resolvedSpotifyShortcutEmoji(_ value: String?, index: Int) -> String {
+        guard let value, spotifyShortcutEmojiOptions.contains(value) else {
+            return index == 1 ? "🎵" : "⚡"
+        }
+        return value
+    }
 
     var interfaceLocale: Locale {
         var components =
@@ -1335,6 +1345,12 @@ final class AppSettingsStore: ObservableObject {
         spotifyQuickPlaylistTwo = Self.savedSpotifyPlaylist(
             defaults, key: "settings.spotifyQuickPlaylistTwo"
         )
+        spotifyQuickPlaylistOneEmoji = Self.resolvedSpotifyShortcutEmoji(
+            defaults.string(forKey: "settings.spotifyQuickPlaylistOneEmoji"), index: 1
+        )
+        spotifyQuickPlaylistTwoEmoji = Self.resolvedSpotifyShortcutEmoji(
+            defaults.string(forKey: "settings.spotifyQuickPlaylistTwoEmoji"), index: 2
+        )
         watchConnected = defaults.object(forKey: "settings.watchConnected") as? Bool ?? false
         spotifyConnected =
             defaults.object(
@@ -1708,6 +1724,8 @@ final class AppSettingsStore: ObservableObject {
             spotifyQuickPlaylistTwo, defaults: defaults,
             key: "settings.spotifyQuickPlaylistTwo"
         )
+        defaults.set(spotifyQuickPlaylistOneEmoji, forKey: "settings.spotifyQuickPlaylistOneEmoji")
+        defaults.set(spotifyQuickPlaylistTwoEmoji, forKey: "settings.spotifyQuickPlaylistTwoEmoji")
         defaults.set(watchConnected, forKey: "settings.watchConnected")
         defaults.set(spotifyConnected, forKey: "settings.spotifyConnected")
         defaults.set(homeAssistantConnected, forKey: "settings.homeAssistantConnected")
