@@ -1658,7 +1658,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// A completed set can be reviewed but is never implicitly repeated.
     @discardableResult
     func selectSetForNow(exerciseID: UUID, setID: UUID) -> Bool {
-        guard let initialWorkout = activeWorkout,
+        guard !isManuallyPaused, let initialWorkout = activeWorkout,
               let exerciseIndex = initialWorkout.exercises.firstIndex(where: {
                   $0.id == exerciseID
               }),
@@ -3446,6 +3446,7 @@ final class StrengthWorkoutStore: ObservableObject {
         recordsWeight: Bool? = nil,
         openEndedTime: Bool = false
     ) {
+        guard !isManuallyPaused else { return }
         finalizeActualRestIfNeeded()
         guard var workout = activeWorkout else { return }
         isFreeTrainingBetweenExercises = false
@@ -5544,6 +5545,7 @@ final class StrengthWorkoutStore: ObservableObject {
     func addExtraSetToCurrentExercise()
         -> Bool {
         guard
+            !isManuallyPaused,
             var workout = activeWorkout,
             workout.exercises.indices
                 .contains(
@@ -5944,7 +5946,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// replay because duplicate/stale commands are rejected by set indices.
     @discardableResult
     func skipCurrentSet() -> Bool {
-        guard var workout = activeWorkout,
+        guard !isManuallyPaused, var workout = activeWorkout,
               workout.exercises.indices.contains(currentExerciseIndex),
               workout.exercises[currentExerciseIndex].sets.indices.contains(currentSetIndex),
               !workout.exercises[currentExerciseIndex].sets[currentSetIndex].isResolved
