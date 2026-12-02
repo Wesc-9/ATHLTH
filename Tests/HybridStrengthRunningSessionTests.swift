@@ -46,6 +46,34 @@ final class HybridStrengthRunningSessionTests: XCTestCase {
     }
 
     @MainActor
+    func testManualPauseFreezesPhoneHybridIntervalAndPreservesRecording() throws {
+        let store = StrengthWorkoutStore()
+        defer { store.discardActiveWorkout() }
+        store.start(session: emptyStrengthPlan(), watchSessionID: nil,
+            trackingMode: .advanced, captureDevice: .iPhone)
+        let original = try XCTUnwrap(store.activeWorkout)
+        let run = try XCTUnwrap(ATHLTHHybridWorkoutLaunchPlan.quickTreadmillPart(minutes: 12))
+        XCTAssertTrue(store.appendWorkoutDuringSession(run, startNow: true))
+        let timer = try XCTUnwrap(store.currentTimedSetCountdown)
+        let started = try XCTUnwrap(timer.resumedAt)
+        let pause = started.addingTimeInterval(60)
+        XCTAssertTrue(store.supportsManualWorkoutPause)
+        store.toggleManualWorkoutPause(expectedID: original.id, at: pause)
+        let frozen = try XCTUnwrap(store.currentTimedSetCountdown)
+        XCTAssertFalse(frozen.isRunning)
+        XCTAssertEqual(frozen.remaining(at: pause.addingTimeInterval(900)), 660, accuracy: 0.01)
+        store.advanceEmbeddedIntervalIfNeeded(at: pause.addingTimeInterval(900))
+        XCTAssertEqual(store.currentSet?.id, timer.setID)
+        XCTAssertEqual(store.activeWorkout?.totalCompletedSets, 0)
+        let resume = pause.addingTimeInterval(900)
+        store.toggleManualWorkoutPause(expectedID: original.id, at: resume)
+        let resumed = try XCTUnwrap(store.currentTimedSetCountdown)
+        XCTAssertTrue(resumed.isRunning)
+        XCTAssertEqual(resumed.remaining(at: resume.addingTimeInterval(30)), 630, accuracy: 0.01)
+        XCTAssertEqual(store.activeWorkout?.id, original.id)
+    }
+
+    @MainActor
     func testQuickTreadmillSwitchKeepsOriginalStrengthRecording() throws {
         let store = StrengthWorkoutStore()
         let watchID = UUID()
