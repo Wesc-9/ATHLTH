@@ -98,11 +98,17 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
         }
     }
 
+    private struct Deletion: Codable {
+        let user_id: UUID
+        let workout_id: UUID
+    }
+
     private static var syncingAccounts = Set<UUID>()
     private let client = SupabaseEnvironment.client
     private var accountID: UUID?
     private var task: Task<Void, Never>?
     private var lastSyncedLocalIDs: Set<UUID>?
+    private var lastSyncedDeletionIDs: Set<UUID>?
     private var accountGeneration = UUID()
     private var pendingSync = false
 
@@ -123,6 +129,7 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
         isBusy = false
         lastSuccessfulSync = nil
         lastSyncedLocalIDs = nil
+        lastSyncedDeletionIDs = nil
         status = id == nil ? ATHLTHLocalization.choose(english: "Sign in to sync training history.", norwegian: "Logg inn for å synkronisere treningshistorikken.") :
             ATHLTHLocalization.choose(english: "Strength training history syncs automatically with your account.", norwegian: "Styrkehistorikken synkroniseres automatisk med kontoen din.")
     }
@@ -154,7 +161,8 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
         // completed workouts bypass this delay and publish promptly.
         if !force, let lastSuccessfulSync,
            Date().timeIntervalSince(lastSuccessfulSync) < 60,
-           lastSyncedLocalIDs == Set(strength.workoutHistory.map(\.id)) {
+           lastSyncedLocalIDs == Set(strength.workoutHistory.map(\.id)),
+           lastSyncedDeletionIDs == StrengthWorkoutStore.deletedHistoryIDs(for: owner) {
             return
         }
 
@@ -179,10 +187,40 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
         }
 
         do {
+            // Read durable deletions first. If the new schema is unavailable,
+            // fail closed: do not upload stale records or claim full sync.
+            let pageSize = 200
+            var remoteDeletions = Set<UUID>()
+            var deletionOffset = 0
+            while true {
+                let page: [Deletion] = try await client.from("account_strength_workout_deletions")
+                    .select("user_id,workout_id").eq("user_id", value: owner)
+                    .order("workout_id", ascending: true)
+                    .range(from: deletionOffset, to: deletionOffset + pageSize - 1).execute().value
+                guard ownsSync() else { return }
+                remoteDeletions.formUnion(page.filter { $0.user_id == owner }.map(\.workout_id))
+                deletionOffset += page.count
+                if page.count < pageSize { break }
+            }
+            _ = try strength.applyAccountHistoryDeletions(remoteDeletions, for: owner)
+            let localDeletions = StrengthWorkoutStore.deletedHistoryIDs(for: owner)
+            var pendingDeletes = 0
+            for id in localDeletions.subtracting(remoteDeletions).sorted(by: { $0.uuidString < $1.uuidString }) {
+                guard ownsSync() else { return }
+                do {
+                    try await client.from("account_strength_workout_deletions")
+                        .insert(Deletion(user_id: owner, workout_id: id)).execute()
+                    guard ownsSync() else { return }
+                    remoteDeletions.insert(id)
+                } catch {
+                    // A concurrent device may already have deleted this ID.
+                    // The next read confirms it; never drop the local marker.
+                    pendingDeletes += 1
+                }
+            }
             // First fetch every page; a truncated listing must never cause
             // a server record to be treated as missing or deleted.
             var remote: [Record] = []
-            let pageSize = 200
             while true {
                 let page: [Record] = try await client
                     .from("account_strength_workout_sync")
@@ -239,14 +277,16 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
             let added = try strength.mergeAccountSyncedWorkouts(
                 downloads, for: owner
             )
-            if pendingUploads > 0 {
+            let currentDeletions = StrengthWorkoutStore.deletedHistoryIDs(for: owner)
+            if pendingUploads > 0 || pendingDeletes > 0 || !currentDeletions.isSubset(of: remoteDeletions) {
                 // Do not claim an incomplete upload is fully synchronized.
                 lastSuccessfulSync = nil
                 lastSyncedLocalIDs = nil
-                status = ATHLTHLocalization.choose(english: "\(pendingUploads) completed workouts will retry sync. ", norwegian: "\(pendingUploads) fullførte økter venter på nytt synkroniseringsforsøk. ") +
-                    "\(added) received."
+                lastSyncedDeletionIDs = nil
+                status = ATHLTHLocalization.choose(english: "Training history changes are waiting for synchronization. Local changes are safe.", norwegian: "Endringer i treningshistorikken venter på synkronisering. Lokale endringer er bevart.")
             } else {
                 lastSuccessfulSync = Date()
+                lastSyncedDeletionIDs = currentDeletions
                 lastSyncedLocalIDs = Self.consideredLocalIDs(
                     captured: Set(local.map(\.id)), remote: remoteIDs,
                     current: Set(strength.workoutHistory.map(\.id))

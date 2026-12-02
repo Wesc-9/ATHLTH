@@ -6387,6 +6387,30 @@ final class StrengthWorkoutStore: ObservableObject {
         }
     }
 
+    /// Apply verified owner-scoped cloud deletion IDs without touching Apple Health.
+    @discardableResult
+    func applyAccountHistoryDeletions(_ ids: Set<UUID>, for owner: UUID) throws -> Int {
+        guard accountID == owner, !loadingAccount else { throw AccountSyncMergeError.accountChanged }
+        guard !ids.isEmpty else { return 0 }
+        let previous = Self.deletedHistoryIDs(for: owner)
+        let combined = previous.union(ids)
+        if previous != combined {
+            try AccountLocalStorage.writeChecked(combined, name: "strengthDeletedHistoryIDs", userID: owner)
+        }
+        let remaining = workoutHistory.filter { !combined.contains($0.id) }
+        let removed = workoutHistory.count - remaining.count
+        if removed > 0 {
+            try AccountLocalStorage.writeChecked(remaining, name: "strengthHistory", userID: owner)
+            workoutHistory = remaining
+        }
+        if let completedWorkout, combined.contains(completedWorkout.id) { self.completedWorkout = nil }
+        if let receipt = StrengthWorkoutCompletionJournal.read(userID: owner), combined.contains(receipt.id) {
+            StrengthWorkoutCompletionJournal.remove(userID: owner)
+        }
+        if removed > 0 { ATHLTHTrainingDataChangeSignal.post(userID: owner) }
+        return removed
+    }
+
     func removeWorkoutFromHistory(
         matching workoutIDs: Set<UUID>
     ) {
