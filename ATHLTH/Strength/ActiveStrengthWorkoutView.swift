@@ -89,7 +89,10 @@ struct ActiveStrengthWorkoutView: View {
     @State private var liveHistoryExerciseName: String = ""
     @State private var liveHistoryReferenceID: UUID?
     @State private var showingWorkoutReview = false
-    @State private var activeSummaryWorkoutID: UUID?
+    private var activeSummaryWorkoutID: UUID? {
+        get { strength.activeSummaryWorkoutID }
+        nonmutating set { strength.setActiveSummaryWorkoutID(newValue) }
+    }
     @State private var showingExerciseQueue = false
     @State private var isolatedSetID: UUID?
     @State private var showingSpotifyControls = false
@@ -658,7 +661,6 @@ struct ActiveStrengthWorkoutView: View {
             ) { oldValue, newValue in
                 updateScreenAwakeState()
                 isolatedSetID = nil
-                activeSummaryWorkoutID = nil
 
                 guard oldValue != nil,
                       newValue == nil
@@ -693,7 +695,7 @@ struct ActiveStrengthWorkoutView: View {
             .onReceive(
                 Timer.publish(every: 1, on: .main, in: .common).autoconnect()
             ) { timestamp in
-                guard !strength.isManuallyPaused else { return }
+                guard !strength.isManuallyPaused, !strength.isPhoneRecoveryPending else { return }
                 if strength.controlsEmbeddedHybridClockOnIPhone &&
                     strength.currentExercise?.isEmbeddedRunningInterval == true {
                     strength.advanceEmbeddedIntervalIfNeeded(at: timestamp)
@@ -755,7 +757,6 @@ struct ActiveStrengthWorkoutView: View {
                 focusedExerciseMediaIndex = 0
                 showingExerciseInstructions = false
                 showingWorkoutReview = false
-                activeSummaryWorkoutID = nil
                 announceNextExerciseIfNeeded(previousIndex: oldValue)
                 evaluateCustomStrengthEvents()
             }
@@ -1098,7 +1099,7 @@ struct ActiveStrengthWorkoutView: View {
     /// Watch-owned workouts have their own authoritative voice scheduler.
     @MainActor
     private func evaluateCustomStrengthEvents(restOnly: Bool = false) {
-        guard !finishInProgress, !strength.isManuallyPaused,
+        guard !finishInProgress, !strength.isManuallyPaused, !strength.isPhoneRecoveryPending,
               let workout = strength.activeWorkout,
               workout.captureDevice == .iPhone,
               let config = workout.advancedConfiguration?.audioCoach,
@@ -3406,7 +3407,7 @@ struct ActiveStrengthWorkoutView: View {
             ATHLTHLocalization.choose(english: "\(workout.totalCompletedSets) completed sets", norwegian: "\(workout.totalCompletedSets) fullførte sett")
         ]
         return TimelineView(.periodic(from: .now, by: 1)) { context in
-            let now = workout.manualPausedAt ?? context.date
+            let now = [workout.manualPausedAt, strength.recoveredCheckpointSavedAt].compactMap { $0 }.min() ?? context.date
             let ongoing = projection.ongoingRestSeconds(startedAt: strength.restStartedAt, at: now)
             let total = strength.elapsedSessionSeconds(for: workout, at: now)
             let recorded = min(max(projection.recordedRestSeconds, 0), total)
@@ -3425,7 +3426,7 @@ struct ActiveStrengthWorkoutView: View {
                     activeSummaryWorkoutID = nil
                 } : nil,
                 onFinish: { showingFinishConfirmation = true },
-                recordingPaused: strength.isManuallyPaused,
+                recordingPaused: strength.isManuallyPaused || strength.isPhoneRecoveryPending,
                 onToggleRecordingPause: strength.supportsManualWorkoutPause ? {
                     strength.toggleManualWorkoutPause(expectedID: workout.id)
                 } : nil,
