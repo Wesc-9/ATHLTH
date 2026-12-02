@@ -67,6 +67,8 @@ on:
       # detects iPad compile/launch regressions without waiting for the
       # full several-thousand-case iPhone test suite.
     paths:
+      - Tests/**
+      - UITests/**
       - ATHLTH/Planning/ATHLTHIntervalGroupAdjustmentView.swift
       - ATHLTH/Planning/ATHLTHPlannedWorkoutStudioView.swift
       - ATHLTH/Planning/ATHLTHIntervalRecipeEditing.swift

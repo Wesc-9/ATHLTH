@@ -248,6 +248,7 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
     }
 
     func refresh(_ sourceID: UUID, quiet: Bool = false) async {
+        guard let owner = client.auth.currentUser?.id else { return }
         latestRequestedSourceID = sourceID
         if refreshInFlight {
             pendingRefreshSourceID = sourceID
@@ -275,15 +276,16 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
                 .limit(1)
                 .execute()
                 .value
-            guard !Task.isCancelled,
+            guard !Task.isCancelled, client.auth.currentUser?.id == owner,
                   latestRequestedSourceID == sourceID else { return }
+            guard rows.first.map({ $0.ownerID == owner || $0.partnerID == owner }) ?? true else { return }
             apply(rows.first)
             guard !isWithdrawn(sourceID) else { return }
             if errorMessage != nil { errorMessage = nil }
         } catch is CancellationError {
             return
         } catch {
-            guard !Task.isCancelled,
+            guard !Task.isCancelled, client.auth.currentUser?.id == owner,
                   latestRequestedSourceID == sourceID else { return }
             if !quiet { errorMessage = error.localizedDescription }
         }
@@ -294,7 +296,9 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         _ proposed: PlannedSession,
         basedOn originalRevision: Int
     ) async -> Bool {
-        guard let current = draft, !isWorking,
+        guard let owner = client.auth.currentUser?.id,
+              let current = draft, !isWorking,
+              current.ownerID == owner || current.partnerID == owner,
               proposed.id == current.sourceWorkoutID,
               current.revision == originalRevision else {
             errorMessage = ATHLTHLocalization.choose(
@@ -314,6 +318,7 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
                     snapshot: try Self.encode(proposed)
                 )
             ).execute().value
+            guard !Task.isCancelled, client.auth.currentUser?.id == owner else { return false }
             // The RPC returns the authoritative new revision. No follow-up
             // SELECT is needed just to reflect the athlete's own edit.
             apply(updated)
@@ -422,6 +427,8 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var presence: [RoomPresence] = []
     @State private var history: [RoomRevision] = []
     @State private var roomDataError: String?
+    @State private var refreshingRoomData = false
+    @State private var refreshingPace = false
     @State private var showingGuestLobby = false
     @State private var openingReady = false
     @State private var meetingEdit: MeetingEdit?
@@ -479,7 +486,8 @@ struct TrainTogetherLiveDraftRoomView: View {
             ?? tr("Name unavailable", "Navn ikke tilgjengelig")
     }
     private var canEdit: Bool {
-        guard let draft = live.draft, draft.cancelledAt == nil,
+        guard session.signedIn, SupabaseEnvironment.client.auth.currentUser?.id == session.profile.userID,
+              let draft = live.draft, draft.cancelledAt == nil,
               !live.isWithdrawn(sourceWorkoutID),
               draft.ownerID == session.profile.userID || draft.partnerID == session.profile.userID else { return false }
         guard matchingSession?.coordinatedStartAt == nil,
@@ -724,8 +732,13 @@ struct TrainTogetherLiveDraftRoomView: View {
                 Task { await updateRoomPresence("away") }
             }
         }
+        .onChange(of: session.profile.userID) { _, _ in dismiss() }
+        .onChange(of: session.signedIn) { _, signedIn in if !signedIn { dismiss() } }
         .onChange(of: live.draft?.revision) { _, _ in
-            guard let updated = live.workout,
+            guard session.signedIn, SupabaseEnvironment.client.auth.currentUser?.id == session.profile.userID,
+                  let draft = live.draft,
+                  draft.ownerID == session.profile.userID || draft.partnerID == session.profile.userID,
+                  let updated = live.workout,
                   let local = session.standalonePlannedSessions.first(where: {
                       isOwner ? $0.id == updated.id : $0.sharedSourceSessionID == sourceWorkoutID &&
                           $0.sharedSourceOwnerID == live.draft?.ownerID
@@ -954,6 +967,11 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     @MainActor private func refreshPace() async {
+        let owner = session.profile.userID
+        guard !refreshingPace, session.signedIn,
+              SupabaseEnvironment.client.auth.currentUser?.id == owner else { return }
+        refreshingPace = true
+        defer { refreshingPace = false }
         let trace = ATHLTHPerformance.begin("LobbyPaceRefresh")
         defer { ATHLTHPerformance.end("LobbyPaceRefresh", id: trace) }
         do {
@@ -969,7 +987,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .order("revision", ascending: false).limit(1).execute().value
             } else { proposals = [] }
             let gate = try await ATHLTHLobbyPaceGate.load(sourceWorkoutID)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
+                  SupabaseEnvironment.client.auth.currentUser?.id == owner else { return }
             // Preserve server freshness and permissions, but avoid publishing
             // unchanged goal rows and status values at the polling cadence.
             let orderedGoals = rows.sorted { $0.userID.uuidString < $1.userID.uuidString }
@@ -980,7 +999,8 @@ struct TrainTogetherLiveDraftRoomView: View {
             if !paceLoaded { paceLoaded = true }
             if paceError != nil { paceError = nil }
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
+                  SupabaseEnvironment.client.auth.currentUser?.id == owner else { return }
             // Do not retain another athlete's previously visible pace if
             // their visibility has changed and refresh cannot be verified.
             paceGoals = []
@@ -1227,6 +1247,11 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     @MainActor private func refreshRoomData() async {
+        let owner = session.profile.userID
+        guard !refreshingRoomData, session.signedIn,
+              SupabaseEnvironment.client.auth.currentUser?.id == owner else { return }
+        refreshingRoomData = true
+        defer { refreshingRoomData = false }
         let trace = ATHLTHPerformance.begin("LobbyRoomRefresh")
         defer { ATHLTHPerformance.end("LobbyRoomRefresh", id: trace) }
         do {
@@ -1235,7 +1260,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                 .eq("source_workout_id", value: sourceWorkoutID).execute().value
             let updatedHistory: [RoomRevision] = try await client.from("social_workout_room_history").select()
                 .eq("source_workout_id", value: sourceWorkoutID).order("revision", ascending: false).limit(100).execute().value
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
+                  client.auth.currentUser?.id == owner else { return }
             // Freshness timestamps remain part of the equality check.
             let orderedPresence = updatedPresence.sorted { $0.userID.uuidString < $1.userID.uuidString }
             if presence != orderedPresence { presence = orderedPresence }
@@ -1718,7 +1744,7 @@ struct TrainTogetherRoomChat: View {
     }
 
     @MainActor private func refresh() async {
-        guard !loading else { return }
+        guard !loading, client.auth.currentUser?.id == userID else { return }
         loading = true
         defer { loading = false }
         do {
@@ -1727,7 +1753,7 @@ struct TrainTogetherRoomChat: View {
                 .eq("source_workout_id", value: sourceID)
                 .order("created_at", ascending: false)
                 .limit(limit).execute().value
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
             let updated = Array(rows.reversed())
             if messages != updated { messages = updated }
         } catch is CancellationError {
@@ -1736,7 +1762,8 @@ struct TrainTogetherRoomChat: View {
 
     @MainActor private func send() async {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canSend, !sending, !text.isEmpty, text.count <= 2000 else { return }
+        guard canSend, !sending, !text.isEmpty, text.count <= 2000,
+              client.auth.currentUser?.id == userID else { return }
         sending = true
         error = nil
         defer { sending = false }
@@ -1745,6 +1772,7 @@ struct TrainTogetherRoomChat: View {
                 .insert(TrainTogetherRoomMessageInsert(id: UUID(), sourceWorkoutID: sourceID,
                                                        senderID: userID, body: text))
                 .execute()
+            guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
             input = ""
             await refresh()
         } catch { self.error = error.localizedDescription }

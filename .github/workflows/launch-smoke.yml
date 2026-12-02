@@ -69,6 +69,8 @@ on:
       - release/v3.1.1
       - release/v3.1.2
     paths:
+      - Tests/**
+      - UITests/**
       - ATHLTH/**/*.swift
       - ATHLTHWidgets/**/*.swift
       - Shared/ATHLTHBrandMark.swift
