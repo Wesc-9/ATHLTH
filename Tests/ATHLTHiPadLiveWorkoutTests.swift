@@ -1259,6 +1259,30 @@ final class ATHLTHiPadLiveWorkoutTests: XCTestCase {
         XCTAssertNil(ATHLTHGymModeClock.countdown(frame, at: now))
     }
 
+    func testIPadControlRequiresFreshSnapshotAndCompatiblePauseState() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        var frame = snapshot(capturedAt: now)
+        let policy = ATHLTHiPadLiveMetrics.self
+        XCTAssertFalse(policy.permitsControl(.pause, snapshot: frame, at: now))
+        frame.controlGrantID = UUID()
+        frame.supportedControls = [.pause, .resume, .next, .skipRest, .end]
+        XCTAssertTrue(policy.permitsControl(.pause, snapshot: frame, at: now))
+        XCTAssertTrue(policy.permitsControl(.next, snapshot: frame, at: now))
+        XCTAssertFalse(policy.permitsControl(.resume, snapshot: frame, at: now))
+        XCTAssertFalse(policy.permitsControl(.end, snapshot: frame, at: now.addingTimeInterval(15)))
+        XCTAssertFalse(policy.permitsControl(.pause, snapshot: frame, at: now.addingTimeInterval(-6)))
+        frame.paused = true
+        XCTAssertFalse(policy.permitsControl(.pause, snapshot: frame, at: now))
+        XCTAssertFalse(policy.permitsControl(.next, snapshot: frame, at: now))
+        XCTAssertFalse(policy.permitsControl(.skipRest, snapshot: frame, at: now))
+        XCTAssertTrue(policy.permitsControl(.resume, snapshot: frame, at: now))
+        XCTAssertTrue(policy.permitsControl(.end, snapshot: frame, at: now))
+        frame.paused = nil
+        XCTAssertFalse(policy.permitsControl(.pause, snapshot: frame, at: now))
+        frame.capturedAt = nil
+        XCTAssertFalse(policy.permitsControl(.end, snapshot: frame, at: now))
+    }
+
     func testRemoteControlRequiresOriginalAccountSessionDeviceGrantAndFreshCommand() {
         let now = Date(timeIntervalSince1970: 1_900_000_000)
         let account = UUID(), session = UUID(), grant = UUID()
