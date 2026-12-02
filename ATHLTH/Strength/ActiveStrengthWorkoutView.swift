@@ -97,6 +97,8 @@ struct ActiveStrengthWorkoutView: View {
     @State private var isolatedSetID: UUID?
     @State private var showingSpotifyControls = false
     @State private var showingLiveAddActions = false
+    @State private var expandedLiveTrainingForms = false
+    @State private var liveTrainingFormRequest: LiveStrengthTrainingFormRequest?
     @State private var showingStrengthAudioCoachSettings = false
     @State private var showingNextExerciseDetails = false
     @State private var showingOmitRemainingSetsConfirmation = false
@@ -242,6 +244,9 @@ struct ActiveStrengthWorkoutView: View {
                 }
                 .environmentObject(appSession)
                 .environmentObject(runningWorkoutLibrary)
+            }
+            .sheet(item: $liveTrainingFormRequest.keepingPresentedItemWhenInactive(scenePhase)) { request in
+                liveTrainingFormBuilder(request)
             }
             .sheet(isPresented: $showingLiveExerciseHistory.keepingPresentedWhenInactive(scenePhase)) {
                 NavigationStack {
@@ -957,7 +962,8 @@ struct ActiveStrengthWorkoutView: View {
             }
         }
         .overlayPreferenceValue(ATHLTHLiveAddMenuAnchor.self) { anchor in
-            if showingLiveAddActions, let anchor, let workoutID = strength.activeWorkout?.id {
+            if showingLiveAddActions, let anchor, let workout = strength.activeWorkout {
+                let workoutID = workout.id
                 GeometryReader { geometry in
                     let frame = ATHLTHLiveAddMenuLayout.frame(
                         anchor: geometry[anchor], container: geometry.size)
@@ -966,16 +972,31 @@ struct ActiveStrengthWorkoutView: View {
                             .contentShape(Rectangle())
                             .onTapGesture { closeLiveAddMenu() }
                             .accessibilityHidden(true)
-                        ATHLTHLiveAddMenu(
-                            actions: [.exercise, .workout],
+                        ATHLTHLiveWorkoutActionMenu(
+                            actions: liveAddChoices(workout),
+                            title: { $0.title },
+                            subtitle: { $0.subtitle },
+                            symbol: { $0.symbol },
                             onSelect: { action in
-                                showingLiveAddActions = false
                                 guard strength.activeWorkout?.id == workoutID,
-                                      !finishInProgress, !strength.isManuallyPaused else { return }
+                                      !finishInProgress, !strength.isManuallyPaused,
+                                      !strength.isPhoneRecoveryPending else {
+                                    closeLiveAddMenu()
+                                    return
+                                }
+                                if action == .forms {
+                                    expandedLiveTrainingForms.toggle()
+                                    return
+                                }
+                                showingLiveAddActions = false
+                                expandedLiveTrainingForms = false
                                 switch action {
                                 case .exercise: showingExerciseLibrary = true
-                                case .workout: showingAppendWorkout = true
-                                case .reorder: return
+                                case .workout, .intervals: showingAppendWorkout = true
+                                case .forms: break
+                                default:
+                                    guard workout.captureDevice == .iPhone, let kind = action.groupKind else { return }
+                                    liveTrainingFormRequest = .init(workoutID: workoutID, kind: kind)
                                 }
                             },
                             onClose: { closeLiveAddMenu() }
@@ -990,6 +1011,8 @@ struct ActiveStrengthWorkoutView: View {
         }
         .onChange(of: strength.activeWorkout?.id) { _, _ in
             showingLiveAddActions = false
+            expandedLiveTrainingForms = false
+            liveTrainingFormRequest = nil
         }
         .onChange(of: finishInProgress) { _, finishing in
             if finishing {
@@ -1053,7 +1076,49 @@ struct ActiveStrengthWorkoutView: View {
         }
     }
 
+    private func liveAddChoices(_ workout: StrengthWorkoutLog) -> [LiveStrengthAddChoice] {
+        var choices: [LiveStrengthAddChoice] = [.exercise, .workout]
+        if usesSimplePresentation(workout) {
+            choices.append(.forms)
+            guard expandedLiveTrainingForms else { return choices }
+        }
+        choices.append(.intervals)
+        // Watch-owned sessions may append existing supported recipes;
+        // ad-hoc timed-group creation needs the phone-owned group clock.
+        if workout.captureDevice == .iPhone {
+            choices += [.superset, .circuit, .emom, .amrap, .dropSet]
+        }
+        return choices
+    }
+
+    @ViewBuilder
+    private func liveTrainingFormBuilder(_ request: LiveStrengthTrainingFormRequest) -> some View {
+        if strength.activeWorkout?.id == request.workoutID {
+            NavigationStack {
+                WorkoutTemplateBuilderView(
+                    initialTitle: request.kind.title,
+                    initialQuickAdd: request.kind.rawValue,
+                    draftContext: "active-form-\(request.workoutID.uuidString)-\(request.kind.rawValue)",
+                    initialActivity: .strength,
+                    initialStudioAdvanced: true,
+                    onAddStandalone: { session in
+                        guard strength.activeWorkout?.id == request.workoutID,
+                              !strength.isManuallyPaused, !strength.isPhoneRecoveryPending,
+                              !finishInProgress else { return false }
+                        return strength.appendWorkoutDuringSession(session, startNow: false)
+                    },
+                    saveButtonTitle: ATHLTHLocalization.choose(english: "Add to workout", norwegian: "Legg til i økten")
+                )
+                .environmentObject(appSession)
+                .environmentObject(exerciseLibrary)
+                .environmentObject(settings)
+                .environmentObject(strength)
+            }
+        }
+    }
+
     private func closeLiveAddMenu() {
+        expandedLiveTrainingForms = false
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
             showingLiveAddActions = false
         }
@@ -10444,6 +10509,53 @@ private struct StrengthExerciseSwapView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+private struct LiveStrengthTrainingFormRequest: Identifiable {
+    let workoutID: UUID
+    let kind: WorkoutBlockGroupKind
+    var id: String { "\(workoutID.uuidString)-\(kind.rawValue)" }
+}
+
+private enum LiveStrengthAddChoice: String, Identifiable {
+    case exercise, workout, forms, intervals, superset, circuit, emom, amrap, dropSet
+    var id: String { rawValue }
+    var groupKind: WorkoutBlockGroupKind? {
+        switch self {
+        case .intervals: return .intervals
+        case .superset: return .superset
+        case .circuit: return .circuit
+        case .emom: return .emom
+        case .amrap: return .amrap
+        case .dropSet: return .dropSet
+        default: return nil
+        }
+    }
+    var title: String {
+        if let groupKind { return groupKind.title }
+        switch self {
+        case .exercise: return ATHLTHLiveAddAction.exercise.title
+        case .workout: return ATHLTHLiveAddAction.workout.title
+        default: return ATHLTHLocalization.choose(english: "Training forms", norwegian: "Treningsformer")
+        }
+    }
+    var subtitle: String {
+        switch self {
+        case .exercise: return ATHLTHLiveAddAction.exercise.subtitle
+        case .workout: return ATHLTHLiveAddAction.workout.subtitle
+        case .forms: return ATHLTHLocalization.choose(english: "Intervals and strength modes", norwegian: "Intervaller og styrkemoduser")
+        case .intervals: return ATHLTHLocalization.choose(english: "Choose an interval session", norwegian: "Velg en intervalløkt")
+        default: return ATHLTHLocalization.choose(english: "Build and queue a training group", norwegian: "Bygg og legg treningsgruppe i kø")
+        }
+    }
+    var symbol: String {
+        if let groupKind { return groupKind.symbol }
+        switch self {
+        case .exercise: return ATHLTHLiveAddAction.exercise.symbol
+        case .workout: return ATHLTHLiveAddAction.workout.symbol
+        default: return "square.stack.3d.up"
         }
     }
 }
