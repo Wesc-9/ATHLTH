@@ -7702,6 +7702,7 @@ struct WorkoutTemplateBuilderView: View {
                             .font(.subheadline.weight(.medium))
                     }
                     .disabled(quickStartBusy)
+                    .accessibilityIdentifier("athlth-workout-studio-cancel")
                 }
             }
             .sheet(

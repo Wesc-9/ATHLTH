@@ -61,7 +61,14 @@ final class ATHLTHPlannedStudioActions {
 
     @discardableResult
     func perform(_ action: ATHLTHPlannedStudioAction) -> Bool {
-        dispatch(action)
+        switch action {
+        case .dropLibraryExercise where !canDropLibraryExercise,
+             .nativeMove where !canMoveNativeBlock,
+             .inspectInterval where !canInspectInterval:
+            return false
+        default:
+            return dispatch(action)
+        }
     }
 }
 

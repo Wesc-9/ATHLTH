@@ -118,4 +118,52 @@ final class ATHLTHStudioAdaptiveWorkspaceTests: XCTestCase {
         XCTAssertFalse(ATHLTHStudioWorkspaceLayout.usesDetailRail(width: .nan, accessibility: false))
     }
 
+
+    @MainActor
+    func testPlannedStudioDispatcherPreservesDropReturnAndPayload() {
+        let id = UUID(), target = UUID()
+        var delivered = 0
+        let actions = ATHLTHPlannedStudioActions(
+            canDropLibraryExercise: true, canMoveNativeBlock: true, canInspectInterval: true
+        ) { action in
+            delivered += 1
+            switch action {
+            case let .dropLibraryExercise(actualID, phase, actualTarget):
+                XCTAssertEqual(actualID, id)
+                XCTAssertEqual(phase, .main)
+                XCTAssertEqual(actualTarget, target)
+                return true
+            case let .nativeMove(actualID, phase, actualTarget):
+                XCTAssertEqual(actualID, id)
+                XCTAssertEqual(phase, .warmup)
+                XCTAssertNil(actualTarget)
+                return false
+            default:
+                XCTFail("Unexpected action")
+                return false
+            }
+        }
+        XCTAssertTrue(actions.perform(.dropLibraryExercise(id, .main, target)))
+        XCTAssertFalse(actions.perform(.nativeMove(id, .warmup, nil)))
+        XCTAssertEqual(delivered, 2)
+    }
+
+    @MainActor
+    func testPlannedStudioDispatcherBlocksUnavailablePresentationActions() {
+        var delivered = 0
+        let actions = ATHLTHPlannedStudioActions(
+            canDropLibraryExercise: false, canMoveNativeBlock: false, canInspectInterval: false
+        ) { action in
+            delivered += 1
+            if case .addIntervals(.main) = action { return true }
+            XCTFail("Unavailable action reached the editor")
+            return false
+        }
+        XCTAssertFalse(actions.perform(.dropLibraryExercise(UUID(), .main, nil)))
+        XCTAssertFalse(actions.perform(.nativeMove(UUID(), .main, nil)))
+        XCTAssertFalse(actions.perform(.inspectInterval(UUID(), true)))
+        XCTAssertTrue(actions.perform(.addIntervals(.main)))
+        XCTAssertEqual(delivered, 1)
+    }
+
 }

@@ -740,6 +740,7 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
     // Stable fixture identity across SwiftUI invalidations; constructing a
     // new UUID recipe in body would invalidate every measured row.
     @State private var intervalFixture: [WorkoutTemplateBlock] = []
+    @State private var showingIntervalFixtureSheet = false
 
     init() {
         let prefix =
@@ -802,7 +803,25 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
     var body: some View {
         // Exercise the actual iPad Studio shell in iPad smoke tests instead
         // of displaying five enlarged legacy iPhone tabs.
-        if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-workout-studio") {
+        if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-workout-sheet-reopen") {
+            VStack {
+                Button("Open workout fixture") {
+                    if intervalFixture.isEmpty { intervalFixture = Self.intervalPerformanceRecipe() }
+                    showingIntervalFixtureSheet = true
+                }
+                .accessibilityIdentifier("athlth-ci-open-workout-sheet")
+            }
+            .sheet(isPresented: $showingIntervalFixtureSheet) {
+                WorkoutTemplateBuilderView(
+                    initialTitle: "Interval sheet fixture",
+                    initialBlocks: intervalFixture,
+                    draftContext: "ci-interval-sheet-reopen-fixture",
+                    initialActivity: .running,
+                    initialStudioAdvanced: true,
+                    onAddStandalone: { _ in false }
+                )
+            }
+        } else if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-workout-studio") {
             if intervalFixture.isEmpty {
                 ProgressView()
                     .task {

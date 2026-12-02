@@ -64,6 +64,42 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         try measureScrolling(app, scroll: scroll, area: "WORKOUT_STUDIO")
     }
 
+    // Build 150 exhausted the main stack while UIKit was laying out a
+    // sheet containing the real workout editor. Exercise that presentation
+    // repeatedly in the optimized Release performance job, not a mock view.
+    @MainActor
+    func testWorkoutStudioRepeatedModalPresentation() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-workout-sheet-reopen"]
+        app.launch()
+        let open = app.buttons["athlth-ci-open-workout-sheet"]
+        XCTAssertTrue(open.waitForExistence(timeout: 60))
+        for iteration in 1...8 {
+            XCTAssertTrue(open.isHittable, "Cannot open workout sheet on iteration \(iteration)")
+            open.tap()
+            let cancel = app.buttons["athlth-workout-studio-cancel"].firstMatch
+            XCTAssertTrue(cancel.waitForExistence(timeout: 30), "Workout sheet failed on iteration \(iteration)")
+            let interval = app.buttons["athlth-interval-full-sequence"].firstMatch
+            let scroll = app.scrollViews["athlth-workout-studio-scroll"].firstMatch
+            if scroll.exists {
+                for _ in 0..<5 {
+                    if interval.exists && interval.isHittable { break }
+                    scroll.swipeUp()
+                }
+                XCTAssertTrue(interval.exists && interval.isHittable, "Missing interval on iteration \(iteration)")
+            } else {
+                // The wide iPad workbench has separate scroll panels.
+                XCTAssertTrue(app.descendants(matching: .any)["athlth-ipad-workout-workbench"].firstMatch.waitForExistence(timeout: 15))
+            }
+            cancel.tap()
+            XCTAssertTrue(open.waitForExistence(timeout: 15))
+            let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: open)
+            XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 15), .completed)
+            XCTAssertEqual(app.state, .runningForeground)
+        }
+    }
+
     @MainActor
     func testHomeLaunchPerformance() {
         continueAfterFailure = false
