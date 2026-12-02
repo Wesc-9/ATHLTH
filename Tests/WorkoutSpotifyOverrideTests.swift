@@ -204,4 +204,19 @@ final class WorkoutSpotifyOverrideTests: XCTestCase {
             store.addTrainingPlan(plan)
         )
     }
+    @MainActor
+    func testSpotifyShortcutEmojiDefaultsAndPersistence() {
+        let suite = "ATHLTHTests.SpotifyEmoji.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(settings.spotifyQuickPlaylistOneEmoji, "🎵")
+        XCTAssertEqual(settings.spotifyQuickPlaylistTwoEmoji, "⚡")
+        settings.spotifyQuickPlaylistOneEmoji = "🔥"
+        settings.spotifyQuickPlaylistTwoEmoji = "🏃"
+        let restored = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(restored.spotifyQuickPlaylistOneEmoji, "🔥")
+        XCTAssertEqual(restored.spotifyQuickPlaylistTwoEmoji, "🏃")
+        XCTAssertEqual(AppSettingsStore.resolvedSpotifyShortcutEmoji("invalid", index: 2), "⚡")
+    }
 }
