@@ -31,11 +31,24 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
     let onAdd: () -> Void
     let onStartNext: (() -> Void)?
     let onFinish: () -> Void
+    var onMinimize: (() -> Void)? = nil
+    var freeExerciseTitle: String? = nil
+    var onAddFreeExercise: (() -> Void)? = nil
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
+                    if let onMinimize {
+                        Button(action: onMinimize) {
+                            Image(systemName: "chevron.down")
+                                .font(.headline)
+                                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(tr("Minimize workout", "Legg ned økten"))
+                    }
                     Text(tr("Workout summary", "Øktsammendrag"))
                         .font(.title2.weight(.semibold))
                     Spacer(minLength: 8)
@@ -87,6 +100,16 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                         Label(upcoming[index], systemImage: "list.bullet")
                             .font(.subheadline)
                     }
+                }
+                if let onAddFreeExercise, let freeExerciseTitle {
+                    Button(action: onAddFreeExercise) {
+                        Label(freeExerciseTitle, systemImage: "plus")
+                            .font(.headline)
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(ATHLTHTrainDesign.paleGold, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
                 }
                 Button(action: onAdd) {
                     Label(tr("Add exercise", "Legg til øvelse"), systemImage: "plus")

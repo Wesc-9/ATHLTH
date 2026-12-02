@@ -888,6 +888,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         var upcoming = addition
         // Reserve the transition marker for recorder-created stages.
         guard upcoming.steps.allSatisfy({ $0.isLiveExerciseTransition != true }) else { return }
+        if currentStructuredRunningStep?.isLiveExerciseTransition == true,
+           upcoming.steps.count == 1, upcoming.steps.first?.phase == "free",
+           nextStructuredRunningStep != nil { return }
         if !hasActivePart && !startNow {
             upcoming.steps =
                 ATHLTHRunningWorkoutAppendPolicy.stepsAfterExistingFreeRun(

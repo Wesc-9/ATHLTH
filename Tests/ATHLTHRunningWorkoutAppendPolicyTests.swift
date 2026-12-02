@@ -17,6 +17,22 @@ final class ATHLTHRunningWorkoutAppendPolicyTests: XCTestCase {
         )
     }
 
+    func testLiveTransitionOnlyCompletesUnqueuedFreeStage() {
+        let free = ATHLTHRunningWorkoutAppendPolicy.freeRunningStage()
+        let rest = ATHLTHRunningWorkoutAppendPolicy.transitionStage()
+        XCTAssertEqual(rest.measure, .open)
+        XCTAssertEqual(rest.phase, "rest")
+        XCTAssertEqual(rest.isLiveExerciseTransition, true)
+        XCTAssertTrue(ATHLTHRunningWorkoutAppendPolicy.canBeginLiveTransition(
+            steps: [], index: 0, complete: false, awaitingStart: false))
+        XCTAssertTrue(ATHLTHRunningWorkoutAppendPolicy.canBeginLiveTransition(
+            steps: [free], index: 0, complete: false, awaitingStart: false))
+        for steps in [[rest], [step()], [free, step()]] {
+            XCTAssertFalse(ATHLTHRunningWorkoutAppendPolicy.canBeginLiveTransition(
+                steps: steps, index: 0, complete: false, awaitingStart: false))
+        }
+    }
+
     func testNewWorkoutCanStartNowWithoutInterruptingCurrentRecording() {
         XCTAssertTrue(ATHLTHRunningWorkoutAppendPolicy.canAppend(
             hasInProgressStructuredSteps: false,

@@ -325,6 +325,7 @@ struct MirroredWorkoutLiveView: View {
             active: mirroring.snapshot?.state == .running &&
                 (mirroring.snapshot?.kind == .running || mirroring.snapshot?.kind == .walking),
             obstructed: pendingLiveAction != nil || showingAIConversation ||
+                 mirroring.snapshot?.liveExerciseTransitionActive == true ||
                 showingAddRunningWorkout || showingAddWalkingPart || showingAddStrengthWorkout ||
                 showingStrengthExerciseLibrary || pendingStrengthExercise != nil ||
                 showingTreadmillInclineEditor || showingBeltSpeedEditor ||
@@ -445,6 +446,12 @@ struct MirroredWorkoutLiveView: View {
     /// does not have to infer the entire live screen in one expression.
     private var workoutNavigation: some View {
         NavigationStack {
+            if let snapshot = mirroring.snapshot,
+               snapshot.liveExerciseTransitionActive == true,
+               snapshot.state == .running || snapshot.state == .paused,
+               let summary = liveTransitionSummary(snapshot) {
+                summary.toolbar(.hidden, for: .navigationBar)
+            } else {
             ScrollView {
                 VStack(spacing: 18) {
                     TrainTogetherStatusStrip()
@@ -790,8 +797,66 @@ struct MirroredWorkoutLiveView: View {
                     }
                 }
             }
+            }
 
         }
+    }
+
+    private func liveTransitionSummary(_ snapshot: WatchWorkoutLiveSnapshot) -> ATHLTHInProgressWorkoutSummaryView? {
+        guard let completed = snapshot.recordedLiveRunningSteps,
+              let ids = snapshot.liveRunningStepIDs,
+              let transitionIndices = snapshot.liveExerciseTransitionIndices,
+              let index = snapshot.runningStepIndex, ids.indices.contains(index),
+              Set(ids).count == ids.count,
+              let seconds = snapshot.runningStepElapsedSeconds,
+              let totals = ATHLTHInProgressWorkoutSummaryPolicy.confirmedRunningTotals(
+                completed: completed, transitionIndices: Set(transitionIndices),
+                currentTransitionIndex: index, currentTransitionSeconds: seconds,
+                confirmedElapsed: snapshot.confirmedActiveDuration
+              ) else { return nil }
+        let transitions = Set(transitionIndices)
+        var rows: [ATHLTHInProgressWorkoutSummaryView.Row] = completed.sorted { $0.index < $1.index }.map { step in
+            if transitions.contains(step.index) || step.phase == "rest" {
+                return .pause(id: ids[step.index], seconds: step.activeSeconds, ongoing: false)
+            }
+            let pace = ATHLTHRunningPace.average(elapsedSeconds: step.activeSeconds, distanceMeters: step.distanceMeters)
+            let detail = [
+                ATHLTHWorkoutSummaryEngine.durationText(step.activeSeconds),
+                ATHLTHWorkoutSummaryEngine.distanceText(step.distanceMeters),
+                ATHLTHWorkoutSummaryEngine.paceText(pace)
+            ].joined(separator: " · ")
+            return .exercise(.init(id: ids[step.index], title: step.title,
+                symbol: snapshot.kind == .walking ? "figure.walk" : "figure.run",
+                detail: detail, openDetails: nil))
+        }
+        rows.append(.pause(id: ids[index], seconds: seconds, ongoing: true))
+        let meters = completed.filter { !transitions.contains($0.index) && $0.phase != "rest" }
+            .reduce(0.0) { $0 + $1.distanceMeters }
+        let next = snapshot.runningStageSummaries?.filter { $0.index > index }.map(\.title) ?? []
+        let canStart = snapshot.state == .running && snapshot.runningNextStepTitle != nil
+        let canQueueFree = snapshot.state == .running && snapshot.runningNextStepTitle == nil
+        return ATHLTHInProgressWorkoutSummaryView(
+            totals: totals, rows: rows,
+            metrics: [
+                ATHLTHWorkoutSummaryEngine.distanceText(meters),
+                ATHLTHWorkoutSummaryEngine.calorieText(snapshot.activeCalories),
+                ATHLTHWorkoutSummaryEngine.pulseText(snapshot.averageHeartRate)
+            ].filter { $0 != "—" },
+            upcoming: next,
+            onAdd: {
+                if snapshot.kind == .walking { showingAddWalkingPart = true }
+                else { showingAddRunningWorkout = true }
+            },
+            onStartNext: canStart ? {
+                _ = mirroring.advanceRunningStep(expectedIndex: index, startedAt: snapshot.startedAt)
+            } : nil,
+            onFinish: { beginLiveAction(.finish, snapshot: snapshot) },
+            onMinimize: { mirroring.minimizeWorkout() },
+            freeExerciseTitle: snapshot.kind == .walking
+                ? ATHLTHLocalization.choose(english: "Add free walking", norwegian: "Legg til fri gåing")
+                : ATHLTHLocalization.choose(english: "Add free running", norwegian: "Legg til fri løping"),
+            onAddFreeExercise: canQueueFree ? { _ = mirroring.queueFreeExerciseAfterTransition() } : nil
+        )
     }
 
     private func beginLiveAction(_ action: LiveAction, snapshot: WatchWorkoutLiveSnapshot) {
@@ -2296,6 +2361,19 @@ struct MirroredWorkoutLiveView: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(ATHLTHTheme.accent)
+        } else if snapshot.supportsLiveExerciseTransition == true && snapshot.state == .running {
+            Button {
+                _ = mirroring.beginLiveExerciseTransition()
+            } label: {
+                Label(ATHLTHLocalization.choose(english: "Go to summary", norwegian: "Gå til sammendrag"),
+                      systemImage: "arrow.right")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(ATHLTHTheme.premiumGoldSoft, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-mirrored-go-to-summary")
         } else {
             Button {
                 if snapshot.state == .paused {

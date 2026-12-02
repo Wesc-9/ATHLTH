@@ -7,6 +7,20 @@ final class ATHLTHInProgressWorkoutSummaryPolicyTests: XCTestCase {
         Date(timeIntervalSinceReferenceDate: 1000 + seconds)
     }
 
+    func testWatchTransitionUsesRecordedTimeNotPlanTargets() throws {
+        let recorded = ATHLTHRecordedRunningStep(index: 0, title: "Run", phase: "free",
+            activeSeconds: 2113, distanceMeters: 3940)
+        let totals = try XCTUnwrap(Policy.confirmedRunningTotals(
+            completed: [recorded], transitionIndices: [1],
+            currentTransitionIndex: 1, currentTransitionSeconds: 180, confirmedElapsed: 2293))
+        XCTAssertEqual(totals.activeSeconds, 2113)
+        XCTAssertEqual(totals.transitionSeconds, 180)
+        XCTAssertEqual(totals.totalSeconds, 2293)
+        XCTAssertNil(Policy.confirmedRunningTotals(
+            completed: [recorded], transitionIndices: [1],
+            currentTransitionIndex: 1, currentTransitionSeconds: 180, confirmedElapsed: 2300))
+    }
+
     func testRunningThenTransitionThenStrengthThenOpenTransition() throws {
         let segments: [Policy.Segment] = [
             .init(kind: .exercise, startedAt: at(0), endedAt: at(2113)),

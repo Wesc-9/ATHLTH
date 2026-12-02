@@ -25,6 +25,30 @@ enum ATHLTHInProgressWorkoutSummaryPolicy {
         var totalSeconds: TimeInterval { activeSeconds + pauseSeconds }
     }
 
+    /// The original Watch journal supplies all elapsed offsets.
+    static func confirmedRunningTotals(
+        completed: [ATHLTHRecordedRunningStep], transitionIndices: Set<Int>,
+        currentTransitionIndex: Int, currentTransitionSeconds: TimeInterval,
+        confirmedElapsed: TimeInterval
+    ) -> Totals? {
+        guard currentTransitionIndex > 0, currentTransitionIndex <= 150,
+              transitionIndices.contains(currentTransitionIndex),
+              completed.count == currentTransitionIndex,
+              currentTransitionSeconds.isFinite, currentTransitionSeconds >= 0,
+              confirmedElapsed.isFinite, confirmedElapsed >= 0 else { return nil }
+        var active: TimeInterval = 0, rest: TimeInterval = currentTransitionSeconds
+        var otherRest: TimeInterval = 0
+        for (index, step) in completed.sorted(by: { $0.index < $1.index }).enumerated() {
+            guard step.index == index, step.activeSeconds.isFinite, step.activeSeconds >= 0,
+                  step.distanceMeters.isFinite, step.distanceMeters >= 0 else { return nil }
+            if transitionIndices.contains(index) { rest += step.activeSeconds }
+            else if step.phase == "rest" { otherRest += step.activeSeconds }
+            else { active += step.activeSeconds }
+        }
+        guard abs(active + rest + otherRest - confirmedElapsed) <= 0.5 else { return nil }
+        return Totals(activeSeconds: active, exercisePauseSeconds: otherRest, transitionSeconds: rest)
+    }
+
     /// Only the final segment may still be open. Use the owner-provided end
     /// timestamp after completion, not the time at which the UI is rendered.
     static func totals(
