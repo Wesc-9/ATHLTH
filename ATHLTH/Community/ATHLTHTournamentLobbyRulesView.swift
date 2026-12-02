@@ -76,6 +76,12 @@ struct ATHLTHTournamentLobbyRulesView: View {
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
                 FlowLayoutActivityBadges(activities: tournament.allowedActivities)
+                if tournament.allowedActivities.contains(.strength) {
+                    Label("Manuell registrering · bygger på tillit. Ingen automatisk verifisering.", systemImage: "info.circle")
+                        .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                    Label("Resultatene deles først når alle har levert øvelsen.", systemImage: "lock")
+                        .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                }
                 if tournament.raceRules.scoringMode != nil {
                     Label(tournament.raceRules.scoringSummary, systemImage: "chart.bar").font(.subheadline.weight(.medium))
                     if let hours = tournament.raceRules.reviewHours {

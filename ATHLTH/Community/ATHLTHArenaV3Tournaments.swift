@@ -1320,6 +1320,12 @@ struct ATHLTHTournamentCreator: View {
             sectionTitle(isRematch ? "Velg øvelser til rematch" : "Konkurranseøvelser")
             Text(isRematch ? "Behold øvelsene fra forrige duell, eller velg nye." : isDuel ? "Velg øvelser og treningsøkter før invitasjonen sendes." : "Velg fra biblioteket nå, eller la deltakerne velge øvelser senere.")
                 .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+            if allowedActivities.contains(.strength) {
+                Label("Manuell registrering · bygger på tillit. Ingen automatisk verifisering.", systemImage: "info.circle")
+                    .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                Label("Motstanderens resultat vises først når begge har levert.", systemImage: "lock")
+                    .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+            }
             if !usesExplicitExercises {
                 Label("Øvelser velges senere · " + exerciseMode.title, systemImage: "clock")
                     .font(.caption.weight(.medium))

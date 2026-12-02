@@ -537,6 +537,10 @@ private struct ATHLTHSharedEventProgressView: View {
             }.foregroundStyle(ATHLTHTrainDesign.bronze)
             Text(exercise.title).font(ATHLTHTrainDesign.cardTitle)
             Text(exercise.instruction).font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            if exercise.activity == "strength" {
+                Label("Manuell registrering · bygger på tillit. Ingen automatisk verifisering.", systemImage: "info.circle")
+                    .font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
             if let opens = exercise.opensAt, opens > Date() {
                 Label("Åpner " + opens.formatted(date: .abbreviated, time: .shortened), systemImage: "lock")
                     .font(.caption)
@@ -552,7 +556,12 @@ private struct ATHLTHSharedEventProgressView: View {
                     HStack {
                         Text(result.userID == userID ? "Du" : names[result.userID] ?? "Utøver")
                         Spacer()
-                        Text(result.score.map { $0.formatted() + " " + result.unit } ?? result.stateLabel)
+                        if exercise.activity == "strength", result.userID != userID, result.score == nil,
+                           ["submitted", "approved", "auto_approved"].contains(result.progress) {
+                            Label("Levert · skjult", systemImage: "lock").foregroundStyle(ATHLTHTrainDesign.secondary)
+                        } else {
+                            Text(result.score.map { $0.formatted() + " " + result.unit } ?? result.stateLabel)
+                        }
                     }.font(.caption)
                     if result.progress == "auto_approved" {
                         Text("Godkjent automatisk etter svarfrist").font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
@@ -753,6 +762,12 @@ private struct ATHLTHSharedExerciseReportSheet: View {
             Form {
                 Section(exercise.title) {
                     Text(exercise.instruction)
+                    if exercise.activity == "strength" {
+                        Label("Manuell registrering · bygger på tillit. Ingen automatisk verifisering.", systemImage: "info.circle")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text("Resultatet er skjult for andre til alle har levert.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     if venue != .any {
                         Label(venue.title, systemImage: "checkmark.shield")
                         Text(venue.detail + " Dokumenter treningsmiljøet ved innsending.").font(.caption)
