@@ -235,7 +235,6 @@ struct ATHLTHTournamentCreator: View {
     @State private var invitationPaceMode = "none"
     @State private var invitationPaceText = ""
     @State private var showingCompetitionCoach = false
-    @State private var coachNames: [String] = []
     @State private var showingTemplatePicker = false
     @State private var showingSaveTemplate = false
     @State private var templateName = ""
@@ -655,35 +654,21 @@ struct ATHLTHTournamentCreator: View {
         .fullScreenCover(isPresented: $showingCompetitionCoach) {
             ATHLTHTournamentCoachWizard(
                 format: format,
-                activities: fixedActivity.map { [$0] } ??
-                    allowedActivities.sorted { $0.rawValue < $1.rawValue }
+                activities: fixedActivity.map { [$0] } ?? allowedActivities.sorted { $0.rawValue < $1.rawValue },
+                excludedIDs: Set(competitionSettings.selectedExerciseIDs ?? []).union(plannedMeasures.compactMap(\.libraryID)),
+                maximumCount: max(0, 12 - totalExerciseCount)
             ) { proposal in
-                let suggested = proposal.exerciseIDs
-                guard !suggested.isEmpty else { return }
-                if fixedInvitees == nil { title = String(proposal.title.prefix(80)) }
+                let existing = competitionSettings.selectedExerciseIDs ?? []
+                let excluded = Set(existing).union(plannedMeasures.compactMap(\.libraryID))
+                let suggested = proposal.exerciseIDs.filter { !excluded.contains($0) }
+                guard !suggested.isEmpty, totalExerciseCount + suggested.count <= 12 else { return }
                 exerciseMode = .owner
-                rulesAuthority = .owner
-                exerciseCount = suggested.count
-                competitionSettings.coachExerciseIDs = suggested
-                if fixedStartMode == nil {
-                    competitionSettings.startMode =
-                        ATHLTHCompetitionStartMode(rawValue: proposal.startMode) ?? .manual
-                    competitionSettings.startsAt = nil
+                competitionSettings.coachExerciseIDs = []
+                competitionSettings.selectedExerciseIDs = existing + suggested
+                for (id, name) in zip(proposal.exerciseIDs, proposal.exerciseNames) {
+                    rematchNames[id] = name
                 }
-                competitionSettings.environment =
-                    ATHLTHCompetitionEnvironment(rawValue: proposal.environment)
-                    ?? .any
-                competitionSettings.unit = .day
-                competitionSettings.every = min(28, max(1, proposal.releaseEvery))
-                if ATHLTHTournamentCadence.completionHours
-                    .contains(proposal.completionHours) {
-                    competitionSettings.completionHours = proposal.completionHours
-                }
-                competitionSettings.agreement.allowed =
-                    proposal.allowedRules
-                competitionSettings.agreement.prohibited =
-                    proposal.prohibitedRules
-                coachNames = proposal.exerciseNames
+                exerciseCount = totalExerciseCount
             }
         }
         .athlthStablePresentationBoundary()
@@ -788,7 +773,6 @@ struct ATHLTHTournamentCreator: View {
                     }
                     if competitionSettings.race.discipline == .workout { scoringSettingsSection.id("scoring") }
                     if !(competitionSettings.race.discipline == .workout && usesExplicitExercises) {
-                        coachEntry.id("coach")
                         templateEntry.id("template")
                         exerciseRulesSection.id("exercise-rules")
                     }
@@ -1233,49 +1217,6 @@ struct ATHLTHTournamentCreator: View {
         errorMessage = nil
     }
 
-    private var coachEntry: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button {
-                showingCompetitionCoach = true
-            } label: {
-                HStack(spacing: 11) {
-                    Image(systemName: "sparkles")
-                        .font(.title3)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("La ATHLTH Coach sette opp konkurransen")
-                            .font(.subheadline.weight(.semibold))
-                        Text("Foreslå øvelser, regler og progresjon")
-                            .font(.caption)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                }
-                .foregroundStyle(ATHLTHArenaV3Style.gold)
-                .padding(15)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(ATHLTHArenaV3Style.panel())
-            }
-            .buttonStyle(.plain)
-            .disabled(allowedActivities.isEmpty)
-            if !competitionSettings.coachExerciseIDs.isEmpty {
-                Text("ATHLTH Coach har valgt \(competitionSettings.coachExerciseIDs.count) eksisterende øvelser. Forslaget kan gjennomgås nedenfor før publisering.")
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
-                ForEach(coachNames, id: \.self) { name in
-                    Label(name, systemImage: "checkmark.circle")
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHArenaV3Style.gold)
-                }
-                Button("Fjern ATHLTH Coach-forslaget") {
-                    competitionSettings.coachExerciseIDs = []
-                    coachNames = []
-                }
-                .font(.caption)
-                .tint(ATHLTHArenaV3Style.gold)
-            }
-        }
-    }
-
     private var scoringSettingsSection: some View {
         VStack(alignment: .leading, spacing: 13) {
             sectionTitle("Resultater og poeng")
@@ -1578,6 +1519,9 @@ struct ATHLTHTournamentCreator: View {
             }
             competitionAddButton("Forhåndsdef.", symbol: "list.bullet.rectangle", accessibilityTitle: "Forhåndsdefinerte øvelser") {
                 openExercisePicker(templates: true)
+            }
+            competitionAddButton("AI Coach", symbol: "sparkles", accessibilityTitle: "ATHLTH Coach") {
+                showingCompetitionCoach = true
             }
             ForEach([ATHLTHTournamentActivity.running, .walking].filter { allowedActivities.contains($0) }) { activity in
                 competitionAddButton(activity.title, symbol: activity.symbol) {

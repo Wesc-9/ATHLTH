@@ -39,6 +39,7 @@ struct ATHLTHTournamentLiveDetailView: View {
     @State private var exerciseLoadFailed = false
     @State private var paceGate: ATHLTHCompetitionPaceGate = .unavailable
     @State private var selection: ATHLTHTournamentDetailTab = .overview
+    @State private var requestedLobbySection: String? = nil
     @State private var showingMatchReport: ATHLTHTournamentRemoteMatch?
     @State private var editingExerciseDeadlines: ATHLTHTournamentRemoteMatch?
     @State private var busy = false
@@ -102,7 +103,17 @@ struct ATHLTHTournamentLiveDetailView: View {
         matches.filter { $0.isVerified }
     }
 
+    private var needsLobbyAction: Bool {
+        guard hasLoaded, current.status == "inviting", let mine = myEntry, mine.removedAt == nil else { return false }
+        if mine.response == "invited" { return mine.expiresAt.map { $0 > Date() } ?? false }
+        guard mine.response == "accepted" else { return false }
+        return mine.agreedRuleVersion != current.ruleVersion || !mine.isReady || paceGate.myPending ||
+            (isOwner && current.exerciseSelectionFinalizedAt == nil) ||
+            (isOwner && readyToStart && current.startMode == "manual")
+    }
+
     var body: some View {
+        ScrollViewReader { proxy in
         ATHLTHLobbyPage {
                 heading
                 if let errorMessage {
@@ -112,6 +123,20 @@ struct ATHLTHTournamentLiveDetailView: View {
                         .padding(12)
                         .background(ATHLTHArenaV3Style.panel())
                 }
+                if session.signedIn, current.status == "active", current.raceRules.routeID != nil,
+                   myEntry?.response == "accepted", myEntry?.removedAt == nil {
+                    competitionLiveGhostCard
+                }
+                ATHLTHLobbyTabs(tabs: current.singleEventMode ? [.overview, .lobby] : ATHLTHTournamentDetailTab.allCases,
+                                selection: $selection, title: { $0.title })
+                    .id("competition-lobby-navigation")
+                if loading {
+                    ProgressView("Laster konkurranse…")
+                        .frame(maxWidth: .infinity, minHeight: 180)
+                } else {
+                    switch selection {
+                    case .lobby:
+                        VStack(alignment: .leading, spacing: 16) {
                 if current.status == "inviting" { invitationSection }
                 if myEntry?.removedAt == nil,
                    myEntry?.response == "accepted" || myEntry?.response == "invited",
@@ -128,29 +153,34 @@ struct ATHLTHTournamentLiveDetailView: View {
                             ATHLTHCompetitionPaceExercise(id: $0.id, name: exerciseNames[$0.lookupID] ?? "Løpeøvelse")
                         })
                 }
-                if session.signedIn, current.status == "active", current.raceRules.routeID != nil,
-                   myEntry?.response == "accepted", myEntry?.removedAt == nil {
-                    competitionLiveGhostCard
-                }
-                ATHLTHLobbyTabs(tabs: current.singleEventMode ? [.overview, .lobby] : ATHLTHTournamentDetailTab.allCases,
-                                selection: $selection, title: { $0.title })
-                if loading {
-                    ProgressView("Laster konkurranse…")
-                        .frame(maxWidth: .infinity, minHeight: 180)
-                } else {
-                    switch selection {
-                    case .lobby:
                         ATHLTHTournamentLobbyView(
                             tournament: current,
                             entries: entries,
                             names: names,
                             matches: matches,
                             openChatInitially: openChatInitially,
+                            requestedSection: requestedLobbySection,
                             paceGate: paceGate
                         ) {
                             await reload()
                         }
-                    case .overview: overview
+                        }
+                    case .overview:
+                        VStack(alignment: .leading, spacing: 16) {
+                            ATHLTHTrainTogetherSurface(spacing: 10) {
+                                HStack {
+                                    Text("Oversikt").font(.headline)
+                                    Spacer()
+                                    Text("\(current.exerciseCount) øvelser").font(.caption).foregroundStyle(.secondary)
+                                }
+                                HStack(spacing: 8) {
+                                    overviewShortcut("Regler", symbol: "checkmark.seal", section: "rules", proxy: proxy)
+                                    overviewShortcut("Øvelser", symbol: "list.bullet.rectangle", section: "exercises", proxy: proxy)
+                                    overviewShortcut("Deltakere", symbol: "person.2", section: "members", proxy: proxy)
+                                }
+                            }
+                            if current.status != "inviting" { overview }
+                        }
                     case .matches:
                         if current.singleEventMode {
                             singleEventSection
@@ -173,6 +203,16 @@ struct ATHLTHTournamentLiveDetailView: View {
                         } else { standingsSection }
                     }
                 }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if needsLobbyAction {
+                ATHLTHLobbyApprovalAction(title: "Til godkjenning") {
+                    requestedLobbySection = "rules"
+                    selection = .lobby
+                    proxy.scrollTo("competition-lobby-navigation", anchor: .top)
+                }
+            }
+        }
         }
         .navigationTitle(current.displayFormatTitle)
         .navigationBarTitleDisplayMode(.inline)
@@ -328,6 +368,21 @@ struct ATHLTHTournamentLiveDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(ATHLTHArenaV3Style.panel())
         .task(id: current.id) { await realtime.refreshVisibleLiveSessions() }
+    }
+
+    private func overviewShortcut(_ title: String, symbol: String, section: String, proxy: ScrollViewProxy) -> some View {
+        Button {
+            requestedLobbySection = section
+            selection = .lobby
+            proxy.scrollTo("competition-lobby-navigation", anchor: .top)
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: symbol).font(.headline)
+                Text(title).font(.caption.weight(.semibold))
+            }.foregroundStyle(ATHLTHArenaV3Style.gold)
+                .frame(maxWidth: .infinity, minHeight: 62)
+                .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 12))
+        }.buttonStyle(.plain)
     }
 
     private var heading: some View {

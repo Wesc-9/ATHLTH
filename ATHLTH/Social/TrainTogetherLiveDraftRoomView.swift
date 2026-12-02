@@ -419,7 +419,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     @StateObject private var live = TrainTogetherLiveDraftStore()
     @StateObject private var lobbyCompanion = SocialWorkoutCompanionStore()
     @State private var editor: EditorSelection?
-    @State private var selectedTab: RoomTab = .workout
+    @State private var selectedTab: RoomTab = .overview
     @State private var presence: [RoomPresence] = []
     @State private var history: [RoomRevision] = []
     @State private var roomDataError: String?
@@ -445,6 +445,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     let sourceWorkoutID: UUID
     var fallbackWorkout: PlannedSession? = nil
     var initiallyShowsChat = false
+    var initiallyShowsApprovals = false
     var onOpenReady: (() -> Void)? = nil
 
     private struct MeetingEdit: Identifiable {
@@ -452,7 +453,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         let revision: Int
         var id: Int { revision }
     }
-    private enum RoomTab: String, CaseIterable { case workout, chat, history, recap }
+    private enum RoomTab: String, CaseIterable { case overview, approvals, workout, chat, history, recap }
     private struct EditorSelection: Identifiable {
         let workout: PlannedSession
         let revision: Int
@@ -500,6 +501,8 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
     private func tabTitle(_ tab: RoomTab) -> String {
         switch tab {
+        case .overview: return tr("Overview", "Oversikt")
+        case .approvals: return tr("Approval", "Godkjenning")
         case .workout: return tr("Workout", "Økten")
         case .chat: return tr("Chat", "Chat")
         case .history: return tr("History", "Historikk")
@@ -508,6 +511,8 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
     private func tabIcon(_ tab: RoomTab) -> String {
         switch tab {
+        case .overview: return "square.grid.2x2"
+        case .approvals: return "checkmark.seal"
         case .workout: return "list.bullet.rectangle"
         case .chat: return "bubble.left.and.bubble.right"
         case .history: return "clock.arrow.circlepath"
@@ -515,15 +520,51 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
     }
 
+    private var needsApprovalAction: Bool {
+        guard let draft = live.draft, draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID),
+              matchingSession?.coordinatedStartAt == nil, matchingSession?.resolvedWorkoutPhase != .completed,
+              draft.ownerID == session.profile.userID || draft.partnerID == session.profile.userID else { return false }
+        let mineApproved = isOwner ? draft.ownerApproved : draft.partnerApproved
+        return !mineApproved || (draft.proposedStart != nil && draft.proposedStartBy != session.profile.userID) ||
+            (paceLoaded && !paceGate.permitsCoordinatedStart && paceProposal?.needsResponse(from: session.profile.userID) == true)
+    }
+
     var body: some View {
+        ScrollViewReader { proxy in
         ATHLTHLobbyPage {
                 if let draft = live.draft, let workout = live.workout {
                     lobbyStatus(draft)
                     lobbyOverview(workout, draft: draft)
                     ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
                     if canEdit { presenceStrip(draft) }
-                    tabBar
-                    if selectedTab == .workout {
+                    tabBar.id("shared-lobby-navigation")
+                    if selectedTab == .overview {
+                        ATHLTHTrainTogetherSurface {
+                            HStack {
+                                Text(tr("Overview", "Oversikt")).font(.headline)
+                                Spacer()
+                                Text(draft.bothApproved ? tr("Agreed", "Avtalt") : tr("Awaiting approval", "Venter på godkjenning"))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Button {
+                                selectedTab = .workout
+                                proxy.scrollTo("shared-lobby-navigation", anchor: .top)
+                            } label: {
+                                Label(tr("View workout", "Se økten"), systemImage: "list.bullet.rectangle")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }.buttonStyle(.bordered).tint(accent)
+                            if draft.bothApproved {
+                                Button {
+                                    selectedTab = .approvals
+                                    proxy.scrollTo("shared-lobby-navigation", anchor: .top)
+                                } label: {
+                                    Label(tr("Continue to Ready", "Gå videre til Klar"), systemImage: "checkmark.circle")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }.buttonStyle(.borderedProminent).tint(accent)
+                            }
+                        }
+                        if draft.isPhysical, workout.meetingPoint != nil { meetingCard(workout) }
+                    } else if selectedTab == .approvals {
                         let count = approvalSummary(draft, workout: workout)
                         ATHLTHLobbyApprovalCard(resolved: count.resolved, total: count.total) {
                             approvalCard(draft)
@@ -546,6 +587,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                 .disabled(acceptingAll || live.isWorking || paceSaving)
                             }
                         }
+                    } else if selectedTab == .workout {
                         workoutContent(workout, draft: draft)
                         if draft.isPhysical, workout.meetingPoint != nil { meetingCard(workout) }
                     } else if selectedTab == .history {
@@ -576,6 +618,15 @@ struct TrainTogetherLiveDraftRoomView: View {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(.red)
                 }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if needsApprovalAction {
+                ATHLTHLobbyApprovalAction(title: tr("To approve", "Til godkjenning")) {
+                    selectedTab = .approvals
+                    proxy.scrollTo("shared-lobby-navigation", anchor: .top)
+                }
+            }
+        }
         }
         .navigationTitle(tr("Shared workout", "Fellesøkt"))
         .navigationBarTitleDisplayMode(.inline)
@@ -617,6 +668,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
         .task(id: sourceWorkoutID) {
             if initiallyShowsChat { selectedTab = .chat }
+            else if initiallyShowsApprovals { selectedTab = .approvals }
             await live.watch(sourceWorkoutID)
         }
         .task(id: live.draft?.id) {

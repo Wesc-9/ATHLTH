@@ -656,6 +656,38 @@ struct ATHLTHLobbyApprovalCard<Content: View>: View {
 }
 
 
+/// Common fixed action for outstanding lobby approvals. The action only
+/// navigates; acceptance is always explicit in the version-aware detail view.
+struct ATHLTHLobbyApprovalAction: View {
+    let title: String
+    var subtitle: String = ATHLTHLocalization.choose(english: "Review outstanding choices", norwegian: "Se det som må avklares")
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark.seal")
+                    .font(.title3.weight(.medium))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.subheadline.weight(.semibold))
+                    Text(subtitle).font(.caption).opacity(0.85)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(13)
+            .frame(maxWidth: 720, minHeight: 54, alignment: .leading)
+            .background(ATHLTHTrainTogetherDesign.ink, in: RoundedRectangle(cornerRadius: 17))
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 16).padding(.vertical, 8)
+        }
+        .buttonStyle(.plain)
+        .background(ATHLTHTrainTogetherDesign.canvas)
+        .accessibilityIdentifier("athlth-lobby-pending-action")
+    }
+}
+
 /// Navigation shared by workout, competition, and event adapters.
 struct ATHLTHLobbyTabs<Tab: Hashable>: View {
     let tabs: [Tab]

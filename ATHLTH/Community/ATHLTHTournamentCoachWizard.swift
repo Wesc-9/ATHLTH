@@ -15,9 +15,45 @@ struct ATHLTHTournamentCoachDraft: Decodable {
 
 /// Local selection over server-supported catalog entries. The free-text goal
 /// never goes to the catalog service or an external language model.
+enum ATHLTHTournamentCoachFocus: String, CaseIterable, Identifiable {
+    case free, popular, fun, chest, back, legs, shoulders, arms, core, glutes, calves
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .free: "Frie tøyler"
+        case .popular: "Kjente favoritter"
+        case .fun: "Variert og gøy"
+        case .chest: "Bryst"
+        case .back: "Rygg"
+        case .legs: "Bein"
+        case .shoulders: "Skuldre"
+        case .arms: "Armer"
+        case .core: "Mage og kjerne"
+        case .glutes: "Sete"
+        case .calves: "Legger"
+        }
+    }
+    var aliases: [String] {
+        switch self {
+        case .chest: ["chest", "bench press", "push up", "bryst", "pector"]
+        case .back: ["back", "row", "pull up", "pulldown", "rygg", "latissimus"]
+        case .legs: ["legs", "squat", "lunge", "thigh", "quad", "hamstring", "bein", "lår"]
+        case .shoulders: ["shoulder", "deltoid", "skulder", "lateral raise"]
+        case .arms: ["arms", "biceps", "triceps", "curl", "arm"]
+        case .core: ["core", "abs", "abdom", "crunch", "mage", "kjerne"]
+        case .glutes: ["glute", "hip thrust", "sete"]
+        case .calves: ["calf", "calves", "gastrocnemius", "legg"]
+        default: []
+        }
+    }
+    var isMuscle: Bool { !aliases.isEmpty }
+}
+
 enum ATHLTHTournamentLocalCoachPolicy {
     static func suggest(prompt: String, activities: [ATHLTHTournamentActivity],
-                        exerciseCount: Int, catalog: [ATHLTHTournamentExerciseSearchResult]) -> ATHLTHTournamentCoachDraft? {
+                        exerciseCount: Int, catalog: [ATHLTHTournamentExerciseSearchResult],
+                        focus requestedFocus: ATHLTHTournamentCoachFocus = .free,
+                        muscleMetadata: [UUID: String] = [:], excludedIDs: Set<UUID> = []) -> ATHLTHTournamentCoachDraft? {
         let allowed = Set(activities.filter(\.isAvailableForCreation))
         guard !allowed.isEmpty, (1...12).contains(exerciseCount) else { return nil }
         let clean = prompt.lowercased()
@@ -28,33 +64,37 @@ enum ATHLTHTournamentLocalCoachPolicy {
         // Only match words against known entries. Never manufacture IDs or
         // exercise names. If an explicit muscle focus cannot be resolved,
         // ask the athlete to choose manually rather than silently ignore it.
-        let focusAliases: [(String, [String])] = [
-            ("rygg", ["row", "pull", "lat", "back", "roing", "rygg"]),
-            ("bryst", ["chest", "bench press", "push up", "bryst"]),
-            ("bein", ["squat", "lunge", "leg", "knebøy", "utfall"]),
-            ("lår", ["squat", "lunge", "leg", "knebøy", "utfall"])
-        ]
-        let focus = focusAliases.first { clean.contains($0.0) }?.1
+        let inferred = ATHLTHTournamentCoachFocus.allCases.first { $0.isMuscle && clean.contains($0.title.lowercased()) }
+        let focus = requestedFocus == .free ? (inferred ?? .free) : requestedFocus
+        if focus.isMuscle && !allowed.contains(.strength) { return nil }
+        let familiar = ["bench press", "squat", "deadlift", "push up", "pull up", "row", "lunge", "shoulder press", "curl", "crunch"]
+        let playful = ["burpee", "jump", "step up", "push up", "lunge", "mountain climber", "bear crawl", "pull up", "squat"]
         let tokens = clean.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
             .map(String.init).filter { $0.count >= 4 }
         var seen = Set<UUID>()
         let eligible = catalog.filter { item in
-            guard allowed.contains(item.activity), seen.insert(item.id).inserted else { return false }
-            if let focus, item.activity == .strength {
-                return focus.contains { item.name.lowercased().contains($0) }
+            guard allowed.contains(item.activity), item.hasSupportedMetric,
+                  !excludedIDs.contains(item.id), seen.insert(item.id).inserted else { return false }
+            if focus.isMuscle && item.activity == .strength {
+                let searchable = item.name.lowercased() + " " + (muscleMetadata[item.id] ?? "").lowercased()
+                return focus.aliases.contains { searchable.contains($0) }
             }
             return true
         }
         func score(_ item: ATHLTHTournamentExerciseSearchResult) -> Int {
             let name = item.name.lowercased()
-            return tokens.filter { name.contains($0) }.count
+            let preference = focus == .fun ? playful : familiar
+            let keywords = tokens.filter { name.contains($0) }.count * 20
+            return keywords + (preference.contains { name.replacingOccurrences(of: "-", with: " ").contains($0) } ? 5 : 0)
         }
-        let sorted = eligible.sorted {
-            let left = score($0), right = score($1)
+        // Shuffle ties for a fresh, varied suggestion. Explicit prompt matches
+        // and familiar exercise preferences still rank first.
+        let shuffled = focus == .free || focus == .fun ? eligible.shuffled() : eligible
+        let sorted = shuffled.enumerated().sorted {
+            let left = score($0.element), right = score($1.element)
             if left != right { return left > right }
-            if $0.name != $1.name { return $0.name < $1.name }
-            return $0.id.uuidString < $1.id.uuidString
-        }
+            return $0.offset < $1.offset
+        }.map(\.element)
         // Every selected branch gets a supported exercise first, when the
         // requested count permits it. Then fill with distinct catalog IDs.
         guard exerciseCount >= allowed.count else { return nil }
@@ -73,24 +113,57 @@ enum ATHLTHTournamentLocalCoachPolicy {
             exerciseIDs: selected.map(\.id), exerciseNames: selected.map(\.name),
             startMode: start, environment: environment.rawValue,
             releaseEvery: 1, completionHours: 24, allowedRules: "", prohibitedRules: "",
-            explanation: "Lokalt forslag basert på tilgjengelige konkurranseøvelser. Kontroller øvelser, frister, poeng og regler før publisering. Uspesifiserte regler er ikke fastsatt av ATHLTH Coach.")
+            explanation: "Forslag fra konkurransebiblioteket. Kjente favoritter er et redaksjonelt utvalg, ikke en måling av popularitet. Du kan endre resultatmål og belastning etterpå.")
     }
 }
 
 @MainActor
 struct ATHLTHTournamentCoachService {
     func suggest(prompt: String, format: ATHLTHTournamentFormat,
-                 activities: [ATHLTHTournamentActivity], exerciseCount: Int) async throws -> ATHLTHTournamentCoachDraft {
-        // Use only the existing bounded public catalog browse; no user prompt
-        // or participant information is included in this network request.
-        let catalog = try await ATHLTHTournamentLobbyCloudService()
-            .searchCompetitionExercises("", allowed: activities, browse: true)
+                 activities: [ATHLTHTournamentActivity], exerciseCount: Int,
+                 focus: ATHLTHTournamentCoachFocus, library: ExerciseLibraryStore,
+                 excludedIDs: Set<UUID>) async throws -> ATHLTHTournamentCoachDraft {
+        let cloud = ATHLTHTournamentLobbyCloudService()
+        if activities.contains(.strength), library.repDBExercises.isEmpty {
+            await library.refresh()
+        }
+        let entries = activities.contains(.strength)
+            ? ATHLTHCompetitionExercisePicker.strengthEntries(in: library, query: "").filter {
+                $0.exercise.defaultStrengthTargetKind != .time && $0.sourceIdentifier != nil
+            } : []
+        let cardio = activities.filter { $0 != .strength }
+        let templates = cardio.isEmpty ? [] : try await cloud.searchCompetitionExercises(
+            "", allowed: cardio, browse: true, templatesOnly: true)
+        let strength = entries.map {
+            ATHLTHTournamentExerciseSearchResult(id: $0.id, name: $0.name, isActivityTemplate: false)
+        }
+        let metadata = Dictionary(entries.map { ($0.id, $0.bodyPart + " " + $0.category) },
+                                  uniquingKeysWith: { first, _ in first })
         try Task.checkCancellation()
         guard let proposal = ATHLTHTournamentLocalCoachPolicy.suggest(prompt: prompt,
-            activities: activities, exerciseCount: exerciseCount, catalog: catalog) else {
-            throw ATHLTHTournamentCoachFailure.unavailable("Fant ikke nok passende konkurranseøvelser. Juster antallet eller velg øvelser manuelt.")
+            activities: activities, exerciseCount: exerciseCount, catalog: strength + templates,
+            focus: focus, muscleMetadata: metadata, excludedIDs: excludedIDs) else {
+            throw ATHLTHTournamentCoachFailure.unavailable("Fant ikke nok passende øvelser. Velg færre eller endre fokus.")
         }
         return proposal
+    }
+
+    func register(_ proposal: ATHLTHTournamentCoachDraft, library: ExerciseLibraryStore) async throws {
+        let cloud = ATHLTHTournamentLobbyCloudService()
+        for id in proposal.exerciseIDs {
+            try Task.checkCancellation()
+            if let entry = library.entry(withID: id) {
+                guard entry.source != .custom, let sourceID = entry.sourceIdentifier else {
+                    throw ATHLTHTournamentCoachFailure.unavailable("Øvelsen er ikke tilgjengelig for konkurranse.")
+                }
+                try await cloud.registerCompetitionExercise(id: id,
+                    source: entry.source == .repDB ? "repDB" : "athlthCatalog", sourceIdentifier: sourceID)
+            }
+        }
+        let details = try await cloud.competitionExerciseDetails(ids: proposal.exerciseIDs)
+        guard Set(details.map(\.id)) == Set(proposal.exerciseIDs) else {
+            throw ATHLTHTournamentCoachFailure.unavailable("Kunne ikke bekrefte alle øvelsene.")
+        }
     }
 }
 
@@ -107,8 +180,12 @@ struct ATHLTHTournamentCoachWizard: View {
     @Environment(\.dismiss) private var dismiss
     let format: ATHLTHTournamentFormat
     let activities: [ATHLTHTournamentActivity]
+    var excludedIDs: Set<UUID> = []
+    var maximumCount: Int = 12
     let onApply: (ATHLTHTournamentCoachDraft) -> Void
 
+    @EnvironmentObject private var library: ExerciseLibraryStore
+    @State private var focus: ATHLTHTournamentCoachFocus = .free
     @State private var goal = ""
     @State private var count = 4
     @State private var proposal: ATHLTHTournamentCoachDraft?
@@ -120,15 +197,21 @@ struct ATHLTHTournamentCoachWizard: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 17) {
-                    Label("ATHLTH Coach bygger konkurransen", systemImage: "sparkles")
+                    Label("Finn konkurranseøvelser", systemImage: "sparkles")
                         .font(.system(size: 25, design: .serif))
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
-                    Text("Beskriv konkurransen du ønsker. ATHLTH Coach foreslår regler og øvelser fra det eksisterende biblioteket, som du kan kontrollere og endre før publisering.")
+                    Text("Velg et fokus eller gi Coach frie tøyler. Forslaget legges til øvelsene du allerede har valgt.")
                         .font(.subheadline)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
 
+                    Picker("Fokus", selection: $focus) {
+                        ForEach(ATHLTHTournamentCoachFocus.allCases.filter { !$0.isMuscle || activities.contains(.strength) }) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }.pickerStyle(.menu)
+                        .padding(15).background(ATHLTHArenaV3Style.panel())
                     TextField(
-                        "F.eks. fire ukers løpeliga med varierte distanser, kun ute",
+                        "Ønsker (valgfritt), f.eks. korte, morsomme øvelser",
                         text: $goal, axis: .vertical
                     )
                     .lineLimit(3...5)
@@ -141,11 +224,11 @@ struct ATHLTHTournamentCoachWizard: View {
                     }
 
                     Stepper("Antall øvelser: inntil \(count)",
-                            value: $count, in: 1...12)
+                            value: $count, in: 1...max(1, maximumCount))
                         .padding(15)
                         .background(ATHLTHArenaV3Style.panel())
 
-                    Text("ATHLTH Coach henter godkjente konkurranseøvelser fra biblioteket. Teksten du skriver, behandles lokalt. Ingen helseopplysninger eller deltakerdata sendes til AI.")
+                    Text("Forslaget velges lokalt fra øvelsesbiblioteket. Ingen helse- eller deltakerdata sendes ut.")
                         .font(.caption)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
 
@@ -162,8 +245,10 @@ struct ATHLTHTournamentCoachWizard: View {
                         .frame(maxWidth: .infinity, minHeight: 49)
                         .background(ATHLTHArenaV3Style.ink, in: Capsule())
                     }
-                    .disabled(busy || goal.trimmingCharacters(in:
-                        .whitespacesAndNewlines).count < 8 || activities.isEmpty)
+                    .disabled(busy || activities.isEmpty || maximumCount < 1 || count > maximumCount)
+                    .onChange(of: focus) { _, _ in proposal = nil }
+                    .onChange(of: count) { _, _ in proposal = nil }
+                    .onChange(of: goal) { _, _ in proposal = nil }
 
                     if let errorMessage {
                         Label(errorMessage, systemImage: "exclamationmark.triangle")
@@ -187,32 +272,17 @@ struct ATHLTHTournamentCoachWizard: View {
                                     .font(.subheadline)
                             }
                             Divider()
-                            Text("Start: " + (
-                                proposal.startMode == "when_ready"
-                                ? "Når alle er klare" : "Manuell"
-                            )).font(.caption)
-                            Text("Mellom øvelser: \(proposal.releaseEvery) dager · Frist: \(proposal.completionHours) timer")
-                                .font(.caption)
-                            if !proposal.allowedRules.isEmpty {
-                                Text("Tillatt: " + proposal.allowedRules)
-                                    .font(.caption)
-                            }
-                            if !proposal.prohibitedRules.isEmpty {
-                                Text("Ikke tillatt: " + proposal.prohibitedRules)
-                                    .font(.caption)
-                            }
                             Button {
-                                onApply(proposal)
-                                dismiss()
+                                Task { await apply(proposal) }
                             } label: {
-                                Label("Bruk forslaget – jeg vil gjennomgå det",
+                                Label("Legg til øvelsene",
                                       systemImage: "checkmark")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.white)
                                     .frame(maxWidth: .infinity, minHeight: 48)
                                     .background(ATHLTHArenaV3Style.gold,
                                                 in: Capsule())
-                            }
+                            }.disabled(busy)
                         }
                         .padding(16)
                         .background(ATHLTHArenaV3Style.panel())
@@ -221,6 +291,7 @@ struct ATHLTHTournamentCoachWizard: View {
                 .padding(18)
             }
             .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
+            .onAppear { count = min(count, max(1, maximumCount)) }
             .navigationTitle("ATHLTH Coach")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -229,6 +300,20 @@ struct ATHLTHTournamentCoachWizard: View {
                 }
             }
         }
+    }
+
+    @MainActor
+    private func apply(_ proposal: ATHLTHTournamentCoachDraft) async {
+        guard !busy else { return }
+        busy = true
+        errorMessage = nil
+        defer { busy = false }
+        do {
+            try await service.register(proposal, library: library)
+            try Task.checkCancellation()
+            onApply(proposal)
+            dismiss()
+        } catch { errorMessage = error.localizedDescription }
     }
 
     @MainActor
@@ -241,7 +326,8 @@ struct ATHLTHTournamentCoachWizard: View {
         do {
             let next = try await service.suggest(
                 prompt: goal, format: format,
-                activities: activities, exerciseCount: count
+                activities: activities, exerciseCount: count, focus: focus,
+                library: library, excludedIDs: excludedIDs
             )
             if next.exerciseIDs.isEmpty {
                 errorMessage = "Fant ingen tilgjengelige øvelser. Prøv et annet mål."
