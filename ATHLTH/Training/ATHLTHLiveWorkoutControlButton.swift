@@ -359,7 +359,7 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             ATHLTHSpotifyGlyph()
                 .frame(width: 22, height: 22)
                 .accessibilityHidden(true)
@@ -382,36 +382,29 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
 
-            Button {
-                Task {
-                    await spotify.handleIPhoneAudioDockCommand(
-                        spotify.isPlaying ? .pause : .resume
-                    )
+            HStack(spacing: 2) {
+                transportButton(
+                    symbol: spotify.isPlaying ? "pause.fill" : "play.fill",
+                    primary: true,
+                    label: spotify.isPlaying
+                        ? ATHLTHLocalization.choose(english: "Pause Spotify", norwegian: "Pause Spotify")
+                        : ATHLTHLocalization.choose(english: "Play Spotify", norwegian: "Spill Spotify"),
+                    identifier: "athlth-spotify-play-pause"
+                ) {
+                    let command: WatchSpotifyCommandKind = spotify.isPlaying ? .pause : .resume
+                    Task { await spotify.handleIPhoneAudioDockCommand(command) }
                 }
-            } label: {
-                Image(systemName: spotify.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 35, height: 42)
-                    .contentShape(Rectangle())
-            }
-            .disabled(!spotify.isConnected)
-            .accessibilityLabel(spotify.isPlaying
-                ? ATHLTHLocalization.choose(english: "Pause Spotify", norwegian: "Pause Spotify")
-                : ATHLTHLocalization.choose(english: "Play Spotify", norwegian: "Spill Spotify")
-            )
 
-            Button {
-                Task { await spotify.handleIPhoneAudioDockCommand(.next) }
-            } label: {
-                Image(systemName: "forward.end.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 35, height: 42)
-                    .contentShape(Rectangle())
+                transportButton(
+                    symbol: "forward.end.fill",
+                    primary: false,
+                    label: ATHLTHLocalization.choose(english: "Next track", norwegian: "Neste låt"),
+                    identifier: "athlth-spotify-next-track"
+                ) {
+                    Task { await spotify.handleIPhoneAudioDockCommand(.next) }
+                }
             }
-            .disabled(!spotify.isConnected)
-            .accessibilityLabel(ATHLTHLocalization.choose(
-                english: "Next track", norwegian: "Neste låt"
-            ))
+            .fixedSize(horizontal: true, vertical: false)
 
             Rectangle()
                 .fill(ATHLTHTrainDesign.rule)
@@ -424,8 +417,9 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(ATHLTHTrainDesign.ink)
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: 48)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .frame(maxWidth: .infinity, minHeight: 50)
         .background(ATHLTHTrainDesign.paper, in: Capsule())
         .overlay {
             Capsule().strokeBorder(
@@ -445,6 +439,33 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
                 await spotify.refreshPlaybackForLiveSpectator()
             }
         }
+    }
+
+    // Large, independent touch targets for moving athletes. The play/pause
+    // action is visually primary; next-track is separated by its own surface.
+    private func transportButton(
+        symbol: String,
+        primary: Bool,
+        label: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: primary ? 19 : 17, weight: .semibold))
+                .foregroundStyle(primary ? Color.white : ATHLTHTrainDesign.bronze)
+                .frame(width: 38, height: 38)
+                .background(
+                    primary ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.paleGold.opacity(0.65),
+                    in: Circle()
+                )
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(ATHLTHSpotifyTransportPressStyle())
+        .disabled(!spotify.isConnected)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
     }
 
     private func playlistButton(
@@ -479,5 +500,17 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
             english: "Configure playlist \(index) in Settings",
             norwegian: "Velg spilleliste \(index) i Innstillinger"
         ))
+    }
+}
+
+
+private struct ATHLTHSpotifyTransportPressStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(isEnabled ? (configuration.isPressed ? 0.68 : 1) : 0.4)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.92 : 1)
     }
 }
