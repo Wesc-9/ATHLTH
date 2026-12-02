@@ -1258,12 +1258,102 @@ private enum OfficialWeeklyNorwegianCopy {
         case "Halloween Night Run": return "Halloween-utfordringen"
         case "Christmas Run": return "Juleutfordringen"
         case "Finish Strong": return "Sterk avslutning"
+        case "Fresh Start": return "Frisk start"
+        case "Steady Four": return "Fire gode økter"
+        case "Endurance Hours": return "Fire timer i bevegelse"
+        case "Three-Day Rhythm": return "Tre dager på rad"
+        case "Half Marathon Week": return "Halvmaratonuka"
+        case "Community Distance Cup": return "Fellesskapets distansecup"
+        case "Easy Ninety": return "Rolige 90"
+        case "Four-Day Flow": return "Fire dager på rad"
+        case "Five Sessions": return "Fem økter"
+        case "Gentle Ten": return "Ti rolige kilometer"
+        case "Time Challenge": return "Tidsutfordringen"
+        case "Distance 40": return "40 km på en uke"
+        case "Two to Start": return "To økter er nok"
+        case "Community 25": return "Fellesskapets 25 km"
+        case "Five-Day Streak": return "Fem dager på rad"
+        case "One Hour": return "En time i bevegelse"
+        case "Active 150": return "150 aktive minutter"
+        case "Community Session Cup": return "Fellesskapets øktcup"
+        case "Short and Sweet": return "Kort og godt"
+        case "Steady 20": return "Jevne 20 km"
+        case "Community Time Cup": return "Fellesskapets tidscup"
+        case "Two-Day Spark": return "To dager på rad"
+        case "Four Session Challenge": return "Fire økter på en uke"
+        case "Three to Thrive": return "Tre gode økter"
+        case "Two Active Hours": return "To aktive timer"
+        case "30K Challenge": return "30 km-utfordringen"
         default: return title
         }
     }
 
     static func subtitle(_ subtitle: String) -> String {
         switch subtitle {
+        case "Run or walk 10 km at your own pace.":
+            return ATHLTHLocalization.choose(english: "Run or walk 10 km at your own pace.", norwegian: "Gå eller løp 10 km i ditt eget tempo.")
+        case "Complete four runs or walks, with rest as needed.":
+            return ATHLTHLocalization.choose(english: "Complete four runs or walks, with rest as needed.", norwegian: "Fullfør fire løpe- eller gåøkter, med hvile etter behov.")
+        case "Build up four hours of running or walking over the week.":
+            return ATHLTHLocalization.choose(english: "Build up four hours of running or walking over the week.", norwegian: "Samle fire timer med løping eller gåing i løpet av uken.")
+        case "Run or walk on three consecutive days.":
+            return ATHLTHLocalization.choose(english: "Run or walk on three consecutive days.", norwegian: "Gå eller løp tre dager på rad.")
+        case "Collect 21 km over several runs or walks, not one continuous effort.":
+            return ATHLTHLocalization.choose(english: "Collect 21 km over several runs or walks, not one continuous effort.", norwegian: "Samle 21 km fordelt på flere løpe- eller gåøkter.")
+        case "Aim for 35 km across the week and compare progress on the leaderboard.":
+            return ATHLTHLocalization.choose(english: "Aim for 35 km across the week and compare progress on the leaderboard.", norwegian: "Sikt mot 35 km fordelt på uken, og sammenlign fremgangen på ledertavlen.")
+        case "Collect 90 minutes of easy running or walking.":
+            return ATHLTHLocalization.choose(english: "Collect 90 minutes of easy running or walking.", norwegian: "Samle 90 minutter med rolig løping eller gåing.")
+        case "Record a run or walk on four consecutive days.":
+            return ATHLTHLocalization.choose(english: "Record a run or walk on four consecutive days.", norwegian: "Registrer en løpe- eller gåøkt fire dager på rad.")
+        case "Complete five runs or walks; easy sessions count too.":
+            return ATHLTHLocalization.choose(english: "Complete five runs or walks; easy sessions count too.", norwegian: "Fullfør fem løpe- eller gåøkter – rolige økter teller også.")
+        case "Spread 10 km of running or walking across the week.":
+            return ATHLTHLocalization.choose(english: "Spread 10 km of running or walking across the week.", norwegian: "Fordel 10 km med løping eller gåing utover uken.")
+        case "Collect three hours of running or walking this week.":
+            return ATHLTHLocalization.choose(english: "Collect three hours of running or walking this week.", norwegian: "Samle tre timer med løping eller gåing denne uken.")
+        case "An optional stretch goal for experienced athletes: 40 km across the week.":
+            return ATHLTHLocalization.choose(english: "An optional stretch goal for experienced athletes: 40 km across the week.", norwegian: "Et krevende mål for erfarne utøvere: 40 km fordelt på uken.")
+        case "Make time for two runs or walks.":
+            return ATHLTHLocalization.choose(english: "Make time for two runs or walks.", norwegian: "Finn tid til to løpe- eller gåøkter.")
+        case "Run or walk 25 km and follow the shared leaderboard.":
+            return ATHLTHLocalization.choose(english: "Run or walk 25 km and follow the shared leaderboard.", norwegian: "Gå eller løp 25 km, og følg den felles ledertavlen.")
+        case "Build a five-day streak with easy runs or walks.":
+            return ATHLTHLocalization.choose(english: "Build a five-day streak with easy runs or walks.", norwegian: "Bygg en aktivitetsrekke på fem dager med rolige løpe- eller gåøkter.")
+        case "Collect one hour of running or walking at your own pace.":
+            return ATHLTHLocalization.choose(english: "Collect one hour of running or walking at your own pace.", norwegian: "Samle én time med løping eller gåing i ditt eget tempo.")
+        case "Collect 150 minutes of running or walking.":
+            return ATHLTHLocalization.choose(english: "Collect 150 minutes of running or walking.", norwegian: "Samle 150 minutter med løping eller gåing.")
+        case "Aim for six runs or walks across the week; keep easy days easy.":
+            return ATHLTHLocalization.choose(english: "Aim for six runs or walks across the week; keep easy days easy.", norwegian: "Sikt mot seks løpe- eller gåøkter fordelt på uken; hold rolige dager rolige.")
+        case "Collect eight kilometres through any mix of running and walking.":
+            return ATHLTHLocalization.choose(english: "Collect eight kilometres through any mix of running and walking.", norwegian: "Samle åtte kilometer med valgfri kombinasjon av løping og gåing.")
+        case "Collect 20 km across the week without a pace requirement.":
+            return ATHLTHLocalization.choose(english: "Collect 20 km across the week without a pace requirement.", norwegian: "Samle 20 km fordelt på uken, uten krav til tempo.")
+        case "Aim for five hours of running or walking; compare progress on the leaderboard.":
+            return ATHLTHLocalization.choose(english: "Aim for five hours of running or walking; compare progress on the leaderboard.", norwegian: "Sikt mot fem timer med løping eller gåing, og sammenlign fremgangen på ledertavlen.")
+        case "Run or walk on two consecutive days.":
+            return ATHLTHLocalization.choose(english: "Run or walk on two consecutive days.", norwegian: "Gå eller løp to dager på rad.")
+        case "Complete four runs or walks at your own pace.":
+            return ATHLTHLocalization.choose(english: "Complete four runs or walks at your own pace.", norwegian: "Fullfør fire løpe- eller gåøkter i ditt eget tempo.")
+        case "Complete three runs or walks, with rest between sessions as needed.":
+            return ATHLTHLocalization.choose(english: "Complete three runs or walks, with rest between sessions as needed.", norwegian: "Fullfør tre løpe- eller gåøkter, med hvile mellom øktene etter behov.")
+        case "Collect two hours of running or walking.":
+            return ATHLTHLocalization.choose(english: "Collect two hours of running or walking.", norwegian: "Samle to timer med løping eller gåing.")
+        case "Build up 30 km across the week, with easy days and rest as needed.":
+            return ATHLTHLocalization.choose(english: "Build up 30 km across the week, with easy days and rest as needed.", norwegian: "Bygg opp 30 km fordelt på uken, med rolige dager og hvile etter behov.")
+        case "Start the year with 10 km of running or walking.":
+            return ATHLTHLocalization.choose(english: "Start the year with 10 km of running or walking.", norwegian: "Start året med 10 km løping eller gåing.")
+        case "Collect two hours of movement at your own pace this Valentine week.":
+            return ATHLTHLocalization.choose(english: "Collect two hours of movement at your own pace this Valentine week.", norwegian: "Samle to timer med løping eller gåing i valentinsuken.")
+        case "Celebrate Norway with 17 km of running or walking across the week.":
+            return ATHLTHLocalization.choose(english: "Celebrate Norway with 17 km of running or walking across the week.", norwegian: "Feir nasjonaldagen med 17 km løping eller gåing fordelt på uken.")
+        case "Complete three runs or walks during Halloween week, in daylight or darkness.":
+            return ATHLTHLocalization.choose(english: "Complete three runs or walks during Halloween week, in daylight or darkness.", norwegian: "Fullfør tre løpe- eller gåøkter i Halloween-uken, i dagslys eller mørke.")
+        case "Enjoy 90 minutes of running or walking during Christmas week.":
+            return ATHLTHLocalization.choose(english: "Enjoy 90 minutes of running or walking during Christmas week.", norwegian: "Nyt 90 minutter med løping eller gåing i juleuken.")
+        case "Finish the year with 30 km across several runs or walks.":
+            return ATHLTHLocalization.choose(english: "Finish the year with 30 km across several runs or walks.", norwegian: "Avslutt året med 30 km fordelt på flere løpe- eller gåøkter.")
         case "Build your week one kilometre at a time.":
             return ATHLTHLocalization.choose(english: "Build your week one kilometre at a time.", norwegian: "Gå eller løp ukens distansemål i ditt eget tempo.")
         case "Complete four run or walk sessions this week.":
