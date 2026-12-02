@@ -4995,6 +4995,12 @@ struct WorkoutTemplateBuilderView: View {
     @State private var inlineStudioStepID: UUID?
     @State private var inlineStudioIntervalID: UUID?
     @State private var studioEditorWidth: CGFloat = 0
+    @State private var workbenchHistory = ATHLTHWorkoutWorkbenchHistory()
+    @State private var showingWorkbenchCoach = false
+    @State private var workbenchCoachIntake = ATHLTHCoachChatWorkoutIntake()
+    @State private var workbenchCoachDrafts: [ATHLTHCoachChatWorkoutDraft] = []
+    @State private var workbenchCoachNotice: String?
+    @State private var workbenchCoachOwner: UUID?
     @Environment(\.dynamicTypeSize) private var studioDynamicType
     @SceneStorage("athlth.workoutStudio.summaryWidth") private var studioSummaryFraction = 0.29
     @SceneStorage("athlth.workoutStudio.inspectorWidth") private var studioInspectorFraction = 0.34
@@ -6312,6 +6318,7 @@ struct WorkoutTemplateBuilderView: View {
                     }
                 }
                 draftActive = true
+                workbenchHistory.reset(to: workbenchRecipe)
                 // Save the opened source immediately, including an imported
                 // workout with no subsequent user edits before app suspension.
                 // Never overwrite an existing snapshot until restore finishes.
@@ -6361,7 +6368,7 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
             .onChange(of: blocks) { _, _ in
-                if let id = inlineStudioStepID, !blocks.contains(where: { $0.editorDragID == id }) { inlineStudioStepID = nil }
+                if let selectedStepID = inlineStudioStepID, !blocks.contains(where: { $0.editorDragID == selectedStepID }) { inlineStudioStepID = nil }
                 if let group = inlineStudioIntervalID, !blocks.contains(where: { $0.groupID == group }) { inlineStudioIntervalID = nil }
                 if isPlannedWorkout && initialActivity == .running {
                     // New running steps inherit the environment selected in
@@ -6700,13 +6707,28 @@ struct WorkoutTemplateBuilderView: View {
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
                 studioEditorWidth = width
             }
+            .onChange(of: workbenchRecipe) { _, recipe in
+                if draftActive && ATHLTHDeviceRole.isIPad && studioAdvanced && isPlannedWorkout {
+                    workbenchHistory.record(recipe)
+                } else {
+                    workbenchHistory.reset(to: recipe)
+                }
+            }
+            .onChange(of: studioAdvanced) { _, _ in
+                workbenchHistory.reset(to: workbenchRecipe)
+            }
+            .sheet(isPresented: $showingWorkbenchCoach) {
+                workbenchCoachSheet
+            }
             .onChange(of: studioPanelCount) { old, new in
                 if old == 3 && new != 3 {
-                    if let id = inlineStudioStepID,
-                       blocks.contains(where: { $0.editorDragID == id }) {
+                    if studioAdvanced, let selectedStepID = inlineStudioStepID,
+                       blocks.contains(where: { $0.editorDragID == selectedStepID }) {
                         inlineStudioStepID = nil
                         inlineStudioIntervalID = nil
-                        openStudioStepEditor(blockID: id)
+                        if studioStepEditorSelection == nil {
+                            openStudioStepEditor(blockID: selectedStepID)
+                        }
                     } else {
                         inlineStudioStepID = nil
                         inlineStudioIntervalID = nil
@@ -6740,6 +6762,7 @@ struct WorkoutTemplateBuilderView: View {
                     workbenchResizeHandle(fraction: $studioSummaryFraction, total: geometry.size.width, reversed: false)
                     workbenchPanel {
                         if studioAdvanced {
+                            workbenchHistoryBar
                             plannedStudio
                         } else {
                             simplePlannedWorkoutComposer
@@ -6795,12 +6818,139 @@ struct WorkoutTemplateBuilderView: View {
             }
     }
 
+    private var workbenchRecipe: ATHLTHWorkoutWorkbenchHistory.Recipe {
+        .init(blocks: blocks, phases: studioVisiblePhases, routeID: selectedRouteID)
+    }
+
+    private var workbenchHistoryBar: some View {
+        HStack(spacing: 10) {
+            Button {
+                if let recipe = workbenchHistory.undo() { restoreWorkbenchRecipe(recipe) }
+            } label: {
+                Label(tr("Undo", "Angre"), systemImage: "arrow.uturn.backward")
+                    .font(.caption.weight(.semibold)).frame(minHeight: 44)
+            }
+            .disabled(!workbenchHistory.canUndo)
+            .accessibilityIdentifier("athlth-ipad-workbench-undo")
+            Button {
+                if let recipe = workbenchHistory.redo() { restoreWorkbenchRecipe(recipe) }
+            } label: {
+                Label(tr("Redo", "Gjør om"), systemImage: "arrow.uturn.forward")
+                    .font(.caption.weight(.semibold)).frame(minHeight: 44)
+            }
+            .disabled(!workbenchHistory.canRedo)
+            .accessibilityIdentifier("athlth-ipad-workbench-redo")
+            Spacer(minLength: 0)
+        }
+        .buttonStyle(.borderless)
+        .tint(studioAccent)
+    }
+
+    private func restoreWorkbenchRecipe(_ recipe: ATHLTHWorkoutWorkbenchHistory.Recipe) {
+        // Route changes reset history rather than rewinding route/ghost settings.
+        guard recipe.routeID == selectedRouteID else {
+            workbenchHistory.reset(to: workbenchRecipe)
+            return
+        }
+        inlineStudioStepID = nil
+        inlineStudioIntervalID = nil
+        blocks = recipe.blocks
+        studioVisiblePhases = recipe.phases
+        studioBasicOwnedBlockIDs.formIntersection(Set(blocks.map(\.editorDragID)))
+        if !studioVisiblePhases.contains(selectedPhase) {
+            selectedPhase = blocks.first?.resolvedPhase ?? .main
+        }
+        persistWorkoutDraft()
+    }
+
+    private func openWorkbenchCoach() {
+        var intake = ATHLTHCoachChatWorkoutIntake()
+        if initialActivity == .running { intake.focus = .running }
+        if initialActivity == .walking { intake.focus = .walking }
+        intake.minutes = min(60, max(15, resolvedDurationMinutes ?? 30))
+        workbenchCoachIntake = intake
+        workbenchCoachDrafts = []
+        workbenchCoachNotice = nil
+        workbenchCoachOwner = session.profile.userID
+        showingWorkbenchCoach = true
+    }
+
+    private var workbenchCoachSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ATHLTHCoachChatWorkoutIntakeCard(
+                        intake: workbenchCoachIntake,
+                        onChange: { workbenchCoachIntake = $0; workbenchCoachDrafts = []; workbenchCoachNotice = nil },
+                        onGenerate: { intake in
+                            guard session.signedIn, session.profile.userID == workbenchCoachOwner else { return }
+                            workbenchCoachDrafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(
+                                intake, library: exerciseLibrary.selectableExercises
+                            )
+                            workbenchCoachNotice = workbenchCoachDrafts.isEmpty
+                                ? tr("No matching workout. Adjust the choices.", "Fant ingen passende økt. Endre valgene.") : nil
+                        }
+                    )
+                    if let notice = workbenchCoachNotice {
+                        Text(notice).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    ForEach(workbenchCoachDrafts) { draft in
+                        VStack(alignment: .leading, spacing: 9) {
+                            Text(draft.workout.title).font(.title3.weight(.semibold))
+                            ForEach(Array(draft.workout.resolvedWorkoutBlocks.enumerated()), id: \.offset) { item in
+                                Text(ATHLTHWorkoutNameSuggestion.displayStepTitle(item.element))
+                                    .font(.subheadline)
+                                if let sets = item.element.setCount, let reps = item.element.repetitions {
+                                    Text("\(sets) × \(reps)").font(.caption).foregroundStyle(.secondary)
+                                } else if let seconds = item.element.durationSeconds {
+                                    Text(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Button(tr("Add to workout", "Legg til i økten")) {
+                                guard session.signedIn, session.profile.userID == workbenchCoachOwner,
+                                      ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(draft.workout, library: exerciseLibrary.selectableExercises)
+                                else {
+                                    workbenchCoachNotice = tr("An exercise is unavailable. Generate again.", "En øvelse er utilgjengelig. Lag et nytt forslag.")
+                                    return
+                                }
+                                let before = blocks
+                                appendSavedWorkout(draft.workout)
+                                if before != blocks {
+                                    showingWorkbenchCoach = false
+                                } else {
+                                    workbenchCoachNotice = actionNotice ?? tr("Could not add workout.", "Kunne ikke legge til økten.")
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(studioAccent)
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                }.padding(20).frame(maxWidth: 650).frame(maxWidth: .infinity)
+            }
+            .background(studioBackground)
+            .navigationTitle("ATHLTH Coach")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("Close", "Lukk")) { showingWorkbenchCoach = false }
+                }
+            }
+        }
+    }
+
     private var workbenchExtras: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(tr("Extras", "Ekstra"))
                 .font(.headline).foregroundStyle(studioInk)
             audioCoachEntry
             if !usesDirectTrainTogetherSetup {
+                workbenchAction(tr("ATHLTH Coach · build workout", "ATHLTH Coach · bygg økt"), symbol: "sparkles") {
+                    openWorkbenchCoach()
+                }
+                .accessibilityIdentifier("athlth-ipad-workbench-coach")
                 workbenchAction(tr("Gear", "Utstyr"), symbol: "shoeprints.fill") { selectedWorkoutExtra = .gear }
                 if initialActivity == .running || initialActivity == .walking || hasRunning || hasWalking {
                     workbenchAction(activeRoute?.title ?? tr("Route", "Rute"), symbol: "map") {
@@ -11121,5 +11271,52 @@ enum ATHLTHWorkoutStudioLayoutPolicy {
         let summary = min(maximumSummary, max(advanced ? 255 : 280, width * CGFloat(min(0.39, max(0.23, summaryFraction)))))
         let inspector = advanced ? min(440, max(290, min(width - summary - 310, width * CGFloat(min(0.39, max(0.23, inspectorFraction)))))) : 0
         return (summary, inspector)
+    }
+}
+
+
+/// Bounded, editor-local recipe history. It never writes to a live session,
+/// and a route change deliberately starts a new history segment.
+struct ATHLTHWorkoutWorkbenchHistory {
+    struct Recipe: Equatable {
+        let blocks: [WorkoutTemplateBlock]
+        let phases: Set<WorkoutPhaseKind>
+        let routeID: UUID?
+    }
+
+    private var current: Recipe?
+    private var previous: [Recipe] = []
+    private var next: [Recipe] = []
+    var canUndo: Bool { !previous.isEmpty }
+    var canRedo: Bool { !next.isEmpty }
+
+    mutating func reset(to recipe: Recipe) {
+        current = recipe
+        previous.removeAll()
+        next.removeAll()
+    }
+
+    mutating func record(_ recipe: Recipe) {
+        guard let current else { reset(to: recipe); return }
+        guard current != recipe else { return }
+        guard current.routeID == recipe.routeID else { reset(to: recipe); return }
+        previous.append(current)
+        if previous.count > 30 { previous.removeFirst() }
+        self.current = recipe
+        next.removeAll()
+    }
+
+    mutating func undo() -> Recipe? {
+        guard let current, let target = previous.popLast() else { return nil }
+        next.append(current)
+        self.current = target
+        return target
+    }
+
+    mutating func redo() -> Recipe? {
+        guard let current, let target = next.popLast() else { return nil }
+        previous.append(current)
+        self.current = target
+        return target
     }
 }
