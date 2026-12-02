@@ -151,6 +151,36 @@ final class ATHLTHStrengthAccountSyncTests: XCTestCase {
     }
 
     @MainActor
+    func testDeletedStrengthHistoryDoesNotReturnAfterImportOrRestart() throws {
+        let owner = UUID(), other = UUID()
+        let store = StrengthWorkoutStore()
+        store.switchAccount(owner)
+        defer {
+            store.switchAccount(nil)
+            for account in [owner, other] {
+                for name in ["strengthHistory", "strengthDeletedHistoryIDs"] {
+                    UserDefaults.standard.removeObject(forKey: AccountLocalStorage.key(name, userID: account))
+                }
+            }
+        }
+        let original = makeWorkout()
+        let healthID = try XCTUnwrap(original.healthMetrics.healthKitWorkoutUUID)
+        let untouched = makeWorkout()
+        XCTAssertEqual(try store.mergeAccountSyncedWorkouts([original, untouched], for: owner), 2)
+        store.removeWorkoutFromHistory(matching: [healthID])
+        XCTAssertEqual(StrengthWorkoutStore.deletedHistoryIDs(for: owner), [original.id])
+        XCTAssertFalse(StrengthWorkoutStore.deletedHistoryIDs(for: owner).contains(healthID))
+        let cloud = try XCTUnwrap(ATHLTHStrengthSyncDocument(workout: original)).asWorkout()
+        XCTAssertEqual(try store.mergeAccountSyncedWorkouts([cloud], for: owner), 0)
+        store.switchAccount(other)
+        XCTAssertTrue(StrengthWorkoutStore.deletedHistoryIDs(for: other).isEmpty)
+        XCTAssertEqual(try store.mergeAccountSyncedWorkouts([cloud], for: other), 1)
+        store.switchAccount(owner)
+        XCTAssertEqual(store.workoutHistory.map(\.id), [untouched.id])
+        XCTAssertEqual(try store.mergeAccountSyncedWorkouts([cloud], for: owner), 0)
+    }
+
+    @MainActor
     func testAccountMergeIsAutomaticDeduplicatedAndDoesNotReplaceLocalHealth() throws {
         let owner = UUID()
         let store = StrengthWorkoutStore()

@@ -199,10 +199,11 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
 
             let remoteIDs = Set(remote.map(\.workout_id))
             let local = strength.workoutHistory
+            let deletedIDs = StrengthWorkoutStore.deletedHistoryIDs(for: owner)
             var seenLocal = Set<UUID>()
             let missing = local.compactMap { workout -> Record? in
                 guard seenLocal.insert(workout.id).inserted,
-                      !remoteIDs.contains(workout.id),
+                      !remoteIDs.contains(workout.id), !deletedIDs.contains(workout.id),
                       let document = ATHLTHStrengthSyncDocument(
                           workout: workout
                       ) else { return nil }
@@ -216,6 +217,8 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
             var pendingUploads = 0
             for row in missing {
                 guard ownsSync() else { return }
+                // Deletion may occur while the paginated request is in flight.
+                guard !StrengthWorkoutStore.deletedHistoryIDs(for: owner).contains(row.workout_id) else { continue }
                 do {
                     try await client.from("account_strength_workout_sync")
                         .insert(row).execute()

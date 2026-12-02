@@ -271,6 +271,11 @@ final class StrengthWorkoutStore: ObservableObject {
 
     private var accountID: UUID?
     var recordingAccountID: UUID? { accountID }
+    // Only ATHLTH workout IDs, never HealthKit UUIDs. Persist separately
+    // before deleting history so a crash cannot resurrect a removed record.
+    static func deletedHistoryIDs(for owner: UUID) -> Set<UUID> {
+        AccountLocalStorage.read(Set<UUID>.self, name: "strengthDeletedHistoryIDs", userID: owner) ?? []
+    }
     private var loadingAccount = false
     @Published private(set) var activeGhostReferences: [UUID: ATHLTHExerciseProgress.GhostReference] = [:]
 
@@ -379,11 +384,14 @@ final class StrengthWorkoutStore: ObservableObject {
             .sorted {
                 $0.startedAt > $1.startedAt
             }
+        let deletedHistoryIDs = userID.map { Self.deletedHistoryIDs(for: $0) } ?? []
+        workoutHistory.removeAll { deletedHistoryIDs.contains($0.id) }
         // A durable finish receipt survives a crash between committing the
         // completed history and clearing the active workout checkpoint.
         if let userID,
            !UserDefaults.standard.bool(forKey: AccountLocalStorage.key("deleted", userID: userID)),
            let completed = StrengthWorkoutCompletionJournal.read(userID: userID),
+           !deletedHistoryIDs.contains(completed.id),
            !workoutHistory.contains(where: { $0.id == completed.id }) {
             workoutHistory.insert(completed, at: 0)
             workoutHistory.sort { $0.startedAt > $1.startedAt }
@@ -396,7 +404,7 @@ final class StrengthWorkoutStore: ObservableObject {
         activeWorkout = checkpoint?.workout
         cardioWatchCaptures = checkpoint?.cardioWatchCaptures ?? [:]
         if let workout = activeWorkout,
-           !ATHLTHWorkoutSessionFoundation.mayRecoverCheckpoint(
+           deletedHistoryIDs.contains(workout.id) || !ATHLTHWorkoutSessionFoundation.mayRecoverCheckpoint(
                 hasEnded: workout.endedAt != nil,
                 alreadyCommitted: workoutHistory.contains {
                     $0.id == workout.id
@@ -499,6 +507,7 @@ final class StrengthWorkoutStore: ObservableObject {
               !loadingAccount else {
             throw AccountSyncMergeError.accountChanged
         }
+        let deletedIDs = Self.deletedHistoryIDs(for: owner)
         var seen = Set(workoutHistory.map(\.id))
         var seenHealthKitUUIDs = Set(workoutHistory.compactMap {
             $0.healthMetrics.healthKitWorkoutUUID
@@ -510,7 +519,7 @@ final class StrengthWorkoutStore: ObservableObject {
             guard workout.isFinished,
                   let endedAt = workout.endedAt,
                   endedAt >= workout.startedAt,
-                  !seen.contains(workout.id) else { return false }
+                  !seen.contains(workout.id), !deletedIDs.contains(workout.id) else { return false }
             if let uuid = workout.healthMetrics.healthKitWorkoutUUID {
                 guard !seenHealthKitUUIDs.contains(uuid) else { return false }
                 seenHealthKitUUIDs.insert(uuid)
@@ -537,7 +546,8 @@ final class StrengthWorkoutStore: ObservableObject {
     func restoreLegacyHistory() {
         guard let accountID, hasLegacyHistory else { return }
         let ids = Set(workoutHistory.map(\.id))
-        workoutHistory += Self.loadWorkoutHistory().filter { !ids.contains($0.id) }
+        let deletedIDs = Self.deletedHistoryIDs(for: accountID)
+        workoutHistory += Self.loadWorkoutHistory().filter { !ids.contains($0.id) && !deletedIDs.contains($0.id) }
         workoutHistory.sort { $0.startedAt > $1.startedAt }
         repairInvalidTimedCoreHistory(for: accountID)
         persistWorkoutHistory()
@@ -6384,6 +6394,27 @@ final class StrengthWorkoutStore: ObservableObject {
             return
         }
 
+        if let accountID {
+            // Resolve only known ATHLTH identities, including a finish receipt.
+            // Callers may supply a HealthKit UUID; never persist that UUID.
+            var candidates = workoutHistory
+            if let completedWorkout { candidates.append(completedWorkout) }
+            if let receipt = StrengthWorkoutCompletionJournal.read(userID: accountID) { candidates.append(receipt) }
+            let removedIDs = Set(candidates.filter { workout in
+                workoutIDs.contains(workout.id) || workout.healthMetrics.healthKitWorkoutUUID.map(workoutIDs.contains) == true
+            }.map(\.id))
+            if !removedIDs.isEmpty {
+                do {
+                    try AccountLocalStorage.writeChecked(Self.deletedHistoryIDs(for: accountID).union(removedIDs),
+                        name: "strengthDeletedHistoryIDs", userID: accountID)
+                } catch {
+                    // Do not discard a history record if its removal cannot
+                    // be made durable. The existing record remains available.
+                    return
+                }
+            }
+        }
+
         if let accountID,
            let receipt = StrengthWorkoutCompletionJournal.read(userID: accountID),
            workoutIDs.contains(receipt.id) ||
@@ -6409,6 +6440,7 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     private func upsertWorkoutHistory(_ workout: StrengthWorkoutLog) {
+        if let accountID, Self.deletedHistoryIDs(for: accountID).contains(workout.id) { return }
         if let index = workoutHistory.firstIndex(where: { $0.id == workout.id }) {
             workoutHistory[index] = workout
         } else {
