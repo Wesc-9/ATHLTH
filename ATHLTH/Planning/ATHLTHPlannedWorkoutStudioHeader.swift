@@ -405,23 +405,47 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                     .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface).opacity(0.65),
                                 in: RoundedRectangle(cornerRadius: 12))
                 } else {
-                HStack(spacing: 0) {
-                    metric("clock", ATHLTHLocalization.choose(
-                        english: "Duration", norwegian: "Varighet"
-                    ), plannedDurationText)
-                    metric("point.topleft.down.to.point.bottomright.curvepath",
-                           ATHLTHLocalization.choose(
-                               english: "Distance", norwegian: "Distanse"
-                           ), distanceText)
-                    metric("speedometer", ATHLTHLocalization.choose(
-                        english: "Pace", norwegian: "Tempo"
-                    ), paceText == "–" ? "–" : paceText + " /km")
-                    metric("mountain.2", ATHLTHLocalization.choose(
-                        english: "Incline", norwegian: "Stigning"
-                    ), inclineText)
-                    metric("heart", ATHLTHLocalization.choose(
-                        english: "Zone", norwegian: "Sone"
-                    ), zoneText)
+                // Wide iPad workbench columns are narrower than the old
+                // full-width editor. Let the five metrics wrap rather than
+                // compress their labels into unreadable text.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        metric("clock", ATHLTHLocalization.choose(
+                            english: "Duration", norwegian: "Varighet"
+                        ), plannedDurationText)
+                        metric("point.topleft.down.to.point.bottomright.curvepath",
+                               ATHLTHLocalization.choose(
+                                   english: "Distance", norwegian: "Distanse"
+                               ), distanceText)
+                        metric("speedometer", ATHLTHLocalization.choose(
+                            english: "Pace", norwegian: "Tempo"
+                        ), paceText == "–" ? "–" : paceText + " /km")
+                        metric("mountain.2", ATHLTHLocalization.choose(
+                            english: "Incline", norwegian: "Stigning"
+                        ), inclineText)
+                        metric("heart", ATHLTHLocalization.choose(
+                            english: "Zone", norwegian: "Sone"
+                        ), zoneText)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 10)], spacing: 10) {
+                        metric("clock", ATHLTHLocalization.choose(
+                            english: "Duration", norwegian: "Varighet"
+                        ), plannedDurationText)
+                        metric("point.topleft.down.to.point.bottomright.curvepath",
+                               ATHLTHLocalization.choose(
+                                   english: "Distance", norwegian: "Distanse"
+                               ), distanceText)
+                        metric("speedometer", ATHLTHLocalization.choose(
+                            english: "Pace", norwegian: "Tempo"
+                        ), paceText == "–" ? "–" : paceText + " /km")
+                        metric("mountain.2", ATHLTHLocalization.choose(
+                            english: "Incline", norwegian: "Stigning"
+                        ), inclineText)
+                        metric("heart", ATHLTHLocalization.choose(
+                            english: "Zone", norwegian: "Sone"
+                        ), zoneText)
+                    }
                 }
 
                 }
