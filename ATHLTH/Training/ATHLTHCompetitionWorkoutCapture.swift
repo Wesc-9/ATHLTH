@@ -374,6 +374,7 @@ enum ATHLTHCompetitionAutoReporting {
     }
     static func supports(_ tournament: ATHLTHTournamentRemote) -> Bool {
         tournament.status == "active" && tournament.proofMode == .opponent &&
+            (tournament.allowedActivities.contains(.running) || tournament.allowedActivities.contains(.walking)) &&
             tournament.requiredEnvironment == "any" && tournament.raceRules.discipline == .workout &&
             tournament.raceRules.recordingDevice == .any &&
             (!tournament.singleEventMode || tournament.raceRules.exerciseScoringVersion == 2)
@@ -412,7 +413,8 @@ enum ATHLTHCompetitionAutoReporting {
     static func submitCompletedWorkout(_ workout: SocialPublishableWorkout,
                                        sourceIDs: Set<UUID>, strengthLogs: [StrengthWorkoutLog],
                                        userID: UUID) async {
-        guard let selection = consent(userID: userID), workout.startDate >= selection.enabledAt,
+        guard workout.activity != .strength,
+              let selection = consent(userID: userID), workout.startDate >= selection.enabledAt,
               workout.endDate > workout.startDate, workout.endDate <= Date() else { return }
         let key = userID.uuidString + selection.tournamentID.uuidString + workout.id.uuidString
         guard inFlight.insert(key).inserted else { return }
@@ -428,6 +430,7 @@ enum ATHLTHCompetitionAutoReporting {
             }
             let strengthLog = matchingLogs.count == 1 ? matchingLogs.first : nil
             let values = targets.compactMap { target -> (ATHLTHCompetitionLocalTarget, String, Double)? in
+                guard target.activity != "strength" else { return nil }
                 guard let result = measurement(target: target, workout: workout, strengthLog: strengthLog) else { return nil }
                 return (target, result.key, result.value)
             }

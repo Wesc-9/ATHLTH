@@ -70,7 +70,7 @@ struct ATHLTHTournamentMyExercisesView: View {
                         Label(status, systemImage: "arrow.clockwise.icloud").font(.caption).foregroundStyle(ATHLTHArenaV3Style.gold)
                         Button("Prøv synkronisering") { Task { await ATHLTHCompetitionAutoReporting.retryPending(userID: userID); await reload() } }.font(.caption.weight(.medium))
                     }
-                    Text("Entydige målinger fra nye økter på denne enheten sendes som gjennomføringsbevis til motstanderen. Kampresultatet følger konkurransens vanlige godkjenning. Kun én konkurranse om gangen.")
+                    Text("Automatisk innsending gjelder løping og gåing. Styrkeresultater leveres manuelt og bygger på tillit.")
                         .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
                 }.padding(15).background(ATHLTHArenaV3Style.panel())
             }

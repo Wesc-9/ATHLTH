@@ -440,7 +440,7 @@ private struct ATHLTHSharedEventProgressView: View {
                         Label(status, systemImage: "arrow.clockwise.icloud").font(.caption).foregroundStyle(ATHLTHTrainDesign.bronze)
                         Button("Prøv synkronisering") { Task { await ATHLTHCompetitionAutoReporting.retryPending(userID: userID); await reload() } }.font(.caption.weight(.medium))
                     }
-                    Text("Gjelder nye økter på denne enheten etter aktivering. Entydige målinger sendes til godkjenning, ikke som serververifiserte resultater. Kun én konkurranse kan være aktiv om gangen.")
+                    Text("Gjelder løping og gåing. Styrkeresultater leveres manuelt. Automatiske målinger er forslag til godkjenning.")
                         .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                 }.padding(15).athlthTrainEditorialCard()
             }
