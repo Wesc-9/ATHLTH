@@ -4951,6 +4951,7 @@ struct WorkoutTemplateBuilderView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @EnvironmentObject private var settings: AppSettingsStore
+    @EnvironmentObject private var strengthHistoryStore: StrengthWorkoutStore
 
     @State private var title = ""
     @State private var blocks: [WorkoutTemplateBlock] = []
@@ -5000,6 +5001,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var workbenchCoachIntake = ATHLTHCoachChatWorkoutIntake()
     @State private var workbenchCoachDrafts: [ATHLTHCoachChatWorkoutDraft] = []
     @State private var workbenchCoachNotice: String?
+    @State private var workbenchCoachPrompt = ""
     @State private var workbenchCoachOwner: UUID?
     @Environment(\.dynamicTypeSize) private var studioDynamicType
     @SceneStorage("athlth.workoutStudio.summaryWidth") private var studioSummaryFraction = 0.29
@@ -6241,6 +6243,14 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     var body: some View {
+        if ATHLTHDeviceRole.isIPad && isPlannedWorkout {
+            AnyView(workoutEditorNavigation.presentationSizing(wideLibraryPickerSizing))
+        } else {
+            AnyView(workoutEditorNavigation)
+        }
+    }
+
+    private var workoutEditorNavigation: some View {
         NavigationStack {
             editorWithDraftLifecycle
         }
@@ -6869,6 +6879,7 @@ struct WorkoutTemplateBuilderView: View {
         if initialActivity == .walking { intake.focus = .walking }
         intake.minutes = min(60, max(15, resolvedDurationMinutes ?? 30))
         workbenchCoachIntake = intake
+        workbenchCoachPrompt = ""
         workbenchCoachDrafts = []
         workbenchCoachNotice = nil
         workbenchCoachOwner = session.profile.userID
@@ -6882,6 +6893,20 @@ struct WorkoutTemplateBuilderView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         Text(tr("Build a workout with Coach", "Bygg en økt med Coach"))
                             .font(.system(.title2, design: .serif).weight(.semibold))
+                        TextField(tr("Describe a workout", "Beskriv økten du ønsker"), text: $workbenchCoachPrompt, axis: .vertical)
+                            .lineLimit(2...4)
+                            .textFieldStyle(.roundedBorder)
+                        Button(tr("Use description", "Bruk beskrivelsen")) {
+                            var intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: workbenchCoachPrompt)
+                            if initialActivity == .running { intake.focus = .running }
+                            if initialActivity == .walking { intake.focus = .walking }
+                            workbenchCoachIntake = intake
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(workbenchCoachPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Text(tr("Coach recognizes supported focus, duration and location choices. Review them below before generating.",
+                                "Coach tolker støttede valg for fokus, varighet og treningssted. Kontroller dem nedenfor før du lager forslag."))
+                            .font(.caption).foregroundStyle(.secondary)
                         Picker(tr("Focus", "Fokus"), selection: $workbenchCoachIntake.focus) {
                             ForEach(ATHLTHCoachChatWorkoutIntake.Focus.allCases, id: \.self) {
                                 Text($0.title).tag($0)
@@ -6912,7 +6937,8 @@ struct WorkoutTemplateBuilderView: View {
                             var intake = workbenchCoachIntake
                             if intake.focus == .running || intake.focus == .walking { intake.alternatives = 1 }
                             workbenchCoachDrafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(
-                                intake, library: exerciseLibrary.selectableExercises
+                                intake, library: exerciseLibrary.selectableExercises,
+                                history: strengthHistoryStore.workoutHistory
                             )
                             workbenchCoachNotice = workbenchCoachDrafts.isEmpty
                                 ? tr("No matching workout. Adjust the choices.", "Fant ingen passende økt. Endre valgene.") : nil
