@@ -4947,8 +4947,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         resetAudioCoachThresholds()
 
         var originalStartSessionIdentity: ObjectIdentifier?
+        let launchMeasurementStart = ProcessInfo.processInfo.systemUptime
         do {
             try await requestAuthorization()
+            NSLog("ATHLTH Watch start: HealthKit authorization %.2fs", ProcessInfo.processInfo.systemUptime - launchMeasurementStart)
 
             // HealthKit permission is asynchronous. Recovery or another
             // authorized start may have attached while the prompt was open.
@@ -4971,6 +4973,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             )
 
             await configureAuthoredHealthKitZones(on: builder)
+            NSLog("ATHLTH Watch start: configuration ready %.2fs", ProcessInfo.processInfo.systemUptime - launchMeasurementStart)
             guard pendingWorkoutStartAdmissionID == admittedStartID,
                   state == .preparing, workoutSession == nil,
                   !recoveryInProgress, !finishing else { return nil }
@@ -5055,13 +5058,16 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 locationManager.requestLocation()
             }
 
-            publishState(.running)
+            // A system pause may arrive during collection startup.
+            // Preserve it instead of overwriting a valid pause.
+            if state != .paused { publishState(.running) }
             WatchHomeAssistantBridge.shared
                 .workoutStarted(
                     kind: kind,
                     startedAt: startedAt
                 )
             startTimer()
+            NSLog("ATHLTH Watch start: local recording ready %.2fs", ProcessInfo.processInfo.systemUptime - launchMeasurementStart)
 
             if kind == .strength {
                 requestStrengthSnapshot()
@@ -5103,10 +5109,12 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private func connectInitialWorkoutMirror(_ session: HKWorkoutSession) async {
         guard workoutSession === session, !finishing,
               state == .running || state == .paused else { return }
+        let mirrorMeasurementStart = ProcessInfo.processInfo.systemUptime
         do {
             try await session.startMirroringToCompanionDevice()
             guard workoutSession === session, !finishing,
                   state == .running || state == .paused else { return }
+            NSLog("ATHLTH Watch start: companion mirror ready %.2fs", ProcessInfo.processInfo.systemUptime - mirrorMeasurementStart)
             mirroringActive = true
             mirroringRetryPending = false
             await sendLiveSnapshot(
