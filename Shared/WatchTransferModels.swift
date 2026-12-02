@@ -1217,6 +1217,8 @@ struct WatchRunningWorkoutStep: Identifiable, Codable, Hashable {
     var coachGroupID: UUID? = nil
     var spokenReport: ATHLTHIntervalSpokenReport? = nil
     var manuallyAdvance: Bool? = nil
+    /// Explicit athlete-entered transition, not a prescribed interval rest.
+    var isLiveExerciseTransition: Bool? = nil
 }
 
 enum ATHLTHRunningStepEngine {
@@ -2371,6 +2373,10 @@ struct WatchWorkoutLiveSnapshot: Codable, Hashable {
     var appleLiveHeartRateZones: [ATHLTHRecordedHeartRateZone]? = nil
     /// Actual completed steps from the existing Watch recording, not prescribed values.
     var recordedLiveRunningSteps: [ATHLTHRecordedRunningStep]? = nil
+    var supportsLiveExerciseTransition: Bool? = nil
+    var liveExerciseTransitionActive: Bool? = nil
+    var liveRunningStepIDs: [UUID]? = nil
+    var liveExerciseTransitionIndices: [Int]? = nil
     /// Originates on Watch once per actual HKWorkoutSession and survives
     /// recovery. Nil on old Watch builds; iPhone must never invent it.
     var universalWorkoutID: UUID? = nil
@@ -2813,6 +2819,8 @@ struct WatchWorkoutMirrorCommand: Codable, Hashable {
     // Older Watch builds ignore the unknown command, never start a duplicate.
     var runningWorkoutToAppend: WatchRunningWorkoutTransfer? = nil
     var runningWorkoutStartImmediately: Bool? = nil
+    /// A capability-gated operation on the same existing Watch recording.
+    var beginLiveExerciseTransition: Bool? = nil
     /// Expected phase when advancing manually: repeated/stale taps cannot skip a second step.
     var expectedRunningStepIndex: Int? = nil
     var startMainAfterWarmup: Bool? = nil

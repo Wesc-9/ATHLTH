@@ -555,6 +555,29 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
         return appendEndurancePart(transfer, startNow: false)
     }
 
+    @discardableResult
+    func beginLiveExerciseTransition() -> Bool {
+        guard let mirroredSession, let snapshot, let startedAt = snapshot.startedAt,
+              hasActiveMirroredWorkout, snapshot.state == .running,
+              snapshot.supportsLiveExerciseTransition == true,
+              let data = try? JSONEncoder().encode(WatchWorkoutMirrorCommand(
+                command: .appendRunningWorkout, workoutStartedAt: startedAt,
+                beginLiveExerciseTransition: true,
+                expectedRunningStepIndex: snapshot.runningStepIndex ?? 0,
+                universalWorkoutID: snapshot.universalWorkoutID
+              )) else { return false }
+        dispatchMirroredCommand(data, using: mirroredSession)
+        return true
+    }
+
+    @discardableResult
+    func queueFreeExerciseAfterTransition() -> Bool {
+        guard let snapshot, snapshot.liveExerciseTransitionActive == true,
+              snapshot.runningNextStepTitle == nil else { return false }
+        let step = ATHLTHRunningWorkoutAppendPolicy.freeRunningStage(walking: snapshot.kind == .walking)
+        return appendEndurancePart(WatchRunningWorkoutTransfer(title: step.title, steps: [step]), startNow: false)
+    }
+
     private func appendEndurancePart(_ transfer: WatchRunningWorkoutTransfer, startNow: Bool) -> Bool {
         guard hasActiveMirroredWorkout,
               let snapshot,
@@ -563,6 +586,8 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
               let startedAt = snapshot.startedAt,
               let mirroredSession else { return false }
 
+        // A transition remains open until the athlete explicitly starts next.
+        let startNow = snapshot.liveExerciseTransitionActive == true ? false : startNow
         // An active structured step must be queued, never replaced.
         guard ATHLTHRunningWorkoutAppendPolicy.canAppend(
             hasInProgressStructuredSteps: snapshot.runningStepTitle != nil,

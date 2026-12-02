@@ -807,6 +807,63 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     /// Queue intervals on the SAME live Watch HealthKit recording.
     /// When the runner is currently free, an OPEN phase preserves every
     /// original minute and meter until an explicit Next/Start interval tap.
+    private var canBeginLiveExerciseTransition: Bool {
+        guard state == .running,
+              ATHLTHRunningWorkoutAppendPolicy.supportsLiveAppend(kind),
+              plannedCalendarSessionID == nil, plannedRoute == nil,
+              ghostRaceConfiguration == nil, ghostRaceTitle == nil,
+              liveSurfaceContext.challenge == nil, liveSurfaceContext.liveGhost == nil,
+              structuredRunningWorkout?.sourceWorkoutID == nil,
+              structuredRunningWorkout?.soloGhostRace != true,
+              structuredRunningWorkout?.intervalGhostConfiguration == nil
+        else { return false }
+        return ATHLTHRunningWorkoutAppendPolicy.canBeginLiveTransition(
+            steps: structuredRunningWorkout?.steps ?? [], index: structuredStepIndex,
+            complete: structuredWorkoutComplete, awaitingStart: awaitingMainStart)
+    }
+
+    /// Freeze the completed free stage using recorder evidence. The original
+    /// HKWorkoutSession keeps running and the open recovery stage counts time.
+    private func beginLiveExerciseTransition(expectedIndex: Int?) {
+        guard canBeginLiveExerciseTransition, expectedIndex == structuredStepIndex,
+              elapsedTime.isFinite, elapsedTime >= 0,
+              distanceMeters.isFinite, distanceMeters >= 0 else { return }
+        var plan = structuredRunningWorkout ?? WatchRunningWorkoutTransfer(
+            title: kind.title, steps: [])
+        if plan.steps.isEmpty {
+            plan.steps = [ATHLTHRunningWorkoutAppendPolicy.freeRunningStage(walking: kind == .walking)]
+            structuredStepStartElapsedTime = 0
+            structuredStepStartDistanceMeters = 0
+        }
+        guard plan.steps.indices.contains(structuredStepIndex),
+              !recordedStructuredRunSteps.contains(where: { $0.index == structuredStepIndex })
+        else { return }
+        let current = plan.steps[structuredStepIndex]
+        let seconds = max(0, elapsedTime - structuredStepStartElapsedTime)
+        let meters = max(0, distanceMeters - structuredStepStartDistanceMeters)
+        recordedStructuredRunSteps.append(ATHLTHRecordedRunningStep(
+            index: structuredStepIndex, title: current.title, phase: current.phase,
+            activeSeconds: seconds, distanceMeters: meters
+        ))
+        plan.steps.append(ATHLTHRunningWorkoutAppendPolicy.transitionStage())
+        plan.sourceWorkoutID = nil
+        structuredStepStartElapsedTime = elapsedTime
+        structuredStepStartDistanceMeters = distanceMeters
+        autoPauseDetector.reset(enabled: false)
+        automaticPauseActive = false
+        targetViolationStartedAt = nil
+        lastTargetAlertAt = nil
+        targetWasOutside = false
+        publish {
+            self.structuredRunningWorkout = plan
+            self.structuredStepIndex = plan.steps.count - 1
+            self.awaitingMainStart = false
+            self.liveTargetStatus = nil
+        }
+        persistWorkoutRecoveryState()
+        Task { @MainActor [weak self] in await self?.sendLiveSnapshot(force: true) }
+    }
+
     private func appendRunningPart(
         _ addition: WatchRunningWorkoutTransfer,
         startNow: Bool,
@@ -827,7 +884,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
         let hasActivePart =
             currentStructuredRunningStep != nil && !structuredWorkoutComplete
+        let startNow = currentStructuredRunningStep?.isLiveExerciseTransition == true ? false : startNow
         var upcoming = addition
+        // Reserve the transition marker for recorder-created stages.
+        guard upcoming.steps.allSatisfy({ $0.isLiveExerciseTransition != true }) else { return }
         if !hasActivePart && !startNow {
             upcoming.steps =
                 ATHLTHRunningWorkoutAppendPolicy.stepsAfterExistingFreeRun(
@@ -841,6 +901,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         ) else { return }
 
         let priorSteps = structuredRunningWorkout?.steps ?? []
+        if priorSteps.contains(where: { $0.isLiveExerciseTransition == true }),
+           priorSteps.count + upcoming.steps.count > 150 { return }
         if !hasActivePart && !startNow {
             // A previously completed interval program remains in recorded
             // evidence. Add a new free portion instead of restarting it.
@@ -4694,6 +4756,17 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         if state == .running || state == .paused {
             guard allowsSharedWorkoutTransition(.finish) else { return }
         }
+        // Preserve the final open transition or exercise in the same result.
+        if structuredRunningWorkout?.steps.contains(where: { $0.isLiveExerciseTransition == true }) == true,
+           !structuredWorkoutComplete, let step = currentStructuredRunningStep,
+           !recordedStructuredRunSteps.contains(where: { $0.index == structuredStepIndex }) {
+            recordedStructuredRunSteps.append(ATHLTHRecordedRunningStep(
+                index: structuredStepIndex, title: step.title, phase: step.phase,
+                activeSeconds: currentStructuredStepElapsedTime,
+                distanceMeters: currentStructuredStepDistanceMeters
+            ))
+            persistWorkoutRecoveryState()
+        }
         publishState(.ending)
         session.end()
     }
@@ -4740,6 +4813,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         structuredStepStartElapsedTime = 0
         structuredStepStartDistanceMeters = 0
         structuredWorkoutComplete = false
+        recordedStructuredRunSteps = []
+        recordedStructuredRunMinutes = []
         plannedRouteLocations = []
         plannedRouteCumulativeMeters = []
         plannedRouteGeometryMeters = 0
@@ -4929,6 +5004,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         structuredStepStartElapsedTime = 0
         structuredStepStartDistanceMeters = 0
         structuredWorkoutComplete = false
+        recordedStructuredRunSteps = []
+        recordedStructuredRunMinutes = []
         lastLapElapsedTime = 0
         lastLapDistanceMeters = 0
         lapSummaries = []
@@ -9504,6 +9581,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             result.recordedRunningMinutes = recordedStructuredRunMinutes
         }
 
+        if structuredRunningWorkout?.steps.contains(where: { $0.isLiveExerciseTransition == true }) == true {
+            result.recordedRunningSteps = recordedStructuredRunSteps
+        }
+
         if kind == .strength {
             result.strengthSnapshot =
                 strengthSession
@@ -10106,6 +10187,12 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 )
             }
         snapshot.recordedLiveRunningSteps = structuredRunningWorkout == nil ? nil : recordedStructuredRunSteps
+        snapshot.supportsLiveExerciseTransition = canBeginLiveExerciseTransition
+        snapshot.liveExerciseTransitionActive = currentRunningStep?.isLiveExerciseTransition == true
+        snapshot.liveRunningStepIDs = structuredRunningWorkout?.steps.map(\.id)
+        snapshot.liveExerciseTransitionIndices = structuredRunningWorkout?.steps.enumerated().compactMap {
+            $0.element.isLiveExerciseTransition == true ? $0.offset : nil
+        }
         snapshot.socialCompletedRunningStepIndices = structuredRunningWorkout == nil ? nil : recordedStructuredRunSteps.map(\.index)
         snapshot.socialCompletedStrengthExerciseCount = strengthSession?.exerciseQueue.map {
             $0.filter { $0.isCompleted == true && ($0.skippedSets ?? 0) == 0 }.count
@@ -10995,7 +11082,9 @@ extension WatchWorkoutManager:
                         }
                     }
                 case .appendRunningWorkout:
-                    if let part = command.runningWorkoutToAppend {
+                    if command.beginLiveExerciseTransition == true {
+                        self.beginLiveExerciseTransition(expectedIndex: command.expectedRunningStepIndex)
+                    } else if let part = command.runningWorkoutToAppend {
                         self.appendRunningPart(
                             part,
                             startNow: command.runningWorkoutStartImmediately ?? false,
