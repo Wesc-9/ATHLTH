@@ -3410,8 +3410,44 @@ private struct ATHLTHTrainingSettingsView: View {
                     toggle("waveform", tr("Sound cues", "Lydsignaler"), tr("Feedback during training", "Tilbakemelding under trening"), $settings.audioCuesEnabled)
                     SettingsDivider()
                     toggle("waveform.path", tr("Haptic cues", "Vibrasjon"), tr("Haptic feedback during training", "Haptisk tilbakemelding under trening"), $settings.hapticCuesEnabled)
-                    SettingsDivider()
+                }
+            }
+            ATHLTHSettingsGroup(title: tr("Display", "Skjerm")) {
+                PremiumSettingsCard {
                     toggle("sun.max", tr("Keep screen awake", "Hold skjermen på"), tr("While an active workout requests the screen", "Under aktive økter som bruker skjermen"), $settings.keepWorkoutScreenAwake)
+                    SettingsDivider()
+                    toggle("moon", tr("Low-light workout display", "Strømsparende treningsvisning"),
+                           tr("Black display with dimmed brightness on iPhone", "Sort skjerm med redusert lysstyrke på iPhone"),
+                           $settings.dimWorkoutScreen)
+                    .disabled(!settings.keepWorkoutScreenAwake)
+                    if settings.dimWorkoutScreen && settings.keepWorkoutScreenAwake {
+                        SettingsDivider()
+                        PremiumSettingsRow(icon: "timer", iconTint: ATHLTHTheme.accentDeep,
+                            iconBackground: ATHLTHTheme.premiumGoldSoft,
+                            title: tr("Activate after", "Aktiver etter"), subtitle: tr("Without touching the display", "Uten berøring")) {
+                            Picker(tr("Delay", "Ventetid"), selection: $settings.dimWorkoutDelaySeconds) {
+                                ForEach([5, 10, 15, 30, 60], id: \.self) { delay in
+                                    Text("\(delay) s").tag(delay)
+                                }
+                            }.labelsHidden().pickerStyle(.menu)
+                        }
+                        SettingsDivider()
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(tr("Brightness", "Lysstyrke")).font(.subheadline.weight(.medium))
+                                Spacer()
+                                Text("\(settings.dimWorkoutBrightnessPercent) %").monospacedDigit()
+                            }
+                            Slider(value: Binding(
+                                get: { Double(settings.dimWorkoutBrightnessPercent) },
+                                set: { settings.dimWorkoutBrightnessPercent = Int($0) }
+                            ), in: 5...50, step: 5)
+                            .tint(ATHLTHTheme.premiumGold)
+                            Text(tr("Tap anywhere to return. Recording continues. Lock the phone for system Always-On on supported devices.",
+                                    "Trykk hvor som helst for å gå tilbake. Registreringen fortsetter. Lås telefonen for Apples Alltid på på støttede modeller."))
+                            .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                        }.padding(16)
+                    }
                 }
             }
             ATHLTHSettingsGroup(title: tr("Sharing", "Deling")) {
