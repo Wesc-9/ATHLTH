@@ -41,11 +41,13 @@ struct WatchStrengthTimedSetPage: View {
                 let timer = session.timedSetCountdown
                 let target = timer?.targetSeconds ??
                     min(max(session.draftDurationSeconds ?? 60, 15), 7_200)
-                let remaining = timer?.remaining(at: tick.date) ??
-                    TimeInterval(target)
-                let started = timer != nil
-                let finished = started && remaining <= 0
-                let running = timer?.isRunning == true && !finished
+                let freeRun = session.isEmbeddedRunningInterval == true && session.embeddedRunningPhaseKind == "free"
+                let remaining = freeRun ? TimeInterval(workout.hybridFreeRunningElapsedSeconds ?? 0) :
+                    (timer?.remaining(at: tick.date) ?? TimeInterval(target))
+                let started = freeRun ? session.setEffortStartedAt != nil : timer != nil
+                let finished = !freeRun && started && remaining <= 0
+                let running = freeRun ? started && workout.state == .running :
+                    (timer?.isRunning == true && !finished)
                 let editable = session.inputMode != .iPhone &&
                     !session.isResting && !session.currentExerciseComplete &&
                     !workout.strengthActionPending
@@ -141,12 +143,14 @@ struct WatchStrengthTimedSetPage: View {
                                 .foregroundStyle(WatchTheme.textSecondary)
                         }
 
-                        ProgressView(
-                            value: Double(max(TimeInterval(target) - remaining, 0)),
-                            total: Double(max(target, 1))
-                        )
-                        .tint(WatchTheme.premiumGold)
-                        .accessibilityLabel(tr("Phase progress", "Fremdrift i delen"))
+                        if !freeRun {
+                            ProgressView(
+                                value: Double(max(TimeInterval(target) - remaining, 0)),
+                                total: Double(max(target, 1))
+                            )
+                            .tint(WatchTheme.premiumGold)
+                            .accessibilityLabel(tr("Phase progress", "Fremdrift i delen"))
+                        }
 
                         if isRunning, !compact {
                             if let pace = session.embeddedRunningTargetPaceSecondsPerKilometer,
@@ -173,7 +177,7 @@ struct WatchStrengthTimedSetPage: View {
 
                         if editable || canAdvanceFromIPhoneMode || canStartFromIPhoneMode {
                             HStack(spacing: 7) {
-                                if editable && !finished {
+                                if editable && !finished && !freeRun {
                                     Button {
                                         if running {
                                             workout.pauseTimedStrengthSet()
@@ -194,7 +198,19 @@ struct WatchStrengthTimedSetPage: View {
                                           : tr("Start phase", "Start del"))
                                 }
 
-                                if canStartFromIPhoneMode {
+                                if freeRun && !started {
+                                    Button {
+                                        workout.startStrengthSet()
+                                    } label: {
+                                        Label(tr("Start running", "Start løping"), systemImage: "play.fill")
+                                            .font(.system(size: 11, weight: .bold))
+                                            .frame(maxWidth: .infinity)
+                                            .frame(height: compact ? 32 : 36)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(WatchTheme.accentDeep)
+                                    .disabled(workout.state != .running)
+                                } else if canStartFromIPhoneMode {
                                     Button {
                                         workout.startOrResumeTimedStrengthSet(
                                             allowIPhoneOnly: true
@@ -235,6 +251,7 @@ struct WatchStrengthTimedSetPage: View {
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .tint(WatchTheme.accentDeep)
+                                .disabled(freeRun && (workout.hybridFreeRunningElapsedSeconds ?? 0) <= 0)
                                 .handGestureShortcut(.primaryAction, isEnabled: finished)
                                     .accessibilityHint(tr(
                                         "Finish this set now, even before or after the time target.",

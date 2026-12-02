@@ -8,6 +8,7 @@ struct ActiveHybridWorkoutPicker: View {
     @EnvironmentObject private var runningLibrary: RunningWorkoutLibraryStore
 
     var runningOnly = false
+    var freeTreadmillStartsOnWatch = false
     var onAppendFreeTreadmill: ((Bool) -> Bool)? = nil
     let onAppend: (PlannedSession, Bool) -> Bool
 
@@ -123,7 +124,7 @@ struct ActiveHybridWorkoutPicker: View {
                                     Button {
                                         appendFree(onAppendFreeTreadmill, startNow: true)
                                     } label: {
-                                        Text(ATHLTHLocalization.choose(english: "Start", norwegian: "Start"))
+                                        Text(freeTreadmillStartsOnWatch ? ATHLTHLocalization.choose(english: "Select on Watch", norwegian: "Velg på klokken") : ATHLTHLocalization.choose(english: "Start", norwegian: "Start"))
                                             .frame(maxWidth: .infinity, minHeight: 44)
                                     }
                                     .buttonStyle(.plain)

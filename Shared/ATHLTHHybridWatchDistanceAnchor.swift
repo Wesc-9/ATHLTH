@@ -10,15 +10,20 @@ struct ATHLTHHybridWatchDistanceAnchor: Codable, Hashable {
     let baselineMeters: Double
     let activeElapsedAtStartSeconds: TimeInterval
     let targetMeters: Double
+    /// Optional for older persisted distance-goal anchors.
+    var isFreePart: Bool? = nil
 
     static func make(
         snapshot: WatchStrengthSessionSnapshot,
         measuredTotalMeters: Double,
         activeElapsedSeconds: TimeInterval
     ) -> Self? {
+        let free = snapshot.embeddedRunningPhaseKind == "free" &&
+            snapshot.isOpenEndedTimedSet == true &&
+            snapshot.embeddedRunningTargetDistanceMeters == nil
+        let target = snapshot.embeddedRunningTargetDistanceMeters ?? 0
         guard snapshot.isEmbeddedRunningInterval == true,
-              let target = snapshot.embeddedRunningTargetDistanceMeters,
-              target.isFinite, (100...50_000).contains(target),
+              target.isFinite, free || (100...50_000).contains(target),
               measuredTotalMeters.isFinite, measuredTotalMeters >= 0,
               activeElapsedSeconds.isFinite, activeElapsedSeconds >= 0,
               snapshot.setIndex >= 0, snapshot.exerciseIndex >= 0,
@@ -33,7 +38,7 @@ struct ATHLTHHybridWatchDistanceAnchor: Codable, Hashable {
             setIndex: snapshot.setIndex,
             baselineMeters: measuredTotalMeters,
             activeElapsedAtStartSeconds: activeElapsedSeconds,
-            targetMeters: target
+            targetMeters: target, isFreePart: free ? true : nil
         )
     }
 
@@ -44,7 +49,7 @@ struct ATHLTHHybridWatchDistanceAnchor: Codable, Hashable {
             baselineMeters.isFinite && baselineMeters >= 0 &&
             activeElapsedAtStartSeconds.isFinite &&
             activeElapsedAtStartSeconds >= 0 &&
-            targetMeters.isFinite && (100...50_000).contains(targetMeters)
+            targetMeters.isFinite && (isFreePart == true ? targetMeters == 0 : (100...50_000).contains(targetMeters))
     }
 
     func matches(_ snapshot: WatchStrengthSessionSnapshot) -> Bool {
@@ -53,7 +58,9 @@ struct ATHLTHHybridWatchDistanceAnchor: Codable, Hashable {
             workoutID == snapshot.workoutID &&
             exerciseIndex == snapshot.exerciseIndex &&
             setIndex == snapshot.setIndex &&
-            snapshot.embeddedRunningTargetDistanceMeters == targetMeters
+            (isFreePart == true
+                ? snapshot.embeddedRunningPhaseKind == "free" && snapshot.isOpenEndedTimedSet == true && snapshot.embeddedRunningTargetDistanceMeters == nil
+                : snapshot.embeddedRunningTargetDistanceMeters == targetMeters)
     }
 
     func measuredProgress(totalMeters: Double) -> Double? {
@@ -63,7 +70,7 @@ struct ATHLTHHybridWatchDistanceAnchor: Codable, Hashable {
     }
 
     func hasReached(totalMeters: Double) -> Bool {
-        guard let progress = measuredProgress(totalMeters: totalMeters)
+        guard isFreePart != true, let progress = measuredProgress(totalMeters: totalMeters)
         else { return false }
         return progress >= targetMeters
     }

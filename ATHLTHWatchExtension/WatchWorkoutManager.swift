@@ -1209,6 +1209,13 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         return anchor.measuredProgress(totalMeters: distanceMeters)
     }
 
+    var hybridFreeRunningElapsedSeconds: Int? {
+        guard let snapshot = strengthSession,
+              let anchor = hybridDistanceAnchor, anchor.isFreePart == true,
+              anchor.matches(snapshot) else { return nil }
+        return anchor.activeDurationSeconds(workoutActiveSeconds: elapsedTime)
+    }
+
     var averagePaceSecondsPerKilometer: TimeInterval? {
         ATHLTHRunningPace.average(
             elapsedSeconds: elapsedTime,
@@ -2756,6 +2763,16 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
               snapshot.setCount > 0
         else { return }
         let now = Date()
+        let freeRun = snapshot.isEmbeddedRunningInterval == true && snapshot.embeddedRunningPhaseKind == "free"
+        var freeAnchor: ATHLTHHybridWatchDistanceAnchor?
+        if freeRun {
+            guard state == .running, !usesOutdoorGPS,
+                  let anchor = ATHLTHHybridWatchDistanceAnchor.make(
+                    snapshot: snapshot, measuredTotalMeters: distanceMeters,
+                    activeElapsedSeconds: elapsedTime), anchor.isFreePart == true
+            else { return }
+            freeAnchor = anchor
+        }
         guard sendStrengthCommand(
             WatchStrengthCommand(
                 id: UUID(),
@@ -2770,6 +2787,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 setIndex: snapshot.setIndex
             )
         ) else { return }
+        if let freeAnchor { hybridDistanceAnchor = freeAnchor }
         snapshot.setEffortStartedAt = now
         snapshot.updatedAt = now
         publish { self.strengthSession = snapshot }
@@ -2805,7 +2823,18 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             // optimistically claim it was performed outside the clock window.
             return
         }
-        let actualDuration = snapshot.embeddedRunningTargetDistanceMeters != nil
+        let freeRun = snapshot.isEmbeddedRunningInterval == true && snapshot.embeddedRunningPhaseKind == "free"
+        var freeDuration: Int?
+        var freeDistance: Double?
+        if freeRun {
+            guard state == .running || state == .paused,
+                  let anchor = hybridDistanceAnchor, anchor.isFreePart == true,
+                  anchor.matches(snapshot), let duration = anchor.activeDurationSeconds(workoutActiveSeconds: elapsedTime),
+                  duration > 0 else { return }
+            freeDuration = duration
+            freeDistance = anchor.measuredProgress(totalMeters: distanceMeters).flatMap { $0 > 0 ? $0 : nil }
+        }
+        let actualDuration = freeRun ? freeDuration : snapshot.embeddedRunningTargetDistanceMeters != nil
             ? hybridDistanceAnchor?.activeDurationSeconds(
                 workoutActiveSeconds: elapsedTime
               )
@@ -2837,6 +2866,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                     resistanceLevel:
                         snapshot
                             .draftResistanceLevel,
+                    distanceMeters: freeDistance,
                     addRestSeconds: nil,
                     sentAt: completedAt,
                     rpe:
@@ -10193,6 +10223,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             }
         snapshot.recordedLiveRunningSteps = structuredRunningWorkout == nil ? nil : recordedStructuredRunSteps
         snapshot.supportsLiveExerciseTransition = canBeginLiveExerciseTransition
+        snapshot.supportsHybridFreeTreadmill = kind == .strength && !usesOutdoorGPS
         snapshot.liveExerciseTransitionActive = currentRunningStep?.isLiveExerciseTransition == true
         // Old development clients must not create counted manual pauses.
         snapshot.supportsLiveExercisePause = false

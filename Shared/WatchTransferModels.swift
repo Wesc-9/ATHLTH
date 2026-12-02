@@ -2375,6 +2375,7 @@ struct WatchWorkoutLiveSnapshot: Codable, Hashable {
     /// Actual completed steps from the existing Watch recording, not prescribed values.
     var recordedLiveRunningSteps: [ATHLTHRecordedRunningStep]? = nil
     var supportsLiveExerciseTransition: Bool? = nil
+    var supportsHybridFreeTreadmill: Bool? = nil
     var liveExerciseTransitionActive: Bool? = nil
     var supportsLiveExercisePause: Bool? = nil
     var liveExercisePauseActive: Bool? = nil

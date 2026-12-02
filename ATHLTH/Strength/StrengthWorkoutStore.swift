@@ -2346,6 +2346,8 @@ final class StrengthWorkoutStore: ObservableObject {
               !set.isResolved
         else { return }
 
+        // Watch-owned free running starts only from the Watch's measured baseline.
+        if workout.captureDevice == .appleWatch && set.hybridPhaseKind == "free" { return }
         let now = date
         startCurrentSetEffort(at: now)
         // An untargeted timed hold uses only the durable count-up effort
@@ -2727,7 +2729,7 @@ final class StrengthWorkoutStore: ObservableObject {
                                         openEndedTime:
                                             set.resolvedTargetKind == .time &&
                                             set.plannedDurationSeconds == nil &&
-                                            item.exercise.isTimeOnlyBodyweightStrength,
+                                            (item.exercise.isTimeOnlyBodyweightStrength || set.hybridPhaseKind == "free"),
                                         weightKilograms:
                                             set.plannedWeightKilograms,
                                         resistanceLevel:
@@ -2784,7 +2786,7 @@ final class StrengthWorkoutStore: ObservableObject {
             isOpenEndedTimedSet: set?.resolvedTargetKind == .time &&
                 set?.plannedDurationSeconds == nil &&
                 (exercise?.exercise.isTimeOnlyBodyweightStrength == true ||
-                 set?.hybridTargetDistanceMeters != nil)
+                 set?.hybridTargetDistanceMeters != nil || set?.hybridPhaseKind == "free")
         )
         if let exercise, let id = exercise.groupID {
             let siblings = workout.exercises.filter { $0.groupID == id }
@@ -3174,6 +3176,12 @@ final class StrengthWorkoutStore: ObservableObject {
                     true {
                     continue
                 }
+                let freeRun = currentSet?.hybridPhaseKind == "free"
+                if freeRun {
+                    guard let seconds = command.durationSeconds, (1...7_200).contains(seconds),
+                          command.exerciseIndex == currentExerciseIndex,
+                          command.setIndex == currentSetIndex else { continue }
+                }
 
                 setDraft(
                     reps: command.reps,
@@ -3205,7 +3213,7 @@ final class StrengthWorkoutStore: ObservableObject {
                         currentSet?
                             .resolvedTargetKind ==
                             .time
-                            ? draftDurationSeconds
+                            ? (freeRun ? command.durationSeconds : draftDurationSeconds)
                             : nil,
                     weightKilograms:
                         currentSet?
@@ -3789,11 +3797,16 @@ final class StrengthWorkoutStore: ObservableObject {
     @discardableResult
     /// A count-up treadmill part belongs to the original phone-owned journal.
     var supportsFreeTreadmillPart: Bool {
-        guard let workout = activeWorkout, workout.captureDevice == .iPhone,
+        guard let workout = activeWorkout,
               !isManuallyPaused, recoveredCheckpointSavedAt == nil,
               workout.isOutdoorHybrid != true,
               !workout.exercises.contains(where: { $0.groupID != nil })
         else { return false }
+        if workout.captureDevice == .iPhone { return true }
+        guard workout.advancedConfiguration?.inputMode == .appleWatch,
+              let snapshot = ATHLTHWorkoutRecordingArbiter.mirror?.snapshot,
+              snapshot.state == .running, snapshot.strengthWorkoutID == workout.id,
+              snapshot.supportsHybridFreeTreadmill == true else { return false }
         return true
     }
 
@@ -4273,7 +4286,8 @@ final class StrengthWorkoutStore: ObservableObject {
         // a blocked command cannot add completed reps, weight or records.
         guard canCompleteCurrentStrengthMode(at: completedAt) else { return }
         var set = workout.exercises[currentExerciseIndex].sets[currentSetIndex]
-        let measuredEffort = currentSetEffortClock?.elapsedSeconds(at: completedAt)
+        let watchFree = workout.captureDevice == .appleWatch && set.hybridPhaseKind == "free"
+        let measuredEffort = watchFree ? durationSeconds.map { TimeInterval($0) } : currentSetEffortClock?.elapsedSeconds(at: completedAt)
         // The timer is an optional aid. It does not own set completion;
         // completion from iPhone or Watch always clears it if it targets this set.
         if currentTimedSetCountdown != nil {
@@ -4370,6 +4384,9 @@ final class StrengthWorkoutStore: ObservableObject {
                 ]
             }
             watchCaptureNeedsBaseline.remove(set.id)
+        }
+        if watchFree, let distanceMeters, distanceMeters.isFinite, distanceMeters > 0 {
+            set.watchMeasuredDistanceMeters = distanceMeters
         }
         set.completedAt = completedAt
         if let measuredEffort {
@@ -4504,6 +4521,7 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     func completeCurrentDraftSet(completedAt: Date = Date()) {
+        if activeWorkout?.captureDevice == .appleWatch && currentSet?.hybridPhaseKind == "free" { return }
         let effortMetric =
             activeWorkout?
                 .advancedConfiguration?

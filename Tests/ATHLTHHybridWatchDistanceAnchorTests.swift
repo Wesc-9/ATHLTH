@@ -3,6 +3,29 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHHybridWatchDistanceAnchorTests: XCTestCase {
+    func testFreePartUsesActiveClockAndNeverAutoCompletes() throws {
+        var snap = WatchStrengthSessionSnapshot(
+            workoutID: UUID(), title: "Hybrid", exerciseIndex: 0,
+            exerciseCount: 1, exerciseName: "Treadmill Running",
+            primaryMuscles: [], setIndex: 0, setCount: 1,
+            setNumber: 1, completedSets: 0, totalSets: 1,
+            draftReps: 0, draftWeightKilograms: 0, draftRestSeconds: 0,
+            isEmbeddedRunningInterval: true, embeddedRunningPhaseKind: "free",
+            isResting: false, restEndsAt: nil,
+            currentExerciseComplete: false, hasNextExercise: false,
+            allExercisesComplete: false, updatedAt: Date())
+        snap.isOpenEndedTimedSet = true
+        let anchor = try XCTUnwrap(ATHLTHHybridWatchDistanceAnchor.make(
+            snapshot: snap, measuredTotalMeters: 1500, activeElapsedSeconds: 600))
+        XCTAssertTrue(anchor.matches(snap))
+        XCTAssertEqual(anchor.activeDurationSeconds(workoutActiveSeconds: 900), 300)
+        XCTAssertEqual(anchor.measuredProgress(totalMeters: 2000), 500)
+        XCTAssertFalse(anchor.hasReached(totalMeters: 2000))
+        XCTAssertFalse(anchor.hasReached(totalMeters: 1500))
+        snap.embeddedRunningPhaseKind = "main"
+        XCTAssertFalse(anchor.matches(snap))
+    }
+
     func testDistanceGoalUsesMeasuredProgressAndNeverElapsedTime() throws {
         let id = UUID()
         var snap = WatchStrengthSessionSnapshot(

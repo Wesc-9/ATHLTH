@@ -226,7 +226,7 @@ struct ActiveStrengthWorkoutView: View {
                 .environmentObject(appSession)
             }
             .sheet(isPresented: $showingAppendWorkout.keepingPresentedWhenInactive(scenePhase)) {
-                ActiveHybridWorkoutPicker(onAppendFreeTreadmill: strength.supportsFreeTreadmillPart ? {
+                ActiveHybridWorkoutPicker(freeTreadmillStartsOnWatch: strength.activeWorkout?.captureDevice == .appleWatch, onAppendFreeTreadmill: strength.supportsFreeTreadmillPart ? {
                     strength.appendFreeTreadmillPart(startNow: $0)
                 } : nil) { session, startNow in
                     strength.appendWorkoutDuringSession(
@@ -3082,7 +3082,11 @@ struct ActiveStrengthWorkoutView: View {
                     .font(.system(size: 27, weight: .semibold, design: .rounded))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
 
-                    if set.hybridPhaseKind == "free" {
+                    if set.hybridPhaseKind == "free" && strength.activeWorkout?.captureDevice == .appleWatch {
+                        Label(ATHLTHLocalization.choose(english: "Running time measured on Apple Watch", norwegian: "Løpetid registreres på Apple Watch"), systemImage: "applewatch")
+                            .font(.subheadline)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    } else if set.hybridPhaseKind == "free" {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(ATHLTHWorkoutSummaryEngine.durationText(
@@ -3166,7 +3170,11 @@ struct ActiveStrengthWorkoutView: View {
                         }
                     }
 
-                    if set.hybridPhaseKind == "free" {
+                    if set.hybridPhaseKind == "free" && strength.activeWorkout?.captureDevice == .appleWatch {
+                        Text(ATHLTHLocalization.choose(english: "Start and finish this running part on your Watch.", norwegian: "Start og fullfør løpedelen på klokken."))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    } else if set.hybridPhaseKind == "free" {
                         if strength.currentSetEffortClock == nil && !set.isResolved {
                             Button {
                                 strength.startOrResumeTimedSet()
