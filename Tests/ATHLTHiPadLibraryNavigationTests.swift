@@ -72,4 +72,28 @@ final class ATHLTHiPadLibraryNavigationTests: XCTestCase {
         XCTAssertEqual(ATHLTHStudioLibraryInspectorPolicy.width(availableWidth: 1500, accessibility: false), 440)
     }
 
+    @MainActor
+    func testLibraryFocusCollapsesStudioSidebarOnlyInsideCategories() {
+        XCTAssertFalse(ATHLTHStudioLibraryLayoutPolicy.focusesLibrary(nil))
+        XCTAssertFalse(ATHLTHStudioLibraryLayoutPolicy.focusesLibrary(.overview))
+        for page in ATHLTHStudioLibraryPage.allCases where page != .overview {
+            XCTAssertTrue(ATHLTHStudioLibraryLayoutPolicy.focusesLibrary(page))
+            XCTAssertNotNil(page.artwork)
+        }
+    }
+
+    @MainActor
+    func testLibraryRailAdaptsToAvailableWindowWidth() {
+        XCTAssertFalse(ATHLTHStudioLibraryLayoutPolicy.usesRail(page: .overview, availableWidth: 1200, accessibility: false))
+        XCTAssertTrue(ATHLTHStudioLibraryLayoutPolicy.usesRail(page: .exercises, availableWidth: 1200, accessibility: false))
+        XCTAssertFalse(ATHLTHStudioLibraryLayoutPolicy.usesRail(page: .exercises, availableWidth: 600, accessibility: false))
+        XCTAssertFalse(ATHLTHStudioLibraryLayoutPolicy.usesRail(page: .routes, availableWidth: 1200, accessibility: true))
+    }
+
+    func testLibraryOverviewNeverLeavesAnOrphanedFourthCard() {
+        XCTAssertEqual(ATHLTHStudioLibraryLayoutPolicy.overviewColumns(availableWidth: 1200, accessibility: false), 2)
+        XCTAssertEqual(ATHLTHStudioLibraryLayoutPolicy.overviewColumns(availableWidth: 500, accessibility: false), 1)
+        XCTAssertEqual(ATHLTHStudioLibraryLayoutPolicy.overviewColumns(availableWidth: 1200, accessibility: true), 1)
+    }
+
 }
