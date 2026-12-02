@@ -9,6 +9,7 @@ struct ATHLTHCompetitionExercisePicker: View {
     let selected: Set<UUID>
     var templatesOnly: Bool? = nil
     var selectionLimit = 12
+    var allowsHoldDrafts = false
     var onCustom: (() -> Void)? = nil
     let onSelect: (ATHLTHTournamentExerciseSearchResult) -> Void
     @State private var query = ""
@@ -166,11 +167,23 @@ struct ATHLTHCompetitionExercisePicker: View {
         }
     }
 
+    private func canDraftHold(_ item: ATHLTHTournamentExerciseSearchResult) -> Bool {
+        guard allowsHoldDrafts, browseStrengthCatalog, item.metric == "time",
+              let entry = library.entry(withID: item.id) else { return false }
+        return entry.exercise.isTimeOnlyBodyweightStrength ||
+            ATHLTHPlankDefaults.duration(name: entry.name, slug: entry.sourceIdentifier) != nil
+    }
+
     private func select(_ item: ATHLTHTournamentExerciseSearchResult) {
         guard !selected.contains(item.id), !added.contains(item.id),
               item.hasSupportedMetric, selected.union(added).count < selectionLimit,
               registering == nil else { return }
         guard browseStrengthCatalog else {
+            added.insert(item.id)
+            onSelect(item)
+            return
+        }
+        if canDraftHold(item) {
             added.insert(item.id)
             onSelect(item)
             return
@@ -210,7 +223,7 @@ struct ATHLTHCompetitionExercisePicker: View {
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
                     Text(item.isActivityTemplate ? item.resultDescription :
                         browseStrengthCatalog && item.metric == "time"
-                            ? "Tidsbasert · resultatmåling ikke tilgjengelig ennå"
+                            ? (canDraftHold(item) ? "Lengst holdetid · utkast" : "Tidsbasert · resultatmåling ikke tilgjengelig ennå")
                             : item.activity.title).font(.caption)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
                 }
@@ -227,7 +240,7 @@ struct ATHLTHCompetitionExercisePicker: View {
         }
         .buttonStyle(.plain)
         .disabled(alreadySelected || !item.hasSupportedMetric ||
-                  (browseStrengthCatalog && item.metric == "time") ||
+                  (browseStrengthCatalog && item.metric == "time" && !canDraftHold(item)) ||
                   registering != nil || selected.union(added).count >= selectionLimit)
     }
 }

@@ -84,6 +84,7 @@ struct ATHLTHTournamentCreator: View {
     @State private var editingMeasure: ATHLTHCompetitionMeasureDraft?
     @State private var convertingLibraryID: UUID?
     @State private var replacingLibraryID: UUID?
+    @State private var pendingHoldDraft: ATHLTHCompetitionMeasureDraft?
     private var plannedMeasures: [ATHLTHCompetitionMeasureDraft] { competitionSettings.race.plannedMeasures }
     private var totalExerciseCount: Int { (competitionSettings.selectedExerciseIDs?.count ?? 0) + plannedMeasures.count }
 
@@ -488,7 +489,11 @@ struct ATHLTHTournamentCreator: View {
         .athlthStablePresentationBoundary()
         .sheet(isPresented: $showingExerciseLibrary.keepingPresentedWhenInactive(scenePhase), onDismiss: {
             replacingLibraryID = nil
-            if let activity = pendingCustomActivity {
+            if let hold = pendingHoldDraft {
+                pendingHoldDraft = nil
+                convertingLibraryID = nil
+                editingMeasure = hold
+            } else if let activity = pendingCustomActivity {
                 pendingCustomActivity = nil
                 convertingLibraryID = nil
                 editingMeasure = ATHLTHCompetitionMeasureDraft(activity: activity, measure: .fastestDistance)
@@ -496,8 +501,10 @@ struct ATHLTHTournamentCreator: View {
         }) {
             let pickerActivities = exercisePickerActivity.map { Set([$0]) } ?? allowedActivities
             ATHLTHCompetitionExercisePicker(allowed: pickerActivities,
-                selected: Set(competitionSettings.selectedExerciseIDs ?? []), templatesOnly: exerciseTemplatesOnly,
-                selectionLimit: replacingLibraryID != nil ? 13 : max(0, 12 - plannedMeasures.count),
+                selected: Set(competitionSettings.selectedExerciseIDs ?? []).union(plannedMeasures.compactMap(\.libraryID)),
+                templatesOnly: exerciseTemplatesOnly,
+                selectionLimit: replacingLibraryID != nil ? 13 : 12,
+                allowsHoldDrafts: replacingLibraryID == nil,
                 onCustom: exercisePickerActivity.flatMap { activity in
                     (activity == .running || activity == .walking) ? { pendingCustomActivity = activity } : nil
                 }) { item in
@@ -505,6 +512,13 @@ struct ATHLTHTournamentCreator: View {
                 guard (totalExerciseCount < 12 || replacingLibraryID != nil),
                       !ids.contains(item.id), item.hasSupportedMetric,
                       item.activity.isAvailableForCreation, allowedActivities.contains(item.activity) else { return }
+                if !item.isActivityTemplate && item.metric == "time" {
+                    guard replacingLibraryID == nil else { return }
+                    pendingHoldDraft = ATHLTHCompetitionMeasureDraft(activity: .strength,
+                        measure: .holdTime, libraryID: item.id, libraryName: item.name)
+                    showingExerciseLibrary = false
+                    return
+                }
                 exerciseMode = .owner
                 competitionSettings.coachExerciseIDs = []
                 if let oldID = replacingLibraryID, let index = ids.firstIndex(of: oldID) {
@@ -1352,13 +1366,13 @@ struct ATHLTHTournamentCreator: View {
                         }
                         Button("Flytt opp", systemImage: "arrow.up") { moveCompetitionExercise(id, by: -1) }
                         Button("Flytt ned", systemImage: "arrow.down") { moveCompetitionExercise(id, by: 1) }
-                        Button("Fjern øvelse", systemImage: "minus.circle", role: .destructive) {
+                        Button(role: .destructive) {
                             competitionSettings.selectedExerciseIDs?.removeAll { $0 == id }
                             competitionSettings.exerciseEnvironments.removeValue(forKey: id)
                             competitionSettings.race.scoringGoals?.removeValue(forKey: ATHLTHCompetitionRaceRules.key(id))
                             competitionSettings.race.exerciseWeights?.removeValue(forKey: ATHLTHCompetitionRaceRules.key(id))
                             exerciseCount = totalExerciseCount
-                        }
+                        } label: { Label("Fjern øvelse", systemImage: "minus.circle") }
                     } label: {
                         Image(systemName: "ellipsis").foregroundStyle(ATHLTHArenaV3Style.gold)
                             .frame(width: 44, height: 44)
