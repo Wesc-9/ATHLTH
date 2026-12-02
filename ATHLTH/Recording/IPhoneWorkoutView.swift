@@ -2527,7 +2527,7 @@ struct IPhoneWorkoutView: View {
                 showingManualEnvironmentChoice || showingAutomaticIndoorSuggestion ||
                 (recorder.active?.structuredRunningWorkout?.steps.isEmpty == false &&
                  recorder.active?.structuredWorkoutComplete != true) ||
-                ghostRace.reference != nil
+                recorder.active?.plannedRouteID != nil || ghostRace.reference != nil
         ) { now in
             let tr = ATHLTHWorkoutLowLightMetrics.tr
             guard let workout = recorder.active else {
