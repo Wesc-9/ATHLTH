@@ -218,6 +218,7 @@ struct ATHLTHPlanGoalEntryView: View {
     @Environment(\.horizontalSizeClass) private var widthClass
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var showingAllCategories = false
 
     private let canvas = ATHLTHTrainDesign.canvas
     private let ink = ATHLTHTrainDesign.ink
@@ -228,10 +229,26 @@ struct ATHLTHPlanGoalEntryView: View {
 
     private var wide: Bool { widthClass == .regular }
 
+    private var hasFocusedCategory: Bool {
+        !showingAllCategories && !selectedChoice.isEmpty && selectedChoice != "none"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: wide ? 18 : 15) {
-            referenceHero
-            Button(action: onChooseNoGoal) {
+            if hasFocusedCategory, let chosen = ATHLTHPlanGoalOption.options(for: area)
+                .first(where: { $0.id == selectedChoice }) {
+                goalSelectionPreview(chosen)
+            } else {
+                referenceHero
+            }
+            if hasFocusedCategory {
+                selectedCategoryRow
+                mainGoalList
+            } else {
+            Button {
+                showingAllCategories = false
+                onChooseNoGoal()
+            } label: {
                 HStack(spacing: 14) {
                     Image(systemName: "calendar")
                     VStack(alignment: .leading, spacing: 5) {
@@ -256,15 +273,52 @@ struct ATHLTHPlanGoalEntryView: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(selectedChoice == "none" ? .isSelected : [])
             categoryGrid
-            if !selectedChoice.isEmpty && selectedChoice != "none" {
-                mainGoalList
-                if let chosen = ATHLTHPlanGoalOption.options(for: area)
-                    .first(where: { $0.id == selectedChoice }) {
-                    goalSelectionPreview(chosen)
-                }
             }
         }
         .frame(maxWidth: widthClass == .regular ? .infinity : ATHLTHPlanDesign.maxContentWidth)
+    }
+
+    private var selectedCategoryRow: some View {
+        Button {
+            showingAllCategories = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: area.icon)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 48, height: 48)
+                    .background(bronze, in: RoundedRectangle(cornerRadius: 14))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ATHLTHLocalization.choose(english: "GOAL TYPE", norwegian: "MÅLTYPE"))
+                        .font(.caption2.weight(.semibold))
+                        .tracking(1)
+                        .foregroundStyle(muted)
+                    Text(area.title)
+                        .font(.system(.title3, design: .serif).weight(.semibold))
+                        .foregroundStyle(ink)
+                }
+                Spacer(minLength: 4)
+                Label(ATHLTHLocalization.choose(english: "Change goal type", norwegian: "Bytt måltype"),
+                      systemImage: "arrow.left.arrow.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(bronze)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 44)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.white, in: RoundedRectangle(cornerRadius: 19))
+            .overlay {
+                RoundedRectangle(cornerRadius: 19)
+                    .strokeBorder(divider.opacity(0.4), lineWidth: 0.7)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-plan-change-goal-type")
+        .accessibilityHint(ATHLTHLocalization.choose(english: "Show all goal types without deleting the current choice.", norwegian: "Vis alle måltyper uten å slette valget ditt."))
     }
 
     // Warm charcoal editorial cover with a controlled fade behind light copy.
@@ -367,7 +421,9 @@ struct ATHLTHPlanGoalEntryView: View {
     private func categoryCard(_ item: ATHLTHPlanGoalArea) -> some View {
         let isSelected = area == item && !selectedChoice.isEmpty && selectedChoice != "none"
         return Button {
-            onChooseArea(item)
+            // Reopening the same category must not erase an existing goal draft.
+            showingAllCategories = false
+            if !isSelected { onChooseArea(item) }
         } label: {
             ZStack(alignment: .topLeading) {
                 GeometryReader { bounds in
@@ -485,7 +541,7 @@ struct ATHLTHPlanGoalEntryView: View {
                             )
                         }
                 }
-                .frame(height: 136)
+                .frame(height: dynamicTypeSize.isAccessibilitySize ? 230 : (wide ? 210 : 184))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ATHLTHLocalization.choose(
                         english: "YOUR GOAL · PREVIEW", norwegian: "DITT MÅL · FORHÅNDSVISNING"
@@ -493,19 +549,13 @@ struct ATHLTHPlanGoalEntryView: View {
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(1.3)
                     Text(option.title)
-                        .font(.system(size: 22, weight: .medium, design: .serif))
+                        .font(.system(size: 29, weight: .medium, design: .serif))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
                 }
                 .foregroundStyle(.white)
                 .padding(16)
             }
-            Text(ATHLTHLocalization.choose(
-                english: "Choose your own photo, name and target on the next page.",
-                norwegian: "Velg eget bilde, navn og målområde på neste side."
-            ))
-            .font(.system(size: 12))
-            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            .padding(.horizontal, 15)
-            .padding(.vertical, 13)
         }
         .background(.white, in: RoundedRectangle(cornerRadius: 20))
         .clipShape(RoundedRectangle(cornerRadius: 20))
@@ -601,6 +651,8 @@ struct ATHLTHPlanGoalEntryView: View {
             .frame(maxWidth: .infinity, minHeight: 51)
             .padding(.horizontal, 13)
             .padding(.vertical, 1)
+            .background(isSelected ? ATHLTHPlanDesign.selectedSurface : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
