@@ -48,6 +48,18 @@ enum ATHLTHStudioLibraryPage: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// Reuse the bundled ATHLTH editorial photography; no network image
+    /// request is needed when opening the library offline.
+    var artwork: String? {
+        switch self {
+        case .overview: nil
+        case .exercises: "StrengthFeedGym"
+        case .workouts: "ATHLTHTrackIntervals"
+        case .trainingPlans: "PlanScheduleHero"
+        case .routes: "ATHLTHTrailEndurance"
+        }
+    }
+
     var detail: String {
         switch self {
         case .overview:
@@ -109,29 +121,98 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
     private let canvas = ATHLTHStudioStyle.canvas
 
     var body: some View {
-        VStack(spacing: 0) {
-            compactNavigation
-            Rectangle()
-                .fill(ATHLTHStudioStyle.outline.opacity(0.55))
-                .frame(height: 1)
-
-            Group {
-                if page == .overview {
-                    categoryCards
-                } else {
+        GeometryReader { geometry in
+            let useRail = ATHLTHStudioLibraryLayoutPolicy.usesRail(
+                page: page, availableWidth: geometry.size.width,
+                accessibility: dynamicTypeSize.isAccessibilitySize
+            )
+            if useRail {
+                HStack(spacing: 0) {
+                    libraryRail
+                        .frame(width: ATHLTHStudioLibraryLayoutPolicy.railWidth)
+                    Divider()
                     categoryContent
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .id(page)
+                }
+            } else {
+                VStack(spacing: 0) {
+                    compactNavigation
+                    Divider()
+                    Group {
+                        if page == .overview {
+                            categoryCards
+                        } else {
+                            categoryContent
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .id(page)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .id(page)
         }
         .background(canvas.ignoresSafeArea())
         .onChange(of: session.profile.userID) { _, _ in inspectedExerciseID = nil }
         .onChange(of: session.signedIn) { _, signedIn in if !signedIn { inspectedExerciseID = nil } }
         .onChange(of: page) { _, _ in inspectedExerciseID = nil }
-        // Contain the workspace identifier instead of propagating it to descendants.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("athlth-ipad-library-workspace")
+    }
+
+    private var libraryRail: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Button(action: onBack) {
+                    Label("Studio", systemImage: "chevron.left")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(ink)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("athlth-ipad-library-back")
+
+                Text(ATHLTHLocalization.choose(english: "LIBRARY", norwegian: "BIBLIOTEK"))
+                    .font(.caption2.weight(.semibold))
+                    .tracking(1.6)
+                    .foregroundStyle(gold)
+                    .accessibilityAddTraits(.isHeader)
+
+                VStack(spacing: 6) {
+                    ForEach(ATHLTHStudioLibraryPage.allCases) { destination in
+                        Button {
+                            if destination != page { onSelect(destination) }
+                        } label: {
+                            HStack(spacing: 9) {
+                                Image(systemName: destination.symbol)
+                                    .frame(width: 20)
+                                    .accessibilityHidden(true)
+                                Text(destination == .overview
+                                     ? ATHLTHLocalization.choose(english: "Overview", norwegian: "Oversikt")
+                                     : destination.title)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                            }
+                            .font(.subheadline.weight(destination == page ? .semibold : .medium))
+                            .foregroundStyle(ink)
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 46, alignment: .leading)
+                            .background(
+                                destination == page ? gold.opacity(0.19) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 12)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(destination == page ? [.isSelected] : [])
+                        .accessibilityIdentifier("athlth-ipad-library-nav-\(destination.rawValue)")
+                    }
+                }
+            }
+            .padding(14)
+        }
+        .frame(maxHeight: .infinity, alignment: .topLeading)
+        .background(canvas)
+        .accessibilityIdentifier("athlth-ipad-library-category-rail")
     }
 
     /// One compact library switcher instead of a back header followed by a
@@ -210,21 +291,19 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
                     }
 
                     LazyVGrid(
-                        columns: [
-                            GridItem(
-                                .adaptive(
-                                    minimum: geometry.size.width >= 680 ? 270 : 235,
-                                    maximum: 440
-                                ),
-                                spacing: 16
+                        columns: Array(
+                            repeating: GridItem(.flexible(), spacing: 18),
+                            count: ATHLTHStudioLibraryLayoutPolicy.overviewColumns(
+                                availableWidth: geometry.size.width,
+                                accessibility: dynamicTypeSize.isAccessibilitySize
                             )
-                        ],
+                        ),
                         spacing: 16
                     ) {
                         ForEach(ATHLTHStudioLibraryPage.allCases.filter {
                             $0 != .overview
                         }) { destination in
-                            libraryCard(destination)
+                            libraryCard(destination, artworkHeight: geometry.size.width >= 850 ? 200 : 148)
                         }
                     }
                 }
@@ -238,60 +317,64 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
     }
 
     private func libraryCard(
-        _ destination: ATHLTHStudioLibraryPage
+        _ destination: ATHLTHStudioLibraryPage,
+        artworkHeight: CGFloat
     ) -> some View {
         Button {
             onSelect(destination)
         } label: {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    Image(systemName: destination.symbol)
-                        .font(.system(size: 25, weight: .medium))
-                        .foregroundStyle(gold)
-                        .frame(width: 56, height: 56)
-                        .background(gold.opacity(0.10), in:
-                            RoundedRectangle(cornerRadius: 17)
-                        )
-                    Spacer()
-                    Image(systemName: "arrow.up.right")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(gold)
-                        .frame(width: 35, height: 35)
-                        .background(Color.white.opacity(0.9), in: Circle())
+            VStack(alignment: .leading, spacing: 0) {
+                GeometryReader { geometry in
+                    ZStack(alignment: .topTrailing) {
+                        if let artwork = destination.artwork {
+                            Image(artwork)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: geometry.size.width, height: geometry.size.height)
+                                .clipped()
+                                .accessibilityHidden(true)
+                        }
+                        LinearGradient(colors: [.black.opacity(0.18), .clear],
+                                       startPoint: .topTrailing, endPoint: .bottomLeading)
+                        Image(systemName: "arrow.up.right")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ink)
+                            .frame(width: 38, height: 38)
+                            .background(.white.opacity(0.94), in: Circle())
+                            .padding(14)
+                            .accessibilityHidden(true)
+                    }
                 }
-                Spacer(minLength: 0)
-                Text(destination.title)
-                    .font(.system(size: 24, weight: .semibold, design: .serif))
-                    .foregroundStyle(ink)
-                Text(destination.detail)
-                    .font(.subheadline)
-                    .foregroundStyle(ink.opacity(0.63))
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                .frame(height: artworkHeight)
+                .background(gold.opacity(0.12))
+
+                VStack(alignment: .leading, spacing: 7) {
+                    Label(destination.title, systemImage: destination.symbol)
+                        .font(.system(.title2, design: .serif).weight(.semibold))
+                        .foregroundStyle(ink)
+                    Text(destination.detail)
+                        .font(.subheadline)
+                        .foregroundStyle(ink.opacity(0.67))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(18)
+                .frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
+                .background(.white.opacity(0.92))
             }
-            .padding(21)
-            .frame(maxWidth: .infinity, minHeight: 205, alignment: .leading)
-            .background(
-                LinearGradient(
-                    colors: [
-                        .white,
-                        Color(red: 0.973, green: 0.958, blue: 0.933)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                in: RoundedRectangle(cornerRadius: 23, style: .continuous)
-            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.white)
+            .clipShape(RoundedRectangle(cornerRadius: 23))
             .overlay {
-                RoundedRectangle(cornerRadius: 23, style: .continuous)
-                    .strokeBorder(gold.opacity(0.14), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 23)
+                    .strokeBorder(gold.opacity(0.17), lineWidth: 1)
+                    .allowsHitTesting(false)
             }
             .shadow(color: ink.opacity(0.035), radius: 12, y: 6)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier(
-            "athlth-ipad-library-card-\(destination.rawValue)"
-        )
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("athlth-ipad-library-card-\(destination.rawValue)")
     }
 
     @ViewBuilder
@@ -355,5 +438,22 @@ enum ATHLTHStudioLibraryInspectorPolicy {
     static func width(availableWidth: CGFloat, accessibility: Bool) -> CGFloat? {
         guard availableWidth.isFinite, availableWidth >= 900, !accessibility else { return nil }
         return min(440, max(340, availableWidth * 0.40))
+    }
+}
+
+enum ATHLTHStudioLibraryLayoutPolicy {
+    static let railWidth: CGFloat = 198
+
+    static func usesRail(page: ATHLTHStudioLibraryPage, availableWidth: CGFloat, accessibility: Bool) -> Bool {
+        page != .overview && availableWidth.isFinite && availableWidth >= 760 && !accessibility
+    }
+
+    static func overviewColumns(availableWidth: CGFloat, accessibility: Bool) -> Int {
+        availableWidth.isFinite && availableWidth >= 640 && !accessibility ? 2 : 1
+    }
+
+    static func focusesLibrary(_ page: ATHLTHStudioLibraryPage?) -> Bool {
+        guard let page else { return false }
+        return page != .overview
     }
 }
