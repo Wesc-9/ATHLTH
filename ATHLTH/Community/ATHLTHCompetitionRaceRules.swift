@@ -148,6 +148,17 @@ enum ATHLTHCompetitionMeasure: String, Codable, CaseIterable, Identifiable {
     var needsSpeed: Bool { self == .speedEndurance }
 }
 
+enum ATHLTHCompetitionLoadMode: String, Codable, Hashable, CaseIterable {
+    case shared, bodyweight, individual
+    var title: String {
+        switch self {
+        case .shared: "Felles vekt"
+        case .bodyweight: "Kun kroppsvekt"
+        case .individual: "Individuell vekt"
+        }
+    }
+}
+
 /// The identifier belongs to the competition entry, not a fictitious catalog
 /// exercise. Several entries can reference the same real library exercise.
 struct ATHLTHCompetitionMeasureDraft: Codable, Hashable, Identifiable {
@@ -160,6 +171,9 @@ struct ATHLTHCompetitionMeasureDraft: Codable, Hashable, Identifiable {
     var routeName: String? = nil
     var repetitions = 10
     var kilograms = 60.0
+    var loadMode: ATHLTHCompetitionLoadMode? = nil
+    var loadBasis: ATHLTHStrengthLoadBasis? = nil
+    var executionRules: String? = nil
     var distanceMeters = 5_000
     var durationSeconds = 1_800
     var paceSecondsPerKM = 300
@@ -172,8 +186,28 @@ struct ATHLTHCompetitionMeasureDraft: Codable, Hashable, Identifiable {
     var attempts = 1
     var pointsWeight = 1
 
+    var effectiveLoadMode: ATHLTHCompetitionLoadMode {
+        measure == .repsAtWeight ? .shared : (loadMode ?? .individual)
+    }
+
+    var acceptsFixedLoad: Bool {
+        [.mostReps, .repsAtWeight, .repsInTime, .holdTime, .fastestReps, .volume].contains(measure)
+    }
+
+    var loadDescription: String? {
+        guard libraryID != nil, acceptsFixedLoad else { return nil }
+        switch effectiveLoadMode {
+        case .shared:
+            return "Felles vekt: " + kilograms.formatted() + " kg" +
+                (loadBasis == .kilogramsPerHand ? " per hånd" : loadBasis == .machineStackKilograms ? " på apparatet" : "")
+        case .bodyweight: return "Kun kroppsvekt"
+        case .individual: return "Individuell vekt"
+        }
+    }
+
     var isValid: Bool {
-        guard activity.isAvailableForCreation, (1...10).contains(attempts),
+        guard (executionRules?.count ?? 0) <= 500,
+              activity.isAvailableForCreation, (1...10).contains(attempts),
               (1...5).contains(pointsWeight),
               (1...1_000).contains(repetitions),
               kilograms.isFinite, (0.1...1_000).contains(kilograms),
@@ -221,7 +255,20 @@ enum ATHLTHCompetitionMeasureCalculator {
                          sets: [CompletedSet], bodyMassKG: Double? = nil) -> Double? {
         guard rule.isValid, rule.libraryID == libraryID, !sets.isEmpty,
               sets.allSatisfy(\.isValid) else { return nil }
-        let performed = sets.filter { $0.repetitions > 0 }
+        // This pure calculator expects loads in the agreed recording basis.
+        // Missing weight is not evidence of zero external load.
+        let eligible = sets.filter { set in
+            guard rule.acceptsFixedLoad else { return true }
+            switch rule.effectiveLoadMode {
+            case .shared:
+                return set.kilograms.map { abs($0 - rule.kilograms) <= 0.000_001 } ?? false
+            case .bodyweight:
+                return set.kilograms == 0
+            case .individual:
+                return true
+            }
+        }
+        let performed = eligible.filter { $0.repetitions > 0 }
         let result: Double?
         switch rule.measure {
         case .heaviest, .heaviestForReps:
@@ -242,7 +289,7 @@ enum ATHLTHCompetitionMeasureCalculator {
                   let weight = performed.compactMap(\.kilograms).max() else { return nil }
             result = weight / mass
         case .holdTime:
-            result = sets.compactMap(\.holdSeconds).max()
+            result = eligible.compactMap(\.holdSeconds).max()
         default:
             // Timed rep challenges require timestamped evidence, not aggregate sets.
             return nil

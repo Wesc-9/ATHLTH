@@ -3,6 +3,27 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
+    func testSharedWeightDraftRoundTripsAndRejectsOtherWeights() throws {
+        let id = UUID()
+        var draft = ATHLTHCompetitionMeasureDraft(activity: .strength, measure: .mostReps,
+            libraryID: id, libraryName: "Front Squat")
+        draft.loadMode = .shared
+        draft.kilograms = 60
+        draft.loadBasis = .totalKilograms
+        draft.executionRules = "Fullt bevegelsesutslag"
+        let restored = try JSONDecoder().decode(ATHLTHCompetitionMeasureDraft.self, from: JSONEncoder().encode(draft))
+        XCTAssertEqual(restored, draft)
+        let sets = [
+            ATHLTHCompetitionMeasureCalculator.CompletedSet(repetitions: 9, kilograms: 60, holdSeconds: nil),
+            .init(repetitions: 20, kilograms: 40, holdSeconds: nil),
+            .init(repetitions: 30, kilograms: nil, holdSeconds: nil)
+        ]
+        XCTAssertEqual(ATHLTHCompetitionMeasureCalculator.strength(restored, libraryID: id, sets: sets), 9)
+        var rules = ATHLTHCompetitionRaceRules()
+        rules.measureDrafts = [draft]
+        XCTAssertFalse(rules.isOperational)
+    }
+
     func testUnifiedDuelModeRoundTripsThroughSharedRaceRules() throws {
         var rules = ATHLTHCompetitionRaceRules()
         rules.duelMode = true

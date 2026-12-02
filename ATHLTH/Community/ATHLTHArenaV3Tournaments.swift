@@ -63,6 +63,7 @@ struct ATHLTHTournamentCreator: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
 
     let preset: ATHLTHTournamentFormat
     let fixedClubID: UUID?
@@ -82,11 +83,23 @@ struct ATHLTHTournamentCreator: View {
     @State private var routeMeasureActivity: ATHLTHTournamentActivity = .running
     @State private var editingMeasure: ATHLTHCompetitionMeasureDraft?
     @State private var convertingLibraryID: UUID?
+    @State private var replacingLibraryID: UUID?
     private var plannedMeasures: [ATHLTHCompetitionMeasureDraft] { competitionSettings.race.plannedMeasures }
     private var totalExerciseCount: Int { (competitionSettings.selectedExerciseIDs?.count ?? 0) + plannedMeasures.count }
 
     private func saveMeasure(_ value: ATHLTHCompetitionMeasureDraft) {
         guard value.isValid, allowedActivities.contains(value.activity) else { return }
+        // Editing the ordinary repetitions rule must not turn a working
+        // competition into an unsupported custom draft.
+        if let id = convertingLibraryID, value.measure == .mostReps,
+           value.effectiveLoadMode == .individual, value.attempts == 1,
+           (value.executionRules ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            var weights = competitionSettings.race.exerciseWeights ?? [:]
+            weights[ATHLTHCompetitionRaceRules.key(id)] = value.pointsWeight
+            competitionSettings.race.exerciseWeights = weights
+            convertingLibraryID = nil
+            return
+        }
         var items = plannedMeasures
         if let index = items.firstIndex(where: { $0.id == value.id }) {
             items[index] = value
@@ -474,6 +487,7 @@ struct ATHLTHTournamentCreator: View {
         }
         .athlthStablePresentationBoundary()
         .sheet(isPresented: $showingExerciseLibrary.keepingPresentedWhenInactive(scenePhase), onDismiss: {
+            replacingLibraryID = nil
             if let activity = pendingCustomActivity {
                 pendingCustomActivity = nil
                 convertingLibraryID = nil
@@ -483,16 +497,29 @@ struct ATHLTHTournamentCreator: View {
             let pickerActivities = exercisePickerActivity.map { Set([$0]) } ?? allowedActivities
             ATHLTHCompetitionExercisePicker(allowed: pickerActivities,
                 selected: Set(competitionSettings.selectedExerciseIDs ?? []), templatesOnly: exerciseTemplatesOnly,
-                selectionLimit: max(0, 12 - plannedMeasures.count),
+                selectionLimit: replacingLibraryID != nil ? 13 : max(0, 12 - plannedMeasures.count),
                 onCustom: exercisePickerActivity.flatMap { activity in
                     (activity == .running || activity == .walking) ? { pendingCustomActivity = activity } : nil
                 }) { item in
                 var ids = competitionSettings.selectedExerciseIDs ?? []
-                guard totalExerciseCount < 12, !ids.contains(item.id), item.hasSupportedMetric,
+                guard (totalExerciseCount < 12 || replacingLibraryID != nil),
+                      !ids.contains(item.id), item.hasSupportedMetric,
                       item.activity.isAvailableForCreation, allowedActivities.contains(item.activity) else { return }
                 exerciseMode = .owner
                 competitionSettings.coachExerciseIDs = []
-                ids.append(item.id)
+                if let oldID = replacingLibraryID, let index = ids.firstIndex(of: oldID) {
+                    ids[index] = item.id
+                    let previousWeight = competitionSettings.race.weight(for: oldID)
+                    competitionSettings.race.exerciseWeights?.removeValue(forKey: ATHLTHCompetitionRaceRules.key(oldID))
+                    var weights = competitionSettings.race.exerciseWeights ?? [:]
+                    weights[ATHLTHCompetitionRaceRules.key(item.id)] = previousWeight
+                    competitionSettings.race.exerciseWeights = weights
+                    competitionSettings.exerciseEnvironments.removeValue(forKey: oldID)
+                    competitionSettings.race.scoringGoals?.removeValue(forKey: ATHLTHCompetitionRaceRules.key(oldID))
+                    showingExerciseLibrary = false
+                } else {
+                    ids.append(item.id)
+                }
                 rematchNames[item.id] = item.name
                 exerciseMetrics[item.id] = item.metric
                 exerciseDetails[item.id] = item
@@ -1286,33 +1313,56 @@ struct ATHLTHTournamentCreator: View {
             }
             ForEach(competitionSettings.selectedExerciseIDs ?? [], id: \.self) { id in
                 VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(rematchNames[id] ?? "Valgt øvelse").font(.subheadline)
-                    Spacer()
-                    Button {
-                        competitionSettings.selectedExerciseIDs?.removeAll { $0 == id }
-                        competitionSettings.exerciseEnvironments.removeValue(forKey: id)
-                        competitionSettings.race.scoringGoals?.removeValue(forKey: ATHLTHCompetitionRaceRules.key(id))
-                        competitionSettings.race.exerciseWeights?.removeValue(forKey: ATHLTHCompetitionRaceRules.key(id))
-                        exerciseCount = totalExerciseCount
-                    } label: { Image(systemName: "minus.circle").frame(width: 44, height: 44) }
-                    .buttonStyle(.plain)
-                }
-                if let details = exerciseDetails[id] {
-                    Label(details.resultDescription, systemImage: details.isActivityTemplate ? "checkmark.seal" : "chart.bar")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(ATHLTHArenaV3Style.secondary)
-                }
-                if let details = exerciseDetails[id], details.canCustomizeMeasure {
-                    Button {
-                        convertingLibraryID = id
-                        editingMeasure = ATHLTHCompetitionMeasureDraft(activity: .strength,
-                            measure: .mostReps, libraryID: id, libraryName: details.name)
+                HStack(alignment: .top, spacing: 12) {
+                    ATHLTHCompetitionExerciseArtwork(entry: exerciseLibrary.entry(withID: id),
+                        symbol: exerciseActivities[id]?.symbol ?? "dumbbell", size: 74)
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(exerciseLibrary.entry(withID: id).map { exerciseLibrary.localizedExerciseName($0) }
+                            ?? rematchNames[id] ?? "Valgt øvelse")
+                            .font(.subheadline.weight(.semibold))
+                        if let details = exerciseDetails[id], details.canCustomizeMeasure {
+                            Button {
+                                convertingLibraryID = id
+                                var value = ATHLTHCompetitionMeasureDraft(activity: .strength,
+                                    measure: .mostReps, libraryID: id, libraryName: details.name)
+                                value.pointsWeight = competitionSettings.race.weight(for: id)
+                                editingMeasure = value
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "trophy")
+                                    Text(details.resultDescription).multilineTextAlignment(.leading)
+                                    Image(systemName: "chevron.down").font(.caption2)
+                                }
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(ATHLTHArenaV3Style.gold)
+                                .frame(minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        } else if let details = exerciseDetails[id] {
+                            Label(details.resultDescription, systemImage: "checkmark.seal")
+                                .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Menu {
+                        if exerciseDetails[id]?.canCustomizeMeasure == true {
+                            Button("Bytt øvelse", systemImage: "arrow.left.arrow.right") {
+                                replacingLibraryID = id
+                                openExercisePicker(templates: false, activity: .strength)
+                            }
+                        }
+                        Button("Flytt opp", systemImage: "arrow.up") { moveCompetitionExercise(id, by: -1) }
+                        Button("Flytt ned", systemImage: "arrow.down") { moveCompetitionExercise(id, by: 1) }
+                        Button("Fjern øvelse", systemImage: "minus.circle", role: .destructive) {
+                            competitionSettings.selectedExerciseIDs?.removeAll { $0 == id }
+                            competitionSettings.exerciseEnvironments.removeValue(forKey: id)
+                            competitionSettings.race.scoringGoals?.removeValue(forKey: ATHLTHCompetitionRaceRules.key(id))
+                            competitionSettings.race.exerciseWeights?.removeValue(forKey: ATHLTHCompetitionRaceRules.key(id))
+                            exerciseCount = totalExerciseCount
+                        }
                     } label: {
-                        Label("Tilpass resultatmål", systemImage: "slider.horizontal.3")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(ATHLTHArenaV3Style.gold)
-                    }.buttonStyle(.plain)
+                        Image(systemName: "ellipsis").foregroundStyle(ATHLTHArenaV3Style.gold)
+                            .frame(width: 44, height: 44)
+                    }.accessibilityLabel("Valg for konkurranseøvelse")
                 }
                 if let activity = exerciseActivities[id] {
                     DisclosureGroup("Eget treningsmiljø (valgfritt)") {
@@ -1346,7 +1396,13 @@ struct ATHLTHTournamentCreator: View {
                     }), in: 1...5) {
                     Text("Poengvekt: \(competitionSettings.race.weight(for: id))×").font(.caption)
                 }
-                Divider()
+                }
+                .padding(10)
+                .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 14))
+                .draggable(id.uuidString)
+                .dropDestination(for: String.self) { items, _ in
+                    guard let raw = items.first, let source = UUID(uuidString: raw) else { return false }
+                    return reorderCompetitionExercise(source, before: id)
                 }
             }
             ForEach(plannedMeasures) { item in
@@ -1356,15 +1412,19 @@ struct ATHLTHTournamentCreator: View {
                         editingMeasure = item
                     } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: item.activity.symbol)
-                                .foregroundStyle(ATHLTHArenaV3Style.gold)
+                            ATHLTHCompetitionExerciseArtwork(entry: item.libraryID.flatMap { exerciseLibrary.entry(withID: $0) },
+                                symbol: item.activity.symbol, size: 74)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(item.libraryName ?? item.routeName ?? item.measure.title)
+                                Text(item.libraryID.flatMap { exerciseLibrary.entry(withID: $0) }.map { exerciseLibrary.localizedExerciseName($0) }
+                                    ?? item.libraryName ?? item.routeName ?? item.measure.title)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(ATHLTHArenaV3Style.ink)
-                                Text(item.measure.title + " · Utkast")
-                                    .font(.caption)
-                                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                                Label(item.measure.title, systemImage: "chevron.down")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(ATHLTHArenaV3Style.gold)
+                                Text(reviewMeasureDetails(item))
+                                    .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                                Text("Utkast").font(.caption2).foregroundStyle(ATHLTHArenaV3Style.secondary)
                             }
                             Spacer()
                             Image(systemName: "chevron.right")
@@ -1436,6 +1496,23 @@ struct ATHLTHTournamentCreator: View {
         }
         .padding(15).background(ATHLTHArenaV3Style.panel())
 
+    }
+
+    private func moveCompetitionExercise(_ id: UUID, by offset: Int) {
+        guard var ids = competitionSettings.selectedExerciseIDs,
+              let index = ids.firstIndex(of: id), ids.indices.contains(index + offset) else { return }
+        ids.swapAt(index, index + offset)
+        competitionSettings.selectedExerciseIDs = ids
+    }
+
+    private func reorderCompetitionExercise(_ source: UUID, before target: UUID) -> Bool {
+        guard source != target, var ids = competitionSettings.selectedExerciseIDs,
+              let old = ids.firstIndex(of: source), ids.contains(target) else { return false }
+        ids.remove(at: old)
+        guard let destination = ids.firstIndex(of: target) else { return false }
+        ids.insert(source, at: destination)
+        competitionSettings.selectedExerciseIDs = ids
+        return true
     }
 
     private func openExercisePicker(templates: Bool, activity: ATHLTHTournamentActivity? = nil) {
@@ -2074,7 +2151,8 @@ struct ATHLTHTournamentCreator: View {
     private func reviewMeasureDetails(_ item: ATHLTHCompetitionMeasureDraft) -> String {
         var details: [String] = []
         if item.measure.needsReps { details.append("\(item.repetitions) reps") }
-        if item.measure.needsWeight { details.append("\(item.kilograms.formatted()) kg") }
+        if let load = item.loadDescription { details.append(load) }
+        if let rules = item.executionRules, !rules.isEmpty { details.append(rules) }
         if item.measure.needsDistance { details.append("\(item.distanceMeters) m") }
         if item.measure.needsDuration { details.append("\(item.durationSeconds) sek") }
         if item.measure.needsPace {
@@ -2484,6 +2562,7 @@ struct ATHLTHTournamentDraftDetailView: View {
 /// One editor for all competition formats; no separate duel-specific model.
 private struct ATHLTHCompetitionMeasureEditor: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var library: ExerciseLibraryStore
     @State private var draft: ATHLTHCompetitionMeasureDraft
     let onSave: (ATHLTHCompetitionMeasureDraft) -> Void
 
@@ -2493,7 +2572,12 @@ private struct ATHLTHCompetitionMeasureEditor: View {
     }
 
     private var options: [ATHLTHCompetitionMeasure] {
-        if draft.libraryID != nil { return ATHLTHCompetitionMeasure.strength }
+        if let id = draft.libraryID {
+            if library.entry(withID: id)?.exercise.defaultStrengthTargetKind == .time {
+                return [.holdTime]
+            }
+            return ATHLTHCompetitionMeasure.strength.filter { $0 != .holdTime || draft.measure == .holdTime }
+        }
         if draft.routeID != nil { return ATHLTHCompetitionMeasure.route }
         return ATHLTHCompetitionMeasure.cardio.filter { draft.activity == .running || $0 != .sprint }
     }
@@ -2503,17 +2587,42 @@ private struct ATHLTHCompetitionMeasureEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(draft.libraryName ?? draft.routeName ?? draft.activity.title)
-                            .font(.system(size: 21, weight: .regular, design: .serif))
-                        Text("Resultatmål").font(.subheadline.weight(.semibold))
-                        Picker("Resultatmål", selection: $draft.measure) {
-                            ForEach(options) { Text($0.title).tag($0) }
-                        }.pickerStyle(.menu)
+                        let entry = draft.libraryID.flatMap { library.entry(withID: $0) }
+                        HStack(spacing: 12) {
+                            ATHLTHCompetitionExerciseArtwork(entry: entry, symbol: draft.activity.symbol, size: 80)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(draft.activity.title.uppercased()).font(.caption.weight(.medium))
+                                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                                Text(entry.map { library.localizedExerciseName($0) } ?? draft.libraryName ?? draft.routeName ?? draft.activity.title)
+                                    .font(.system(size: 24, weight: .regular, design: .serif))
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        Text("Hva konkurrerer dere i?").font(.headline)
+                        ForEach(options) { option in
+                            Button {
+                                draft.measure = option
+                                if option == .repsAtWeight { draft.loadMode = .shared }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: option == .holdTime || option.needsDuration ? "timer" :
+                                        option == .heaviest || option == .heaviestForReps ? "dumbbell" : "trophy")
+                                        .frame(width: 26)
+                                    Text(option.title).frame(maxWidth: .infinity, alignment: .leading)
+                                    Image(systemName: draft.measure == option ? "checkmark.circle.fill" : "circle")
+                                }
+                                .foregroundStyle(draft.measure == option ? ATHLTHArenaV3Style.gold : ATHLTHArenaV3Style.ink)
+                                .padding(12).frame(minHeight: 48)
+                                .background(draft.measure == option ? ATHLTHArenaV3Style.cream : Color.clear,
+                                            in: RoundedRectangle(cornerRadius: 12))
+                                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(
+                                    ATHLTHArenaV3Style.gold.opacity(draft.measure == option ? 0.55 : 0.18), lineWidth: 1) }
+                                .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                                .accessibilityAddTraits(draft.measure == option ? [.isSelected] : [])
+                        }
                         if draft.measure.needsReps {
                             Stepper("Repetisjoner: \(draft.repetitions)", value: $draft.repetitions, in: 1...1_000)
-                        }
-                        if draft.measure.needsWeight {
-                            numberField("Vekt (kg)", value: $draft.kilograms)
                         }
                         if draft.measure.needsDistance {
                             integerField("Distanse (meter)", value: $draft.distanceMeters)
@@ -2537,14 +2646,58 @@ private struct ATHLTHCompetitionMeasureEditor: View {
                             integerField("Pause (sekunder)", value: $draft.restSeconds)
                             Text("Kun distansen i dragene inngår i resultatet.").font(.caption)
                         }
-                    }.padding(15).background(ATHLTHArenaV3Style.panel())
+                    }.padding(15).frame(maxWidth: .infinity, alignment: .leading).background(ATHLTHArenaV3Style.panel())
+                    if draft.libraryID != nil && draft.acceptsFixedLoad {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Belastning").font(.headline)
+                            if draft.measure != .repsAtWeight {
+                                ForEach(ATHLTHCompetitionLoadMode.allCases, id: \.self) { mode in
+                                    Button {
+                                        draft.loadMode = mode
+                                    } label: {
+                                        HStack {
+                                            Text(mode.title).frame(maxWidth: .infinity, alignment: .leading)
+                                            Image(systemName: draft.effectiveLoadMode == mode ? "checkmark.circle.fill" : "circle")
+                                        }.padding(10).frame(minHeight: 44)
+                                            .foregroundStyle(ATHLTHArenaV3Style.gold)
+                                            .background(draft.effectiveLoadMode == mode ? ATHLTHArenaV3Style.cream : Color.clear,
+                                                in: RoundedRectangle(cornerRadius: 10))
+                                    }.buttonStyle(.plain)
+                                    .accessibilityAddTraits(draft.effectiveLoadMode == mode ? [.isSelected] : [])
+                                }
+                            }
+                            if draft.effectiveLoadMode == .shared {
+                                numberField("Felles vekt (kg)", value: $draft.kilograms)
+                                Picker("Vektregistrering", selection: Binding(
+                                    get: { draft.loadBasis ?? .totalKilograms },
+                                    set: { draft.loadBasis = $0 })) {
+                                    ForEach(ATHLTHStrengthLoadBasis.allCases, id: \.self) { basis in
+                                        Text(basis.localizedTitle).tag(basis)
+                                    }
+                                }.pickerStyle(.menu)
+                                Text("Samme avtalte belastning for alle deltakere.").font(.caption)
+                            }
+                        }.padding(15).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(ATHLTHArenaV3Style.panel())
+                    }
+                    if draft.libraryID != nil {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Utførelsesregler (valgfritt)").font(.headline)
+                            TextField("Hva teller som en gyldig repetisjon?", text: Binding(
+                                get: { draft.executionRules ?? "" },
+                                set: { draft.executionRules = String($0.prefix(500)) }), axis: .vertical)
+                                .lineLimit(2...5)
+                                .padding(10).background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 10))
+                        }.padding(15).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(ATHLTHArenaV3Style.panel())
+                    }
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Forsøk og poeng").font(.system(size: 21, design: .serif))
                         Stepper("Antall forsøk: \(draft.attempts)", value: $draft.attempts, in: 1...10)
                         Stepper("Poengvekt: \(draft.pointsWeight)×", value: $draft.pointsWeight, in: 1...5)
-                        Text("Beste gyldige forsøk teller. Resultatmålet kan foreløpig lagres som utkast eller mal.")
+                        Text("Beste gyldige forsøk teller. Tilpassede resultatmål kan foreløpig bare lagres som utkast eller mal.")
                             .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
-                    }.padding(15).background(ATHLTHArenaV3Style.panel())
+                    }.padding(15).frame(maxWidth: .infinity, alignment: .leading).background(ATHLTHArenaV3Style.panel())
                 }
                 .padding(18).frame(maxWidth: 650).frame(maxWidth: .infinity)
             }
@@ -2579,5 +2732,36 @@ private struct ATHLTHCompetitionMeasureEditor: View {
                 .keyboardType(.decimalPad).padding(10)
                 .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 10))
         }
+    }
+}
+
+/// Existing exercise artwork, downsampled for the competition card.
+private struct ATHLTHCompetitionExerciseArtwork: View {
+    let entry: ExerciseLibraryEntry?
+    let symbol: String
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let url = entry?.imageStartURL ?? entry?.exercise.imageURL {
+                if url.isFileURL {
+                    ATHLTHLocalExerciseThumbnailView(url: url, size: size, fallbackSymbol: symbol, fitsImage: true)
+                } else {
+                    AsyncImage(url: url) { phase in
+                        if case .success(let image) = phase {
+                            image.resizable().scaledToFit()
+                        } else { fallback }
+                    }
+                }
+            } else { fallback }
+        }
+        .frame(width: size, height: size)
+        .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .accessibilityHidden(true)
+    }
+
+    private var fallback: some View {
+        Image(systemName: symbol).font(.title2).foregroundStyle(ATHLTHArenaV3Style.gold)
     }
 }
