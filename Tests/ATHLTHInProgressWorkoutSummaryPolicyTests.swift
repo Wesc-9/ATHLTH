@@ -101,6 +101,17 @@ final class ATHLTHInProgressWorkoutSummaryPolicyTests: XCTestCase {
         XCTAssertNil(Policy.totals(startedAt: at(0), segments: segments, asOf: at(121)))
     }
 
+    func testTransitionMarkerCannotReclassifyRecordedRunningAsRest() {
+        let step = ATHLTHRecordedRunningStep(index: 0, title: "Run", phase: "free",
+            activeSeconds: 60, distanceMeters: 200)
+        XCTAssertNil(Policy.groupedRunningRows(
+            completed: [step], transitionIndices: [0], exercisePauseIndices: []))
+        XCTAssertNil(Policy.confirmedRunningTotals(
+            completed: [step], transitionIndices: [0, 1],
+            currentTransitionIndex: 1, currentTransitionSeconds: 30,
+            confirmedElapsed: 90))
+    }
+
     func testMissingOrOverlappingEvidenceIsRejected() {
         for secondStart in [at(59), at(61)] {
             XCTAssertNil(Policy.totals(startedAt: at(0), segments: [
