@@ -196,6 +196,11 @@ final class AthleteOfflinePackStore: ObservableObject {
                     AthleteOfflinePack.self, from: bytes
                 )
             }()
+            let reusableImageIDs = ATHLTHOfflineLibraryPreparationPolicy.reusableExerciseImageIDs(
+                current: ATHLTHOfflineLibraryPreparationPolicy.exerciseImageSources(in: plan),
+                previous: previousPack.map { ATHLTHOfflineLibraryPreparationPolicy.exerciseImageSources(in: $0.plan) } ?? [:],
+                cached: Set(previousPack?.exerciseImageIDs ?? [])
+            )
             func routeUnchanged(_ id: UUID) -> Bool {
                 guard let old = previousPack?.routes.first(where: { $0.id == id }),
                       let updated = selectedRoutes.first(where: { $0.id == id })
@@ -257,7 +262,7 @@ final class AthleteOfflinePackStore: ObservableObject {
             var seen = Set<UUID>()
             if includeMedia { for exercise in sessions.flatMap(\.exercises) where seen.insert(exercise.id).inserted {
                 try Task.checkCancellation()
-                if try reuseAsset(
+                if reusableImageIDs.contains(exercise.id), try reuseAsset(
                     exercise.id,
                     availableIDs: previousPack?.exerciseImageIDs ?? []
                 ) {
@@ -279,37 +284,9 @@ final class AthleteOfflinePackStore: ObservableObject {
                 } catch { if Task.isCancelled { throw CancellationError() }; pack.missingAssets += 1 }
             }
             }
+            // The loops above already reuse every valid cached asset before
+            // fetching. Never copy unreferenced or changed assets into a new pack.
             if includeMedia {
-                // A failed image/map refresh must not delete previously
-                // downloaded files. Keep only assets referenced by this plan.
-                let existing = folder.appendingPathComponent(
-                    plan.id.uuidString, isDirectory: true
-                )
-                let metadata = existing.appendingPathComponent("pack.json")
-                if let data = try? Data(contentsOf: metadata),
-                   let previous = try? JSONDecoder().decode(
-                    AthleteOfflinePack.self, from: data
-                   ) {
-                    for assetID in Set(previous.mapRouteIDs + previous.exerciseImageIDs) {
-                        let name = assetID.uuidString + ".png"
-                        let source = existing.appendingPathComponent(name)
-                        let target = temporary.appendingPathComponent(name)
-                        guard !FileManager.default.fileExists(atPath: target.path),
-                              FileManager.default.fileExists(atPath: source.path)
-                        else { continue }
-                        try FileManager.default.copyItem(at: source, to: target)
-                        if previous.mapRouteIDs.contains(assetID),
-                           routeUnchanged(assetID) {
-                            pack.mapRouteIDs.append(assetID)
-                        }
-                        if previous.exerciseImageIDs.contains(assetID),
-                           sessions.flatMap(\.exercises).contains(where: {
-                            $0.id == assetID
-                           }) {
-                            pack.exerciseImageIDs.append(assetID)
-                        }
-                    }
-                }
                 pack.mapRouteIDs = Array(Set(pack.mapRouteIDs))
                 pack.exerciseImageIDs = Array(Set(pack.exerciseImageIDs))
             }
@@ -317,11 +294,7 @@ final class AthleteOfflinePackStore: ObservableObject {
                 // Keep only media belonging to this revision of the plan.
                 // Old routes and removed exercises must not remain in the
                 // saved manifest after an offline edit.
-                let allowedExerciseIDs = Set(
-                    sessions.flatMap(\.exercises).map(\.id)
-                )
                 let oldRouteIDs = Set(previousPack?.mapRouteIDs ?? [])
-                let oldImageIDs = Set(previousPack?.exerciseImageIDs ?? [])
                 for assetID in oldRouteIDs.intersection(routeIDs)
                     where routeUnchanged(assetID) {
                     if try reuseAsset(
@@ -330,7 +303,7 @@ final class AthleteOfflinePackStore: ObservableObject {
                         pack.mapRouteIDs.append(assetID)
                     }
                 }
-                for assetID in oldImageIDs.intersection(allowedExerciseIDs) {
+                for assetID in reusableImageIDs {
                     if try reuseAsset(
                         assetID, availableIDs: previousPack?.exerciseImageIDs ?? []
                     ) {
@@ -380,7 +353,7 @@ final class AthleteOfflinePackStore: ObservableObject {
         } catch is CancellationError {
             // An obsolete enrichment task must not surface as a save error.
         } catch {
-            if !Task.isCancelled {
+            if !Task.isCancelled, accountID == userID {
                 self.error = "The download could not be completed. Your existing pack has been preserved."
             }
         }

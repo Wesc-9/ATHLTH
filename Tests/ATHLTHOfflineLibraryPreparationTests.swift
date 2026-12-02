@@ -184,6 +184,19 @@ final class ATHLTHOfflineLibraryPreparationTests: XCTestCase {
         }
     }
 
+    func testOfflineArtworkReuseRequiresSameSourceAndStillReferencedExercise() throws {
+        let unchanged = UUID(), changed = UUID(), removed = UUID(), added = UUID(), insecure = UUID()
+        let first = try XCTUnwrap(URL(string: "https://example.test/first.png"))
+        let second = try XCTUnwrap(URL(string: "https://example.test/second.png"))
+        let http = try XCTUnwrap(URL(string: "http://example.test/first.png"))
+        let previous = [unchanged: first, changed: first, removed: first, insecure: http]
+        let current = [unchanged: first, changed: second, added: first, insecure: http]
+        XCTAssertEqual(ATHLTHOfflineLibraryPreparationPolicy.reusableExerciseImageIDs(
+            current: current, previous: previous, cached: Set(previous.keys)), [unchanged])
+        XCTAssertTrue(ATHLTHOfflineLibraryPreparationPolicy.reusableExerciseImageIDs(
+            current: current, previous: previous, cached: []).isEmpty)
+    }
+
     func testMediaRetryIsBoundedAndReattemptsAfterReconnect() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         XCTAssertTrue(

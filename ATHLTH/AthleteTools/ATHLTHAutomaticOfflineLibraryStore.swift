@@ -62,12 +62,26 @@ enum ATHLTHOfflineLibraryPreparationPolicy {
         guard let existing else { return true }
         let mapIDs = Set(relatedRoutes(for: plan, from: routes)
             .filter { $0.coordinates.count >= 2 }.map(\.id))
-        let sessions = plan.weeks.flatMap(\.days).flatMap(\.sessions)
-        let images = Set(sessions.flatMap(\.exercises)
-            .filter { $0.embeddedExercise.imageURL?.scheme == "https" }
-            .map(\.id))
+        let images = Set(exerciseImageSources(in: plan).keys)
         return !mapIDs.isSubset(of: Set(existing.mapRouteIDs)) ||
             !images.isSubset(of: Set(existing.exerciseImageIDs))
+    }
+
+    // A plan exercise can retain its row ID when the selected exercise or
+    // illustration changes. A cached bitmap is reusable only for the same URL.
+    static func reusableExerciseImageIDs(current: [UUID: URL], previous: [UUID: URL], cached: Set<UUID>) -> Set<UUID> {
+        Set(cached.filter { id in
+            guard let source = current[id], source.scheme == "https" else { return false }
+            return previous[id] == source
+        })
+    }
+
+    static func exerciseImageSources(in plan: TrainingPlan) -> [UUID: URL] {
+        let exercises = plan.weeks.flatMap(\.days).flatMap(\.sessions).flatMap(\.exercises)
+        return Dictionary(exercises.compactMap { exercise -> (UUID, URL)? in
+            guard let url = exercise.embeddedExercise.imageURL, url.scheme == "https" else { return nil }
+            return (exercise.id, url)
+        }, uniquingKeysWith: { first, _ in first })
     }
 
     static func canRetryMedia(
