@@ -236,3 +236,129 @@ jobs:
           path: ${{ runner.temp }}/athlth-ipad-*.png
           if-no-files-found: error
           retention-days: 7
+
+  # Keep the Debug smoke matrix intact. Optimized builds can have very
+  # different SwiftUI stack usage; never reuse a Debug simulator artifact here.
+  ipad-release-smoke:
+    name: iPad ${{ matrix.size }}-inch Release smoke
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [11, 13]
+    runs-on: xcode-27
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify iPad simulator-selection regressions
+        run: python3 -m unittest discover -s scripts -p 'test_select_ipad_simulators.py' -v
+
+      - name: Select Xcode 27
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.0.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Install validation tools
+        run: |
+          brew install xcodegen
+          brew install imagemagick
+
+      - name: Optimize hero assets for runtime memory
+        run: bash scripts/optimize_hero_assets.sh
+
+      - name: Embed RepDB offline exercise assets
+        run: python3 scripts/prepare_repdb_offline.py
+
+      - name: Cache public SwiftPM repository objects
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ATHLTHSourcePackages/repositories
+          key: swiftpm-repos-xcode27-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('project.yml', '**/Package.resolved') }}
+          restore-keys: |
+            swiftpm-repos-xcode27-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Generate iPad Release smoke-test project
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp project.yml project-ipad-release-smoke.yml
+          python3 - project-ipad-release-smoke.yml <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          text = path.read_text()
+          text = text.replace("      - target: ATHLTHWatchApp\n        embed: true\n", "")
+          path.write_text(text)
+          PY
+          xcodegen generate --spec project-ipad-release-smoke.yml
+
+      - name: Build optimized Release simulator app
+        shell: bash
+        timeout-minutes: 130
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/athlth-ipad-release-build.log"
+          set +e
+          xcodebuild \
+            -project ATHLTH.xcodeproj \
+            -scheme ATHLTH \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/ATHLTHSourcePackages" \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/ReleaseDerivedData" \
+            -jobs 2 \
+            -showBuildTimingSummary \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_OPTIMIZATION_LEVEL=-O \
+            build > "$LOG" 2>&1 &
+          build_pid=$!
+          while kill -0 "$build_pid" 2>/dev/null; do
+            sleep 60
+            tail -n 12 "$LOG" || true
+          done
+          wait "$build_pid"
+          result=$?
+          set -e
+          tail -n 120 "$LOG" || true
+          test "$result" -eq 0
+          APP="$RUNNER_TEMP/ReleaseDerivedData/Build/Products/Release-iphonesimulator/ATHLTH.app"
+          test -x "$APP/ATHLTH"
+          python3 -c 'import plistlib,sys; p=plistlib.load(open(sys.argv[1],"rb")); assert {1,2}.issubset(p["UIDeviceFamily"]), "Expected universal iPhone/iPad app"' "$APP/Info.plist"
+          echo "ATHLTH_IPAD_SMOKE_APP=$APP" >> "$GITHUB_ENV"
+
+      - name: Launch optimized Release app on iPad
+        shell: bash
+        env:
+          ATHLTH_IPAD_SMOKE_SIZE: "${{ matrix.size }}"
+        run: |
+          set -euo pipefail
+          test -n "${ATHLTH_IPAD_SMOKE_APP:-}"
+          test "$ATHLTH_IPAD_SMOKE_APP" = "$RUNNER_TEMP/ReleaseDerivedData/Build/Products/Release-iphonesimulator/ATHLTH.app"
+          bash scripts/run_ipad_smoke.sh
+          if [ "$ATHLTH_IPAD_SMOKE_SIZE" = "11" ]; then
+            test -s "$RUNNER_TEMP/athlth-ipad-onboarding.png"
+            test -s "$RUNNER_TEMP/athlth-ipad-tab-0.png"
+          else
+            test -s "$RUNNER_TEMP/athlth-ipad-13-inch-home.png"
+          fi
+
+      - name: Upload Release iPad smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: athlth-ipad-release-smoke-screenshots-${{ matrix.size }}
+          overwrite: true
+          path: ${{ runner.temp }}/athlth-ipad-*.png
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Preserve Release build and launch diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: athlth-ipad-release-diagnostics-${{ matrix.size }}
+          overwrite: true
+          path: |
+            ${{ runner.temp }}/athlth-ipad-release-build.log
+            ${{ runner.temp }}/athlth-ipad-diagnostics.txt
+          if-no-files-found: warn
+          retention-days: 7
