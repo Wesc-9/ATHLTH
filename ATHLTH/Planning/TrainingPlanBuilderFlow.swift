@@ -5171,6 +5171,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         var recentMuscles: [Int: Set<String>] = [:]
         var historyNotes = ""
         var recentLongestByMode: [ATHLTHCoachMode: Int] = [:]
+        var aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:]
         if historyAllowed {
             for log in coachStrengthStore.workoutHistory where log.isFinished && log.startedAt >= cutoff {
                 let position = calendar.dateComponents([.day], from: anchor, to: calendar.startOfDay(for: log.startedAt)).day ?? 0
@@ -5191,7 +5192,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 default: mode = nil
                 }
                 if let mode {
-                    recentLongestByMode[mode] = max(recentLongestByMode[mode, default: 0], Int(min(workout.duration / 60, 1440)))
+                    let duration = Int(min(workout.duration / 60, 1440))
+                    recentLongestByMode[mode] = max(recentLongestByMode[mode, default: 0], duration)
+                    aerobicEvidence[mode, default: .init()].record(minutes: duration, distanceMeters: workout.distanceMeters)
                 }
             }
             let minutes = Int(workouts.reduce(0.0) { $0 + $1.duration } / 60)
@@ -5259,7 +5262,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     recentLongestByMode: recentLongestByMode, plannedDemandingKeys: plannedDemandingKeys,
                     verifiedDropSetLoads: historyAllowed
                         ? ATHLTHUniversalCoachPolicy.dropSetEvidence(history: coachStrengthStore.workoutHistory)
-                        : [:])
+                        : [:],
+                    aerobicEvidence: aerobicEvidence)
             }
             guard !completedPlanCreation, (step == .week || step == .review),
                   session.signedIn, session.profile.userID == athleteID,

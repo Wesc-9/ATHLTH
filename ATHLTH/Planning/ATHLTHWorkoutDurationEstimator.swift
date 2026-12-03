@@ -186,11 +186,11 @@ enum ATHLTHWorkoutDurationEstimator {
                     // real workouts, but an instruction-only "workout" is not
                     // an activity by itself.
                     if block.wellnessKind != nil ||
-                       block.activityTag == "cycling" {
+                       ATHLTHWorkoutActivityTagPolicy.activity(for: block) != nil {
                         hasActivity = true
                     }
                 } else if block.wellnessKind != nil ||
-                            block.activityTag == "cycling" {
+                            ATHLTHWorkoutActivityTagPolicy.activity(for: block) != nil {
                     // Timed cycling and wellness must never silently become
                     // zero-duration workouts when the time target is missing.
                     return nil

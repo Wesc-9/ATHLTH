@@ -1,6 +1,6 @@
 # ATHLTH Universal Coach — evidence and validation register
 
-Policy version: 2026.12.v4. Scope: general exercise planning for adults, not diagnosis, injury rehabilitation, or medical clearance. Review by qualified exercise professionals is pending. The numeric defaults and penalty weights are conservative product heuristics, not thresholds proven by the cited research.
+Policy version: 2026.12.v5. Scope: general exercise planning for adults, not diagnosis, injury rehabilitation, or medical clearance. Review by qualified exercise professionals is pending. The numeric defaults and penalty weights are conservative product heuristics, not thresholds proven by the cited research.
 
 ## Sources and implementation mapping
 
@@ -45,3 +45,9 @@ Policy version: 2026.12.v4. Scope: general exercise planning for adults, not dia
 
 - Based on the v3 drop-set research, a two-stage accessory proposal is optional for hypertrophy and experienced users, only after two recent, successful, exact comparable sessions with recorded effort and load. Missing or ambiguous data blocks automatic weight selection. The 80%/60% fractions and half-kilogram downward rounding are conservative product heuristics; actual equipment steps must be confirmed. No failure target or weight increase is prescribed. Library ID, equipment and load-basis matching remain authoritative.
 - Shortlisting preserves representatives of distinct methods as well as existing library recipes within its bounded candidate budget. No claim that advanced methods are superior to conventional strength training.
+
+## v5 aerobic evidence and interval planning
+
+- Damsted et al. systematic review (2018), https://pubmed.ncbi.nlm.nih.gov/30534459/; systematic review of running training parameters (2021), https://pmc.ncbi.nlm.nih.gov/articles/PMC9528699/ — no validated universal weekly 10% rule. The 2025 cohort study https://bjsm.bmj.com/content/59/17/1203 also highlights single-session distance relative to recent longest run. Use completed recent exposure as context, not a guaranteed safe progression threshold. Do not count future proposals as completed evidence.
+- Own running recipes stay within recent recorded duration and requested time; conservative run/walk if evidence is absent, controlled faster intervals when recent exposure supports it. Recovery-week recipe duration is recalculated. Distance/long duration and demanding library candidates are penalized, not universally prohibited; explicit equipment and restriction checks remain necessary.
+- Optional bike HIIT uses explicit stationary cycling equipment and recent cycling exposure, real timed warmup/efforts/active recoveries/cooldown; no max HR or invented pace. Protocol, effort and experience thresholds are conservative product heuristics. Actual clinical and device validation remains pending.

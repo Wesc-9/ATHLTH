@@ -82,7 +82,7 @@ struct AIProgramGoalInput: Codable, Hashable {
 /// the same deterministic decisions. Defaults are conservative product
 /// choices, not individualized medical prescriptions or research cutoffs.
 enum ATHLTHUniversalCoachPolicy {
-    static let evidenceVersion = "2026.12.v4"
+    static let evidenceVersion = "2026.12.v5"
 
     enum StrengthIntent: Equatable { case general, hypertrophy, maximalStrength }
     struct StrengthPrescription: Equatable {
@@ -128,9 +128,102 @@ enum ATHLTHUniversalCoachPolicy {
         return max(0, minutes - reference) * 2
     }
 
+    /// Planning evidence only. An absent record means uncertainty, not
+    /// a clinical fitness classification. Never infer pace or max HR.
+    struct AerobicEvidence: Equatable {
+        var completed = 0
+        var longestMinutes = 0
+        var longestDistanceMeters = 0.0
+        var totalMinutes = 0
+
+        mutating func record(minutes: Int, distanceMeters: Double?) {
+            guard (1...1440).contains(minutes) else { return }
+            completed += 1
+            longestMinutes = max(longestMinutes, minutes)
+            totalMinutes += minutes
+            if let distanceMeters, distanceMeters.isFinite, distanceMeters > 0 {
+                longestDistanceMeters = max(longestDistanceMeters, distanceMeters)
+            }
+        }
+        var hasRegularExposure: Bool { completed >= 4 && longestMinutes >= 20 }
+    }
+
+    static func aerobicBudget(requested: Int, evidence: AerobicEvidence?, week: Int = 0) -> Int {
+        let base = min(max(5, requested), max(5, evidence?.longestMinutes ?? 15))
+        // A proposed future workout is not new completed evidence.
+        return (week + 1).isMultiple(of: 4) && base >= 20 ? max(15, base * 4 / 5) : base
+    }
+
+    static func runningRecipe(requested: Int, evidence: AerobicEvidence?,
+                              speedFocus: Bool, week: Int = 0) -> [WorkoutTemplateBlock] {
+        let minutes = aerobicBudget(requested: requested, evidence: evidence, week: week)
+        let experienced = evidence?.hasRegularExposure == true
+        var blocks: [WorkoutTemplateBlock] = []
+        func add(_ title: String, seconds: Int, phase: WorkoutPhaseKind, walking: Bool, rpe: Double) {
+            guard seconds > 0 else { return }
+            var block = WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .run,
+                title: title, exerciseSlug: nil, distanceMeters: nil,
+                repetitions: nil, durationSeconds: Double(seconds), targetWeightKilograms: nil,
+                loadNote: nil, notes: nil, phase: phase)
+            block.cardioActivity = walking ? .walking : .running
+            block.targetEffortRPE = rpe
+            blocks.append(block)
+        }
+        func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+        let warmup = minutes >= 12 ? 300 : 60
+        let cooldown = minutes >= 12 ? 180 : 60
+        let available = minutes * 60 - warmup - cooldown
+        add(tr("Easy warm-up", "Rolig oppvarming"), seconds: warmup, phase: .warmup, walking: !experienced, rpe: 2)
+        if speedFocus && experienced && available >= 480 {
+            let repeats = min(4, available / 180)
+            for _ in 0..<repeats {
+                add(tr("Controlled faster running", "Kontrollert fartsdrag"), seconds: 60, phase: .main, walking: false, rpe: 6)
+                add(tr("Easy recovery", "Rolig aktiv pause"), seconds: 120, phase: .recovery, walking: true, rpe: 2)
+            }
+            add(tr("Easy run", "Rolig løping"), seconds: available - repeats * 180, phase: .main, walking: false, rpe: 3)
+        } else if !experienced {
+            let repeats = available / 120
+            for _ in 0..<repeats {
+                add(tr("Comfortable jog", "Komfortabel jogg"), seconds: 60, phase: .main, walking: false, rpe: 3)
+                add(tr("Walk", "Gå"), seconds: 60, phase: .recovery, walking: true, rpe: 2)
+            }
+            add(tr("Comfortable jog", "Komfortabel jogg"), seconds: available % 120, phase: .main, walking: false, rpe: 3)
+        } else {
+            add(tr("Easy run", "Rolig løping"), seconds: available, phase: .main, walking: false, rpe: 3)
+        }
+        add(tr("Easy cooldown", "Rolig avslutning"), seconds: cooldown, phase: .cooldown, walking: true, rpe: 2)
+        return blocks
+    }
+
+    /// Low-impact interval alternative only with recent cycling exposure
+    /// and confirmed equipment. Efforts are vigorous, not maximal.
+    static func bikeHIIT(requested: Int, evidence: AerobicEvidence?, equipmentConfirmed: Bool) -> [WorkoutTemplateBlock] {
+        guard equipmentConfirmed, evidence?.hasRegularExposure == true,
+              aerobicBudget(requested: requested, evidence: evidence) >= 20 else { return [] }
+        var blocks: [WorkoutTemplateBlock] = []
+        func add(_ title: String, seconds: Int, phase: WorkoutPhaseKind, rpe: Double) {
+            var block = WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .note,
+                title: title, exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                durationSeconds: Double(seconds), targetWeightKilograms: nil, loadNote: nil,
+                notes: nil, phase: phase)
+            block.activityTag = "hiit"
+            block.targetEffortRPE = rpe
+            blocks.append(block)
+        }
+        add(ATHLTHLocalization.choose(english: "Easy stationary cycling", norwegian: "Rolig oppvarming på ergometersykkel"), seconds: 360, phase: .warmup, rpe: 2)
+        for _ in 0..<5 {
+            add(ATHLTHLocalization.choose(english: "Bike effort, controlled", norwegian: "Kontrollert sykkeldrag"), seconds: 60, phase: .main, rpe: 7)
+            add(ATHLTHLocalization.choose(english: "Easy pedalling", norwegian: "Rolig tråkking"), seconds: 90, phase: .recovery, rpe: 2)
+        }
+        add(ATHLTHLocalization.choose(english: "Easy cycling cooldown", norwegian: "Rolig nedtrapping på sykkel"), seconds: 240, phase: .cooldown, rpe: 2)
+        guard blocks.compactMap(\.durationSeconds).reduce(0, +) <= Double(aerobicBudget(requested: requested, evidence: evidence) * 60) else { return [] }
+        return blocks
+    }
+
     static func isDemanding(_ blocks: [WorkoutTemplateBlock]) -> Bool {
         blocks.contains {
-            ($0.targetEffortRPE ?? 0) >= 8 || ($0.targetHeartRateZone ?? 0) >= 4
+            ($0.targetEffortRPE ?? 0) >= 8 || ($0.targetHeartRateZone ?? 0) >= 4 ||
+                ($0.activityTag == "hiit" && ($0.targetEffortRPE ?? 0) >= 7)
         }
     }
 
@@ -1133,7 +1226,8 @@ final class AIProgramService {
         trainingGoal: String = "",
         recentLongestByMode: [ATHLTHCoachMode: Int] = [:],
         plannedDemandingKeys: Set<Int> = [],
-        verifiedDropSetLoads: [String: Double] = [:]
+        verifiedDropSetLoads: [String: Double] = [:],
+        aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:]
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
               (1...7).contains(request.sessionsPerWeek),
@@ -1528,6 +1622,43 @@ final class AIProgramService {
             : [WorkoutKind.running, .walking].filter { kind in
                 ATHLTHCoachMode(rawValue: kind.rawValue).map { distributed[$0] != nil } ?? false
             }
+        // A personalized running candidate is always considered alongside
+        // library recipes. User duration is an upper budget, not a mandate.
+        if cardioKinds.contains(.running), excluded.isEmpty {
+            let evidence = aerobicEvidence[.running]
+            let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: minutes,
+                evidence: evidence, speedFocus: sessionFocus == .speed)
+            if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
+                let title = sessionFocus == .speed && evidence?.hasRegularExposure == true
+                    ? ATHLTHLocalization.choose(english: "Controlled speed intervals", norwegian: "Kontrollerte fartsintervaller")
+                    : ATHLTHLocalization.choose(english: "Easy personalised run", norwegian: "Tilpasset rolig løpeøkt")
+                var workout = PlannedSession(id: UUID(), title: title, kind: .running,
+                    scheduledStart: nil, durationMinutes: Int(ceil(seconds / 60)),
+                    targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                    routeID: nil, exercises: [], notes: nil)
+                ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,
+                    estimatedMinutes: Int(ceil(seconds / 60)), to: &workout)
+                append(workout, composed: true)
+            }
+        }
+        // HIIT requires a real activity, intervals and available equipment.
+        // No generic bare timer or automatic all-out effort.
+        if distributed[.hiit] != nil && excluded.isEmpty {
+            let bikeGear = ["stationary bike", "exercise bike", "ergometer bike", "bike", "bicycle", "ergometersykkel", "sykkel"].map(ATHLTHExerciseReferenceResolver.key)
+            let confirmed = bikeGear.contains { explicitGear.contains($0) && !unavailable.contains($0) }
+            let blocks = ATHLTHUniversalCoachPolicy.bikeHIIT(requested: minutes,
+                evidence: aerobicEvidence[.cycling], equipmentConfirmed: confirmed)
+            if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
+                let title = ATHLTHLocalization.choose(english: "Bike HIIT · controlled intervals", norwegian: "Sykkel-HIIT · kontrollerte drag")
+                var workout = PlannedSession(id: UUID(), title: title, kind: .custom,
+                    scheduledStart: nil, durationMinutes: Int(ceil(seconds / 60)),
+                    targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                    routeID: nil, exercises: [], notes: nil)
+                ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,
+                    estimatedMinutes: Int(ceil(seconds / 60)), to: &workout)
+                append(workout, composed: true)
+            }
+        }
         for kind in cardioKinds where sessionFocus != .speed && excluded.isEmpty &&
             !candidates.contains(where: { $0.kind == kind }) {
             var workout = PlannedSession(id: UUID(),
@@ -1644,6 +1775,21 @@ final class AIProgramService {
         let candidateModes = selected.map(quotaMode)
         let candidateMethods = selected.map { $0.resolvedWorkoutBlocks.compactMap(\.groupKind).first }
         let candidateDemand = selected.map { ATHLTHUniversalCoachPolicy.isDemanding($0.resolvedWorkoutBlocks) }
+        let runLoadPenalty = selected.map { workout -> Int in
+            guard workout.kind == .running else { return 0 }
+            let evidence = aerobicEvidence[.running]
+            let cap = ATHLTHUniversalCoachPolicy.aerobicBudget(requested: minutes, evidence: evidence)
+            let duration = workout.durationMinutes ?? minutes
+            var penalty = max(0, duration - cap) * 6
+            let distance = workout.resolvedWorkoutBlocks.expandedForExecution().compactMap(\.distanceMeters).filter { $0.isFinite && $0 > 0 }.reduce(0, +)
+            if let evidence, evidence.longestDistanceMeters > 0, distance > evidence.longestDistanceMeters {
+                penalty += Int(min(100, (distance / evidence.longestDistanceMeters - 1) * 100))
+            }
+            if evidence?.hasRegularExposure != true && ATHLTHUniversalCoachPolicy.isDemanding(workout.resolvedWorkoutBlocks) {
+                penalty += 70
+            }
+            return penalty
+        }
         var demandHistory = Set(plannedDemandingKeys.filter { !replacingDateKeys.contains($0) }.map(position))
         let aerobicModes: Set<ATHLTHCoachMode> = [.running, .cycling, .rowing, .stairClimber, .walking]
         let goalBonuses = selected.enumerated().map { index, workout in
@@ -1702,7 +1848,7 @@ final class AIProgramService {
                     let index = eligibleIndices.min { lhs, rhs in
                         func score(_ index: Int) -> Int {
                             let workout = selected[index]
-                            return index * 2 - goalBonuses[index] - familiarityBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
+                            return index * 2 + runLoadPenalty[index] - goalBonuses[index] - familiarityBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
@@ -1756,11 +1902,22 @@ final class AIProgramService {
                         workout.notes = (workout.notes ?? "") + "\n" +
                             ATHLTHLocalization.choose(english: "Recovery week: reduce sets and keep loads comfortable.", norwegian: "Roligere uke: færre sett og komfortabel belastning.")
                     }
-                    // Only retime a single continuous cardio block. Preserve
-                    // the recipe and duration of intervals and strength.
-                    if !request.aiChoosesDuration, var blocks = workout.workoutBlocks,
+                    // Never inflate a continuous workout to fill the requested
+                    // time. Rebuild only Coach's own running recipe on lighter
+                    // weeks; preserve library intervals and distance targets.
+                    if composedIDs.contains(source.id), workout.kind == .running,
+                       (week + 1).isMultiple(of: 4) {
+                        let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: minutes,
+                            evidence: aerobicEvidence[.running], speedFocus: false, week: week)
+                        if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
+                            let title = ATHLTHLocalization.choose(english: "Easy recovery-week run", norwegian: "Rolig løpeøkt · lettere uke")
+                            ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,
+                                estimatedMinutes: Int(ceil(seconds / 60)), to: &workout)
+                        }
+                    } else if !request.aiChoosesDuration, var blocks = workout.workoutBlocks,
                        blocks.count == 1, blocks[0].kind == .run,
-                       blocks[0].distanceMeters == nil {
+                       blocks[0].distanceMeters == nil,
+                       let seconds = blocks[0].durationSeconds, seconds > Double(minutes * 60) {
                         blocks[0].durationSeconds = Double(minutes * 60)
                         workout.workoutBlocks = blocks
                         workout.durationMinutes = minutes

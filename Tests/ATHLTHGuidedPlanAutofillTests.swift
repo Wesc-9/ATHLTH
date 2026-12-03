@@ -189,6 +189,29 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertEqual(stages.expandedForExecution().filter { $0.kind == .rest }.count, 0)
     }
 
+    func testCoachAerobicRecipesRespectEvidenceAndActualClock() {
+        let policy = ATHLTHUniversalCoachPolicy.self
+        var evidence = ATHLTHUniversalCoachPolicy.AerobicEvidence()
+        for _ in 0..<4 { evidence.record(minutes: 30, distanceMeters: 4500) }
+        XCTAssertTrue(evidence.hasRegularExposure)
+        XCTAssertEqual(policy.aerobicBudget(requested: 60, evidence: evidence), 30)
+        XCTAssertEqual(policy.aerobicBudget(requested: 60, evidence: evidence, week: 3), 24)
+        XCTAssertEqual(policy.aerobicBudget(requested: 60, evidence: nil), 15)
+        let novice = policy.runningRecipe(requested: 45, evidence: nil, speedFocus: true)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: novice), 900)
+        XCTAssertEqual(ATHLTHCoachMode.classify(blocks: novice, kind: .running), .running)
+        XCTAssertTrue(novice.allSatisfy { ($0.targetEffortRPE ?? 0) <= 3 })
+        let trained = policy.runningRecipe(requested: 45, evidence: evidence, speedFocus: true)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: trained), 1800)
+        XCTAssertTrue(trained.contains { $0.targetEffortRPE == 6 })
+        XCTAssertTrue(policy.bikeHIIT(requested: 30, evidence: evidence, equipmentConfirmed: false).isEmpty)
+        XCTAssertTrue(policy.bikeHIIT(requested: 30, evidence: nil, equipmentConfirmed: true).isEmpty)
+        let hiit = policy.bikeHIIT(requested: 30, evidence: evidence, equipmentConfirmed: true)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: hiit), 1350)
+        XCTAssertEqual(ATHLTHCoachMode.classify(blocks: hiit, kind: .custom), .hiit)
+        XCTAssertTrue(policy.isDemanding(hiit))
+    }
+
     func testFourWeekAutofillProducesFourWeeksAndLeavesOtherDaysAsRest() throws {
         let proposal = try ATHLTHGuidedPlanAutofill.propose(
             aiDraft(weeks: 4),
