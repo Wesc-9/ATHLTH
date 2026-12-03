@@ -100,7 +100,9 @@ struct ATHLTHUniversalWorkoutExecutionRecipe {
 
     init(workout: PlannedSession) {
         workoutID = workout.id
-        activityCategory = ATHLTHUnifiedActivityProfile.category(for: workout)
+        // Execution includes all recorded segments, including warm-up and
+        // cool-down. The separate primary category remains the library label.
+        activityCategory = ATHLTHUnifiedActivityProfile.executionCategory(for: workout)
         blocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
     }
 
