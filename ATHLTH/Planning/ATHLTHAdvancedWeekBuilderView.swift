@@ -600,9 +600,9 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(tr("Delete workout", "Slett treningsøkt"))
             }
-            .modifier(ATHLTHPlanDropHighlight { item in
-                guard let drag = ATHLTHPlanDragPayload.decode(item, scope: dragScope), drag.block != nil else { return false }
-                return onDropItem(item, day, index, .main, nil)
+            .modifier(ATHLTHPlanDropHighlight(insertion: true) { item in
+                guard let drag = ATHLTHPlanDragPayload.decode(item, scope: dragScope), drag.block == nil else { return false }
+                return onDropItem(item, day, index, nil, nil)
             })
             ForEach(ATHLTHWorkoutTimelinePresentation.sections(for: workout.blocks)) { section in
                 phase(section, day: day, index: index, workout: workout)

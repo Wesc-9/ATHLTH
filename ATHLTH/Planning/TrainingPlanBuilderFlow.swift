@@ -4659,18 +4659,16 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 if remaining.isEmpty { source.remove(at: drag.workout) }
             }
         } else {
+            // A complete workout belongs between workout cards or on a
+            // date, never inside another workout's exercise/phase target.
+            guard phase == nil, before == nil else { return false }
             let moving = source.remove(at: drag.workout)
             if drag.dateKey == targetKey {
                 guard let targetIndex else { return false }
-                if phase == nil {
-                    guard let insertion = ATHLTHPlanDragPayload.insertionIndex(
-                        from: drag.workout, before: targetIndex, count: source.count + 1)
-                    else { return false }
-                    source.insert(moving, at: insertion)
-                } else {
-                    guard targetIndex != drag.workout else { return false }
-                    source.insert(moving, at: min(targetIndex, source.count))
-                }
+                guard let insertion = ATHLTHPlanDragPayload.insertionIndex(
+                    from: drag.workout, before: targetIndex, count: source.count + 1)
+                else { return false }
+                source.insert(moving, at: insertion)
             } else {
                 target.insert(moving, at: min(targetIndex ?? target.count, target.count))
             }

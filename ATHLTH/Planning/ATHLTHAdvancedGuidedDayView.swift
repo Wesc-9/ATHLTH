@@ -63,6 +63,11 @@ struct ATHLTHPlanDropHighlight: ViewModifier {
     let action: (String) -> Bool
     @State private var targeted = false
 
+    init(insertion: Bool = false, action: @escaping (String) -> Bool) {
+        self.insertion = insertion
+        self.action = action
+    }
+
     func body(content: Content) -> some View {
         content
             .contentShape(Rectangle())
@@ -561,9 +566,9 @@ struct ATHLTHAdvancedGuidedDayView: View {
             }
             .buttonStyle(.plain)
             }
-            .modifier(ATHLTHPlanDropHighlight { item in
-                guard let drag = ATHLTHPlanDragPayload.decode(item, scope: dragScope), drag.block != nil else { return false }
-                return onDropItem(item, index, .main, nil)
+            .modifier(ATHLTHPlanDropHighlight(insertion: true) { item in
+                guard let drag = ATHLTHPlanDragPayload.decode(item, scope: dragScope), drag.block == nil else { return false }
+                return onDropItem(item, index, nil, nil)
             })
             HStack {
                 Spacer(minLength: 0)
