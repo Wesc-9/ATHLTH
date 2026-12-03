@@ -408,3 +408,5 @@ ATHLTH 3.1.2 build 152 — user-authorized TestFlight upload 2026-12-02; latest 
 ATHLTH 3.1.2 build 152 — user-authorized TestFlight retry 2026-12-02 after correcting live summary Swift compilation (9c5b802) and transactional weekly challenge rotation migration (0581f77). Preserve all five exact-commit release gates and signed archive verification. Previous archive failed before upload; retain build 152.
 
 ATHLTH 3.1.2 build 152 — user-authorized TestFlight retry after fixing MainActor isolation in TrainTogetherLiveDraftTests (7a4b5a9). Prior unsigned release archive succeeded and backend passed; retain full exact-commit checks and signed archive validation. No prior upload.
+
+ATHLTH 3.1.2 build 152 — user-authorized TestFlight retry 2026-12-03; universal execution includes supporting activities while primary strength label remains correct (dd2fdf0, 0495ee5), repeated real interval-editor sheet receives populated fixture atomically (0293a96). Preserve all test assertions for real interval visibility and all five exact-commit gates and signed archive verification. Previous attempt did not upload.
