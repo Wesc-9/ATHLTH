@@ -764,6 +764,7 @@ struct DirectMessageThreadView: View {
                 }
                 Color.clear.frame(height: 1).id("thread-bottom")
             }
+            .athlthScrollPhaseProbe(.inbox)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentSize.height - geometry.visibleRect.maxY < 80

@@ -261,6 +261,7 @@ struct MessageInboxView: View {
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         }
+        .athlthScrollPhaseProbe(.inbox)
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .background(

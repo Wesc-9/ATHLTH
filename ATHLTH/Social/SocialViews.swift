@@ -3789,7 +3789,17 @@ struct ReportUserView: View {
     }
 }
 
+enum ATHLTHAvatarPixelPolicy {
+    // Shared size buckets avoid separate downloads/decodes for e.g. 56,
+    // 58 and 60 point avatars while preserving device-scale resolution.
+    static func pixels(points: CGFloat, scale: CGFloat) -> Int {
+        let requested = max(160, Int(ceil(points * scale)))
+        return ((requested + 31) / 32) * 32
+    }
+}
+
 struct SocialAvatar: View {
+    @Environment(\.displayScale) private var displayScale
     let profile: SocialProfileCard
     let size: CGFloat
 
@@ -3799,15 +3809,7 @@ struct SocialAvatar: View {
                let url = URL(string: avatarURL) {
                 ATHLTHStorageImage(
                     url: url,
-                    maxPixelSize:
-                        max(
-                            Int(
-                                ceil(
-                                    size * 3
-                                )
-                            ),
-                            160
-                        )
+                    maxPixelSize: ATHLTHAvatarPixelPolicy.pixels(points: size, scale: displayScale)
                 ) { phase in
                     switch phase {
                     case .success(let image):

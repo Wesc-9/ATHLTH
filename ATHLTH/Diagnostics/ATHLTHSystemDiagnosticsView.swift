@@ -45,6 +45,8 @@ struct ATHLTHSystemDiagnosticsView: View {
                 Text(ATHLTHLocalization.choose(english: "Finish-to-review may include a sharing choice or waiting for presentation. Only observed reviews count.", norwegian: "Avslutning til sammendrag kan inkludere delingsvalg eller venting på visning. Kun observerte visninger telles.")).font(.caption)
                 diagnosticRow(ATHLTHLocalization.choose(english: "Screen maximum", norwegian: "Skjermens maksfrekvens"), value: ATHLTHScrollProbe.screenMaximum.map { "\($0) Hz" } ?? "—", icon: "display")
                 diagnosticRow(ATHLTHLocalization.choose(english: "High frame rate configuration (iPhone)", norwegian: "Høy bildefrekvens konfigurert (iPhone)"), value: booleanText(Bundle.main.object(forInfoDictionaryKey: "CADisableMinimumFrameDurationOnPhone") as? Bool), icon: "waveform.path")
+                diagnosticRow(ATHLTHLocalization.choose(english: "Inbox first refresh (median / p95)", norwegian: "Innboks første oppdatering (median / p95)"), value: ATHLTHPerformance.timingSummary("InboxFirstMessageRefresh"), icon: "envelope")
+                diagnosticRow(ATHLTHLocalization.choose(english: "Direct message first refresh (median / p95)", norwegian: "Samtale første oppdatering (median / p95)"), value: ATHLTHPerformance.timingSummary("DirectMessageFirstRefresh"), icon: "bubble.left")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Current process footprint", norwegian: "Nåværende prosessminne"), value: currentMemory.map { String(format: "%.1f MiB", $0) } ?? "—", icon: "memorychip")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Resource policy", norwegian: "Ressursmodus"), value: ATHLTHSystemResourcePolicy.current.title, icon: "gauge.with.dots.needle.50percent")
                 diagnosticRow(ATHLTHLocalization.choose(english: "Low Power Mode", norwegian: "Strømsparing"), value: booleanText(ProcessInfo.processInfo.isLowPowerModeEnabled), icon: "battery.50")
@@ -374,7 +376,7 @@ struct ATHLTHSystemDiagnosticsView: View {
 
 
 enum ATHLTHPerformanceArea: String, CaseIterable, Codable {
-    case home, library, training, routes, community, insights, explore, profile, synchronization
+    case home, library, training, routes, community, insights, explore, profile, inbox, synchronization
 
     var title: String {
         switch self {
@@ -386,6 +388,7 @@ enum ATHLTHPerformanceArea: String, CaseIterable, Codable {
         case .insights: return ATHLTHLocalization.choose(english: "Insights", norwegian: "Innsikt")
         case .explore: return ATHLTHLocalization.choose(english: "Explore", norwegian: "Utforsk")
         case .profile: return ATHLTHLocalization.choose(english: "Profile", norwegian: "Profil")
+        case .inbox: return ATHLTHLocalization.choose(english: "Inbox and messages", norwegian: "Innboks og meldinger")
         case .synchronization: return ATHLTHLocalization.choose(english: "Device synchronization", norwegian: "Enhetssynkronisering")
         }
     }

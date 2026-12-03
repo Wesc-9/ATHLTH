@@ -106,6 +106,14 @@ final class ATHLTHDirectMessageDeliveryTests: XCTestCase {
         XCTAssertFalse(ATHLTHInboxPayloadPolicy.requiresPayload(row(MessageShareKind.workout.rawValue, version: 6, deleted: true)))
     }
 
+    func testInboxAvatarsReusePixelBucketsWithoutUndersampling() {
+        XCTAssertEqual(ATHLTHAvatarPixelPolicy.pixels(points: 56, scale: 3), 192)
+        XCTAssertEqual(ATHLTHAvatarPixelPolicy.pixels(points: 58, scale: 3), 192)
+        XCTAssertEqual(ATHLTHAvatarPixelPolicy.pixels(points: 60, scale: 3), 192)
+        XCTAssertEqual(ATHLTHAvatarPixelPolicy.pixels(points: 60, scale: 2), 160)
+        XCTAssertGreaterThanOrEqual(ATHLTHAvatarPixelPolicy.pixels(points: 96, scale: 3), 288)
+    }
+
     func testIndependentMessageInsertsDoNotShareIdentity() {
         XCTAssertNotEqual(message().id, message().id)
     }
