@@ -740,7 +740,11 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
     // Stable fixture identity across SwiftUI invalidations; constructing a
     // new UUID recipe in body would invalidate every measured row.
     @State private var intervalFixture: [WorkoutTemplateBlock] = []
-    @State private var showingIntervalFixtureSheet = false
+    private struct IntervalFixturePresentation: Identifiable {
+        let id = UUID()
+        let blocks: [WorkoutTemplateBlock]
+    }
+    @State private var intervalFixturePresentation: IntervalFixturePresentation?
 
     init() {
         let prefix =
@@ -806,15 +810,18 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
         if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-workout-sheet-reopen") {
             VStack {
                 Button("Open workout fixture") {
-                    if intervalFixture.isEmpty { intervalFixture = Self.intervalPerformanceRecipe() }
-                    showingIntervalFixtureSheet = true
+                    let recipe = intervalFixture.isEmpty ? Self.intervalPerformanceRecipe() : intervalFixture
+                    intervalFixture = recipe
+                    // Present the populated recipe as the item itself. A Boolean
+                    // presentation can capture the empty pre-tap state on first open.
+                    intervalFixturePresentation = IntervalFixturePresentation(blocks: recipe)
                 }
                 .accessibilityIdentifier("athlth-ci-open-workout-sheet")
             }
-            .sheet(isPresented: $showingIntervalFixtureSheet) {
+            .sheet(item: $intervalFixturePresentation) { presentation in
                 WorkoutTemplateBuilderView(
                     initialTitle: "Interval sheet fixture",
-                    initialBlocks: intervalFixture,
+                    initialBlocks: presentation.blocks,
                     draftContext: "ci-interval-sheet-reopen-fixture",
                     initialActivity: .running,
                     initialStudioAdvanced: true,
