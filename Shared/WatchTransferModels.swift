@@ -1880,6 +1880,66 @@ struct ATHLTHCoachVerifiedStrengthProgress: Codable, Hashable {
     }
 }
 
+// A live, bounded request. Unlike the set journal, these commands never
+// travel via transferUserInfo: a queued delivery must not edit a later workout.
+enum WatchStrengthExerciseFilter: String, Codable, CaseIterable, Sendable {
+    case suggested, recent, favorites, all
+    case chest = "Chest", back = "Back", shoulders = "Shoulders"
+    case biceps = "Biceps", triceps = "Triceps", core = "Core"
+    case glutes = "Glutes", legs = "Legs", calves = "Calves"
+
+    static let muscleFilters: [Self] = [
+        .chest, .back, .shoulders, .biceps, .triceps, .core, .glutes, .legs, .calves
+    ]
+
+    var canonicalMuscle: String? {
+        Self.muscleFilters.contains(self) ? rawValue : nil
+    }
+}
+
+struct WatchStrengthExercisePickerRequest: Codable, Sendable {
+    static let transportKind = "liveStrengthExercisePickerV1"
+    let id: UUID
+    let ownerID: UUID
+    let workoutID: UUID
+    let watchStartedAt: Date
+    let sentAt: Date
+    let filter: WatchStrengthExerciseFilter
+    let offset: Int
+    let exerciseID: UUID?
+
+    func matches(owner: UUID?, workout: UUID?, startedAt: Date?, now: Date = Date()) -> Bool {
+        guard owner == ownerID, workout == workoutID, let startedAt,
+              (0...100_000).contains(offset),
+              offset.isMultiple(of: WatchStrengthExercisePickerReply.maxOptions)
+        else { return false }
+        let age = now.timeIntervalSince(sentAt)
+        return age.isFinite && (-5...30).contains(age) &&
+            abs(watchStartedAt.timeIntervalSince(startedAt)) <= 90
+    }
+}
+
+struct WatchStrengthExercisePickerReply: Codable, Sendable {
+    enum Status: String, Codable, Sendable {
+        case options, queued, unavailable
+    }
+
+    struct Option: Codable, Identifiable, Sendable {
+        let id: UUID
+        let title: String
+    }
+
+    static let maxOptions = 12
+    let requestID: UUID
+    let status: Status
+    let options: [Option]
+    let hasMore: Bool
+
+    static func unavailable(_ request: WatchStrengthExercisePickerRequest) -> Self {
+        .init(requestID: request.id, status: .unavailable, options: [], hasMore: false)
+    }
+}
+
 struct WatchStrengthSessionSnapshot: Codable, Hashable {
     var workoutID: UUID
     var title: String
@@ -1944,6 +2004,8 @@ struct WatchStrengthSessionSnapshot: Codable, Hashable {
     var startedAt: Date? = nil
     var plannedSessionID: UUID? = nil
     var allowsLiveExerciseBuilding: Bool? = nil
+    /// Only on an authoritative, active iPhone-managed strength journal.
+    var supportsLiveExercisePicker: Bool? = nil
 
     /// Optional: older Watch versions receive the planned duration only.
     var timedSetCountdown: WatchTimedStrengthCountdown? = nil

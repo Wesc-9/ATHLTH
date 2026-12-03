@@ -1001,9 +1001,96 @@ private struct ATHLTHOfflineAccountRecoveryView: View {
 }
 
 struct AppRootView: View {
+
+    @MainActor
+    private func bindWatchStrengthExercisePicker() {
+        watchConnection.strengthExercisePickerHandler = {
+            [weak appSession, weak strengthWorkout, weak exerciseLibrary,
+             weak libraryFavorites, weak watchConnection] request in
+            guard let appSession, let strengthWorkout, let exerciseLibrary, let libraryFavorites,
+                  appSession.signedIn, appSession.profile.userID == request.ownerID,
+                  strengthWorkout.acceptsWatchExercisePicker(request)
+            else { return .unavailable(request) }
+
+            if strengthWorkout.hasQueuedWatchExercise(request) {
+                if let snapshot = strengthWorkout.watchSnapshot { watchConnection?.sendStrengthSnapshot(snapshot) }
+                return .init(requestID: request.id, status: .queued, options: [], hasMore: false)
+            }
+            let candidates = Self.watchStrengthExerciseEntries(library: exerciseLibrary,
+                favorites: libraryFavorites, history: strengthWorkout.workoutHistory, request: request)
+            let visible = candidates.dropFirst(request.offset).prefix(WatchStrengthExercisePickerReply.maxOptions)
+            if let picked = request.exerciseID {
+                guard let entry = visible.first(where: { $0.exercise.id == picked }),
+                      strengthWorkout.queueExerciseFromWatch(entry.exercise, request: request)
+                else { return .unavailable(request) }
+                if let snapshot = strengthWorkout.watchSnapshot {
+                    watchConnection?.sendStrengthSnapshot(snapshot)
+                }
+                return .init(requestID: request.id, status: .queued, options: [], hasMore: false)
+            }
+            return .init(requestID: request.id, status: .options,
+                options: visible.map { entry in
+                    .init(id: entry.exercise.id, title: String(entry.name.prefix(80)))
+                }, hasMore: candidates.count > request.offset + visible.count)
+        }
+    }
+
+    @MainActor
+    private static func watchStrengthExerciseEntries(
+        library: ExerciseLibraryStore, favorites: LibraryFavoritesStore,
+        history: [StrengthWorkoutLog], request: WatchStrengthExercisePickerRequest
+    ) -> [ExerciseLibraryEntry] {
+        func eligible(_ exercise: Exercise) -> Bool {
+            (exercise.activityCategory ?? .strength) == .strength &&
+                (exercise.origin != .custom || exercise.ownerID == request.ownerID) &&
+                !exercise.snapshot.isFreeStrengthTimer
+        }
+        func unique(_ entries: [ExerciseLibraryEntry]) -> [ExerciseLibraryEntry] {
+            var ids = Set<UUID>()
+            return entries.filter { eligible($0.exercise) && ids.insert($0.exercise.id).inserted }
+        }
+
+        switch request.filter {
+        case .recent:
+            let ids = history.prefix(20).flatMap { workout in
+                workout.exercises.compactMap { log in
+                    log.sets.contains(where: \.isCompleted) ? log.exercise.libraryExerciseID : nil
+                }
+            }
+            return unique(ids.compactMap { library.entry(withID: $0) })
+        case .favorites:
+            let ids = favorites.cachedExerciseIDs(for: request.ownerID)
+            return unique(ids.compactMap { library.entry(withID: $0) })
+        default:
+            let libraryEntries = library.selectableExercises
+            let preferredSlugs = [
+                "squat", "bodyweight-squat", "db-squat", "push-up", "bench-press",
+                "db-bench-press", "seated-cable-row", "lat-pulldown", "plank", "side-plank",
+                "dead-bug", "lunges", "leg-press", "dumbbell-shoulder-press"
+            ]
+            let prioritized = preferredSlugs.compactMap { slug in
+                libraryEntries.first { $0.sourceIdentifier == slug }
+            }
+            let sortedLibrary = libraryEntries.sorted { lhs, rhs in
+                let order = lhs.name.localizedStandardCompare(rhs.name)
+                return order == .orderedSame ? lhs.exercise.id.uuidString < rhs.exercise.id.uuidString
+                    : order == .orderedAscending
+            }
+            let entries = request.filter == .suggested ? prioritized + sortedLibrary : sortedLibrary
+            let muscle = request.filter.canonicalMuscle
+            return unique(entries.filter { entry in
+                guard let muscle else { return true }
+                return entry.exercise.primaryMuscles.contains {
+                    ExerciseLibraryStore.canonicalMuscleFilter($0) == muscle
+                } || entry.bodyPart.map(ExerciseLibraryStore.canonicalMuscleFilter) == muscle
+            })
+        }
+    }
+
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    @EnvironmentObject private var libraryFavorites: LibraryFavoritesStore
     @EnvironmentObject private var runningWorkoutLibrary: RunningWorkoutLibraryStore
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var appSession: AppSessionStore
@@ -1956,6 +2043,7 @@ struct AppRootView: View {
         }
         .onAppear {
             if ATHLTHDeviceRole.isIPhone {
+                bindWatchStrengthExercisePicker()
                 watchConnection.sharedLobbyRequestHandler = { [weak social, weak appSession] request in
                     guard let social, let appSession, appSession.signedIn,
                           appSession.profile.userID == request.ownerID else { return .unavailable(request) }

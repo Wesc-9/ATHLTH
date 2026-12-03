@@ -156,6 +156,13 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     @Published private(set) var strengthSession:
         WatchStrengthSessionSnapshot?
     @Published private(set) var strengthActionPending = false
+    private struct StrengthPickerPendingAppends: Codable {
+        let ownerID: UUID
+        let workoutID: UUID
+        var requestIDs: [UUID: UUID]
+    }
+    private let strengthPickerPendingKey = "athlth.liveStrengthPicker.pending.v1"
+    private var strengthPickerPendingAppends: StrengthPickerPendingAppends?
     // Optimistic weight edits stay authoritative briefly while the iPhone
     // acknowledges the newest value. Without this, delayed snapshots undo
     // consecutive taps and the Digital Crown appears to bounce.
@@ -863,6 +870,65 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
         persistWorkoutRecoveryState()
         Task { @MainActor [weak self] in await self?.sendLiveSnapshot(force: true) }
+    }
+
+    /// Identity of the active native picker; never permit a sheet opened in
+    /// one workout to change a later workout or an already advanced stage.
+    struct NativeEnduranceAddContext: Identifiable, Equatable {
+        let startedAt: Date
+        let workoutID: UUID?
+        let stepIndex: Int
+        let kind: WatchWorkoutKind
+
+        var id: Date { startedAt }
+    }
+
+    private var canEditNativeEnduranceParts: Bool {
+        state == .running &&
+        ATHLTHRunningWorkoutAppendPolicy.supportsLiveAppend(kind) &&
+        plannedCalendarSessionID == nil && plannedRoute == nil &&
+        ghostRaceConfiguration == nil && ghostRaceTitle == nil &&
+        liveSurfaceContext.challenge == nil && liveSurfaceContext.liveGhost == nil &&
+        structuredRunningWorkout?.sourceWorkoutID == nil &&
+        structuredRunningWorkout?.soloGhostRace != true &&
+        structuredRunningWorkout?.intervalGhostConfiguration == nil
+    }
+
+    var nativeEnduranceAddContext: NativeEnduranceAddContext? {
+        guard canEditNativeEnduranceParts, let startedAt else { return nil }
+        let inOpenTransition = currentStructuredRunningStep?.isLiveExerciseTransition == true &&
+            nextStructuredRunningStep == nil && !structuredWorkoutComplete && !awaitingMainStart
+        guard canBeginLiveExerciseTransition || inOpenTransition else { return nil }
+        return NativeEnduranceAddContext(startedAt: startedAt, workoutID: activeWorkoutIdentity,
+                                         stepIndex: structuredStepIndex, kind: kind)
+    }
+
+    var canStartNativeQueuedEndurancePart: Bool {
+        guard canEditNativeEnduranceParts, !structuredWorkoutComplete, !awaitingMainStart,
+              let step = currentStructuredRunningStep, nextStructuredRunningStep != nil
+        else { return false }
+        return step.measure == .open &&
+            (step.phase == "free" || step.isLiveExerciseTransition == true)
+    }
+
+    func startNativeQueuedEndurancePart() {
+        guard canStartNativeQueuedEndurancePart else { return }
+        advanceStructuredRunningWorkoutManually()
+    }
+
+    /// Only append steps to the existing recorder. In particular, a recipe
+    /// does not replace the workout's route, equipment, coach or ownership.
+    func queueNativeEndurancePart(_ addition: WatchRunningWorkoutTransfer,
+                                  for context: NativeEnduranceAddContext) -> Bool {
+        guard context == nativeEnduranceAddContext else { return false }
+        let steps = ATHLTHRunningWorkoutAppendPolicy.stepsAfterExistingFreeRun(addition.steps)
+        let priorCount = structuredRunningWorkout?.steps.count ?? 0
+        let freeStepCount = currentStructuredRunningStep == nil ? 1 : 0
+        guard priorCount + freeStepCount + steps.count <= 150 else { return false }
+        appendRunningPart(WatchRunningWorkoutTransfer(title: addition.title, steps: steps),
+                          startNow: false, commandID: nil,
+                          requestedWorkoutStart: context.startedAt)
+        return (structuredRunningWorkout?.steps.count ?? 0) > priorCount
     }
 
     private func appendRunningPart(
@@ -3173,6 +3239,85 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             applyOptimisticNextStrengthExercise(
                 snapshot
             )
+        }
+    }
+
+    var offersStrengthExercisePicker: Bool {
+        guard kind == .strength, state == .running,
+              let owner = workoutOwnerID, owner == WatchRouteStore.shared.companionAccountID,
+              let snapshot = strengthSession, snapshot.supportsLiveExercisePicker == true,
+              let startedAt, let companionStart = snapshot.startedAt,
+              abs(startedAt.timeIntervalSince(companionStart)) <= 90
+        else { return false }
+        return universalWorkoutID == nil || universalWorkoutID == snapshot.workoutID
+    }
+
+    func requestStrengthExercisePicker(
+        filter: WatchStrengthExerciseFilter, offset: Int, exerciseID: UUID? = nil
+    ) async -> WatchStrengthExercisePickerReply? {
+        guard offersStrengthExercisePicker, strengthCompanionReachable,
+              let ownerID = workoutOwnerID, let watchStartedAt = startedAt,
+              let workoutID = strengthSession?.workoutID
+        else { return nil }
+
+        if strengthPickerPendingAppends?.workoutID != workoutID ||
+           strengthPickerPendingAppends?.ownerID != ownerID {
+            let scoped = UserDefaults.standard.data(forKey: strengthPickerPendingKey).flatMap {
+                try? JSONDecoder().decode(StrengthPickerPendingAppends.self, from: $0)
+            }
+            strengthPickerPendingAppends = scoped.flatMap {
+                $0.workoutID == workoutID && $0.ownerID == ownerID && $0.requestIDs.count <= 150 ? $0 : nil
+            } ?? .init(ownerID: ownerID, workoutID: workoutID, requestIDs: [:])
+        }
+        let requestID: UUID
+        if let exerciseID, var pending = strengthPickerPendingAppends {
+            if let existing = pending.requestIDs[exerciseID] {
+                requestID = existing
+            } else {
+                guard pending.requestIDs.count < 150 else { return nil }
+                requestID = UUID()
+                pending.requestIDs[exerciseID] = requestID
+                persistStrengthPickerPendingAppends(pending)
+            }
+        } else {
+            requestID = UUID()
+        }
+        let request = WatchStrengthExercisePickerRequest(id: requestID, ownerID: ownerID,
+            workoutID: workoutID, watchStartedAt: watchStartedAt, sentAt: Date(),
+            filter: filter, offset: offset, exerciseID: exerciseID)
+        guard let data = try? JSONEncoder().encode(request) else { return nil }
+
+        let reply: WatchStrengthExercisePickerReply? = await withCheckedContinuation { continuation in
+            // No background queue. If a reply is lost, repeating the same
+            // selection during this workout reuses the same idempotency key.
+            WCSession.default.sendMessage([
+                WatchTransferMetadataKey.kind: WatchStrengthExercisePickerRequest.transportKind,
+                WatchTransferMetadataKey.payload: data
+            ], replyHandler: { payload in
+                guard let data = payload[WatchTransferMetadataKey.payload] as? Data, data.count <= 16_384,
+                      let response = try? JSONDecoder().decode(WatchStrengthExercisePickerReply.self, from: data),
+                      response.requestID == requestID,
+                      response.options.count <= WatchStrengthExercisePickerReply.maxOptions
+                else { continuation.resume(returning: nil); return }
+                continuation.resume(returning: response)
+            }, errorHandler: { _ in continuation.resume(returning: nil) })
+        }
+
+        guard workoutOwnerID == ownerID, ownerID == WatchRouteStore.shared.companionAccountID,
+              strengthSession?.workoutID == workoutID, startedAt == watchStartedAt else { return nil }
+        if let exerciseID, reply?.status == .queued, var pending = strengthPickerPendingAppends {
+            pending.requestIDs.removeValue(forKey: exerciseID)
+            persistStrengthPickerPendingAppends(pending)
+        }
+        return reply
+    }
+
+    private func persistStrengthPickerPendingAppends(_ pending: StrengthPickerPendingAppends) {
+        strengthPickerPendingAppends = pending
+        if pending.requestIDs.isEmpty {
+            UserDefaults.standard.removeObject(forKey: strengthPickerPendingKey)
+        } else if let data = try? JSONEncoder().encode(pending) {
+            UserDefaults.standard.set(data, forKey: strengthPickerPendingKey)
         }
     }
 

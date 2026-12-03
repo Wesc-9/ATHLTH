@@ -48,6 +48,7 @@ struct WatchRunWorkoutExperienceView: View {
     @State private var coachOutputName: String?
     @State private var confirmingEnd = false
     @State private var showingQuickActions = false
+    @State private var nativeAddContext: WatchWorkoutManager.NativeEnduranceAddContext?
     @State private var walkingDirectionsRequest: WatchWalkingDirectionsRequest?
     @State private var showingAutomaticIndoorSuggestion = false
     @State private var showingManualIndoorChoice = false
@@ -270,6 +271,11 @@ struct WatchRunWorkoutExperienceView: View {
                 english: "Finishing always requires a separate confirmation.",
                 norwegian: "Avslutning må alltid bekreftes separat."
             ))
+        }
+        .sheet(item: $nativeAddContext) { context in
+            WatchNativeEnduranceAddSheet(context: context,
+                                         ownerID: WatchRouteStore.shared.companionAccountID)
+                .environmentObject(workoutManager)
         }
         .sheet(item: $walkingDirectionsRequest) { request in
             if #available(watchOS 26.0, *) {
@@ -639,7 +645,22 @@ struct WatchRunWorkoutExperienceView: View {
                     )
                 }
 
-                if workoutManager.state == .running,
+                if workoutManager.canStartNativeQueuedEndurancePart {
+                    Button {
+                        workoutManager.startNativeQueuedEndurancePart()
+                    } label: {
+                        Label(ATHLTHLocalization.choose(
+                            english: "Start next part", norwegian: "Start neste del"
+                        ), systemImage: "arrow.right.circle.fill")
+                        .font(.system(size: compact ? 10 : 12, weight: .bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: compact ? 30 : 38)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(WatchTheme.accentDeep)
+                    .accessibilityIdentifier("athlth-watch-start-queued-endurance")
+                } else if workoutManager.state == .running,
                    (workoutManager.currentStructuredRunningStep?.phase == "warmup" ||
                     workoutManager.awaitingMainStart),
                    (workoutManager.nextStructuredRunningStep != nil ||
@@ -1780,17 +1801,53 @@ struct WatchRunWorkoutExperienceView: View {
                     .disabled(workoutManager.state != .running)
                 }
 
-                Button {
-                    showingQuickActions = true
-                } label: {
-                    Label(ATHLTHLocalization.choose(
-                        english: "More actions", norwegian: "Flere valg"
-                    ), systemImage: "ellipsis.circle")
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(maxWidth: .infinity, minHeight: compact ? 33 : 39)
-                    .watchSurface(radius: 12)
+                HStack(spacing: 7) {
+                    if let context = workoutManager.nativeEnduranceAddContext {
+                        Button {
+                            nativeAddContext = context
+                        } label: {
+                            Label(ATHLTHLocalization.choose(
+                                english: "Add", norwegian: "Legg til"
+                            ), systemImage: "plus")
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity, minHeight: compact ? 33 : 39)
+                            .watchSurface(radius: 12)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("athlth-watch-add-endurance")
+                    } else if workoutManager.canStartNativeQueuedEndurancePart {
+                        Button {
+                            workoutManager.startNativeQueuedEndurancePart()
+                            selectedPage = 0
+                        } label: {
+                            Label(ATHLTHLocalization.choose(
+                                english: "Start next", norwegian: "Start neste"
+                            ), systemImage: "play.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity, minHeight: compact ? 33 : 39)
+                            .watchSurface(radius: 12)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("athlth-watch-start-queued-endurance-controls")
+                    }
+                    Button {
+                        showingQuickActions = true
+                    } label: {
+                        Label(ATHLTHLocalization.choose(
+                            english: "More actions", norwegian: "Flere valg"
+                        ), systemImage: "ellipsis.circle")
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: compact ? 33 : 39)
+                        .watchSurface(radius: 12)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
 
                 Spacer(minLength: 0)
                 Button {
@@ -2402,5 +2459,200 @@ private struct WatchATHLTHAlwaysOnMark:
         )
 
         return path
+    }
+}
+
+
+/// This sheet adds a running/walking part to the Watch's active recording;
+/// it never goes through the home dashboard's start-workout actions.
+private struct WatchNativeEnduranceAddSheet: View {
+    private struct RecentPart: Codable, Identifiable {
+        let id: String
+        let workout: WatchRunningWorkoutTransfer
+    }
+
+    let context: WatchWorkoutManager.NativeEnduranceAddContext
+    let ownerID: UUID?
+    @EnvironmentObject private var workoutManager: WatchWorkoutManager
+    @ObservedObject private var routeStore = WatchRouteStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var addFailed = false
+    @State private var recentParts: [RecentPart] = []
+
+    private var recentKey: String? {
+        ownerID.map { "athlth.watch.nativeEnduranceRecent.v1.\($0.uuidString).\(context.kind.rawValue)" }
+    }
+
+    private func restoreRecentParts() {
+        guard routeStore.companionAccountID == ownerID, let key = recentKey,
+              let data = UserDefaults.standard.data(forKey: key),
+              let entries = try? JSONDecoder().decode([RecentPart].self, from: data) else { return }
+        recentParts = Array(entries.prefix(5))
+    }
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private var favoriteRecipes: [WatchPreparedWorkoutTransfer] {
+        guard let dashboard = routeStore.homeDashboard,
+              dashboard.ownerID == routeStore.companionAccountID else { return [] }
+        return Array(dashboard.favorites.compactMap(\.recipe).filter { compatible($0) }.prefix(5))
+    }
+
+    private var recentlySentRecipes: [WatchPreparedWorkoutTransfer] {
+        let favoriteIDs = Set(favoriteRecipes.map(\.id))
+        return Array(WatchHomeSentQueue.visible(routeStore.sentWorkouts,
+                                                owner: routeStore.companionAccountID)
+            .filter { !favoriteIDs.contains($0.id) && compatible($0) }.prefix(5))
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section(tr("Favorites", "Favoritter")) {
+                    if favoriteRecipes.isEmpty {
+                        Text(tr("No compatible favorites", "Ingen passende favoritter"))
+                            .font(.caption).foregroundStyle(WatchTheme.textSecondary)
+                    }
+                    ForEach(favoriteRecipes, id: \.id, content: recipeButton)
+                }
+                Section(tr("Recently used", "Sist brukt")) {
+                    if recentParts.isEmpty {
+                        Text(tr("No parts added yet", "Ingen deler lagt til ennå"))
+                            .font(.caption).foregroundStyle(WatchTheme.textSecondary)
+                    }
+                    ForEach(recentParts) { recent in
+                        Button(recent.workout.title) {
+                            queue(recent.workout, recentID: recent.id)
+                        }
+                    }
+                }
+                Section(tr("Training type", "Treningsform")) {
+                    NavigationLink {
+                        List {
+                            NavigationLink(tr("Interval", "Intervall")) {
+                                List {
+                                    if context.kind == .walking {
+                                        Button(tr("5 min walking", "5 min gåing")) {
+                                            if let part = ATHLTHRunningWorkoutAppendPolicy.walkingPart(
+                                                durationSeconds: 300, distanceMeters: nil
+                                            ) { queue(part, recentID: "walking-five-minutes") }
+                                        }
+                                    } else {
+                                        Button(tr("4 × 4 min run", "4 × 4 min løp")) {
+                                            queue(fourByFour(), recentID: "running-four-by-four")
+                                        }
+                                    }
+                                }
+                                .navigationTitle(tr("Interval", "Intervall"))
+                            }
+                            if !recentlySentRecipes.isEmpty {
+                                Section(tr("Recently sent", "Nylig sendt")) {
+                                    ForEach(recentlySentRecipes, id: \.id, content: recipeButton)
+                                }
+                            }
+                        }
+                        .navigationTitle(context.kind.title)
+                    } label: {
+                        Label(context.kind.title, systemImage: context.kind == .walking
+                              ? "figure.walk" : "figure.run")
+                    }
+                }
+            }
+            .navigationTitle(tr("Add", "Legg til"))
+        }
+        .onAppear(perform: restoreRecentParts)
+        .onChange(of: routeStore.companionAccountID) { _, activeOwner in
+            if activeOwner != ownerID { dismiss() }
+        }
+        .alert(tr("Could not add part", "Kunne ikke legge til del"), isPresented: $addFailed) {
+            Button(tr("OK", "OK"), role: .cancel) {}
+        } message: {
+            Text(tr("Return to the active workout and try again.",
+                    "Gå tilbake til den aktive økten og prøv igjen."))
+        }
+    }
+
+    private func compatible(_ recipe: WatchPreparedWorkoutTransfer) -> Bool {
+        guard recipe.kind == context.kind, recipe.routeID == nil, recipe.ghostRace == nil,
+              recipe.plannedPlanID == nil, recipe.plannedSessionID == nil,
+              recipe.sharedLobbySourceID == nil, recipe.strengthWorkout == nil,
+              let workout = recipe.runningWorkout, workout.soloGhostRace != true,
+              workout.intervalGhostConfiguration == nil,
+              !workout.steps.contains(where: { $0.isLiveExerciseTransition == true ||
+                  $0.isLiveExercisePause == true || $0.ghostPaceSecondsPerKilometer != nil })
+        else { return false }
+        return ATHLTHRunningWorkoutAppendPolicy.canAppend(
+            hasInProgressStructuredSteps: false, startNow: false,
+            steps: ATHLTHRunningWorkoutAppendPolicy.stepsAfterExistingFreeRun(workout.steps))
+    }
+
+    private func recipeButton(_ recipe: WatchPreparedWorkoutTransfer) -> some View {
+        Button(recipe.title) {
+            guard compatible(recipe), let workout = recipe.runningWorkout else { return }
+            queue(workout, recentID: "recipe-\(recipe.id.uuidString)", title: recipe.title)
+        }
+    }
+
+    private func freshPart(_ workout: WatchRunningWorkoutTransfer,
+                           title: String? = nil) -> WatchRunningWorkoutTransfer {
+        // Allocate fresh stage identities; never reuse an original workout
+        // or Ghost identity from a previously transferred recipe.
+        let steps = workout.steps.map { step in
+            WatchRunningWorkoutStep(
+                id: UUID(), title: step.title, measure: step.measure,
+                distanceMeters: step.distanceMeters, durationSeconds: step.durationSeconds,
+                intensityText: step.intensityText,
+                targetPaceMinSecondsPerKilometer: step.targetPaceMinSecondsPerKilometer,
+                targetPaceMaxSecondsPerKilometer: step.targetPaceMaxSecondsPerKilometer,
+                phase: step.phase, targetHeartRateZone: step.targetHeartRateZone,
+                targetHeartRatePercentMin: step.targetHeartRatePercentMin,
+                targetHeartRatePercentMax: step.targetHeartRatePercentMax,
+                coachBrief: step.coachBrief, intervalMotivation: step.intervalMotivation,
+                recoveryStyle: step.recoveryStyle, spokenReport: step.spokenReport,
+                manuallyAdvance: step.manuallyAdvance
+            )
+        }
+        return WatchRunningWorkoutTransfer(title: title ?? workout.title, steps: steps)
+    }
+
+    private func fourByFour() -> WatchRunningWorkoutTransfer {
+        var steps: [WatchRunningWorkoutStep] = []
+        for round in 1...4 {
+            steps.append(WatchRunningWorkoutStep(
+                id: UUID(), title: tr("Effort", "Drag") + " \(round)",
+                measure: .time, distanceMeters: nil, durationSeconds: 240,
+                intensityText: nil, phase: "interval"
+            ))
+            if round < 4 {
+                steps.append(WatchRunningWorkoutStep(
+                    id: UUID(), title: tr("Active recovery", "Aktiv pause"),
+                    measure: .time, distanceMeters: nil, durationSeconds: 180,
+                    intensityText: nil, phase: "rest"
+                ))
+            }
+        }
+        return WatchRunningWorkoutTransfer(title: tr("4 × 4 min run", "4 × 4 min løp"), steps: steps)
+    }
+
+    private func queue(_ part: WatchRunningWorkoutTransfer,
+                       recentID: String, title: String? = nil) {
+        let fresh = freshPart(part, title: title)
+        guard routeStore.companionAccountID == ownerID,
+              workoutManager.queueNativeEndurancePart(fresh, for: context) else {
+            addFailed = true
+            return
+        }
+        // "Recently used" means selected and actually appended to the
+        // original recording, not an unconfirmed request or a completed workout.
+        if let key = recentKey {
+            recentParts = Array(([RecentPart(id: recentID, workout: fresh)] +
+                recentParts.filter { $0.id != recentID }).prefix(5))
+            if let data = try? JSONEncoder().encode(recentParts) {
+                UserDefaults.standard.set(data, forKey: key)
+            }
+        }
+        dismiss()
     }
 }

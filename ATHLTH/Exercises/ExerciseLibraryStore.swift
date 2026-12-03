@@ -828,10 +828,7 @@ final class ExerciseLibraryStore: ObservableObject {
 
     /// The athlete sees only familiar major groups. Detailed RepDB names
     /// remain unchanged in exercise records, muscle maps, saved plans, etc.
-    static let commonMuscleFilters: [String] = [
-        "Chest", "Back", "Shoulders", "Biceps", "Triceps",
-        "Core", "Glutes", "Legs", "Calves"
-    ]
+    static let commonMuscleFilters = WatchStrengthExerciseFilter.muscleFilters.compactMap(\.canonicalMuscle)
 
     /// Collapse technical muscle and body-part names into the simple library
     /// filters. This is presentation/search mapping, not a metadata rewrite.

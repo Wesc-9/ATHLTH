@@ -294,6 +294,7 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
     private var lastWatchWorkoutActivitySentAt:
         TimeInterval = 0
     private var currentATHLTHAccountID: UUID?
+    var strengthExercisePickerHandler: (@MainActor (WatchStrengthExercisePickerRequest) -> WatchStrengthExercisePickerReply)?
     var sharedLobbyRequestHandler: (@MainActor (WatchSharedLobbyRequest) async -> WatchSharedLobbyReply)?
 
     func setCurrentAccount(_ userID: UUID?) {
@@ -2089,17 +2090,32 @@ extension AppleWatchConnectionStore: WCSessionDelegate {
         replyHandler:
             @escaping ([String: Any]) -> Void
     ) {
+        if message[WatchTransferMetadataKey.kind] as? String == WatchStrengthExercisePickerRequest.transportKind {
+            guard let data = message[WatchTransferMetadataKey.payload] as? Data, data.count <= 2_048,
+                  let request = try? JSONDecoder().decode(WatchStrengthExercisePickerRequest.self, from: data)
+            else { replyHandler([:]); return }
+            let reply = WatchConnectivityJSONReply(replyHandler)
+            Task { @MainActor [weak self] in
+                guard let self, currentATHLTHAccountID == request.ownerID,
+                      let handler = strengthExercisePickerHandler else {
+                    reply.send(WatchStrengthExercisePickerReply.unavailable(request)); return
+                }
+                reply.send(handler(request))
+            }
+            return
+        }
+
         if message[WatchTransferMetadataKey.kind] as? String == WatchSharedLobbyRequest.transportKind {
             guard let data = message[WatchTransferMetadataKey.payload] as? Data,
                   let request = try? JSONDecoder().decode(WatchSharedLobbyRequest.self, from: data) else {
                 replyHandler([:]); return
             }
-            let reply = SharedLobbyConnectivityReply(replyHandler)
+            let reply = WatchConnectivityJSONReply(replyHandler)
             Task { @MainActor [weak self] in
                 guard let self, currentATHLTHAccountID == request.ownerID,
                       WatchSharedLobbyStartPolicy.accepts(sentAt: request.sentAt),
                       let handler = sharedLobbyRequestHandler else {
-                    reply.send(.unavailable(request)); return
+                    reply.send(WatchSharedLobbyReply.unavailable(request)); return
                 }
                 let result = await handler(request)
                 reply.send(currentATHLTHAccountID == request.ownerID ? result : .unavailable(request))
@@ -2229,10 +2245,10 @@ extension AppleWatchConnectionStore: WCSessionDelegate {
 }
 
 
-private final class SharedLobbyConnectivityReply: @unchecked Sendable {
+private final class WatchConnectivityJSONReply: @unchecked Sendable {
     private let callback: ([String: Any]) -> Void
     init(_ callback: @escaping ([String: Any]) -> Void) { self.callback = callback }
-    func send(_ result: WatchSharedLobbyReply) {
+    func send<Result: Encodable>(_ result: Result) {
         guard let data = try? JSONEncoder().encode(result) else { callback([:]); return }
         callback([WatchTransferMetadataKey.payload: data])
     }

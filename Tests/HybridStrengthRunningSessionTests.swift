@@ -208,3 +208,97 @@ final class HybridStrengthRunningSessionTests: XCTestCase {
         )
     }
 }
+
+extension HybridStrengthRunningSessionTests {
+    @MainActor
+    func testWatchExerciseQueueKeepsRestAndDeduplicatesAcknowledgementRetry() throws {
+        let owner = UUID()
+        let store = StrengthWorkoutStore()
+        store.switchAccount(owner)
+        defer { store.discardActiveWorkout() }
+        store.startFreestyle(watchSessionID: UUID(), captureDevice: .appleWatch)
+
+        func exercise(_ name: String) -> Exercise {
+            .init(id: UUID(), origin: .custom, ownerID: owner, name: name, instructions: [],
+                primaryMuscles: ["Chest"], secondaryMuscles: [], equipment: [], imageURL: nil,
+                isVisibleOutsideOwnerLibrary: false)
+        }
+
+        let current = exercise("Test bench press")
+        store.appendExercise(current, sets: 2, restSeconds: 90)
+        store.completeCurrentSet(reps: 8, weightKilograms: 40, rpe: 7)
+        let workout = try XCTUnwrap(store.activeWorkout)
+        let restEnd = try XCTUnwrap(store.restEndsAt)
+        let restStart = try XCTUnwrap(store.restStartedAt)
+        let log = try XCTUnwrap(workout.exercises.first)
+        let added = exercise("Test shoulder press")
+        let command = WatchStrengthExercisePickerRequest(id: UUID(), ownerID: owner,
+            workoutID: workout.id, watchStartedAt: workout.startedAt, sentAt: Date(),
+            filter: .shoulders, offset: 0, exerciseID: added.id)
+
+        XCTAssertTrue(store.queueExerciseFromWatch(added, request: command))
+        XCTAssertTrue(store.queueExerciseFromWatch(added, request: command))
+        XCTAssertEqual(store.activeWorkout?.id, workout.id)
+        XCTAssertEqual(store.activeWorkout?.exercises.count, 2)
+        XCTAssertEqual(store.activeWorkout?.exercises.last?.id, command.id)
+        XCTAssertEqual(store.currentExercise?.id, log.id)
+        XCTAssertEqual(store.activeWorkout?.exercises.first?.sets, log.sets)
+        XCTAssertEqual(store.restEndsAt, restEnd)
+        XCTAssertEqual(store.restStartedAt, restStart)
+        XCTAssertTrue(store.watchSnapshot?.hasNextExercise == true)
+
+        let unknownOwner = WatchStrengthExercisePickerRequest(id: UUID(), ownerID: UUID(),
+            workoutID: workout.id, watchStartedAt: workout.startedAt, sentAt: Date(),
+            filter: .all, offset: 12, exerciseID: added.id)
+        XCTAssertFalse(store.queueExerciseFromWatch(added, request: unknownOwner))
+        XCTAssertEqual(store.activeWorkout?.exercises.count, 2)
+
+        store.completeCurrentSet(reps: 8, weightKilograms: 40, rpe: 7,
+                                 completedAt: restEnd.addingTimeInterval(1))
+        XCTAssertEqual(store.currentExercise?.id, log.id)
+        XCTAssertTrue(store.watchSnapshot?.currentExerciseComplete == true)
+        let nextRest = try XCTUnwrap(store.restStartedAt)
+        store.moveToNextExercise(at: nextRest.addingTimeInterval(10))
+        XCTAssertEqual(store.currentExercise?.id, command.id)
+        XCTAssertEqual(store.activeWorkout?.id, workout.id)
+    }
+
+    @MainActor
+    func testLockedPlannedStrengthDoesNotAcceptWatchExercisePicker() throws {
+        let owner = UUID()
+        let store = StrengthWorkoutStore()
+        store.switchAccount(owner)
+        defer { store.discardActiveWorkout() }
+        store.start(session: emptyStrengthPlan(), watchSessionID: UUID(),
+            trackingMode: .advanced, captureDevice: .appleWatch)
+        let workout = try XCTUnwrap(store.activeWorkout)
+        let request = WatchStrengthExercisePickerRequest(id: UUID(), ownerID: owner,
+            workoutID: workout.id, watchStartedAt: workout.startedAt, sentAt: Date(),
+            filter: .all, offset: 0, exerciseID: nil)
+        XCTAssertFalse(store.acceptsWatchExercisePicker(request))
+        XCTAssertEqual(store.watchSnapshot?.supportsLiveExercisePicker, false)
+    }
+
+    @MainActor
+    func testWatchExercisePickerScopeFreshnessAndPageBound() {
+        let start = Date(timeIntervalSinceReferenceDate: 1000)
+        let owner = UUID(), workout = UUID()
+        func request(offset: Int, sentAt: Date, startedAt: Date) -> WatchStrengthExercisePickerRequest {
+            .init(id: UUID(), ownerID: owner, workoutID: workout, watchStartedAt: startedAt, sentAt: sentAt,
+                  filter: .calves, offset: offset, exerciseID: nil)
+        }
+        let valid = request(offset: 12, sentAt: start, startedAt: start)
+        XCTAssertTrue(valid.matches(owner: owner, workout: workout, startedAt: start, now: start))
+        XCTAssertFalse(valid.matches(owner: owner, workout: UUID(), startedAt: start, now: start))
+        XCTAssertFalse(valid.matches(owner: owner, workout: workout, startedAt: start,
+                                     now: start.addingTimeInterval(31)))
+        XCTAssertFalse(request(offset: -12, sentAt: start, startedAt: start)
+            .matches(owner: owner, workout: workout, startedAt: start, now: start))
+        XCTAssertFalse(request(offset: 5, sentAt: start, startedAt: start)
+            .matches(owner: owner, workout: workout, startedAt: start, now: start))
+        XCTAssertFalse(request(offset: 0, sentAt: start, startedAt: start.addingTimeInterval(-91))
+            .matches(owner: owner, workout: workout, startedAt: start, now: start))
+        XCTAssertEqual(WatchStrengthExerciseFilter.muscleFilters.compactMap(\.canonicalMuscle),
+                       ExerciseLibraryStore.commonMuscleFilters)
+    }
+}

@@ -981,6 +981,18 @@ final class LibraryFavoritesStore: ObservableObject {
         self.client = client
     }
 
+    func cachedExerciseIDs(for ownerID: UUID) -> [UUID] {
+        guard client.auth.currentUser?.id == ownerID else { return [] }
+        let rows = activeUserID == ownerID ? favorites :
+            Self.canonicalFavorites(AccountLocalStorage.read(
+                [LibraryFavoriteRecord].self, name: "libraryFavorites", userID: ownerID
+            ) ?? [])
+        return rows.compactMap { row in
+            guard row.userID == ownerID, row.itemType == .exercise else { return nil }
+            return UUID(uuidString: row.itemID)
+        }
+    }
+
     func refresh(force: Bool = false) async {
         guard let user = client.auth.currentUser else {
             activeUserID = nil

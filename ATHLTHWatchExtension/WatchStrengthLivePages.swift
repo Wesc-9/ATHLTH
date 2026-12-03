@@ -38,6 +38,7 @@ struct WatchFreeStrengthPage: View {
                         value: workout.activeCalories.isFinite ? "\(Int(max(workout.activeCalories, 0).rounded()))" : "—",
                         symbol: "flame.fill")
                 }
+                WatchLiveStrengthExercisePickerButton()
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
@@ -272,6 +273,8 @@ struct WatchStrengthExerciseQueuePage: View {
                     ),
                     symbol: "list.bullet"
                 )
+
+                WatchLiveStrengthExercisePickerButton()
 
                 if let snapshot = workout.strengthSession,
                    let queue = snapshot.exerciseQueue,
@@ -628,5 +631,283 @@ private struct WatchStrengthReadout: View {
         .padding(9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .watchSurface(radius: 16)
+    }
+}
+
+// Large one-column hit targets keep the live picker usable on smaller Watches.
+private struct WatchLiveStrengthExercisePickerButton: View {
+    @EnvironmentObject private var workout: WatchWorkoutManager
+    @State private var showingPicker = false
+
+    var body: some View {
+        if workout.offersStrengthExercisePicker {
+            Button { showingPicker = true } label: {
+                Label(ATHLTHLocalization.choose(english: "Add exercise", norwegian: "Legg til øvelse"),
+                      systemImage: "plus")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("athlth-watch-live-add-exercise")
+            .sheet(isPresented: $showingPicker) {
+                WatchLiveStrengthExercisePicker()
+                    .environmentObject(workout)
+            }
+        }
+    }
+}
+
+private struct WatchLiveStrengthExercisePicker: View {
+    private enum Sport: String, CaseIterable, Identifiable {
+        case strength, running, walking, cycling, hiking, yoga, other
+        var id: Self { self }
+    }
+    private enum Screen: Equatable {
+        case types, strength, sports(Sport), interval(Sport), list
+    }
+
+    @EnvironmentObject private var workout: WatchWorkoutManager
+    @State private var screen: Screen = .types
+    @State private var returnFromList: Screen = .types
+    @State private var filter: WatchStrengthExerciseFilter = .suggested
+    @State private var offset = 0
+    @State private var refresh = UUID()
+    @State private var options: [WatchStrengthExercisePickerReply.Option] = []
+    @State private var queuedExerciseIDs: Set<UUID> = []
+    @State private var hasMore = false
+    @State private var loading = false
+    @State private var selecting = false
+    @State private var unavailable = false
+    @State private var feedback: String?
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(tr("Add exercise", "Legg til øvelse")).font(.headline).id("top")
+                    if screen != .types {
+                        pickerButton(tr("Back", "Tilbake"), symbol: "chevron.left", action: goBack)
+                            .disabled(selecting)
+                    }
+                    screenContent
+                }
+                .padding(.horizontal, 7)
+                .padding(.bottom, 8)
+            }
+            .onChange(of: screen) { _, _ in scroll.scrollTo("top", anchor: .top) }
+            .onChange(of: offset) { _, _ in scroll.scrollTo("top", anchor: .top) }
+        }
+        .task(id: refresh) {
+            guard screen == .list else { return }
+            loading = true
+            unavailable = false
+            options = []
+            hasMore = false
+            feedback = nil
+            let reply = await workout.requestStrengthExercisePicker(filter: filter, offset: offset)
+            guard !Task.isCancelled, screen == .list else { return }
+            defer { loading = false }
+            guard let reply, reply.status == .options else { unavailable = true; return }
+            options = reply.options
+            hasMore = reply.hasMore
+        }
+    }
+
+    @ViewBuilder
+    private var screenContent: some View {
+        switch screen {
+        case .types:
+            pickerButton(tr("Favorites", "Favoritter"), symbol: "star") { open(.favorites) }
+            pickerButton(tr("Recently used", "Sist brukt"), symbol: "clock.arrow.circlepath") { open(.recent) }
+            Text(tr("Training type", "Treningstype")).font(.footnote.weight(.semibold))
+            ForEach(Sport.allCases) { sport in
+                pickerButton(sportTitle(sport), symbol: sportIcon(sport)) {
+                    screen = sport == .strength ? .strength : .sports(sport)
+                }
+            }
+        case .strength:
+            Text(tr("Strength", "Styrke")).font(.subheadline.weight(.semibold))
+            ForEach([.suggested, .all] + WatchStrengthExerciseFilter.muscleFilters, id: \.rawValue) { option in
+                pickerButton(filterTitle(option), symbol: "line.3.horizontal.decrease.circle") {
+                    open(option, back: .strength)
+                }
+                .accessibilityAddTraits(option == filter ? .isSelected : [])
+            }
+        case .sports(let sport):
+            Text(sportTitle(sport)).font(.subheadline.weight(.semibold))
+            if sport == .running || sport == .walking {
+                pickerButton(tr("Intervals", "Intervall"), symbol: "timer") { screen = .interval(sport) }
+            } else {
+                Text(tr("This activity cannot be added to an active strength workout from Watch.",
+                        "Denne aktiviteten kan ikke legges til i en aktiv styrkeøkt fra klokken."))
+                    .font(.footnote)
+            }
+        case .interval(let sport):
+            Text(tr("Intervals", "Intervall")).font(.subheadline.weight(.semibold))
+            if sport == .running {
+                Text(tr("Use the live strength view on iPhone to add compatible treadmill intervals to this workout.",
+                        "Bruk den aktive styrkevisningen på iPhone for å legge til kompatible mølleintervaller i denne økten."))
+                    .font(.footnote)
+            } else {
+                Text(tr("A walking interval cannot be added to this active strength workout.",
+                        "Et gåintervall kan ikke legges til i denne aktive styrkeøkten."))
+                    .font(.footnote)
+            }
+        case .list:
+            optionsSection
+        }
+    }
+
+    @ViewBuilder
+    private var optionsSection: some View {
+        Text(filterTitle(filter)).font(.subheadline.weight(.semibold))
+        if let feedback {
+            Text(feedback)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(WatchTheme.textPrimary)
+        }
+        if loading || selecting {
+            ProgressView()
+                .accessibilityLabel(tr("Waiting for iPhone", "Venter på iPhone"))
+        } else if unavailable {
+            Text(tr("Can't reach ATHLTH on iPhone for this workout.",
+                    "Får ikke kontakt med ATHLTH på iPhone for denne økten."))
+                .font(.footnote)
+            pickerButton(tr("Try again", "Prøv igjen"), symbol: "arrow.clockwise") { refresh = UUID() }
+        } else if options.isEmpty {
+            Text(tr("Nothing here yet. Try strength suggestions.", "Ingenting her ennå. Prøv forslag under Styrke."))
+                .font(.footnote)
+        } else {
+            Text(tr("Add to end of queue", "Legg sist i øvelseskøen"))
+                .font(.footnote)
+                .foregroundStyle(WatchTheme.textSecondary)
+            ForEach(options) { option in
+                pickerButton(option.title, symbol: queuedExerciseIDs.contains(option.id) ? "checkmark.circle" : "plus.circle") {
+                    select(option)
+                }
+                .disabled(selecting || queuedExerciseIDs.contains(option.id))
+            }
+        }
+        if !loading && !selecting {
+            if hasMore {
+                pickerButton(tr("Next page", "Neste side"), symbol: "arrow.right") {
+                    changePage(by: WatchStrengthExercisePickerReply.maxOptions)
+                }
+            }
+            if offset > 0 {
+                pickerButton(tr("Previous page", "Forrige side"), symbol: "arrow.left") {
+                    changePage(by: -WatchStrengthExercisePickerReply.maxOptions)
+                }
+            }
+        }
+    }
+
+    private func open(_ filter: WatchStrengthExerciseFilter, back: Screen = .types) {
+        self.filter = filter
+        returnFromList = back
+        offset = 0
+        loading = true
+        options = []
+        hasMore = false
+        feedback = nil
+        screen = .list
+        refresh = UUID()
+    }
+
+    private func goBack() {
+        switch screen {
+        case .types: break
+        case .strength, .sports: screen = .types
+        case .interval(let sport): screen = .sports(sport)
+        case .list: screen = returnFromList
+        }
+        refresh = UUID()
+    }
+
+    private func changePage(by increment: Int) {
+        offset = max(0, offset + increment)
+        loading = true
+        refresh = UUID()
+    }
+
+    private func select(_ option: WatchStrengthExercisePickerReply.Option) {
+        guard !selecting else { return }
+        selecting = true
+        feedback = nil
+        let chosenFilter = filter
+        let chosenOffset = offset
+        Task { @MainActor in
+            let reply = await workout.requestStrengthExercisePicker(
+                filter: chosenFilter, offset: chosenOffset, exerciseID: option.id
+            )
+            selecting = false
+            if reply?.status == .queued {
+                queuedExerciseIDs.insert(option.id)
+                feedback = tr("Added: \(option.title)", "Lagt til: \(option.title)")
+            } else if reply?.status == .unavailable {
+                feedback = tr("Exercise couldn't be added. Reopen this list to refresh it.",
+                              "Øvelsen kunne ikke legges til. Åpne listen på nytt for å oppdatere.")
+            } else {
+                feedback = tr("Not confirmed. Tap the same exercise again to check.",
+                              "Ikke bekreftet. Trykk på samme øvelse igjen for å sjekke.")
+            }
+        }
+    }
+
+    private func pickerButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private func sportTitle(_ sport: Sport) -> String {
+        switch sport {
+        case .strength: return tr("Strength", "Styrke")
+        case .running: return tr("Running", "Løping")
+        case .walking: return tr("Walking", "Gåing")
+        case .cycling: return tr("Cycling", "Sykling")
+        case .hiking: return tr("Hiking", "Tur")
+        case .yoga: return "Yoga"
+        case .other: return tr("Other", "Annet")
+        }
+    }
+
+    private func sportIcon(_ sport: Sport) -> String {
+        switch sport {
+        case .strength: return "dumbbell"
+        case .running: return "figure.run"
+        case .walking: return "figure.walk"
+        case .cycling: return "bicycle"
+        case .hiking: return "figure.hiking"
+        case .yoga: return "figure.mind.and.body"
+        case .other: return "ellipsis"
+        }
+    }
+
+    private func filterTitle(_ filter: WatchStrengthExerciseFilter) -> String {
+        switch filter {
+        case .suggested: return tr("Suggestions", "Forslag")
+        case .all: return tr("All exercises", "Alle øvelser")
+        case .recent: return tr("Recently used", "Sist brukt")
+        case .favorites: return tr("Favorites", "Favoritter")
+        case .chest: return tr("Chest", "Bryst")
+        case .back: return tr("Back", "Rygg")
+        case .shoulders: return tr("Shoulders", "Skuldre")
+        case .biceps: return "Biceps"
+        case .triceps: return "Triceps"
+        case .core: return tr("Core", "Kjerne")
+        case .glutes: return tr("Glutes", "Sete")
+        case .legs: return tr("Legs", "Bein")
+        case .calves: return tr("Calves", "Legger")
+        }
+    }
+
+    private func tr(_ english: String, _ norwegian: String) -> String {
+        ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
 }

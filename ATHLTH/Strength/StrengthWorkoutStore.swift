@@ -2845,6 +2845,9 @@ final class StrengthWorkoutStore: ObservableObject {
             else { return nil }
             return item.barWeightKilograms ?? suggestedBarWeight(for: item)
         }
+        snapshot.supportsLiveExercisePicker = workout.captureDevice == .appleWatch &&
+            workout.watchSessionID != nil && workout.endedAt == nil &&
+            workout.allowsLiveExerciseBuilding == true
         return snapshot
     }
 
@@ -3465,6 +3468,42 @@ final class StrengthWorkoutStore: ObservableObject {
         return true
     }
 
+    func acceptsWatchExercisePicker(_ request: WatchStrengthExercisePickerRequest) -> Bool {
+        guard let workout = activeWorkout, workout.captureDevice == .appleWatch,
+              workout.watchSessionID != nil, workout.endedAt == nil,
+              workout.allowsLiveExerciseBuilding == true,
+              !loadingAccount, recoveredCheckpointSavedAt == nil,
+              !isManuallyPaused
+        else { return false }
+        return request.matches(owner: accountID, workout: workout.id, startedAt: workout.startedAt)
+    }
+
+    func hasQueuedWatchExercise(_ request: WatchStrengthExercisePickerRequest) -> Bool {
+        guard acceptsWatchExercisePicker(request), let exerciseID = request.exerciseID else { return false }
+        return queuedWatchExerciseExists(requestID: request.id, exerciseID: exerciseID)
+    }
+
+    private func queuedWatchExerciseExists(requestID: UUID, exerciseID: UUID) -> Bool {
+        activeWorkout?.exercises.contains {
+            $0.id == requestID && $0.exercise.libraryExerciseID == exerciseID
+        } == true
+    }
+
+    @discardableResult
+    func queueExerciseFromWatch(_ exercise: Exercise, request: WatchStrengthExercisePickerRequest) -> Bool {
+        guard acceptsWatchExercisePicker(request), request.exerciseID == exercise.id,
+              (exercise.origin != .custom || exercise.ownerID == request.ownerID),
+              (exercise.activityCategory ?? .strength) == .strength,
+              !exercise.snapshot.isFreeStrengthTimer,
+              let workout = activeWorkout else { return false }
+        if workout.exercises.contains(where: { $0.id == request.id }) {
+            return queuedWatchExerciseExists(requestID: request.id, exerciseID: exercise.id)
+        }
+        guard workout.exercises.count < 150 else { return false }
+        appendExercise(exercise, queuedWatchRequestID: request.id)
+        return queuedWatchExerciseExists(requestID: request.id, exerciseID: exercise.id)
+    }
+
     func appendExercise(
         _ exercise: Exercise,
         sets: Int = 3,
@@ -3477,12 +3516,13 @@ final class StrengthWorkoutStore: ObservableObject {
         restSeconds: Int? = 90,
         warmUpSets: Int = 0,
         recordsWeight: Bool? = nil,
-        openEndedTime: Bool = false
+        openEndedTime: Bool = false,
+        queuedWatchRequestID: UUID? = nil
     ) {
         guard !isManuallyPaused else { return }
-        finalizeActualRestIfNeeded()
+        if queuedWatchRequestID == nil { finalizeActualRestIfNeeded() }
         guard var workout = activeWorkout else { return }
-        isFreeTrainingBetweenExercises = false
+        if queuedWatchRequestID == nil || workout.exercises.isEmpty { isFreeTrainingBetweenExercises = false }
 
         let snapshot = exercise.snapshot
         let isHold = !ATHLTHPlankDefaults.isWeighted(name: snapshot.name) &&
@@ -3497,7 +3537,7 @@ final class StrengthWorkoutStore: ObservableObject {
                 .defaultStrengthLoadKind
         let setCount = snapshot.isFreeStrengthTimer ? 1 : max(sets, 1)
         var log = StrengthExerciseLog(
-            id: UUID(),
+            id: queuedWatchRequestID ?? UUID(),
             plannedExerciseID: nil,
             exercise: exercise.snapshot,
             sets: (1...setCount).map { number in
@@ -3585,7 +3625,7 @@ final class StrengthWorkoutStore: ObservableObject {
         activeWorkout = workout
 
         if wasEmpty ||
-            previousExercisesComplete {
+            (previousExercisesComplete && queuedWatchRequestID == nil) {
             currentExerciseIndex =
                 max(
                     workout.exercises.count - 1,
