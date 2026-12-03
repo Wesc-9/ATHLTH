@@ -470,8 +470,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 }
                 .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas).ignoresSafeArea())
                 .navigationTitle(ATHLTHLocalization.choose(
-                    english: addPage == .trainingForms ? "Training forms" : addPage == .runningMode ? "Running mode" : addPage == .strengthMode ? "Strength mode" : addPage == .recovery ? "Recovery" : "Add to workout",
-                    norwegian: addPage == .trainingForms ? "Treningsformer" : addPage == .runningMode ? "Løpemodus" : addPage == .strengthMode ? "Styrkemodus" : addPage == .recovery ? "Pause" : "Legg til i økten"
+                    english: addPage == .trainingForms ? "Format" : addPage == .runningMode ? "Running mode" : addPage == .strengthMode ? "Strength mode" : addPage == .recovery ? "Recovery" : "Add to workout",
+                    norwegian: addPage == .trainingForms ? "Øktform" : addPage == .runningMode ? "Løpemodus" : addPage == .strengthMode ? "Styrkemodus" : addPage == .recovery ? "Pause" : "Legg til i økten"
                 ))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -794,16 +794,23 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     symbol: "figure.run", identifier: "athlth-workout-add-running") { onAddRun(.main) }
                 emptyWorkoutAction(ATHLTHLocalization.choose(english: "Walking", norwegian: "Gå"),
                     symbol: "figure.walk", identifier: "athlth-workout-add-walking") { onAddWalk(.main) }
-                emptyWorkoutAction(ATHLTHLocalization.choose(english: "Exercise", norwegian: "Øvelse"),
-                    symbol: activity == .strength ? "dumbbell" : "plus", identifier: "athlth-workout-add-exercise") { onAddExercise(.main) }
+                if activity == nil && allowsStrengthForms {
+                    emptyWorkoutAction(ATHLTHLocalization.choose(english: "Free strength", norwegian: "Fri styrke"),
+                        symbol: "dumbbell", identifier: "athlth-workout-add-free-strength") { onAddFreeStrength(.main) }
+                } else {
+                    emptyWorkoutExerciseAction
+                }
                 if activity != .strength {
-                    emptyWorkoutAction(ATHLTHLocalization.choose(english: "Route", norwegian: "Rute"),
-                        symbol: "map", identifier: "athlth-workout-add-route") { onSelectRoute(.main) }
+                    emptyWorkoutFormAction
                 }
             }
             HStack(spacing: 7) {
-                emptyWorkoutAction(ATHLTHLocalization.choose(english: "Training forms", norwegian: "Treningsformer"),
-                    symbol: "square.stack.3d.up", identifier: activity == .strength ? "athlth-workout-add-strength-mode" : "athlth-workout-add-running-mode") { openAddPage(advanced ? .root : .trainingForms, phase: .main) }
+                if activity == .strength {
+                    emptyWorkoutFormAction
+                } else {
+                    emptyWorkoutAction(ATHLTHLocalization.choose(english: "Route", norwegian: "Rute"),
+                        symbol: "map", identifier: "athlth-workout-add-route") { onSelectRoute(.main) }
+                }
                 emptyWorkoutAction(ATHLTHLocalization.choose(english: "Workout", norwegian: "Treningsøkt"),
                     symbol: "books.vertical", identifier: "athlth-workout-choose-from-library") { onAddWorkout(.main) }
                 emptyWorkoutAction(ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"),
@@ -811,13 +818,22 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             }
             HStack(spacing: 7) {
                 if activity == nil && allowsStrengthForms {
-                    emptyWorkoutAction(ATHLTHLocalization.choose(english: "Free strength", norwegian: "Fri styrke"),
-                        symbol: "dumbbell", identifier: "athlth-workout-add-free-strength") { onAddFreeStrength(.main) }
+                    emptyWorkoutExerciseAction
                 }
                 emptyWorkoutAction(ATHLTHLocalization.choose(english: "Add other", norwegian: "Legg til annet"),
                     symbol: "square.grid.2x2", identifier: "athlth-workout-add-other") { onAddOther(.main) }
             }
         }
+    }
+
+    private var emptyWorkoutExerciseAction: some View {
+        emptyWorkoutAction(ATHLTHLocalization.choose(english: "Exercise", norwegian: "Øvelse"),
+            symbol: activity == .strength ? "dumbbell" : "plus", identifier: "athlth-workout-add-exercise") { onAddExercise(.main) }
+    }
+
+    private var emptyWorkoutFormAction: some View {
+        emptyWorkoutAction(ATHLTHLocalization.choose(english: "Format", norwegian: "Øktform"),
+            symbol: "square.stack.3d.up", identifier: activity == .strength ? "athlth-workout-add-strength-mode" : "athlth-workout-add-running-mode") { openAddPage(.trainingForms, phase: .main) }
     }
 
     private func emptyWorkoutAction(
@@ -1852,14 +1868,14 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     @ViewBuilder
     private func trainingFormSection(for phase: WorkoutPhaseKind) -> some View {
         if advanced {
-            Text(ATHLTHLocalization.choose(english: "TRAINING FORMS", norwegian: "TRENINGSFORMER"))
+            Text(ATHLTHLocalization.choose(english: "WORKOUT FORMATS", norwegian: "ØKTFORMER"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(bronze)
                 .padding(.top, 8)
                 .accessibilityAddTraits(.isHeader)
             trainingFormRows(for: phase)
         } else {
-            addPageRow(ATHLTHLocalization.choose(english: "Training forms", norwegian: "Treningsformer"),
+            addPageRow(ATHLTHLocalization.choose(english: "Format", norwegian: "Øktform"),
                        "square.stack.3d.up", page: .trainingForms)
                 .accessibilityIdentifier("athlth-studio-training-forms")
         }

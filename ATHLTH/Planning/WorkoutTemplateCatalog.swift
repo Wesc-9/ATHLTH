@@ -8004,7 +8004,7 @@ struct WorkoutTemplateBuilderView: View {
                         persistWorkoutDraft()
                     }
                     .accessibilityIdentifier("athlth-basic-add-free-strength")
-                    basicAddAction(title: tr("Training forms", "Treningsformer"),
+                    basicAddAction(title: tr("Format", "Øktform"),
                         detail: tr("Intervals, circuits and more", "Intervaller, sirkeltrening og mer"),
                         symbol: "square.stack.3d.up", emphasized: false) {
                         selectedPhase = .main
@@ -10430,7 +10430,7 @@ struct WorkoutTemplateBuilderView: View {
                             DisclosureGroup(isExpanded: $showingPickerTrainingForms) {
                                 blockPickerTrainingFormRows
                             } label: {
-                                Label(tr("Training forms", "Treningsformer"), systemImage: "square.stack.3d.up")
+                                Label(tr("Format", "Øktform"), systemImage: "square.stack.3d.up")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(studioInk)
                                     .padding(.vertical, 12)
