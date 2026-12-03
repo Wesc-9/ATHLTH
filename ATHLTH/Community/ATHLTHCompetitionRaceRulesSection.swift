@@ -204,9 +204,9 @@ struct ATHLTHCompetitionRaceRulesSection: View {
                 }
             }
             .pickerStyle(.menu)
-            if settings.race.recordingDevice == .appleWatch {
-                Label("Resultater må komme fra en dokumentert Apple Watch-økt. Enhetens opprinnelse skal kontrolleres før resultatet godkjennes.",
-                      systemImage: "applewatch")
+            if !settings.race.recordingDevice.allowsResultSubmission {
+                Label("Dette enhetskravet kan lagres i en mal, men ikke publiseres. ATHLTH kan ennå ikke verifisere opptaksenheten for konkurranser.",
+                      systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
             }

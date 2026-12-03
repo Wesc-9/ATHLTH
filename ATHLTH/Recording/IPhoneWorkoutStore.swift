@@ -298,6 +298,88 @@ struct PhoneWorkout: Codable, Identifiable {
 }
 
 
+// Keep the journal on the original PhoneWorkout. The plan marker and elapsed
+// offsets are already Codable and survive a checkpoint without a new timer.
+extension PhoneWorkout {
+    var currentLiveExerciseTransition: WatchRunningWorkoutStep? {
+        guard structuredWorkoutComplete != true, awaitingMainStart != true,
+              let index = structuredStepIndex, let steps = structuredRunningWorkout?.steps,
+              steps.indices.contains(index), steps[index].isLiveExerciseTransition == true
+        else { return nil }
+        return steps[index]
+    }
+
+    var hasLiveExerciseTransitions: Bool {
+        structuredRunningWorkout?.steps.contains { $0.isLiveExerciseTransition == true } == true
+    }
+
+    var canBeginLiveExerciseTransition: Bool {
+        guard resumedAt != nil, end == nil, plannedPlanID == nil, plannedSessionID == nil,
+              plannedRouteID == nil, plannedComparisonRouteID == nil,
+              plannedRouteCoordinates?.isEmpty != false, competitionCapture == nil,
+              ghostAudioConfiguration == nil, ghostRaceTitle == nil,
+              structuredRunningWorkout?.sourceWorkoutID == nil,
+              structuredRunningWorkout?.soloGhostRace != true,
+              structuredRunningWorkout?.intervalGhostConfiguration == nil,
+              runEnvironment != .treadmill || indoorVenue == .indoorRunning
+        else { return false }
+        let index = structuredStepIndex ?? 0
+        let completed = (recordedRunningSteps ?? []).sorted { $0.index < $1.index }
+        let steps = structuredRunningWorkout?.steps ?? []
+        guard completed.count == index, steps.count < 149,
+              ATHLTHRunningWorkoutAppendPolicy.canBeginLiveTransition(
+                steps: steps, index: index,
+                complete: structuredWorkoutComplete == true, awaitingStart: awaitingMainStart == true
+              ) else { return false }
+        return completed.enumerated().allSatisfy { $0.offset == $0.element.index }
+    }
+
+    @discardableResult
+    mutating func beginLiveExerciseTransition(at date: Date) -> Bool {
+        guard canBeginLiveExerciseTransition else { return false }
+        var plan = structuredRunningWorkout ?? WatchRunningWorkoutTransfer(title: title, steps: [])
+        let index = structuredStepIndex ?? 0
+        let wasFree = plan.steps.isEmpty
+        if wasFree { plan.steps.append(ATHLTHRunningWorkoutAppendPolicy.freeRunningStage(walking: walking)) }
+        let current = plan.steps[index]
+        let elapsed = self.elapsed(at: date)
+        let seconds = elapsed - (wasFree ? 0 : (structuredStepStartElapsedTime ?? 0))
+        let meters = distanceMeters - (wasFree ? 0 : (structuredStepStartDistanceMeters ?? 0))
+        guard seconds.isFinite, seconds > 0, meters.isFinite, meters >= 0 else { return false }
+        let completed = (recordedRunningSteps ?? []) + [
+            ATHLTHRecordedRunningStep(index: index, title: current.title, phase: current.phase,
+                activeSeconds: seconds, distanceMeters: meters)
+        ]
+        let transitionIndices = Set(plan.steps.indices.filter { plan.steps[$0].isLiveExerciseTransition == true })
+        guard ATHLTHInProgressWorkoutSummaryPolicy.confirmedRunningTotals(
+            completed: completed, transitionIndices: transitionIndices.union([index + 1]),
+            currentTransitionIndex: index + 1, currentTransitionSeconds: 0,
+            confirmedElapsed: elapsed) != nil else { return false }
+
+        plan.sourceWorkoutID = nil
+        plan.steps.append(ATHLTHRunningWorkoutAppendPolicy.transitionStage())
+        structuredRunningWorkout = plan
+        structuredStepIndex = index + 1
+        structuredStepStartElapsedTime = elapsed
+        structuredStepStartDistanceMeters = distanceMeters
+        structuredWorkoutComplete = false
+        awaitingMainStart = false
+        recordedRunningSteps = completed
+        lastCheckpoint = date
+        return true
+    }
+
+    @discardableResult
+    mutating func queueFreeExerciseAfterLiveTransition() -> Bool {
+        guard resumedAt != nil, currentLiveExerciseTransition != nil,
+              let index = structuredStepIndex, var plan = structuredRunningWorkout,
+              index == plan.steps.count - 1, plan.steps.count < 150 else { return false }
+        plan.steps.append(ATHLTHRunningWorkoutAppendPolicy.freeRunningStage(walking: walking))
+        structuredRunningWorkout = plan
+        return true
+    }
+}
+
 /** Read-only result projection for iPhone run and walk history. It reads
  * PhoneWorkout's recorded steps without creating a second history or a
  * separate HealthKit workout. Distances from manual treadmill speeds remain
@@ -2868,6 +2950,38 @@ final class IPhoneWorkoutStore:
         syncLiveActivity()
     }
 
+    @discardableResult
+    func beginLiveExerciseTransition(workoutID: UUID, expectedStepIndex: Int) -> Bool {
+        guard var workout = active, workout.id == workoutID, !saving,
+              (workout.structuredStepIndex ?? 0) == expectedStepIndex,
+              !automaticPauseActive, recoveredWorkoutLastCheckpoint == nil,
+              workout.beginLiveExerciseTransition(at: Date())
+        else { return false }
+        workout.indoorPromptPending = false
+        active = workout
+        resetIndoorProbe()
+        // Transition rest counts. Reset motion evidence rather than letting
+        // the inactivity detector pause the original recording behind the UI.
+        autoPauseDetector.reset(enabled: workout.autoPauseEnabled == true)
+        phoneAdaptiveCoach.reset()
+        persistActiveCheckpoint(force: true)
+        startStructuredTicksIfNeeded()
+        syncLiveActivity()
+        return true
+    }
+
+    func startNextLiveExercise(workoutID: UUID, transitionID: UUID) {
+        guard var workout = active, workout.id == workoutID, !saving,
+              workout.resumedAt != nil,
+              workout.currentLiveExerciseTransition?.id == transitionID
+        else { return }
+        if nextStructuredStep == nil {
+            guard workout.queueFreeExerciseAfterLiveTransition() else { return }
+            active = workout
+        }
+        advanceStructuredStepManually()
+    }
+
     /// Queue the selected intervals on the SAME recording. While running
     /// freely, the current open "Fri løping" portion continues to accumulate
     /// its original time and distance until the athlete explicitly taps Next.
@@ -2875,11 +2989,12 @@ final class IPhoneWorkoutStore:
     @discardableResult
     func appendRunningIntervalsDuringWorkout(
         _ template: RunningWorkoutTemplate,
+        expectedWorkoutID: UUID,
         startNow: Bool
     ) -> Bool {
         // Queuing intervals is safe during a deliberate pause, too.
         // Only manual Next after resuming may start the new interval.
-        guard var workout = active,
+        guard var workout = active, workout.id == expectedWorkoutID,
               !workout.walking, !saving else { return false }
 
         var addition = watchRunningWorkoutTransfer(from: template)
@@ -2901,6 +3016,10 @@ final class IPhoneWorkoutStore:
            workout.structuredWorkoutComplete != true {
             // Even when another structured phase is active, never replace it
             // on selection. Queue the next part after all existing phases.
+            if workout.hasLiveExerciseTransitions {
+                guard workout.resumedAt != nil,
+                      existing.steps.count + addition.steps.count <= 150 else { return false }
+            }
             existing.steps.append(contentsOf: addition.steps)
             existing.sourceWorkoutID = nil
             workout.structuredRunningWorkout = existing
@@ -6734,7 +6853,7 @@ final class IPhoneWorkoutStore:
     /// The recorded GPS path is cumulative: a runner circling a small track
     /// must not be mistaken for someone standing still.
     private func evaluateIndoorSuggestion(now: Date = Date()) {
-        guard var workout = active else { return }
+        guard var workout = active, !workout.hasLiveExerciseTransitions else { return }
         guard ATHLTHIndoorRunDetection.shouldOffer(
             elapsedWallSeconds: now.timeIntervalSince(workout.start),
             acceptedDistanceMeters: workout.distanceMeters,
@@ -6770,7 +6889,7 @@ final class IPhoneWorkoutStore:
     /// speed must be entered explicitly to estimate future distance.
     @discardableResult
     func switchRunningEnvironmentToIndoor(_ venue: ATHLTHIndoorRunVenue) -> Bool {
-        guard var workout = active, !saving else { return false }
+        guard var workout = active, !saving, !workout.hasLiveExerciseTransitions else { return false }
         let now = Date()
         if workout.runEnvironment == .treadmill {
             guard workout.indoorVenue != venue else { return true }
@@ -6853,6 +6972,7 @@ final class IPhoneWorkoutStore:
         guard var workout = active,
               workout.runEnvironment == .outdoor,
               workout.start >= startSignalAt,
+              !workout.hasLiveExerciseTransitions,
               raceRules.isValid, raceRules.isOperational,
               !saving,
               workout.competitionCapture == nil ||
@@ -6902,7 +7022,7 @@ final class IPhoneWorkoutStore:
             indoorLastReliableFix = location.timestamp
             indoorAcceptedFixCount += 1
 
-            if workout.autoPauseEnabled == true {
+            if workout.autoPauseEnabled == true, workout.currentLiveExerciseTransition == nil {
                 if let action =
                         autoPauseDetector.evaluate(
                             location,

@@ -198,6 +198,15 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
         XCTAssertFalse(race.isValid)
     }
 
+    func testUnverifiableRecordingDeviceBlocksCompetitionSubmissionAndPublication() {
+        for device in ATHLTHCompetitionRecordingDevice.allCases {
+            var rules = ATHLTHCompetitionRaceRules()
+            rules.recordingDevice = device
+            XCTAssertEqual(device.allowsResultSubmission, device == .any)
+            XCTAssertEqual(rules.isOperational, device == .any)
+        }
+    }
+
     func testOldRaceRulesDecodeWithSafeDefaults() throws {
         let legacy = try JSONDecoder().decode(
             ATHLTHCompetitionRaceRules.self,

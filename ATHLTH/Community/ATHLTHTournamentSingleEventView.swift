@@ -1,5 +1,8 @@
 import SwiftUI
 
+private let athlthCompetitionDeviceVerificationUnavailable =
+    "Konkurransen krever verifisert opptaksenhet. ATHLTH kan ennå ikke bekrefte enheten for konkurranser, så resultatet kan ikke sendes inn."
+
 /// One shared competition event, not a league with fake pairwise fixtures.
 /// Actual workout recording stays with the universal ATHLTH workout engine.
 struct ATHLTHTournamentSingleEventView: View {
@@ -38,9 +41,7 @@ struct ATHLTHTournamentSingleEventView: View {
         else { return false }
         guard let score = Double(scoreText.replacingOccurrences(of: ",", with: ".")),
               score.isFinite, score >= 0, score <= 100_000_000 else { return false }
-        if tournament.raceRules.recordingDevice == .appleWatch {
-            return false // Secure source provenance must arrive from Watch.
-        }
+        guard tournament.raceRules.recordingDevice.allowsResultSubmission else { return false }
         if tournament.raceRules.discipline == .sprint {
             return !eligibleLoadFailed && chosenWorkout.map { id in eligible.contains { $0.sourceWorkoutID == id } } == true
         }
@@ -189,7 +190,14 @@ struct ATHLTHTournamentSingleEventView: View {
             if tournament.status == "active",
                entries.contains(where: { $0.userID == userID &&
                     $0.progress != "finished" }) {
-                reporting
+                if tournament.raceRules.recordingDevice.allowsResultSubmission {
+                    reporting
+                } else {
+                    Label(athlthCompetitionDeviceVerificationUnavailable,
+                          systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
             }
 
             if let errorMessage {
@@ -211,13 +219,6 @@ struct ATHLTHTournamentSingleEventView: View {
             Text("Resultatet kontrolleres av arrangøren før alle poeng offentliggjøres.")
                 .font(.caption)
                 .foregroundStyle(ATHLTHArenaV3Style.secondary)
-            if tournament.raceRules.recordingDevice == .appleWatch {
-                Label("Denne konkurransen krever verifisert Apple Watch-kilde. Automatisk kontroll av opptaksenhet må kobles ferdig til treningsmotoren før innlevering kan godkjennes.",
-                      systemImage: "applewatch.slash")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
-
             TextField(scoreTitle, text: $scoreText)
                 .keyboardType(.decimalPad)
                 .padding(12)
@@ -390,6 +391,9 @@ private struct ATHLTHSharedEventProgressView: View {
         }
         let available = ownExercises.filter(\.canSubmit)
         if let first = available.first {
+            guard tournament.raceRules.recordingDevice.allowsResultSubmission else {
+                return ("Innsending utilgjengelig", athlthCompetitionDeviceVerificationUnavailable, "exclamationmark.triangle")
+            }
             return (first.progress == "rejected" ? "Lever resultat på nytt" : "Registrer resultat",
                     available.count > 1 ? "\(available.count) øvelser tilgjengelig · \(first.title)" : first.title,
                     "figure.run")
@@ -597,7 +601,8 @@ private struct ATHLTHSharedEventProgressView: View {
                 }
                 Divider()
             }
-            if tournament.status == "active" && exercise.canSubmit {
+            if tournament.status == "active" && exercise.canSubmit &&
+                tournament.raceRules.recordingDevice.allowsResultSubmission {
                 if !ATHLTHDeviceRole.isIPad, session.signedIn, session.profile.userID == userID,
                    ATHLTHCompetitionPersonalGhostPolicy.supports(tournament: tournament, exercise: exercise) {
                     Button {

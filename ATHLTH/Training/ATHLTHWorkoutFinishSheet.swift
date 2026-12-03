@@ -19,6 +19,7 @@ struct ATHLTHWorkoutFinishSheet: View {
     let onContinue: () -> Void
     var canFinish = true
     var simpleMode = false
+    var onGoToSummary: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -120,6 +121,22 @@ struct ATHLTHWorkoutFinishSheet: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(saving || !canFinish)
+
+                if let onGoToSummary {
+                    Button(action: onGoToSummary) {
+                        Label(ATHLTHLocalization.choose(
+                            english: "Go to summary", norwegian: "Gå til sammendrag"
+                        ), systemImage: "arrow.right")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(ATHLTHTrainDesign.paleGold,
+                                    in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(saving)
+                    .accessibilityIdentifier("athlth-finish-open-active-summary")
+                }
 
                 Button(action: onContinue) {
                     Text(ATHLTHLocalization.choose(

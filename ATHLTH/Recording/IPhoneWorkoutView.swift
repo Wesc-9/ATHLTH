@@ -1299,7 +1299,7 @@ struct IPhoneWorkoutView: View {
     @State private var showingAIConversation = false
     @State private var showingTreadmillSpeedEditor = false
     @State private var completedTreadmillSpeedWorkout: PhoneWorkout?
-    @State private var showingAddRunningWorkout = false
+    @State private var addRunningWorkoutID: UUID?
     @State private var showingWorkoutOverview = false
     @State private var showingManualEnvironmentChoice = false
     @State private var showingAutomaticIndoorSuggestion = false
@@ -2113,7 +2113,7 @@ struct IPhoneWorkoutView: View {
                                     showingSpotifyControls.toggle()
                                 }
                             },
-                            onAdd: { showingAddRunningWorkout = true },
+                            onAdd: { addRunningWorkoutID = workout.id },
                             onFinish: { confirmFinish = true }
                         )
                         if showingSpotifyControls {
@@ -2156,6 +2156,9 @@ struct IPhoneWorkoutView: View {
                     }
                 }
             }
+            .accessibilityHidden(hasValidLiveRunningSummary)
+            .allowsHitTesting(!hasValidLiveRunningSummary)
+            .overlay { liveRunningSummaryOverlay }
             .onAppear {
                 if recorder.indoorSuggestionAvailable {
                     showingAutomaticIndoorSuggestion = true
@@ -2287,16 +2290,19 @@ struct IPhoneWorkoutView: View {
                 .presentationDetents([.medium, .large])
                 .accessibilityIdentifier("athlth-run-live-workout-overview")
             }
-            .sheet(isPresented: $showingAddRunningWorkout.keepingPresentedWhenInactive(scenePhase)) {
-                ActiveHybridWorkoutPicker(runningOnly: true) { session, startNow in
-                    guard let template = session.runningWorkout else {
-                        return false
+            .sheet(isPresented: Binding(
+                get: { addRunningWorkoutID != nil },
+                set: { if !$0 { addRunningWorkoutID = nil } }
+            ).keepingPresentedWhenInactive(scenePhase)) {
+                if let workoutID = addRunningWorkoutID {
+                    ActiveHybridWorkoutPicker(runningOnly: true) { session, startNow in
+                        guard let template = session.runningWorkout else { return false }
+                        return recorder.appendRunningIntervalsDuringWorkout(
+                            template, expectedWorkoutID: workoutID, startNow: startNow
+                        )
                     }
-                    return recorder.appendRunningIntervalsDuringWorkout(
-                        template, startNow: startNow
-                    )
+                    .environmentObject(runningLibrary)
                 }
-                .environmentObject(runningLibrary)
             }
             .sheet(item: $completedTreadmillSpeedWorkout.keepingPresentedItemWhenInactive(scenePhase)) { workout in
                 TreadmillSpeedHistoryCorrectionView(workout: workout) { entries in
@@ -2390,7 +2396,14 @@ struct IPhoneWorkoutView: View {
                             }
                         },
                         onContinue: { confirmFinish = false },
-                        simpleMode: usesSimplePresentation(active)
+                        simpleMode: usesSimplePresentation(active),
+                        onGoToSummary: active.canBeginLiveExerciseTransition &&
+                            social.recordingWorkoutSessionID == nil && ghostRace.reference == nil &&
+                            !recorder.automaticPauseActive ? {
+                                guard recorder.beginLiveExerciseTransition(workoutID: active.id,
+                                    expectedStepIndex: active.structuredStepIndex ?? 0) else { return }
+                                confirmFinish = false
+                            } : nil
                     )
                 }
             }
@@ -2528,7 +2541,7 @@ struct IPhoneWorkoutView: View {
         .athlthWorkoutLowLight(
             active: recorder.active?.resumedAt != nil,
             obstructed: confirmFinish || showingLiveAudioCoach || showingWorkoutOverview ||
-                showingAddRunningWorkout || showingTreadmillSpeedEditor ||
+                addRunningWorkoutID != nil || showingTreadmillSpeedEditor ||
                 showingTreadmillInclineEditor || showingAIConversation ||
                 showingManualEnvironmentChoice || showingAutomaticIndoorSuggestion ||
                 (recorder.active?.structuredRunningWorkout?.steps.isEmpty == false &&
@@ -3237,6 +3250,91 @@ struct IPhoneWorkoutView: View {
         )
     }
 
+    private var hasValidLiveRunningSummary: Bool {
+        guard let workout = recorder.active else { return false }
+        return liveRunningSummaryEvidence(workout, at: Date()) != nil
+    }
+
+    private func liveRunningSummaryEvidence(
+        _ workout: PhoneWorkout, at date: Date
+    ) -> (totals: ATHLTHInProgressWorkoutSummaryPolicy.Totals,
+          rows: [ATHLTHInProgressWorkoutSummaryPolicy.RunningRow], transitionSeconds: TimeInterval)? {
+        guard workout.currentLiveExerciseTransition != nil,
+              let plan = workout.structuredRunningWorkout, let index = workout.structuredStepIndex
+        else { return nil }
+        let completed = workout.recordedRunningSteps ?? []
+        let transitions = Set(plan.steps.indices.filter { plan.steps[$0].isLiveExerciseTransition == true })
+        let elapsed = workout.elapsed(at: date)
+        let seconds = max(0, elapsed - (workout.structuredStepStartElapsedTime ?? 0))
+        guard let totals = ATHLTHInProgressWorkoutSummaryPolicy.confirmedRunningTotals(
+            completed: completed, transitionIndices: transitions,
+            currentTransitionIndex: index, currentTransitionSeconds: seconds, confirmedElapsed: elapsed
+        ), let grouped = ATHLTHInProgressWorkoutSummaryPolicy.groupedRunningRows(
+            completed: completed, transitionIndices: transitions, exercisePauseIndices: []
+        ), grouped.allSatisfy({ plan.steps.indices.contains($0.index) }) else { return nil }
+        return (totals, grouped, seconds)
+    }
+
+    @ViewBuilder
+    private var liveRunningSummaryOverlay: some View {
+        if let workout = recorder.active, let transition = workout.currentLiveExerciseTransition {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                liveRunningSummary(workout, transition: transition, at: context.date)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func liveRunningSummary(
+        _ workout: PhoneWorkout, transition: WatchRunningWorkoutStep, at date: Date
+    ) -> some View {
+        if let plan = workout.structuredRunningWorkout, let index = workout.structuredStepIndex,
+           let evidence = liveRunningSummaryEvidence(workout, at: date) {
+            let rows = evidence.rows.map { step -> ATHLTHInProgressWorkoutSummaryView.Row in
+                let id = plan.steps[step.index].id
+                if step.kind != .exercise {
+                    return .pause(id: id, seconds: step.seconds, ongoing: false,
+                        betweenExercises: step.kind == .betweenExercises)
+                }
+                let pace = ATHLTHRunningPace.average(elapsedSeconds: step.seconds, distanceMeters: step.meters)
+                let detail = [
+                    ATHLTHWorkoutSummaryEngine.durationText(step.seconds),
+                    ATHLTHWorkoutSummaryEngine.distanceText(step.meters),
+                    ATHLTHWorkoutSummaryEngine.paceText(pace)
+                ].filter { $0 != "—" }.joined(separator: " · ")
+                return .exercise(.init(id: id, title: step.title,
+                    symbol: workout.walking ? "figure.walk" : "figure.run", detail: detail, openDetails: nil))
+            }
+            let meters = evidence.rows.reduce(0.0) { $0 + $1.meters }
+            let upcoming = plan.steps.dropFirst(index + 1).map(\.title)
+            ATHLTHInProgressWorkoutSummaryView(
+                totals: evidence.totals,
+                rows: rows + [.pause(id: transition.id, seconds: evidence.transitionSeconds,
+                    ongoing: true, betweenExercises: true)],
+                metrics: [ATHLTHWorkoutSummaryEngine.distanceText(meters)].filter { $0 != "—" },
+                upcoming: upcoming,
+                onAdd: nil,
+                onStartNext: {
+                    recorder.startNextLiveExercise(workoutID: workout.id, transitionID: transition.id)
+                },
+                onFinish: { confirmFinish = true },
+                onMinimize: { recorder.minimizeWorkout(); dismiss() },
+                recordingPaused: workout.resumedAt == nil || recorder.saving,
+                onToggleRecordingPause: recorder.saving ? nil : {
+                    guard let active = recorder.active, active.id == workout.id,
+                          active.currentLiveExerciseTransition?.id == transition.id else { return }
+                    if active.resumedAt == nil { recorder.resume() }
+                    else { recorder.pause() }
+                },
+                onAddWorkout: workout.walking ? nil : { addRunningWorkoutID = workout.id },
+                startNextLabel: upcoming.isEmpty ? ATHLTHLocalization.choose(
+                    english: workout.walking ? "Continue free walking" : "Continue free running",
+                    norwegian: workout.walking ? "Fortsett med fri gåing" : "Fortsett med fri løping"
+                ) : nil
+            )
+        }
+    }
+
     /// Running and strength now use the same anchored action surface.
     /// Running continues to own its structured-step progression and
     /// Apple Health recording; this view only dispatches the Next command.
@@ -3260,10 +3358,12 @@ struct IPhoneWorkoutView: View {
             subtitle: hasNext ? next?.title : nil,
             primaryDisabled: recorder.saving || workout.resumedAt == nil,
             onPrimary: {
-                if hasNext {
+                if let transition = workout.currentLiveExerciseTransition {
+                    recorder.startNextLiveExercise(workoutID: workout.id, transitionID: transition.id)
+                } else if hasNext {
                     recorder.advanceStructuredStepManually()
                 } else {
-                    showingAddRunningWorkout = true
+                    addRunningWorkoutID = workout.id
                 }
             }
         ) {

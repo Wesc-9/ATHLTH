@@ -128,3 +128,71 @@ final class ATHLTHInProgressWorkoutSummaryPolicyTests: XCTestCase {
         ], asOf: at(90)))
     }
 }
+
+extension ATHLTHInProgressWorkoutSummaryPolicyTests {
+    func testNativePhoneFreeRunKeepsOriginalRecordingAndJournalAcrossRestore() throws {
+        let start = at(0)
+        var workout = PhoneWorkout(walking: false, start: start, resumedAt: start,
+                                   lastCheckpoint: start, distanceMeters: 1200)
+        let id = workout.id
+
+        XCTAssertTrue(workout.beginLiveExerciseTransition(at: at(300)))
+        let transition = try XCTUnwrap(workout.currentLiveExerciseTransition)
+        XCTAssertEqual(workout.id, id)
+        XCTAssertEqual(workout.resumedAt, start)
+        XCTAssertNil(workout.end)
+        XCTAssertEqual(workout.structuredStepIndex, 1)
+        XCTAssertEqual(workout.structuredStepStartElapsedTime, 300)
+        XCTAssertEqual(workout.structuredStepStartDistanceMeters, 1200)
+        XCTAssertEqual(workout.recordedRunningSteps?.first?.distanceMeters, 1200)
+        XCTAssertFalse(workout.beginLiveExerciseTransition(at: at(301)))
+
+        let encoded = try JSONEncoder().encode(workout)
+        var restored = try JSONDecoder().decode(PhoneWorkout.self, from: encoded)
+        XCTAssertEqual(restored.id, id)
+        XCTAssertEqual(restored.currentLiveExerciseTransition?.id, transition.id)
+
+        // Existing whole-workout pause freezes the authoritative clock.
+        restored.accumulatedSeconds = restored.elapsed(at: at(330))
+        restored.resumedAt = nil
+        XCTAssertFalse(restored.queueFreeExerciseAfterLiveTransition())
+        let frozen = restored.elapsed(at: at(450))
+        let totals = try XCTUnwrap(Policy.confirmedRunningTotals(
+            completed: try XCTUnwrap(restored.recordedRunningSteps),
+            transitionIndices: [1], currentTransitionIndex: 1,
+            currentTransitionSeconds: frozen - 300, confirmedElapsed: frozen))
+        XCTAssertEqual(totals.activeSeconds, 300)
+        XCTAssertEqual(totals.transitionSeconds, 30)
+        XCTAssertEqual(totals.totalSeconds, 330)
+
+        restored.resumedAt = at(450)
+        XCTAssertTrue(restored.queueFreeExerciseAfterLiveTransition())
+        XCTAssertFalse(restored.queueFreeExerciseAfterLiveTransition())
+        XCTAssertEqual(restored.structuredRunningWorkout?.steps.last?.phase, "free")
+        XCTAssertEqual(restored.structuredStepIndex, 1, "Queuing must not start the next activity")
+        XCTAssertEqual(restored.elapsed(at: at(460)), 340)
+        XCTAssertEqual(restored.recordedRunningSteps, workout.recordedRunningSteps)
+    }
+
+    func testNativePhoneTransitionDoesNotChangePrescribedRouteOrPausedWorkout() {
+        let start = at(0)
+        var workout = PhoneWorkout(walking: true, start: start, resumedAt: start,
+                                   lastCheckpoint: start)
+        workout.plannedRouteID = UUID()
+        XCTAssertFalse(workout.beginLiveExerciseTransition(at: at(60)))
+        XCTAssertNil(workout.structuredRunningWorkout)
+
+        workout.plannedRouteID = nil
+        workout.structuredRunningWorkout = WatchRunningWorkoutTransfer(
+            title: "Queued", steps: [ATHLTHRunningWorkoutAppendPolicy.freeRunningStage(walking: true),
+                                     ATHLTHRunningWorkoutAppendPolicy.freeRunningStage(walking: true)])
+        workout.structuredStepIndex = 0
+        XCTAssertFalse(workout.beginLiveExerciseTransition(at: at(60)))
+        XCTAssertEqual(workout.structuredRunningWorkout?.steps.count, 2)
+
+        workout.structuredRunningWorkout = nil
+        workout.resumedAt = nil
+        XCTAssertFalse(workout.beginLiveExerciseTransition(at: at(60)))
+        XCTAssertNil(workout.recordedRunningSteps)
+    }
+}

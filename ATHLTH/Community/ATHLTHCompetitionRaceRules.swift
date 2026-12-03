@@ -45,6 +45,11 @@ enum ATHLTHCompetitionSprintTarget: String, Codable, CaseIterable, Identifiable 
 enum ATHLTHCompetitionRecordingDevice: String, Codable, CaseIterable, Identifiable {
     case any, appleWatch = "apple_watch", iphone
     var id: String { rawValue }
+
+    // Server-side evidence does not yet establish the original recording device.
+    // Do not interpret an ATHLTH workout record as proof of a Watch/iPhone origin.
+    var allowsResultSubmission: Bool { self == .any }
+
     var title: String {
         switch self {
         case .any: return "Alle godkjente registreringsenheter"
@@ -611,7 +616,7 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
     /// as private drafts, but must never be published as working competitions.
     var isOperational: Bool {
         if !plannedMeasures.isEmpty { return false }
-        if recordingDevice != .any { return false }
+        if !recordingDevice.allowsResultSubmission { return false }
         if discipline == .sprint {
             return sprintMode == .massStart && sprintTarget != .route
         }

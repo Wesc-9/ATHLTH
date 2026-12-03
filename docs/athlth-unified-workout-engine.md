@@ -1,3 +1,9 @@
+## 3.1.2 – Active summary for native iPhone free run/walk
+
+- `Avslutt → Gå til sammendrag` opens the shared in-progress card for an eligible native iPhone free run or walk. The existing `PhoneWorkout` owns the elapsed clock and keeps the measured exercise and transition rest in its persisted step journal. Finishing from this card uses the original recorder and workout ID.
+- Ordinary transition rest keeps counting even with automatic pause enabled. Explicit recording pause freezes the clock. A runner can queue supported intervals or continue with another free run; a walker can continue with another free walk. No second recording is started. Prescribed, routed, race and other unsupported contexts retain their existing controls.
+- This does not move the recording between stores or enable adding strength to a free iPhone run. Workout-level HealthKit and recording ownership remain unchanged. Test the supported entry point on iPhone and retain the existing physical-device acceptance requirements.
+
 ## 3.1.2 – Corrected manual pause contract (supersedes earlier pause notes)
 
 - The top pause/play button pauses/resumes the **whole original recording**. Explicit recording pause is excluded from total workout time; rest between sets, intervals and exercises continues to count. The active summary uses the same recording control, freezes its confirmed timer while paused, and disables starting/adding a new exercise until resumed.

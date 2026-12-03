@@ -28,7 +28,7 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
     let rows: [Row]
     let metrics: [String]
     let upcoming: [String]
-    let onAdd: () -> Void
+    let onAdd: (() -> Void)?
     let onStartNext: (() -> Void)?
     let onFinish: () -> Void
     var onMinimize: (() -> Void)? = nil
@@ -38,6 +38,7 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
     var onToggleRecordingPause: (() -> Void)? = nil
     var onReturnToWorkout: (() -> Void)? = nil
     var onAddWorkout: (() -> Void)? = nil
+    var startNextLabel: String? = nil
 
     var body: some View {
         ScrollView {
@@ -107,19 +108,21 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                     .buttonStyle(.plain)
                     .disabled(recordingPaused)
                 }
-                Button(action: onAdd) {
-                    Label(tr("Add exercise", "Legg til øvelse"), systemImage: "plus")
-                        .font(.headline)
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 16))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 16)
-                                .strokeBorder(ATHLTHTrainDesign.rule, lineWidth: 1)
-                        }
+                if let onAdd {
+                    Button(action: onAdd) {
+                        Label(tr("Add exercise", "Legg til øvelse"), systemImage: "plus")
+                            .font(.headline)
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 16))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16)
+                                    .strokeBorder(ATHLTHTrainDesign.rule, lineWidth: 1)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(recordingPaused)
                 }
-                .buttonStyle(.plain)
-                .disabled(recordingPaused)
             }
             .padding(16)
             .frame(maxWidth: ATHLTHTrainDesign.readingWidth)
@@ -136,7 +139,7 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
         .safeAreaInset(edge: .bottom) {
             if let onStartNext {
                 Button(action: onStartNext) {
-                    Label(tr("Start next exercise", "Start neste øvelse"), systemImage: "play.fill")
+                    Label(startNextLabel ?? tr("Start next exercise", "Start neste øvelse"), systemImage: "play.fill")
                         .font(.headline)
                         .foregroundStyle(ATHLTHTrainDesign.bronze)
                         .frame(maxWidth: .infinity, minHeight: 54)
