@@ -502,6 +502,16 @@ struct AIProgramDraftExercise: Codable, Hashable {
     }
 }
 
+private enum LocalPlanningRecipeError: LocalizedError {
+    case noCompatibleRecipe
+
+    var errorDescription: String? {
+        ATHLTHLocalization.choose(
+            english: "No executable workout in the library matches your training focus and available equipment. Check the equipment or exercise selection.",
+            norwegian: "Ingen gyldig treningsøkt i biblioteket passer treningsfokuset og tilgjengelig utstyr. Kontroller utstyr eller øvelsesvalg.")
+    }
+}
+
 @MainActor
 final class AIProgramService {
     private let client: SupabaseClient
@@ -568,11 +578,31 @@ final class AIProgramService {
             }
             return true
         }
+        // A recipe can have valid library identities but still lack executable
+        // targets (for example an old saved interval without any drag).
+        // Reject that candidate before ranking so it cannot invalidate the
+        // entire multi-week plan when another valid recipe is available.
+        func executable(_ workout: PlannedSession) -> Bool {
+            let item = AIProgramDraftSession(title: workout.title,
+                kind: workout.kind.rawValue, durationMinutes: workout.durationMinutes,
+                targetDistanceKilometers: workout.targetDistanceKilometers,
+                targetPaceSecondsPerKilometer: workout.targetPaceSecondsPerKilometer,
+                notes: workout.notes, exercises: [], authoredWorkout: workout)
+            let draft = AIProgramDraft(title: "Candidate", summary: "",
+                weeks: [AIProgramDraftWeek(weekNumber: 1, title: "Week",
+                    days: (1...7).map { day in
+                        AIProgramDraftDay(dayIndex: day, title: "Day",
+                            sessions: day == 1 ? [item] : [])
+                    })])
+            return ATHLTHPlanDraftValidator.issues(in: draft, expectedWeeks: 1,
+                allowedDayIndexes: [1], maximumSessionsPerWeek: 1,
+                requireFullWeeks: true, requireExecutableWorkouts: true).isEmpty
+        }
         var candidates: [PlannedSession] = []
         func append(_ source: PlannedSession) {
             var workout = source
             guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady,
-                  accepts(workout) else { return }
+                  accepts(workout), executable(workout) else { return }
             guard !candidates.contains(where: { $0.title == workout.title && $0.kind == workout.kind }) else { return }
             candidates.append(workout)
         }
@@ -636,7 +666,7 @@ final class AIProgramService {
             workout.workoutBlocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
             append(workout)
         }
-        guard !candidates.isEmpty else { throw AIProgramError.invalidProgram }
+        guard !candidates.isEmpty else { throw LocalPlanningRecipeError.noCompatibleRecipe }
         candidates.sort {
             abs(($0.durationMinutes ?? minutes) - minutes) < abs(($1.durationMinutes ?? minutes) - minutes)
         }

@@ -7135,13 +7135,14 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     }
 
     private var remainingGuidedCoachKeys: Set<Int> {
+        let editable = coachEditableKeys
         var keys: Set<Int> = []
         for week in 0..<weekCount {
             let existingCount = guidedWorkoutCount(week: week)
             let available = advancedWeekItems(for: week)
                 .filter { day in
                     let key = weekDayKey(day.weekday, weekIndex: week)
-                    return coachEditableKeys.contains(key) && day.workouts.isEmpty && weekDayEdits[key]?.isRestDay != true
+                    return editable.contains(key) && day.workouts.isEmpty && weekDayEdits[key]?.isRestDay != true
                 }
                 .sorted { a, b in
                     let aPreferred = isSuggestedTrainingDay(a.weekday, week: week)
@@ -7942,6 +7943,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         }
         selectedDays = Set(plan.builderProfile?.preferredDayIndexes ?? Array(actualDays))
         if selectedDays.isEmpty { selectedDays = [1, 3, 5] }
+        guidedTargetDays = selectedDays
         sessionsPerWeek = selectedDays.count
         initialEditDays = edits
         weekDayEdits = edits
