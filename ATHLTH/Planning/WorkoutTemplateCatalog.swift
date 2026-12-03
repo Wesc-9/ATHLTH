@@ -100,6 +100,16 @@ enum WorkoutPhaseKind: String, Codable, CaseIterable, Identifiable {
 
 /// Centralize the activity gate so the modern Studio, legacy quick add
 /// and imported/edited plans cannot expose strength modes in cardio pages.
+/// Explicit entry page for the block picker; Format never falls through
+/// to the general activity and attachment menu.
+enum ATHLTHBlockPickerPage: String {
+    case all = "blockPicker"
+    case formats = "blockPickerFormats"
+    case intervalPresets = "blockPickerIntervalPresets"
+
+    var formatsOnly: Bool { self != .all }
+}
+
 enum ATHLTHStrengthModeAvailability {
     static func canCreate(
         initialActivity: ATHLTHPlannedWorkoutType?,
@@ -4988,6 +4998,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var pendingDraftCheckpoint: Task<Void, Never>?
     @State private var showingBlockPicker = false
     @State private var showingPickerTrainingForms = false
+    @State private var blockPickerPage: ATHLTHBlockPickerPage = .all
     @State private var addingOtherRunningContent = false
     @State private var savedWorkoutActivityScope: ATHLTHWorkoutLibraryActivityScope = .all
     @State private var showingSavedWorkoutPicker = false
@@ -5511,7 +5522,7 @@ struct WorkoutTemplateBuilderView: View {
            let index = blocks.firstIndex(of: block) {
             return "exerciseInfo:" + String(index)
         }
-        if showingBlockPicker { return "blockPicker" }
+        if showingBlockPicker { return blockPickerPage.rawValue }
         if showingSavedWorkoutPicker { return "savedWorkoutPicker" }
         if showingStudioRoutePicker { return "routePicker" }
         if showingStudioRouteBuilder { return "routeBuilder" }
@@ -5525,7 +5536,9 @@ struct WorkoutTemplateBuilderView: View {
               let key = resumeAuxiliarySheetAfterWake else { return }
 
         switch key {
-        case "blockPicker": showingBlockPicker = true
+        case "blockPicker", "blockPickerFormats", "blockPickerIntervalPresets":
+            blockPickerPage = ATHLTHBlockPickerPage(rawValue: key) ?? .all
+            showingBlockPicker = true
         case "savedWorkoutPicker": showingSavedWorkoutPicker = true
         case "routePicker": showingStudioRoutePicker = true
         case "routeBuilder": showingStudioRouteBuilder = true
@@ -7422,6 +7435,7 @@ struct WorkoutTemplateBuilderView: View {
             .sheet(isPresented: $showingBlockPicker.keepingPresentedWhenInactive(scenePhase), onDismiss: {
                 guard !showingBlockPicker else { return }
                 showingPickerTrainingForms = false
+                blockPickerPage = .all
                 if pendingStandaloneExercise {
                     pendingStandaloneExercise = false
                     if addingOtherRunningContent {
@@ -8009,7 +8023,7 @@ struct WorkoutTemplateBuilderView: View {
                         symbol: "square.stack.3d.up", emphasized: false) {
                         selectedPhase = .main
                         addingOtherRunningContent = false
-                        showingPickerTrainingForms = true
+                        blockPickerPage = .formats
                         showingBlockPicker = true
                     }
                     .accessibilityIdentifier("athlth-basic-add-training-forms")
@@ -9044,6 +9058,7 @@ struct WorkoutTemplateBuilderView: View {
     private func studioActionAddOther(_ phase: WorkoutPhaseKind) {
         selectedPhase = phase
         addingOtherRunningContent = true
+        blockPickerPage = .all
         showingBlockPicker = true
 
     }
@@ -10386,6 +10401,9 @@ struct WorkoutTemplateBuilderView: View {
                 ScrollView {
                     LazyVStack(spacing: 2) {
                         Color.clear.frame(height: 1).id("picker-top")
+                        if blockPickerPage.formatsOnly {
+                            dedicatedFormatPickerRows
+                        } else {
                         if !addingOtherRunningContent {
                             pickerRow(tr("Running", "Løping"), icon: "figure.run") {
                                 addRunBlock(activity: .running)
@@ -10449,6 +10467,7 @@ struct WorkoutTemplateBuilderView: View {
                             addWellnessBlock(.stretching)
                             showingBlockPicker = false
                         }
+                        }
                     }
                     .padding(.horizontal, 15)
                     .padding(.top, 8)
@@ -10459,16 +10478,69 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
             .background(studioBackground.ignoresSafeArea())
-            .navigationTitle(addingOtherRunningContent ? tr("Add other", "Legg til annet") : tr("Add block", "Legg til blokk"))
+            .navigationTitle(blockPickerPage == .formats ? tr("Format", "Format") :
+                blockPickerPage == .intervalPresets ? tr("Interval presets", "Intervallmaler") :
+                addingOtherRunningContent ? tr("Add other", "Legg til annet") : tr("Add block", "Legg til blokk"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("Close", "Lukk")) { showingBlockPicker = false }
+                    if blockPickerPage == .intervalPresets {
+                        Button(tr("Back", "Tilbake")) { blockPickerPage = .formats }
+                    } else {
+                        Button(tr("Close", "Lukk")) { showingBlockPicker = false }
+                    }
                 }
             }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+    }
+
+    @ViewBuilder
+    private var dedicatedFormatPickerRows: some View {
+        if blockPickerPage == .intervalPresets {
+            ForEach(ATHLTHRunningExercisePreset.allCases.filter { $0 != .running }) { preset in
+                formatPickerRow(preset.title, symbol: "figure.run") {
+                    studioActionAddRunningPreset(selectedPhase, preset)
+                    showingBlockPicker = false
+                }
+            }
+        } else {
+            formatPickerRow(WorkoutBlockGroupKind.intervals.title, symbol: WorkoutBlockGroupKind.intervals.symbol) {
+                studioActionAddIntervals(selectedPhase)
+                showingBlockPicker = false
+            }
+            formatPickerRow(tr("Interval presets", "Intervallmaler"), symbol: "timer", opensPage: true) {
+                blockPickerPage = .intervalPresets
+            }
+            if mayInsertStrengthModes {
+                ForEach([WorkoutBlockGroupKind.superset, .circuit, .emom, .amrap, .dropSet], id: \.self) { kind in
+                    formatPickerRow(kind.title, symbol: kind.symbol) {
+                        pendingExerciseChoice = kind
+                        showingBlockPicker = false
+                    }
+                }
+            }
+        }
+    }
+
+    private func formatPickerRow(_ title: String, symbol: String, opensPage: Bool = false,
+                                 action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 13) {
+                Image(systemName: symbol).foregroundStyle(studioAccent).frame(width: 28)
+                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(studioInk)
+                Spacer()
+                Image(systemName: opensPage ? "chevron.right" : "plus")
+                    .font(.caption.weight(.semibold)).foregroundStyle(studioAccent)
+            }
+            .padding(.horizontal, 15)
+            .frame(minHeight: 53)
+            .background(usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface,
+                        in: RoundedRectangle(cornerRadius: 15))
+            .padding(.bottom, 8)
+        }
+        .buttonStyle(.plain)
     }
 
     private var savedWorkoutPickerSheet: some View {

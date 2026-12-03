@@ -19,6 +19,15 @@ final class ATHLTHUnifiedQuickStartPresentationTests: XCTestCase {
         XCTAssertFalse(ATHLTHStudioContentPolicy.allowsMixedPlannedContent(planned: true, activity: .cycling))
     }
 
+    func testDedicatedFormatPickerDoesNotRestoreAsGeneralAddMenu() {
+        XCTAssertFalse(ATHLTHBlockPickerPage.all.formatsOnly)
+        XCTAssertTrue(ATHLTHBlockPickerPage.formats.formatsOnly)
+        XCTAssertTrue(ATHLTHBlockPickerPage.intervalPresets.formatsOnly)
+        for page in [ATHLTHBlockPickerPage.all, .formats, .intervalPresets] {
+            XCTAssertEqual(ATHLTHBlockPickerPage(rawValue: page.rawValue), page)
+        }
+    }
+
     func testActivityTypeChoicesAreSharedAcrossBasicAndAdvanced() {
         XCTAssertEqual(ATHLTHQuickStartActivity.running.types,
                        [.free, .route, .workout, .exercises])
