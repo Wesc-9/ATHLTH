@@ -1869,6 +1869,24 @@ enum HomeWeeklyProgressSwipePolicy {
     }
 }
 
+/// Week-local index, with the same calendar-day and chronological ordering
+/// used by the original individual day queries. No health acquisition or
+/// persistence: this is only a projection of already delivered data.
+struct HomeWeeklyDayIndex<Row> {
+    private let calendar: Calendar
+    private let groups: [Date: [Row]]
+
+    init(rows: [Row], calendar: Calendar, date: (Row) -> Date) {
+        self.calendar = calendar
+        groups = Dictionary(grouping: rows) { calendar.startOfDay(for: date($0)) }
+            .mapValues { $0.sorted { date($0) < date($1) } }
+    }
+
+    func rows(on date: Date) -> [Row] {
+        groups[calendar.startOfDay(for: date)] ?? []
+    }
+}
+
 struct HomeWeeklyProgressStrip:
     View {
     @EnvironmentObject private var session:
@@ -1909,6 +1927,19 @@ struct HomeWeeklyProgressStrip:
     var onDelayWatchStart: ((PlannedSession) -> Void)? = nil
 
     @State private var weekOffset = 0
+    private struct WeekHistoryKey: Equatable {
+        let interval: DateInterval
+        let calendar: Calendar
+        let workouts: [WorkoutSummary]
+        let events: [HomeScheduledCommunityEvent]
+    }
+    private struct WeekHistory {
+        let workouts: [WorkoutSummary]
+        let workoutIndex: HomeWeeklyDayIndex<WorkoutSummary>
+        let eventIndex: HomeWeeklyDayIndex<HomeScheduledCommunityEvent>
+    }
+    @State private var weekHistoryMemo = ATHLTHProjectionMemo<WeekHistoryKey, WeekHistory>()
+
     @State private var selectedDay:
         HomeWeeklyProgressDaySelection?
     @State private var daySheetDetent: PresentationDetent = .fraction(0.78)
@@ -1922,18 +1953,25 @@ struct HomeWeeklyProgressStrip:
     }
 
     var body: some View {
+        // Use one current selection per day for the circles AND progress.
+        // Never cache completion decisions across store updates.
+        let days = visibleWeekDates.map { makeDaySelection(for: $0) }
+        let counts = progressCounts(days: days)
+        let progressText = "\(counts.completed) av \(counts.total)"
+        let progress = counts.total > 0
+            ? min(Double(counts.completed) / Double(counts.total), 1) : 0
         VStack(
             alignment: .leading,
             spacing: 6
         ) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 7) {
-                    weeklyProgressHeading
+                    weeklyProgressHeading(progressText: progressText)
                     Spacer(minLength: 3)
                     weekPicker
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    weeklyProgressHeading
+                    weeklyProgressHeading(progressText: progressText)
                     weekPicker.frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
@@ -1949,8 +1987,8 @@ struct HomeWeeklyProgressStrip:
             )
 
             HStack(spacing: 3) {
-                ForEach(visibleWeekDates, id: \.self) { date in
-                    dayButton(date)
+                ForEach(days) { selection in
+                    dayButton(selection)
                 }
             }
             .contentShape(Rectangle())
@@ -2233,55 +2271,28 @@ struct HomeWeeklyProgressStrip:
 
     @ViewBuilder
     private func dayButton(
-        _ date: Date
+        _ selection: HomeWeeklyProgressDaySelection
     ) -> some View {
-        let planned =
-            plannedSessions(
-                for: date
-            )
-        let actual =
-            workoutsForDay(
-                date
-            )
-        let scheduledCommunityEvents =
-            communityEventsForDay(
-                date
-            )
-        let completedIDs =
-            completedPlanSessionIDs(
-                date: date,
-                planned: planned
-            )
-        let completedCommunityIDs =
-            completedCommunityEventIDs(
-                date: date,
-                events:
-                    scheduledCommunityEvents
-            )
-
+        let date = selection.date
         Button {
+            // Open the latest canonical day, not a captured stale snapshot.
             presentDay(date)
         } label: {
             day(
                 date,
-                planned: planned,
-                communityEvents:
-                    scheduledCommunityEvents,
-                actual: actual,
-                completedIDs:
-                    completedIDs,
-                completedCommunityIDs:
-                    completedCommunityIDs
+                planned: selection.planned,
+                communityEvents: selection.communityEvents,
+                actual: selection.actual,
+                completedIDs: selection.completedPlannedIDs,
+                completedCommunityIDs: selection.completedCommunityEventIDs
             )
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("athlth-home-week-day-\(calendar.component(.weekday, from: date))")
         .accessibilityHint(
             ATHLTHLocalization.choose(
-                english:
-                    "Show workouts for this day",
-                norwegian:
-                    "Vis økter for denne dagen"
+                english: "Show workouts for this day",
+                norwegian: "Vis økter for denne dagen"
             )
         )
     }
@@ -2451,7 +2462,7 @@ struct HomeWeeklyProgressStrip:
         )
     }
 
-    private var weeklyProgressHeading: some View {
+    private func weeklyProgressHeading(progressText: String) -> some View {
         HStack(spacing: 7) {
             Text("Ukens fremdrift")
                 .font(.system(size: 15, weight: .semibold))
@@ -2600,15 +2611,23 @@ struct HomeWeeklyProgressStrip:
         }
     }
 
-    private var visibleWorkouts:
-        [WorkoutSummary] {
-        workouts.filter {
-            visibleWeekInterval
-                .contains(
-                    $0.startDate
-                )
+    private var weekHistory: WeekHistory {
+        let key = WeekHistoryKey(interval: visibleWeekInterval, calendar: calendar,
+                                 workouts: workouts, events: events)
+        return weekHistoryMemo.value(for: key) {
+            let signpost = ATHLTHPerformance.begin("HomeWeeklyHistoryIndex")
+            defer { ATHLTHPerformance.end("HomeWeeklyHistoryIndex", id: signpost) }
+            let visible = key.workouts.filter { key.interval.contains($0.startDate) }
+            let weekEvents = key.events.filter { key.interval.contains($0.startsAt) }
+            return WeekHistory(
+                workouts: visible,
+                workoutIndex: HomeWeeklyDayIndex(rows: visible, calendar: key.calendar, date: { $0.startDate }),
+                eventIndex: HomeWeeklyDayIndex(rows: weekEvents, calendar: key.calendar, date: { $0.startsAt })
+            )
         }
     }
+
+    private var visibleWorkouts: [WorkoutSummary] { weekHistory.workouts }
 
     private var compactWeekMetrics:
         some View {
@@ -2924,146 +2943,49 @@ struct HomeWeeklyProgressStrip:
 
     // Weekly progress is activity based: every completed workout counts,
     // while unfinished planned sessions remain in the denominator.
-    private var completedCount:
-        Int {
-        // Health-recorded workouts count once. Confirmed planned sessions
-        // without a corresponding Health workout also count (e.g. a
-        // manually completed plan workout or a Watch strength result
-        // awaiting Health synchronisation).
+    private func progressCounts(days: [HomeWeeklyProgressDaySelection]) -> (completed: Int, total: Int) {
+        // Preserve the existing completion and deduplication rules.
         var completed = visibleWorkouts.count
-
-        for date in visibleWeekDates {
-            let planned = plannedSessions(for: date)
-            let confirmedIDs = completedPlanSessionIDs(
-                date: date, planned: planned
-            )
-            let recorded = workoutsForDay(date)
-
+        var unfinished = 0
+        let recordedStrengthIDs = Set(strength.workoutHistory.lazy.filter(\.isFinished)
+            .compactMap(\.plannedSessionID))
+        for selection in days {
+            let planned = selection.planned
+            let confirmedIDs = selection.completedPlannedIDs
+            let recorded = selection.actual
+            let hasStrength = recorded.contains { $0.activity == .strength }
             for item in planned where confirmedIDs.contains(item.id) {
                 if let plan,
-                   let linkedID = session.linkedHealthWorkoutID(
-                    planID: plan.id,
-                    sessionID: item.id
-                   ),
+                   let linkedID = session.linkedHealthWorkoutID(planID: plan.id, sessionID: item.id),
                    recorded.contains(where: { $0.id == linkedID }) {
                     continue
                 }
-
-                let recordedStrength = strength.workoutHistory.contains {
-                    $0.isFinished && $0.plannedSessionID == item.id
-                }
-                if recordedStrength &&
-                    recorded.contains(where: { $0.activity == .strength }) {
-                    continue
-                }
-
-                // Never guess that an unrelated same-day Health workout
-                // fulfills this manually confirmed planned session.
+                if recordedStrengthIDs.contains(item.id) && hasStrength { continue }
                 completed += 1
             }
+            unfinished += max(planned.count - confirmedIDs.count, 0)
+                + max(selection.communityEvents.count - selection.completedCommunityEventIDs.count, 0)
         }
-
-        return completed
+        return (completed, completed + unfinished)
     }
 
-    private var unfinishedPlannedCount:
-        Int {
-        visibleWeekDates.reduce(
-            0
-        ) { total, date in
-            let planned =
-                plannedSessions(
-                    for: date
-                )
-            let completed =
-                completedPlanSessionIDs(
-                    date: date,
-                    planned: planned
-                )
-            let scheduledCommunityEvents =
-                communityEventsForDay(
-                    date
-                )
-            let completedCommunity =
-                completedCommunityEventIDs(
-                    date: date,
-                    events:
-                        scheduledCommunityEvents
-                )
-
-            return total +
-                max(
-                    planned.count -
-                        completed.count,
-                    0
-                ) +
-                max(
-                    scheduledCommunityEvents
-                        .count -
-                    completedCommunity
-                        .count,
-                    0
-                )
+    private func workoutsForDay(_ date: Date) -> [WorkoutSummary] {
+        let interval = visibleWeekInterval
+        if date >= interval.start && date < interval.end {
+            return weekHistory.workoutIndex.rows(on: date)
         }
+        // A restored day sheet may belong to a different week.
+        return workouts.filter { calendar.isDate($0.startDate, inSameDayAs: date) }
+            .sorted { $0.startDate < $1.startDate }
     }
 
-    private var weeklyTotalCount:
-        Int {
-        completedCount +
-            unfinishedPlannedCount
-    }
-
-    private var progress:
-        Double {
-        guard weeklyTotalCount > 0
-        else {
-            return 0
+    private func communityEventsForDay(_ date: Date) -> [HomeScheduledCommunityEvent] {
+        let interval = visibleWeekInterval
+        if date >= interval.start && date < interval.end {
+            return weekHistory.eventIndex.rows(on: date)
         }
-
-        return min(
-            Double(completedCount) /
-                Double(weeklyTotalCount),
-            1
-        )
-    }
-
-    private var progressText:
-        String {
-        "\(completedCount) av \(weeklyTotalCount)"
-    }
-
-    private func workoutsForDay(
-        _ date: Date
-    ) -> [WorkoutSummary] {
-        workouts
-            .filter {
-                calendar.isDate(
-                    $0.startDate,
-                    inSameDayAs:
-                        date
-                )
-            }
-            .sorted {
-                $0.startDate <
-                    $1.startDate
-            }
-    }
-
-    private func communityEventsForDay(
-        _ date: Date
-    ) -> [HomeScheduledCommunityEvent] {
-        events
-            .filter {
-                calendar.isDate(
-                    $0.startsAt,
-                    inSameDayAs:
-                        date
-                )
-            }
-            .sorted {
-                $0.startsAt <
-                    $1.startsAt
-            }
+        return events.filter { calendar.isDate($0.startsAt, inSameDayAs: date) }
+            .sorted { $0.startsAt < $1.startsAt }
     }
 
     private func completedCommunityEventIDs(

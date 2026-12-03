@@ -17,6 +17,18 @@ final class HomeWeeklyProgressCalendarTests: XCTestCase {
         ))!
     }
 
+    func testWeekDayIndexMatchesCalendarFilteringAndSortAcrossDST() {
+        let first = date(2026, 10, 24)
+        let second = date(2026, 10, 25)
+        let earlier = calendar.date(byAdding: .hour, value: -2, to: second)!
+        let rows = [second, first, earlier, second]
+        let index = HomeWeeklyDayIndex(rows: rows, calendar: calendar, date: { $0 })
+        for day in [first, second, date(2026, 10, 26)] {
+            let expected = rows.filter { calendar.isDate($0, inSameDayAs: day) }.sorted()
+            XCTAssertEqual(index.rows(on: day), expected)
+        }
+    }
+
     func testSportsWeeklyMetricUsesDedicatedIconWithoutRelabelingOtherWorkouts() {
         XCTAssertEqual(HomeWeeklyProgressCalendar.extraWorkoutIcon(activity: .other, sportsOnly: true), "sportscourt.fill")
         XCTAssertEqual(HomeWeeklyProgressCalendar.extraWorkoutIcon(activity: .other, sportsOnly: false), "figure.mixed.cardio")
