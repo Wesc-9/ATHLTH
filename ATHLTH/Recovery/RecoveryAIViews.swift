@@ -3216,7 +3216,10 @@ struct RecoveryCoachView: View {
         guard session.signedIn, conversationOwnerID == session.profile.userID, aiConsentApproved,
               let index = messages.firstIndex(where: { $0.id == messageID }),
               messages[index].workoutIntake?.submitted == false else { return }
-        let drafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: exerciseLibrary.selectableExercises, history: strengthWorkout.workoutHistory)
+        let historyAllowed = CoachHistoryPermission.isEnabled(userID: session.profile.userID)
+        let evidence = historyAllowed ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: health.workouts) : [:]
+        let drafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: exerciseLibrary.selectableExercises,
+            history: historyAllowed ? strengthWorkout.workoutHistory : [], aerobicEvidence: evidence)
         guard drafts.count == intake.alternatives else {
             errorMessage = recoveryAIText("Not enough distinct suitable library workouts. Change the choices and try again.",
                 "Fant ikke nok forskjellige økter med passende bibliotekøvelser. Juster valgene og prøv igjen.")

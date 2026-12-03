@@ -82,7 +82,62 @@ struct AIProgramGoalInput: Codable, Hashable {
 /// the same deterministic decisions. Defaults are conservative product
 /// choices, not individualized medical prescriptions or research cutoffs.
 enum ATHLTHUniversalCoachPolicy {
-    static let evidenceVersion = "2026.12.v5"
+    static let evidenceVersion = "2026.12.v6"
+
+    /// Shared coarse movement classification. Muscle metadata is a fallback,
+    /// not proof of joint loading or a clinical biomechanical assessment.
+    static func movementPattern(name: String, primaryMuscles: String) -> String {
+        let name = ATHLTHExerciseReferenceResolver.key(name)
+        let muscles = ATHLTHExerciseReferenceResolver.key(primaryMuscles)
+        if ["squat", "leg press", "lunge", "split squat", "step up", "knebøy", "utfall"].contains(where: { name.contains($0) }) { return "knee" }
+        if ["deadlift", "hip thrust", "glute bridge", "hip hinge", "leg curl", "markløft"].contains(where: { name.contains($0) }) { return "hip" }
+        if ["row", "pulldown", "pull up", "chin up", "nedtrekk"].contains(where: { name.contains($0) }) { return "pull" }
+        if ["press", "push up", "pushup", "chest fly", "armheving"].contains(where: { name.contains($0) }) { return "push" }
+        if ["plank", "crunch", "dead bug", "pallof", "bird dog"].contains(where: { name.contains($0) }) { return "core" }
+        if muscles.contains("quadriceps") || muscles.contains("quads") { return "knee" }
+        if muscles.contains("hamstring") || muscles.contains("glute") { return "hip" }
+        if muscles.contains("back") || muscles.contains("latissimus") { return "pull" }
+        if muscles.contains("chest") || muscles.contains("pector") || muscles.contains("shoulder") { return "push" }
+        if muscles.contains("abdom") || muscles.contains("core") { return "core" }
+        return "accessory"
+    }
+
+    static func movementPattern(_ entry: ExerciseLibraryEntry) -> String {
+        movementPattern(name: entry.canonicalName, primaryMuscles: entry.exercise.primaryMuscles.joined(separator: " "))
+    }
+
+    /// Prefer coverage of distinct known patterns without inventing exercises.
+    /// Keep the original ranking within each pattern, and fill from the same
+    /// eligible catalog when fewer patterns are available.
+    static func balancedIndices(patterns: [String], count: Int) -> [Int] {
+        guard count > 0 else { return [] }
+        var seen = Set<String>()
+        let diverse = patterns.indices.filter { patterns[$0] != "accessory" && seen.insert(patterns[$0]).inserted }
+        let used = Set(diverse)
+        return Array((diverse + patterns.indices.filter { !used.contains($0) }).prefix(count))
+    }
+
+    static func aerobicEvidence(workouts: [WorkoutSummary], now: Date = Date()) -> [ATHLTHCoachMode: AerobicEvidence] {
+        let cutoff = now.addingTimeInterval(-28 * 86_400)
+        var seen = Set<UUID>()
+        var result: [ATHLTHCoachMode: AerobicEvidence] = [:]
+        for workout in workouts where workout.startDate >= cutoff && workout.endDate <= now &&
+            workout.duration.isFinite && workout.duration > 0 && seen.insert(workout.id).inserted {
+            let mode: ATHLTHCoachMode?
+            switch workout.activity {
+            case .running: mode = .running
+            case .walking, .hiking: mode = .walking
+            case .cycling: mode = .cycling
+            case .rowing: mode = .rowing
+            case .stairClimbing: mode = .stairClimber
+            default: mode = nil
+            }
+            if let mode {
+                result[mode, default: .init()].record(minutes: Int(min(workout.duration / 60, 1440)), distanceMeters: workout.distanceMeters)
+            }
+        }
+        return result
+    }
 
     enum StrengthIntent: Equatable { case general, hypertrophy, maximalStrength }
     struct StrengthPrescription: Equatable {
@@ -1382,19 +1437,7 @@ final class AIProgramService {
                 ATHLTHExerciseReferenceResolver.key(entry.exercise.primaryMuscles.joined(separator: " "))
             }
             func movement(_ entry: ExerciseLibraryEntry) -> String {
-                let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
-                let muscles = muscleText(entry)
-                if ["squat", "leg press", "lunge", "split squat", "step up"].contains(where: { name.contains($0) }) { return "knee" }
-                if ["deadlift", "hip thrust", "glute bridge", "hip hinge", "leg curl"].contains(where: { name.contains($0) }) { return "hip" }
-                if ["row", "pulldown", "pull up", "chin up"].contains(where: { name.contains($0) }) { return "pull" }
-                if ["press", "push up", "pushup", "chest fly"].contains(where: { name.contains($0) }) { return "push" }
-                if ["plank", "crunch", "dead bug", "pallof", "bird dog"].contains(where: { name.contains($0) }) { return "core" }
-                if muscles.contains("quadriceps") || muscles.contains("quads") { return "knee" }
-                if muscles.contains("hamstring") || muscles.contains("glute") { return "hip" }
-                if muscles.contains("back") || muscles.contains("latissimus") { return "pull" }
-                if muscles.contains("chest") || muscles.contains("pector") || muscles.contains("shoulder") { return "push" }
-                if muscles.contains("abdom") || muscles.contains("core") { return "core" }
-                return "accessory"
+                ATHLTHUniversalCoachPolicy.movementPattern(entry)
             }
             func matchesFocus(_ entry: ExerciseLibraryEntry, _ focus: ATHLTHCoachSessionFocus) -> Bool {
                 let muscles = muscleText(entry)

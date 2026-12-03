@@ -127,17 +127,27 @@ enum ATHLTHCoachChatWorkoutFactory {
         return entry.sourceIdentifier.map(identifiers.contains) ?? false
     }
 
-    static func makeDrafts(_ intake: ATHLTHCoachChatWorkoutIntake, library: [ExerciseLibraryEntry], history: [StrengthWorkoutLog] = []) -> [ATHLTHCoachChatWorkoutDraft] {
+    static func makeDrafts(_ intake: ATHLTHCoachChatWorkoutIntake, library: [ExerciseLibraryEntry], history: [StrengthWorkoutLog] = [],
+                           aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:]) -> [ATHLTHCoachChatWorkoutDraft] {
         guard (1...3).contains(intake.alternatives), (15...60).contains(intake.minutes),
               intake.date >= Calendar.current.startOfDay(for: Date()) else { return [] }
         if intake.focus == .running || intake.focus == .walking {
             // A free timed cardio workout needs no invented exercise record.
             guard intake.alternatives == 1 else { return [] }
             let kind: WorkoutKind = intake.focus == .running ? .running : .walking
+            let mode: ATHLTHCoachMode = kind == .running ? .running : .walking
+            let minutes = ATHLTHUniversalCoachPolicy.aerobicBudget(requested: intake.minutes, evidence: aerobicEvidence[mode])
             var workout = PlannedSession(id: UUID(), title: intake.focus.title, kind: kind,
-                scheduledStart: nil, durationMinutes: intake.minutes, targetDistanceKilometers: nil,
+                scheduledStart: nil, durationMinutes: minutes, targetDistanceKilometers: nil,
                 targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
-            workout.workoutBlocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+            if kind == .running {
+                let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: intake.minutes,
+                    evidence: aerobicEvidence[mode], speedFocus: false)
+                ATHLTHUnifiedWorkout.apply(blocks: blocks, title: intake.focus.title, routeID: nil,
+                    estimatedMinutes: minutes, to: &workout)
+            } else {
+                workout.workoutBlocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+            }
             guard ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, library: library) else { return [] }
             return [ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether)]
         }
@@ -171,7 +181,14 @@ enum ATHLTHCoachChatWorkoutFactory {
         var drafts: [ATHLTHCoachChatWorkoutDraft] = []
         for variant in 0..<intake.alternatives {
             let start = min(variant * count, candidates.count - count - (intake.alternatives - 1 - variant))
-            let entries = Array(candidates[start..<(start + count)])
+            let ordered = Array(candidates[start...]) + Array(candidates[..<start])
+            let entries: [ExerciseLibraryEntry]
+            if intake.focus == .fullBody {
+                entries = ATHLTHUniversalCoachPolicy.balancedIndices(
+                    patterns: ordered.map { ATHLTHUniversalCoachPolicy.movementPattern($0) }, count: count).map { ordered[$0] }
+            } else {
+                entries = Array(candidates[start..<(start + count)])
+            }
             let exercises = entries.map { entry in
                 let snapshot = entry.exercise.snapshot
                 if checkedWeights.insert(entry.id).inserted && !isStaticCore(entry) {
@@ -184,9 +201,14 @@ enum ATHLTHCoachChatWorkoutFactory {
                         break
                     }
                 }
+                let prescription = ATHLTHUniversalCoachPolicy.strengthPrescription(intent: .general,
+                    hasRecordedExperience: intake.experience != .beginner && recent.count >= 2,
+                    compound: ["knee", "hip", "push", "pull"].contains(ATHLTHUniversalCoachPolicy.movementPattern(entry)),
+                    minutes: intake.minutes)
                 return PlannedExercise(id: UUID(), exerciseID: entry.id, embeddedExercise: snapshot,
-                    sets: intake.experience == .beginner ? 2 : 3, reps: 10,
-                    targetWeightKilograms: weightCache[entry.id], targetRPE: nil, restSeconds: 90, notes: nil)
+                    sets: prescription.sets, reps: prescription.reps,
+                    targetWeightKilograms: weightCache[entry.id], targetRPE: prescription.rpe,
+                    restSeconds: prescription.restSeconds, notes: nil)
             }
             let title = intake.focus.title + (intake.alternatives > 1 ? " · \(variant + 1)" : "")
             var workout = PlannedSession(id: UUID(), title: title, kind: .strength,
@@ -200,9 +222,12 @@ enum ATHLTHCoachChatWorkoutFactory {
                 blocks[index].durationSeconds = intake.experience == .beginner ? 20 : 30
                 blocks[index].targetEffortRPE = nil
             }
+            guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),
+                  seconds <= Double(intake.minutes * 60) else { return [] }
             ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,
-                estimatedMinutes: intake.minutes, to: &workout)
-            guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady,
+                estimatedMinutes: Int(ceil(seconds / 60)), to: &workout)
+            guard !drafts.contains(where: { Set($0.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)) == Set(blocks.compactMap(\.exerciseID)) }),
+                  ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady,
                   ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, ids: libraryIDs) else { return [] }
             drafts.append(ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether))
         }

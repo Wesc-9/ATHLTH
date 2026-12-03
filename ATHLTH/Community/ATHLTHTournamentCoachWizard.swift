@@ -110,6 +110,19 @@ enum ATHLTHTournamentLocalCoachPolicy {
         for activity in branches where selected.count < exerciseCount {
             if let first = sorted.first(where: { $0.activity == activity }) { selected.append(first) }
         }
+        // For unrestricted strength challenges, favor coverage rather than
+        // multiple near-identical movements. Competition metrics and explicit
+        // focus always take precedence over personal workout programming.
+        if !focus.isMuscle && (focus == .free || focus == .fun) && allowed.contains(.strength) {
+            var patterns = Set(selected.filter { $0.activity == .strength }.map {
+                ATHLTHUniversalCoachPolicy.movementPattern(name: $0.name, primaryMuscles: muscleMetadata[$0.id] ?? "")
+            })
+            for item in sorted where selected.count < exerciseCount && item.activity == .strength &&
+                !selected.contains(where: { $0.id == item.id }) {
+                let pattern = ATHLTHUniversalCoachPolicy.movementPattern(name: item.name, primaryMuscles: muscleMetadata[item.id] ?? "")
+                if pattern != "accessory" && patterns.insert(pattern).inserted { selected.append(item) }
+            }
+        }
         for item in sorted where selected.count < exerciseCount && !selected.contains(where: { $0.id == item.id }) {
             selected.append(item)
         }

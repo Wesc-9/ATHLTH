@@ -58,3 +58,8 @@ Policy version: 2026.12.v5. Scope: general exercise planning for adults, not dia
 
 - Shared deterministic adaptation policy: same-week moves to an empty later day without increasing the policy's adjacent-load score, or genuine shortening of a simple continuous time-based run/walk. No truncation of intervals, strength, distance or route workouts. No inference of missed training from absent history, no automatic catch-up, past sessions unchanged.
 - Explicit approval rechecks plan version, account, recorded/completed/skipped/linked state and target availability. Current proposals support only these verified edits. Strength/load adaptation, cross-week missed-session compensation and independent validation remain open.
+
+## v6 shared movement and chat integration
+
+- The same coarse movement classifier now serves plan composition, Coach chat and unrestricted strength competition suggestions. Classification by name and primary muscles is heuristic, not a verified joint-load taxonomy. Competition-specific catalog and metric rules remain authoritative; personal history is not used for competitive selection.
+- Chat's local workout factory reuses evidence-bounded running and strength prescriptions, checks estimated executable duration, and uses only consented history. It does not infer a weight increase or transmit additional health data. Quick Train, detailed biomechanical analysis and independent review remain open.

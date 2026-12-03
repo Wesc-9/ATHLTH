@@ -70,6 +70,28 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertFalse(blocks.contains { $0.exerciseID == entries[3].id })
     }
 
+    @MainActor func testChatRunningUsesSharedEvidenceBoundedRecipe() throws {
+        var intake = ATHLTHCoachChatWorkoutIntake()
+        intake.focus = .running
+        intake.minutes = 45
+        let novice = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: []).first)
+        XCTAssertEqual(novice.workout.durationMinutes, 15)
+        XCTAssertTrue(novice.workout.resolvedWorkoutBlocks.allSatisfy { ($0.targetEffortRPE ?? 0) <= 3 })
+        var evidence = ATHLTHUniversalCoachPolicy.AerobicEvidence()
+        for _ in 0..<4 { evidence.record(minutes: 30, distanceMeters: 4500) }
+        let experienced = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: [],
+            aerobicEvidence: [.running: evidence]).first)
+        XCTAssertEqual(experienced.workout.durationMinutes, 30)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: experienced.workout.resolvedWorkoutBlocks), 1800)
+    }
+
+    func testSharedPatternCoverageUsesDistinctPatternsBeforeDuplicates() {
+        let patterns = ["push", "push", "pull", "knee", "hip", "accessory"]
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.balancedIndices(patterns: patterns, count: 4), [0, 2, 3, 4])
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.balancedIndices(patterns: ["pull", "pull"], count: 2), [0, 1])
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.movementPattern(name: "Goblet squat", primaryMuscles: "Quadriceps"), "knee")
+    }
+
     func testSubmittedIntakePersists() throws {
         var intake = ATHLTHCoachChatWorkoutIntake()
         intake.submitted = true
