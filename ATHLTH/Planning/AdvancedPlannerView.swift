@@ -5915,7 +5915,12 @@ struct SessionEditorView: View {
                   !showingScratchTypePicker else { return }
             showingUnifiedWorkoutComposer = true
         case .scratchTypePicker:
-            showingScratchTypePicker = true
+            // Migrate an open personal type-picker checkpoint from older builds.
+            if usesNeutralPersonalScratch {
+                openNeutralPersonalScratch()
+            } else {
+                showingScratchTypePicker = true
+            }
         case .savedWorkoutPicker:
             showingSavedWorkoutPicker = true
         case .recoveryRestPlanner:
@@ -5975,9 +5980,13 @@ struct SessionEditorView: View {
                 norwegian: "Den samme øktmotoren brukes for egen planlegging og Train Together."
             ),
             onCreateNew: {
-                // Checkpoint the visible destination before sheet presentation.
-                persistOpenNavigationStage(.scratchTypePicker)
-                showingScratchTypePicker = true
+                if usesNeutralPersonalScratch {
+                    openNeutralPersonalScratch()
+                } else {
+                    // Other source flows retain their existing presentation.
+                    persistOpenNavigationStage(.scratchTypePicker)
+                    showingScratchTypePicker = true
+                }
             },
             onUsePlanned: {
                 persistOpenNavigationStage(.savedWorkoutPicker)
@@ -6049,8 +6058,22 @@ struct SessionEditorView: View {
         dismiss()
     }
 
+    private var usesNeutralPersonalScratch: Bool {
+        isStandalone && existingWorkout == nil && onPreparedWorkout == nil &&
+            selectedPartnerID == nil && directPartnerID == nil
+    }
+
+    private func openNeutralPersonalScratch() {
+        // .custom is a persisted lifecycle marker, not a selected sport.
+        // The shared builder receives nil and derives activity from its blocks.
+        prepareBlankWorkout(for: .custom)
+        scratchBuilderClosedIntentionally = false
+        showingUnifiedWorkoutComposer = true
+    }
+
     /// "Fra bunnen av" starts with an actual blank shared session. Activity
-    /// choice only controls initial defaults; no canned workout is copied.
+    /// choice only controls initial defaults in legacy typed entry paths;
+    /// no canned workout is copied.
     /// Keep the chosen date/time as the athlete may have selected it before
     /// opening this sheet.
     private func prepareBlankWorkout(
@@ -7300,8 +7323,11 @@ struct SessionEditorView: View {
                     initialActivity: directPartnerID != nil ? nil :
                         (showingImportedAdvancedWorkout
                             ? ATHLTHPlannedWorkoutType.from(composeSession())
-                            : selectedScratchWorkoutType),
-                    initialStudioAdvanced: showingImportedAdvancedWorkout ? true : nil,
+                            : (usesNeutralPersonalScratch && selectedScratchWorkoutType == .custom
+                                ? nil : selectedScratchWorkoutType)),
+                    initialStudioAdvanced: showingImportedAdvancedWorkout ? true :
+                        (usesNeutralPersonalScratch && selectedScratchWorkoutType == .custom
+                            ? editorMode == .advanced : nil),
                     onScheduledTimeChanged: { scheduledTime = $0 },
                     collaborationPartnerName: isStandalone &&
                         onPreparedWorkout == nil &&
