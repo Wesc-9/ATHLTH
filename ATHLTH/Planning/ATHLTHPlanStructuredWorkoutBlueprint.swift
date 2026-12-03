@@ -28,7 +28,7 @@ struct ATHLTHPlanStructuredWorkoutBlueprint: Codable, Hashable {
             && blocks.contains { $0.kind == .rest && ( $0.durationSeconds ?? 0 ) > 0
                 || $0.kind == .run || $0.kind == .exercise
                 || ($0.kind == .note
-                    && ($0.wellnessKind != nil || $0.activityTag == "cycling")
+                    && ($0.wellnessKind != nil || ATHLTHWorkoutActivityTagPolicy.activity(for: $0) != nil)
                     && ($0.durationSeconds ?? 0) > 0) }
             && blocks.expandedForExecution().count <= 1_000
             && !Set(blocks.compactMap {

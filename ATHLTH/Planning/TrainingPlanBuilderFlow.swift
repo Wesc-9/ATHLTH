@@ -161,8 +161,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @State private var coachPlanScope: CoachPlanScope = .selected
     @State private var coachSessionFocus: ATHLTHCoachSessionFocus = .automatic
     @State private var coachSessionGoal = ""
-    @State private var coachActivityMix: ATHLTHCoachActivityMix = .inherit
-    @State private var coachMixPercent = 70
+    @State private var coachModeWeights: [ATHLTHCoachMode: Int] = [:]
     @State private var coachReturnToReview = false
     @State private var firstGuidedWeekDecisionMade = false
     /// Index of the completed week awaiting a repeat/continue decision.
@@ -1272,187 +1271,145 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         }
     }
 
-    private var effectiveCoachMix: (mix: ATHLTHCoachActivityMix, percent: Int) {
-        coachActivityMix == .inherit ? inheritedCoachMix : (coachActivityMix, coachMixPercent)
+    private var coachMultiDate: Bool {
+        coachPlanScope != .selected || (coachFillScope?.count ?? 0) > 1
+    }
+
+    private var inheritedModeWeights: [ATHLTHCoachMode: Int] {
+        let mix = inheritedCoachMix
+        return Dictionary(uniqueKeysWithValues: mix.mix.weights(primaryPercent: mix.percent).compactMap { pair in
+            ATHLTHCoachMode(rawValue: pair.key.rawValue).map { ($0, pair.value) }
+        })
+    }
+
+    private var effectiveCoachModes: [ATHLTHCoachMode: Int] {
+        coachModeWeights.isEmpty ? inheritedModeWeights : coachModeWeights
     }
 
     private var availableCoachSessionFocuses: [ATHLTHCoachSessionFocus] {
-        let multi = coachPlanScope != .selected || (coachFillScope?.count ?? 0) > 1
-        guard multi, coachActivityMix != .inherit else { return ATHLTHCoachSessionFocus.allCases }
-        let weights = effectiveCoachMix.mix.weights(primaryPercent: effectiveCoachMix.percent)
-        if weights.count > 1 { return [.automatic] }
-        return ATHLTHCoachSessionFocus.allCases.filter { choice in
-            if choice == .automatic { return true }
-            let focus = choice.resolvedFocus(aiTrainingFocus)
-            if weights[.strength] != nil { return focus == .strength }
-            if weights[.running] != nil { return focus == .running }
-            return focus == .walking
-        }
-    }
-
-    private func coachMixSymbol(_ mix: ATHLTHCoachActivityMix) -> String {
-        switch mix {
-        case .inherit: return "sparkles"
-        case .strength: return "dumbbell"
-        case .running: return "figure.run"
-        case .walking: return "figure.walk"
-        case .strengthRunning, .strengthWalking, .runningWalking: return "square.stack"
-        }
-    }
-
-    private func coachMixCard(_ option: ATHLTHCoachActivityMix) -> some View {
-        let selected = coachActivityMix == option
-        return Button {
-            coachActivityMix = option
-            if option != .inherit { coachSessionFocus = .automatic }
-        } label: {
-            HStack(spacing: 10) {
-                if let pair = option.pair {
-                    HStack(spacing: 5) {
-                        Image(systemName: pair.0.systemImage)
-                        Image(systemName: pair.1.systemImage)
-                    }
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    .frame(width: 44, height: 36)
-                } else {
-                    Image(systemName: coachMixSymbol(option))
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
-                        .frame(width: 44, height: 36)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(option.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHTrainDesign.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if option == .inherit {
-                        Text(inheritedCoachMix.mix == .inherit
-                             ? ATHLTHLocalization.choose(english: "Based on your goal and training focus", norwegian: "Basert på mål og treningsfokus")
-                             : inheritedCoachMix.mix.title)
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHTrainDesign.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 4)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(selected ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.secondary.opacity(0.45))
-                    .accessibilityHidden(true)
+        guard !coachModeWeights.isEmpty else { return ATHLTHCoachSessionFocus.allCases }
+        guard coachModeWeights.count == 1, let mode = coachModeWeights.keys.first else { return [.automatic] }
+        return ATHLTHCoachSessionFocus.allCases.filter {
+            if $0 == .automatic { return true }
+            let focus = $0.resolvedFocus(aiTrainingFocus)
+            switch mode {
+            case .strength: return focus == .strength
+            case .running: return focus == .running
+            case .walking: return focus == .walking
+            default: return false
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .frame(minHeight: 52)
-            .background(selected ? ATHLTHTrainDesign.paleGold.opacity(0.38) : ATHLTHTrainDesign.canvas.opacity(0.65),
-                        in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private func coachModeTile(_ mode: ATHLTHCoachMode) -> some View {
+        let chosen = coachModeWeights[mode] != nil
+        return Button {
+            if coachMultiDate {
+                coachModeWeights = ATHLTHCoachModeAllocation.toggle(mode, in: coachModeWeights)
+            } else {
+                coachModeWeights = chosen ? [:] : [mode: 100]
+            }
+            coachSessionFocus = .automatic
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: mode.symbol)
+                        .font(.system(size: 21, weight: .medium))
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    Spacer(minLength: 4)
+                    Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(chosen ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.secondary.opacity(0.45))
+                        .accessibilityHidden(true)
+                }
+                Text(mode.title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+            .background(chosen ? ATHLTHTrainDesign.paleGold.opacity(0.45) : ATHLTHTrainDesign.canvas,
+                        in: RoundedRectangle(cornerRadius: 13))
             .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(selected ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.rule.opacity(0.3), lineWidth: selected ? 1 : 0.6)
+                RoundedRectangle(cornerRadius: 13)
+                    .strokeBorder(chosen ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.rule.opacity(0.35), lineWidth: chosen ? 1 : 0.6)
             }
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func coachMixKindTitle(_ kind: WorkoutKind) -> String {
-        if kind == .strength {
-            return ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke")
-        }
-        if kind == .running {
-            return ATHLTHLocalization.choose(english: "Running", norwegian: "Løping")
-        }
-        return ATHLTHLocalization.choose(english: "Walking", norwegian: "Gåing")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
     private var coachMixControls: some View {
         VStack(alignment: .leading, spacing: 13) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(ATHLTHLocalization.choose(english: "TRAINING DISTRIBUTION", norwegian: "TRENINGSFORDELING"))
-                    .font(.caption2.weight(.semibold)).tracking(1.5)
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                Text(ATHLTHLocalization.choose(english: "Your training balance", norwegian: "Din treningsbalanse"))
-                    .font(.system(size: 23, weight: .semibold, design: .serif))
-                    .foregroundStyle(ATHLTHTrainDesign.ink)
-                Text(ATHLTHLocalization.choose(english: "One activity or a combination.", norwegian: "Én treningsform eller en kombinasjon."))
-                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
-            }
-            coachMixCard(.inherit)
-            Text(ATHLTHLocalization.choose(english: "Single activity", norwegian: "Én treningsform"))
-                .font(.caption.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.secondary)
-            VStack(spacing: 6) {
-                ForEach([ATHLTHCoachActivityMix.strength, .running, .walking]) { option in
-                    coachMixCard(option)
-                }
-            }
-            Text(ATHLTHLocalization.choose(english: "Combined training", norwegian: "Kombinert trening"))
-                .font(.caption.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.secondary)
-            VStack(spacing: 6) {
-                ForEach([ATHLTHCoachActivityMix.strengthRunning, .strengthWalking, .runningWalking]) { option in
-                    coachMixCard(option)
-                }
-            }
-            if let pair = effectiveCoachMix.mix.pair {
-                let percent = effectiveCoachMix.percent
-                let primary = coachMixKindTitle(pair.0)
-                let secondary = coachMixKindTitle(pair.1)
-                let count = guidedWeeklyTarget * weekCount
-                let totals = ATHLTHCoachActivityQuota.targets(
-                    weights: effectiveCoachMix.mix.weights(primaryPercent: percent), total: count)
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Label(primary, systemImage: pair.0.systemImage)
-                                .font(.caption.weight(.medium))
-                            Text("\(percent)%")
-                                .font(.system(size: 30, weight: .semibold, design: .serif))
-                                .monospacedDigit()
-                        }
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 3) {
-                            Label(secondary, systemImage: pair.1.systemImage)
-                                .font(.caption.weight(.medium))
-                            Text("\(100 - percent)%")
-                                .font(.system(size: 30, weight: .semibold, design: .serif))
-                                .monospacedDigit()
-                        }
-                        .foregroundStyle(ATHLTHTrainDesign.ink)
-                    }
-                    GeometryReader { geometry in
-                        HStack(spacing: 3) {
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(ATHLTHTrainDesign.bronze)
-                                .frame(width: max(0, geometry.size.width - 3) * CGFloat(percent) / 100)
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(ATHLTHTrainDesign.rule)
-                        }
-                    }
-                    .frame(height: 8)
-                    .accessibilityHidden(true)
-                    Slider(value: Binding(get: { Double(effectiveCoachMix.percent) }, set: {
-                        if coachActivityMix == .inherit { coachActivityMix = inheritedCoachMix.mix }
-                        coachMixPercent = Int($0)
-                    }), in: 5...95, step: 5)
-                    .tint(ATHLTHTrainDesign.bronze)
-                    .accessibilityLabel(ATHLTHLocalization.choose(english: "\(primary) share", norwegian: "Andel \(primary)"))
-                    .accessibilityValue("\(percent)%")
-                    HStack {
-                        Text(ATHLTHLocalization.choose(english: "Target over \(count) workouts", norwegian: "Målfordeling av \(count) økter"))
+            Text(ATHLTHLocalization.choose(english: "TRAINING DISTRIBUTION", norwegian: "TRENINGSFORDELING"))
+                .font(.caption2.weight(.semibold)).tracking(1.5)
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+            Text(ATHLTHLocalization.choose(english: "Choose your activities", norwegian: "Hva vil du trene?"))
+                .font(.system(size: 23, weight: .semibold, design: .serif))
+                .foregroundStyle(ATHLTHTrainDesign.ink)
+            Button {
+                coachModeWeights = [:]
+                coachSessionFocus = .automatic
+            } label: {
+                HStack {
+                    Image(systemName: "sparkles").foregroundStyle(ATHLTHTrainDesign.bronze)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(ATHLTHLocalization.choose(english: "Let Coach choose", norwegian: "La Coach velge"))
+                            .font(.subheadline.weight(.semibold))
+                        Text(ATHLTHLocalization.choose(english: "Use the plan's goals and preferences", norwegian: "Bruk planens mål og tidligere valg"))
                             .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
-                        Spacer()
-                        Text("\(totals[pair.0, default: 0]) / \(totals[pair.1, default: 0])")
-                            .font(.subheadline.weight(.semibold)).monospacedDigit()
-                            .foregroundStyle(ATHLTHTrainDesign.ink)
                     }
-                    Text(ATHLTHLocalization.choose(english: "Actual distribution can differ when existing workouts are kept.", norwegian: "Faktisk fordeling kan avvike når eksisterende økter beholdes."))
+                    Spacer()
+                    Image(systemName: coachModeWeights.isEmpty ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                }
+                .padding(12)
+                .background(ATHLTHTrainDesign.paleGold.opacity(coachModeWeights.isEmpty ? 0.45 : 0.12),
+                            in: RoundedRectangle(cornerRadius: 13))
+            }
+            .buttonStyle(.plain)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], spacing: 8) {
+                ForEach(ATHLTHCoachMode.allCases) { mode in
+                    coachModeTile(mode)
+                }
+            }
+            if coachMultiDate && coachModeWeights.count > 1 {
+                let ordered = ATHLTHCoachMode.allCases.filter { coachModeWeights[$0] != nil }
+                let count = guidedWeeklyTarget * weekCount
+                let totals = ATHLTHCoachModeAllocation.targets(weights: coachModeWeights, total: count)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(ATHLTHLocalization.choose(english: "Your balance", norwegian: "Din fordeling"))
+                        .font(.headline)
+                    ForEach(ordered) { mode in
+                        VStack(spacing: 4) {
+                            HStack {
+                                Label(mode.title, systemImage: mode.symbol)
+                                    .font(.subheadline.weight(.medium))
+                                Spacer()
+                                Text("\(coachModeWeights[mode, default: 0])%")
+                                    .font(.title3.weight(.semibold)).monospacedDigit()
+                                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            }
+                            Slider(value: Binding(get: { Double(coachModeWeights[mode, default: 1]) }, set: {
+                                coachModeWeights = ATHLTHCoachModeAllocation.setting(mode, percent: Int($0), in: coachModeWeights)
+                            }), in: 1...Double(101 - coachModeWeights.count), step: 1)
+                            .tint(ATHLTHTrainDesign.bronze)
+                            .accessibilityLabel(mode.title)
+                            Text(ATHLTHLocalization.choose(english: "\(totals[mode, default: 0]) of \(count) target sessions", norwegian: "\(totals[mode, default: 0]) av \(count) ønskede økter"))
+                                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    Text(ATHLTHLocalization.choose(english: "Total 100%. Existing workouts and rounding may affect the actual mix.", norwegian: "Totalt 100 %. Eksisterende økter og avrunding kan påvirke faktisk fordeling."))
                         .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                 }
                 .padding(13)
-                .background(ATHLTHTrainDesign.paleGold.opacity(0.26), in: RoundedRectangle(cornerRadius: 13))
+                .background(ATHLTHTrainDesign.paleGold.opacity(0.24), in: RoundedRectangle(cornerRadius: 13))
             }
-            Text(ATHLTHLocalization.choose(english: "Distribution is measured in workouts, not training minutes.", norwegian: "Fordelingen gjelder antall økter, ikke treningsminutter."))
-                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            if coachModeWeights.keys.contains(where: \.requiresLibraryRecipe) {
+                Text(ATHLTHLocalization.choose(english: "Some modes require a compatible structured workout from the library.", norwegian: "Noen treningsformer krever en passende ferdig treningsøkt fra biblioteket."))
+                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1492,9 +1449,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         title: ATHLTHLocalization.choose(english: "Rebuild the whole plan", norwegian: "Lag hele planen på nytt"),
                         detail: ATHLTHLocalization.choose(english: "New workouts and rest days, including already planned dates.", norwegian: "Nye økter og hviledager, også på dager du allerede har planlagt."),
                         icon: "arrow.clockwise", enabled: !editable.isEmpty)
-                    if coachPlanScope != .selected || (coachFillScope?.count ?? 0) > 1 {
-                        coachMixControls
-                    }
+                    coachMixControls
                     VStack(alignment: .leading, spacing: 9) {
                         Text(ATHLTHLocalization.choose(english: "Training focus", norwegian: "Hva vil du trene?"))
                             .font(.subheadline.weight(.semibold))
@@ -1505,11 +1460,10 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         }
                         .pickerStyle(.menu)
                         .tint(ATHLTHTrainDesign.bronze)
-                        .disabled((coachPlanScope != .selected || (coachFillScope?.count ?? 0) > 1) && effectiveCoachMix.mix.pair != nil)
-                        .onChange(of: coachPlanScope) { _, scope in
-                            if (scope != .selected || (coachFillScope?.count ?? 0) > 1) && effectiveCoachMix.mix.pair != nil {
-                                coachSessionFocus = .automatic
-                            }
+                        .disabled(availableCoachSessionFocuses.count <= 1)
+                        .onChange(of: coachPlanScope) { _, _ in
+                            if !coachMultiDate && coachModeWeights.count > 1 { coachModeWeights = [:] }
+                            if !availableCoachSessionFocuses.contains(coachSessionFocus) { coachSessionFocus = .automatic }
                         }
                         Divider()
                         Text(ATHLTHLocalization.choose(english: "What do you want to improve?", norwegian: "Hva vil du bli bedre på?"))
@@ -4559,8 +4513,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 coachPlanScope = .selected
                 coachSessionFocus = .automatic
                 coachSessionGoal = ""
-                coachActivityMix = .inherit
-                coachMixPercent = 70
+                coachModeWeights = [:]
                 coachReturnToReview = reviewingGuidedDay
                 aiPlanAction = "fill"
                 showingGuidedAIConsent = true
@@ -5089,10 +5042,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         let scope = coachPlanScope
         let requestedFocus = coachSessionFocus
         let requestedGoal = coachSessionGoal
-        let mix = effectiveCoachMix
-        let isMultipleDates = scope != .selected || (coachFillScope?.count ?? 0) > 1
-        let activityWeights = (requestedFocus == .automatic || (isMultipleDates && (mix.mix.pair != nil || coachActivityMix != .inherit)))
-            ? mix.mix.weights(primaryPercent: mix.percent) : [:]
+        let activityWeights = requestedFocus == .automatic || !coachModeWeights.isEmpty
+            ? effectiveCoachModes : [:]
         let generatorFocus: ATHLTHCoachSessionFocus = activityWeights.count > 1 || !availableCoachSessionFocuses.contains(requestedFocus) ? .automatic : requestedFocus
         let resolvedFocus = activityWeights.count > 1 ? TrainingFocus.hybrid : generatorFocus.resolvedFocus(aiTrainingFocus)
         let requestedScope = coachReplacementKeys
@@ -5117,12 +5068,12 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         }
         let planningWeeks = (0..<weekCount).map { advancedWeekItems(for: $0) }
         var plannedMuscles: [Int: Set<String>] = [:]
-        var plannedKinds: [Int: [WorkoutKind]] = [:]
+        var plannedModes: [Int: [ATHLTHCoachMode]] = [:]
         for (week, days) in planningWeeks.enumerated() {
             for day in days {
                 let key = week * 7 + day.weekday
                 plannedMuscles[key] = ATHLTHCoachScheduleVariety.muscleKeys(day.workouts.flatMap(\.blocks))
-                plannedKinds[key] = day.workouts.map(\.kind)
+                plannedModes[key] = day.workouts.map { ATHLTHCoachMode.classify(blocks: $0.blocks, kind: $0.kind) }
             }
         }
         // Read already-available history only on a Coach request and only
@@ -5201,8 +5152,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     selectedDateKeys: trainingKeys, sessionFocus: generatorFocus,
                     replacingDateKeys: requestedScope,
                     plannedMusclesByDate: plannedMuscles, sessionGoal: requestedGoal,
-                    activityWeights: activityWeights, plannedKindsByDate: plannedKinds,
-                    recentCompletedSessions: recentSessions, recentCompletedMuscles: recentMuscles)
+                    recentCompletedSessions: recentSessions, recentCompletedMuscles: recentMuscles,
+                    modeWeights: activityWeights, plannedModesByDate: plannedModes)
             }
             guard !completedPlanCreation, (step == .week || step == .review),
                   session.signedIn, session.profile.userID == athleteID,
@@ -7486,8 +7437,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         coachPlanScope = coachRemainingKeys.isEmpty ? .entire : .remaining
         coachSessionFocus = .automatic
         coachSessionGoal = ""
-        coachActivityMix = .inherit
-        coachMixPercent = 70
+        coachModeWeights = [:]
         coachReturnToReview = returnToReview
         aiPlanAction = "fill"
         showingGuidedAIConsent = true
@@ -7555,8 +7505,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     coachPlanScope = .selected
                     coachSessionFocus = .automatic
                     coachSessionGoal = ""
-                    coachActivityMix = .inherit
-                    coachMixPercent = 70
+                    coachModeWeights = [:]
                     coachReturnToReview = true
                     aiPlanAction = "fill"
                     selectingCoachDays = false

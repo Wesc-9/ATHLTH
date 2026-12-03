@@ -94,6 +94,22 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertTrue(sequence.prefix(3).contains(.running))
     }
 
+    func testMultipleTrainingModesShareExactlyOneHundredPercent() {
+        let initial: [ATHLTHCoachMode: Int] = [.strength: 50, .running: 30, .cycling: 20]
+        let changed = ATHLTHCoachModeAllocation.setting(.strength, percent: 70, in: initial)
+        XCTAssertEqual(changed[.strength], 70)
+        XCTAssertEqual(changed.values.reduce(0, +), 100)
+        XCTAssertTrue(changed.values.allSatisfy { $0 > 0 })
+        let more = ATHLTHCoachModeAllocation.toggle(.mobility, in: changed)
+        XCTAssertEqual(more.count, 4)
+        XCTAssertEqual(more.values.reduce(0, +), 100)
+        let targets = ATHLTHCoachModeAllocation.targets(weights: initial, total: 10)
+        XCTAssertEqual(targets, [.strength: 5, .running: 3, .cycling: 2])
+        let remaining = ATHLTHCoachModeAllocation.remaining(weights: initial, existing: [.strength: 5, .running: 2], slots: 3)
+        XCTAssertEqual(remaining[.running], 1)
+        XCTAssertEqual(remaining[.cycling], 2)
+    }
+
     func testFourWeekAutofillProducesFourWeeksAndLeavesOtherDaysAsRest() throws {
         let proposal = try ATHLTHGuidedPlanAutofill.propose(
             aiDraft(weeks: 4),

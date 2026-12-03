@@ -77,6 +77,103 @@ struct AIProgramGoalInput: Codable, Hashable {
     }
 }
 
+/// Shared Coach activity identity. WorkoutKind alone cannot distinguish
+/// cycling, rowing and other tagged sports. Keep the universal engine schema.
+enum ATHLTHCoachMode: String, CaseIterable, Identifiable {
+    case strength, running, walking, cycling, rowing
+    case stairClimber = "stairclimber"
+    case hiit, circuit, functional, mobility, yoga, meditation, sports, other, custom
+
+    var id: String { rawValue }
+    var title: String {
+        if self == .custom { return ATHLTHLocalization.choose(english: "Custom / hybrid", norwegian: "Egendefinert / hybrid") }
+        return ATHLTHWorkoutSportMode(category: rawValue).title
+    }
+    var symbol: String {
+        self == .custom ? "slider.horizontal.3" : ATHLTHWorkoutSportMode(category: rawValue).systemImage
+    }
+    var requiresLibraryRecipe: Bool { [.hiit, .circuit, .functional, .sports, .other, .custom].contains(self) }
+
+    static func classify(blocks: [WorkoutTemplateBlock], kind: WorkoutKind) -> Self {
+        let profile = ATHLTHUnifiedActivityProfile(blocks: blocks, fallbackKind: kind)
+        let main = blocks.filter { $0.resolvedPhase == .main && !$0.isRestOrActiveRecovery }
+        let relevant = main.isEmpty ? blocks : main
+        if profile.category == "mobility" && relevant.contains(where: {
+            $0.wellnessKind == .yoga || $0.activityTag?.lowercased() == "yoga"
+        }) { return .yoga }
+        if profile.category == "recovery" && relevant.contains(where: { $0.wellnessKind == .meditation }) { return .meditation }
+        if profile.category == "treadmill" { return .running }
+        return Self(rawValue: profile.category) ?? .custom
+    }
+
+    static func classify(_ workout: PlannedSession) -> Self {
+        classify(blocks: workout.resolvedWorkoutBlocks, kind: workout.kind)
+    }
+}
+
+/// One reusable allocation policy for any number of selected training modes.
+/// Every selected mode has a positive share; rounding never loses a slot.
+enum ATHLTHCoachModeAllocation {
+    static func targets(weights: [ATHLTHCoachMode: Int], total: Int) -> [ATHLTHCoachMode: Int] {
+        let positive = weights.filter { $0.value > 0 }
+        let sum = positive.values.reduce(0, +)
+        guard total > 0, sum > 0 else { return [:] }
+        var result = positive.mapValues { total * $0 / sum }
+        let order = positive.keys.sorted {
+            let lhs = total * positive[$0, default: 0] % sum
+            let rhs = total * positive[$1, default: 0] % sum
+            if lhs != rhs { return lhs > rhs }
+            return $0.rawValue < $1.rawValue
+        }
+        for mode in order.prefix(total - result.values.reduce(0, +)) { result[mode, default: 0] += 1 }
+        return result
+    }
+
+    static func normalized(_ weights: [ATHLTHCoachMode: Int]) -> [ATHLTHCoachMode: Int] {
+        let positive = weights.filter { $0.value > 0 }
+        let remainder = targets(weights: positive, total: 100 - positive.count)
+        return positive.mapValues { _ in 1 }.merging(remainder) { $0 + $1 }
+    }
+
+    static func toggle(_ mode: ATHLTHCoachMode, in weights: [ATHLTHCoachMode: Int]) -> [ATHLTHCoachMode: Int] {
+        var result = weights
+        if result.removeValue(forKey: mode) == nil {
+            result[mode] = max(1, 100 / (result.count + 1))
+        }
+        return normalized(result)
+    }
+
+    static func setting(_ mode: ATHLTHCoachMode, percent: Int,
+                        in weights: [ATHLTHCoachMode: Int]) -> [ATHLTHCoachMode: Int] {
+        guard weights[mode] != nil, weights.count > 1 else { return weights }
+        let others = weights.filter { $0.key != mode }
+        let chosen = min(100 - others.count, max(1, percent))
+        let remainder = targets(weights: others, total: 100 - chosen - others.count)
+        var result = others.mapValues { _ in 1 }.merging(remainder) { $0 + $1 }
+        result[mode] = chosen
+        return result
+    }
+
+    static func remaining(weights: [ATHLTHCoachMode: Int], existing: [ATHLTHCoachMode: Int], slots: Int) -> [ATHLTHCoachMode: Int] {
+        let full = targets(weights: weights, total: slots + existing.values.reduce(0, +))
+        let deficits = full.map { ($0.key, max(0, $0.value - existing[$0.key, default: 0])) }
+        let desired = Dictionary(uniqueKeysWithValues: deficits)
+        return targets(weights: desired.values.contains(where: { $0 > 0 }) ? desired : weights, total: slots)
+    }
+
+    static func next(targets: [ATHLTHCoachMode: Int], counts: [ATHLTHCoachMode: Int], previous: ATHLTHCoachMode?) -> ATHLTHCoachMode? {
+        let total = targets.values.reduce(0, +)
+        let step = counts.values.reduce(0, +) + 1
+        return targets.keys.filter { counts[$0, default: 0] < targets[$0, default: 0] }.sorted {
+            let lhs = targets[$0, default: 0] * step - counts[$0, default: 0] * total
+            let rhs = targets[$1, default: 0] * step - counts[$1, default: 0] * total
+            if lhs != rhs { return lhs > rhs }
+            if ($0 == previous) != ($1 == previous) { return $0 != previous }
+            return $0.rawValue < $1.rawValue
+        }.first
+    }
+}
+
 /// Session-count distribution, not a percentage of minutes or intensity.
 enum ATHLTHCoachActivityMix: String, CaseIterable, Identifiable {
     case inherit, strength, running, walking, strengthRunning, strengthWalking, runningWalking
@@ -721,8 +818,13 @@ struct AIProgramDraftExercise: Codable, Hashable {
 
 private enum LocalPlanningRecipeError: LocalizedError {
     case noCompatibleRecipe
+    case missingMode(String)
 
     var errorDescription: String? {
+        if case .missingMode(let mode) = self {
+            return ATHLTHLocalization.choose(english: "No valid library workout for \(mode). Choose another mode or add an appropriate workout.", norwegian: "Ingen gyldig økt i biblioteket for \(mode). Velg en annen treningsform eller legg til en passende økt.")
+        }
+        return
         ATHLTHLocalization.choose(
             english: "No executable workout in the library matches your training focus and available equipment. Check the equipment or exercise selection.",
             norwegian: "Ingen gyldig treningsøkt i biblioteket passer treningsfokuset og tilgjengelig utstyr. Kontroller utstyr eller øvelsesvalg.")
@@ -750,7 +852,9 @@ final class AIProgramService {
         activityWeights: [WorkoutKind: Int] = [:],
         plannedKindsByDate: [Int: [WorkoutKind]] = [:],
         recentCompletedSessions: [(position: Int, sessions: [String])] = [],
-        recentCompletedMuscles: [Int: Set<String>] = [:]
+        recentCompletedMuscles: [Int: Set<String>] = [:],
+        modeWeights: [ATHLTHCoachMode: Int] = [:],
+        plannedModesByDate: [Int: [ATHLTHCoachMode]] = [:]
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
               (1...7).contains(request.sessionsPerWeek),
@@ -776,7 +880,10 @@ final class AIProgramService {
         let isWalking = focusKey == "walking"
         let isStrength = focusKey == "strength"
         let isMixed = focusKey == "hybrid" || focusKey == "generalfitness"
-        let distributed = activityWeights.filter { $0.value > 0 }
+        let distributed = (modeWeights.isEmpty
+            ? Dictionary(uniqueKeysWithValues: activityWeights.compactMap { pair in
+                ATHLTHCoachMode(rawValue: pair.key.rawValue).map { ($0, pair.value) }
+            }) : modeWeights).filter { $0.value > 0 }
 
         // Unstructured medical restrictions cannot be made safe by a generic
         // fallback. Ask the athlete to resolve them instead of inventing advice.
@@ -786,7 +893,7 @@ final class AIProgramService {
         func accepts(_ workout: PlannedSession) -> Bool {
             let kind = workout.kind
             if !distributed.isEmpty {
-                guard distributed[kind] != nil else { return false }
+                guard distributed[ATHLTHCoachMode.classify(workout)] != nil else { return false }
             } else {
                 if isRunning && kind != .running { return false }
                 if isWalking && kind != .walking { return false }
@@ -835,7 +942,7 @@ final class AIProgramService {
             var workout = source
             guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady,
                   accepts(workout), executable(workout) else { return }
-            let key = workout.kind.rawValue + ":" + ATHLTHExerciseReferenceResolver.key(workout.title)
+            let key = ATHLTHCoachMode.classify(workout).rawValue + ":" + ATHLTHExerciseReferenceResolver.key(workout.title)
             guard candidateKeys.insert(key).inserted else { return }
             candidates.append(workout)
             if composed { composedIDs.insert(workout.id) }
@@ -991,7 +1098,9 @@ final class AIProgramService {
         // movement. It is a fallback if no curated continuous recipe fits.
         let cardioKinds: [WorkoutKind] = distributed.isEmpty
             ? (isRunning ? [.running] : isWalking ? [.walking] : isMixed ? [.running, .walking] : [])
-            : [.running, .walking].filter { distributed[$0] != nil }
+            : [WorkoutKind.running, .walking].filter { kind in
+                ATHLTHCoachMode(rawValue: kind.rawValue).map { distributed[$0] != nil } ?? false
+            }
         for kind in cardioKinds where sessionFocus != .speed && excluded.isEmpty &&
             !candidates.contains(where: { $0.kind == kind }) {
             var workout = PlannedSession(id: UUID(),
@@ -1002,6 +1111,34 @@ final class AIProgramService {
                 targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
                 routeID: nil, exercises: [], notes: nil)
             workout.workoutBlocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+            append(workout)
+        }
+        // Timed modes already supported by the shared block engine. Do not
+        // fabricate a HIIT/circuit/sport prescription from a bare timer.
+        for mode in distributed.keys where !mode.requiresLibraryRecipe &&
+            ![ATHLTHCoachMode.strength, .running, .walking].contains(mode) &&
+            !candidates.contains(where: { ATHLTHCoachMode.classify($0) == mode }) &&
+            excluded.isEmpty {
+            let duration = [.mobility, .yoga, .meditation].contains(mode) ? min(minutes, 20) : minutes
+            var block = WorkoutTemplateBlock(sequence: 1, kind: .note, title: mode.title,
+                exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                durationSeconds: Double(duration * 60), targetWeightKilograms: nil,
+                loadNote: nil, notes: nil, phase: .main)
+            switch mode {
+            case .yoga: block.wellnessKind = .yoga
+            case .meditation: block.wellnessKind = .meditation
+            case .mobility: block.wellnessKind = .stretching
+            default: block.activityTag = mode.rawValue
+            }
+            let profile = ATHLTHUnifiedActivityProfile(blocks: [block])
+            var workout = PlannedSession(id: UUID(), title: mode.title,
+                kind: profile.workoutKind, scheduledStart: nil, durationMinutes: duration,
+                targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                routeID: nil, exercises: [], notes: ATHLTHLocalization.choose(
+                    english: "Comfortable, controlled effort. Adjust to experience and available equipment.",
+                    norwegian: "Komfortabel, kontrollert innsats. Tilpass til erfaring og tilgjengelig utstyr."))
+            workout.workoutBlocks = [block]
+            workout.workoutCategory = profile.category
             append(workout)
         }
         guard !candidates.isEmpty else { throw LocalPlanningRecipeError.noCompatibleRecipe }
@@ -1021,8 +1158,8 @@ final class AIProgramService {
             var balanced: [PlannedSession] = []
             let kinds = distributed.keys.sorted { $0.rawValue < $1.rawValue }
             for kind in kinds {
-                let compatible = candidates.filter { $0.kind == kind }
-                guard !compatible.isEmpty else { throw LocalPlanningRecipeError.noCompatibleRecipe }
+                let compatible = candidates.filter { ATHLTHCoachMode.classify($0) == kind }
+                guard !compatible.isEmpty else { throw LocalPlanningRecipeError.missingMode(kind.title) }
                 balanced.append(contentsOf: shortlist(compatible, limit: max(1, 24 / kinds.count)))
             }
             candidates = balanced
@@ -1079,15 +1216,18 @@ final class AIProgramService {
         })
         let daysEN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
         let daysNO = ["Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag", "Lørdag", "Søndag"]
-        var kindCounts: [WorkoutKind: Int] = [:]
-        for (key, kinds) in plannedKindsByDate where !replacingDateKeys.contains(key) {
-            for kind in kinds where distributed[kind] != nil { kindCounts[kind, default: 0] += 1 }
+        var kindCounts: [ATHLTHCoachMode: Int] = [:]
+        let existingModes = plannedModesByDate.isEmpty
+            ? plannedKindsByDate.mapValues { $0.compactMap { ATHLTHCoachMode(rawValue: $0.rawValue) } }
+            : plannedModesByDate
+        for (key, kinds) in existingModes where !replacingDateKeys.contains(key) {
+            for kind in kinds { kindCounts[kind, default: 0] += 1 }
         }
         let slots = selectedDateKeys?.count ?? request.weekCount * request.sessionsPerWeek
-        let quotas = ATHLTHCoachActivityQuota.remainingTargets(weights: distributed,
+        let quotas = ATHLTHCoachModeAllocation.remaining(weights: distributed,
             existing: kindCounts, slots: slots)
-        var generatedCounts: [WorkoutKind: Int] = [:]
-        var previousKind: WorkoutKind?
+        var generatedCounts: [ATHLTHCoachMode: Int] = [:]
+        var previousKind: ATHLTHCoachMode?
         var weeks: [AIProgramDraftWeek] = []
         for week in 0..<request.weekCount {
             let chosen: Set<Int>
@@ -1109,9 +1249,9 @@ final class AIProgramService {
                 var sessions: [AIProgramDraftSession] = []
                 if chosen.contains(weekday) {
                     let datePosition = position(week * 7 + weekday)
-                    let wanted = ATHLTHCoachActivityQuota.nextSpread(targets: quotas,
+                    let wanted = ATHLTHCoachModeAllocation.next(targets: quotas,
                         counts: generatedCounts, previous: previousKind)
-                    let eligibleIndices = selected.indices.filter { wanted == nil || selected[$0].kind == wanted }
+                    let eligibleIndices = selected.indices.filter { wanted == nil || ATHLTHCoachMode.classify(selected[$0]) == wanted }
                     let index = eligibleIndices.min { lhs, rhs in
                         func score(_ index: Int) -> Int {
                             let workout = selected[index]
@@ -1124,8 +1264,9 @@ final class AIProgramService {
                         return score(lhs) < score(rhs)
                     } ?? 0
                     let source = selected[index]
-                    generatedCounts[source.kind, default: 0] += 1
-                    previousKind = source.kind
+                    let selectedMode = ATHLTHCoachMode.classify(source)
+                    generatedCounts[selectedMode, default: 0] += 1
+                    previousKind = selectedMode
                     muscleHistory[datePosition, default: []].formUnion(candidateMuscles[index])
                     history.append((datePosition, [source.title + ": " +
                         source.resolvedWorkoutBlocks.map(\.title).joined(separator: ", ")]))
