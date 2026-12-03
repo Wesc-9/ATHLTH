@@ -82,7 +82,7 @@ struct AIProgramGoalInput: Codable, Hashable {
 /// the same deterministic decisions. Defaults are conservative product
 /// choices, not individualized medical prescriptions or research cutoffs.
 enum ATHLTHUniversalCoachPolicy {
-    static let evidenceVersion = "2026.12.v1"
+    static let evidenceVersion = "2026.12.v2"
 
     enum StrengthIntent: Equatable { case general, hypertrophy, maximalStrength }
     struct StrengthPrescription: Equatable {
@@ -139,6 +139,58 @@ enum ATHLTHUniversalCoachPolicy {
         return history.filter { abs($0 - position) == 1 }.count * 35
     }
 
+    /// Grouped strength work remains a native editable workout. The group
+    /// owns rounds, so independent sets must not multiply the actual dose.
+    static func groupedStrength(_ source: [WorkoutTemplateBlock],
+                                method: WorkoutBlockGroupKind,
+                                rounds: Int, restSeconds: Int) -> [WorkoutTemplateBlock] {
+        guard method == .circuit || method == .superset,
+              source.count >= method.minimumStrengthExercises,
+              (1...4).contains(rounds), (30...180).contains(restSeconds),
+              source.allSatisfy({ $0.kind == .exercise && ($0.repetitions ?? 0) > 0 }) else { return [] }
+        let id = UUID()
+        var members = source.enumerated().map { index, item -> WorkoutTemplateBlock in
+            var block = ATHLTHWorkoutPhasePlacement.renumbered(item, sequence: index + 1)
+            block.editorDragID = UUID()
+            block.phase = .main
+            block.setCount = nil
+            block.individualSetTargets = nil
+            block.restBetweenSetsSeconds = nil
+            block.groupID = id
+            block.groupKind = method
+            block.groupRounds = rounds
+            block.groupClockSeconds = nil
+            block.targetWeightKilograms = nil
+            block.repetitions = min(12, max(6, block.repetitions ?? 8))
+            block.targetEffortRPE = 6
+            return block
+        }
+        if rounds > 1 {
+            var pause = WorkoutTemplateBlock(sequence: members.count + 1, kind: .rest,
+                title: ATHLTHLocalization.choose(english: "Between rounds", norwegian: "Mellom runder"),
+                exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                durationSeconds: Double(restSeconds), targetWeightKilograms: nil,
+                loadNote: nil, notes: nil, phase: .main)
+            pause.groupID = id
+            pause.groupKind = method
+            pause.groupRounds = rounds
+            members.append(pause)
+        }
+        return members
+    }
+
+    static func methodPenalty(_ method: WorkoutBlockGroupKind?, intent: StrengthIntent,
+                              minutes: Int) -> Int {
+        guard let method else { return 0 }
+        if intent == .maximalStrength { return 65 }
+        switch method {
+        case .circuit: return intent == .general && minutes <= 35 ? -12 : 12
+        case .superset: return minutes <= 35 ? -8 : 4
+        case .emom, .amrap, .dropSet: return 18
+        case .intervals: return 0
+        }
+    }
+
     static func shorterReviewDuration(_ minutes: Int) -> Int? {
         guard minutes >= 20 else { return nil }
         return max(15, Int(Double(minutes) * 0.8))
@@ -175,12 +227,17 @@ enum ATHLTHCoachMode: String, CaseIterable, Identifiable {
     var symbol: String {
         self == .custom ? "slider.horizontal.3" : ATHLTHWorkoutSportMode(category: rawValue).systemImage
     }
-    var requiresLibraryRecipe: Bool { [.hiit, .circuit, .functional, .sports, .other, .custom].contains(self) }
+    var requiresLibraryRecipe: Bool { [.hiit, .functional, .sports, .other, .custom].contains(self) }
 
     static func classify(blocks: [WorkoutTemplateBlock], kind: WorkoutKind) -> Self {
         let profile = ATHLTHUnifiedActivityProfile(blocks: blocks, fallbackKind: kind)
         let main = blocks.filter { $0.resolvedPhase == .main && !$0.isRestOrActiveRecovery }
         let relevant = main.isEmpty ? blocks : main
+        let efforts = relevant.filter { $0.kind == .exercise }
+        if profile.category == "strength", !efforts.isEmpty,
+           efforts.allSatisfy({ $0.groupKind == .circuit && $0.groupID != nil }) {
+            return .circuit
+        }
         if profile.category == "mobility" && relevant.contains(where: {
             $0.wellnessKind == .yoga || $0.activityTag?.lowercased() == "yoga"
         }) { return .yoga }
@@ -981,10 +1038,19 @@ final class AIProgramService {
         if request.injurySafetyNotes?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false &&
             excluded.isEmpty { throw LocalPlanningRecipeError.unresolvedRestrictions }
 
+        // Circuit is a method of resistance training when not explicitly
+        // allocated its own share. Preserve separately selected circuit quotas.
+        func quotaMode(_ workout: PlannedSession) -> ATHLTHCoachMode {
+            let actual = ATHLTHCoachMode.classify(workout)
+            return actual == .circuit && distributed[.circuit] == nil && distributed[.strength] != nil
+                ? .strength : actual
+        }
+        let strengthIntent = ATHLTHUniversalCoachPolicy.intent(goal: trainingGoal + " " + sessionGoal)
+
         func accepts(_ workout: PlannedSession) -> Bool {
             let kind = workout.kind
             if !distributed.isEmpty {
-                guard distributed[ATHLTHCoachMode.classify(workout)] != nil else { return false }
+                guard distributed[quotaMode(workout)] != nil else { return false }
             } else {
                 if isRunning && kind != .running { return false }
                 if isWalking && kind != .walking { return false }
@@ -1075,7 +1141,7 @@ final class AIProgramService {
         // Compose independent recipes from the entire eligible library,
         // not just custom movements. Select complementary movement patterns,
         // keep exact library IDs, and use conservative editable prescriptions.
-        if (distributed.isEmpty ? (isStrength || isMixed) : distributed[.strength] != nil) {
+        if (distributed.isEmpty ? (isStrength || isMixed) : distributed[.strength] != nil || distributed[.circuit] != nil) {
             let eligible = library.filter { entry in
                 guard entry.exercise.snapshot.defaultStrengthTargetKind == .reps else { return false }
                 let gear = Set(entry.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key))
@@ -1128,7 +1194,7 @@ final class AIProgramService {
             let basePrescription = ATHLTHUniversalCoachPolicy.strengthPrescription(
                 intent: intent, hasRecordedExperience: provenExperience, compound: true, minutes: minutes)
             let budget = max(0, minutes * 60 - 240)
-            let maximumExercises = min(6, max(1, budget / basePrescription.estimatedSeconds))
+            let maximumExercises = min(6, max(distributed[.circuit] != nil && minutes >= 15 ? 3 : 1, budget / basePrescription.estimatedSeconds))
             let profiles: [ATHLTHCoachSessionFocus] = sessionFocus.isSpecific
                 ? [sessionFocus] : [.fullBody, .upperBody, .lowerBody]
             for profile in profiles {
@@ -1187,6 +1253,50 @@ final class AIProgramService {
                     ATHLTHUnifiedWorkout.apply(blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
                         title: workout.title, routeID: nil, estimatedMinutes: minutes, to: &workout)
                     append(workout, composed: true)
+
+                    // Compose only simple, controlled stations with verified
+                    // library identity. No speed/rep-to-failure instruction.
+                    // Longer-rest strength remains the primary maximal-strength method.
+                    let groupedPool = workout.resolvedWorkoutBlocks.filter { block in
+                        guard block.kind == .exercise, block.groupKind == nil else { return false }
+                        let name = ATHLTHExerciseReferenceResolver.key(block.title)
+                        return ["squat", "push up", "pushup", "row", "glute bridge", "step up", "dead bug", "bird dog", "lunge", "chest press", "pulldown", "leg press"].contains { name.contains($0) }
+                    }
+                    if profile == .fullBody, minutes >= 15,
+                       (strengthIntent != .maximalStrength || distributed[.circuit] != nil),
+                       groupedPool.count >= 3 {
+                        let stationCount = min(4, groupedPool.count)
+                        let rounds = provenExperience && minutes >= 24 ? 3 : 2
+                        let members = ATHLTHUniversalCoachPolicy.groupedStrength(
+                            Array(groupedPool.prefix(stationCount)), method: .circuit,
+                            rounds: rounds, restSeconds: 75)
+                        if !members.isEmpty {
+                            let estimate = Int(ceil(Double(rounds * stationCount * 65 + (rounds - 1) * 75 + 240) / 60))
+                            if estimate <= minutes {
+                                var circuit = workout
+                                circuit.id = UUID()
+                                circuit.title = ATHLTHLocalization.choose(english: "Controlled full-body circuit", norwegian: "Kontrollert fullkroppssirkel") + (variant == 0 ? " · A" : " · B")
+                                let title = circuit.title
+                                ATHLTHUnifiedWorkout.apply(blocks: members, title: title, routeID: nil, estimatedMinutes: estimate, to: &circuit)
+                                circuit.notes = ATHLTHLocalization.choose(
+                                    english: "Move between stations at a controlled pace; allow extra rest as needed. No racing or failure.",
+                                    norwegian: "Bytt øvelse i kontrollert tempo. Ta ekstra pause ved behov. Ingen kappløp eller trening til utmattelse.")
+                                append(circuit, composed: true)
+                            }
+                        }
+                    }
+                    if profile == .upperBody && minutes >= 15 && strengthIntent != .maximalStrength && groupedPool.count >= 2 {
+                        let members = ATHLTHUniversalCoachPolicy.groupedStrength(
+                            Array(groupedPool.prefix(2)), method: .superset, rounds: 2, restSeconds: 120)
+                        if !members.isEmpty {
+                            var paired = workout
+                            paired.id = UUID()
+                            paired.title = ATHLTHLocalization.choose(english: "Upper-body paired sets", norwegian: "Overkropp · supersett") + (variant == 0 ? " A" : " B")
+                            let title = paired.title
+                            ATHLTHUnifiedWorkout.apply(blocks: members, title: title, routeID: nil, estimatedMinutes: min(minutes, 15), to: &paired)
+                            append(paired, composed: true)
+                        }
+                    }
                 }
             }
         }
@@ -1254,7 +1364,7 @@ final class AIProgramService {
             var balanced: [PlannedSession] = []
             let kinds = distributed.keys.sorted { $0.rawValue < $1.rawValue }
             for kind in kinds {
-                let compatible = candidates.filter { ATHLTHCoachMode.classify($0) == kind }
+                let compatible = candidates.filter { quotaMode($0) == kind }
                 guard !compatible.isEmpty else { throw LocalPlanningRecipeError.missingMode(kind.title) }
                 balanced.append(contentsOf: shortlist(compatible, limit: max(1, 24 / kinds.count)))
             }
@@ -1298,7 +1408,8 @@ final class AIProgramService {
             workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise || $0.kind == .run }.map(\.title)
         }
         let candidateMuscles = selected.map { ATHLTHCoachScheduleVariety.muscleKeys($0.resolvedWorkoutBlocks) }
-        let candidateModes = selected.map { ATHLTHCoachMode.classify($0) }
+        let candidateModes = selected.map(quotaMode)
+        let candidateMethods = selected.map { $0.resolvedWorkoutBlocks.compactMap(\.groupKind).first }
         let candidateDemand = selected.map { ATHLTHUniversalCoachPolicy.isDemanding($0.resolvedWorkoutBlocks) }
         var demandHistory = Set(plannedDemandingKeys.filter { !replacingDateKeys.contains($0) }.map(position))
         let aerobicModes: Set<ATHLTHCoachMode> = [.running, .cycling, .rowing, .stairClimber, .walking]
@@ -1321,7 +1432,10 @@ final class AIProgramService {
             ? plannedKindsByDate.mapValues { $0.compactMap { ATHLTHCoachMode(rawValue: $0.rawValue) } }
             : plannedModesByDate
         for (key, kinds) in existingModes where !replacingDateKeys.contains(key) {
-            for kind in kinds { kindCounts[kind, default: 0] += 1 }
+            for kind in kinds {
+                let counted = kind == .circuit && distributed[.circuit] == nil && distributed[.strength] != nil ? ATHLTHCoachMode.strength : kind
+                kindCounts[counted, default: 0] += 1
+            }
         }
         let slots = selectedDateKeys?.count ?? request.weekCount * request.sessionsPerWeek
         let quotas = ATHLTHCoachModeAllocation.remaining(weights: distributed,
@@ -1351,7 +1465,7 @@ final class AIProgramService {
                     let datePosition = position(week * 7 + weekday)
                     let wanted = ATHLTHCoachModeAllocation.next(targets: quotas,
                         counts: generatedCounts, previous: previousKind)
-                    let eligibleIndices = selected.indices.filter { wanted == nil || ATHLTHCoachMode.classify(selected[$0]) == wanted }
+                    let eligibleIndices = selected.indices.filter { wanted == nil || candidateModes[$0] == wanted }
                     let index = eligibleIndices.min { lhs, rhs in
                         func score(_ index: Int) -> Int {
                             let workout = selected[index]
@@ -1360,6 +1474,7 @@ final class AIProgramService {
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
                                     at: datePosition, history: muscleHistory)
+                                + ATHLTHUniversalCoachPolicy.methodPenalty(candidateMethods[index], intent: strengthIntent, minutes: minutes)
                                 + ATHLTHUniversalCoachPolicy.nearbyDemandPenalty(
                                     demanding: candidateDemand[index], at: datePosition, history: demandHistory)
                                 + (aerobicModes.contains(candidateModes[index])
@@ -1370,7 +1485,7 @@ final class AIProgramService {
                         return score(lhs) < score(rhs)
                     } ?? 0
                     let source = selected[index]
-                    let selectedMode = ATHLTHCoachMode.classify(source)
+                    let selectedMode = candidateModes[index]
                     if candidateDemand[index] { demandHistory.insert(datePosition) }
                     generatedCounts[selectedMode, default: 0] += 1
                     previousKind = selectedMode
@@ -1389,8 +1504,11 @@ final class AIProgramService {
                     workout.workoutCategory = source.workoutCategory
                     if composedIDs.contains(source.id), workout.kind == .strength,
                        (week + 1).isMultiple(of: 4), var blocks = workout.workoutBlocks {
-                        for index in blocks.indices where blocks[index].kind == .exercise {
-                            if let count = blocks[index].setCount {
+                        for index in blocks.indices {
+                            if let rounds = blocks[index].groupRounds,
+                               blocks[index].groupKind == .circuit || blocks[index].groupKind == .superset {
+                                blocks[index].groupRounds = max(1, rounds - 1)
+                            } else if blocks[index].kind == .exercise, let count = blocks[index].setCount {
                                 blocks[index].setCount = max(1, count - 1)
                             }
                         }

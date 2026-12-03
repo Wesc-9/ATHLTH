@@ -162,6 +162,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @State private var coachSessionFocus: ATHLTHCoachSessionFocus = .automatic
     @State private var coachSessionGoal = ""
     @State private var coachModeWeights: [ATHLTHCoachMode: Int] = [:]
+    @State private var coachShowsAllModes = false
     @State private var coachReturnToReview = false
     @State private var firstGuidedWeekDecisionMade = false
     /// Index of the completed week awaiting a repeat/continue decision.
@@ -1311,103 +1312,181 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             }
             coachSessionFocus = .automatic
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: mode.symbol)
-                        .font(.system(size: 21, weight: .medium))
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    Spacer(minLength: 4)
-                    Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(chosen ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.secondary.opacity(0.45))
-                        .accessibilityHidden(true)
-                }
+            HStack(spacing: 8) {
+                Image(systemName: mode.symbol)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .frame(width: 23)
                 Text(mode.title)
-                    .font(.caption.weight(.semibold))
+                    .font(.subheadline.weight(chosen ? .semibold : .regular))
                     .foregroundStyle(ATHLTHTrainDesign.ink)
                     .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if chosen {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                }
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-            .background(chosen ? ATHLTHTrainDesign.paleGold.opacity(0.45) : ATHLTHTrainDesign.canvas,
-                        in: RoundedRectangle(cornerRadius: 13))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+            .background(chosen ? ATHLTHTrainDesign.paleGold.opacity(0.65) : ATHLTHTrainDesign.canvas,
+                        in: RoundedRectangle(cornerRadius: 11))
             .overlay {
-                RoundedRectangle(cornerRadius: 13)
-                    .strokeBorder(chosen ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.rule.opacity(0.35), lineWidth: chosen ? 1 : 0.6)
+                RoundedRectangle(cornerRadius: 11)
+                    .strokeBorder(chosen ? ATHLTHTrainDesign.bronze : Color.clear, lineWidth: 1)
             }
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
-    private var coachMixControls: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Text(ATHLTHLocalization.choose(english: "TRAINING DISTRIBUTION", norwegian: "TRENINGSFORDELING"))
-                .font(.caption2.weight(.semibold)).tracking(1.5)
+    private func coachBalanceColor(_ index: Int) -> Color {
+        [ATHLTHTrainDesign.bronze, Color(red: 0.69, green: 0.58, blue: 0.38),
+         Color(red: 0.82, green: 0.75, blue: 0.60), Color(red: 0.44, green: 0.40, blue: 0.34),
+         Color(red: 0.88, green: 0.82, blue: 0.70)][index % 5]
+    }
+
+    private func coachBalanceButton(_ mode: ATHLTHCoachMode, delta: Int) -> some View {
+        let current = coachModeWeights[mode, default: 1]
+        let limit = 100 - (coachModeWeights.count - 1)
+        return Button {
+            coachModeWeights = ATHLTHCoachModeAllocation.setting(mode, percent: current + delta, in: coachModeWeights)
+        } label: {
+            Image(systemName: delta < 0 ? "minus" : "plus")
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(ATHLTHTrainDesign.bronze)
-            Text(ATHLTHLocalization.choose(english: "Choose your activities", norwegian: "Hva vil du trene?"))
-                .font(.system(size: 23, weight: .semibold, design: .serif))
-                .foregroundStyle(ATHLTHTrainDesign.ink)
+                .frame(width: 44, height: 44)
+                .background(ATHLTHTrainDesign.canvas, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(delta < 0 ? current <= 1 : current >= limit)
+        .accessibilityLabel(ATHLTHLocalization.choose(
+            english: delta < 0 ? "Decrease " + mode.title : "Increase " + mode.title,
+            norwegian: delta < 0 ? "Reduser " + mode.title : "Øk " + mode.title))
+    }
+
+    private var coachMixControls: some View {
+        let primary: [ATHLTHCoachMode] = [.strength, .running, .walking, .cycling, .mobility, .circuit]
+        let visible = coachShowsAllModes ? ATHLTHCoachMode.allCases :
+            primary + ATHLTHCoachMode.allCases.filter { !primary.contains($0) && coachModeWeights[$0] != nil }
+        let ordered = ATHLTHCoachMode.allCases.filter { coachModeWeights[$0] != nil }
+        let count = max(0, guidedWeeklyTarget * weekCount)
+        let totals = ATHLTHCoachModeAllocation.targets(weights: coachModeWeights, total: count)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(ATHLTHLocalization.choose(english: "Training", norwegian: "Treningsinnhold"))
+                    .font(.system(size: 23, weight: .semibold, design: .serif))
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                Spacer()
+                if !ordered.isEmpty {
+                    Button(ATHLTHLocalization.choose(english: "Reset", norwegian: "Nullstill")) {
+                        coachModeWeights = [:]
+                        coachSessionFocus = .automatic
+                    }
+                    .font(.caption.weight(.medium)).tint(ATHLTHTrainDesign.bronze)
+                }
+            }
             Button {
                 coachModeWeights = [:]
                 coachSessionFocus = .automatic
             } label: {
-                HStack {
+                HStack(spacing: 10) {
                     Image(systemName: "sparkles").foregroundStyle(ATHLTHTrainDesign.bronze)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(ATHLTHLocalization.choose(english: "Let Coach choose", norwegian: "La Coach velge"))
+                        Text(ATHLTHLocalization.choose(english: "Recommended for me", norwegian: "Anbefalt for meg"))
                             .font(.subheadline.weight(.semibold))
-                        Text(ATHLTHLocalization.choose(english: "Use the plan's goals and preferences", norwegian: "Bruk planens mål og tidligere valg"))
+                        Text(ATHLTHLocalization.choose(english: "Coach uses your goals and plan preferences.", norwegian: "Coach bruker målene og valgene i planen."))
                             .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                     }
-                    Spacer()
-                    Image(systemName: coachModeWeights.isEmpty ? "checkmark.circle.fill" : "circle")
+                    Spacer(minLength: 4)
+                    Image(systemName: ordered.isEmpty ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(ATHLTHTrainDesign.bronze)
                 }
                 .padding(12)
-                .background(ATHLTHTrainDesign.paleGold.opacity(coachModeWeights.isEmpty ? 0.45 : 0.12),
+                .background(ordered.isEmpty ? ATHLTHTrainDesign.paleGold.opacity(0.52) : ATHLTHTrainDesign.canvas,
                             in: RoundedRectangle(cornerRadius: 13))
             }
             .buttonStyle(.plain)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], spacing: 8) {
-                ForEach(ATHLTHCoachMode.allCases) { mode in
-                    coachModeTile(mode)
-                }
+            Text(ATHLTHLocalization.choose(english: "Or select your activities", norwegian: "Eller velg treningsformer"))
+                .font(.caption.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.secondary)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 7)], spacing: 7) {
+                ForEach(visible) { mode in coachModeTile(mode) }
             }
-            if coachMultiDate && coachModeWeights.count > 1 {
-                let ordered = ATHLTHCoachMode.allCases.filter { coachModeWeights[$0] != nil }
-                let count = guidedWeeklyTarget * weekCount
-                let totals = ATHLTHCoachModeAllocation.targets(weights: coachModeWeights, total: count)
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(ATHLTHLocalization.choose(english: "Your balance", norwegian: "Din fordeling"))
+            Button {
+                coachShowsAllModes.toggle()
+            } label: {
+                HStack(spacing: 5) {
+                    Text(coachShowsAllModes
+                         ? ATHLTHLocalization.choose(english: "Show fewer", norwegian: "Vis færre")
+                         : ATHLTHLocalization.choose(english: "All activities", norwegian: "Alle treningsformer"))
+                    Image(systemName: coachShowsAllModes ? "chevron.up" : "chevron.down")
+                        .font(.caption2)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            if coachMultiDate && ordered.count > 1 {
+                Divider()
+                HStack {
+                    Text(ATHLTHLocalization.choose(english: "Training balance", norwegian: "Treningsbalanse"))
                         .font(.headline)
-                    ForEach(ordered) { mode in
-                        VStack(spacing: 4) {
-                            HStack {
-                                Label(mode.title, systemImage: mode.symbol)
-                                    .font(.subheadline.weight(.medium))
-                                Spacer()
-                                Text("\(coachModeWeights[mode, default: 0])%")
-                                    .font(.title3.weight(.semibold)).monospacedDigit()
-                                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                            }
-                            Slider(value: Binding(get: { Double(coachModeWeights[mode, default: 1]) }, set: {
-                                coachModeWeights = ATHLTHCoachModeAllocation.setting(mode, percent: Int($0), in: coachModeWeights)
-                            }), in: 1...Double(101 - coachModeWeights.count), step: 1)
-                            .tint(ATHLTHTrainDesign.bronze)
-                            .accessibilityLabel(mode.title)
-                            Text(ATHLTHLocalization.choose(english: "\(totals[mode, default: 0]) of \(count) target sessions", norwegian: "\(totals[mode, default: 0]) av \(count) ønskede økter"))
-                                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                    Spacer()
+                    Button(ATHLTHLocalization.choose(english: "Equal", norwegian: "Lik fordeling")) {
+                        coachModeWeights = ATHLTHCoachModeAllocation.normalized(
+                            Dictionary(uniqueKeysWithValues: ordered.map { ($0, 1) }))
+                    }
+                    .font(.caption.weight(.medium)).tint(ATHLTHTrainDesign.bronze)
+                }
+                GeometryReader { proxy in
+                    HStack(spacing: 2) {
+                        ForEach(Array(ordered.enumerated()), id: \.element) { pair in
+                            Rectangle()
+                                .fill(coachBalanceColor(pair.offset))
+                                .frame(width: max(0, proxy.size.width - CGFloat(ordered.count - 1) * 2)
+                                    * CGFloat(coachModeWeights[pair.element, default: 0]) / 100)
                         }
                     }
-                    Text(ATHLTHLocalization.choose(english: "Total 100%. Existing workouts and rounding may affect the actual mix.", norwegian: "Totalt 100 %. Eksisterende økter og avrunding kan påvirke faktisk fordeling."))
-                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    .clipShape(Capsule())
                 }
-                .padding(13)
-                .background(ATHLTHTrainDesign.paleGold.opacity(0.24), in: RoundedRectangle(cornerRadius: 13))
+                .frame(height: 10)
+                .accessibilityHidden(true)
+                ForEach(Array(ordered.enumerated()), id: \.element) { pair in
+                    let mode = pair.element
+                    HStack(spacing: 8) {
+                        Circle().fill(coachBalanceColor(pair.offset)).frame(width: 8, height: 8)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(mode.title).font(.subheadline.weight(.medium))
+                            Text(ATHLTHLocalization.choose(
+                                english: "About \(totals[mode, default: 0]) of \(count) sessions",
+                                norwegian: "Ca. \(totals[mode, default: 0]) av \(count) økter"))
+                                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                        }
+                        Spacer(minLength: 2)
+                        coachBalanceButton(mode, delta: -5)
+                        Text("\(coachModeWeights[mode, default: 0])%")
+                            .font(.subheadline.weight(.semibold)).monospacedDigit()
+                            .frame(minWidth: 39)
+                        coachBalanceButton(mode, delta: 5)
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAdjustableAction { direction in
+                        let current = coachModeWeights[mode, default: 1]
+                        switch direction {
+                        case .increment: coachModeWeights = ATHLTHCoachModeAllocation.setting(mode, percent: current + 5, in: coachModeWeights)
+                        case .decrement: coachModeWeights = ATHLTHCoachModeAllocation.setting(mode, percent: current - 5, in: coachModeWeights)
+                        @unknown default: break
+                        }
+                    }
+                }
+                Text(ATHLTHLocalization.choose(english: "100% of planned sessions. Coach accounts for existing workouts and rounding.", norwegian: "100 % av øktene. Coach tar hensyn til eksisterende økter og avrunding."))
+                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
             }
-            if coachModeWeights.keys.contains(where: \.requiresLibraryRecipe) {
-                Text(ATHLTHLocalization.choose(english: "Some modes require a compatible structured workout from the library.", norwegian: "Noen treningsformer krever en passende ferdig treningsøkt fra biblioteket."))
+            if ordered.contains(where: \.requiresLibraryRecipe) {
+                Text(ATHLTHLocalization.choose(english: "Some sport-specific modes need a compatible library workout.", norwegian: "Enkelte idrettsspesifikke treningsformer trenger en egnet økt fra biblioteket."))
                     .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
             }
         }

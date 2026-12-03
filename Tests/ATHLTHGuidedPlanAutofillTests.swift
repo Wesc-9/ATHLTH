@@ -126,6 +126,26 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertNil(policy.shorterReviewDuration(10))
     }
 
+    func testCoachNativeCircuitUsesRoundsInsteadOfMultiplyingSets() {
+        let stations = (1...3).map { i -> WorkoutTemplateBlock in
+            var block = WorkoutTemplateBlock(sequence: i, kind: .exercise, title: "Station \(i)",
+                exerciseSlug: nil, distanceMeters: nil, repetitions: 10, durationSeconds: nil,
+                targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+            block.setCount = 3
+            return block
+        }
+        let grouped = ATHLTHUniversalCoachPolicy.groupedStrength(stations, method: .circuit, rounds: 2, restSeconds: 75)
+        XCTAssertEqual(grouped.count, 4)
+        XCTAssertEqual(Set(grouped.compactMap(\.groupID)).count, 1)
+        XCTAssertTrue(grouped.allSatisfy { $0.groupRounds == 2 && $0.setCount == nil })
+        XCTAssertEqual(grouped.expandedForExecution().filter { $0.kind == .exercise }.count, 6)
+        XCTAssertEqual(grouped.expandedForExecution().filter { $0.kind == .rest }.count, 1)
+        XCTAssertEqual(ATHLTHCoachMode.classify(blocks: grouped, kind: .strength), .circuit)
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.groupedStrength(Array(stations.prefix(2)), method: .circuit, rounds: 2, restSeconds: 75).isEmpty)
+        XCTAssertGreaterThan(ATHLTHUniversalCoachPolicy.methodPenalty(.circuit, intent: .maximalStrength, minutes: 30),
+                             ATHLTHUniversalCoachPolicy.methodPenalty(.circuit, intent: .general, minutes: 30))
+    }
+
     func testFourWeekAutofillProducesFourWeeksAndLeavesOtherDaysAsRest() throws {
         let proposal = try ATHLTHGuidedPlanAutofill.propose(
             aiDraft(weeks: 4),

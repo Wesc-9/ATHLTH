@@ -1,6 +1,6 @@
 # ATHLTH Universal Coach — evidence and validation register
 
-Policy version: 2026.12.v1. Scope: general exercise planning for adults, not diagnosis, injury rehabilitation, or medical clearance. Review by qualified exercise professionals is pending. The numeric defaults and penalty weights are conservative product heuristics, not thresholds proven by the cited research.
+Policy version: 2026.12.v2. Scope: general exercise planning for adults, not diagnosis, injury rehabilitation, or medical clearance. Review by qualified exercise professionals is pending. The numeric defaults and penalty weights are conservative product heuristics, not thresholds proven by the cited research.
 
 ## Sources and implementation mapping
 
@@ -28,3 +28,9 @@ Policy version: 2026.12.v1. Scope: general exercise planning for adults, not dia
 - Proposal-level reasons tied to actual decision evidence, comparison of alternatives, explicit user approval of adaptations.
 - Integration of the shared service across Quick Train, Coach chat, competition and live workflows; avoid duplicate state or recording engines.
 - Test fixtures for beginner/experienced profiles, all modes, empty library, missing history, exclusions, irregular calendars and multi-device state. Run simulator and real-device tests. No claim of clinical or professional validation before external review.
+
+## v2 training methods
+
+- Ramos-Campo et al. (2021), resistance circuit training systematic review and meta-analysis: https://pubmed.ncbi.nlm.nih.gov/33924785/ — supports potential improvements in strength and cardiorespiratory fitness. Native grouped circuit candidates with controlled effort and recoveries; the exact rounds/rest are product heuristics, not a proven optimal dose.
+- HIIT vs continuous training meta-analysis (2026): https://pubmed.ncbi.nlm.nih.gov/41804294/ — protocols and individual goals matter. Do not use HIIT as a universal substitute for continuous training. EMOM, AMRAP and HIIT still need verified structured recipes and appropriate progression; no automatic all-out prescriptions.
+- Strength allocation includes resistance circuits unless separately selected; ordinary long-rest strength is preferred for maximal strength. Group rounds are not multiplied by independent sets.
