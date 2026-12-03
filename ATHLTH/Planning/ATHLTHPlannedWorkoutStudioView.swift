@@ -471,7 +471,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas).ignoresSafeArea())
                 .navigationTitle(ATHLTHLocalization.choose(
                     english: addPage == .trainingForms ? "Format" : addPage == .runningMode ? "Running mode" : addPage == .strengthMode ? "Strength mode" : addPage == .recovery ? "Recovery" : "Add to workout",
-                    norwegian: addPage == .trainingForms ? "Øktform" : addPage == .runningMode ? "Løpemodus" : addPage == .strengthMode ? "Styrkemodus" : addPage == .recovery ? "Pause" : "Legg til i økten"
+                    norwegian: addPage == .trainingForms ? "Format" : addPage == .runningMode ? "Løpemodus" : addPage == .strengthMode ? "Styrkemodus" : addPage == .recovery ? "Pause" : "Legg til i økten"
                 ))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -832,7 +832,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     }
 
     private var emptyWorkoutFormAction: some View {
-        emptyWorkoutAction(ATHLTHLocalization.choose(english: "Format", norwegian: "Øktform"),
+        emptyWorkoutAction(ATHLTHLocalization.choose(english: "Format", norwegian: "Format"),
             symbol: "square.stack.3d.up", identifier: activity == .strength ? "athlth-workout-add-strength-mode" : "athlth-workout-add-running-mode") { openAddPage(.trainingForms, phase: .main) }
     }
 
@@ -1868,14 +1868,14 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     @ViewBuilder
     private func trainingFormSection(for phase: WorkoutPhaseKind) -> some View {
         if advanced {
-            Text(ATHLTHLocalization.choose(english: "WORKOUT FORMATS", norwegian: "ØKTFORMER"))
+            Text(ATHLTHLocalization.choose(english: "WORKOUT FORMATS", norwegian: "FORMAT"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(bronze)
                 .padding(.top, 8)
                 .accessibilityAddTraits(.isHeader)
             trainingFormRows(for: phase)
         } else {
-            addPageRow(ATHLTHLocalization.choose(english: "Format", norwegian: "Øktform"),
+            addPageRow(ATHLTHLocalization.choose(english: "Format", norwegian: "Format"),
                        "square.stack.3d.up", page: .trainingForms)
                 .accessibilityIdentifier("athlth-studio-training-forms")
         }

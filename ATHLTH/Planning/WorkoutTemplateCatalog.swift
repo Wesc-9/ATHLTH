@@ -3069,7 +3069,7 @@ struct WorkoutTemplateLibraryView: View {
                     }
                 } label: {
                     Label(selectedStrengthStyle?.title ?? ATHLTHLocalization.choose(
-                        english: "Workout format", norwegian: "Øktform"), systemImage: "square.stack")
+                        english: "Workout format", norwegian: "Format"), systemImage: "square.stack")
                 }
                 Button {
                     showingExerciseFilter = true
@@ -8004,7 +8004,7 @@ struct WorkoutTemplateBuilderView: View {
                         persistWorkoutDraft()
                     }
                     .accessibilityIdentifier("athlth-basic-add-free-strength")
-                    basicAddAction(title: tr("Format", "Øktform"),
+                    basicAddAction(title: tr("Format", "Format"),
                         detail: tr("Intervals, circuits and more", "Intervaller, sirkeltrening og mer"),
                         symbol: "square.stack.3d.up", emphasized: false) {
                         selectedPhase = .main
@@ -10430,7 +10430,7 @@ struct WorkoutTemplateBuilderView: View {
                             DisclosureGroup(isExpanded: $showingPickerTrainingForms) {
                                 blockPickerTrainingFormRows
                             } label: {
-                                Label(tr("Format", "Øktform"), systemImage: "square.stack.3d.up")
+                                Label(tr("Format", "Format"), systemImage: "square.stack.3d.up")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(studioInk)
                                     .padding(.vertical, 12)
