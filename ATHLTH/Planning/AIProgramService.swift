@@ -1257,11 +1257,31 @@ final class AIProgramService {
                     // Compose only simple, controlled stations with verified
                     // library identity. No speed/rep-to-failure instruction.
                     // Longer-rest strength remains the primary maximal-strength method.
-                    let groupedPool = workout.resolvedWorkoutBlocks.filter { block in
-                        guard block.kind == .exercise, block.groupKind == nil else { return false }
-                        let name = ATHLTHExerciseReferenceResolver.key(block.title)
+                    // Choose simple complementary stations directly from
+                    // the eligible exercise library, rather than depending
+                    // on the preceding conventional recipe's exact picks.
+                    let simple = ordered.filter { entry in
+                        let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
                         return ["squat", "push up", "pushup", "row", "glute bridge", "step up", "dead bug", "bird dog", "lunge", "chest press", "pulldown", "leg press"].contains { name.contains($0) }
+                            && !["jump", "pistol", "single leg squat", "overhead squat", "explosive", "clap", "sprint"].contains { name.contains($0) }
                     }
+                    let stationPatterns = profile == .upperBody ? ["push", "pull"] : ["knee", "push", "pull", "hip"]
+                    var stations: [ExerciseLibraryEntry] = []
+                    for pattern in stationPatterns {
+                        let matching = simple.filter { movement($0) == pattern }
+                        if !matching.isEmpty { stations.append(matching[min(variant, matching.count - 1)]) }
+                    }
+                    let stationExercises = stations.map { entry in
+                        PlannedExercise(id: UUID(), exerciseID: entry.id,
+                            embeddedExercise: entry.exercise.snapshot, sets: 1, reps: 8,
+                            targetWeightKilograms: nil, targetRPE: 6, restSeconds: nil,
+                            notes: nil)
+                    }
+                    let stationWorkout = PlannedSession(id: UUID(), title: "Coach",
+                        kind: .strength, scheduledStart: nil, durationMinutes: minutes,
+                        targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                        routeID: nil, exercises: stationExercises, notes: nil)
+                    let groupedPool = ATHLTHUnifiedWorkout.editorBlocks(from: stationWorkout).filter { $0.kind == .exercise }
                     if profile == .fullBody, minutes >= 15,
                        (strengthIntent != .maximalStrength || distributed[.circuit] != nil),
                        groupedPool.count >= 3 {
@@ -1273,10 +1293,11 @@ final class AIProgramService {
                         if !members.isEmpty {
                             let estimate = Int(ceil(Double(rounds * stationCount * 65 + (rounds - 1) * 75 + 240) / 60))
                             if estimate <= minutes {
-                                var circuit = workout
-                                circuit.id = UUID()
-                                circuit.title = ATHLTHLocalization.choose(english: "Controlled full-body circuit", norwegian: "Kontrollert fullkroppssirkel") + (variant == 0 ? " · A" : " · B")
-                                let title = circuit.title
+                                let title = ATHLTHLocalization.choose(english: "Controlled full-body circuit", norwegian: "Kontrollert fullkroppssirkel") + (variant == 0 ? " · A" : " · B")
+                                var circuit = PlannedSession(id: UUID(), title: title,
+                                    kind: .strength, scheduledStart: nil, durationMinutes: estimate,
+                                    targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                                    routeID: nil, exercises: [], notes: nil)
                                 ATHLTHUnifiedWorkout.apply(blocks: members, title: title, routeID: nil, estimatedMinutes: estimate, to: &circuit)
                                 circuit.notes = ATHLTHLocalization.choose(
                                     english: "Move between stations at a controlled pace; allow extra rest as needed. No racing or failure.",
@@ -1289,10 +1310,11 @@ final class AIProgramService {
                         let members = ATHLTHUniversalCoachPolicy.groupedStrength(
                             Array(groupedPool.prefix(2)), method: .superset, rounds: 2, restSeconds: 120)
                         if !members.isEmpty {
-                            var paired = workout
-                            paired.id = UUID()
-                            paired.title = ATHLTHLocalization.choose(english: "Upper-body paired sets", norwegian: "Overkropp · supersett") + (variant == 0 ? " A" : " B")
-                            let title = paired.title
+                            let title = ATHLTHLocalization.choose(english: "Upper-body paired sets", norwegian: "Overkropp · supersett") + (variant == 0 ? " A" : " B")
+                            var paired = PlannedSession(id: UUID(), title: title,
+                                kind: .strength, scheduledStart: nil, durationMinutes: min(minutes, 15),
+                                targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                                routeID: nil, exercises: [], notes: nil)
                             ATHLTHUnifiedWorkout.apply(blocks: members, title: title, routeID: nil, estimatedMinutes: min(minutes, 15), to: &paired)
                             append(paired, composed: true)
                         }

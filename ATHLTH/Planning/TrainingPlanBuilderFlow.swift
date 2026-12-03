@@ -5370,6 +5370,20 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
                 ForEach(Array(section.blocks.enumerated()), id: \.offset) { pair in
                     VStack(alignment: .leading, spacing: 4) {
+                        if let method = pair.element.groupKind,
+                           pair.offset == 0 || section.blocks[pair.offset - 1].groupID != pair.element.groupID {
+                            HStack(spacing: 5) {
+                                Image(systemName: method.symbol)
+                                Text(method.title)
+                                if let clock = pair.element.groupClockSeconds, method.usesGroupClock {
+                                    Text("· \(Int(clock)) " + ATHLTHLocalization.choose(english: "sec", norwegian: "sek"))
+                                } else if let rounds = pair.element.groupRounds {
+                                    Text("· \(rounds) " + ATHLTHLocalization.choose(english: "rounds", norwegian: "runder"))
+                                }
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        }
                         Text(pair.element.title)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(ATHLTHTrainDesign.ink)

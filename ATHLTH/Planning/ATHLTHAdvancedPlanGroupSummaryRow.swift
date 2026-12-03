@@ -17,11 +17,18 @@ struct ATHLTHAdvancedPlanGroupSummaryRow: View {
     }
 
     private var subtitle: String {
-        if kind == .superset {
+        if kind.isStrengthGroup {
             let exercises = blocks.filter { $0.kind == .exercise }.count
             let rounds = blocks.first?.groupRounds ?? 1
-            return "\(exercises) " + tr("exercises", "øvelser") +
-                " · \(rounds) " + tr("rounds", "runder")
+            let base = "\(exercises) " + tr("exercises", "øvelser")
+            if kind == .amrap, let seconds = blocks.first?.groupClockSeconds {
+                return base + " · \(Int(seconds / 60)) min"
+            }
+            if kind == .emom, let seconds = blocks.first?.groupClockSeconds {
+                return base + " · \(Int(seconds)) " + tr("sec/station", "sek/stasjon")
+            }
+            if kind == .dropSet { return base }
+            return base + " · \(rounds) " + tr("rounds", "runder")
         }
         let steps = blocks.expandedForExecution()
         let efforts = steps.filter { $0.kind == .run && !$0.isActiveRecovery }.count
