@@ -117,8 +117,8 @@ jobs:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
-      ATHLTH_INTERNAL_ONCE_152: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release/v3.1.2' && github.event.before == 'ae4f6078bae3bc39a6441b515c267a80b7c72ad4' && github.event.head_commit.message == 'Release build 152 once for internal TestFlight' && github.run_attempt == 1 && '1' || '0' }}
-      ATHLTH_GARMIN_INTERNAL_TEST: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/release/v3.1.2' && github.event.before == 'ae4f6078bae3bc39a6441b515c267a80b7c72ad4' && github.event.head_commit.message == 'Release build 152 once for internal TestFlight' && github.run_attempt == 1) || (github.event_name == 'workflow_dispatch' && inputs.garmin_internal_test && github.ref == 'refs/heads/release/v3.0.3')) && '1' || '0' }}
+      ATHLTH_INTERNAL_ONCE_152: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release/v3.1.2' && github.event.before == 'aeea6f774877d79431c5c5b88afd394982897a86' && github.event.head_commit.message == 'Retry internal TestFlight build 152 without Garmin build flags' && github.run_attempt == 1 && '1' || '0' }}
+      ATHLTH_GARMIN_INTERNAL_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.garmin_internal_test && github.ref == 'refs/heads/release/v3.0.3' && '1' || '0' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -268,7 +268,7 @@ jobs:
         run: xcodegen generate
 
       - name: Verify internal-only TestFlight export option exists
-        if: env.ATHLTH_GARMIN_INTERNAL_TEST == '1'
+        if: env.ATHLTH_GARMIN_INTERNAL_TEST == '1' || env.ATHLTH_INTERNAL_ONCE_152 == '1'
         shell: bash
         run: |
           xcodebuild -help > "$RUNNER_TEMP/xcodebuild-help.txt" 2>&1 || true
@@ -556,7 +556,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ]; then
+          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ]; then
             /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$RUNNER_TEMP/ValidationExportOptions.plist"
             test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ValidationExportOptions.plist")" = true
           fi
@@ -686,7 +686,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ]; then
+          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ]; then
             /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$RUNNER_TEMP/ExportOptions.plist"
             test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ExportOptions.plist")" = true
           fi
@@ -762,7 +762,7 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = '3.1.2'
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" = '152'
           test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ExportOptions.plist")" = true
-          prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47089586572/jobs?per_page=100" --jq '[.jobs[].steps[]? | select(.name == "Upload to App Store Connect / TestFlight") | .conclusion]')
+          prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47091391535/jobs?per_page=100" --jq '[.jobs[].steps[]? | select(.name == "Upload to App Store Connect / TestFlight") | .conclusion]')
           test "$prior" = '["skipped"]'
           echo 'One-time, internal-only build 152; superseded run did not upload.'
 

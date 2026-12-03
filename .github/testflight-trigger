@@ -416,3 +416,5 @@ ATHLTH 3.1.2 build 152 — user-authorized TestFlight upload 2026-12-03 from 137
 ATHLTH 3.1.2 build 152 — authorized gated retry after correcting the real workout editor reopen regression to confirm the draft exit before asserting dismissal. Keep all eight reopen cycles and all five exact-commit release gates.
 
 ATHLTH 3.1.2 build 152 — explicitly authorized single internal-only upload. Retain signing, app and archive verification. Release acceptance checks continue independently and remain required for ordinary uploads.
+
+ATHLTH 3.1.2 build 152 — authorized retry of the single internal-only upload after separating Apple internal export from Garmin compilation. Previous run stopped before upload. Keep all signing and archive checks.
