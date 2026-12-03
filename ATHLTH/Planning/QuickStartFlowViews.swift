@@ -4409,10 +4409,6 @@ struct WalkQuickStartSheet: View {
     @State private var walkingRouteChoiceTouched = false
     @State private var showingAllWalkTypes = false
     @State private var showingWalkBuilder = false
-    @State private var showingWalkLibrary = false
-    @State private var openWalkBuilderAfterLibrary = false
-    @State private var walkExerciseEntry = false
-    @State private var walkContentType: ATHLTHQuickStartType = .workout
     @State private var customWalk: PlannedSession?
     @State private var walkRoutePhase: WorkoutPhaseKind?
     @State private var walkDraftID = UUID()
@@ -4628,62 +4624,20 @@ struct WalkQuickStartSheet: View {
                     }
                 }
             }
-            .sheet(isPresented: $showingWalkLibrary, onDismiss: {
-                if openWalkBuilderAfterLibrary {
-                    openWalkBuilderAfterLibrary = false
-                    showingWalkBuilder = true
-                }
-            }) {
-                NavigationStack {
-                    List {
-                        Section(ATHLTHLocalization.choose(english: "My workouts", norwegian: "Mine økter")) {
-                            let workouts = session.savedWorkoutTemplates.filter { validQuickWalk($0) }
-                            if workouts.isEmpty {
-                                Text(ATHLTHLocalization.choose(
-                                    english: "No saved walking workouts yet.", norwegian: "Du har ingen lagrede gåøkter ennå."))
-                                    .foregroundStyle(.secondary)
-                            }
-                            ForEach(workouts) { workout in
-                                Button {
-                                    selectWalkingWorkout(workout)
-                                    openWalkBuilderAfterLibrary = isAdvancedSetup
-                                    showingWalkLibrary = false
-                                } label: {
-                                    Label(workout.title, systemImage: "figure.walk")
-                                        .frame(minHeight: 44, alignment: .leading)
-                                }
-                            }
-                        }
-                        Button {
-                            openWalkBuilderAfterLibrary = true
-                            showingWalkLibrary = false
-                        } label: {
-                            Label(ATHLTHLocalization.choose(english: "Build your own workout", norwegian: "Bygg egen økt"), systemImage: "plus.circle")
-                        }
-                    }
-                    .navigationTitle(ATHLTHLocalization.choose(english: "Choose walking workout", norwegian: "Velg gåøkt"))
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { showingWalkLibrary = false }
-                        }
-                    }
-                }
-            }
             .sheet(isPresented: $showingWalkBuilder, onDismiss: {
                 walkRoutePhase = nil
-                walkExerciseEntry = false
             }) {
                 WorkoutTemplateBuilderView(
                     initialTitle: customWalk?.title ?? selectedWalkingRoute?.title ?? "",
                     initialBlocks: walkBuilderBlocks,
                     initialRouteID: customWalk?.routeID ?? selectedWalkingRoute?.id,
-                    initialPhase: walkExerciseEntry || walkRoutePhase == .warmup ? .main : nil,
+                    initialPhase: walkRoutePhase == .warmup ? .main : nil,
                     draftContext: "quick-walk-\(walkDraftID.uuidString)",
                     initialActivity: .walking,
                     initialStudioAdvanced: isAdvancedSetup,
                     onAddStandalone: { workout in
                         guard validQuickWalk(workout) else { return false }
-                        selectWalkingWorkout(workout, source: walkExerciseEntry ? .exercises : walkContentType)
+                        selectWalkingWorkout(workout)
                         return true
                     },
                     onValidateSave: { workout in
@@ -4833,9 +4787,8 @@ struct WalkQuickStartSheet: View {
         return []
     }
 
-    private func selectWalkingWorkout(_ workout: PlannedSession, source: ATHLTHQuickStartType = .workout) {
+    private func selectWalkingWorkout(_ workout: PlannedSession) {
         customWalk = workout
-        walkContentType = source
         selectedWalkingRoute = nil
         walkingRouteChoiceTouched = true
         showingAllWalkTypes = false
@@ -4870,7 +4823,7 @@ struct WalkQuickStartSheet: View {
                 activity: .walking, advanced: isAdvancedSetup,
                 selection: Binding(get: {
                     if selectedWalkingRoute != nil { return .route }
-                    if customWalk != nil { return walkContentType }
+                    if customWalk != nil { return .workout }
                     return .free
                 }, set: { _ in })
             ) { chosen in
@@ -4881,11 +4834,7 @@ struct WalkQuickStartSheet: View {
                     walkingRouteChoiceTouched = true
                     showingAllWalkTypes = false
                 case .route: showingWalkingRoutes = true
-                case .workout: showingWalkLibrary = true
-                case .exercises:
-                    walkExerciseEntry = true
-                    showingWalkBuilder = true
-                case .competition: break
+                case .competition, .workout, .exercises: break
                 }
             }
             if isAdvancedSetup && (selectedWalkingRoute != nil || customWalk != nil) {
@@ -4905,10 +4854,7 @@ struct WalkQuickStartSheet: View {
         let routes = records.filter { $0.itemType == .route }.compactMap { item in
             session.savedRoutes.first { $0.id.uuidString.lowercased() == item.itemID.lowercased() }
         }
-        let workouts = records.filter { $0.itemType == .workout }.compactMap { item in
-            session.savedWorkoutTemplates.first { $0.id.uuidString.lowercased() == item.itemID.lowercased() && validQuickWalk($0) }
-        }
-        if !routes.isEmpty || !workouts.isEmpty {
+        if !routes.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text(ATHLTHLocalization.choose(english: "Your favorites", norwegian: "Dine favoritter"))
                     .font(.headline)
@@ -4919,11 +4865,6 @@ struct WalkQuickStartSheet: View {
                         customWalk = nil
                         showingAllWalkTypes = false
                         walkingRouteChoiceTouched = true
-                    }
-                }
-                ForEach(Array(workouts.prefix(3))) { workout in
-                    ATHLTHSimpleFavoriteAction(title: workout.title, symbol: "list.bullet.clipboard") {
-                        selectWalkingWorkout(workout)
                     }
                 }
             }

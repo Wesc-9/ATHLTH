@@ -26,7 +26,7 @@ enum ATHLTHQuickStartActivity: Hashable, Identifiable {
     var types: [ATHLTHQuickStartType] {
         switch self {
         case .running: return [.free, .route, .workout, .exercises]
-        case .walking: return [.free, .route, .workout, .exercises]
+        case .walking: return [.free, .route]
         case .strength: return [.free, .workout, .exercises]
         }
     }
