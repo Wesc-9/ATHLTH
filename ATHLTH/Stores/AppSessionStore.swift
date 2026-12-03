@@ -3537,11 +3537,15 @@ final class AppSessionStore: ObservableObject {
 
     @discardableResult
     func applyCoachPlanProposal(
-        _ proposal: CoachPlanChangeProposal
+        _ proposal: CoachPlanChangeProposal,
+        healthWorkouts: [WorkoutSummary] = [],
+        strengthHistory: [StrengthWorkoutLog] = []
     ) -> Bool {
         guard var plan = trainingPlan(withID: proposal.planID),
               proposal.status == .proposed,
-              proposal.isStillValid(for: plan)
+              proposal.isStillValid(for: plan),
+              pendingCoachPlanProposal?.id == proposal.id,
+              proposal.changes.count == 1
         else {
             return false
         }
@@ -3596,14 +3600,37 @@ final class AppSessionStore: ObservableObject {
             return nil
         }
 
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        var changedWorkoutID: UUID?
         for change in proposal.changes {
+            guard change.kind == .moveWorkout || change.kind == .adjustDuration,
+                  let workoutID = change.sessionID,
+                  let location = sessionLocation(workoutID),
+                  let sourceDate = change.sourceDate,
+                  let source = dayLocation(for: sourceDate),
+                  source.week == location.week, source.day == location.day,
+                  calendar.startOfDay(for: sourceDate) >= today else { return false }
+            let current = plan.weeks[location.week].days[location.day].sessions[location.session]
+            guard !current.isExplicitRestDay, current.cancelledAt == nil, current.trainTogetherMode == nil,
+                  current.scheduledStart.map({ calendar.isDate($0, inSameDayAs: sourceDate) }) ?? true,
+                  recordedTimes(for: workoutID) == nil,
+                  linkedHealthWorkoutID(planID: plan.id, sessionID: workoutID) == nil,
+                  !isPlanSessionSkipped(planID: plan.id, sessionID: workoutID),
+                  !isPlanSessionCompleted(planID: plan.id, sessionID: workoutID,
+                    healthWorkouts: healthWorkouts, strengthHistory: strengthHistory)
+            else { return false }
+            changedWorkoutID = workoutID
             switch change.kind {
             case .moveWorkout:
                 guard let sessionID = change.sessionID,
                       let targetDate = change.targetDate,
                       let source = sessionLocation(sessionID),
-                      let target = dayLocation(for: targetDate)
-                else { continue }
+                      let target = dayLocation(for: targetDate),
+                      target.week == source.week, target.day != source.day,
+                      calendar.startOfDay(for: targetDate) > calendar.startOfDay(for: sourceDate),
+                      plan.weeks[target.week].days[target.day].sessions.isEmpty
+                else { return false }
 
                 var session = plan.weeks[source.week]
                     .days[source.day]
@@ -3663,10 +3690,8 @@ final class AppSessionStore: ObservableObject {
                       let location = sessionLocation(sessionID)
                 else { continue }
 
-                plan.weeks[location.week]
-                    .days[location.day]
-                    .sessions[location.session]
-                    .durationMinutes = min(max(duration, 10), 240)
+                guard let adjusted = ATHLTHCoachAdaptationPolicy.shorter(current, minutes: duration) else { return false }
+                plan.weeks[location.week].days[location.day].sessions[location.session] = adjusted
                 didChange = true
 
             case .adjustIntensity:
@@ -3749,6 +3774,10 @@ final class AppSessionStore: ObservableObject {
         )
 
         replaceTrainingPlan(plan)
+        if let changedWorkoutID,
+           let workout = plan.weeks.flatMap(\.days).flatMap(\.sessions).first(where: { $0.id == changedWorkoutID }) {
+            PlannedWorkoutReminderScheduler.sync(workout)
+        }
         pendingCoachPlanProposal = nil
         coachPlanAdaptationHistory.insert(record, at: 0)
         coachPlanAdaptationHistory = Array(

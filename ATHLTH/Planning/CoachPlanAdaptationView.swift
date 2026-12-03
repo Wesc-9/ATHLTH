@@ -5,10 +5,12 @@ struct CoachPlanAdaptationView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var goalStore: GoalStore
     @EnvironmentObject private var health: HealthKitManager
+    @EnvironmentObject private var strength: StrengthWorkoutStore
 
     @State private var userNotes = ""
     @State private var dailyFormAssessment: ATHLTHDailyFormPolicy.Assessment?
     @State private var isGenerating = false
+    @State private var isApplying = false
     @State private var errorMessage: String?
     @State private var infoMessage: String?
     @State private var appliedRecordID: UUID?
@@ -290,6 +292,27 @@ struct CoachPlanAdaptationView: View {
             .font(.caption)
             .foregroundStyle(ATHLTHTheme.mutedText)
 
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach([
+                    ATHLTHLocalization.choose(english: "I missed a workout", norwegian: "Jeg gikk glipp av en økt"),
+                    ATHLTHLocalization.choose(english: "Move a workout to another day", norwegian: "Flytt en økt til en annen dag"),
+                    ATHLTHLocalization.choose(english: "I need a shorter workout", norwegian: "Jeg trenger en kortere økt"),
+                    ATHLTHLocalization.choose(english: "I need a rest day today", norwegian: "Jeg trenger en hviledag i dag")
+                ], id: \.self) { option in
+                    Button { userNotes = option } label: {
+                        HStack {
+                            Text(option).font(.subheadline.weight(.medium))
+                            Spacer()
+                            Image(systemName: userNotes == option ? "checkmark.circle.fill" : "chevron.right")
+                        }
+                        .foregroundStyle(ATHLTHTrainDesign.ink)
+                        .padding(11)
+                        .background(ATHLTHTrainDesign.paleGold.opacity(userNotes == option ? 0.7 : 0.2), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
             TextEditor(text: $userNotes)
                 .frame(minHeight: 96)
                 .padding(10)
@@ -459,7 +482,7 @@ struct CoachPlanAdaptationView: View {
                 .buttonStyle(.bordered)
 
                 Button {
-                    apply(proposal)
+                    Task { await apply(proposal) }
                 } label: {
                     Label(
                         "Accept changes",
@@ -471,6 +494,10 @@ struct CoachPlanAdaptationView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(ATHLTHTheme.accentDeep)
+                .disabled(isApplying)
+            }
+            if let errorMessage {
+                Text(errorMessage).font(.caption).foregroundStyle(.red)
             }
         }
         .padding(17)
@@ -682,12 +709,16 @@ struct CoachPlanAdaptationView: View {
         )
 
         do {
-            let generated = try await service.generate(request: request)
+            let eligibleIDs = ATHLTHPlanReviewEligibility.editableIDs(
+                in: plan, store: session, healthWorkouts: health.workouts,
+                strengthHistory: strength.workoutHistory)
+            let generated = try await service.generate(request: request, plan: plan, eligibleIDs: eligibleIDs)
             guard session.signedIn, session.profile.userID == requestOwner else { return }
 
             guard !generated.changes.isEmpty else {
-                infoMessage =
-                    "ATHLTH Coach reviewed your plan and did not find a useful change to suggest right now."
+                infoMessage = ATHLTHLocalization.choose(
+                    english: "No suitable automatic edit found. Missed sessions are not automatically added back.",
+                    norwegian: "Fant ingen egnet automatisk endring. Uteblitte økter legges ikke automatisk inn på nytt.")
                 return
             }
 
@@ -702,22 +733,30 @@ struct CoachPlanAdaptationView: View {
         }
     }
 
-    private func apply(
-        _ proposal: CoachPlanChangeProposal
-    ) {
+    @MainActor
+    private func apply(_ proposal: CoachPlanChangeProposal) async {
+        guard !isApplying, session.signedIn else { return }
+        let owner = session.profile.userID
+        isApplying = true
         errorMessage = nil
         infoMessage = nil
-
-        guard session.applyCoachPlanProposal(proposal) else {
-            errorMessage =
-                "The plan changed after this proposal was created. Generate a fresh ATHLTH Coach review."
-            return
+        defer { isApplying = false }
+        do {
+            let history = health.hasRequestedAuthorization ? try await health.workoutHistory() : health.workouts
+            try Task.checkCancellation()
+            guard session.signedIn, session.profile.userID == owner else { return }
+            guard session.applyCoachPlanProposal(proposal, healthWorkouts: history,
+                                                  strengthHistory: strength.workoutHistory) else {
+                errorMessage = ATHLTHLocalization.choose(
+                    english: "The workout is no longer eligible or the plan changed. Nothing was saved.",
+                    norwegian: "Økten kan ikke lenger endres, eller planen er oppdatert. Ingenting ble lagret.")
+                return
+            }
+            appliedRecordID = session.coachPlanAdaptationHistory.first?.id
+            infoMessage = ATHLTHLocalization.choose(english: "Approved change saved.", norwegian: "Godkjent endring lagret.")
+        } catch is CancellationError {} catch {
+            errorMessage = ATHLTHLocalization.choose(english: "Could not verify workout history. Nothing was saved.", norwegian: "Kunne ikke kontrollere treningshistorikken. Ingenting ble lagret.")
         }
-
-        appliedRecordID =
-            session.coachPlanAdaptationHistory.first?.id
-        infoMessage =
-            "Changes applied. You can undo them below until the plan is edited again."
     }
 
     private func icon(

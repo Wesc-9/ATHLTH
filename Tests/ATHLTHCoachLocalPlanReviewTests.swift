@@ -3,6 +3,49 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHCoachLocalPlanReviewTests: XCTestCase {
+    func testAdaptationShortensActualContinuousBlockWithoutChangingIdentity() throws {
+        var workout = PlannedSession(id: UUID(), title: "Easy run", kind: .running,
+            scheduledStart: nil, durationMinutes: 40, targetDistanceKilometers: nil,
+            targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
+        var block = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Easy",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 2400,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+        workout.workoutBlocks = [block]
+        let edited = try XCTUnwrap(ATHLTHCoachAdaptationPolicy.shorter(workout, minutes: 32))
+        XCTAssertEqual(edited.id, workout.id)
+        XCTAssertEqual(edited.durationMinutes, 32)
+        XCTAssertEqual(edited.resolvedWorkoutBlocks.first?.durationSeconds, 1920)
+        block.distanceMeters = 5000
+        workout.workoutBlocks = [block]
+        XCTAssertNil(ATHLTHCoachAdaptationPolicy.shorter(workout, minutes: 32))
+        block.distanceMeters = nil
+        block.targetEffortRPE = 9
+        workout.workoutBlocks = [block]
+        XCTAssertNil(ATHLTHCoachAdaptationPolicy.shorter(workout, minutes: 32))
+        workout.workoutBlocks = [block, block]
+        XCTAssertNil(ATHLTHCoachAdaptationPolicy.shorter(workout, minutes: 32))
+    }
+
+    @MainActor func testAdaptationMoveUsesOnlyEligibleFutureSessionAndEmptyDay() throws {
+        let suite = "ATHLTHAdaptation.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AppSessionStore(defaults: defaults)
+        let today = Calendar.current.startOfDay(for: Date())
+        let plan = try XCTUnwrap(store.createTrainingPlan(title: "Adaptive", summary: "", weekCount: 1, startDate: today))
+        let workout = PlannedSession(id: UUID(), title: "Run", kind: .running,
+            scheduledStart: nil, durationMinutes: 30, targetDistanceKilometers: nil,
+            targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
+        store.addSession(workout, toDay: plan.weeks[0].days[0].id, inPlan: plan.id)
+        let saved = try XCTUnwrap(store.trainingPlan(withID: plan.id))
+        XCTAssertTrue(ATHLTHCoachAdaptationPolicy.candidates(in: saved, eligibleIDs: [], notes: "Flytt økt", now: today).isEmpty)
+        let change = try XCTUnwrap(ATHLTHCoachAdaptationPolicy.candidates(in: saved, eligibleIDs: [workout.id], notes: "Flytt økt", now: today).first)
+        XCTAssertEqual(change.kind, .moveWorkout)
+        XCTAssertEqual(change.sessionID, workout.id)
+        XCTAssertEqual(change.targetDate, Calendar.current.date(byAdding: .day, value: 1, to: today))
+        XCTAssertTrue(ATHLTHCoachAdaptationPolicy.candidates(in: saved, eligibleIDs: [workout.id], notes: "Jeg gikk glipp av en økt", now: today).isEmpty)
+    }
+
     func testReviewAndMoveIntentsDoNotConfusePlanCreation() {
         XCTAssertTrue(ATHLTHCoachLocalPlanReview.isReviewRequest("Gjennomgå treningsplanen min"))
         XCTAssertFalse(ATHLTHCoachLocalPlanReview.isReviewRequest("Lag en treningsplan"))

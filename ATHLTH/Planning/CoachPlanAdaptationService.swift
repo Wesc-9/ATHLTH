@@ -50,6 +50,116 @@ private struct CoachPlanAdaptationDraftChange: Decodable {
     let intensityNote: String?
 }
 
+/// Shared deterministic adaptation policy. A missing recording is not proof
+/// of a missed session. Never add an unrequested catch-up workout.
+enum ATHLTHCoachAdaptationPolicy {
+    static func shorter(_ workout: PlannedSession, minutes: Int) -> PlannedSession? {
+        guard [.running, .walking].contains(workout.kind),
+              !workout.isExplicitRestDay, workout.cancelledAt == nil,
+              workout.trainTogetherMode == nil, workout.routeID == nil,
+              workout.targetDistanceKilometers == nil,
+              workout.ghostTargetDurationSeconds == nil,
+              workout.runningWorkout == nil, workout.runningWorkouts?.isEmpty != false,
+              workout.exercises.isEmpty,
+              let previous = workout.durationMinutes, minutes >= 10,
+              minutes < previous else { return nil }
+        var edited = workout
+        let blocks = workout.resolvedWorkoutBlocks
+        if !blocks.isEmpty {
+            guard blocks.count == 1, var block = blocks.first,
+                  block.kind == .run, block.groupID == nil, block.groupKind == nil,
+                  block.resolvedPhase == .main, block.distanceMeters == nil,
+                  !ATHLTHUniversalCoachPolicy.isDemanding(blocks),
+                  let seconds = block.durationSeconds, seconds.isFinite,
+                  abs(seconds - Double(previous) * 60) <= 60,
+                  Double(minutes) * 60 < seconds else { return nil }
+            block.durationSeconds = Double(minutes) * 60
+            edited.workoutBlocks = [block]
+        } else {
+            guard workout.targetPaceSecondsPerKilometer == nil else { return nil }
+        }
+        edited.durationMinutes = minutes
+        return edited
+    }
+
+    struct Day {
+        let week: Int
+        let date: Date
+        let sessions: [PlannedSession]
+    }
+
+    static func candidates(in plan: TrainingPlan, eligibleIDs: Set<UUID>,
+                           notes: String, now: Date = Date(),
+                           calendar: Calendar = .current) -> [CoachPlanChange] {
+        func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+        guard let start = plan.startDate else { return [] }
+        let text = notes.lowercased()
+        let lighter = ["shorter", "reduce", "less", "easier", "lighter", "kortere", "reduser", "roligere", "lettere", "mindre"].contains { text.contains($0) }
+        let rest = ["recovery day", "rest day", "hviledag", "sykdom", "illness"].contains { text.contains($0) }
+        let move = ["move ", "reschedule", "postpone", "flytt", "utsett", "busy", "travel", "travelt", "reise"].contains { text.contains($0) }
+        let missed = ["missed", "skipped", "gikk glipp", "ikke gjennomført", "uteblitt", "hoppet over"].contains { text.contains($0) }
+        let today = calendar.startOfDay(for: now)
+        let all: [Day] = plan.weeks.enumerated().flatMap { week, item in
+            item.days.compactMap { day -> Day? in
+                guard (1...7).contains(day.dayIndex),
+                      let date = calendar.date(byAdding: .day, value: week * 7 + day.dayIndex - 1,
+                                               to: calendar.startOfDay(for: start)) else { return nil }
+                return Day(week: week, date: date, sessions: day.sessions)
+            }
+        }.sorted { $0.date < $1.date }
+        var results: [CoachPlanChange] = []
+        for day in all.filter({ $0.date >= today }).prefix(7) {
+            for workout in day.sessions where eligibleIDs.contains(workout.id) {
+                guard !workout.isExplicitRestDay, workout.cancelledAt == nil, workout.trainTogetherMode == nil,
+                      workout.scheduledStart.map({ calendar.isDate($0, inSameDayAs: day.date) }) ?? true else { continue }
+                if lighter && !rest, let duration = workout.durationMinutes,
+                   let shortened = ATHLTHUniversalCoachPolicy.shorterReviewDuration(duration),
+                   shorter(workout, minutes: shortened) != nil {
+                    results.append(CoachPlanChange(kind: .adjustDuration, sessionID: workout.id,
+                        sourceDate: day.date, title: workout.title,
+                        summary: "\(duration) → \(shortened) min",
+                        reason: tr("Shortens the actual continuous workout.", "Forkorter selve den sammenhengende økten."),
+                        durationMinutes: shortened))
+                }
+                guard move || rest || missed else { continue }
+                if rest && day.date != today { continue }
+                let blocks = workout.resolvedWorkoutBlocks
+                let demanding = ATHLTHUniversalCoachPolicy.isDemanding(blocks)
+                let muscles = ATHLTHCoachScheduleVariety.muscleKeys(blocks)
+                func crowding(at date: Date) -> Int {
+                    var result = 0
+                    for neighbor in all where abs(calendar.dateComponents([.day], from: date, to: neighbor.date).day ?? 99) == 1 {
+                        for other in neighbor.sessions where other.id != workout.id && !other.isExplicitRestDay && other.cancelledAt == nil {
+                            let otherBlocks = other.resolvedWorkoutBlocks
+                            result += muscles.intersection(ATHLTHCoachScheduleVariety.muscleKeys(otherBlocks)).count * 5
+                            if demanding && ATHLTHUniversalCoachPolicy.isDemanding(otherBlocks) { result += 30 }
+                            if workout.kind == other.kind && [.running, .strength].contains(workout.kind) { result += 5 }
+                        }
+                    }
+                    return result
+                }
+                let before = crowding(at: day.date)
+                let targets = all.filter {
+                    $0.week == day.week && $0.date > day.date && $0.sessions.isEmpty &&
+                    crowding(at: $0.date) <= before && (!missed || move || rest || crowding(at: $0.date) < before)
+                }.sorted { lhs, rhs in
+                    let l = crowding(at: lhs.date), r = crowding(at: rhs.date)
+                    return l == r ? lhs.date < rhs.date : l < r
+                }
+                if let target = targets.first {
+                    results.append(CoachPlanChange(kind: .moveWorkout, sessionID: workout.id,
+                        sourceDate: day.date, targetDate: target.date, title: workout.title,
+                        summary: tr("Move to \(target.date.formatted(date: .abbreviated, time: .omitted))",
+                                    "Flytt til \(target.date.formatted(date: .abbreviated, time: .omitted))"),
+                        reason: tr("Empty day in the same week, without increasing the adjacent-load score. No catch-up workout is added.",
+                                   "En tom dag i samme uke, uten økning i beregnet belastning på tilstøtende dager. Ingen ekstra økt legges inn.")))
+                }
+            }
+        }
+        return Array(results.prefix(24))
+    }
+}
+
 @MainActor
 final class CoachPlanAdaptationService {
     private let client: SupabaseClient
@@ -59,52 +169,22 @@ final class CoachPlanAdaptationService {
     }
 
     func generate(
-        request: CoachPlanAdaptationRequest
+        request: CoachPlanAdaptationRequest,
+        plan: TrainingPlan? = nil,
+        eligibleIDs: Set<UUID> = []
     ) async throws -> CoachPlanChangeProposal {
-        // Restrict edits to future, existing sessions. Do not generate a
-        // replacement exercise or change training intensity from free text.
-        let notes = request.userNotes.lowercased()
-        let asksForLess = ["shorter", "reduce", "less", "easier", "lighter",
-                           "kortere", "reduser", "roligere", "lettere", "mindre"]
-            .contains { notes.contains($0) }
-        let dayFormatter = DateFormatter()
-        dayFormatter.calendar = Calendar(identifier: .gregorian)
-        dayFormatter.locale = Locale(identifier: "en_US_POSIX")
-        dayFormatter.dateFormat = "yyyy-MM-dd"
-        let future = request.days.filter { ($0.date ?? "") >= request.today }.sorted {
-            ($0.date ?? "") < ($1.date ?? "")
-        }
-        var candidates: [CoachPlanChange] = []
-        if asksForLess {
-            for day in future.prefix(7) {
-                for workout in day.sessions {
-                    guard let duration = workout.durationMinutes,
-                          let shortened = ATHLTHUniversalCoachPolicy.shorterReviewDuration(duration) else { continue }
-                    candidates.append(CoachPlanChange(
-                        kind: .adjustDuration, sessionID: workout.id,
-                        sourceDate: day.date.flatMap { dayFormatter.date(from: $0) },
-                        title: workout.title,
-                        summary: ATHLTHLocalization.choose(
-                            english: "Review a shorter scheduled duration: \(shortened) min",
-                            norwegian: "Vurder kortere planlagt varighet: \(shortened) min"),
-                        reason: ATHLTHLocalization.choose(
-                            english: "Requested a lighter or shorter schedule. Review the actual exercise prescription separately.",
-                            norwegian: "Du ba om en lettere eller kortere plan. Kontroller selve øktinnholdet separat."),
-                        durationMinutes: shortened))
-                }
-            }
-        }
-        candidates = Array(candidates.prefix(24))
-        let labels = candidates.map { $0.title + " · " + $0.summary }
-        let ranked = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: labels, context: ATHLTHUniversalCoachPolicy.rankingContext + " " + request.userNotes)
-        let chosen = (ranked ?? Array(candidates.indices)).first.map { [candidates[$0]] } ?? []
+        let candidates: [CoachPlanChange]
+        if let plan, plan.id == request.planID, plan.version == request.planVersion {
+            candidates = ATHLTHCoachAdaptationPolicy.candidates(in: plan, eligibleIDs: eligibleIDs, notes: request.userNotes)
+        } else { candidates = [] }
+        try Task.checkCancellation()
         return CoachPlanChangeProposal(
             planID: request.planID, planVersion: request.planVersion,
             headline: ATHLTHLocalization.choose(english: "Local plan review", norwegian: "Lokal plangjennomgang"),
             rationale: ATHLTHLocalization.choose(
-                english: "Only existing workouts are eligible. Review any change before accepting.",
-                norwegian: "Kun eksisterende økter kan endres. Kontroller endringen før du godkjenner."),
-            changes: chosen)
+                english: "Completed and past workouts remain unchanged. Review the actual change before accepting.",
+                norwegian: "Gjennomførte og tidligere økter beholdes. Kontroller den faktiske endringen før du godkjenner."),
+            changes: Array(candidates.prefix(1)))
     }
 
     static func makeRequest(

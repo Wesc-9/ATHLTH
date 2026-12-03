@@ -53,3 +53,8 @@ Policy version: 2026.12.v5. Scope: general exercise planning for adults, not dia
 - Optional bike HIIT uses explicit stationary cycling equipment and recent cycling exposure, real timed warmup/efforts/active recoveries/cooldown; no max HR or invented pace. Protocol, effort and experience thresholds are conservative product heuristics. Actual clinical and device validation remains pending.
 
 - The plan editor explicitly asks for stationary-bike access when HIIT is selected. Confirmation is scoped to the current Coach request and is not inferred from a generic gym selection.
+
+## Adaptive plan review — guarded edits
+
+- Shared deterministic adaptation policy: same-week moves to an empty later day without increasing the policy's adjacent-load score, or genuine shortening of a simple continuous time-based run/walk. No truncation of intervals, strength, distance or route workouts. No inference of missed training from absent history, no automatic catch-up, past sessions unchanged.
+- Explicit approval rechecks plan version, account, recorded/completed/skipped/linked state and target availability. Current proposals support only these verified edits. Strength/load adaptation, cross-week missed-session compensation and independent validation remain open.
