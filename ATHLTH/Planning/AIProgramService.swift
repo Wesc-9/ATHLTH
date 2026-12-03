@@ -77,6 +77,98 @@ struct AIProgramGoalInput: Codable, Hashable {
     }
 }
 
+/// Explicit scope-specific training preference, not a replacement for the
+/// athlete's weekly frequency, availability or equipment constraints.
+enum ATHLTHCoachSessionFocus: String, CaseIterable, Identifiable {
+    case automatic, strength, fullBody, upperBody, lowerBody, chest, back, shoulders, arms, glutes, core
+    case running, endurance, speed, walking
+
+    var id: String { rawValue }
+    var title: String {
+        let names: (String, String)
+        switch self {
+        case .automatic: names = ("Let Coach choose", "La Coach velge")
+        case .strength: names = ("Strength", "Styrke")
+        case .fullBody: names = ("Full body", "Fullkropp")
+        case .upperBody: names = ("Upper body", "Overkropp")
+        case .lowerBody: names = ("Lower body", "Underkropp / bein")
+        case .chest: names = ("Chest & triceps", "Bryst og triceps")
+        case .back: names = ("Back & biceps", "Rygg og biceps")
+        case .shoulders: names = ("Shoulders", "Skuldre")
+        case .arms: names = ("Arms", "Armer")
+        case .glutes: names = ("Glutes & hamstrings", "Sete og bakside lår")
+        case .core: names = ("Core & stability", "Mage og kjerne")
+        case .running: names = ("Running", "Løping")
+        case .endurance: names = ("Running endurance", "Utholdenhet / rolig løping")
+        case .speed: names = ("Running speed", "Fart / intervall")
+        case .walking: names = ("Walking", "Gåing")
+        }
+        return ATHLTHLocalization.choose(english: names.0, norwegian: names.1)
+    }
+
+    func resolvedFocus(_ fallback: TrainingFocus) -> TrainingFocus {
+        switch self {
+        case .automatic: return fallback
+        case .running, .endurance, .speed: return .running
+        case .walking: return .walking
+        default: return .strength
+        }
+    }
+
+    var isSpecific: Bool {
+        ![Self.automatic, .strength, .running, .walking].contains(self)
+    }
+
+    func matches(_ blueprint: TrainingPlanCatalogSessionBlueprint) -> Bool {
+        switch self {
+        case .fullBody: return [.fullBodyA, .fullBodyC, .home].contains(blueprint)
+        case .upperBody: return [.upperBody, .push, .pull].contains(blueprint)
+        case .lowerBody: return [.lowerBody, .legs, .quads, .glutes].contains(blueprint)
+        case .chest: return [.chest, .push].contains(blueprint)
+        case .back: return [.back, .pull].contains(blueprint)
+        case .shoulders: return blueprint == .shouldersCore
+        case .arms: return blueprint == .arms
+        case .glutes: return blueprint == .glutes
+        case .core: return [.core, .shouldersCore].contains(blueprint)
+        case .endurance: return [.easyRun, .longRun].contains(blueprint)
+        case .speed: return [.intervalRun, .tempoRun, .hillRun].contains(blueprint)
+        default: return true
+        }
+    }
+}
+
+/// Rank validated candidates against actual dated workout history. Penalize
+/// nearby repetition rather than forcing variation even when the focus has
+/// only one safe recipe. Calendar positions are relative to plan start.
+enum ATHLTHCoachScheduleVariety {
+    static func position(key: Int, startWeekday: Int) -> Int {
+        let day = (key - 1) % 7 + 1
+        return ((key - 1) / 7) * 7 + (day - startWeekday + 7) % 7
+    }
+
+    static func penalty(title: String, exerciseNames: [String], at position: Int,
+                        history: [(position: Int, sessions: [String])]) -> Int {
+        let titleKey = ATHLTHExerciseReferenceResolver.key(title)
+        let names = Set(exerciseNames.map(ATHLTHExerciseReferenceResolver.key).filter { !$0.isEmpty })
+        var total = 0
+        for day in history {
+            let distance = abs(day.position - position)
+            guard distance > 0, distance <= 7 else { continue }
+            for session in day.sessions {
+                let existingTitle = String(session.split(separator: ":", maxSplits: 1).first ?? "")
+                if ATHLTHExerciseReferenceResolver.key(existingTitle) == titleKey {
+                    total += distance <= 2 ? 100 : 18
+                }
+                if distance <= 2 {
+                    let normalized = ATHLTHExerciseReferenceResolver.key(session)
+                    total += names.filter { normalized.contains($0) }.count * (distance == 1 ? 12 : 4)
+                }
+            }
+        }
+        return total
+    }
+}
+
 struct AIProgramExistingDay: Codable, Hashable {
     let weekNumber: Int
     let dayIndex: Int
@@ -525,7 +617,9 @@ final class AIProgramService {
     func generate(
         _ request: AIProgramRequest, library: [ExerciseLibraryEntry],
         savedWorkouts: [PlannedSession], focus: TrainingFocus,
-        gymAvailable: Bool, allowedEquipment: Set<String> = [], selectedDateKeys: Set<Int>? = nil
+        gymAvailable: Bool, allowedEquipment: Set<String> = [], selectedDateKeys: Set<Int>? = nil,
+        sessionFocus: ATHLTHCoachSessionFocus = .automatic,
+        replacingDateKeys: Set<Int> = []
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
               (1...7).contains(request.sessionsPerWeek),
@@ -546,7 +640,7 @@ final class AIProgramService {
             return true
         }
         let minutes = min(180, max(5, request.sessionDurationMinutes))
-        let focusKey = focus.rawValue.lowercased()
+        let focusKey = sessionFocus.resolvedFocus(focus).rawValue.lowercased()
         let isRunning = focusKey == "running"
         let isWalking = focusKey == "walking"
         let isStrength = focusKey == "strength"
@@ -607,7 +701,9 @@ final class AIProgramService {
             candidates.append(workout)
         }
         // Approved published recipe families plus the athlete's own workouts.
-        for workout in savedWorkouts.prefix(40) { append(workout) }
+        if !sessionFocus.isSpecific {
+            for workout in savedWorkouts.prefix(40) { append(workout) }
+        }
         let catalogChoices: [(String, TrainingPlanCatalogSessionBlueprint)] = [
             ("race-5k-speed", .easyRun),
             ("walking-strength-foundation", .walking),
@@ -619,15 +715,25 @@ final class AIProgramService {
             ("focus-quadriceps", .quads),
             ("strength-ppl-3", .push),
             ("strength-ppl-3", .pull),
-            ("strength-ppl-3", .legs)
+            ("strength-ppl-3", .legs),
+            ("focus-chest-triceps", .chest),
+            ("focus-back-biceps", .back),
+            ("focus-shoulders", .shouldersCore),
+            ("focus-glutes-hamstrings", .glutes),
+            ("focus-arms", .arms),
+            ("focus-core-stability", .core),
+            ("race-5k-speed", .intervalRun),
+            ("race-10k-prep", .tempoRun),
+            ("race-half-marathon", .longRun),
+            ("trail-hills-foundation", .hillRun)
         ]
-        for (slug, blueprint) in catalogChoices {
+        for (slug, blueprint) in catalogChoices where sessionFocus.matches(blueprint) {
             guard let entry = ATHLTHCuratedTrainingPlans.entries.first(where: { $0.slug == slug }) else { continue }
             append(ATHLTHCatalogPlanSessionFactory.session(entry: entry, blueprint: blueprint, week: 1))
         }
         // A personal exercise is eligible only through its actual library
         // identity and conservative existing reps-based prescription.
-        if isStrength || isMixed {
+        if !sessionFocus.isSpecific && (isStrength || isMixed) {
             let custom = library.filter { entry in
                 guard entry.source == .custom, entry.exercise.snapshot.defaultStrengthTargetKind == .reps else { return false }
                 let gear = Set(entry.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key))
@@ -654,7 +760,7 @@ final class AIProgramService {
         }
         // Native timed cardio is a supported training mode, not an invented
         // movement. It is a fallback if no curated continuous recipe fits.
-        if candidates.isEmpty && (isRunning || isWalking || isMixed) && excluded.isEmpty {
+        if candidates.isEmpty && sessionFocus != .speed && (isRunning || isWalking || isMixed) && excluded.isEmpty {
             let kind: WorkoutKind = isRunning ? .running : .walking
             var workout = PlannedSession(id: UUID(),
                 title: kind == .running
@@ -677,10 +783,24 @@ final class AIProgramService {
                 workout.resolvedWorkoutBlocks.prefix(8).map(\.title).joined(separator: ", ")
         }
         let context = request.userNotes + "\nGoals: " + request.goals.map(\.title).joined(separator: "; ")
+            + "\nRequested session focus: " + sessionFocus.title
         let ranked = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: labels, context: context)
         try Task.checkCancellation()
-        let order = ranked ?? Array(candidates.indices)
+        // A model may return only its first few preferences. Keep all
+        // validated alternatives so the scheduler can avoid repetition.
+        let rankedOrder = ranked ?? []
+        let order = rankedOrder + candidates.indices.filter { !rankedOrder.contains($0) }
         let selected = order.map { candidates[$0] }
+        let start = ISO8601DateFormatter().date(from: request.startDate) ?? Date()
+        let startWeekday = (Calendar.current.component(.weekday, from: start) + 5) % 7 + 1
+        func position(_ key: Int) -> Int {
+            ATHLTHCoachScheduleVariety.position(key: key, startWeekday: startWeekday)
+        }
+        var history = request.existingDays.compactMap { day -> (position: Int, sessions: [String])? in
+            let key = (day.weekNumber - 1) * 7 + day.dayIndex
+            guard !replacingDateKeys.contains(key), !day.existingSessions.isEmpty else { return nil }
+            return (position(key), day.existingSessions)
+        }
         let locked = Set(request.existingDays.filter { !$0.existingSessions.isEmpty }.map {
             ($0.weekNumber - 1) * 7 + $0.dayIndex
         })
@@ -700,13 +820,26 @@ final class AIProgramService {
                     : available
                 chosen = Set(rotated.prefix(count))
             }
-            var slot = 0
-            let days = (1...7).map { weekday -> AIProgramDraftDay in
+            let chronologicalDays = (1...7).sorted {
+                position(week * 7 + $0) < position(week * 7 + $1)
+            }
+            let days = chronologicalDays.map { weekday -> AIProgramDraftDay in
                 var sessions: [AIProgramDraftSession] = []
                 if chosen.contains(weekday) {
-                    let offset = request.varyWeeks ? week : 0
-                    let source = selected[(slot + offset) % selected.count]
-                    slot += 1
+                    let datePosition = position(week * 7 + weekday)
+                    let index = selected.indices.min { lhs, rhs in
+                        func score(_ index: Int) -> Int {
+                            let workout = selected[index]
+                            let names = workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise || $0.kind == .run }.map(\.title)
+                            return index * 2 + ATHLTHCoachScheduleVariety.penalty(
+                                title: workout.title, exerciseNames: names,
+                                at: datePosition, history: history)
+                        }
+                        return score(lhs) < score(rhs)
+                    } ?? 0
+                    let source = selected[index]
+                    history.append((datePosition, [source.title + ": " +
+                        source.resolvedWorkoutBlocks.map(\.title).joined(separator: ", ")]))
                     // New scheduled identity; preserve the executable recipe,
                     // not the source's invitation or old calendar metadata.
                     var workout = PlannedSession(id: UUID(), title: source.title,
@@ -735,7 +868,7 @@ final class AIProgramService {
                     title: ATHLTHLocalization.choose(english: daysEN[weekday - 1], norwegian: daysNO[weekday - 1]), sessions: sessions)
             }
             weeks.append(AIProgramDraftWeek(weekNumber: week + 1,
-                title: ATHLTHLocalization.choose(english: "Week \(week + 1)", norwegian: "Uke \(week + 1)"), days: days))
+                title: ATHLTHLocalization.choose(english: "Week \(week + 1)", norwegian: "Uke \(week + 1)"), days: days.sorted { $0.dayIndex < $1.dayIndex }))
         }
         let draft = AIProgramDraft(title: ATHLTHLocalization.choose(english: "Coach training plan", norwegian: "Treningsplan fra Coach"),
             summary: ATHLTHLocalization.choose(english: "Based on existing library workouts.", norwegian: "Basert på økter fra biblioteket."), weeks: weeks)

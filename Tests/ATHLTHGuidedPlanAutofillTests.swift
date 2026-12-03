@@ -52,6 +52,19 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertEqual(proposal.addedWorkouts, 0)
     }
 
+    func testCoachAvoidsRepeatingYesterdayAndRespectsPlanStart() {
+        let history = [(position: 0, sessions: ["Full body: Squat, Bench press"])]
+        let repeated = ATHLTHCoachScheduleVariety.penalty(title: "Full body", exerciseNames: ["Squat"], at: 1, history: history)
+        let alternative = ATHLTHCoachScheduleVariety.penalty(title: "Pull", exerciseNames: ["Cable row"], at: 1, history: history)
+        XCTAssertGreaterThan(repeated, alternative)
+        XCTAssertEqual(ATHLTHCoachScheduleVariety.position(key: 4, startWeekday: 4), 0)
+        XCTAssertEqual(ATHLTHCoachScheduleVariety.position(key: 1, startWeekday: 4), 4)
+        XCTAssertTrue(ATHLTHCoachSessionFocus.chest.matches(.chest))
+        XCTAssertFalse(ATHLTHCoachSessionFocus.chest.matches(.legs))
+        XCTAssertTrue(ATHLTHCoachSessionFocus.speed.matches(.intervalRun))
+        XCTAssertFalse(ATHLTHCoachSessionFocus.speed.matches(.easyRun))
+    }
+
     func testFourWeekAutofillProducesFourWeeksAndLeavesOtherDaysAsRest() throws {
         let proposal = try ATHLTHGuidedPlanAutofill.propose(
             aiDraft(weeks: 4),
