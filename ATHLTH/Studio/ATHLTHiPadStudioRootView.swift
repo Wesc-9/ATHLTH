@@ -845,120 +845,11 @@ struct ATHLTHiPadStudioRootView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
-                    sidebarAction(
-                        ATHLTHLocalization.choose(english: "Home", norwegian: "Hjem"),
-                        symbol: "house",
-                        selected: selection == .overview && libraryPage == nil &&
-                            sidebarPage == nil
-                    ) { openStudio(.overview) }
-                    .accessibilityIdentifier("athlth-ipad-sidebar-home")
-                    .keyboardShortcut("1", modifiers: [.command])
-
-                    sidebarAction(
-                        ATHLTHLocalization.choose(english: "Train now", norwegian: "Tren nå"),
-                        symbol: "play.circle",
-                        selected: selection == .train && libraryPage == nil && sidebarPage == nil
-                    ) {
-                        openTrainToday()
-                    }
-                    .keyboardShortcut("n", modifiers: [.command, .shift])
-                    .accessibilityIdentifier("athlth-ipad-sidebar-quick-train")
-
-                    ATHLTHStudioInboxSidebarButton(
-                        selected: showingInspector,
-                        ink: ink,
-                        action: openMessageHub
-                    )
-
-                    sidebarAction(
-                        ATHLTHLocalization.choose(english: "Notifications", norwegian: "Varsler"),
-                        symbol: "bell",
-                        selected: sidebarPage == .notifications
-                    ) { openSidebarPage(.notifications) }
-
-                    sidebarAction(
-                        ATHLTHLocalization.choose(english: "Search", norwegian: "Søk"),
-                        symbol: "magnifyingglass",
-                        selected: sidebarPage == .search
-                    ) { openSidebarPage(.search) }
-                    .keyboardShortcut("f", modifiers: [.command, .shift])
-
+                    sidebarPrimaryRows()
                     Divider().padding(.vertical, 7).padding(.horizontal, 10)
-
-                    sidebarAction(
-                        ATHLTHLocalization.choose(english: "Plan Studio", norwegian: "Plan Studio"),
-                        symbol: "calendar",
-                        selected: selection == .planner && libraryPage == nil &&
-                            sidebarPage == nil
-                    ) { openStudio(.planner) }
-                    .keyboardShortcut("2", modifiers: [.command])
-
-                    trainingLibraryShortcut
-
-                    sidebarAction(
-                        ATHLTHLocalization.choose(english: "Explore", norwegian: "Utforsk"),
-                        symbol: "map.fill",
-                        selected: selection == .explore && libraryPage == nil &&
-                            sidebarPage == nil
-                    ) { openStudio(.explore) }
-                    .accessibilityIdentifier("athlth-ipad-sidebar-explore")
-                    .keyboardShortcut("5", modifiers: [.command])
-
-                    sidebarAction(
-                        ATHLTHLocalization.choose(english: "Train Together", norwegian: "Tren sammen"),
-                        symbol: "person.2",
-                        selected: sidebarPage == .trainTogether
-                    ) { openSidebarPage(.trainTogether) }
-                    .keyboardShortcut("6", modifiers: [.command])
-
-                    sidebarAction(
-                        ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse"), symbol: "trophy",
-                        selected: sidebarPage == .arena
-                    ) {
-                        openSidebarPage(.arena)
-                    }
-                    .keyboardShortcut("7", modifiers: [.command])
-
-                    sidebarAction(
-                        ATHLTHLocalization.choose(english: "Clubs", norwegian: "Klubber"),
-                        symbol: "person.3",
-                        selected: sidebarPage == .clubs
-                    ) { openSidebarPage(.clubs) }
-                    .contextMenu {
-                        Button {
-                            openStudio(.community)
-                        } label: {
-                            Label(ATHLTHLocalization.choose(
-                                english: "Community", norwegian: "Fellesskap"
-                            ), systemImage: "person.3")
-                        }
-                    }
-
+                    sidebarTrainingRows()
                     Divider().padding(.vertical, 7).padding(.horizontal, 10)
-
-                    sidebarAction(
-                        ATHLTHLocalization.choose(english: "Progress", norwegian: "Fremgang"),
-                        symbol: "chart.xyaxis.line",
-                        selected: selection == .insights && libraryPage == nil &&
-                            sidebarPage == nil
-                    ) { openStudio(.insights) }
-                    .keyboardShortcut("3", modifiers: [.command])
-
-                    sidebarAction(
-                        ATHLTHLocalization.choose(english: "Workout history", norwegian: "Treningshistorikk"),
-                        symbol: "clock.arrow.circlepath",
-                        selected: selection == .history && libraryPage == nil && sidebarPage == nil
-                    ) { openStudio(.history) }
-                    .keyboardShortcut("9", modifiers: [.command])
-                    .accessibilityIdentifier("athlth-ipad-sidebar-history")
-
-                    sidebarAction("ATHLTH Coach", symbol: "sparkles",
-                                  selected: selection == .coach &&
-                                       libraryPage == nil && sidebarPage == nil) {
-                        openStudio(.coach)
-                    }
-                    .keyboardShortcut("8", modifiers: [.command])
-
+                    sidebarProgressRows()
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 10)
@@ -1005,6 +896,134 @@ struct ATHLTHiPadStudioRootView: View {
                 .padding(.bottom, 12)
         }
         .background(canvas)
+    }
+
+    // Keep each fixed sidebar section behind a small, non-inlined view boundary.
+    // A single large tuple of rows can exhaust the physical iPad main-thread
+    // stack while ScrollView builds its content in an optimized archive.
+    @inline(never)
+    private func sidebarPrimaryRows() -> AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 4) {
+            sidebarAction(
+                ATHLTHLocalization.choose(english: "Home", norwegian: "Hjem"),
+                symbol: "house",
+                selected: selection == .overview && libraryPage == nil &&
+                    sidebarPage == nil
+            ) { openStudio(.overview) }
+            .accessibilityIdentifier("athlth-ipad-sidebar-home")
+            .keyboardShortcut("1", modifiers: [.command])
+
+            sidebarAction(
+                ATHLTHLocalization.choose(english: "Train now", norwegian: "Tren nå"),
+                symbol: "play.circle",
+                selected: selection == .train && libraryPage == nil && sidebarPage == nil
+            ) {
+                openTrainToday()
+            }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+            .accessibilityIdentifier("athlth-ipad-sidebar-quick-train")
+
+            ATHLTHStudioInboxSidebarButton(
+                selected: showingInspector,
+                ink: ink,
+                action: openMessageHub
+            )
+
+            sidebarAction(
+                ATHLTHLocalization.choose(english: "Notifications", norwegian: "Varsler"),
+                symbol: "bell",
+                selected: sidebarPage == .notifications
+            ) { openSidebarPage(.notifications) }
+
+            sidebarAction(
+                ATHLTHLocalization.choose(english: "Search", norwegian: "Søk"),
+                symbol: "magnifyingglass",
+                selected: sidebarPage == .search
+            ) { openSidebarPage(.search) }
+            .keyboardShortcut("f", modifiers: [.command, .shift])
+        }.frame(maxWidth: .infinity, alignment: .leading))
+    }
+
+    @inline(never)
+    private func sidebarTrainingRows() -> AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 4) {
+            sidebarAction(
+                ATHLTHLocalization.choose(english: "Plan Studio", norwegian: "Plan Studio"),
+                symbol: "calendar",
+                selected: selection == .planner && libraryPage == nil &&
+                    sidebarPage == nil
+            ) { openStudio(.planner) }
+            .keyboardShortcut("2", modifiers: [.command])
+
+            trainingLibraryShortcut
+
+            sidebarAction(
+                ATHLTHLocalization.choose(english: "Explore", norwegian: "Utforsk"),
+                symbol: "map.fill",
+                selected: selection == .explore && libraryPage == nil &&
+                    sidebarPage == nil
+            ) { openStudio(.explore) }
+            .accessibilityIdentifier("athlth-ipad-sidebar-explore")
+            .keyboardShortcut("5", modifiers: [.command])
+
+            sidebarAction(
+                ATHLTHLocalization.choose(english: "Train Together", norwegian: "Tren sammen"),
+                symbol: "person.2",
+                selected: sidebarPage == .trainTogether
+            ) { openSidebarPage(.trainTogether) }
+            .keyboardShortcut("6", modifiers: [.command])
+
+            sidebarAction(
+                ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse"), symbol: "trophy",
+                selected: sidebarPage == .arena
+            ) {
+                openSidebarPage(.arena)
+            }
+            .keyboardShortcut("7", modifiers: [.command])
+
+            sidebarAction(
+                ATHLTHLocalization.choose(english: "Clubs", norwegian: "Klubber"),
+                symbol: "person.3",
+                selected: sidebarPage == .clubs
+            ) { openSidebarPage(.clubs) }
+            .contextMenu {
+                Button {
+                    openStudio(.community)
+                } label: {
+                    Label(ATHLTHLocalization.choose(
+                        english: "Community", norwegian: "Fellesskap"
+                    ), systemImage: "person.3")
+                }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading))
+    }
+
+    @inline(never)
+    private func sidebarProgressRows() -> AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 4) {
+            sidebarAction(
+                ATHLTHLocalization.choose(english: "Progress", norwegian: "Fremgang"),
+                symbol: "chart.xyaxis.line",
+                selected: selection == .insights && libraryPage == nil &&
+                    sidebarPage == nil
+            ) { openStudio(.insights) }
+            .keyboardShortcut("3", modifiers: [.command])
+
+            sidebarAction(
+                ATHLTHLocalization.choose(english: "Workout history", norwegian: "Treningshistorikk"),
+                symbol: "clock.arrow.circlepath",
+                selected: selection == .history && libraryPage == nil && sidebarPage == nil
+            ) { openStudio(.history) }
+            .keyboardShortcut("9", modifiers: [.command])
+            .accessibilityIdentifier("athlth-ipad-sidebar-history")
+
+            sidebarAction("ATHLTH Coach", symbol: "sparkles",
+                          selected: selection == .coach &&
+                               libraryPage == nil && sidebarPage == nil) {
+                openStudio(.coach)
+            }
+            .keyboardShortcut("8", modifiers: [.command])
+        }.frame(maxWidth: .infinity, alignment: .leading))
     }
 
     private func sidebarAction(
