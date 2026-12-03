@@ -117,7 +117,8 @@ jobs:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
-      ATHLTH_GARMIN_INTERNAL_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.garmin_internal_test && github.ref == 'refs/heads/release/v3.0.3' && '1' || '0' }}
+      ATHLTH_INTERNAL_ONCE_152: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release/v3.1.2' && github.event.before == 'ae4f6078bae3bc39a6441b515c267a80b7c72ad4' && github.event.head_commit.message == 'Release build 152 once for internal TestFlight' && github.run_attempt == 1 && '1' || '0' }}
+      ATHLTH_GARMIN_INTERNAL_TEST: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/release/v3.1.2' && github.event.before == 'ae4f6078bae3bc39a6441b515c267a80b7c72ad4' && github.event.head_commit.message == 'Release build 152 once for internal TestFlight' && github.run_attempt == 1) || (github.event_name == 'workflow_dispatch' && inputs.garmin_internal_test && github.ref == 'refs/heads/release/v3.0.3')) && '1' || '0' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -266,7 +267,7 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Verify internal Garmin export option exists
+      - name: Verify internal-only TestFlight export option exists
         if: env.ATHLTH_GARMIN_INTERNAL_TEST == '1'
         shell: bash
         run: |
@@ -280,7 +281,7 @@ jobs:
         run: bash scripts/archive_testflight_release.sh
 
       - name: Verify full exact-commit release gate before signing
-        if: contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2"]'), github.ref)
+        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2"]'), github.ref)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -739,11 +740,31 @@ jobs:
           done
 
       - name: Recheck full exact-commit release gate before upload
-        if: contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2"]'), github.ref)
+        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2"]'), github.ref)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/verify_testflight_release_gate.sh
+
+      - name: Verify build 152 and internal-only export for the authorized one-time upload
+        if: env.ATHLTH_INTERNAL_ONCE_152 == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'Wesc-9/ATHLTH'
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
+          test "$current" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          plist="$RUNNER_TEMP/ATHLTH.xcarchive/Products/Applications/ATHLTH.app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = 'com.wesc9.athlth'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = '3.1.2'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" = '152'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ExportOptions.plist")" = true
+          prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47089586572/jobs?per_page=100" --jq '[.jobs[].steps[]? | select(.name == "Upload to App Store Connect / TestFlight") | .conclusion]')
+          test "$prior" = '["skipped"]'
+          echo 'One-time, internal-only build 152; superseded run did not upload.'
 
       - name: Upload to App Store Connect / TestFlight
         shell: bash
