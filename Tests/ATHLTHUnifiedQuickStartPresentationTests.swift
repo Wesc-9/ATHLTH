@@ -30,7 +30,11 @@ final class ATHLTHUnifiedQuickStartPresentationTests: XCTestCase {
 
     func testFormatCatalogueRoutesExactGroupAndPhase() {
         let formats = ATHLTHWorkoutFormatCatalogue.kinds(allowsStrength: true)
-        XCTAssertEqual(formats, [.intervals, .superset, .circuit, .emom, .amrap, .dropSet])
+        XCTAssertEqual(formats.count, 6)
+        XCTAssertEqual(Set(formats), Set<WorkoutBlockGroupKind>([.intervals, .superset, .circuit, .emom, .amrap, .dropSet]))
+        XCTAssertEqual(formats.map(\.title), formats.map(\.title).sorted {
+            $0.localizedStandardCompare($1) == .orderedAscending
+        })
         XCTAssertEqual(ATHLTHWorkoutFormatCatalogue.kinds(allowsStrength: false), [.intervals])
         for kind in formats {
             switch ATHLTHWorkoutFormatCatalogue.action(kind, phase: .main) {

@@ -17,7 +17,9 @@ enum ATHLTHStudioContentPolicy {
 
 enum ATHLTHWorkoutFormatCatalogue {
     static func kinds(allowsStrength: Bool) -> [WorkoutBlockGroupKind] {
-        allowsStrength ? [.intervals, .superset, .circuit, .emom, .amrap, .dropSet] : [.intervals]
+        let available: [WorkoutBlockGroupKind] = allowsStrength
+            ? [.intervals, .superset, .circuit, .emom, .amrap, .dropSet] : [.intervals]
+        return available.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
     static func action(_ kind: WorkoutBlockGroupKind, phase: WorkoutPhaseKind) -> ATHLTHPlannedStudioAction {
         .chooseFormat(phase, kind)
