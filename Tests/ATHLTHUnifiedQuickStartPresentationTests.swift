@@ -9,6 +9,16 @@ final class ATHLTHUnifiedQuickStartPresentationTests: XCTestCase {
         XCTAssertTrue(featured.allSatisfy(\.isAvailable))
     }
 
+    func testUnclassifiedSharedWorkoutUsesUniversalActivityActions() {
+        XCTAssertTrue(ATHLTHStudioContentPolicy.usesActivityActions(nil))
+        XCTAssertTrue(ATHLTHStudioContentPolicy.allowsMixedPlannedContent(planned: true, activity: nil))
+        XCTAssertFalse(ATHLTHStudioContentPolicy.allowsMixedPlannedContent(planned: false, activity: nil))
+        XCTAssertTrue(ATHLTHStudioContentPolicy.usesActivityActions(.running))
+        XCTAssertTrue(ATHLTHStudioContentPolicy.usesActivityActions(.walking))
+        XCTAssertTrue(ATHLTHStudioContentPolicy.usesActivityActions(.strength))
+        XCTAssertFalse(ATHLTHStudioContentPolicy.allowsMixedPlannedContent(planned: true, activity: .cycling))
+    }
+
     func testActivityTypeChoicesAreSharedAcrossBasicAndAdvanced() {
         XCTAssertEqual(ATHLTHQuickStartActivity.running.types,
                        [.free, .route, .workout, .exercises])

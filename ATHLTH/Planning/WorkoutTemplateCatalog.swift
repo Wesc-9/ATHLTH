@@ -5712,11 +5712,11 @@ struct WorkoutTemplateBuilderView: View {
         blocks.contains(where: { $0.kind == .exercise })
     }
 
-    /// Strength modes belong only to strength editing. A generic mixed editor
-    /// may offer them after a strength station exists, but an explicit
-    /// running/walking/cycling/wellness editor can never create them.
+    /// A planned mixed recipe does not need a placeholder strength station
+    /// before exposing its strength forms or importing a complete workout.
     private var allowsMixedRunningContent: Bool {
-        isPlannedWorkout && (initialActivity == .running || initialActivity == .walking)
+        ATHLTHStudioContentPolicy.allowsMixedPlannedContent(
+            planned: isPlannedWorkout, activity: initialActivity)
     }
 
     private var mayInsertStrengthModes: Bool {
@@ -7472,7 +7472,7 @@ struct WorkoutTemplateBuilderView: View {
                                         actionNotice = tr("Choose a workout matching this activity.", "Velg en økt som passer treningsformen.")
                                         return
                                     }
-                                    if !studioAdvanced {
+                                    if !studioAdvanced && initialActivity != nil {
                                         if !blocks.isEmpty {
                                             pendingBasicLibraryWorkout = workout
                                             confirmingBasicLibraryReplacement = true
@@ -7982,6 +7982,38 @@ struct WorkoutTemplateBuilderView: View {
                 .accessibilityAddTraits(.isHeader)
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 8)], spacing: 8) {
+                if initialActivity == nil {
+                    basicAddAction(title: tr("Running", "Løping"),
+                        detail: tr("Add running", "Legg til løping"),
+                        symbol: "figure.run", emphasized: true) {
+                        studioActionAddRun(.main)
+                        persistWorkoutDraft()
+                    }
+                    .accessibilityIdentifier("athlth-basic-free-running")
+                    basicAddAction(title: tr("Walking", "Gå"),
+                        detail: tr("Add walking", "Legg til gåing"),
+                        symbol: "figure.walk", emphasized: true) {
+                        studioActionAddWalk(.main)
+                        persistWorkoutDraft()
+                    }
+                    .accessibilityIdentifier("athlth-basic-free-walking")
+                    basicAddAction(title: tr("Free strength", "Fri styrke"),
+                        detail: tr("Add strength training", "Legg til styrketrening"),
+                        symbol: "dumbbell", emphasized: false) {
+                        studioActionAddFreeStrength(.main)
+                        persistWorkoutDraft()
+                    }
+                    .accessibilityIdentifier("athlth-basic-add-free-strength")
+                    basicAddAction(title: tr("Training forms", "Treningsformer"),
+                        detail: tr("Intervals, circuits and more", "Intervaller, sirkeltrening og mer"),
+                        symbol: "square.stack.3d.up", emphasized: false) {
+                        selectedPhase = .main
+                        addingOtherRunningContent = false
+                        showingPickerTrainingForms = true
+                        showingBlockPicker = true
+                    }
+                    .accessibilityIdentifier("athlth-basic-add-training-forms")
+                }
                 if initialActivity == .running && !isBasicFreeRunningSelected {
                     basicAddAction(
                         title: tr("Free running", "Fri løping"),
@@ -8063,8 +8095,7 @@ struct WorkoutTemplateBuilderView: View {
                     symbol: "books.vertical",
                     emphasized: false
                 ) {
-                    selectedPhase = .main
-                    showingSavedWorkoutPicker = true
+                    studioActionAddWorkout(.main)
                 }
                 .accessibilityIdentifier("athlth-basic-add-workout")
 
@@ -8120,7 +8151,7 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var basicRouteEligible: Bool {
-        initialActivity == .walking || initialActivity == .running ||
+        initialActivity == nil || initialActivity == .walking || initialActivity == .running ||
             hasWalking || hasActualRunning
     }
 
@@ -8411,10 +8442,10 @@ struct WorkoutTemplateBuilderView: View {
     private func applyBasicLibraryWorkout(_ workout: PlannedSession) {
         let recipe = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
         guard !recipe.isEmpty,
-              ATHLTHStrengthModeAvailability.canImport(
+              (allowsMixedRunningContent || ATHLTHStrengthModeAvailability.canImport(
                   recipe, initialActivity: initialActivity,
                   containsStrength: hasStrength
-              ),
+              )),
               ATHLTHBasicWorkoutImportPolicy.accepts(
                   blocks: recipe, initialActivity: initialActivity
               ) else {
@@ -8737,7 +8768,7 @@ struct WorkoutTemplateBuilderView: View {
     private func studioActionAddRun(_ phase: WorkoutPhaseKind) {
         selectedPhase = phase
         switch initialActivity {
-        case .running, .walking, .strength:
+        case nil, .running, .walking, .strength:
             var block = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
             block.title = tr("Running", "Løping")
             block.phase = phase
@@ -10446,10 +10477,10 @@ struct WorkoutTemplateBuilderView: View {
                 ForEach(session.personalWorkoutTemplates.filter { workout in
                     let imported = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
                     return !imported.isEmpty &&
-                        ATHLTHStrengthModeAvailability.canImport(
+                        (allowsMixedRunningContent || ATHLTHStrengthModeAvailability.canImport(
                             imported, initialActivity: initialActivity,
                             containsStrength: hasStrength
-                        )
+                        ))
                 }) { workout in
                     Button {
                         appendSavedWorkout(workout)

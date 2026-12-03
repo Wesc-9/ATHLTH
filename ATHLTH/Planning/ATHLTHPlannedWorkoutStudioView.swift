@@ -3,6 +3,18 @@ import SwiftUI
 /// A single reference and dispatcher replaces the large tuple of closures in
 /// the workout editor. Each SwiftUI render captures its current bindings once;
 /// no long-lived model, duplicated draft or workout state is introduced.
+/// An unclassified workout (including Train Together) is a mixed workout
+/// editor, not a restricted running editor. Classification follows its recipe.
+enum ATHLTHStudioContentPolicy {
+    static func usesActivityActions(_ activity: ATHLTHPlannedWorkoutType?) -> Bool {
+        activity == nil || activity == .running || activity == .walking || activity == .strength
+    }
+
+    static func allowsMixedPlannedContent(planned: Bool, activity: ATHLTHPlannedWorkoutType?) -> Bool {
+        planned && (activity == nil || activity == .running || activity == .walking)
+    }
+}
+
 enum ATHLTHPlannedStudioAction {
     case addRun(WorkoutPhaseKind)
     case addWalk(WorkoutPhaseKind)
@@ -243,7 +255,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         let entryPage: AddPage
     }
     private var usesActivityActions: Bool {
-        activity == .running || activity == .walking || activity == .strength
+        ATHLTHStudioContentPolicy.usesActivityActions(activity)
     }
 
     private enum AddSheetAction {
@@ -385,13 +397,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                             symbol: "plus",
                             identifier: "athlth-workout-add-exercise"
                         ) {
-                            // Strength opens its exercise library; running and
-                            // walking keep their existing quick-add flow.
-                            if activity == .strength {
-                                onAddExercise(.main)
-                            } else {
-                                onAddRun(.main)
-                            }
+                            // An exercise action always opens the library.
+                            onAddExercise(.main)
                         }
                         emptyWorkoutAction(
                             ATHLTHLocalization.choose(
@@ -803,6 +810,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     symbol: "pause", identifier: "athlth-workout-add-rest") { openAddPage(.recovery, phase: .main) }
             }
             HStack(spacing: 7) {
+                if activity == nil && allowsStrengthForms {
+                    emptyWorkoutAction(ATHLTHLocalization.choose(english: "Free strength", norwegian: "Fri styrke"),
+                        symbol: "dumbbell", identifier: "athlth-workout-add-free-strength") { onAddFreeStrength(.main) }
+                }
                 emptyWorkoutAction(ATHLTHLocalization.choose(english: "Add other", norwegian: "Legg til annet"),
                     symbol: "square.grid.2x2", identifier: "athlth-workout-add-other") { onAddOther(.main) }
             }
@@ -1776,12 +1787,12 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     @ViewBuilder
     private func addSheetOptions(for phase: WorkoutPhaseKind) -> some View {
         if usesActivityActions {
-            if activity == .strength {
+            if activity == .strength || (activity == nil && allowsStrengthForms) {
                 addSheetRow(ATHLTHLocalization.choose(english: "Free strength", norwegian: "Fri styrkeøkt"), "dumbbell", action: .freeStrength(phase))
             }
             addSheetRow(ATHLTHLocalization.choose(english: "Running", norwegian: "Løping"), "figure.run", action: .run(phase))
             addSheetRow(ATHLTHLocalization.choose(english: "Walking", norwegian: "Gå"), "figure.walk", action: .walk(phase))
-            addSheetRow(ATHLTHLocalization.choose(english: "Exercise", norwegian: "Øvelse"), activity == .strength ? "dumbbell" : "figure.run", action: .exercise(phase))
+            addSheetRow(ATHLTHLocalization.choose(english: "Exercise", norwegian: "Øvelse"), activity == .strength || activity == nil ? "dumbbell" : "figure.run", action: .exercise(phase))
             if activity != .strength {
                 addSheetRow(ATHLTHLocalization.choose(english: "Route", norwegian: "Rute"), "map", action: .route(phase))
             }
