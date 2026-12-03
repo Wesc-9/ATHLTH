@@ -30,6 +30,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var goalStore: GoalStore
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    @EnvironmentObject private var coachStrengthStore: StrengthWorkoutStore
+    @EnvironmentObject private var coachHealthStore: HealthKitManager
 
     let startsAtSourceChoice: Bool
     let initialAdvanced: Bool
@@ -159,6 +161,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @State private var coachPlanScope: CoachPlanScope = .selected
     @State private var coachSessionFocus: ATHLTHCoachSessionFocus = .automatic
     @State private var coachSessionGoal = ""
+    @State private var coachActivityMix: ATHLTHCoachActivityMix = .inherit
+    @State private var coachMixPercent = 70
     @State private var coachReturnToReview = false
     @State private var firstGuidedWeekDecisionMade = false
     /// Index of the completed week awaiting a repeat/continue decision.
@@ -1248,6 +1252,70 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         .accessibilityAddTraits(coachPlanScope == scope ? .isSelected : [])
     }
 
+    private var inheritedCoachMix: (mix: ATHLTHCoachActivityMix, percent: Int) {
+        func kind(_ focus: TrainingPlanFocus) -> WorkoutKind? {
+            switch focus {
+            case .strength, .hypertrophy: return .strength
+            case .running, .endurance: return .running
+            default: return nil
+            }
+        }
+        if let secondaryFocus, let primary = kind(focus), let secondary = kind(secondaryFocus),
+           primary != secondary {
+            return (.strengthRunning, primary == .strength ? focusWeight : 100 - focusWeight)
+        }
+        if focus == .hybrid { return (.strengthRunning, 50) }
+        switch kind(focus) {
+        case .strength?: return (.strength, 100)
+        case .running?: return (.running, 100)
+        default: return (.inherit, 50)
+        }
+    }
+
+    private var effectiveCoachMix: (mix: ATHLTHCoachActivityMix, percent: Int) {
+        coachActivityMix == .inherit ? inheritedCoachMix : (coachActivityMix, coachMixPercent)
+    }
+
+    private var coachMixControls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(ATHLTHLocalization.choose(english: "Training distribution", norwegian: "Treningsfordeling"))
+                .font(.subheadline.weight(.semibold))
+            Picker(ATHLTHLocalization.choose(english: "Activities", norwegian: "Treningsformer"), selection: $coachActivityMix) {
+                ForEach(ATHLTHCoachActivityMix.allCases) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .pickerStyle(.menu)
+            .tint(ATHLTHTrainDesign.bronze)
+            .onChange(of: coachActivityMix) { _, value in
+                if value != .inherit { coachSessionFocus = .automatic }
+            }
+            if let pair = effectiveCoachMix.mix.pair {
+                let percent = effectiveCoachMix.percent
+                HStack {
+                    Text("\(percent)% " + ATHLTHLocalization.choose(english: pair.0 == .strength ? "Strength" : "Running", norwegian: pair.0 == .strength ? "Styrke" : "Løping"))
+                    Spacer()
+                    Text("\(100 - percent)% " + ATHLTHLocalization.choose(english: pair.1 == .running ? "Running" : "Walking", norwegian: pair.1 == .running ? "Løping" : "Gåing"))
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                Slider(value: Binding(get: { Double(effectiveCoachMix.percent) }, set: {
+                    if coachActivityMix == .inherit { coachActivityMix = inheritedCoachMix.mix }
+                    coachMixPercent = Int($0)
+                }), in: 5...95, step: 5)
+                .tint(ATHLTHTrainDesign.bronze)
+            } else if coachActivityMix == .inherit {
+                Text(inheritedCoachMix.mix.title).font(.caption)
+                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+            Text(ATHLTHLocalization.choose(english: "Percentages are approximate shares of workout slots across the plan, including workouts you keep.", norwegian: "Prosentene gjelder omtrent antall økter i hele planen, inkludert økter du beholder."))
+                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white, in: RoundedRectangle(cornerRadius: 15))
+    }
+
     private var studioCoachConsentSheet: some View {
         let selected = (coachFillScope ?? []).intersection(coachEditableKeys)
         let remaining = coachRemainingKeys
@@ -1281,6 +1349,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         title: ATHLTHLocalization.choose(english: "Rebuild the whole plan", norwegian: "Lag hele planen på nytt"),
                         detail: ATHLTHLocalization.choose(english: "New workouts and rest days, including already planned dates.", norwegian: "Nye økter og hviledager, også på dager du allerede har planlagt."),
                         icon: "arrow.clockwise", enabled: !editable.isEmpty)
+                    if coachPlanScope != .selected || (coachFillScope?.count ?? 0) > 1 {
+                        coachMixControls
+                    }
                     VStack(alignment: .leading, spacing: 9) {
                         Text(ATHLTHLocalization.choose(english: "Training focus", norwegian: "Hva vil du trene?"))
                             .font(.subheadline.weight(.semibold))
@@ -1291,6 +1362,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         }
                         .pickerStyle(.menu)
                         .tint(ATHLTHTrainDesign.bronze)
+                        .disabled(coachPlanScope != .selected && coachActivityMix != .inherit)
                         Divider()
                         Text(ATHLTHLocalization.choose(english: "What do you want to improve?", norwegian: "Hva vil du bli bedre på?"))
                             .font(.subheadline.weight(.semibold))
@@ -4339,6 +4411,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 coachPlanScope = .selected
                 coachSessionFocus = .automatic
                 coachSessionGoal = ""
+                coachActivityMix = .inherit
+                coachMixPercent = 70
                 coachReturnToReview = reviewingGuidedDay
                 aiPlanAction = "fill"
                 showingGuidedAIConsent = true
@@ -4867,7 +4941,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         let scope = coachPlanScope
         let requestedFocus = coachSessionFocus
         let requestedGoal = coachSessionGoal
-        let resolvedFocus = requestedFocus.resolvedFocus(aiTrainingFocus)
+        let mix = effectiveCoachMix
+        let activityWeights = requestedFocus == .automatic ? mix.mix.weights(primaryPercent: mix.percent) : [:]
+        let resolvedFocus = activityWeights.count > 1 ? TrainingFocus.hybrid : requestedFocus.resolvedFocus(aiTrainingFocus)
         let requestedScope = coachReplacementKeys
         guard !requestedScope.isEmpty else { return }
         let preferred = guidedTargetDays ?? selectedDays
@@ -4890,10 +4966,37 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         }
         let planningWeeks = (0..<weekCount).map { advancedWeekItems(for: $0) }
         var plannedMuscles: [Int: Set<String>] = [:]
+        var plannedKinds: [Int: [WorkoutKind]] = [:]
         for (week, days) in planningWeeks.enumerated() {
             for day in days {
-                plannedMuscles[week * 7 + day.weekday] = ATHLTHCoachScheduleVariety.muscleKeys(day.workouts.flatMap(\.blocks))
+                let key = week * 7 + day.weekday
+                plannedMuscles[key] = ATHLTHCoachScheduleVariety.muscleKeys(day.workouts.flatMap(\.blocks))
+                plannedKinds[key] = day.workouts.map(\.kind)
             }
+        }
+        // Read already-available history only on a Coach request and only
+        // with the existing Coach History permission. No HealthKit refresh,
+        // background polling or modification of the Home health cards.
+        let historyAllowed = CoachHistoryPermission.isEnabled(userID: athleteID)
+        let strengthEvidence = historyAllowed ? ATHLTHCoachStrengthIntelligence.snapshot(from: coachStrengthStore.workoutHistory) : nil
+        let calendar = Calendar.current
+        let cutoff = Date().addingTimeInterval(-28 * 86_400)
+        let anchor = calendar.startOfDay(for: requestedStart)
+        var recentSessions: [(position: Int, sessions: [String])] = []
+        var recentMuscles: [Int: Set<String>] = [:]
+        var historyNotes = ""
+        if historyAllowed {
+            for log in coachStrengthStore.workoutHistory where log.isFinished && log.startedAt >= cutoff {
+                let position = calendar.dateComponents([.day], from: anchor, to: calendar.startOfDay(for: log.startedAt)).day ?? 0
+                recentSessions.append((position, log.exercises.map { $0.exercise.name }))
+                for exercise in log.exercises {
+                    recentMuscles[position, default: []].formUnion(exercise.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))
+                }
+            }
+            let workouts = coachHealthStore.workouts.filter { $0.startDate >= cutoff }
+            let minutes = Int(workouts.reduce(0.0) { $0 + $1.duration } / 60)
+            let kilometers = workouts.reduce(0.0) { $0 + ($1.distanceMeters ?? 0) } / 1000
+            historyNotes = "Available 28-day recorded workouts: \(workouts.count), \(minutes) minutes, \(kilometers) km. " + (strengthEvidence?.summary ?? "")
         }
         let contextDays = planningWeeks.enumerated().flatMap { week, days in
             days.map { day in
@@ -4918,10 +5021,11 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 "Requested workout focus: \(requestedFocus.title). Athlete's specific goal: \(requestedGoal). " +
                 "Equipment: \(equipment.rawValue). Plan progressive, editable training " +
                 "on the selected weekdays; keep recovery days and realistic intensity. " +
-                "No health history or injury data has been shared. " + scopeNotes +
+                "Use recorded history only when available; missing history is not inactivity. " + historyNotes +
+                " Session-count distribution: " + activityWeights.map { "\($0.key.rawValue) \($0.value)%" }.sorted().joined(separator: ", ") + ". " + scopeNotes +
                 " Selected measurable goals: " + planAIGoalContext +
                 " Requested changes: " + String(aiAdjustmentInstruction.prefix(2000)),
-            coachStrengthContext: nil,
+            coachStrengthContext: strengthEvidence,
             goals: [AIProgramGoalInput(focus: resolvedFocus)],
             existingDays: contextDays
         )
@@ -4944,7 +5048,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     focus: resolvedFocus, gymAvailable: equipment != .home,
                     selectedDateKeys: trainingKeys, sessionFocus: requestedFocus,
                     replacingDateKeys: requestedScope,
-                    plannedMusclesByDate: plannedMuscles, sessionGoal: requestedGoal)
+                    plannedMusclesByDate: plannedMuscles, sessionGoal: requestedGoal,
+                    activityWeights: activityWeights, plannedKindsByDate: plannedKinds,
+                    recentCompletedSessions: recentSessions, recentCompletedMuscles: recentMuscles)
             }
             guard !completedPlanCreation, (step == .week || step == .review),
                   session.signedIn, session.profile.userID == athleteID,
@@ -7228,6 +7334,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         coachPlanScope = coachRemainingKeys.isEmpty ? .entire : .remaining
         coachSessionFocus = .automatic
         coachSessionGoal = ""
+        coachActivityMix = .inherit
+        coachMixPercent = 70
         coachReturnToReview = returnToReview
         aiPlanAction = "fill"
         showingGuidedAIConsent = true
@@ -7295,6 +7403,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     coachPlanScope = .selected
                     coachSessionFocus = .automatic
                     coachSessionGoal = ""
+                    coachActivityMix = .inherit
+                    coachMixPercent = 70
                     coachReturnToReview = true
                     aiPlanAction = "fill"
                     selectingCoachDays = false

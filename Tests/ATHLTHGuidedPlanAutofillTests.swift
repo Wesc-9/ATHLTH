@@ -71,6 +71,18 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertFalse(ATHLTHCoachSessionFocus.speed.matches(.easyRun))
     }
 
+    func testCoachDistributionCountsExistingSessionsAndRoundsPlanSlots() {
+        let weights = ATHLTHCoachActivityMix.strengthRunning.weights(primaryPercent: 70)
+        let targets = ATHLTHCoachActivityQuota.targets(weights: weights, total: 10)
+        XCTAssertEqual(targets[.strength], 7)
+        XCTAssertEqual(targets[.running], 3)
+        XCTAssertEqual(ATHLTHCoachActivityQuota.next(weights: weights, targets: targets, counts: [.strength: 7, .running: 1], previous: .strength), .running)
+        let short = ATHLTHCoachActivityQuota.targets(weights: weights, total: 3)
+        XCTAssertEqual(short[.strength], 2)
+        XCTAssertEqual(short[.running], 1)
+        XCTAssertEqual(ATHLTHCoachActivityMix.strength.weights(primaryPercent: 70), [.strength: 100])
+    }
+
     func testFourWeekAutofillProducesFourWeeksAndLeavesOtherDaysAsRest() throws {
         let proposal = try ATHLTHGuidedPlanAutofill.propose(
             aiDraft(weeks: 4),

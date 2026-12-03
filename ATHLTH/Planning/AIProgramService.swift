@@ -77,6 +77,81 @@ struct AIProgramGoalInput: Codable, Hashable {
     }
 }
 
+/// Session-count distribution, not a percentage of minutes or intensity.
+enum ATHLTHCoachActivityMix: String, CaseIterable, Identifiable {
+    case inherit, strength, running, walking, strengthRunning, strengthWalking, runningWalking
+    var id: String { rawValue }
+
+    var title: String {
+        let names: (String, String)
+        switch self {
+        case .inherit: names = ("Use plan preferences", "Bruk planens valg")
+        case .strength: names = ("Strength only", "Kun styrke")
+        case .running: names = ("Running only", "Kun løping")
+        case .walking: names = ("Walking only", "Kun gåing")
+        case .strengthRunning: names = ("Strength & running", "Styrke og løping")
+        case .strengthWalking: names = ("Strength & walking", "Styrke og gåing")
+        case .runningWalking: names = ("Running & walking", "Løping og gåing")
+        }
+        return ATHLTHLocalization.choose(english: names.0, norwegian: names.1)
+    }
+
+    var pair: (WorkoutKind, WorkoutKind)? {
+        switch self {
+        case .strengthRunning: return (.strength, .running)
+        case .strengthWalking: return (.strength, .walking)
+        case .runningWalking: return (.running, .walking)
+        default: return nil
+        }
+    }
+
+    func weights(primaryPercent: Int) -> [WorkoutKind: Int] {
+        if let pair {
+            let value = min(95, max(5, primaryPercent))
+            return [pair.0: value, pair.1: 100 - value]
+        }
+        switch self {
+        case .strength: return [.strength: 100]
+        case .running: return [.running: 100]
+        case .walking: return [.walking: 100]
+        default: return [:]
+        }
+    }
+}
+
+/// Whole-plan quotas include the protected sessions that already exist.
+/// Largest-remainder apportionment rounds to actual workout slots.
+enum ATHLTHCoachActivityQuota {
+    static func targets(weights: [WorkoutKind: Int], total: Int) -> [WorkoutKind: Int] {
+        let positive = weights.filter { $0.value > 0 }
+        let sum = positive.values.reduce(0, +)
+        guard total > 0, sum > 0 else { return [:] }
+        var result = positive.mapValues { total * $0 / sum }
+        let order = positive.keys.sorted {
+            let l = total * positive[$0, default: 0] % sum
+            let r = total * positive[$1, default: 0] % sum
+            if l != r { return l > r }
+            if positive[$0] != positive[$1] { return positive[$0, default: 0] > positive[$1, default: 0] }
+            return $0.rawValue < $1.rawValue
+        }
+        let remaining = total - result.values.reduce(0, +)
+        for kind in order.prefix(remaining) { result[kind, default: 0] += 1 }
+        return result
+    }
+
+    static func next(weights: [WorkoutKind: Int], targets: [WorkoutKind: Int],
+                     counts: [WorkoutKind: Int], previous: WorkoutKind?) -> WorkoutKind? {
+        weights.keys.filter { weights[$0, default: 0] > 0 }.sorted {
+            let l = targets[$0, default: 0] - counts[$0, default: 0]
+            let r = targets[$1, default: 0] - counts[$1, default: 0]
+            if l != r { return l > r }
+            if ($0 == previous) != ($1 == previous) { return $0 != previous }
+            return weights[$0, default: 0] > weights[$1, default: 0]
+                || (weights[$0] == weights[$1] && $0.rawValue < $1.rawValue)
+        }.first
+    }
+}
+
 /// Explicit scope-specific training preference, not a replacement for the
 /// athlete's weekly frequency, availability or equipment constraints.
 enum ATHLTHCoachSessionFocus: String, CaseIterable, Identifiable {
@@ -648,7 +723,11 @@ final class AIProgramService {
         sessionFocus: ATHLTHCoachSessionFocus = .automatic,
         replacingDateKeys: Set<Int> = [],
         plannedMusclesByDate: [Int: Set<String>] = [:],
-        sessionGoal: String = ""
+        sessionGoal: String = "",
+        activityWeights: [WorkoutKind: Int] = [:],
+        plannedKindsByDate: [Int: [WorkoutKind]] = [:],
+        recentCompletedSessions: [(position: Int, sessions: [String])] = [],
+        recentCompletedMuscles: [Int: Set<String>] = [:]
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
               (1...7).contains(request.sessionsPerWeek),
@@ -674,6 +753,7 @@ final class AIProgramService {
         let isWalking = focusKey == "walking"
         let isStrength = focusKey == "strength"
         let isMixed = focusKey == "hybrid" || focusKey == "generalfitness"
+        let distributed = activityWeights.filter { $0.value > 0 }
 
         // Unstructured medical restrictions cannot be made safe by a generic
         // fallback. Ask the athlete to resolve them instead of inventing advice.
@@ -682,11 +762,15 @@ final class AIProgramService {
 
         func accepts(_ workout: PlannedSession) -> Bool {
             let kind = workout.kind
-            if isRunning && kind != .running { return false }
-            if isWalking && kind != .walking { return false }
-            if isStrength && kind != .strength { return false }
-            if isMixed && ![WorkoutKind.running, .walking, .strength].contains(kind) { return false }
-            if !isRunning && !isWalking && !isStrength && !isMixed && kind != .walking { return false }
+            if !distributed.isEmpty {
+                guard distributed[kind] != nil else { return false }
+            } else {
+                if isRunning && kind != .running { return false }
+                if isWalking && kind != .walking { return false }
+                if isStrength && kind != .strength { return false }
+                if isMixed && ![WorkoutKind.running, .walking, .strength].contains(kind) { return false }
+                if !isRunning && !isWalking && !isStrength && !isMixed && kind != .walking { return false }
+            }
             let blocks = workout.resolvedWorkoutBlocks
             guard !blocks.isEmpty,
                   ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, ids: availableIDs) else { return false }
@@ -760,37 +844,126 @@ final class AIProgramService {
             guard let entry = ATHLTHCuratedTrainingPlans.entries.first(where: { $0.slug == slug }) else { continue }
             append(ATHLTHCatalogPlanSessionFactory.session(entry: entry, blueprint: blueprint, week: 1))
         }
-        // A personal exercise is eligible only through its actual library
-        // identity and conservative existing reps-based prescription.
-        if !sessionFocus.isSpecific && (isStrength || isMixed) {
-            let custom = library.filter { entry in
-                guard entry.source == .custom, entry.exercise.snapshot.defaultStrengthTargetKind == .reps else { return false }
+        // Compose independent recipes from the entire eligible library,
+        // not just custom movements. Select complementary movement patterns,
+        // keep exact library IDs, and use conservative editable prescriptions.
+        if (distributed.isEmpty ? (isStrength || isMixed) : distributed[.strength] != nil) {
+            let eligible = library.filter { entry in
+                guard entry.exercise.snapshot.defaultStrengthTargetKind == .reps else { return false }
                 let gear = Set(entry.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key))
                 let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
-                return !excluded.contains(where: { !$0.isEmpty && name.contains($0) }) &&
-                    acceptsGear(gear)
+                guard !excluded.contains(where: { !$0.isEmpty && name.contains($0) }),
+                      acceptsGear(gear), !entry.exercise.primaryMuscles.isEmpty else { return false }
+                // Avoid advanced explosive/unstable movements as generic
+                // prescriptions when training experience is not verified.
+                return !["snatch", "clean and jerk", "muscle up", "handstand", "depth jump", "plyometric"].contains { name.contains($0) }
             }
-            if custom.count >= 2 {
-                let picked = custom.prefix(min(5, max(2, minutes / 7)))
-                let exercises = picked.map { entry in
-                    PlannedExercise(id: UUID(), exerciseID: entry.id,
-                        embeddedExercise: entry.exercise.snapshot, sets: 2, reps: 10,
-                        targetWeightKilograms: nil, targetRPE: nil, restSeconds: 90, notes: nil)
+            func muscleText(_ entry: ExerciseLibraryEntry) -> String {
+                ATHLTHExerciseReferenceResolver.key(entry.exercise.primaryMuscles.joined(separator: " "))
+            }
+            func movement(_ entry: ExerciseLibraryEntry) -> String {
+                let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
+                let muscles = muscleText(entry)
+                if ["squat", "leg press", "lunge", "split squat", "step up"].contains(where: { name.contains($0) }) { return "knee" }
+                if ["deadlift", "hip thrust", "glute bridge", "hip hinge", "leg curl"].contains(where: { name.contains($0) }) { return "hip" }
+                if ["row", "pulldown", "pull up", "chin up"].contains(where: { name.contains($0) }) { return "pull" }
+                if ["press", "push up", "pushup", "chest fly"].contains(where: { name.contains($0) }) { return "push" }
+                if ["plank", "crunch", "dead bug", "pallof", "bird dog"].contains(where: { name.contains($0) }) { return "core" }
+                if muscles.contains("quadriceps") || muscles.contains("quads") { return "knee" }
+                if muscles.contains("hamstring") || muscles.contains("glute") { return "hip" }
+                if muscles.contains("back") || muscles.contains("latissimus") { return "pull" }
+                if muscles.contains("chest") || muscles.contains("pector") || muscles.contains("shoulder") { return "push" }
+                if muscles.contains("abdom") || muscles.contains("core") { return "core" }
+                return "accessory"
+            }
+            func matchesFocus(_ entry: ExerciseLibraryEntry, _ focus: ATHLTHCoachSessionFocus) -> Bool {
+                let muscles = muscleText(entry)
+                let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
+                let pattern = movement(entry)
+                switch focus {
+                case .upperBody: return ["push", "pull"].contains(pattern) || ["biceps", "triceps", "deltoid"].contains { muscles.contains($0) }
+                case .lowerBody: return ["knee", "hip"].contains(pattern) || muscles.contains("calf")
+                case .chest: return ["chest", "pector", "triceps"].contains { muscles.contains($0) }
+                case .back: return ["back", "latissimus", "biceps", "trapezius"].contains { muscles.contains($0) }
+                case .shoulders: return ["shoulder", "deltoid"].contains { muscles.contains($0) }
+                case .arms: return ["biceps", "triceps", "forearm"].contains { muscles.contains($0) }
+                case .glutes: return ["glute", "hamstring"].contains { muscles.contains($0) }
+                case .core: return pattern == "core" || muscles.contains("abdom") || muscles.contains("core")
+                case .fullBody, .strength, .automatic: return pattern != "accessory" || !name.isEmpty
+                default: return false
                 }
-                var workout = PlannedSession(id: UUID(),
-                    title: ATHLTHLocalization.choose(english: "Personal library strength", norwegian: "Styrke fra eget bibliotek"),
-                    kind: .strength, scheduledStart: nil, durationMinutes: minutes,
-                    targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
-                    routeID: nil, exercises: exercises, notes: nil)
-                ATHLTHUnifiedWorkout.apply(blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
-                    title: workout.title, routeID: nil, estimatedMinutes: minutes, to: &workout)
-                append(workout)
+            }
+            let evidence = request.coachStrengthContext?.exerciseSignals ?? []
+            let recentNames = Set(evidence.filter { $0.completedSessions >= 2 }.map { ATHLTHExerciseReferenceResolver.key($0.exercise) })
+            let provenExperience = (request.coachStrengthContext?.completedStrengthSessions ?? 0) >= 8
+            let sets = provenExperience && minutes >= 35 ? 3 : 2
+            let maximumExercises = min(6, max(1, (minutes - 4) / (sets == 3 ? 8 : 6)))
+            let profiles: [ATHLTHCoachSessionFocus] = sessionFocus.isSpecific
+                ? [sessionFocus] : [.fullBody, .upperBody, .lowerBody]
+            for profile in profiles {
+                let pool = eligible.filter { matchesFocus($0, profile) }
+                guard !pool.isEmpty else { continue }
+                let patterns: [String]
+                switch profile {
+                case .fullBody: patterns = ["knee", "push", "pull", "hip", "core"]
+                case .upperBody: patterns = ["push", "pull", "accessory"]
+                case .lowerBody: patterns = ["knee", "hip", "accessory"]
+                default: patterns = ["push", "pull", "knee", "hip", "core", "accessory"]
+                }
+                let ordered = pool.sorted { left, right in
+                    func score(_ item: ExerciseLibraryEntry) -> Int {
+                        let name = ATHLTHExerciseReferenceResolver.key(item.canonicalName)
+                        let base = movement(item) == "accessory" ? 0 : 12
+                        let familiar = recentNames.contains(name) ? 18 : 0
+                        return base + familiar + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName])
+                    }
+                    let l = score(left), r = score(right)
+                    return l == r ? left.canonicalName < right.canonicalName : l > r
+                }
+                // Keep a familiar progression candidate plus a complementary
+                // alternative; do not swap every exercise on every date.
+                for variant in 0..<2 {
+                    var picked: [ExerciseLibraryEntry] = []
+                    var seen = Set<UUID>()
+                    var names = Set<String>()
+                    func add(_ entry: ExerciseLibraryEntry) {
+                        guard picked.count < maximumExercises,
+                              seen.insert(entry.id).inserted,
+                              names.insert(ATHLTHExerciseReferenceResolver.key(entry.canonicalName)).inserted else { return }
+                        picked.append(entry)
+                    }
+                    for pattern in patterns {
+                        let matches = ordered.filter { movement($0) == pattern }
+                        if !matches.isEmpty { add(matches[min(variant, matches.count - 1)]) }
+                    }
+                    for entry in ordered where picked.count < maximumExercises { add(entry) }
+                    guard !picked.isEmpty, (maximumExercises == 1 || picked.count >= 2) else { continue }
+                    let reps = sessionGoal.lowercased().contains("maksstyrke") && provenExperience ? 6 : 10
+                    let exercises = picked.map { entry in
+                        PlannedExercise(id: UUID(), exerciseID: entry.id,
+                            embeddedExercise: entry.exercise.snapshot, sets: sets, reps: reps,
+                            targetWeightKilograms: nil, targetRPE: 7, restSeconds: reps <= 6 ? 120 : 90,
+                            notes: ATHLTHLocalization.choose(english: "Use a controlled load and leave 2–3 reps in reserve.", norwegian: "Velg kontrollert belastning og behold 2–3 repetisjoner i reserve."))
+                    }
+                    let title = profile.title + (variant == 0 ? " · A" : " · B")
+                    var workout = PlannedSession(id: UUID(), title: title,
+                        kind: .strength, scheduledStart: nil, durationMinutes: minutes,
+                        targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                        routeID: nil, exercises: exercises,
+                        notes: ATHLTHLocalization.choose(english: "Coach-built from the exercise library. Increase only when targets and technique are met.", norwegian: "Satt sammen av Coach fra øvelsesbiblioteket. Øk først når mål og teknikk er oppfylt."))
+                    ATHLTHUnifiedWorkout.apply(blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
+                        title: workout.title, routeID: nil, estimatedMinutes: minutes, to: &workout)
+                    append(workout)
+                }
             }
         }
         // Native timed cardio is a supported training mode, not an invented
         // movement. It is a fallback if no curated continuous recipe fits.
-        if candidates.isEmpty && sessionFocus != .speed && (isRunning || isWalking || isMixed) && excluded.isEmpty {
-            let kind: WorkoutKind = isRunning ? .running : .walking
+        let cardioKinds: [WorkoutKind] = distributed.isEmpty
+            ? (isRunning ? [.running] : isWalking ? [.walking] : isMixed ? [.running, .walking] : [])
+            : [.running, .walking].filter { distributed[$0] != nil }
+        for kind in cardioKinds where sessionFocus != .speed && excluded.isEmpty &&
+            !candidates.contains(where: { $0.kind == kind }) {
             var workout = PlannedSession(id: UUID(),
                 title: kind == .running
                     ? ATHLTHLocalization.choose(english: "Easy run", norwegian: "Rolig løping")
@@ -805,7 +978,20 @@ final class AIProgramService {
         candidates.sort {
             abs(($0.durationMinutes ?? minutes) - minutes) < abs(($1.durationMinutes ?? minutes) - minutes)
         }
-        candidates = Array(candidates.prefix(24))
+        if !distributed.isEmpty {
+            // Reserve slots per requested sport before truncating for the
+            // on-device model; duration sorting must not erase a category.
+            var balanced: [PlannedSession] = []
+            let kinds = distributed.keys.sorted { $0.rawValue < $1.rawValue }
+            for kind in kinds {
+                let compatible = candidates.filter { $0.kind == kind }
+                guard !compatible.isEmpty else { throw LocalPlanningRecipeError.noCompatibleRecipe }
+                balanced.append(contentsOf: compatible.prefix(max(1, 24 / kinds.count)))
+            }
+            candidates = balanced
+        } else {
+            candidates = Array(candidates.prefix(24))
+        }
         let labels = candidates.map { workout in
             workout.title + " · " + workout.kind.rawValue + " · " +
                 String(workout.durationMinutes ?? minutes) + " min · " +
@@ -830,7 +1016,8 @@ final class AIProgramService {
             guard !replacingDateKeys.contains(key), !day.existingSessions.isEmpty else { return nil }
             return (position(key), day.existingSessions)
         }
-        var muscleHistory: [Int: Set<String>] = [:]
+        history.append(contentsOf: recentCompletedSessions)
+        var muscleHistory = recentCompletedMuscles
         for (key, muscles) in plannedMusclesByDate where !replacingDateKeys.contains(key) {
             muscleHistory[position(key), default: []].formUnion(muscles)
         }
@@ -847,6 +1034,14 @@ final class AIProgramService {
         })
         let daysEN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
         let daysNO = ["Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag", "Lørdag", "Søndag"]
+        var kindCounts: [WorkoutKind: Int] = [:]
+        for (key, kinds) in plannedKindsByDate where !replacingDateKeys.contains(key) {
+            for kind in kinds where distributed[kind] != nil { kindCounts[kind, default: 0] += 1 }
+        }
+        let slots = selectedDateKeys?.count ?? request.weekCount * request.sessionsPerWeek
+        let quotas = ATHLTHCoachActivityQuota.targets(weights: distributed,
+            total: slots + kindCounts.values.reduce(0, +))
+        var previousKind: WorkoutKind?
         var weeks: [AIProgramDraftWeek] = []
         for week in 0..<request.weekCount {
             let chosen: Set<Int>
@@ -868,7 +1063,10 @@ final class AIProgramService {
                 var sessions: [AIProgramDraftSession] = []
                 if chosen.contains(weekday) {
                     let datePosition = position(week * 7 + weekday)
-                    let index = selected.indices.min { lhs, rhs in
+                    let wanted = ATHLTHCoachActivityQuota.next(weights: distributed,
+                        targets: quotas, counts: kindCounts, previous: previousKind)
+                    let eligibleIndices = selected.indices.filter { wanted == nil || selected[$0].kind == wanted }
+                    let index = eligibleIndices.min { lhs, rhs in
                         func score(_ index: Int) -> Int {
                             let workout = selected[index]
                             return index * 2 - goalBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
@@ -880,6 +1078,8 @@ final class AIProgramService {
                         return score(lhs) < score(rhs)
                     } ?? 0
                     let source = selected[index]
+                    kindCounts[source.kind, default: 0] += 1
+                    previousKind = source.kind
                     muscleHistory[datePosition, default: []].formUnion(candidateMuscles[index])
                     history.append((datePosition, [source.title + ": " +
                         source.resolvedWorkoutBlocks.map(\.title).joined(separator: ", ")]))
