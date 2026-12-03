@@ -4888,8 +4888,15 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         case .remaining: scopeNotes = "Keep existing workouts and rest days. Complete the original weekly target."
         case .entire: scopeNotes = "Rebuild the plan using the original training frequency and recovery days."
         }
-        let contextDays = (0..<weekCount).flatMap { week in
-            advancedWeekItems(for: week).map { day in
+        let planningWeeks = (0..<weekCount).map { advancedWeekItems(for: $0) }
+        var plannedMuscles: [Int: Set<String>] = [:]
+        for (week, days) in planningWeeks.enumerated() {
+            for day in days {
+                plannedMuscles[week * 7 + day.weekday] = ATHLTHCoachScheduleVariety.muscleKeys(day.workouts.flatMap(\.blocks))
+            }
+        }
+        let contextDays = planningWeeks.enumerated().flatMap { week, days in
+            days.map { day in
                 AIProgramExistingDay(weekNumber: week + 1, dayIndex: day.weekday,
                     dayTitle: day.title, existingSessions: day.workouts.map { workout in
                         workout.title + ": " + workout.blocks.map { block in
@@ -4936,7 +4943,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     savedWorkouts: session.savedWorkoutTemplates,
                     focus: resolvedFocus, gymAvailable: equipment != .home,
                     selectedDateKeys: trainingKeys, sessionFocus: requestedFocus,
-                    replacingDateKeys: requestedScope)
+                    replacingDateKeys: requestedScope,
+                    plannedMusclesByDate: plannedMuscles, sessionGoal: requestedGoal)
             }
             guard !completedPlanCreation, (step == .week || step == .review),
                   session.signedIn, session.profile.userID == athleteID,

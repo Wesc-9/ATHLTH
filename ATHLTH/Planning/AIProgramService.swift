@@ -146,6 +146,33 @@ enum ATHLTHCoachScheduleVariety {
         return ((key - 1) / 7) * 7 + (day - startWeekday + 7) % 7
     }
 
+    static func muscleKeys(_ blocks: [WorkoutTemplateBlock]) -> Set<String> {
+        Set(blocks.filter { $0.kind == .exercise }.flatMap { block in
+            (block.exerciseSnapshot?.primaryMuscles ?? []).map {
+                ATHLTHExerciseReferenceResolver.key(String(describing: $0))
+            }
+        }.filter { !$0.isEmpty })
+    }
+
+    static func musclePenalty(_ muscles: Set<String>, at position: Int,
+                              history: [Int: Set<String>]) -> Int {
+        guard !muscles.isEmpty else { return 0 }
+        return history.reduce(0) { result, entry in
+            let distance = abs(entry.key - position)
+            guard distance == 1 || distance == 2 else { return result }
+            return result + muscles.intersection(entry.value).count * (distance == 1 ? 18 : 5)
+        }
+    }
+
+    static func goalBonus(_ goal: String, title: String, exerciseNames: [String]) -> Int {
+        let words = goal.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        let aliases = ["knebøy": "squat", "benkpress": "bench press", "markløft": "deadlift",
+                       "armhevinger": "push up", "pullups": "pull up", "planke": "plank"]
+        let text = ATHLTHExerciseReferenceResolver.key(([title] + exerciseNames).joined(separator: " "))
+        let terms = Set(words.filter { $0.count >= 4 }.map { ATHLTHExerciseReferenceResolver.key(aliases[$0] ?? $0) })
+        return min(30, terms.filter { !$0.isEmpty && text.contains($0) }.count * 15)
+    }
+
     static func penalty(title: String, exerciseNames: [String], at position: Int,
                         history: [(position: Int, sessions: [String])]) -> Int {
         let titleKey = ATHLTHExerciseReferenceResolver.key(title)
@@ -619,7 +646,9 @@ final class AIProgramService {
         savedWorkouts: [PlannedSession], focus: TrainingFocus,
         gymAvailable: Bool, allowedEquipment: Set<String> = [], selectedDateKeys: Set<Int>? = nil,
         sessionFocus: ATHLTHCoachSessionFocus = .automatic,
-        replacingDateKeys: Set<Int> = []
+        replacingDateKeys: Set<Int> = [],
+        plannedMusclesByDate: [Int: Set<String>] = [:],
+        sessionGoal: String = ""
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
               (1...7).contains(request.sessionsPerWeek),
@@ -801,6 +830,18 @@ final class AIProgramService {
             guard !replacingDateKeys.contains(key), !day.existingSessions.isEmpty else { return nil }
             return (position(key), day.existingSessions)
         }
+        var muscleHistory: [Int: Set<String>] = [:]
+        for (key, muscles) in plannedMusclesByDate where !replacingDateKeys.contains(key) {
+            muscleHistory[position(key), default: []].formUnion(muscles)
+        }
+        // Precompute candidate metadata once for the full plan.
+        let candidateNames = selected.map { workout in
+            workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise || $0.kind == .run }.map(\.title)
+        }
+        let candidateMuscles = selected.map { ATHLTHCoachScheduleVariety.muscleKeys($0.resolvedWorkoutBlocks) }
+        let goalBonuses = selected.enumerated().map { index, workout in
+            ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: workout.title, exerciseNames: candidateNames[index])
+        }
         let locked = Set(request.existingDays.filter { !$0.existingSessions.isEmpty }.map {
             ($0.weekNumber - 1) * 7 + $0.dayIndex
         })
@@ -830,14 +871,16 @@ final class AIProgramService {
                     let index = selected.indices.min { lhs, rhs in
                         func score(_ index: Int) -> Int {
                             let workout = selected[index]
-                            let names = workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise || $0.kind == .run }.map(\.title)
-                            return index * 2 + ATHLTHCoachScheduleVariety.penalty(
-                                title: workout.title, exerciseNames: names,
+                            return index * 2 - goalBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
+                                title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
+                                + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
+                                    at: datePosition, history: muscleHistory)
                         }
                         return score(lhs) < score(rhs)
                     } ?? 0
                     let source = selected[index]
+                    muscleHistory[datePosition, default: []].formUnion(candidateMuscles[index])
                     history.append((datePosition, [source.title + ": " +
                         source.resolvedWorkoutBlocks.map(\.title).joined(separator: ", ")]))
                     // New scheduled identity; preserve the executable recipe,

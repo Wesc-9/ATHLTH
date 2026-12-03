@@ -57,6 +57,12 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         let repeated = ATHLTHCoachScheduleVariety.penalty(title: "Full body", exerciseNames: ["Squat"], at: 1, history: history)
         let alternative = ATHLTHCoachScheduleVariety.penalty(title: "Pull", exerciseNames: ["Cable row"], at: 1, history: history)
         XCTAssertGreaterThan(repeated, alternative)
+        XCTAssertGreaterThan(
+            ATHLTHCoachScheduleVariety.musclePenalty(["quadriceps"], at: 1, history: [0: ["quadriceps"]]),
+            ATHLTHCoachScheduleVariety.musclePenalty(["chest"], at: 1, history: [0: ["quadriceps"]]))
+        XCTAssertGreaterThan(
+            ATHLTHCoachScheduleVariety.goalBonus("Sterkere knebøy", title: "Legs", exerciseNames: ["Goblet Squat"]),
+            ATHLTHCoachScheduleVariety.goalBonus("Sterkere knebøy", title: "Pull", exerciseNames: ["Cable row"]))
         XCTAssertEqual(ATHLTHCoachScheduleVariety.position(key: 4, startWeekday: 4), 0)
         XCTAssertEqual(ATHLTHCoachScheduleVariety.position(key: 1, startWeekday: 4), 4)
         XCTAssertTrue(ATHLTHCoachSessionFocus.chest.matches(.chest))
