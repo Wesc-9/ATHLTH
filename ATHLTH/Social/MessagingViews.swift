@@ -101,6 +101,20 @@ struct MessageInboxView: View {
         RecoveryCoachConversationState?
 
     var body: some View {
+        // Build each lightweight inbox projection once per render. Reusing
+        // it avoids sorting and merging the same conversations for every row,
+        // badge, recent shortcut and empty-state condition.
+        let people = personInboxItems
+        let displayed = displayedPersonItems(from: people)
+        let requests = selectedFilter == .all ? displayed.filter { $0.needsResponse } : []
+        let regular = selectedFilter == .all ? displayed.filter { !$0.needsResponse } : displayed
+        let recent = selectedFilter == .archive || selectedFilter == .invitations
+            ? [] : recentConversations(from: people)
+        let clubs = unreadClubs
+        let pendingCount = requests.count + groups.ownInvites.reduce(into: 0) { count, invite in
+            if invite.status == "pending" { count += 1 }
+        }
+        let showCoach = shouldShowCoachConversation
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 messagesHeader
@@ -118,8 +132,8 @@ struct MessageInboxView: View {
                 // when private Messages is the default.
                 if selectedFilter != .archive &&
                     selectedFilter != .invitations &&
-                    !recentConversations.isEmpty {
-                    recentConversationsStrip
+                    !recent.isEmpty {
+                    recentConversationsStrip(recent)
                 }
 
                 inboxFilterBar
@@ -136,24 +150,24 @@ struct MessageInboxView: View {
                     )
                 }
 
-                if selectedFilter == .all && requestCount > 0 {
+                if selectedFilter == .all && pendingCount > 0 {
                     inboxSectionLabel(
                         ATHLTHLocalization.choose(
                             english: "NEEDS YOUR RESPONSE",
                             norwegian: "KREVER SVAR"
                         ),
-                        count: requestCount
+                        count: pendingCount
                     )
                     LazyVStack(spacing: 10) {
-                        ForEach(requestPersonItems) { item in
+                        ForEach(requests) { item in
                             inboxPersonRow(item)
                         }
                         ATHLTHCommunityClubInboxSection()
                     }
                 }
 
-                if !regularPersonItems.isEmpty ||
-                    shouldShowCoachConversation {
+                if !regular.isEmpty ||
+                    showCoach {
                     inboxSectionLabel(
                         normalizedSearch.isEmpty
                             ? selectedFilter.title
@@ -163,25 +177,25 @@ struct MessageInboxView: View {
                                 norwegian: "RESULTATER"
                             ),
                         count:
-                            regularPersonItems.count +
+                            regular.count +
                             (
-                                shouldShowCoachConversation
+                                showCoach
                                     ? 1
                                     : 0
                             )
                     )
 
                     LazyVStack(spacing: 10) {
-                        if shouldShowCoachConversation &&
+                        if showCoach &&
                             coachPinned {
                             coachInboxLink
                         }
 
-                        ForEach(regularPersonItems) { item in
+                        ForEach(regular) { item in
                             inboxPersonRow(item)
                         }
 
-                        if shouldShowCoachConversation &&
+                        if showCoach &&
                             !coachPinned {
                             coachInboxLink
                         }
@@ -191,16 +205,16 @@ struct MessageInboxView: View {
 
                 // New club messages share the normal white conversation-row
                 // presentation; the club-name prefix identifies the source.
-                if !unreadClubs.isEmpty {
+                if !clubs.isEmpty {
                     inboxSectionLabel(
                         ATHLTHLocalization.choose(
                             english: "NEW CLUB MESSAGES",
                             norwegian: "NYE KLUBBMELDINGER"
                         ),
-                        count: unreadClubs.count
+                        count: clubs.count
                     )
                     LazyVStack(spacing: 10) {
-                        ForEach(unreadClubs) { club in
+                        ForEach(clubs) { club in
                             if let message = groups.recentClubMessagesByGroup[club.id] {
                                 ATHLTHUnreadClubMessageRow(
                                     group: club, message: message
@@ -235,7 +249,7 @@ struct MessageInboxView: View {
                     inboxErrorCard(error)
                 }
 
-                if shouldShowEmptyState {
+                if shouldShowEmptyState(displayed: displayed, clubs: clubs, showCoach: showCoach) {
                     premiumEmptyState
                 }
             }
@@ -266,14 +280,17 @@ struct MessageInboxView: View {
                 selectedFilter = .invitations
             }
             refreshCoachInboxState()
-            await social.refresh(
-                challengeStore: challenges
-            )
+            // Give the inbox its own data first; unrelated social/club
+            // refreshes must not delay opening the direct-message list.
             await messaging.refresh()
-            await groups.refresh()
-            await groups.refreshRecentChatActivity()
+            guard !Task.isCancelled else { return }
             messaging.loadPinnedConversations()
-            await realtime.refreshOnlineUsers()
+            async let socialRefresh: Void = social.refresh(challengeStore: challenges)
+            async let clubRefresh: Void = groups.refresh()
+            async let presenceRefresh: Void = realtime.refreshOnlineUsers()
+            _ = await (socialRefresh, clubRefresh, presenceRefresh)
+            guard !Task.isCancelled else { return }
+            await groups.refreshRecentChatActivity()
         }
         .onAppear {
             if initialWorkoutInviteID != nil {
@@ -558,9 +575,9 @@ struct MessageInboxView: View {
 
     /// One chronological row for people and joined clubs with real messages.
     /// Invite-only entries and clubs with no chat history are not recents.
-    private var recentConversations: [RecentInboxConversation] {
+    private func recentConversations(from peopleItems: [MessagePersonInboxItem]) -> [RecentInboxConversation] {
         let people: [RecentInboxConversation] =
-            personInboxItems.compactMap { item in
+            peopleItems.compactMap { item in
                 guard let conversation = item.conversation,
                       !messaging.isArchived(conversation.id),
                       let lastActivityAt =
@@ -616,10 +633,10 @@ struct MessageInboxView: View {
         )
     }
 
-    private var recentConversationsStrip: some View {
+    private func recentConversationsStrip(_ recent: [RecentInboxConversation]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 16) {
-                ForEach(recentConversations) { recent in
+                ForEach(recent) { recent in
                     switch recent.destination {
                     case .person(let person):
                         recentPersonLink(person)
@@ -1274,14 +1291,18 @@ struct MessageInboxView: View {
             .lowercased()
     }
 
-    private var displayedPersonItems:
-        [MessagePersonInboxItem] {
+    private var displayedPersonItems: [MessagePersonInboxItem] {
+        displayedPersonItems(from: personInboxItems)
+    }
+
+    private func displayedPersonItems(from people: [MessagePersonInboxItem]) -> [MessagePersonInboxItem] {
+        let query = normalizedSearch
         var matching =
-            personInboxItems.filter {
+            people.filter {
                 item in
 
                 guard
-                    !normalizedSearch.isEmpty
+                    !query.isEmpty
                 else {
                     return true
                 }
@@ -1290,20 +1311,20 @@ struct MessageInboxView: View {
                     .resolvedName
                     .lowercased()
                     .contains(
-                        normalizedSearch
+                        query
                     ) ||
                     item.friend
                         .usernameLabel
                         .lowercased()
                         .contains(
-                            normalizedSearch
+                            query
                         ) ||
                     (
                         item.lastMessage?
                             .body?
                             .lowercased()
                             .contains(
-                                normalizedSearch
+                                query
                             ) ?? false
                     ) ||
                     (
@@ -1311,7 +1332,7 @@ struct MessageInboxView: View {
                             .attachmentTitle?
                             .lowercased()
                             .contains(
-                                normalizedSearch
+                                query
                             ) ?? false
                     ) ||
                     item.pendingChallenges
@@ -1319,13 +1340,13 @@ struct MessageInboxView: View {
                             $0.title
                                 .lowercased()
                                 .contains(
-                                    normalizedSearch
+                                    query
                                 ) ||
                             $0.sport
                                 .title
                                 .lowercased()
                                 .contains(
-                                    normalizedSearch
+                                    query
                                 )
                         } ||
                     item.outgoingChallenges
@@ -1333,13 +1354,13 @@ struct MessageInboxView: View {
                             $0.title
                                 .lowercased()
                                 .contains(
-                                    normalizedSearch
+                                    query
                                 ) ||
                             $0.sport
                                 .title
                                 .lowercased()
                                 .contains(
-                                    normalizedSearch
+                                    query
                                 )
                         }
             }
@@ -1444,18 +1465,18 @@ struct MessageInboxView: View {
         }
     }
 
-    private var shouldShowEmptyState: Bool {
+    private func shouldShowEmptyState(displayed: [MessagePersonInboxItem], clubs: [CommunityGroupRecord], showCoach: Bool) -> Bool {
         let hasClubInvites = (selectedFilter == .all || selectedFilter == .groups)
             && groups.ownInvites.contains { $0.status == "pending" }
         return selectedFilter != .invitations &&
             (selectedFilter != .all || social.workoutInvites.isEmpty) &&
-            displayedPersonItems.isEmpty &&
+            displayed.isEmpty &&
             arenaInboxVisibleCount == 0 &&
             tournamentInboxVisibleCount == 0 &&
             !hasClubInvites &&
             !hasVisibleClubChats &&
-            unreadClubs.isEmpty &&
-            !shouldShowCoachConversation
+            clubs.isEmpty &&
+            !showCoach
     }
 
     private var shouldShowCoachConversation:
