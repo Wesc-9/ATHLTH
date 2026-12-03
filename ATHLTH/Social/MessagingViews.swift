@@ -278,6 +278,8 @@ struct MessageInboxView: View {
             await groups.refreshRecentChatActivity(force: true)
         }
         .task {
+            let inboxOpenedAt = ProcessInfo.processInfo.systemUptime
+            ATHLTHPerformance.event("InboxOpened")
             if initialWorkoutInviteID != nil {
                 selectedFilter = .invitations
             }
@@ -286,6 +288,7 @@ struct MessageInboxView: View {
             // refreshes must not delay opening the direct-message list.
             await messaging.refresh()
             guard !Task.isCancelled else { return }
+            ATHLTHPerformance.recordDuration("InboxFirstMessageRefresh", since: inboxOpenedAt)
             messaging.loadPinnedConversations()
             async let socialRefresh: Void = social.refresh(challengeStore: challenges)
             async let clubRefresh: Void = groups.refresh()

@@ -89,6 +89,23 @@ final class ATHLTHDirectMessageDeliveryTests: XCTestCase {
         XCTAssertTrue(ATHLTHDirectMessageDisplayPolicy.shouldFollowLatest(wasNearBottom: false, ownSend: true))
     }
 
+    func testInboxOnlyHydratesWorkoutReconciliationPayloads() {
+        func row(_ kind: String?, version: Int, deleted: Bool = false) -> DirectMessageRecord {
+            DirectMessageRecord(id: UUID(), conversationID: UUID(), senderID: UUID(),
+                recipientID: UUID(), body: "Preview", attachmentKindRaw: kind,
+                attachmentTitle: nil, attachmentSubtitle: nil, attachmentPayload: nil,
+                shareVersion: version, sourceObjectID: nil, sourceOwnerID: nil,
+                createdAt: Date(), readAt: nil, deletedAt: deleted ? Date() : nil)
+        }
+        for version in [2, 5, 6] {
+            XCTAssertTrue(ATHLTHInboxPayloadPolicy.requiresPayload(row(MessageShareKind.workout.rawValue, version: version)))
+        }
+        XCTAssertFalse(ATHLTHInboxPayloadPolicy.requiresPayload(row(nil, version: 1)))
+        XCTAssertFalse(ATHLTHInboxPayloadPolicy.requiresPayload(row(MessageShareKind.workout.rawValue, version: 1)))
+        XCTAssertFalse(ATHLTHInboxPayloadPolicy.requiresPayload(row(MessageShareKind.challenge.rawValue, version: 2)))
+        XCTAssertFalse(ATHLTHInboxPayloadPolicy.requiresPayload(row(MessageShareKind.workout.rawValue, version: 6, deleted: true)))
+    }
+
     func testIndependentMessageInsertsDoNotShareIdentity() {
         XCTAssertNotEqual(message().id, message().id)
     }

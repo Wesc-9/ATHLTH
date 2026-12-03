@@ -1966,6 +1966,7 @@ struct DirectMessageThreadView: View {
                 session.profile.userID == owner && draftOwner == owner
         }
         do {
+            let openedAt = ProcessInfo.processInfo.systemUptime
             let id = try await messaging.openConversation(with: friend.userID)
             guard ownsThread() else { return }
             messaging.clearUnreadReminder(id)
@@ -1982,6 +1983,7 @@ struct DirectMessageThreadView: View {
             await messaging.refreshConversation(id)
             guard ownsThread() else { return }
             conversationID = id
+            ATHLTHPerformance.recordDuration("DirectMessageFirstRefresh", since: openedAt)
             session.syncApprovedSharedWorkouts(from: messaging.messages(in: id))
             session.syncSharedWorkoutLifecycles(from: messaging.messages(in: id))
             await social.refreshChallenges(

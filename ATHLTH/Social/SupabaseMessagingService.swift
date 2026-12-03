@@ -153,6 +153,44 @@ final class SupabaseMessagingService: Sendable {
             .value
     }
 
+    /// Inbox rows need text, dates, identities and receipt state, not full
+    /// workout/route/exercise snapshots. Rehydrate only records needed by
+    /// shared-workout reconciliation, from the exact same visible row IDs.
+    func loadInboxMessages(limit: Int = 500) async throws -> [DirectMessageRecord] {
+        guard let owner = currentUserID else { throw SocialServiceError.notAuthenticated }
+        let summaries: [DirectMessageRecord] = try await client
+            .from("athlth_direct_messages_visible")
+            .select("id,conversation_id,sender_id,recipient_id,body,attachment_kind,attachment_title,attachment_subtitle,share_version,source_object_id,source_owner_id,created_at,read_at,deleted_at")
+            .order("created_at", ascending: false)
+            .order("id", ascending: false)
+            .limit(limit)
+            .execute()
+            .value
+        try Task.checkCancellation()
+        guard currentUserID == owner else { throw CancellationError() }
+        let ids = summaries.filter(ATHLTHInboxPayloadPolicy.requiresPayload).map(\.id)
+        guard !ids.isEmpty else { return summaries }
+        var hydrated: [UUID: DirectMessageRecord] = [:]
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            try Task.checkCancellation()
+            guard currentUserID == owner else { throw CancellationError() }
+            let batch = Array(ids[start..<min(start + 100, ids.count)])
+            let rows: [DirectMessageRecord] = try await client
+                .from("athlth_direct_messages_visible")
+                .select()
+                .in("id", values: batch)
+                .execute()
+                .value
+            for row in rows { hydrated[row.id] = row }
+        }
+        try Task.checkCancellation()
+        guard currentUserID == owner else { throw CancellationError() }
+        return summaries.compactMap { summary in
+            // Never resurrect a row removed while the second request ran.
+            ATHLTHInboxPayloadPolicy.requiresPayload(summary) ? hydrated[summary.id] : summary
+        }
+    }
+
     /// Fetch the complete visible invitation conversation for one planned
     /// session. This intentionally queries by source ID instead of relying
     /// on the general inbox's limited recent-message cache.

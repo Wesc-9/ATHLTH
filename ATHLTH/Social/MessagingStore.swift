@@ -418,7 +418,7 @@ final class MessagingStore: ObservableObject {
 
         do {
             async let conversationsTask = service.loadConversations()
-            async let messagesTask = service.loadRecentMessages()
+            async let messagesTask = service.loadInboxMessages()
 
             let refreshedConversations =
                 try await conversationsTask
@@ -1023,5 +1023,13 @@ enum ATHLTHDirectMessageDisplayPolicy {
     }
     static func shouldFollowLatest(wasNearBottom: Bool, ownSend: Bool) -> Bool {
         wasNearBottom || ownSend
+    }
+}
+
+/// Retain payloads only for calendar reconciliation, not generic previews.
+enum ATHLTHInboxPayloadPolicy {
+    static func requiresPayload(_ row: DirectMessageRecord) -> Bool {
+        guard row.deletedAt == nil, row.attachmentKind == .workout else { return false }
+        return row.shareVersion == 2 || row.shareVersion == 5 || row.shareVersion == 6
     }
 }
