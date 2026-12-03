@@ -3,7 +3,8 @@ import SwiftUI
 /// Approved ATHLTH gym artwork, bundled locally at 1600 px.
 enum ATHLTHConversationArtwork {
     static let sharedHeader = "ConversationGymHero"
-    static let directMessageHeader = sharedHeader
+    // Keep the DM title and avatar at the original height, unobstructed by branding.
+    static let directMessageHeader = "ConversationGymHeroUnbranded"
 }
 
 /// Compact header for conversations that retain their native navigation bar.
