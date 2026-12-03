@@ -4446,7 +4446,7 @@ struct WalkQuickStartSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: isAdvancedSetup ? 16 : 12) {
                     ATHLTHQuickDailyFormAdvice()
                     if isAdvancedSetup {
                         ATHLTHWorkoutDetailsCard(
@@ -4493,34 +4493,7 @@ struct WalkQuickStartSheet: View {
                     }
 
                     if let route = selectedWalkingRoute {
-                        ATHLTHPlanSurface(density: .compact) {
-                            if route.coordinates.count >= 2 {
-                                RouteMapSnapshotThumbnail(route: route, height: 152)
-                                    .accessibilityIdentifier("athlth-quick-basic-route-map")
-                            }
-                            HStack(spacing: 12) {
-                                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
-                                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(isAdvancedSetup ? route.title : ATHLTHLocalization.choose(
-                                        english: "Selected route", norwegian: "Valgt rute"))
-                                        .font(.subheadline.weight(.semibold))
-                                        .lineLimit(1)
-                                    Text(String(format: "%.1f km", route.distanceKilometers))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Button {
-                                    showingWalkingRoutes = true
-                                } label: {
-                                    Image(systemName: "pencil.circle")
-                                }
-                                .accessibilityLabel(ATHLTHLocalization.choose(
-                                    english: "Change route", norwegian: "Endre rute"
-                                ))
-                            }
-                        }
+                        walkSelectedRouteCard(route)
                     }
 
                     if selectedWalkingRoute != nil, customWalk == nil, plannedSession == nil {
@@ -4551,24 +4524,19 @@ struct WalkQuickStartSheet: View {
                         if isAdvancedSetup {
                             PlannedQuickStartContextCard(workout: plannedSession)
                         }
-                        if !isAdvancedSetup {
-                            ATHLTHRunQuickStartPlanPreview(workout: nil, plannedSession: plannedSession, compactBasic: true)
-                        }
+                        ATHLTHRunQuickStartPlanPreview(
+                            workout: nil, plannedSession: plannedSession,
+                            compactBasic: !isAdvancedSetup
+                        )
                     }
 
-                    ATHLTHQuickStartToolsRow(
-                        activity: .walking,
-                        advanced: isAdvancedSetup,
-                        showOnIPad: $shareThisWorkoutOnIPad,
-                        iPadAvailable: ATHLTHDeviceRole.isIPhone && registeredIPad.hasRegisteredIPad,
-                        activeTools: simpleActiveWalkTools,
-                        detail: { tool in walkStartToolDetail(tool) }
-                    )
-
-
+                    if !isAdvancedSetup {
+                        walkSetupToolsRow
+                    }
                 }
                 .padding()
             }
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(alignment: .leading, spacing: 9) {
                     if let launchFailure {
@@ -4615,7 +4583,7 @@ struct WalkQuickStartSheet: View {
                     }
                 }
             }
-            .navigationTitle("Start Walk")
+            .navigationTitle(ATHLTHLocalization.choose(english: "Start Walk", norwegian: "Start gåtur"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -4624,11 +4592,24 @@ struct WalkQuickStartSheet: View {
                     )) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    ATHLTHQuickStartSetupModeButton(advanced: isAdvancedSetup) {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            isAdvancedSetup.toggle()
+                    HStack(spacing: 6) {
+                        if isAdvancedSetup {
+                            NavigationLink {
+                                walkAdvancedSettings
+                            } label: {
+                                Image(systemName: "gearshape")
+                                    .font(.system(size: 17, weight: .medium))
+                                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                    .frame(width: 44, height: 44)
+                            }
+                            .accessibilityLabel(ATHLTHLocalization.choose(
+                                english: "Workout settings", norwegian: "Øktinnstillinger"))
+                            .accessibilityIdentifier("athlth-quick-walk-settings")
                         }
-                        settings.recordAdvancedSetup(isAdvancedSetup, for: .walking)
+                        ATHLTHQuickStartSetupModeButton(advanced: isAdvancedSetup) {
+                            isAdvancedSetup.toggle()
+                            settings.recordAdvancedSetup(isAdvancedSetup, for: .walking)
+                        }
                     }
                 }
             }
@@ -4779,6 +4760,64 @@ struct WalkQuickStartSheet: View {
                 }
             }
         }
+    }
+
+    // Same canvas and settings navigation as running; preserve the
+    // walking-specific choices and the existing walking launch path.
+    private var walkSetupToolsRow: some View {
+        ATHLTHQuickStartToolsRow(
+            activity: .walking,
+            advanced: isAdvancedSetup,
+            showOnIPad: $shareThisWorkoutOnIPad,
+            iPadAvailable: ATHLTHDeviceRole.isIPhone && registeredIPad.hasRegisteredIPad,
+            activeTools: simpleActiveWalkTools,
+            detail: { tool in walkStartToolDetail(tool) }
+        )
+    }
+
+    private var walkAdvancedSettings: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                walkSetupToolsRow
+            }
+            .padding()
+        }
+        .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+        .navigationTitle(ATHLTHLocalization.choose(
+            english: "Workout settings", norwegian: "Øktinnstillinger"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func walkSelectedRouteCard(_ route: TrainingRoute) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if route.coordinates.count >= 2 {
+                RouteMapSnapshotThumbnail(route: route, height: 152)
+                    .accessibilityIdentifier("athlth-quick-basic-route-map")
+            }
+            HStack(spacing: 10) {
+                Image(systemName: "map")
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(route.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHTrainDesign.ink)
+                        .lineLimit(2)
+                    Text(String(format: "%.1f km", route.distanceKilometers))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                Button(ATHLTHLocalization.choose(english: "Change", norwegian: "Endre")) {
+                    showingWalkingRoutes = true
+                }
+                .buttonStyle(.bordered)
+                .tint(ATHLTHTrainDesign.bronze)
+                .accessibilityLabel(ATHLTHLocalization.choose(
+                    english: "Change route", norwegian: "Endre rute"))
+            }
+        }
+        .padding(12)
+        .athlthTrainPaper()
     }
 
     private var walkBuilderBlocks: [WorkoutTemplateBlock] {
