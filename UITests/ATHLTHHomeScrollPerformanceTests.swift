@@ -92,10 +92,29 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
                 // The wide iPad workbench has separate scroll panels.
                 XCTAssertTrue(app.descendants(matching: .any)["athlth-ipad-workout-workbench"].firstMatch.waitForExistence(timeout: 15))
             }
+            XCTAssertTrue(cancel.isHittable, "Cannot cancel workout on iteration \(iteration)")
             cancel.tap()
-            XCTAssertTrue(open.waitForExistence(timeout: 15))
+
+            // The populated fixture is a draft. Cancel presents a decision
+            // sheet; it does not dismiss the editor until the athlete decides.
+            let discardID = "athlth-plan-discard-draft"
+            let discard = app.buttons[discardID].firstMatch
+            XCTAssertTrue(discard.waitForExistence(timeout: 15),
+                          "Missing draft decision on iteration \(iteration)")
+            let decisionScroll = app.scrollViews.containing(.button, identifier: discardID).firstMatch
+            if !discard.isHittable && decisionScroll.exists {
+                decisionScroll.swipeUp()
+            }
+            XCTAssertTrue(discard.isHittable, "Cannot discard test draft on iteration \(iteration)")
+            discard.tap()
+
+            XCTAssertTrue(discard.waitForNonExistence(timeout: 15),
+                          "Draft decision stayed open on iteration \(iteration)")
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 15),
+                          "Workout editor stayed open on iteration \(iteration)")
             let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: open)
-            XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 15), .completed)
+            XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 15), .completed,
+                           "Workout launcher did not recover on iteration \(iteration)")
             XCTAssertEqual(app.state, .runningForeground)
         }
     }
