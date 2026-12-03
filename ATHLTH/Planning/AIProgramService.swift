@@ -82,7 +82,7 @@ struct AIProgramGoalInput: Codable, Hashable {
 /// the same deterministic decisions. Defaults are conservative product
 /// choices, not individualized medical prescriptions or research cutoffs.
 enum ATHLTHUniversalCoachPolicy {
-    static let evidenceVersion = "2026.12.v3"
+    static let evidenceVersion = "2026.12.v4"
 
     enum StrengthIntent: Equatable { case general, hypertrophy, maximalStrength }
     struct StrengthPrescription: Equatable {
@@ -224,6 +224,75 @@ enum ATHLTHUniversalCoachPolicy {
             exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 180,
             targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .cooldown)
         return [warmup] + members + [cooldown]
+    }
+
+    /// Require two recent independent, successful, comparable sessions.
+    /// A missed/ambiguous latest workout blocks stale historical loading.
+    static func dropSetEvidence(history: [StrengthWorkoutLog], now: Date = Date()) -> [String: Double] {
+        let cutoff = now.addingTimeInterval(-28 * 86_400)
+        var observations: [String: [Double?]] = [:]
+        var seen = Set<UUID>()
+        for workout in history.sorted(by: { ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt) }) {
+            let date = workout.endedAt ?? workout.startedAt
+            guard workout.isFinished, workout.startedAt <= now, date <= now, date >= cutoff,
+                  seen.insert(workout.id).inserted else { continue }
+            let exercises = Dictionary(grouping: workout.exercises.compactMap { exercise -> (String, StrengthExerciseLog)? in
+                guard let key = ATHLTHCoachStrengthComparableHistory.identityKey(for: exercise.exercise) else { return nil }
+                return (key, exercise)
+            }, by: { $0.0 })
+            for (key, entries) in exercises where observations[key, default: []].count < 2 {
+                var value: Double?
+                if entries.count == 1, let exercise = entries.first?.1,
+                   let evidence = ATHLTHCoachStrengthComparableHistory.targetEvidence(for: exercise),
+                   evidence.metAllTargets {
+                    let sets = exercise.sets.filter { $0.countsTowardTrainingLoad && $0.isWarmUp != true && $0.plannedSetType != .warmUp }
+                    if sets.count >= 2 && sets.allSatisfy({ set in
+                        (set.resolvedCompletedReps ?? 0) >= 8 &&
+                        (set.rpe.map { $0.isFinite && $0 <= 8 } ?? set.rir.map { $0.isFinite && $0 >= 2 } ?? false)
+                    }) {
+                        value = evidence.minimumRecordedWeightKg
+                    }
+                }
+                observations[key, default: []].append(value)
+            }
+        }
+        return observations.compactMapValues { samples in
+            guard samples.count == 2, let first = samples[0], let second = samples[1],
+                  first.isFinite, second.isFinite, min(first, second) > 0 else { return nil }
+            return min(first, second)
+        }
+    }
+
+    /// A controlled two-stage descending-load accessory, not a failure test.
+    /// Loads are editable conservative fractions of comparable recorded load.
+    /// Equipment increments must be confirmed by the athlete.
+    static func dropSet(_ source: WorkoutTemplateBlock, verifiedLoad: Double?) -> [WorkoutTemplateBlock] {
+        guard source.kind == .exercise, let load = verifiedLoad, load.isFinite,
+              load >= 2.5, load <= 500 else { return [] }
+        let first = floor(load * 0.8 * 2) / 2
+        let second = floor(load * 0.6 * 2) / 2
+        guard first > second, second > 0 else { return [] }
+        let id = UUID()
+        return [first, second].enumerated().map { index, weight in
+            var block = ATHLTHWorkoutPhasePlacement.renumbered(source, sequence: index + 1)
+            block.editorDragID = UUID()
+            block.phase = .main
+            block.groupID = id
+            block.groupKind = .dropSet
+            block.groupRounds = 1
+            block.groupClockSeconds = nil
+            block.setCount = nil
+            block.individualSetTargets = nil
+            block.restBetweenSetsSeconds = nil
+            block.durationSeconds = nil
+            block.repetitions = 8
+            block.targetWeightKilograms = weight
+            block.targetEffortRPE = 7
+            block.notes = ATHLTHLocalization.choose(
+                english: "Suggested load from comparable completed sessions. Confirm the available increment and reduce if needed; stop before failure.",
+                norwegian: "Vektforslag fra sammenlignbare gjennomførte økter. Bekreft tilgjengelig vekttrinn og reduser ved behov; stopp før utmattelse.")
+            return block
+        }
     }
 
     static func methodPreferenceBonus(_ method: WorkoutBlockGroupKind?, goal: String) -> Int {
@@ -1063,7 +1132,8 @@ final class AIProgramService {
         plannedModesByDate: [Int: [ATHLTHCoachMode]] = [:],
         trainingGoal: String = "",
         recentLongestByMode: [ATHLTHCoachMode: Int] = [:],
-        plannedDemandingKeys: Set<Int> = []
+        plannedDemandingKeys: Set<Int> = [],
+        verifiedDropSetLoads: [String: Double] = [:]
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
               (1...7).contains(request.sessionsPerWeek),
@@ -1315,6 +1385,52 @@ final class AIProgramService {
                         title: workout.title, routeID: nil, estimatedMinutes: minutes, to: &workout)
                     append(workout, composed: true)
 
+                    // Add at most one controlled accessory drop set, only
+                    // with exact comparable exercise/load evidence.
+                    if variant == 0, provenExperience, strengthIntent == .hypertrophy,
+                       minutes >= 20, !verifiedDropSetLoads.isEmpty {
+                        let accessory = ordered.first { entry in
+                            let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
+                            let gear = entry.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key).joined(separator: " ")
+                            guard ["curl", "pushdown", "leg extension", "lateral raise", "leg curl"].contains(where: { name.contains($0) }),
+                                  gear.contains("machine") || gear.contains("cable"),
+                                  let key = ATHLTHCoachStrengthComparableHistory.identityKey(for: entry.exercise.snapshot)
+                            else { return false }
+                            return verifiedDropSetLoads[key] != nil
+                        }
+                        if let accessory,
+                           let key = ATHLTHCoachStrengthComparableHistory.identityKey(for: accessory.exercise.snapshot) {
+                            let exercise = PlannedExercise(id: UUID(), exerciseID: accessory.id,
+                                embeddedExercise: accessory.exercise.snapshot, sets: 1, reps: 8,
+                                targetWeightKilograms: nil, targetRPE: 7, restSeconds: nil, notes: nil)
+                            let single = PlannedSession(id: UUID(), title: "Coach",
+                                kind: .strength, scheduledStart: nil, durationMinutes: minutes,
+                                targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                                routeID: nil, exercises: [exercise], notes: nil)
+                            if let block = ATHLTHUnifiedWorkout.editorBlocks(from: single).first(where: { $0.kind == .exercise }) {
+                                let stages = ATHLTHUniversalCoachPolicy.dropSet(block, verifiedLoad: verifiedDropSetLoads[key])
+                                let original = workout.resolvedWorkoutBlocks.filter {
+                                    $0.kind != .exercise || $0.exerciseSnapshot.map {
+                                        !ATHLTHCoachStrengthComparableHistory.isSameExercise($0, accessory.exercise.snapshot)
+                                    } != false
+                                }
+                                let combined = (original.filter { $0.resolvedPhase != .cooldown } + stages + original.filter { $0.resolvedPhase == .cooldown })
+                                    .enumerated().map { ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1) }
+                                if !stages.isEmpty, let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: combined),
+                                   seconds + 240 <= Double(minutes * 60) {
+                                    let label = title + " · " + WorkoutBlockGroupKind.dropSet.title
+                                    var variantWorkout = PlannedSession(id: UUID(), title: label,
+                                        kind: .strength, scheduledStart: nil, durationMinutes: Int(ceil((seconds + 240) / 60)),
+                                        targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                                        routeID: nil, exercises: [], notes: nil)
+                                    ATHLTHUnifiedWorkout.apply(blocks: combined, title: label, routeID: nil,
+                                        estimatedMinutes: Int(ceil((seconds + 240) / 60)), to: &variantWorkout)
+                                    append(variantWorkout, composed: true)
+                                }
+                            }
+                        }
+                    }
+
                     // Compose only simple, controlled stations with verified
                     // library identity. No speed/rep-to-failure instruction.
                     // Longer-rest strength remains the primary maximal-strength method.
@@ -1460,7 +1576,19 @@ final class AIProgramService {
         func shortlist(_ values: [PlannedSession], limit: Int) -> [PlannedSession] {
             let created = values.filter { composedIDs.contains($0.id) }
             let existing = values.filter { !composedIDs.contains($0.id) }
-            let own = Array(created.prefix(max(1, limit / 3)))
+            // Do not discard an entire training method just because its
+            // duration differs slightly. Retain the best fitting example of
+            // each available method, while reserving room for library recipes.
+            let method: (PlannedSession) -> WorkoutBlockGroupKind? = { $0.resolvedWorkoutBlocks.compactMap(\.groupKind).first }
+            let rankedCreated = created.enumerated().sorted { left, right in
+                let l = ATHLTHUniversalCoachPolicy.methodPreferenceBonus(method(left.element), goal: sessionGoal)
+                let r = ATHLTHUniversalCoachPolicy.methodPreferenceBonus(method(right.element), goal: sessionGoal)
+                return l == r ? left.offset < right.offset : l > r
+            }.map(\.element)
+            var seen = Set<String>()
+            let diverse = rankedCreated.filter { seen.insert(method($0).map { String(describing: $0) } ?? "traditional").inserted }
+            let ownLimit = min(max(0, limit - (existing.isEmpty ? 0 : 1)), max(max(1, limit / 3), diverse.count))
+            let own = Array((diverse + rankedCreated.filter { candidate in !diverse.contains(where: { $0.id == candidate.id }) }).prefix(ownLimit))
             let library = Array(existing.prefix(limit - own.count))
             let ids = Set((own + library).map(\.id))
             return own + library + Array(values.filter { !ids.contains($0.id) }.prefix(max(0, limit - own.count - library.count)))

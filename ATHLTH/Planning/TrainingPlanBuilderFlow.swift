@@ -5256,7 +5256,10 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     recentCompletedSessions: recentSessions, recentCompletedMuscles: recentMuscles,
                     modeWeights: activityWeights, plannedModesByDate: plannedModes,
                     trainingGoal: goal.title + " " + planAIGoalContext,
-                    recentLongestByMode: recentLongestByMode, plannedDemandingKeys: plannedDemandingKeys)
+                    recentLongestByMode: recentLongestByMode, plannedDemandingKeys: plannedDemandingKeys,
+                    verifiedDropSetLoads: historyAllowed
+                        ? ATHLTHUniversalCoachPolicy.dropSetEvidence(history: coachStrengthStore.workoutHistory)
+                        : [:])
             }
             guard !completedPlanCreation, (step == .week || step == .review),
                   session.signedIn, session.profile.userID == athleteID,

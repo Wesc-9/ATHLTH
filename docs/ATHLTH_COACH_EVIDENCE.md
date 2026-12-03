@@ -1,6 +1,6 @@
 # ATHLTH Universal Coach — evidence and validation register
 
-Policy version: 2026.12.v3. Scope: general exercise planning for adults, not diagnosis, injury rehabilitation, or medical clearance. Review by qualified exercise professionals is pending. The numeric defaults and penalty weights are conservative product heuristics, not thresholds proven by the cited research.
+Policy version: 2026.12.v4. Scope: general exercise planning for adults, not diagnosis, injury rehabilitation, or medical clearance. Review by qualified exercise professionals is pending. The numeric defaults and penalty weights are conservative product heuristics, not thresholds proven by the cited research.
 
 ## Sources and implementation mapping
 
@@ -40,3 +40,8 @@ Policy version: 2026.12.v3. Scope: general exercise planning for adults, not dia
 - Acute functional fitness protocol comparison (2025), https://pubmed.ncbi.nlm.nih.gov/40007896/ — rest structure changes physiological stress; no claim that EMOM or AMRAP is universally superior. Conservative timed groups for recorded strength experience, controlled repetitions, preparation/cooldown, no all-out targets or invented kg. Specific clocks, experience thresholds and ranking scores are product heuristics.
 - Drop-set meta-analysis (2026), https://pubmed.ncbi.nlm.nih.gov/41920484/ — time-efficient alternative with greater acute fatigue. Compatible authored recipes remain candidates; new drop-set construction requires verified load provenance.
 - Native timed group clock checks, duration/serialization regression coverage and recovery-week reduction of group clocks/rounds. Practical execution and independent professional review remain release gates.
+
+## v4 dropset evidence and candidate coverage
+
+- Based on the v3 drop-set research, a two-stage accessory proposal is optional for hypertrophy and experienced users, only after two recent, successful, exact comparable sessions with recorded effort and load. Missing or ambiguous data blocks automatic weight selection. The 80%/60% fractions and half-kilogram downward rounding are conservative product heuristics; actual equipment steps must be confirmed. No failure target or weight increase is prescribed. Library ID, equipment and load-basis matching remain authoritative.
+- Shortlisting preserves representatives of distinct methods as well as existing library recipes within its bounded candidate budget. No claim that advanced methods are superior to conventional strength training.

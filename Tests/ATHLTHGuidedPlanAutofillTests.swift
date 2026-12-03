@@ -172,6 +172,23 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertGreaterThan(policy.methodPreferenceBonus(.emom, goal: "EMOM"), policy.methodPreferenceBonus(.amrap, goal: "EMOM"))
     }
 
+    func testCoachDropSetRequiresVerifiedLoadAndPreservesStageSemantics() {
+        let source = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: "Cable curl",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 10, durationSeconds: nil,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+        let policy = ATHLTHUniversalCoachPolicy.self
+        XCTAssertTrue(policy.dropSet(source, verifiedLoad: nil).isEmpty)
+        XCTAssertTrue(policy.dropSet(source, verifiedLoad: .infinity).isEmpty)
+        XCTAssertTrue(policy.dropSetEvidence(history: []).isEmpty)
+        let stages = policy.dropSet(source, verifiedLoad: 20)
+        XCTAssertEqual(stages.count, 2)
+        XCTAssertEqual(stages.compactMap(\.targetWeightKilograms), [16, 12])
+        XCTAssertEqual(Set(stages.compactMap(\.groupID)).count, 1)
+        XCTAssertTrue(stages.allSatisfy { $0.groupKind == .dropSet && $0.groupRounds == 1 && $0.setCount == nil })
+        XCTAssertEqual(stages.expandedForExecution().filter { $0.kind == .exercise }.count, 2)
+        XCTAssertEqual(stages.expandedForExecution().filter { $0.kind == .rest }.count, 0)
+    }
+
     func testFourWeekAutofillProducesFourWeeksAndLeavesOtherDaysAsRest() throws {
         let proposal = try ATHLTHGuidedPlanAutofill.propose(
             aiDraft(weeks: 4),
