@@ -1227,7 +1227,8 @@ final class AIProgramService {
         recentLongestByMode: [ATHLTHCoachMode: Int] = [:],
         plannedDemandingKeys: Set<Int> = [],
         verifiedDropSetLoads: [String: Double] = [:],
-        aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:]
+        aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:],
+        bikeEquipmentConfirmed: Bool = false
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
               (1...7).contains(request.sessionsPerWeek),
@@ -1629,7 +1630,7 @@ final class AIProgramService {
             let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: minutes,
                 evidence: evidence, speedFocus: sessionFocus == .speed)
             if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
-                let title = sessionFocus == .speed && evidence?.hasRegularExposure == true
+                let title = blocks.contains { $0.targetEffortRPE == 6 }
                     ? ATHLTHLocalization.choose(english: "Controlled speed intervals", norwegian: "Kontrollerte fartsintervaller")
                     : ATHLTHLocalization.choose(english: "Easy personalised run", norwegian: "Tilpasset rolig løpeøkt")
                 var workout = PlannedSession(id: UUID(), title: title, kind: .running,
@@ -1645,7 +1646,8 @@ final class AIProgramService {
         // No generic bare timer or automatic all-out effort.
         if distributed[.hiit] != nil && excluded.isEmpty {
             let bikeGear = ["stationary bike", "exercise bike", "ergometer bike", "bike", "bicycle", "ergometersykkel", "sykkel"].map(ATHLTHExerciseReferenceResolver.key)
-            let confirmed = bikeGear.contains { explicitGear.contains($0) && !unavailable.contains($0) }
+            let confirmed = (bikeEquipmentConfirmed || bikeGear.contains { explicitGear.contains($0) })
+                && !bikeGear.contains { unavailable.contains($0) }
             let blocks = ATHLTHUniversalCoachPolicy.bikeHIIT(requested: minutes,
                 evidence: aerobicEvidence[.cycling], equipmentConfirmed: confirmed)
             if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {

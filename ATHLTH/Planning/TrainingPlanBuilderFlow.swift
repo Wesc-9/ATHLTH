@@ -162,6 +162,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @State private var coachSessionFocus: ATHLTHCoachSessionFocus = .automatic
     @State private var coachSessionGoal = ""
     @State private var coachModeWeights: [ATHLTHCoachMode: Int] = [:]
+    @State private var coachBikeEquipmentConfirmed = false
     @State private var coachShowsAllModes = false
     @State private var coachReturnToReview = false
     @State private var firstGuidedWeekDecisionMade = false
@@ -1484,6 +1485,17 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 }
                 Text(ATHLTHLocalization.choose(english: "100% of planned sessions. Coach accounts for existing workouts and rounding.", norwegian: "100 % av øktene. Coach tar hensyn til eksisterende økter og avrunding."))
                     .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+            if ordered.contains(.hiit) {
+                Toggle(isOn: $coachBikeEquipmentConfirmed) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(ATHLTHLocalization.choose(english: "I have access to a stationary bike", norwegian: "Jeg har tilgang til ergometersykkel"))
+                            .font(.subheadline.weight(.medium))
+                        Text(ATHLTHLocalization.choose(english: "Coach may create controlled bike intervals if your recent cycling history supports them.", norwegian: "Coach kan sette sammen kontrollerte sykkelintervaller hvis nylig sykkeltrening gir grunnlag for det."))
+                            .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
+                }
+                .tint(ATHLTHTrainDesign.bronze)
             }
             if ordered.contains(where: \.requiresLibraryRecipe) {
                 Text(ATHLTHLocalization.choose(english: "Some sport-specific modes need a compatible library workout.", norwegian: "Enkelte idrettsspesifikke treningsformer trenger en egnet økt fra biblioteket."))
@@ -4593,6 +4605,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 coachSessionFocus = .automatic
                 coachSessionGoal = ""
                 coachModeWeights = [:]
+                coachBikeEquipmentConfirmed = false
                 coachReturnToReview = reviewingGuidedDay
                 aiPlanAction = "fill"
                 showingGuidedAIConsent = true
@@ -5263,7 +5276,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     verifiedDropSetLoads: historyAllowed
                         ? ATHLTHUniversalCoachPolicy.dropSetEvidence(history: coachStrengthStore.workoutHistory)
                         : [:],
-                    aerobicEvidence: aerobicEvidence)
+                    aerobicEvidence: aerobicEvidence,
+                    bikeEquipmentConfirmed: coachBikeEquipmentConfirmed)
             }
             guard !completedPlanCreation, (step == .week || step == .review),
                   session.signedIn, session.profile.userID == athleteID,
@@ -7571,6 +7585,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         coachSessionFocus = .automatic
         coachSessionGoal = ""
         coachModeWeights = [:]
+        coachBikeEquipmentConfirmed = false
         coachReturnToReview = returnToReview
         aiPlanAction = "fill"
         showingGuidedAIConsent = true
@@ -7639,6 +7654,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     coachSessionFocus = .automatic
                     coachSessionGoal = ""
                     coachModeWeights = [:]
+                    coachBikeEquipmentConfirmed = false
                     coachReturnToReview = true
                     aiPlanAction = "fill"
                     selectingCoachDays = false
