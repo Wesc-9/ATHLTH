@@ -24,6 +24,29 @@ enum ATHLTHWorkoutFormatCatalogue {
     }
 }
 
+struct ATHLTHWorkoutFormatHeader: View {
+    @State private var showingInfo = false
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Format").font(.headline)
+            Button { showingInfo = true } label: {
+                Image(systemName: "info.circle")
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .frame(width: 28, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "About formats", norwegian: "Om format"))
+        }
+        .alert(ATHLTHLocalization.choose(english: "Workout format", norwegian: "Format"), isPresented: $showingInfo) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(ATHLTHLocalization.choose(
+                english: "Choose a way to structure the workout. Set intervals or select exercises for the chosen group. Presets remain in the exercise library.",
+                norwegian: "Velg hvordan økten skal bygges opp. Still inn intervaller eller velg øvelser til formatet. Intervallmaler finner du i øvelsesbiblioteket."))
+        }
+    }
+}
+
 struct ATHLTHWorkoutFormatRow: View {
     @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     let kind: WorkoutBlockGroupKind
@@ -554,6 +577,9 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 ))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        if addPage == .trainingForms { ATHLTHWorkoutFormatHeader() }
+                    }
                     ToolbarItem(placement: .cancellationAction) {
                         if addSubpageOverride != nil && addPage != request.entryPage {
                             Button(ATHLTHLocalization.choose(english: "Back", norwegian: "Tilbake")) {

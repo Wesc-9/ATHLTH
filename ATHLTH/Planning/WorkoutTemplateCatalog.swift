@@ -7792,7 +7792,7 @@ struct WorkoutTemplateBuilderView: View {
                         // Explicitly choosing an exercise switches away from
                         // an isolated free-strength block; it never leaves a
                         // hidden 45-minute activity in the resulting recipe.
-                        if isPlannedWorkout && !studioAdvanced &&
+                        if !configuringStrengthFormat && isPlannedWorkout && !studioAdvanced &&
                            initialActivity == .strength &&
                            blocks.count == 1 &&
                            blocks.first.map(
@@ -8048,6 +8048,8 @@ struct WorkoutTemplateBuilderView: View {
                         persistWorkoutDraft()
                     }
                     .accessibilityIdentifier("athlth-basic-add-free-strength")
+                }
+                if ATHLTHStudioContentPolicy.usesActivityActions(initialActivity) {
                     basicAddAction(title: tr("Format", "Format"),
                         detail: tr("Intervals, circuits and more", "Intervaller, sirkeltrening og mer"),
                         symbol: "square.stack.3d.up", emphasized: false) {
@@ -10516,6 +10518,9 @@ struct WorkoutTemplateBuilderView: View {
                 addingOtherRunningContent ? tr("Add other", "Legg til annet") : tr("Add block", "Legg til blokk"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    if blockPickerPage.formatsOnly { ATHLTHWorkoutFormatHeader() }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     if blockPickerPage == .intervalPresets {
                         Button(tr("Back", "Tilbake")) { blockPickerPage = .formats }
@@ -11095,7 +11100,7 @@ struct WorkoutTemplateBuilderView: View {
         run.durationSeconds = 240
 
         var rest = WorkoutTemplateBlock(
-            sequence: 0, kind: .rest,
+            sequence: 1, kind: .rest,
             title: tr("Recovery", "Pause"),
             exerciseSlug: nil, distanceMeters: nil,
             repetitions: nil, durationSeconds: 60,
