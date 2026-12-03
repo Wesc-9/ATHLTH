@@ -28,6 +28,20 @@ final class ATHLTHUnifiedQuickStartPresentationTests: XCTestCase {
         }
     }
 
+    func testFormatCatalogueRoutesExactGroupAndPhase() {
+        let formats = ATHLTHWorkoutFormatCatalogue.kinds(allowsStrength: true)
+        XCTAssertEqual(formats, [.intervals, .superset, .circuit, .emom, .amrap, .dropSet])
+        XCTAssertEqual(ATHLTHWorkoutFormatCatalogue.kinds(allowsStrength: false), [.intervals])
+        for kind in formats {
+            switch ATHLTHWorkoutFormatCatalogue.action(kind, phase: .main) {
+            case let .chooseFormat(phase, selected):
+                XCTAssertEqual(phase, .main)
+                XCTAssertEqual(selected, kind)
+            default: XCTFail("Wrong format action")
+            }
+        }
+    }
+
     func testActivityTypeChoicesAreSharedAcrossBasicAndAdvanced() {
         XCTAssertEqual(ATHLTHQuickStartActivity.running.types,
                        [.free, .route, .workout, .exercises])

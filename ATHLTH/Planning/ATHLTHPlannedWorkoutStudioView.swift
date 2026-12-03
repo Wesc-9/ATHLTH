@@ -15,7 +15,85 @@ enum ATHLTHStudioContentPolicy {
     }
 }
 
+enum ATHLTHWorkoutFormatCatalogue {
+    static func kinds(allowsStrength: Bool) -> [WorkoutBlockGroupKind] {
+        allowsStrength ? [.intervals, .superset, .circuit, .emom, .amrap, .dropSet] : [.intervals]
+    }
+    static func action(_ kind: WorkoutBlockGroupKind, phase: WorkoutPhaseKind) -> ATHLTHPlannedStudioAction {
+        .chooseFormat(phase, kind)
+    }
+}
+
+struct ATHLTHWorkoutFormatRow: View {
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
+    let kind: WorkoutBlockGroupKind
+    let action: () -> Void
+    private var gold: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze }
+    private var ink: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink }
+    private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+
+    private var detail: String {
+        switch kind {
+        case .intervals: return tr("Alternate effort and recovery.", "Veksle mellom drag og pauser.")
+        case .superset: return tr("Two or more exercises without rest between them.", "To eller flere øvelser uten pause mellom.")
+        case .circuit: return tr("Repeat stations with little or no rest.", "Flere øvelser i runder med korte eller ingen pauser.")
+        case .emom: return tr("Start each minute; rest for the remaining time.", "Start hvert minutt; hvil resten av minuttet.")
+        case .amrap: return tr("As many rounds or reps as possible in a set time.", "Flest mulig runder eller repetisjoner på gitt tid.")
+        case .dropSet: return tr("Lower the weight and continue with minimal rest.", "Reduser vekten og fortsett med minimal pause.")
+        }
+    }
+    private var tags: [(String, String)] {
+        switch kind {
+        case .intervals: return [("bolt", tr("Endurance", "Kondisjon")), ("clock", tr("Effort + rest", "Drag + pause"))]
+        case .superset: return [("dumbbell", tr("Strength", "Styrke")), ("clock", tr("Time saving", "Tidsbesparende"))]
+        case .circuit: return [("heart", tr("Fitness & strength", "Kondisjon og styrke")), ("repeat", tr("Full body", "Helkropp"))]
+        case .emom: return [("target", tr("Strength & fitness", "Styrke og kondisjon")), ("clock", "1 min")]
+        case .amrap: return [("bolt", tr("Work capacity", "Arbeidskapasitet")), ("timer", tr("Timed", "Tidsstyrt"))]
+        case .dropSet: return [("dumbbell", tr("Muscle growth", "Muskelvekst")), ("arrow.down.right", tr("Lower load", "Lavere vekt"))]
+        }
+    }
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: kind.symbol)
+                    .font(.system(size: 21, weight: .medium)).foregroundStyle(gold)
+                    .frame(width: 43, height: 48)
+                    .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityHidden(true)
+                Rectangle().fill(gold.opacity(0.45)).frame(width: 1, height: 42).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(kind.title).font(.subheadline.weight(.semibold)).foregroundStyle(ink)
+                    Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) { tagLabels }
+                        VStack(alignment: .leading, spacing: 4) { tagLabels }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "plus").font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(gold).frame(minWidth: 22).accessibilityHidden(true)
+            }
+            .padding(12).frame(minHeight: 82)
+            .background(advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface,
+                        in: RoundedRectangle(cornerRadius: 17))
+            .contentShape(RoundedRectangle(cornerRadius: 17))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("athlth-format-" + kind.rawValue)
+    }
+    private var tagLabels: some View {
+        ForEach(tags.indices, id: \.self) { index in
+            Label(tags[index].1, systemImage: tags[index].0)
+                .font(.caption2.weight(.medium)).foregroundStyle(gold)
+                .padding(.horizontal, 6).padding(.vertical, 4)
+                .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55), in: Capsule())
+                .fixedSize(horizontal: true, vertical: false)
+        }
+    }
+}
+
 enum ATHLTHPlannedStudioAction {
+    case chooseFormat(WorkoutPhaseKind, WorkoutBlockGroupKind)
     case addRun(WorkoutPhaseKind)
     case addWalk(WorkoutPhaseKind)
     case addIntervals(WorkoutPhaseKind)
@@ -259,6 +337,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     }
 
     private enum AddSheetAction {
+        case format(WorkoutPhaseKind, WorkoutBlockGroupKind)
         case run(WorkoutPhaseKind)
         case walk(WorkoutPhaseKind)
         case exercise(WorkoutPhaseKind)
@@ -1881,17 +1960,14 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         }
     }
 
-    @ViewBuilder
     private func trainingFormRows(for phase: WorkoutPhaseKind) -> some View {
-        addSheetRow(WorkoutBlockGroupKind.intervals.title, WorkoutBlockGroupKind.intervals.symbol,
-                    action: .intervals(phase))
-        addPageRow(ATHLTHLocalization.choose(english: "Running presets", norwegian: "Intervallmaler"),
-                   "timer", page: .runningMode)
-        if allowsStrengthForms {
-            addSheetRow(WorkoutBlockGroupKind.superset.title, WorkoutBlockGroupKind.superset.symbol, action: .superset(phase))
-            addSheetRow(WorkoutBlockGroupKind.circuit.title, WorkoutBlockGroupKind.circuit.symbol, action: .circuit(phase))
-            ForEach([WorkoutBlockGroupKind.emom, .amrap, .dropSet], id: \.self) { kind in
-                addSheetRow(kind.title, kind.symbol, action: .strengthMode(phase, kind))
+        VStack(spacing: 13) {
+            ForEach(ATHLTHWorkoutFormatCatalogue.kinds(allowsStrength: allowsStrengthForms), id: \.self) { kind in
+                ATHLTHWorkoutFormatRow(kind: kind) {
+                    guard queuedAddAction == nil, addSheetRequest != nil else { return }
+                    queuedAddAction = .format(phase, kind)
+                    addSheetRequest = nil
+                }
             }
         }
     }
@@ -1968,6 +2044,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         guard let action = queuedAddAction else { return }
         queuedAddAction = nil
         switch action {
+        case let .format(phase, kind): _ = actions.perform(ATHLTHWorkoutFormatCatalogue.action(kind, phase: phase))
         case .run(let phase): onAddRun(phase)
         case .walk(let phase): onAddWalk(phase)
         case .exercise(let phase): onAddExercise(phase)

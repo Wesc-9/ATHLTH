@@ -5060,6 +5060,15 @@ struct WorkoutTemplateBuilderView: View {
     @State private var showingCopyPicker = false
     @State private var showingWorkoutReview = false
     @State private var pendingExerciseChoice: WorkoutBlockGroupKind?
+    @State private var pendingFormatChoice: WorkoutBlockGroupKind?
+    @State private var newIntervalFormat: NewIntervalFormat?
+    @State private var configuringStrengthFormat = false
+
+    private struct NewIntervalFormat: Identifiable {
+        let id: UUID
+        let phase: WorkoutPhaseKind
+        let recipe: [WorkoutTemplateBlock]
+    }
     @State private var pendingSavedWorkoutPicker = false
     @State private var pendingStandaloneExercise = false
     @State private var pendingCopyDayIDs: Set<Int> = []
@@ -6592,6 +6601,7 @@ struct WorkoutTemplateBuilderView: View {
                 if !showing {
                     exerciseTargetGroupID = nil
                     pendingNewGroupKind = nil
+                    configuringStrengthFormat = false
                     // An intentional close releases the saved picker flag.
                     if scenePhase == .active && !resumeExercisePickerAfterWake {
                         persistWorkoutDraft()
@@ -7449,6 +7459,9 @@ struct WorkoutTemplateBuilderView: View {
                     } else {
                         openExercisePicker()
                     }
+                } else if let kind = pendingFormatChoice {
+                    pendingFormatChoice = nil
+                    chooseWorkoutFormat(kind, phase: selectedPhase)
                 } else if let group = pendingExerciseChoice {
                     pendingExerciseChoice = nil
                     switch group {
@@ -7751,6 +7764,17 @@ struct WorkoutTemplateBuilderView: View {
                     )
                 }
             }
+            .sheet(item: $newIntervalFormat.keepingPresentedItemWhenInactive(scenePhase)) { draft in
+                ATHLTHIntervalGroupAdjustmentView(groupID: draft.id, blocks: draft.recipe) { recipe in
+                    guard !recipe.isEmpty else { return }
+                    blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(recipe, into: blocks, destination: draft.phase)
+                    studioVisiblePhases.insert(draft.phase)
+                    selectedPhase = draft.phase
+                    persistWorkoutDraft()
+                }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+            }
             .sheet(item: $selectedExerciseInfo.keepingPresentedItemWhenInactive(scenePhase)) { block in
                 ATHLTHLinkedExerciseDetailView(block: block)
             }
@@ -7763,7 +7787,7 @@ struct WorkoutTemplateBuilderView: View {
                 NavigationStack {
                     ExerciseLibraryView(
                         source: nil,
-                        selectionTitle: tr("Add Exercise", "Legg til øvelse")
+                        selectionTitle: configuringStrengthFormat ? (pendingNewGroupKind?.title ?? tr("Add Exercise", "Legg til øvelse")) : tr("Add Exercise", "Legg til øvelse")
                     ) { entry in
                         // Explicitly choosing an exercise switches away from
                         // an isolated free-strength block; it never leaves a
@@ -7779,7 +7803,13 @@ struct WorkoutTemplateBuilderView: View {
                             durationInputText = ""
                             title = tr("Strength workout", "Styrkeøkt")
                         }
+                        let formatGroup = configuringStrengthFormat ? exerciseTargetGroupID : nil
                         addExerciseBlock(entry, toGroup: exerciseTargetGroupID)
+                        if let formatGroup, blocks.contains(where: { $0.groupID == formatGroup }) {
+                            if isPlannedWorkout { studioAdvanced = true }
+                            studioVisiblePhases.insert(selectedPhase)
+                        }
+                        configuringStrengthFormat = false
                         showingExercisePicker = false
                     }
                     .toolbar {
@@ -8663,6 +8693,9 @@ struct WorkoutTemplateBuilderView: View {
     @inline(never)
     private func performPlannedStudioAction(_ action: ATHLTHPlannedStudioAction) -> Bool {
         switch action {
+        case let .chooseFormat(phase, kind):
+            chooseWorkoutFormat(kind, phase: phase)
+            return true
         case .addRun(let phase):
             studioActionAddRun(phase)
             return true
@@ -10496,51 +10529,39 @@ struct WorkoutTemplateBuilderView: View {
         .presentationDragIndicator(.visible)
     }
 
-    @ViewBuilder
     private var dedicatedFormatPickerRows: some View {
-        if blockPickerPage == .intervalPresets {
-            ForEach(ATHLTHRunningExercisePreset.allCases.filter { $0 != .running }) { preset in
-                formatPickerRow(preset.title, symbol: "figure.run") {
-                    studioActionAddRunningPreset(selectedPhase, preset)
+        VStack(spacing: 13) {
+            ForEach(ATHLTHWorkoutFormatCatalogue.kinds(allowsStrength: mayInsertStrengthModes), id: \.self) { kind in
+                ATHLTHWorkoutFormatRow(kind: kind) {
+                    guard pendingFormatChoice == nil else { return }
+                    pendingFormatChoice = kind
                     showingBlockPicker = false
-                }
-            }
-        } else {
-            formatPickerRow(WorkoutBlockGroupKind.intervals.title, symbol: WorkoutBlockGroupKind.intervals.symbol) {
-                studioActionAddIntervals(selectedPhase)
-                showingBlockPicker = false
-            }
-            formatPickerRow(tr("Interval presets", "Intervallmaler"), symbol: "timer", opensPage: true) {
-                blockPickerPage = .intervalPresets
-            }
-            if mayInsertStrengthModes {
-                ForEach([WorkoutBlockGroupKind.superset, .circuit, .emom, .amrap, .dropSet], id: \.self) { kind in
-                    formatPickerRow(kind.title, symbol: kind.symbol) {
-                        pendingExerciseChoice = kind
-                        showingBlockPicker = false
-                    }
                 }
             }
         }
     }
 
-    private func formatPickerRow(_ title: String, symbol: String, opensPage: Bool = false,
-                                 action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 13) {
-                Image(systemName: symbol).foregroundStyle(studioAccent).frame(width: 28)
-                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(studioInk)
-                Spacer()
-                Image(systemName: opensPage ? "chevron.right" : "plus")
-                    .font(.caption.weight(.semibold)).foregroundStyle(studioAccent)
-            }
-            .padding(.horizontal, 15)
-            .frame(minHeight: 53)
-            .background(usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface,
-                        in: RoundedRectangle(cornerRadius: 15))
-            .padding(.bottom, 8)
+    @inline(never)
+    private func chooseWorkoutFormat(_ kind: WorkoutBlockGroupKind, phase: WorkoutPhaseKind) {
+        guard ATHLTHWorkoutFormatCatalogue.kinds(allowsStrength: mayInsertStrengthModes).contains(kind) else { return }
+        selectedPhase = phase
+        switch kind {
+        case .intervals:
+            let seed = intervalSeed(in: phase)
+            guard let id = seed.first?.groupID else { return }
+            let recipe = ATHLTHIntervalGroupEditing.individualSteps(
+                in: seed, groupID: id, keepingEditableGroup: true) ?? seed
+            newIntervalFormat = NewIntervalFormat(id: id, phase: phase, recipe: recipe)
+        case .superset:
+            configuringStrengthFormat = true
+            createSuperset()
+        case .circuit:
+            configuringStrengthFormat = true
+            createCircuit()
+        case .emom, .amrap, .dropSet:
+            configuringStrengthFormat = true
+            createStrengthMode(kind)
         }
-        .buttonStyle(.plain)
     }
 
     private var savedWorkoutPickerSheet: some View {
@@ -11051,6 +11072,13 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func createIntervals() {
+        let seed = intervalSeed(in: selectedPhase)
+        guard let effort = seed.first, let recovery = seed.last, let id = effort.groupID else { return }
+        insertBlock(effort, toGroup: nil)
+        insertBlock(recovery, toGroup: id)
+    }
+
+    private func intervalSeed(in phase: WorkoutPhaseKind) -> [WorkoutTemplateBlock] {
         let id = UUID()
         var run = WorkoutTemplateBlock(
             sequence: 0, kind: .run,
@@ -11058,14 +11086,13 @@ struct WorkoutTemplateBuilderView: View {
             exerciseSlug: nil, distanceMeters: nil,
             repetitions: nil, durationSeconds: 120,
             targetWeightKilograms: nil, loadNote: nil,
-            notes: nil, phase: selectedPhase
+            notes: nil, phase: phase
         )
         run.groupID = id
         run.groupKind = .intervals
         run.groupRounds = 4
         run.cardioActivity = .running
         run.durationSeconds = 240
-        insertBlock(run, toGroup: nil)
 
         var rest = WorkoutTemplateBlock(
             sequence: 0, kind: .rest,
@@ -11073,12 +11100,12 @@ struct WorkoutTemplateBuilderView: View {
             exerciseSlug: nil, distanceMeters: nil,
             repetitions: nil, durationSeconds: 60,
             targetWeightKilograms: nil, loadNote: nil,
-            notes: nil, phase: selectedPhase
+            notes: nil, phase: phase
         )
         rest.groupID = id
         rest.groupKind = .intervals
         rest.groupRounds = 4
-        insertBlock(rest, toGroup: id)
+        return [run, rest]
     }
 
     /// Moving one interval effort must bring every recovery in that group.
