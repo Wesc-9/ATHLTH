@@ -806,16 +806,23 @@ final class AIProgramService {
                 requireFullWeeks: true, requireExecutableWorkouts: true).isEmpty
         }
         var candidates: [PlannedSession] = []
-        func append(_ source: PlannedSession) {
+        var composedIDs: Set<UUID> = []
+        var candidateKeys: Set<String> = []
+        func append(_ source: PlannedSession, composed: Bool = false) {
             var workout = source
             guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady,
                   accepts(workout), executable(workout) else { return }
-            guard !candidates.contains(where: { $0.title == workout.title && $0.kind == workout.kind }) else { return }
+            let key = workout.kind.rawValue + ":" + ATHLTHExerciseReferenceResolver.key(workout.title)
+            guard candidateKeys.insert(key).inserted else { return }
             candidates.append(workout)
+            if composed { composedIDs.insert(workout.id) }
         }
         // Approved published recipe families plus the athlete's own workouts.
         if !sessionFocus.isSpecific {
-            for workout in savedWorkouts.prefix(40) { append(workout) }
+            for workout in savedWorkouts { append(workout) }
+            for item in WorkoutTemplateCatalogStore.shared.entries {
+                append(item.plannedSession())
+            }
         }
         let catalogChoices: [(String, TrainingPlanCatalogSessionBlueprint)] = [
             ("race-5k-speed", .easyRun),
@@ -953,7 +960,7 @@ final class AIProgramService {
                         notes: ATHLTHLocalization.choose(english: "Coach-built from the exercise library. Increase only when targets and technique are met.", norwegian: "Satt sammen av Coach fra øvelsesbiblioteket. Øk først når mål og teknikk er oppfylt."))
                     ATHLTHUnifiedWorkout.apply(blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
                         title: workout.title, routeID: nil, estimatedMinutes: minutes, to: &workout)
-                    append(workout)
+                    append(workout, composed: true)
                 }
             }
         }
@@ -978,26 +985,35 @@ final class AIProgramService {
         candidates.sort {
             abs(($0.durationMinutes ?? minutes) - minutes) < abs(($1.durationMinutes ?? minutes) - minutes)
         }
+        // Preserve both composed and existing recipes in the bounded shortlist.
+        func shortlist(_ values: [PlannedSession], limit: Int) -> [PlannedSession] {
+            let created = values.filter { composedIDs.contains($0.id) }
+            let existing = values.filter { !composedIDs.contains($0.id) }
+            let own = Array(created.prefix(max(1, limit / 3)))
+            let library = Array(existing.prefix(limit - own.count))
+            let ids = Set((own + library).map(\.id))
+            return own + library + Array(values.filter { !ids.contains($0.id) }.prefix(max(0, limit - own.count - library.count)))
+        }
         if !distributed.isEmpty {
-            // Reserve slots per requested sport before truncating for the
-            // on-device model; duration sorting must not erase a category.
             var balanced: [PlannedSession] = []
             let kinds = distributed.keys.sorted { $0.rawValue < $1.rawValue }
             for kind in kinds {
                 let compatible = candidates.filter { $0.kind == kind }
                 guard !compatible.isEmpty else { throw LocalPlanningRecipeError.noCompatibleRecipe }
-                balanced.append(contentsOf: compatible.prefix(max(1, 24 / kinds.count)))
+                balanced.append(contentsOf: shortlist(compatible, limit: max(1, 24 / kinds.count)))
             }
             candidates = balanced
         } else {
-            candidates = Array(candidates.prefix(24))
+            candidates = shortlist(candidates, limit: 24)
         }
         let labels = candidates.map { workout in
             workout.title + " · " + workout.kind.rawValue + " · " +
                 String(workout.durationMinutes ?? minutes) + " min · " +
+                (composedIDs.contains(workout.id) ? "Coach-composed · " : "Library recipe · ") +
                 workout.resolvedWorkoutBlocks.prefix(8).map(\.title).joined(separator: ", ")
         }
-        let context = request.userNotes + "\nGoals: " + request.goals.map(\.title).joined(separator: "; ")
+        let context = "Choose the best executable recipe for the athlete, not the hardest. Prefer useful compound movements, balanced movement patterns, repeatable progression and recovery. Do not assume readiness or prescribe a load increase without evidence. " +
+            request.userNotes + "\nGoals: " + request.goals.map(\.title).joined(separator: "; ")
             + "\nRequested session focus: " + sessionFocus.title
         let ranked = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: labels, context: context)
         try Task.checkCancellation()
@@ -1028,6 +1044,12 @@ final class AIProgramService {
         let candidateMuscles = selected.map { ATHLTHCoachScheduleVariety.muscleKeys($0.resolvedWorkoutBlocks) }
         let goalBonuses = selected.enumerated().map { index, workout in
             ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: workout.title, exerciseNames: candidateNames[index])
+        }
+        let progressionSignals = request.coachStrengthContext?.exerciseSignals ?? []
+        let familiarNames = Set(progressionSignals.filter { $0.completedSessions >= 2 }
+            .map { ATHLTHExerciseReferenceResolver.key($0.exercise) })
+        let familiarityBonuses = candidateNames.map { names in
+            min(12, names.filter { familiarNames.contains(ATHLTHExerciseReferenceResolver.key($0)) }.count * 4)
         }
         let locked = Set(request.existingDays.filter { !$0.existingSessions.isEmpty }.map {
             ($0.weekNumber - 1) * 7 + $0.dayIndex
@@ -1069,7 +1091,7 @@ final class AIProgramService {
                     let index = eligibleIndices.min { lhs, rhs in
                         func score(_ index: Int) -> Int {
                             let workout = selected[index]
-                            return index * 2 - goalBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
+                            return index * 2 - goalBonuses[index] - familiarityBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
@@ -1093,6 +1115,21 @@ final class AIProgramService {
                         routeID: source.routeID, exercises: source.exercises, notes: source.notes)
                     workout.workoutBlocks = source.resolvedWorkoutBlocks
                     workout.workoutCategory = source.workoutCategory
+                    if composedIDs.contains(source.id), workout.kind == .strength,
+                       (week + 1).isMultiple(of: 4), var blocks = workout.workoutBlocks {
+                        for index in blocks.indices where blocks[index].kind == .exercise {
+                            if let count = blocks[index].setCount {
+                                blocks[index].setCount = max(1, count - 1)
+                            }
+                        }
+                        let duration = workout.durationMinutes
+                        let title = workout.title
+                        let route = workout.routeID
+                        ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title,
+                            routeID: route, estimatedMinutes: duration, to: &workout)
+                        workout.notes = (workout.notes ?? "") + "\n" +
+                            ATHLTHLocalization.choose(english: "Recovery week: reduce sets and keep loads comfortable.", norwegian: "Roligere uke: færre sett og komfortabel belastning.")
+                    }
                     // Only retime a single continuous cardio block. Preserve
                     // the recipe and duration of intervals and strength.
                     if !request.aiChoosesDuration, var blocks = workout.workoutBlocks,

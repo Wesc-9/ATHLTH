@@ -1362,7 +1362,12 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         }
                         .pickerStyle(.menu)
                         .tint(ATHLTHTrainDesign.bronze)
-                        .disabled(coachPlanScope != .selected && coachActivityMix != .inherit)
+                        .disabled((coachPlanScope != .selected || (coachFillScope?.count ?? 0) > 1) && effectiveCoachMix.mix.pair != nil)
+                        .onChange(of: coachPlanScope) { _, scope in
+                            if (scope != .selected || (coachFillScope?.count ?? 0) > 1) && effectiveCoachMix.mix.pair != nil {
+                                coachSessionFocus = .automatic
+                            }
+                        }
                         Divider()
                         Text(ATHLTHLocalization.choose(english: "What do you want to improve?", norwegian: "Hva vil du bli bedre på?"))
                             .font(.subheadline.weight(.semibold))
@@ -4942,8 +4947,11 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         let requestedFocus = coachSessionFocus
         let requestedGoal = coachSessionGoal
         let mix = effectiveCoachMix
-        let activityWeights = requestedFocus == .automatic ? mix.mix.weights(primaryPercent: mix.percent) : [:]
-        let resolvedFocus = activityWeights.count > 1 ? TrainingFocus.hybrid : requestedFocus.resolvedFocus(aiTrainingFocus)
+        let isMultipleDates = scope != .selected || (coachFillScope?.count ?? 0) > 1
+        let activityWeights = (requestedFocus == .automatic || (isMultipleDates && mix.mix.pair != nil))
+            ? mix.mix.weights(primaryPercent: mix.percent) : [:]
+        let generatorFocus: ATHLTHCoachSessionFocus = activityWeights.count > 1 ? .automatic : requestedFocus
+        let resolvedFocus = activityWeights.count > 1 ? TrainingFocus.hybrid : generatorFocus.resolvedFocus(aiTrainingFocus)
         let requestedScope = coachReplacementKeys
         guard !requestedScope.isEmpty else { return }
         let preferred = guidedTargetDays ?? selectedDays
@@ -5046,7 +5054,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     library: exerciseLibrary.allExercises,
                     savedWorkouts: session.savedWorkoutTemplates,
                     focus: resolvedFocus, gymAvailable: equipment != .home,
-                    selectedDateKeys: trainingKeys, sessionFocus: requestedFocus,
+                    selectedDateKeys: trainingKeys, sessionFocus: generatorFocus,
                     replacingDateKeys: requestedScope,
                     plannedMusclesByDate: plannedMuscles, sessionGoal: requestedGoal,
                     activityWeights: activityWeights, plannedKindsByDate: plannedKinds,
