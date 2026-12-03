@@ -155,6 +155,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @State private var selectingCoachDays = false
     @State private var coachSelectedKeys: Set<Int> = []
     @State private var coachFillScope: Set<Int>?
+    private enum CoachPlanScope: Equatable { case selected, remaining, entire }
+    @State private var coachPlanScope: CoachPlanScope = .selected
     @State private var coachReturnToReview = false
     @State private var firstGuidedWeekDecisionMade = false
     /// Index of the completed week awaiting a repeat/continue decision.
@@ -1177,52 +1179,150 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             )
     }
 
-    private var studioCoachConsentSheet: some View {
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        Label("ATHLTH Coach", systemImage: "sparkles")
-                            .font(.title2.weight(.semibold))
-                        Text(ATHLTHLocalization.choose(english: "Use your goal and current plan to prepare changes.", norwegian: "Ta utgangspunkt i målet ditt og planen du har laget."))
-                        Label(ATHLTHLocalization.choose(
-                            english: coachFillScope == nil ? "ATHLTH Coach suggests workouts for empty days only." : "ATHLTH Coach changes only the selected dates.",
-                            norwegian: coachFillScope == nil ? "ATHLTH Coach foreslår økter kun på tomme dager." : "ATHLTH Coach endrer kun de valgte datoene."
-                        ), systemImage: "calendar.badge.plus")
-                        .font(.subheadline.weight(.medium))
+    private var coachEditableKeys: Set<Int> {
+        guard weekCount > 0 else { return [] }
+        let keys = Set(1...(weekCount * 7))
+        guard isEditingExisting, !editingReusablePlan else { return keys }
+        let today = Calendar.current.startOfDay(for: Date())
+        return Set(keys.filter { key in
+            dateForWeekDay((key - 1) % 7 + 1, weekIndex: (key - 1) / 7) >= today
+        })
+    }
+
+    private var coachRemainingKeys: Set<Int> {
+        let editable = coachEditableKeys
+        return Set((0..<weekCount).flatMap { week in
+            advancedWeekItems(for: week).compactMap { day -> Int? in
+                let key = weekDayKey(day.weekday, weekIndex: week)
+                guard editable.contains(key), day.workouts.isEmpty,
+                      weekDayEdits[key]?.isRestDay != true else { return nil }
+                return key
+            }
+        })
+    }
+
+    private var coachReplacementKeys: Set<Int> {
+        switch coachPlanScope {
+        case .selected: return (coachFillScope ?? []).intersection(coachEditableKeys)
+        case .remaining: return coachRemainingKeys
+        case .entire: return coachEditableKeys
+        }
+    }
+
+    private func coachScopeRow(_ scope: CoachPlanScope, title: String,
+                               detail: String, icon: String, enabled: Bool = true) -> some View {
+        Button { coachPlanScope = scope } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .frame(width: 42, height: 42)
+                    .background(ATHLTHTrainDesign.paleGold, in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.subheadline.weight(.semibold))
                         .foregroundStyle(ATHLTHTrainDesign.ink)
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                        if step == .week && !coachReturnToReview {
-                            Button {
-                                coachFillScope = remainingGuidedCoachKeys
-                            } label: {
-                                Label(ATHLTHLocalization.choose(english: "Fill the remaining days instead", norwegian: "Fyll ut resten i stedet"), systemImage: "calendar")
-                            }
-                            .disabled(remainingGuidedCoachKeys.isEmpty)
-                        }
-                        Text(ATHLTHLocalization.choose(english: "Your goal, plan and equipment are processed on this device. Dates outside the selected scope are protected. Review suggestions before applying.", norwegian: "Mål, plan og utstyr behandles lokalt på enheten. Datoer utenfor valget beskyttes. Se gjennom forslag før de tas i bruk."))
-                            .font(.caption).foregroundStyle(.secondary)
-                        Button {
-                            showingGuidedAIConsent = false
-                            Task { await generateGuidedAISuggestions() }
-                        } label: {
-                            Label(ATHLTHLocalization.choose(english: "Prepare suggestions", norwegian: "Lag forslag"), systemImage: "sparkles")
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.borderedProminent).tint(ATHLTHPlanDesign.accentInk)
-                        .disabled(isGuidedAIFilling)
-                    }.padding(20)
+                    Text(detail).font(.caption)
+                        .foregroundStyle(ATHLTHTrainDesign.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .background(ATHLTHPlanDesign.canvas)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { showingGuidedAIConsent = false; coachFillScope = nil; coachReturnToReview = false }
+                Spacer(minLength: 6)
+                Image(systemName: coachPlanScope == scope ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(coachPlanScope == scope ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.secondary)
+                    .font(.system(size: 20))
+                    .accessibilityHidden(true)
+            }
+            .padding(13)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(coachPlanScope == scope ? ATHLTHTrainDesign.paleGold.opacity(0.35) : .white,
+                        in: RoundedRectangle(cornerRadius: 15))
+            .overlay {
+                RoundedRectangle(cornerRadius: 15)
+                    .strokeBorder(coachPlanScope == scope ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.rule.opacity(0.45), lineWidth: 1)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.5)
+        .accessibilityAddTraits(coachPlanScope == scope ? .isSelected : [])
+    }
+
+    private var studioCoachConsentSheet: some View {
+        let selected = (coachFillScope ?? []).intersection(coachEditableKeys)
+        let remaining = coachRemainingKeys
+        let editable = coachEditableKeys
+        return NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 15) {
+                    Text("ATHLTH / COACH")
+                        .font(.caption2.weight(.semibold)).tracking(2)
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    Text(ATHLTHLocalization.choose(english: "What should Coach plan?", norwegian: "Hva skal Coach planlegge?"))
+                        .font(.system(size: 27, weight: .semibold, design: .serif))
+                        .foregroundStyle(ATHLTHTrainDesign.ink)
+                    Text(ATHLTHLocalization.choose(english: "Based on your goals, equipment and \(guidedWeeklyTarget) workouts per week.", norwegian: "Basert på målene dine, utstyret ditt og \(guidedWeeklyTarget) økter i uken."))
+                        .font(.subheadline).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    if !selected.isEmpty {
+                        coachScopeRow(.selected,
+                            title: selected.count == 1
+                                ? ATHLTHLocalization.choose(english: "This day", norwegian: "Denne dagen")
+                                : ATHLTHLocalization.choose(english: "Selected days", norwegian: "Valgte dager"),
+                            detail: ATHLTHLocalization.choose(english: "Plan only the selected dates.", norwegian: "Planlegg kun valgte datoer. Behold resten."),
+                            icon: "calendar")
+                    }
+                    coachScopeRow(.remaining,
+                        title: ATHLTHLocalization.choose(english: "Fill the rest of the plan", norwegian: "Fyll ut resten av planen"),
+                        detail: remaining.isEmpty
+                            ? ATHLTHLocalization.choose(english: "No empty dates remain.", norwegian: "Ingen tomme dager igjen.")
+                            : ATHLTHLocalization.choose(english: "Keep existing workouts and rest days. Complete the weekly target.", norwegian: "Behold øktene og hviledagene dine. Fyll opp til ukemålet."),
+                        icon: "calendar.badge.plus", enabled: !remaining.isEmpty)
+                    coachScopeRow(.entire,
+                        title: ATHLTHLocalization.choose(english: "Rebuild the whole plan", norwegian: "Lag hele planen på nytt"),
+                        detail: ATHLTHLocalization.choose(english: "New workouts and rest days, including already planned dates.", norwegian: "Nye økter og hviledager, også på dager du allerede har planlagt."),
+                        icon: "arrow.clockwise", enabled: !editable.isEmpty)
+                    if coachPlanScope == .entire {
+                        Label(ATHLTHLocalization.choose(english: "Existing planned workouts may be replaced after approval.", norwegian: "Eksisterende planlagte økter kan erstattes etter godkjenning."),
+                              systemImage: "exclamationmark.circle")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    }
+                    Text(ATHLTHLocalization.choose(english: "Your goal, plan and equipment are processed on this device. Review suggestions before applying.", norwegian: "Mål, plan og utstyr behandles lokalt på enheten. Se gjennom forslag før du tar dem i bruk."))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    if isEditingExisting && !editingReusablePlan {
+                        Text(ATHLTHLocalization.choose(english: "Past dates are excluded.", norwegian: "Tidligere datoer er utelatt."))
+                            .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
+                }
+                .padding(20)
+            }
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {
+                        showingGuidedAIConsent = false
+                        coachFillScope = nil
+                        coachReturnToReview = false
                     }
                 }
             }
-            .presentationDetents([.large])
-            .tint(ATHLTHPlanDesign.accentInk)
+            .safeAreaInset(edge: .bottom) {
+                Button {
+                    showingGuidedAIConsent = false
+                    Task { await generateGuidedAISuggestions() }
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Prepare suggestions", norwegian: "Lag forslag"), systemImage: "sparkles")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(ATHLTHPlanDesign.accentInk)
+                .disabled(isGuidedAIFilling || coachReplacementKeys.isEmpty)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .background(ATHLTHPlanDesign.canvas)
+            }
+        }
+        .presentationDetents([.large])
+        .tint(ATHLTHPlanDesign.accentInk)
     }
 
     @ViewBuilder
@@ -4209,6 +4309,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             },
             onCoachFill: {
                 coachFillScope = [guidedDateKey(at: guidedDayCursor)]
+                coachPlanScope = .selected
                 coachReturnToReview = reviewingGuidedDay
                 aiPlanAction = "fill"
                 showingGuidedAIConsent = true
@@ -4734,23 +4835,27 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         let originalEdits = weekDayEdits
         let originalTemplates = structuredWorkoutsByDay
         let originalPreferredDays = selectedDays
-        let adjustmentOffset = max(0, Calendar.current.dateComponents([.day],
-            from: Calendar.current.startOfDay(for: startDate),
-            to: Calendar.current.startOfDay(for: selectedAIAdjustmentDate)).day ?? 0)
-        let targetDay = (Calendar.current.component(.weekday, from: selectedAIAdjustmentDate) + 5) % 7 + 1
-        let targetWeek = min(weekCount - 1, adjustmentOffset / 7)
-        let requestedScope = coachFillScope
-        let replacingKeys: Set<Int>? = requestedScope ?? (aiPlanAction == "rebuild"
-            ? Set(1...(weekCount * 7))
-            : aiPlanAction == "adjust" ? Set([weekDayKey(targetDay, weekIndex: targetWeek)]) : nil)
-        var availableDays = selectedDays.isEmpty ? Set([1, 3, 5]) : selectedDays
-        if aiPlanAction == "adjust" { availableDays.insert(targetDay) }
-        if let requestedScope { availableDays.formUnion(requestedScope.map { ($0 - 1) % 7 + 1 }) }
-        let scopeNotes = requestedScope.map { keys in
-            "Fill only these selected week/weekday pairs: " + keys.sorted().map { "week \(($0 - 1) / 7 + 1), weekday \(($0 - 1) % 7 + 1)" }.joined(separator: "; ") + ". Provide a workout on each selected training date and keep all other dates unchanged."
-        } ?? (aiPlanAction == "adjust"
-            ? "Adjust only week \(targetWeek + 1), weekday \(targetDay). Keep the session's structure and exercises unless the instruction requires changes."
-             : aiPlanAction == "rebuild" ? "Rebuild all weeks using the requested changes." : "Fill only empty dates.")
+        let scope = coachPlanScope
+        let requestedScope = coachReplacementKeys
+        guard !requestedScope.isEmpty else { return }
+        let preferred = guidedTargetDays ?? selectedDays
+        let trainingKeys: Set<Int>
+        switch scope {
+        case .selected: trainingKeys = requestedScope
+        case .remaining: trainingKeys = remainingGuidedCoachKeys.intersection(requestedScope)
+        case .entire:
+            trainingKeys = ATHLTHGuidedPlanAutofill.rebuildTrainingKeys(
+                weeks: requestedWeeks, preferredDays: preferred, eligibleKeys: requestedScope)
+        }
+        let replacingKeys: Set<Int>? = requestedScope
+        var availableDays = preferred.isEmpty ? Set([1, 3, 5]) : preferred
+        availableDays.formUnion(trainingKeys.map { ($0 - 1) % 7 + 1 })
+        let scopeNotes: String
+        switch scope {
+        case .selected: scopeNotes = "Plan workouts on explicitly selected dates only."
+        case .remaining: scopeNotes = "Keep existing workouts and rest days. Complete the original weekly target."
+        case .entire: scopeNotes = "Rebuild the plan using the original training frequency and recovery days."
+        }
         let contextDays = (0..<weekCount).flatMap { week in
             advancedWeekItems(for: week).map { day in
                 AIProgramExistingDay(weekNumber: week + 1, dayIndex: day.weekday,
@@ -4787,7 +4892,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 library: exerciseLibrary.allExercises,
                 savedWorkouts: session.savedWorkoutTemplates,
                 focus: aiTrainingFocus, gymAvailable: equipment != .home,
-                selectedDateKeys: requestedScope)
+                selectedDateKeys: trainingKeys)
             guard !completedPlanCreation, (step == .week || step == .review),
                   session.signedIn, session.profile.userID == athleteID,
                   startDate == requestedStart, weekCount == requestedWeeks,
@@ -4814,7 +4919,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             }
 
             let proposal = try aiProposal(draft, replacing: replacingKeys, minutes: minutes)
-            if let requestedScope, !requestedScope.allSatisfy({ key in
+            if !trainingKeys.allSatisfy({ key in
                 let edit = proposal.edits[key]
                 return edit?.isRestDay != true &&
                     (edit?.detailedWorkout?.isValid == true ||
@@ -4840,10 +4945,11 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 ownerID: athleteID, planStart: requestedStart, weekCount: requestedWeeks
             )
         } catch {
-            guidedAIError = ATHLTHLocalization.choose(
-                english: "ATHLTH Coach could not prepare suggestions. Your plan is unchanged. Please try again shortly.",
-                norwegian: "ATHLTH Coach kunne ikke lage forslag. Planen din er bevart. Prøv igjen om litt."
-            )
+            // Do not hide actionable generator/validation errors behind one
+            // generic message. The plan is still untouched.
+            if error is CancellationError { return }
+            guidedAIError = error.localizedDescription + "\n\n" + ATHLTHLocalization.choose(
+                english: "Your plan is unchanged.", norwegian: "Planen din er uendret.")
         }
     }
 
@@ -4865,6 +4971,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 guidedAIFillPreview = nil
                 return
             }
+            previousGuidedEdits = weekDayEdits
             weekDayEdits = proposal.edits
             firstGuidedWeekDecisionMade = true
             guidedWeekAwaitingDecision = nil
@@ -7022,22 +7129,21 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             let available = advancedWeekItems(for: week)
                 .filter { day in
                     let key = weekDayKey(day.weekday, weekIndex: week)
-                    return day.workouts.isEmpty && weekDayEdits[key]?.isRestDay != true
+                    return coachEditableKeys.contains(key) && day.workouts.isEmpty && weekDayEdits[key]?.isRestDay != true
                 }
                 .sorted { a, b in
                     let aPreferred = isSuggestedTrainingDay(a.weekday, week: week)
                     let bPreferred = isSuggestedTrainingDay(b.weekday, week: week)
                     return aPreferred == bPreferred ? a.date < b.date : aPreferred
                 }
-            keys.formUnion(available.prefix(missing).map { weekDayKey($0.weekday, weekIndex: week) })
+            keys.formUnion(ATHLTHGuidedPlanAutofill.remainingTrainingKeys(target: missing, existing: 0, orderedEmptyKeys: available.map { weekDayKey($0.weekday, weekIndex: week) }))
         }
         return keys
     }
 
     private func startCoachRemaining(returnToReview: Bool) {
-        let keys = remainingGuidedCoachKeys
-        guard !keys.isEmpty else { if returnToReview { openGuidedSummary() }; return }
-        coachFillScope = keys
+        coachFillScope = nil
+        coachPlanScope = coachRemainingKeys.isEmpty ? .entire : .remaining
         coachReturnToReview = returnToReview
         aiPlanAction = "fill"
         showingGuidedAIConsent = true
@@ -7102,6 +7208,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Button {
                     coachFillScope = coachSelectedKeys
+                    coachPlanScope = .selected
                     coachReturnToReview = true
                     aiPlanAction = "fill"
                     selectingCoachDays = false

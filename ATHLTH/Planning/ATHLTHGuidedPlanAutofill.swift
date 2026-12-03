@@ -13,6 +13,22 @@ enum ATHLTHGuidedPlanAutofill {
         var hasChanges: Bool { filledDays > 0 }
     }
 
+    /// Count actual sessions, not merely occupied days; multiple workouts
+    /// on one day count towards the athlete's original weekly target.
+    static func remainingTrainingKeys(target: Int, existing: Int, orderedEmptyKeys: [Int]) -> Set<Int> {
+        Set(orderedEmptyKeys.prefix(max(0, target - existing)))
+    }
+
+    static func rebuildTrainingKeys(weeks: Int, preferredDays: Set<Int>,
+                                    eligibleKeys: Set<Int>) -> Set<Int> {
+        guard (1...52).contains(weeks) else { return [] }
+        let valid = preferredDays.intersection(Set(1...7))
+        let weekdays = valid.isEmpty ? Set([1, 3, 5]) : valid
+        return Set((0..<weeks).flatMap { week in
+            weekdays.map { week * 7 + $0 }
+        }).intersection(eligibleKeys)
+    }
+
     enum ProposalError: LocalizedError {
         case incompleteSchedule
         case invalidWorkout

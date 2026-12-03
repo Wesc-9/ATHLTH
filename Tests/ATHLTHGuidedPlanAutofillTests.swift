@@ -36,6 +36,13 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         )
     }
 
+    func testCoachFillsOnlyMissingSessionsAndRespectsWeeklyTarget() {
+        XCTAssertEqual(ATHLTHGuidedPlanAutofill.remainingTrainingKeys(target: 3, existing: 1, orderedEmptyKeys: [3, 5, 6]), [3, 5])
+        XCTAssertEqual(ATHLTHGuidedPlanAutofill.remainingTrainingKeys(target: 3, existing: 3, orderedEmptyKeys: [2, 4]), [])
+        XCTAssertEqual(ATHLTHGuidedPlanAutofill.remainingTrainingKeys(target: 3, existing: 4, orderedEmptyKeys: [2, 4]), [])
+        XCTAssertEqual(ATHLTHGuidedPlanAutofill.rebuildTrainingKeys(weeks: 2, preferredDays: [1, 3, 5], eligibleKeys: Set(2...14)), [3, 5, 8, 10, 12])
+    }
+
     func testFourWeekAutofillProducesFourWeeksAndLeavesOtherDaysAsRest() throws {
         let proposal = try ATHLTHGuidedPlanAutofill.propose(
             aiDraft(weeks: 4),
