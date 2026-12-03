@@ -287,9 +287,20 @@ final class ATHLTHUnifiedWorkoutTests: XCTestCase {
             durationMinutes: 30, routeID: nil, blocks: workoutBlocks
         )
         XCTAssertTrue(blueprint.isValid)
-        XCTAssertEqual(blueprint.category, "hybrid")
+        // Supporting phases do not override the main strength label.
+        XCTAssertEqual(blueprint.category, "strength")
         let workout = blueprint.applying(to: nil)
-        XCTAssertEqual(workout.workoutCategory, "hybrid")
+        XCTAssertEqual(workout.kind, .strength)
+        XCTAssertEqual(workout.workoutCategory, "strength")
+        // All sports remain executable within the same workout identity.
+        XCTAssertEqual(ATHLTHUnifiedActivityProfile.executionCategory(for: workout), "hybrid")
+        let recipe = ATHLTHUniversalWorkoutExecutionRecipe(workout: workout)
+        XCTAssertEqual(recipe.activityCategory, "hybrid")
+        XCTAssertEqual(recipe.workoutID, workout.id)
+        XCTAssertEqual(recipe.blocks, workoutBlocks)
+        XCTAssertEqual(recipe.activeRoute(at: 0)?.engine, .cycling)
+        XCTAssertEqual(recipe.activeRoute(at: 1)?.engine, .strength)
+        XCTAssertEqual(recipe.activeRoute(at: 2)?.engine, .endurance)
         XCTAssertEqual(workout.resolvedWorkoutBlocks, workoutBlocks)
         XCTAssertEqual(workout.resolvedWorkoutBlocks.map(\.resolvedPhase),
                        [.warmup, .main, .cooldown])
