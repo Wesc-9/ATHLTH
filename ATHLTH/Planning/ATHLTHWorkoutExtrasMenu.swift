@@ -97,12 +97,7 @@ struct ATHLTHWorkoutExtrasMenu: View {
                 }
                 .contentShape(RoundedRectangle(cornerRadius: 16))
             } else {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
-                    .frame(width: 42, height: 42)
-                    .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface), in: Circle())
-                    .contentShape(Circle())
+                ATHLTHWorkoutHeaderSettingsLabel()
             }
         }
         .accessibilityLabel(tr("Workout options", "Øktinnstillinger"))

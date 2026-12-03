@@ -6017,7 +6017,9 @@ struct WorkoutTemplateBuilderView: View {
         .buttonStyle(.plain)
     }
 
-    private var workoutExtrasMenu: some View {
+    private var workoutExtrasMenu: some View { workoutExtrasMenu(compact: false) }
+
+    private func workoutExtrasMenu(compact: Bool) -> some View {
         ATHLTHWorkoutExtrasMenu(
             onGear: { selectedWorkoutExtra = .gear },
             onPlanWithFriend: {
@@ -6045,7 +6047,7 @@ struct WorkoutTemplateBuilderView: View {
             },
             showsNavigation: activeRouteID != nil,
             showsGear: studioAdvanced || !isPlannedWorkout || !basicHasStandaloneGear,
-            showsExpandedLabel: !compactPlanWorkoutSettings && isPlannedWorkout &&
+            showsExpandedLabel: !compact && !compactPlanWorkoutSettings && isPlannedWorkout &&
                 !studioAdvanced,
             showsPlanWithFriend: isPlannedWorkout && !studioAdvanced
                 ? (onSaveSharedRevision == nil && onFinalizeSharedWorkout == nil)
@@ -7293,7 +7295,7 @@ struct WorkoutTemplateBuilderView: View {
             // the current workout or losing its draft.
             .safeAreaInset(edge: .top, spacing: 0) {
                 if isPlannedWorkout && studioFullscreenEditing {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 2) {
                         Label(tr("Build mode", "Byggemodus"),
                               systemImage: "slider.horizontal.3")
                             .font(.caption.weight(.semibold))
@@ -7302,15 +7304,15 @@ struct WorkoutTemplateBuilderView: View {
                         if compactPlanWorkoutSettings {
                             AnyView(compactLibrarySaveButton)
                         }
-                        if !(studioPanelCount == 3) && !usesDirectTrainTogetherSetup && (compactPlanWorkoutSettings || studioAdvanced || quickStartFooter != nil) {
-                            AnyView(workoutExtrasMenu)
+                        if !usesDirectTrainTogetherSetup {
+                            AnyView(workoutExtrasMenu(compact: true))
                                 .accessibilityIdentifier("athlth-ipad-plan-workout-settings")
                         }
                         ATHLTHPlannerModeSwitch(advanced: $studioAdvanced)
                             .accessibilityIdentifier("athlth-ipad-workout-mode")
                     }
                     .padding(.horizontal, 18)
-                    .padding(.vertical, 7)
+                    .padding(.vertical, 2)
                     .disabled(quickStartBusy)
                     .background(studioBackground)
                     .overlay(alignment: .bottom) {
@@ -7678,9 +7680,9 @@ struct WorkoutTemplateBuilderView: View {
             .toolbar {
                 if isPlannedWorkout && !studioFullscreenEditing {
                     ToolbarItem(placement: .confirmationAction) {
-                        HStack(spacing: 6) {
-                            if studioPanelCount != 3 && (studioAdvanced || quickStartFooter != nil) && !usesDirectTrainTogetherSetup {
-                                AnyView(workoutExtrasMenu)
+                        HStack(spacing: 2) {
+                            if !usesDirectTrainTogetherSetup {
+                                AnyView(workoutExtrasMenu(compact: true))
                                     .accessibilityIdentifier("athlth-workout-extra-settings")
                             }
                             ATHLTHPlannerModeSwitch(advanced: $studioAdvanced)

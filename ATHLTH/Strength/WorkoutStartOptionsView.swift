@@ -220,14 +220,9 @@ struct WorkoutStartOptionsView: View {
                         }
                     }
 
-                    ATHLTHQuickStartToolsRow(
-                        activity: .strength,
-                        advanced: trackingMode == .advanced,
-                        showOnIPad: $showOnIPad,
-                        iPadAvailable: ATHLTHDeviceRole.isIPhone && registeredIPad.hasRegisteredIPad,
-                        activeTools: simpleActiveStrengthTools,
-                        detail: { tool in strengthStartToolDetail(tool) }
-                    )
+                    if trackingMode == .simple {
+                        strengthSetupToolsRow
+                    }
 
                 }
                 .padding(.horizontal, 16)
@@ -563,10 +558,37 @@ struct WorkoutStartOptionsView: View {
                     placement:
                         .confirmationAction
                 ) {
-                    trackingModeButton
+                    HStack(spacing: 2) {
+                        NavigationLink {
+                            ScrollView {
+                                strengthSetupToolsRow.padding()
+                            }
+                            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+                            .navigationTitle(ATHLTHLocalization.choose(
+                                english: "Workout settings", norwegian: "Øktinnstillinger"))
+                            .navigationBarTitleDisplayMode(.inline)
+                        } label: {
+                            ATHLTHWorkoutHeaderSettingsLabel()
+                        }
+                        .accessibilityLabel(ATHLTHLocalization.choose(
+                            english: "Workout settings", norwegian: "Øktinnstillinger"))
+                        .accessibilityIdentifier("athlth-quick-strength-settings")
+                        trackingModeButton
+                    }
                 }
             }
         }
+    }
+
+    private var strengthSetupToolsRow: some View {
+        ATHLTHQuickStartToolsRow(
+            activity: .strength,
+            advanced: trackingMode == .advanced,
+            showOnIPad: $showOnIPad,
+            iPadAvailable: ATHLTHDeviceRole.isIPhone && registeredIPad.hasRegisteredIPad,
+            activeTools: simpleActiveStrengthTools,
+            detail: { tool in strengthStartToolDetail(tool) }
+        )
     }
 
     private var strengthStickyStartBar: some View {

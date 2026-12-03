@@ -1987,21 +1987,16 @@ struct RunQuickStartSheet: View {
                         .confirmationAction
                 ) {
                     if !forceBasicSetup {
-                        HStack(spacing: 6) {
-                            if isAdvancedSetup {
-                                NavigationLink {
-                                    runAdvancedSettings
-                                } label: {
-                                    Image(systemName: "gearshape")
-                                        .font(.system(size: 17, weight: .medium))
-                                        .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                        .frame(width: 44, height: 44)
-                                }
-                                .accessibilityLabel(ATHLTHLocalization.choose(
-                                    english: "Workout settings", norwegian: "Øktinnstillinger"
-                                ))
-                                .accessibilityIdentifier("athlth-quick-run-settings")
+                        HStack(spacing: 2) {
+                            NavigationLink {
+                                runAdvancedSettings
+                            } label: {
+                                ATHLTHWorkoutHeaderSettingsLabel()
                             }
+                            .accessibilityLabel(ATHLTHLocalization.choose(
+                                english: "Workout settings", norwegian: "Øktinnstillinger"
+                            ))
+                            .accessibilityIdentifier("athlth-quick-run-settings")
                             runSetupModeButton
                         }
                     }
@@ -4588,20 +4583,15 @@ struct WalkQuickStartSheet: View {
                     )) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    HStack(spacing: 6) {
-                        if isAdvancedSetup {
-                            NavigationLink {
-                                walkAdvancedSettings
-                            } label: {
-                                Image(systemName: "gearshape")
-                                    .font(.system(size: 17, weight: .medium))
-                                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                    .frame(width: 44, height: 44)
-                            }
-                            .accessibilityLabel(ATHLTHLocalization.choose(
-                                english: "Workout settings", norwegian: "Øktinnstillinger"))
-                            .accessibilityIdentifier("athlth-quick-walk-settings")
+                    HStack(spacing: 2) {
+                        NavigationLink {
+                            walkAdvancedSettings
+                        } label: {
+                            ATHLTHWorkoutHeaderSettingsLabel()
                         }
+                        .accessibilityLabel(ATHLTHLocalization.choose(
+                            english: "Workout settings", norwegian: "Øktinnstillinger"))
+                        .accessibilityIdentifier("athlth-quick-walk-settings")
                         ATHLTHQuickStartSetupModeButton(advanced: isAdvancedSetup) {
                             isAdvancedSetup.toggle()
                             settings.recordAdvancedSetup(isAdvancedSetup, for: .walking)

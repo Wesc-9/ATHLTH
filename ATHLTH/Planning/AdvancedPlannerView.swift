@@ -5504,39 +5504,12 @@ struct SessionEditorView: View {
 
     /// The same mode controls the complete shared editor, not just one field.
     /// Switching views keeps the canonical workout draft and all phase targets.
-    private var workoutEditorModeSection: some View {
-        Section {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(ATHLTHLocalization.choose(
-                        english: "Editing mode", norwegian: "Redigeringsmodus"
-                    ))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-
-                    Text(editorMode == .basic
-                        ? ATHLTHLocalization.choose(
-                            english: "Only the essentials",
-                            norwegian: "Bare det viktigste"
-                          )
-                        : ATHLTHLocalization.choose(
-                            english: "Stages, targets and full control",
-                            norwegian: "Deler, mål og full kontroll"
-                          ))
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                Spacer(minLength: 8)
-            }
-            ATHLTHPremiumSegmentedControl(
-                titles: SessionEditorMode.allCases.map(\.title),
-                selection: editorModeIndex
-            )
-            .frame(maxWidth: .infinity)
-            .accessibilityIdentifier("workout-editor-mode")
-        }
-        .listRowBackground(ATHLTHPlanDesign.surface)
-        .listRowSeparator(.hidden)
+    private var workoutEditorModeControl: some View {
+        ATHLTHPlannerModeSwitch(advanced: Binding(
+            get: { editorMode == .advanced },
+            set: { editorModeIndex.wrappedValue = $0 ? 1 : 0 }
+        ))
+        .accessibilityIdentifier("workout-editor-mode")
     }
 
     /// In Simple, only one intentional action is needed to replace a recipe.
@@ -6532,8 +6505,6 @@ struct SessionEditorView: View {
             .listRowSeparator(.hidden)
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
 
-            workoutEditorModeSection
-
             if kind == .running || kind == .walking {
                 Section {
                     Button { showingAudioCoachEditor = true } label: {
@@ -6665,6 +6636,11 @@ struct SessionEditorView: View {
                 }
             }
 
+            ToolbarItem(placement: .topBarTrailing) {
+                if hasSelectedWorkoutSource {
+                    workoutEditorModeControl
+                }
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button(
                     isStandalone
