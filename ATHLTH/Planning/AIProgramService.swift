@@ -139,6 +139,29 @@ enum ATHLTHCoachActivityQuota {
         return result
     }
 
+    /// Interleave the remaining quota across dates, instead of completing
+    /// every strength session before scheduling the first run.
+    static func remainingTargets(weights: [WorkoutKind: Int], existing: [WorkoutKind: Int], slots: Int) -> [WorkoutKind: Int] {
+        let full = targets(weights: weights, total: slots + existing.values.reduce(0, +))
+        let deficits = full.map { kind, total in (kind, max(0, total - existing[kind, default: 0])) }
+        let positive = Dictionary(uniqueKeysWithValues: deficits)
+        return targets(weights: positive, total: slots)
+    }
+
+    static func nextSpread(targets: [WorkoutKind: Int], counts: [WorkoutKind: Int],
+                           previous: WorkoutKind?) -> WorkoutKind? {
+        let total = targets.values.reduce(0, +)
+        let step = counts.values.reduce(0, +) + 1
+        guard total > 0 else { return nil }
+        return targets.keys.filter { counts[$0, default: 0] < targets[$0, default: 0] }.sorted {
+            let l = targets[$0, default: 0] * step - counts[$0, default: 0] * total
+            let r = targets[$1, default: 0] * step - counts[$1, default: 0] * total
+            if l != r { return l > r }
+            if ($0 == previous) != ($1 == previous) { return $0 != previous }
+            return $0.rawValue < $1.rawValue
+        }.first
+    }
+
     static func next(weights: [WorkoutKind: Int], targets: [WorkoutKind: Int],
                      counts: [WorkoutKind: Int], previous: WorkoutKind?) -> WorkoutKind? {
         weights.keys.filter { weights[$0, default: 0] > 0 }.sorted {
@@ -1061,8 +1084,9 @@ final class AIProgramService {
             for kind in kinds where distributed[kind] != nil { kindCounts[kind, default: 0] += 1 }
         }
         let slots = selectedDateKeys?.count ?? request.weekCount * request.sessionsPerWeek
-        let quotas = ATHLTHCoachActivityQuota.targets(weights: distributed,
-            total: slots + kindCounts.values.reduce(0, +))
+        let quotas = ATHLTHCoachActivityQuota.remainingTargets(weights: distributed,
+            existing: kindCounts, slots: slots)
+        var generatedCounts: [WorkoutKind: Int] = [:]
         var previousKind: WorkoutKind?
         var weeks: [AIProgramDraftWeek] = []
         for week in 0..<request.weekCount {
@@ -1085,8 +1109,8 @@ final class AIProgramService {
                 var sessions: [AIProgramDraftSession] = []
                 if chosen.contains(weekday) {
                     let datePosition = position(week * 7 + weekday)
-                    let wanted = ATHLTHCoachActivityQuota.next(weights: distributed,
-                        targets: quotas, counts: kindCounts, previous: previousKind)
+                    let wanted = ATHLTHCoachActivityQuota.nextSpread(targets: quotas,
+                        counts: generatedCounts, previous: previousKind)
                     let eligibleIndices = selected.indices.filter { wanted == nil || selected[$0].kind == wanted }
                     let index = eligibleIndices.min { lhs, rhs in
                         func score(_ index: Int) -> Int {
@@ -1100,7 +1124,7 @@ final class AIProgramService {
                         return score(lhs) < score(rhs)
                     } ?? 0
                     let source = selected[index]
-                    kindCounts[source.kind, default: 0] += 1
+                    generatedCounts[source.kind, default: 0] += 1
                     previousKind = source.kind
                     muscleHistory[datePosition, default: []].formUnion(candidateMuscles[index])
                     history.append((datePosition, [source.title + ": " +

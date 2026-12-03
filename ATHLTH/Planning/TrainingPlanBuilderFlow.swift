@@ -1276,6 +1276,20 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         coachActivityMix == .inherit ? inheritedCoachMix : (coachActivityMix, coachMixPercent)
     }
 
+    private var availableCoachSessionFocuses: [ATHLTHCoachSessionFocus] {
+        let multi = coachPlanScope != .selected || (coachFillScope?.count ?? 0) > 1
+        guard multi, coachActivityMix != .inherit else { return ATHLTHCoachSessionFocus.allCases }
+        let weights = effectiveCoachMix.mix.weights(primaryPercent: effectiveCoachMix.percent)
+        if weights.count > 1 { return [.automatic] }
+        return ATHLTHCoachSessionFocus.allCases.filter { choice in
+            if choice == .automatic { return true }
+            let focus = choice.resolvedFocus(aiTrainingFocus)
+            if weights[.strength] != nil { return focus == .strength }
+            if weights[.running] != nil { return focus == .running }
+            return focus == .walking
+        }
+    }
+
     private var coachMixControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(ATHLTHLocalization.choose(english: "Training distribution", norwegian: "Treningsfordeling"))
@@ -1356,7 +1370,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         Text(ATHLTHLocalization.choose(english: "Training focus", norwegian: "Hva vil du trene?"))
                             .font(.subheadline.weight(.semibold))
                         Picker(ATHLTHLocalization.choose(english: "Focus", norwegian: "Fokus"), selection: $coachSessionFocus) {
-                            ForEach(ATHLTHCoachSessionFocus.allCases) { option in
+                            ForEach(availableCoachSessionFocuses) { option in
                                 Text(option.title).tag(option)
                             }
                         }
@@ -4948,9 +4962,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         let requestedGoal = coachSessionGoal
         let mix = effectiveCoachMix
         let isMultipleDates = scope != .selected || (coachFillScope?.count ?? 0) > 1
-        let activityWeights = (requestedFocus == .automatic || (isMultipleDates && mix.mix.pair != nil))
+        let activityWeights = (requestedFocus == .automatic || (isMultipleDates && (mix.mix.pair != nil || coachActivityMix != .inherit)))
             ? mix.mix.weights(primaryPercent: mix.percent) : [:]
-        let generatorFocus: ATHLTHCoachSessionFocus = activityWeights.count > 1 ? .automatic : requestedFocus
+        let generatorFocus: ATHLTHCoachSessionFocus = activityWeights.count > 1 || !availableCoachSessionFocuses.contains(requestedFocus) ? .automatic : requestedFocus
         let resolvedFocus = activityWeights.count > 1 ? TrainingFocus.hybrid : generatorFocus.resolvedFocus(aiTrainingFocus)
         let requestedScope = coachReplacementKeys
         guard !requestedScope.isEmpty else { return }
@@ -5017,11 +5031,12 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             }
         }
         let minutes = min(max(advancedSessionMinutes, 5), 180)
+        let maximumGenerated = max(1, Dictionary(grouping: trainingKeys, by: { ($0 - 1) / 7 }).values.map(\.count).max() ?? 0)
         let request = AIProgramRequest(
             mode: AIProgramGenerationMode.generate.rawValue,
             startDate: ISO8601DateFormatter().string(from: requestedStart),
             weekCount: requestedWeeks,
-            sessionsPerWeek: availableDays.count,
+            sessionsPerWeek: maximumGenerated,
             aiChoosesFrequency: false,
             preferredDays: availableDays.sorted(),
             sessionDurationMinutes: minutes,
@@ -5073,7 +5088,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 in: draft,
                 expectedWeeks: requestedWeeks,
                 allowedDayIndexes: availableDays,
-                maximumSessionsPerWeek: availableDays.count,
+                maximumSessionsPerWeek: maximumGenerated,
                 lockedDayKeys: [],
                 requireFullWeeks: true,
                 allowRestOnly: trainingKeys.isEmpty

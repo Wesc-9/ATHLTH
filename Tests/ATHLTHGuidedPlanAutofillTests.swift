@@ -81,6 +81,17 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertEqual(short[.strength], 2)
         XCTAssertEqual(short[.running], 1)
         XCTAssertEqual(ATHLTHCoachActivityMix.strength.weights(primaryPercent: 70), [.strength: 100])
+        let remaining = ATHLTHCoachActivityQuota.remainingTargets(weights: weights, existing: [.strength: 7, .running: 1], slots: 2)
+        XCTAssertEqual(remaining[.running], 2)
+        var counts: [WorkoutKind: Int] = [:]
+        var sequence: [WorkoutKind] = []
+        for _ in 0..<10 {
+            guard let next = ATHLTHCoachActivityQuota.nextSpread(targets: targets, counts: counts, previous: sequence.last) else { return XCTFail("Missing slot") }
+            counts[next, default: 0] += 1
+            sequence.append(next)
+        }
+        XCTAssertEqual(counts, targets)
+        XCTAssertTrue(sequence.prefix(3).contains(.running))
     }
 
     func testFourWeekAutofillProducesFourWeeksAndLeavesOtherDaysAsRest() throws {
