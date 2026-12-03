@@ -85,6 +85,7 @@ struct SavedRoutesView: View {
 
     @State private var search = ""
     @State private var searchExpanded = false
+    @FocusState private var routeSearchFocused: Bool
     @State private var visibleLimit = ATHLTHLibraryPagination.pageSize
     @State private var visibleStartIndex = 0
     @State private var alphabetJumpRevision = 0
@@ -364,14 +365,9 @@ struct SavedRoutesView: View {
                 phase.isScrolling, owner: snapshotScrollID
             )
         }
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentOffset.y + geometry.contentInsets.top < -28
-        } action: { _, isPulling in
-            if isPulling { searchExpanded = true }
-        }
         .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
         .tint(ATHLTHTheme.accentDeep)
-        .navigationTitle(selectionTitle ?? tr("My routes", "Mine ruter"))
+        .navigationTitle(onSelect != nil ? tr("Routes", "Ruter") : (selectionTitle ?? tr("Routes", "Ruter")))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -425,7 +421,13 @@ struct SavedRoutesView: View {
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .lineLimit(1)
             Spacer(minLength: 4)
-            Button { searchExpanded.toggle() } label: {
+            Button {
+                searchExpanded.toggle()
+                if !searchExpanded {
+                    routeSearchFocused = false
+                    search = ""
+                }
+            } label: {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -445,11 +447,13 @@ struct SavedRoutesView: View {
 
     private var searchAndFilters: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if searchExpanded || !search.isEmpty {
+            if searchExpanded {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 TextField(tr("Search routes or places", "Søk etter ruter eller steder"), text: $search)
+                    .focused($routeSearchFocused)
+                    .onAppear { routeSearchFocused = true }
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .font(.subheadline)

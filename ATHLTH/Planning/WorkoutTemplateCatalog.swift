@@ -1198,7 +1198,6 @@ struct WorkoutTemplateLibraryView: View {
     @State private var catalogResultsCache = CatalogResultsCache()
     @State private var selectedCategory = "All"
     @State private var favoritesOnly = false
-    @State private var coreCollectionOnly = false
     @State private var mineOnly = false
     @State private var visibleLimit = ATHLTHLibraryPagination.pageSize
     @State private var visibleStartIndex = 0
@@ -1235,7 +1234,6 @@ struct WorkoutTemplateLibraryView: View {
         let sort: String
         let initialCategory: String?
         let activityScope: String
-        let coreCollectionOnly: Bool
     }
 
     private final class CatalogResultsCache {
@@ -1610,7 +1608,6 @@ struct WorkoutTemplateLibraryView: View {
                 strengthSource = source
                 favoritesOnly = source == .favorites
                 mineOnly = source == .mine
-                coreCollectionOnly = false
                 expandedWorkoutCardID = nil
             }
         )
@@ -1775,7 +1772,7 @@ struct WorkoutTemplateLibraryView: View {
     /// Built-in running workouts share the same search, category and favorite
     /// filters as catalog workouts, without creating another library section.
     private var filteredRunningTemplates: [RunningWorkoutTemplate] {
-        guard !coreCollectionOnly, activityScope.includesRunningTemplates,
+        guard activityScope.includesRunningTemplates,
               (selectedCategory == "All" || selectedCategory == "Running") &&
                 selectedMuscleFocus == "all" && selectedWorkoutLevel == "all"
         else { return [] }
@@ -1819,8 +1816,7 @@ struct WorkoutTemplateLibraryView: View {
             strengthStyle: selectedStrengthStyle.map { String(describing: $0) },
             sort: selectedDiscoverySort.rawValue,
             initialCategory: initialCategory?.rawValue,
-            activityScope: activityScope.rawValue,
-            coreCollectionOnly: coreCollectionOnly
+            activityScope: activityScope.rawValue
         )
         // Favorites are mutable outside this view. Recalculate while that
         // filter is active; otherwise source data + all predicates are keyed.
@@ -1833,7 +1829,6 @@ struct WorkoutTemplateLibraryView: View {
         let filter = discoveryFilter
 
         let matching = catalog.entries.filter { entry in
-            guard !coreCollectionOnly || entry.tags.contains("core collection") else { return false }
             // Exclude irrelevant activities before inspecting workout blocks.
             // A strength-only filter must not scan hundreds of running steps.
             let categoryMatches =
@@ -1868,7 +1863,7 @@ struct WorkoutTemplateLibraryView: View {
     }
 
     private var filteredSavedWorkouts: [PlannedSession] {
-        guard !publicOnly, !coreCollectionOnly, onSelectPlanned != nil,
+        guard !publicOnly, onSelectPlanned != nil,
               !usesStrengthSourceTabs || strengthSource != .athlth else { return [] }
         let clean = committedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let filter = discoveryFilter
@@ -1919,7 +1914,7 @@ struct WorkoutTemplateLibraryView: View {
         // The dedicated strength picker puts the athlete's planned sessions
         // under Mine, separately from personal templates. Other library
         // entry points keep their existing source semantics.
-        guard !publicOnly, !coreCollectionOnly, onSelectPlanned != nil,
+        guard !publicOnly, onSelectPlanned != nil,
               usesStrengthSourceTabs ? strengthSource != .athlth : !mineOnly else { return [] }
         let clean = committedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let filter = discoveryFilter
@@ -2011,7 +2006,7 @@ struct WorkoutTemplateLibraryView: View {
          selectedStrengthMuscles.sorted().joined(separator: ","),
          selectedStrengthStyle.map { String(describing: $0) } ?? "",
          selectedExerciseName ?? "", selectedDiscoverySort.rawValue,
-         String(favoritesOnly), String(mineOnly), String(coreCollectionOnly),
+         String(favoritesOnly), String(mineOnly),
          strengthSource.rawValue].joined(separator: "|")
     }
 
@@ -2089,36 +2084,6 @@ struct WorkoutTemplateLibraryView: View {
                         librarySearchBar
                     }
                 }
-
-                if !usesStrengthSourceTabs &&
-                    (coreCollectionOnly || (initialCategory != .running && !isRunningScope && !mineOnly)) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(ATHLTHLocalization.choose(english: "ATHLTH Collections", norwegian: "ATHLTH Collections"))
-                            .font(.headline)
-                        Button {
-                            coreCollectionOnly.toggle()
-                            visibleStartIndex = 0
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "square.stack")
-                                    .font(.title2)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("ATHLTH Core Collection").font(.headline)
-                                    Text(ATHLTHLocalization.choose(english: "Core strength and stability", norwegian: "Magestyrke og kjernestabilitet"))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: coreCollectionOnly ? "checkmark.circle.fill" : "chevron.right")
-                            }
-                            .padding(14)
-                            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(coreCollectionOnly ? [.isSelected] : [])
-                    }
-                }
-
 
                 if !usesStrengthSourceTabs && initialCategory != .running {
                     libraryCategoryFilters
@@ -2312,7 +2277,7 @@ struct WorkoutTemplateLibraryView: View {
                                         )
                             )
                         )
-                        if hasDiscoveryFilters || favoritesOnly || mineOnly || coreCollectionOnly {
+                        if hasDiscoveryFilters || favoritesOnly || mineOnly {
                             Button(ATHLTHLocalization.choose(
                                 english: "Clear filters", norwegian: "Nullstill filtre"
                             )) {
@@ -2326,7 +2291,6 @@ struct WorkoutTemplateLibraryView: View {
                                 favoritesOnly = false
                                 mineOnly = false
                                 strengthSource = .athlth
-                                coreCollectionOnly = false
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(ATHLTHTheme.accentDeep)
@@ -2855,21 +2819,6 @@ struct WorkoutTemplateLibraryView: View {
                     selection: strengthSourceSelection,
                     athlthTitle: ATHLTHLocalization.choose(english: "Public", norwegian: "Offentlig")
                 )
-                Button {
-                    let next = !coreCollectionOnly
-                    if next { strengthSourceSelection.wrappedValue = .athlth }
-                    coreCollectionOnly = next
-                    visibleStartIndex = 0
-                } label: {
-                    Image(systemName: coreCollectionOnly ? "checkmark.square.stack" : "square.stack")
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .frame(width: 44, height: 44)
-                        .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("ATHLTH Core Collection")
-                .accessibilityAddTraits(coreCollectionOnly ? [.isSelected] : [])
-                .accessibilityIdentifier("athlth-strength-collection")
             }
         )
     }
@@ -7539,12 +7488,19 @@ struct WorkoutTemplateBuilderView: View {
                 .presentationCornerRadius(24)
             }
             .sheet(isPresented: $showingStudioRoutePicker.keepingPresentedWhenInactive(scenePhase)) {
-                SavedRoutesView(
-                    selectionTitle: tr("Choose route", "Velg rute")
-                ) { route in
-                    useRoute(route, in: studioRoutePhase)
-                    showingStudioRoutePicker = false
+                NavigationStack {
+                    SavedRoutesView(selectionTitle: tr("Routes", "Ruter")) { route in
+                        useRoute(route, in: studioRoutePhase)
+                        showingStudioRoutePicker = false
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(tr("Close", "Lukk")) { showingStudioRoutePicker = false }
+                        }
+                    }
                 }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $showingStudioRouteBuilder.keepingPresentedWhenInactive(scenePhase)) {
                 RunRouteBuilderView(onRouteSaved: {
