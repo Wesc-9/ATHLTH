@@ -1251,6 +1251,34 @@ private struct ATHLTHMirroredWorkoutPresenter: View {
     }
 }
 
+/// A narrow projection prevents regular chat traffic from invalidating Home.
+private struct HomeCalendarMessageSnapshot: Equatable {
+    let owner: UUID?
+    let messages: [DirectMessageRecord]
+}
+
+private struct HomeCalendarMessageObserver: View {
+    @EnvironmentObject private var messaging: MessagingStore
+    let owner: UUID
+    let onChange: (HomeCalendarMessageSnapshot) -> Void
+
+    var body: some View {
+        let snapshot = HomeCalendarMessageSnapshot(
+            owner: owner,
+            messages: messaging.currentUserID == owner
+                ? messaging.recentMessages.filter {
+                    $0.deletedAt == nil && $0.attachmentKind == .workout &&
+                    ($0.shareVersion == 3 || $0.shareVersion == 6) &&
+                    ($0.senderID == owner || $0.recipientID == owner)
+                } : []
+        )
+        Color.clear
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+            .onChange(of: snapshot, initial: true) { _, value in onChange(value) }
+    }
+}
+
 struct ATHLTHHomeView: View {
     var onSelectTab: (Int) -> Void = { _ in }
     var onOpenTrain:
@@ -1274,7 +1302,7 @@ struct ATHLTHHomeView: View {
     @EnvironmentObject private var community: CommunityEventStore
     @EnvironmentObject private var groups: CommunityGroupStore
     @EnvironmentObject private var social: SocialStore
-    @EnvironmentObject private var calendarMessaging: MessagingStore
+    @State private var calendarMessageSnapshot = HomeCalendarMessageSnapshot(owner: nil, messages: [])
     @EnvironmentObject private var challenges: ChallengeStore
     @EnvironmentObject private var tournamentCalendar: ATHLTHTournamentCalendarStore
     @EnvironmentObject private var gear: ProfileGearStore
@@ -1303,6 +1331,7 @@ struct ATHLTHHomeView: View {
     @State private var homeCalendarRecordingMemo = ATHLTHProjectionMemo<HomeCalendarRecordingsKey, [SocialPublishableWorkout]>()
     @State private var homeStreakDays: [Date]?
     @State private var homeStreakRefreshTask: Task<Void, Never>?
+    @State private var homeWatchSyncTask: Task<Void, Never>?
     @State private var homeArenaLoadAccountID: UUID?
     @State private var lastHomeArenaLoadAt: Date?
     @State private var lastHomeInitialLoadAt: Date?
@@ -1523,6 +1552,11 @@ struct ATHLTHHomeView: View {
                         onOpenSideMenu()
                     }
             )
+            .background {
+                HomeCalendarMessageObserver(owner: session.profile.userID) { snapshot in
+                    if calendarMessageSnapshot != snapshot { calendarMessageSnapshot = snapshot }
+                }
+            }
             // Erase the large Home content before attaching modal sheets.
             .athlthStablePresentationBoundary()
             .sheet(
@@ -2107,20 +2141,20 @@ struct ATHLTHHomeView: View {
                 lastHomeInitialLoadAt = Date()
             }
             .onChange(of: strengthWorkout.workoutHistory.count) {
-                syncHomeTodayWorkoutToWatch()
+                scheduleHomeWatchSync()
                 scheduleHomeStreakRefresh()
             }
             .onChange(of: health.workouts.count) {
-                syncHomeTodayWorkoutToWatch()
+                scheduleHomeWatchSync()
                 scheduleHomeStreakRefresh()
             }
             .onChange(of: session.activePlan) {
-                syncHomeTodayWorkoutToWatch()
+                scheduleHomeWatchSync()
             }
-            .onChange(of: watchHomeFavorites.favorites) { syncHomeTodayWorkoutToWatch() }
-            .onChange(of: session.standalonePlannedSessions) { syncHomeTodayWorkoutToWatch() }
-            .onChange(of: session.recordedPlannedWorkoutTimes) { syncHomeTodayWorkoutToWatch() }
-            .onChange(of: watchConnection.isReady) { if watchConnection.isReady { syncHomeTodayWorkoutToWatch() } }
+            .onChange(of: watchHomeFavorites.favorites) { scheduleHomeWatchSync() }
+            .onChange(of: session.standalonePlannedSessions) { scheduleHomeWatchSync() }
+            .onChange(of: session.recordedPlannedWorkoutTimes) { scheduleHomeWatchSync() }
+            .onChange(of: watchConnection.isReady) { if watchConnection.isReady { scheduleHomeWatchSync() } }
             .task(id: session.profile.userID) {
                 guard isActive, session.signedIn, !session.previewModeEnabled else { return }
                 await watchHomeFavorites.refresh()
@@ -2128,7 +2162,7 @@ struct ATHLTHHomeView: View {
                     await WorkoutTemplateCatalogStore.shared.refresh()
                 }
                 guard !Task.isCancelled else { return }
-                syncHomeTodayWorkoutToWatch()
+                scheduleHomeWatchSync()
             }
         }
     }
@@ -2799,7 +2833,8 @@ struct ATHLTHHomeView: View {
         let source = workout.sharedSourceSessionID ?? workout.id
         guard let partner = workout.sharedSourceOwnerID == nil
             ? workout.invitedPartnerID : Optional(session.profile.userID) else { return false }
-        let messages = calendarMessaging.recentMessages
+        let messages = calendarMessageSnapshot.owner == session.profile.userID
+            ? calendarMessageSnapshot.messages : []
         if PlannedWorkoutWithdrawalPolicy.cancellation(in: messages, sourceID: source,
             organizerID: owner, recipientID: partner) != nil { return true }
         let response = messages.filter {
@@ -3779,8 +3814,28 @@ struct ATHLTHHomeView: View {
         watchConnection.updateWatchDailyForm(watchDailyFormSnapshot(), ownerID: session.profile.userID)
     }
 
+    @MainActor
+    private func scheduleHomeWatchSync() {
+        homeWatchSyncTask?.cancel()
+        guard session.signedIn, !session.previewModeEnabled else {
+            homeWatchSyncTask = nil
+            return
+        }
+        let owner = session.profile.userID
+        homeWatchSyncTask = Task { @MainActor in
+            // Health, plan, favorites and Watch readiness often publish in
+            // one burst. Rebuild the latest transfer once, not per publication.
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            homeWatchSyncTask = nil
+            guard !Task.isCancelled, session.profile.userID == owner else { return }
+            syncHomeTodayWorkoutToWatch()
+        }
+    }
+
     private func syncHomeTodayWorkoutToWatch() {
         guard session.signedIn, !session.previewModeEnabled else { return }
+        let signpost = ATHLTHPerformance.begin("HomeWatchSync")
+        defer { ATHLTHPerformance.end("HomeWatchSync", id: signpost) }
         let owner = session.profile.userID
         var transfers: [WatchTodayWorkoutTransfer] = []
         if let plan = session.activePlan {

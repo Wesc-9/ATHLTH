@@ -762,6 +762,21 @@ struct HomeActiveFriendsStrip: View {
         }
     }
 
+    private struct FriendRankingKey: Equatable {
+        let owner: UUID?
+        let messagingOwner: UUID?
+        let profiles: [SocialProfileCard]
+        let online: Set<UUID>
+        let training: Set<UUID>
+        let conversations: [DirectConversationRecord]
+        let pinned: Set<UUID>
+        let messages: [DirectMessageRecord]
+        let feed: [SocialFeedItem]
+        let minute: Int
+    }
+
+    @State private var friendRankingMemo = ATHLTHProjectionMemo<FriendRankingKey, [SocialProfileCard]>()
+
     private struct RankedFriend {
         let profile: SocialProfileCard
         let training: Bool
@@ -784,62 +799,72 @@ struct HomeActiveFriendsStrip: View {
     }
 
     private var orderedFriends: [SocialProfileCard] {
-        // Compute each person's interaction score once per refresh, instead
-        // of re-scanning messages during every sorting comparison.
-        social.mutualFollows
-            .filter { !social.isMuted($0.userID) }
-            .map { friend in
-                RankedFriend(
-                    profile: friend,
-                    training: realtime.isTrainingNow(friend.userID),
-                    online: realtime.isOnline(friend.userID),
-                    affinity: affinity(for: friend.userID)
-                )
+        let profiles = social.mutualFollows.filter { !social.isMuted($0.userID) }
+        let now = Date()
+        let key = FriendRankingKey(
+            owner: social.currentUserID,
+            messagingOwner: messaging.currentUserID,
+            profiles: profiles,
+            online: realtime.onlineUserIDs,
+            training: realtime.trainingNowUserIDs,
+            conversations: messaging.conversations,
+            pinned: messaging.pinnedConversationIDs,
+            messages: messaging.recentMessages,
+            feed: Array(social.feed.prefix(80)),
+            minute: Int(now.timeIntervalSince1970 / 60)
+        )
+        return friendRankingMemo.value(for: key) {
+            let signpost = ATHLTHPerformance.begin("HomeFriendRanking")
+            defer { ATHLTHPerformance.end("HomeFriendRanking", id: signpost) }
+            guard !key.profiles.isEmpty else { return [] }
+            let eligible = Set(key.profiles.map(\.userID))
+            let cutoff = now.addingTimeInterval(-14 * 86_400)
+            var counts: [UUID: Int] = [:]
+            var fresh: Set<UUID> = []
+            var engagement: [UUID: Int] = [:]
+            var firstConversation: [UUID: UUID] = [:]
+
+            // Index each source once rather than scanning every message
+            // and feed item separately for every friend.
+            if let owner = key.messagingOwner {
+                for conversation in key.conversations {
+                    guard let other = conversation.otherUserID(for: owner),
+                          eligible.contains(other), firstConversation[other] == nil else { continue }
+                    firstConversation[other] = conversation.id
+                }
             }
-            .sorted { lhs, rhs in
+            for message in key.messages where message.deletedAt == nil {
+                if eligible.contains(message.senderID) {
+                    counts[message.senderID, default: 0] += 1
+                    if message.createdAt >= cutoff { fresh.insert(message.senderID) }
+                }
+                if message.recipientID != message.senderID && eligible.contains(message.recipientID) {
+                    counts[message.recipientID, default: 0] += 1
+                    if message.createdAt >= cutoff { fresh.insert(message.recipientID) }
+                }
+            }
+            for item in key.feed where eligible.contains(item.actor.userID) {
+                if item.reactions.contains(where: { $0.userID == key.owner }) ||
+                   item.comments.contains(where: { $0.userID == key.owner }) {
+                    engagement[item.actor.userID, default: 0] += 1
+                }
+            }
+            return key.profiles.map { friend in
+                let id = friend.userID
+                let pinned = firstConversation[id].map(key.pinned.contains) ?? false
+                let score = (pinned ? 50 : 0) + min(counts[id, default: 0], 30) * 2
+                    + (fresh.contains(id) ? 8 : 0) + min(engagement[id, default: 0], 10) * 3
+                return RankedFriend(profile: friend, training: key.training.contains(id),
+                                    online: key.online.contains(id), affinity: score)
+            }.sorted { lhs, rhs in
                 if lhs.training != rhs.training { return lhs.training }
                 if lhs.online != rhs.online { return lhs.online }
-                if lhs.affinity != rhs.affinity {
-                    return lhs.affinity > rhs.affinity
-                }
+                if lhs.affinity != rhs.affinity { return lhs.affinity > rhs.affinity }
                 return lhs.profile.resolvedName.localizedStandardCompare(
                     rhs.profile.resolvedName
                 ) == .orderedAscending
-            }
-            .map(\.profile)
-    }
-
-    // Only use interactions already authorized for this signed-in user.
-    // Pinned conversations, recent messages and engagement are tie-breakers,
-    // never a replacement for actual live training/online presence.
-    private func affinity(for userID: UUID) -> Int {
-        let pinned = messaging.conversation(with: userID).map {
-            messaging.pinnedConversationIDs.contains($0.id)
-        } ?? false
-        let messages = messaging.recentMessages.filter {
-            $0.deletedAt == nil &&
-            ($0.senderID == userID || $0.recipientID == userID)
+            }.map(\.profile)
         }
-        let fresh = messages.contains {
-            $0.createdAt >= Date().addingTimeInterval(-14 * 86_400)
-        }
-        let engaged = social.feed.prefix(80).filter {
-            $0.actor.userID == userID &&
-            ($0.reactions.contains { $0.userID == social.currentUserID } ||
-             $0.comments.contains { $0.userID == social.currentUserID })
-        }.count
-
-        return (pinned ? 50 : 0)
-            + min(messages.count, 30) * 2
-            + (fresh ? 8 : 0)
-            + min(engaged, 10) * 3
-    }
-
-    private var activeCount: Int {
-        visibleFriends.filter {
-            realtime.isTrainingNow($0.userID) ||
-            realtime.isOnline($0.userID)
-        }.count
     }
 
     private var activeSessionID: UUID? {
@@ -851,10 +876,10 @@ struct HomeActiveFriendsStrip: View {
         compactHome && !showsAll
     }
 
-    private var compactRow: some View {
+    private func compactRow(friends: [SocialProfileCard]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: ATHLTHFriendsStripLayout.spacing) {
-                ForEach(visibleFriends) { friend in
+                ForEach(friends) { friend in
                     friendTile(friend, width: dynamicTypeSize.isAccessibilitySize
                         ? 86 : ATHLTHFriendsStripLayout.compactTileWidth)
                 }
@@ -904,11 +929,12 @@ struct HomeActiveFriendsStrip: View {
         // Keep the owner mounted even before relationship data arrives.
         // Previously all refresh work lived inside the nonempty branch,
         // which could never run when the strip was initially empty.
+        let friends = visibleFriends
         VStack(alignment: .leading, spacing: 0) {
-        if !visibleFriends.isEmpty {
+        if !friends.isEmpty {
             Group {
                 if usesCompactLayout {
-                    compactRow
+                    compactRow(friends: friends)
                 } else {
             VStack(alignment: .leading, spacing: 7) {
                 HStack {
@@ -943,12 +969,12 @@ struct HomeActiveFriendsStrip: View {
                 }
                 if showsAll {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 86), spacing: 10)], spacing: 12) {
-                        ForEach(visibleFriends) { friend in friendTile(friend) }
+                        ForEach(friends) { friend in friendTile(friend) }
                     }
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: ATHLTHFriendsStripLayout.spacing) {
-                            ForEach(visibleFriends) { friend in
+                            ForEach(friends) { friend in
                                 friendTile(friend, width: ATHLTHFriendsStripLayout.tileWidth(for: stripWidth))
                             }
                         }
@@ -1053,6 +1079,11 @@ struct HomeActiveFriendsStrip: View {
                     break
                 }
             }
+        }
+        .onChange(of: social.currentUserID) { _, _ in
+            friendRankingMemo.clear()
+            lastKnownFriends = []
+            cachedForUserID = nil
         }
         .onChange(of: social.isHomeFriendsRefreshing) { _, refreshing in
             if !refreshing { rememberFriends() }
@@ -1440,6 +1471,7 @@ struct HomePersonalRecentActivitySection:
     #endif
     @State private var visibleItems: [HomeActivityStreamItem] = []
     @State private var previewTask: Task<Void, Never>?
+    @State private var recentRebuildTask: Task<Void, Never>?
     @State private var previewGeneration = UUID()
     @State private var visibleAccountScope = ""
 
@@ -1532,7 +1564,7 @@ struct HomePersonalRecentActivitySection:
         }
         #endif
         .onChange(of: recentRevision) { _, _ in
-            rebuildRecentWorkouts()
+            scheduleRecentWorkoutRebuild()
         }
         .onAppear {
             rebuildRecentWorkouts()
@@ -1547,6 +1579,8 @@ struct HomePersonalRecentActivitySection:
             Task { await refreshRecentWorkouts() }
         }
         .onChange(of: accountScope) { _, _ in
+            recentRebuildTask?.cancel()
+            recentRebuildTask = nil
             previewTask?.cancel()
             previewGeneration = UUID()
             visibleItems = []
@@ -1559,6 +1593,8 @@ struct HomePersonalRecentActivitySection:
             rebuildVisibleItems(feed: social.feed)
         }
         .onDisappear {
+            recentRebuildTask?.cancel()
+            recentRebuildTask = nil
             previewTask?.cancel()
             previewGeneration = UUID()
         }
@@ -1575,14 +1611,14 @@ struct HomePersonalRecentActivitySection:
             // Also observes edits that retain the same workout ID and count.
             // Health refresh and strength/phone revisions no longer both
             // rebuild for the same HealthKit publication.
-            rebuildRecentWorkouts()
+            scheduleRecentWorkoutRebuild()
         }
         .onReceive(
             NotificationCenter.default.publisher(
                 for: .athlthTrainingDataDidChange
             )
         ) { _ in
-            rebuildRecentWorkouts()
+            scheduleRecentWorkoutRebuild()
             Task { await refreshRecentWorkouts(force: true) }
         }
         .onReceive(
@@ -1593,6 +1629,19 @@ struct HomePersonalRecentActivitySection:
             )
             .receive(on: DispatchQueue.main)
         ) { _ in
+            scheduleRecentWorkoutRebuild()
+        }
+    }
+
+    @MainActor
+    private func scheduleRecentWorkoutRebuild() {
+        guard recentRebuildTask == nil else { return }
+        let scope = accountScope
+        recentRebuildTask = Task { @MainActor in
+            // Batch publications from HealthKit, phone history and strength.
+            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            recentRebuildTask = nil
+            guard !Task.isCancelled, accountScope == scope else { return }
             rebuildRecentWorkouts()
         }
     }
@@ -1608,6 +1657,8 @@ struct HomePersonalRecentActivitySection:
     }
 
     private func rebuildRecentWorkouts() {
+        let signpost = ATHLTHPerformance.begin("HomeRecentWorkoutProjection")
+        defer { ATHLTHPerformance.end("HomeRecentWorkoutProjection", id: signpost) }
         let sportCategories = ATHLTHSportCategory.load(userID: session.profile.userID)
         let refreshed =
             HomePersonalWorkoutCatalog
