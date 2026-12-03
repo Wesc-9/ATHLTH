@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 @testable import ATHLTH
 
@@ -6,6 +7,28 @@ final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
     private func recipe() -> (UUID, [WorkoutTemplateBlock]) {
         let blocks = ATHLTHRunningExercisePreset.thirtyThirty.blocks(in: .main)
         return (blocks[0].groupID!, blocks)
+    }
+
+    @MainActor
+    func testPendingFormatRestoresPhaseAndEditsWithoutDuplicatingSavedGroup() throws {
+        let (id, blocks) = recipe()
+        var pendingRecipe = blocks
+        pendingRecipe[0].durationSeconds = 47
+        let checkpoint = ATHLTHPendingIntervalFormatDraft(
+            id: id, phase: .main, recipe: pendingRecipe
+        )
+        let restored = try JSONDecoder().decode(
+            ATHLTHPendingIntervalFormatDraft.self, from: JSONEncoder().encode(checkpoint)
+        )
+        XCTAssertEqual(restored.id, id)
+        XCTAssertEqual(restored.phase, .main)
+        XCTAssertEqual(restored.recipe.count, blocks.count)
+        XCTAssertEqual(restored.recipe.first?.durationSeconds, 47)
+        XCTAssertTrue(restored.canResume(in: []))
+        XCTAssertFalse(restored.canResume(in: blocks))
+        XCTAssertFalse(ATHLTHPendingIntervalFormatDraft(
+            id: UUID(), phase: .main, recipe: pendingRecipe
+        ).canResume(in: []))
     }
 
     @MainActor

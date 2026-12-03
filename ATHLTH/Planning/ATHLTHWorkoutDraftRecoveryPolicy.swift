@@ -1,5 +1,20 @@
 import Foundation
 
+/// Unconfirmed intervals are not part of the workout timeline.
+struct ATHLTHPendingIntervalFormatDraft: Codable, Identifiable {
+    static let presentationKey = "newIntervalFormat"
+
+    let id: UUID
+    let phase: WorkoutPhaseKind
+    let recipe: [WorkoutTemplateBlock]
+
+    func canResume(in committed: [WorkoutTemplateBlock]) -> Bool {
+        !committed.contains { $0.groupID == id } &&
+            recipe.contains { $0.kind == .run && !$0.isRestOrActiveRecovery } &&
+            recipe.allSatisfy { $0.groupID == id && $0.groupKind == .intervals }
+    }
+}
+
 /// A draft is scoped to the signed-in athlete and its workout editor path.
 /// Do not discard a real draft because ephemeral step IDs, source recipes or
 /// the plan's optimistic-lock version change while the app is not running.

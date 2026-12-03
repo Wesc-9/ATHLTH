@@ -9,6 +9,8 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
 
     let groupID: UUID
     private let recipe: [WorkoutTemplateBlock]
+    private let onDraftChange: (([WorkoutTemplateBlock]) -> Void)?
+    private let onCancel: (() -> Void)?
     let onSave: ([WorkoutTemplateBlock]) -> Void
 
     @State private var rounds: Int
@@ -27,10 +29,14 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         groupID: UUID,
         blocks: [WorkoutTemplateBlock],
         initiallyShowRecovery: Bool = false,
+        onDraftChange: (([WorkoutTemplateBlock]) -> Void)? = nil,
+        onCancel: (() -> Void)? = nil,
         onSave: @escaping ([WorkoutTemplateBlock]) -> Void
     ) {
         self.groupID = groupID
         self.onSave = onSave
+        self.onDraftChange = onDraftChange
+        self.onCancel = onCancel
         let members = blocks.filter { $0.groupID == groupID }
         self.recipe = members
         _draft = State(initialValue: members)
@@ -315,7 +321,10 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("Cancel", "Avbryt")) { dismiss() }
+                    Button(tr("Cancel", "Avbryt")) {
+                        onCancel?()
+                        dismiss()
+                    }
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -336,6 +345,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                 .background(.regularMaterial)
             }
         }
+        .onChange(of: draft) { _, recipe in onDraftChange?(recipe) }
         .onChange(of: rounds) { _, _ in refreshDraft() }
         .onChange(of: finalRecovery) { _, _ in refreshDraft() }
         .onChange(of: effort) { _, value in refreshDraft(work: value) }

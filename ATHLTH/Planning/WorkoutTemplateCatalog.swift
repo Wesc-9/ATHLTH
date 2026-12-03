@@ -5010,14 +5010,10 @@ struct WorkoutTemplateBuilderView: View {
     @State private var showingWorkoutReview = false
     @State private var pendingExerciseChoice: WorkoutBlockGroupKind?
     @State private var pendingFormatChoice: WorkoutBlockGroupKind?
-    @State private var newIntervalFormat: NewIntervalFormat?
+    @State private var newIntervalFormat: ATHLTHPendingIntervalFormatDraft?
+    // Keep checkpoint updates separate from the presentation identity.
+    @State private var pendingIntervalFormat: ATHLTHPendingIntervalFormatDraft?
     @State private var configuringStrengthFormat = false
-
-    private struct NewIntervalFormat: Identifiable {
-        let id: UUID
-        let phase: WorkoutPhaseKind
-        let recipe: [WorkoutTemplateBlock]
-    }
     @State private var pendingSavedWorkoutPicker = false
     @State private var pendingStandaloneExercise = false
     @State private var pendingCopyDayIDs: Set<Int> = []
@@ -5310,6 +5306,7 @@ struct WorkoutTemplateBuilderView: View {
         let basicWorkoutTitle: String?
         // Persist Basic-generated block positions, not ephemeral editor UUIDs.
         let basicOwnedBlockIndices: [Int]?
+        let pendingIntervalFormat: ATHLTHPendingIntervalFormatDraft?
     }
 
     static func checkpointKey(userID: UUID, context: String) -> String {
@@ -5333,7 +5330,8 @@ struct WorkoutTemplateBuilderView: View {
                   let data = defaults.data(forKey: key),
                   let stored = try? JSONDecoder().decode(StoredWorkoutDraft.self, from: data),
                   let date = stored.studioDate,
-                  !stored.blocks.isEmpty || !stored.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                  !stored.blocks.isEmpty || !stored.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                    stored.pendingIntervalFormat?.canResume(in: stored.blocks) == true
             else { return nil }
             let suffix = String(context.dropFirst(scoped.count))
             guard let activity = ATHLTHPlannedWorkoutType.defaultOrder.first(where: {
@@ -5456,6 +5454,10 @@ struct WorkoutTemplateBuilderView: View {
         resumeExercisePickerAfterWake = stored.pendingExercisePicker ?? false
         resumeRunningPickerAfterWake = stored.pendingRunningPicker ?? false
         resumeAuxiliarySheetAfterWake = stored.pendingAuxiliarySheet
+        if let interval = stored.pendingIntervalFormat, interval.canResume(in: blocks) {
+            pendingIntervalFormat = interval
+            resumeAuxiliarySheetAfterWake = ATHLTHPendingIntervalFormatDraft.presentationKey
+        }
         collapsedGroupIDs = Set(blocks.compactMap(\.groupID))
         draftRestored = true
         draftNotice = true
@@ -5465,6 +5467,9 @@ struct WorkoutTemplateBuilderView: View {
     /// Preserve the actual child sheet instead of returning to Studio.
     /// The work recipe is saved independently and always restored first.
     private var activeAuxiliarySheetKey: String? {
+        if newIntervalFormat != nil, pendingIntervalFormat != nil {
+            return ATHLTHPendingIntervalFormatDraft.presentationKey
+        }
         if selectedWorkoutExtra == .basicExercise, let ids = selectedBasicTargetBlockIDs {
             let positions = blocks.indices.filter { ids.contains(blocks[$0].editorDragID) }
             if !positions.isEmpty {
@@ -5502,6 +5507,8 @@ struct WorkoutTemplateBuilderView: View {
         case "routeBuilder": showingStudioRouteBuilder = true
         case "copyPicker": showingCopyPicker = true
         case "workoutReview": showingWorkoutReview = true
+        case ATHLTHPendingIntervalFormatDraft.presentationKey:
+            newIntervalFormat = pendingIntervalFormat
         default:
             if key.hasPrefix("basicExercise:") {
                 let parts = key.dropFirst("basicExercise:".count).split(separator: ",")
@@ -5620,7 +5627,8 @@ struct WorkoutTemplateBuilderView: View {
             basicOwnedBlockIndices: initialActivity == .running
                 ? blocks.indices.filter {
                     studioBasicOwnedBlockIDs.contains(blocks[$0].editorDragID)
-                  } : nil
+                  } : nil,
+            pendingIntervalFormat: pendingIntervalFormat
         )
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         UserDefaults.standard.set(data, forKey: draftStorageKey)
@@ -7720,16 +7728,9 @@ struct WorkoutTemplateBuilderView: View {
                     )
                 }
             }
-            .sheet(item: $newIntervalFormat.keepingPresentedItemWhenInactive(scenePhase)) { draft in
-                ATHLTHIntervalGroupAdjustmentView(groupID: draft.id, blocks: draft.recipe) { recipe in
-                    guard !recipe.isEmpty else { return }
-                    blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(recipe, into: blocks, destination: draft.phase)
-                    studioVisiblePhases.insert(draft.phase)
-                    selectedPhase = draft.phase
-                    persistWorkoutDraft()
-                }
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
+            .sheet(item: $newIntervalFormat.keepingPresentedItemWhenInactive(scenePhase),
+                   onDismiss: discardDismissedIntervalFormat) { draft in
+                intervalFormatEditor(draft)
             }
             .sheet(item: $selectedExerciseInfo.keepingPresentedItemWhenInactive(scenePhase)) { block in
                 ATHLTHLinkedExerciseDetailView(block: block)
@@ -10512,7 +10513,10 @@ struct WorkoutTemplateBuilderView: View {
             guard let id = seed.first?.groupID else { return }
             let recipe = ATHLTHIntervalGroupEditing.individualSteps(
                 in: seed, groupID: id, keepingEditableGroup: true) ?? seed
-            newIntervalFormat = NewIntervalFormat(id: id, phase: phase, recipe: recipe)
+            let draft = ATHLTHPendingIntervalFormatDraft(id: id, phase: phase, recipe: recipe)
+            pendingIntervalFormat = draft
+            newIntervalFormat = draft
+            persistWorkoutDraft()
         case .superset:
             configuringStrengthFormat = true
             createSuperset()
@@ -10523,6 +10527,47 @@ struct WorkoutTemplateBuilderView: View {
             configuringStrengthFormat = true
             createStrengthMode(kind)
         }
+    }
+
+    private func intervalFormatEditor(_ draft: ATHLTHPendingIntervalFormatDraft) -> some View {
+        ATHLTHIntervalGroupAdjustmentView(
+            groupID: draft.id,
+            blocks: draft.recipe,
+            onDraftChange: { recipe in
+                guard pendingIntervalFormat?.id == draft.id else { return }
+                pendingIntervalFormat = ATHLTHPendingIntervalFormatDraft(
+                    id: draft.id, phase: draft.phase, recipe: recipe
+                )
+                scheduleWorkoutDraftCheckpoint()
+            },
+            onCancel: { discardIntervalFormat(id: draft.id) }
+        ) { recipe in
+            guard pendingIntervalFormat?.id == draft.id, !recipe.isEmpty else { return }
+            discardIntervalFormat(id: draft.id, persist: false)
+            blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(recipe, into: blocks, destination: draft.phase)
+            studioVisiblePhases.insert(draft.phase)
+            selectedPhase = draft.phase
+            persistWorkoutDraft()
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func discardIntervalFormat(id: UUID, persist: Bool = true) {
+        guard pendingIntervalFormat?.id == id else { return }
+        pendingIntervalFormat = nil
+        if resumeAuxiliarySheetAfterWake == ATHLTHPendingIntervalFormatDraft.presentationKey {
+            resumeAuxiliarySheetAfterWake = nil
+        }
+        if persist { persistWorkoutDraft() }
+    }
+
+    private func discardDismissedIntervalFormat() {
+        // A background dismissal is not a user cancellation.
+        guard scenePhase == .active, newIntervalFormat == nil,
+              resumeAuxiliarySheetAfterWake != ATHLTHPendingIntervalFormatDraft.presentationKey,
+              let id = pendingIntervalFormat?.id else { return }
+        discardIntervalFormat(id: id)
     }
 
     private var savedWorkoutPickerSheet: some View {
