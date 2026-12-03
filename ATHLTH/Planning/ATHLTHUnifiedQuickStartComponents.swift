@@ -26,7 +26,7 @@ enum ATHLTHQuickStartActivity: Hashable, Identifiable {
     var types: [ATHLTHQuickStartType] {
         switch self {
         case .running: return [.free, .route, .workout, .exercises]
-        case .walking: return [.free, .route]
+        case .walking: return [.free, .route, .workout, .exercises]
         case .strength: return [.free, .workout, .exercises]
         }
     }
@@ -73,9 +73,12 @@ enum ATHLTHQuickStartType: String, Identifiable {
             english: "Route", norwegian: "Rute")
         case .workout: return ATHLTHLocalization.choose(
             english: "Training workout", norwegian: "Treningsøkt")
-        case .exercises: return activity == .running
-            ? ATHLTHLocalization.choose(english: "Running exercises", norwegian: "Løpeøvelser")
-            : ATHLTHLocalization.choose(english: "Add exercises", norwegian: "Legg til øvelser")
+        case .exercises:
+            switch activity {
+            case .running: return ATHLTHLocalization.choose(english: "Running exercises", norwegian: "Løpeøvelser")
+            case .walking: return ATHLTHLocalization.choose(english: "Walking exercises", norwegian: "Gåøvelser")
+            case .strength: return ATHLTHLocalization.choose(english: "Add exercises", norwegian: "Legg til øvelser")
+            }
         case .competition: return ATHLTHLocalization.choose(
             english: "Competition", norwegian: "Konkurranse")
         }

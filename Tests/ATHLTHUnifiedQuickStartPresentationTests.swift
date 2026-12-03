@@ -13,7 +13,7 @@ final class ATHLTHUnifiedQuickStartPresentationTests: XCTestCase {
         XCTAssertEqual(ATHLTHQuickStartActivity.running.types,
                        [.free, .route, .workout, .exercises])
         XCTAssertEqual(ATHLTHQuickStartActivity.walking.types,
-                       [.free, .route])
+                       [.free, .route, .workout, .exercises])
         XCTAssertEqual(ATHLTHQuickStartActivity.strength.types,
                        [.free, .workout, .exercises])
     }
@@ -21,7 +21,8 @@ final class ATHLTHUnifiedQuickStartPresentationTests: XCTestCase {
     func testSimpleOnlyOffersOptionalContentAndKeepsFreeAsDefault() {
         XCTAssertEqual(ATHLTHQuickStartActivity.running.simpleContentTypes,
                        [.route, .workout, .exercises])
-        XCTAssertEqual(ATHLTHQuickStartActivity.walking.simpleContentTypes, [.route])
+        XCTAssertEqual(ATHLTHQuickStartActivity.walking.simpleContentTypes,
+                       [.route, .workout, .exercises])
         XCTAssertEqual(ATHLTHQuickStartActivity.strength.simpleContentTypes,
                        [.workout, .exercises])
         for activity in [ATHLTHQuickStartActivity.running, .walking, .strength] {
