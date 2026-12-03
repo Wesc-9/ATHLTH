@@ -35,6 +35,25 @@ final class HomeSocialWorkoutIdentityTests: XCTestCase {
         )
     }
 
+    func testOwnFeedIndexPreservesFirstMatchAndAccountIsolation() {
+        let owner = UUID(), other = UUID(), healthID = UUID(), logID = UUID()
+        let ids = HomeSocialWorkoutIdentity.allIDs(
+            visibleWorkoutID: healthID, originalStrengthID: logID, originalPhoneID: nil)
+        let feed = [
+            item(owner: other, eventKey: "workout-\(healthID)", metadata: nil),
+            item(owner: owner, eventKey: "workout-\(healthID)", metadata: nil, kind: "challenge"),
+            item(owner: owner, eventKey: "strength-workout-\(logID)", metadata: nil),
+            item(owner: owner, eventKey: nil, metadata: ["workout_id": healthID.uuidString])
+        ]
+        let index = HomeSocialWorkoutIdentity.Index(feed: feed, ownerID: owner)
+        XCTAssertEqual(index.first(matching: ids, in: feed)?.id, feed[2].id)
+        XCTAssertEqual(index.first(matching: ids, in: feed)?.id, feed.first {
+            HomeSocialWorkoutIdentity.matches(item: $0, ownerID: owner, workoutIDs: ids)
+        }?.id)
+        XCTAssertNil(HomeSocialWorkoutIdentity.Index(feed: feed, ownerID: nil).first(matching: ids, in: feed))
+        XCTAssertNil(index.first(matching: [UUID().uuidString.lowercased()], in: feed))
+    }
+
     func testPublishedStrengthUsesOriginalLogIdEvenWithHealthKitID() {
         let owner = UUID(), healthID = UUID(), logID = UUID()
         let ids = HomeSocialWorkoutIdentity.allIDs(

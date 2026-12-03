@@ -1470,6 +1470,11 @@ struct HomePersonalRecentActivitySection:
     }
     #endif
     @State private var visibleItems: [HomeActivityStreamItem] = []
+    private struct OwnFeedIndexKey: Equatable {
+        let owner: UUID?
+        let feed: [SocialFeedItem]
+    }
+    @State private var ownFeedIndexMemo = ATHLTHProjectionMemo<OwnFeedIndexKey, HomeSocialWorkoutIdentity.Index>()
     @State private var previewTask: Task<Void, Never>?
     @State private var recentRebuildTask: Task<Void, Never>?
     @State private var previewGeneration = UUID()
@@ -1581,6 +1586,7 @@ struct HomePersonalRecentActivitySection:
         .onChange(of: accountScope) { _, _ in
             recentRebuildTask?.cancel()
             recentRebuildTask = nil
+            ownFeedIndexMemo.clear()
             previewTask?.cancel()
             previewGeneration = UUID()
             visibleItems = []
@@ -2280,19 +2286,49 @@ struct HomePersonalRecentActivitySection:
             originalPhoneID: phoneLog?.id
         )
 
-        return social.feed.first { item in
-            HomeSocialWorkoutIdentity.matches(
-                item: item,
-                ownerID: social.currentUserID,
-                workoutIDs: IDs
-            )
+        let key = OwnFeedIndexKey(owner: social.currentUserID, feed: social.feed)
+        let index = ownFeedIndexMemo.value(for: key) {
+            let signpost = ATHLTHPerformance.begin("HomeOwnFeedIndex")
+            defer { ATHLTHPerformance.end("HomeOwnFeedIndex", id: signpost) }
+            return HomeSocialWorkoutIdentity.Index(feed: key.feed, ownerID: key.owner)
         }
+        return index.first(matching: IDs, in: key.feed)
     }
 }
 
 /// Published workout IDs do not necessarily equal HealthKit UUIDs.
 /// Keep this mapping shared across running, strength and phone recording.
 enum HomeSocialWorkoutIdentity {
+    /// Build once for the current authorized feed; store only positions,
+    /// not another copy of every post, image, comment or reaction.
+    struct Index {
+        private var positions: [String: Int] = [:]
+
+        init(feed: [SocialFeedItem], ownerID: UUID?) {
+            guard let ownerID else { return }
+            for (offset, item) in feed.enumerated()
+            where item.activity.actorID == ownerID && item.activity.kind == "workout" {
+                if let metadataID = item.activity.metadata?["workout_id"]?.lowercased(),
+                   positions[metadataID] == nil {
+                    positions[metadataID] = offset
+                }
+                if let key = item.activity.eventKey?.lowercased() {
+                    let prefix = key.hasPrefix("strength-workout-") ? "strength-workout-" : "workout-"
+                    if key.hasPrefix(prefix) {
+                        let id = String(key.dropFirst(prefix.count))
+                        if positions[id] == nil { positions[id] = offset }
+                    }
+                }
+            }
+        }
+
+        func first(matching workoutIDs: Set<String>, in feed: [SocialFeedItem]) -> SocialFeedItem? {
+            guard let position = workoutIDs.compactMap({ positions[$0] }).min(),
+                  feed.indices.contains(position) else { return nil }
+            return feed[position]
+        }
+    }
+
     static func allIDs(
         visibleWorkoutID: UUID,
         originalStrengthID: UUID?,
@@ -2344,54 +2380,32 @@ private struct HomeCompactActivityEngagementRow:
             social.feed.first { $0.id == item.id } ?? item
     }
 
-    private var isLiked: Bool {
-        guard let currentItem,
-              let userID =
-                social.currentUserID
-        else {
-            return false
-        }
-
-        return currentItem.reactions
-            .contains {
-                $0.userID == userID &&
-                $0.reaction == .heart
-            }
-    }
-
-    private var likeCount: Int {
-        currentItem?.reactions.count ?? 0
-    }
-
-    private var displayedLiked: Bool {
-        pendingLiked ?? isLiked
-    }
-
-    private var displayedLikeCount: Int {
-        guard let pendingLiked, pendingLiked != isLiked else {
-            return likeCount
-        }
-        // Switching from a different reaction to heart changes its type,
-        // not the number of people reacting.
-        let alreadyReacted = currentItem?.reactions.contains {
-            $0.userID == social.currentUserID
-        } ?? false
-        return max(0, likeCount + (pendingLiked
-            ? (alreadyReacted ? 0 : 1)
-            : -1))
-    }
-
-    private var commentCount: Int {
-        currentItem?.comments.count ?? 0
+    private func liked(_ item: SocialFeedItem?) -> Bool {
+        guard let item, let userID = social.currentUserID else { return false }
+        return item.reactions.contains { $0.userID == userID && $0.reaction == .heart }
     }
 
     var body: some View {
-        HStack(spacing: 14) {
+        // Resolve the live post once per render, not once for every count,
+        // button state, color and reaction label.
+        let current = currentItem
+        let isLiked = liked(current)
+        let likeCount = current?.reactions.count ?? 0
+        let displayedLiked = pendingLiked ?? isLiked
+        let alreadyReacted = current?.reactions.contains {
+            $0.userID == social.currentUserID
+        } ?? false
+        let displayedLikeCount = pendingLiked.map { pending in
+            pending == isLiked ? likeCount : max(0, likeCount + (pending
+                ? (alreadyReacted ? 0 : 1) : -1))
+        } ?? likeCount
+        let commentCount = current?.comments.count ?? 0
+        return HStack(spacing: 14) {
             Button {
                 guard let currentItem, !isSendingLike else {
                     return
                 }
-                let shouldLike = !displayedLiked
+                let shouldLike = !(pendingLiked ?? liked(currentItem))
                 pendingLiked = shouldLike
                 isSendingLike = true
                 Task {
@@ -2429,7 +2443,7 @@ private struct HomeCompactActivityEngagementRow:
                 minHeight: 38
             )
             .contentShape(Rectangle())
-            .disabled(currentItem == nil || isSendingLike)
+            .disabled(current == nil || isSendingLike)
 
             Button {
                 guard currentItem != nil else {
@@ -2457,7 +2471,7 @@ private struct HomeCompactActivityEngagementRow:
                 minHeight: 38
             )
             .contentShape(Rectangle())
-            .disabled(currentItem == nil)
+            .disabled(current == nil)
 
             Spacer(minLength: 0)
         }
