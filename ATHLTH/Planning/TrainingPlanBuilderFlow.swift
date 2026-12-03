@@ -4185,16 +4185,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 )
             },
             onAddWorkout: {
-                // A new independent workout shares the selected date.
-                // Never overwrite another workout already planned today.
-                selectedPlanWeekIndex = guidedCurrentWeek
-                addingExtraWorkout = true
-                editingWorkoutIndex = 0
-                quickStudioOption = nil
-                studioInitialQuickAdd = nil
-                studioInitialPhase = .main
-                editingFocusedBlockIndex = nil
-                composingAdvancedDay = WeekDayEditorSelection(id: guidedCurrentWeekday)
+                advancedAddDestination = AdvancedAddDestination(
+                    day: guidedCurrentWeekday, week: guidedCurrentWeek,
+                    phase: .main, kind: .workout)
             },
             onQuick: { quick in
                 addAdvancedQuickContent(quick)
@@ -4310,18 +4303,26 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     private func insertGuidedLibraryWorkout(
         _ workout: PlannedSession, day: Int, week: Int
     ) {
-        selectedPlanWeekIndex = week
-        let existing = weekDayEdits[weekDayKey(day, weekIndex: week)]
-        let addAsExtra = existing?.isRestDay != true &&
-            previewWorkouts(for: day).contains(where: \.isValid)
-        assignLibraryWorkout(workout, to: day, asExtra: addAsExtra)
-        if weekDayEdits[weekDayKey(day, weekIndex: week)]?.isRestDay == false {
-            selectedDays.insert(day)
-            sessionsPerWeek = selectedDays.count
-        } else if weekDayEdits[weekDayKey(day, weekIndex: week)]?.detailedWorkout?.isValid == true {
-            selectedDays.insert(day)
-            sessionsPerWeek = selectedDays.count
+        let blocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+        let blueprint = ATHLTHPlanStructuredWorkoutBlueprint(
+            title: workout.title, kind: workoutKind(for: blocks),
+            durationMinutes: workout.durationMinutes ?? 45,
+            routeID: workout.routeID, blocks: blocks
+        )
+        guard blueprint.isValid else {
+            creationError = ATHLTHLocalization.choose(
+                english: "This workout has no editable exercise or running steps.",
+                norwegian: "Denne økten mangler øvelser eller løpesteg som kan planlegges.")
+            return
         }
+        selectedPlanWeekIndex = week
+        let key = weekDayKey(day, weekIndex: week)
+        let existing = planWorkouts(key: key)
+        previousGuidedEdits = weekDayEdits
+        writePlanWorkouts(existing + [blueprint], key: key)
+        selectedDays.insert(day)
+        sessionsPerWeek = selectedDays.count
+        saveResumableDraft()
     }
 
     /// Inline interval/superset insertion uses the same dated override
@@ -4660,8 +4661,16 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         } else {
             let moving = source.remove(at: drag.workout)
             if drag.dateKey == targetKey {
-                guard let targetIndex, targetIndex != drag.workout else { return false }
-                source.insert(moving, at: min(targetIndex, source.count))
+                guard let targetIndex else { return false }
+                if phase == nil {
+                    guard let insertion = ATHLTHPlanDragPayload.insertionIndex(
+                        from: drag.workout, before: targetIndex, count: source.count + 1)
+                    else { return false }
+                    source.insert(moving, at: insertion)
+                } else {
+                    guard targetIndex != drag.workout else { return false }
+                    source.insert(moving, at: min(targetIndex, source.count))
+                }
             } else {
                 target.insert(moving, at: min(targetIndex ?? target.count, target.count))
             }
@@ -4682,6 +4691,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         guard current.indices.contains(index) else { return }
         var remaining = current
         remaining.remove(at: index)
+        previousGuidedEdits = weekDayEdits
         var edit = weekDayEdits[key] ?? ATHLTHPlanWeekDayEdit()
         if let first = remaining.first {
             edit.detailedWorkout = first

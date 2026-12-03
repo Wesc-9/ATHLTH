@@ -484,9 +484,11 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 .background(.white, in: RoundedRectangle(cornerRadius: 16))
             } else {
                 ForEach(day.workouts.indices, id: \.self) { workoutIndex in
+                    workoutInsertionSlot(day.weekday, boundary: workoutIndex)
                     workoutDetail(day.workouts[workoutIndex], day: day.weekday,
                                   index: workoutIndex)
                 }
+                workoutInsertionSlot(day.weekday, boundary: day.workouts.count)
             }
             if !day.isRestDay {
                 Button {
@@ -554,6 +556,14 @@ struct ATHLTHAdvancedWeekBuilderView: View {
         selectedDay = orderedDays[index + direction].weekday
     }
 
+    private func workoutInsertionSlot(_ day: Int, boundary: Int) -> some View {
+        ATHLTHPlanInsertionSlot { item in
+            guard let drag = ATHLTHPlanDragPayload.decode(item, scope: dragScope), drag.block == nil else { return false }
+            return onDropItem(item, day, boundary, nil, nil)
+        }
+        .padding(.vertical, -5)
+    }
+
     private func workoutDetail(_ workout: ATHLTHPlanStructuredWorkoutBlueprint,
                                day: Int, index: Int) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -562,7 +572,9 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                     .foregroundStyle(secondary)
                     .frame(width: 28, height: 44)
                     .contentShape(Rectangle())
-                    .draggable(ATHLTHPlanDragPayload.encode(scope: dragScope, key: selectedWeek * 7 + day, workout: index))
+                    .draggable(ATHLTHPlanDragPayload.encode(scope: dragScope, key: selectedWeek * 7 + day, workout: index)) {
+                        ATHLTHPlanDragPreview(title: workout.title, detail: "\(workout.blocks.count) " + tr("blocks", "blokker"), symbol: workout.kind.systemImage)
+                    }
                 Image(systemName: workout.kind.systemImage).foregroundStyle(gold)
                     .frame(width: 30, height: 30)
                     .background(ATHLTHTrainDesign.paleGold, in: Circle())
@@ -588,9 +600,10 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(tr("Delete workout", "Slett treningsøkt"))
             }
-            .dropDestination(for: String.self) { items, _ in
-                items.first.map { onDropItem($0, day, index, .main, nil) } ?? false
-            }
+            .modifier(ATHLTHPlanDropHighlight { item in
+                guard let drag = ATHLTHPlanDragPayload.decode(item, scope: dragScope), drag.block != nil else { return false }
+                return onDropItem(item, day, index, .main, nil)
+            })
             ForEach(ATHLTHWorkoutTimelinePresentation.sections(for: workout.blocks)) { section in
                 phase(section, day: day, index: index, workout: workout)
             }
@@ -602,9 +615,9 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                     .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                     .padding(.horizontal, 8)
                     .background(paper, in: RoundedRectangle(cornerRadius: 9))
-                    .dropDestination(for: String.self) { items, _ in
-                        items.first.map { onDropItem($0, day, index, phase, nil) } ?? false
-                    }
+                    .modifier(ATHLTHPlanDropHighlight { item in
+                        onDropItem(item, day, index, phase, nil)
+                    })
             }
         }
         .padding(13)
@@ -635,9 +648,9 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 .accessibilityLabel(tr("Add to", "Legg til i") + " " + phase.title)
             }
             .contentShape(Rectangle())
-            .dropDestination(for: String.self) { items, _ in
-                items.first.map { onDropItem($0, day, index, phase, nil) } ?? false
-            }
+            .modifier(ATHLTHPlanDropHighlight { item in
+                onDropItem(item, day, index, phase, nil)
+            })
             ForEach(Array(blocks.enumerated()), id: \.element.editorDragID) { pair in
                 if let groupID = pair.element.groupID,
                    let groupKind = pair.element.groupKind {
@@ -657,16 +670,18 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                                 }
                             }
                         )
-                        .draggable(ATHLTHPlanDragPayload.encode(scope: dragScope, key: selectedWeek * 7 + day, workout: index, block: pair.element.editorDragID))
+                        .draggable(ATHLTHPlanDragPayload.encode(scope: dragScope, key: selectedWeek * 7 + day, workout: index, block: pair.element.editorDragID)) {
+                            ATHLTHPlanDragPreview(title: pair.element.title, detail: "\(blocks.filter { $0.groupID == groupID }.count) " + tr("blocks", "blokker"), symbol: "link")
+                        }
                         .contextMenu {
                             Button(role: .destructive) {
                                 pendingDeleteAction = { onDeleteBlock(day, index, pair.element.editorDragID) }
                                 showingDeleteConfirmation = true
                             } label: { Label(tr("Delete group", "Slett gruppe"), systemImage: "trash") }
                         }
-                        .dropDestination(for: String.self) { items, _ in
-                            items.first.map { onDropItem($0, day, index, phase, pair.element.editorDragID) } ?? false
-                        }
+                        .modifier(ATHLTHPlanDropHighlight(insertion: true) { item in
+                            onDropItem(item, day, index, phase, pair.element.editorDragID)
+                        })
                     }
                 } else {
                 Button {
@@ -707,10 +722,12 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                                 in: RoundedRectangle(cornerRadius: 10))
                 }
                 .buttonStyle(.plain)
-                .draggable(ATHLTHPlanDragPayload.encode(scope: dragScope, key: selectedWeek * 7 + day, workout: index, block: pair.element.editorDragID))
-                .dropDestination(for: String.self) { items, _ in
-                    items.first.map { onDropItem($0, day, index, phase, pair.element.editorDragID) } ?? false
+                .draggable(ATHLTHPlanDragPayload.encode(scope: dragScope, key: selectedWeek * 7 + day, workout: index, block: pair.element.editorDragID)) {
+                    ATHLTHPlanDragPreview(title: pair.element.title, detail: pair.element.targetText ?? "", symbol: pair.element.kind == .exercise ? "dumbbell" : pair.element.kind == .rest ? "pause.fill" : "figure.run")
                 }
+                .modifier(ATHLTHPlanDropHighlight(insertion: true) { item in
+                    onDropItem(item, day, index, phase, pair.element.editorDragID)
+                })
                 .contextMenu {
                     Button(role: .destructive) {
                         pendingDeleteAction = { onDeleteBlock(day, index, pair.element.editorDragID) }
@@ -723,6 +740,10 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 ))
                 }
             }
+            ATHLTHPlanInsertionSlot { item in
+                onDropItem(item, day, index, phase, nil)
+            }
+            .padding(.vertical, -3)
             action(tr("Add to", "Legg til i") + " " + phase.title, icon: "plus") {
                 onAddExercise(day, index, phase)
             }

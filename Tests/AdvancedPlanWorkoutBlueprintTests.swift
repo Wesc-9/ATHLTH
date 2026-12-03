@@ -2,6 +2,15 @@ import XCTest
 @testable import ATHLTH
 
 final class AdvancedPlanWorkoutBlueprintTests: XCTestCase {
+    func testWorkoutDragInsertionBoundaries() {
+        XCTAssertEqual(ATHLTHPlanDragPayload.insertionIndex(from: 0, before: 3, count: 3), 2)
+        XCTAssertEqual(ATHLTHPlanDragPayload.insertionIndex(from: 2, before: 0, count: 3), 0)
+        XCTAssertEqual(ATHLTHPlanDragPayload.insertionIndex(from: 0, before: 2, count: 3), 1)
+        XCTAssertNil(ATHLTHPlanDragPayload.insertionIndex(from: 1, before: 2, count: 3))
+        XCTAssertNil(ATHLTHPlanDragPayload.insertionIndex(from: 1, before: 1, count: 3))
+        XCTAssertNil(ATHLTHPlanDragPayload.insertionIndex(from: 0, before: 4, count: 3))
+    }
+
     private func exercise(_ name: String = "Squat", seq: Int = 1) -> WorkoutTemplateBlock {
         WorkoutTemplateBlock(
             sequence: seq, kind: .exercise, title: name,

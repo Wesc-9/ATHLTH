@@ -10,6 +10,12 @@ struct ATHLTHPlanDragPayload {
         "\(scope)|\(key)|\(workout)|\(block?.uuidString ?? "-")"
     }
 
+    static func insertionIndex(from source: Int, before boundary: Int, count: Int) -> Int? {
+        guard count > 0, (0..<count).contains(source), (0...count).contains(boundary) else { return nil }
+        let insertion = boundary > source ? boundary - 1 : boundary
+        return insertion == source ? nil : insertion
+    }
+
     static func decode(_ value: String, scope: String) -> Self? {
         let fields = value.split(separator: "|")
         guard fields.count == 4, fields[0] == scope,
@@ -17,6 +23,78 @@ struct ATHLTHPlanDragPayload {
         let block = UUID(uuidString: String(fields[3]))
         guard fields[3] == "-" || block != nil else { return nil }
         return Self(dateKey: key, workout: workout, block: block)
+    }
+}
+
+/// Native drag preview, shared by the day and week views.
+struct ATHLTHPlanDragPreview: View {
+    let title: String
+    let detail: String
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .frame(width: 34, height: 34)
+                .background(ATHLTHTrainDesign.paleGold, in: Circle())
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                if !detail.isEmpty {
+                    Text(detail).font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "line.3.horizontal").foregroundStyle(ATHLTHTrainDesign.bronze)
+        }
+        .foregroundStyle(ATHLTHTrainDesign.ink)
+        .padding(12)
+        .frame(width: 252, alignment: .leading)
+        .background(.white, in: RoundedRectangle(cornerRadius: 13))
+        .overlay {
+            RoundedRectangle(cornerRadius: 13)
+                .strokeBorder(ATHLTHTrainDesign.bronze.opacity(0.65), lineWidth: 1)
+        }
+    }
+}
+
+struct ATHLTHPlanDropHighlight: ViewModifier {
+    var insertion = false
+    let action: (String) -> Bool
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .dropDestination(for: String.self, action: { items, _ in
+                items.first.map(action) ?? false
+            }, isTargeted: { targeted = $0 })
+            .overlay(alignment: .top) {
+                if targeted && insertion {
+                    Capsule().fill(ATHLTHTrainDesign.bronze)
+                        .frame(height: 3)
+                        .offset(y: -2)
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay {
+                if targeted && !insertion {
+                    RoundedRectangle(cornerRadius: 9)
+                        .strokeBorder(ATHLTHTrainDesign.bronze, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+struct ATHLTHPlanInsertionSlot: View {
+    let action: (String) -> Bool
+
+    var body: some View {
+        Color.clear
+            .frame(height: 12)
+            .modifier(ATHLTHPlanDropHighlight(insertion: true, action: action))
+            .accessibilityHidden(true)
     }
 }
 
@@ -51,10 +129,9 @@ struct ATHLTHAdvancedGuidedDayView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var confirmingRestReplacement = false
     @State private var pendingWorkoutDeletion: Int?
-    @State private var confirmingWorkoutDeletion = false
+    @State private var confirmingDeletion = false
     @State private var showingDayPicker = false
     @State private var pendingBlockDeletion: (Int, UUID)?
-    @State private var confirmingBlockDeletion = false
     private let ink = ATHLTHTrainDesign.ink
     private let secondary = ATHLTHTrainDesign.secondary
     private let gold = ATHLTHTrainDesign.bronze
@@ -90,30 +167,29 @@ struct ATHLTHAdvancedGuidedDayView: View {
             }
         }
         .frame(maxWidth: widthClass == .regular ? .infinity : ATHLTHPlanDesign.maxContentWidth)
-        .confirmationDialog(
-            tr("Delete workout?", "Slette treningsøkt?"),
-            isPresented: $confirmingWorkoutDeletion,
-            titleVisibility: .visible
+        .alert(
+            pendingWorkoutDeletion != nil
+                ? tr("Delete workout?", "Slette treningsøkt?")
+                : tr("Delete step or linked group?", "Slette deløkten eller tilhørende gruppe?"),
+            isPresented: $confirmingDeletion
         ) {
-            Button(tr("Delete workout", "Slett treningsøkt"), role: .destructive) {
-                guard let pendingWorkoutDeletion else { return }
-                onDeleteWorkout(pendingWorkoutDeletion)
-                self.pendingWorkoutDeletion = nil
+            Button(tr("Delete", "Slett"), role: .destructive) {
+                if let index = pendingWorkoutDeletion {
+                    onDeleteWorkout(index)
+                } else if let item = pendingBlockDeletion {
+                    onDeleteBlock(item.0, item.1)
+                }
+                pendingWorkoutDeletion = nil
+                pendingBlockDeletion = nil
             }
             Button(tr("Cancel", "Avbryt"), role: .cancel) {
                 pendingWorkoutDeletion = nil
-            }
-        } message: {
-            Text(tr("Only this workout will be removed from the day.",
-                    "Kun denne treningsøkten fjernes fra dagen."))
-        }
-        .alert(tr("Delete step or linked group?", "Slette deløkten eller tilhørende gruppe?"),
-               isPresented: $confirmingBlockDeletion) {
-            Button(tr("Delete", "Slett"), role: .destructive) {
-                if let item = pendingBlockDeletion { onDeleteBlock(item.0, item.1) }
                 pendingBlockDeletion = nil
             }
-            Button(tr("Cancel", "Avbryt"), role: .cancel) { pendingBlockDeletion = nil }
+        } message: {
+            Text(pendingWorkoutDeletion != nil
+                ? tr("Only this workout will be removed from the day.", "Kun denne treningsøkten fjernes fra dagen.")
+                : tr("Only this step or its linked group will be removed.", "Kun denne deløkten eller tilhørende gruppe fjernes."))
         }
         .confirmationDialog(
             tr("Replace workouts with a rest day?", "Erstatte øktene med en hviledag?"),
@@ -149,8 +225,10 @@ struct ATHLTHAdvancedGuidedDayView: View {
                 emptyDayCard
             } else {
                 ForEach(Array(workouts.enumerated()), id: \.offset) { pair in
+                    workoutInsertionSlot(pair.offset)
                     workoutCard(pair.element, index: pair.offset)
                 }
+                workoutInsertionSlot(workouts.count)
             }
         }
     }
@@ -423,6 +501,30 @@ struct ATHLTHAdvancedGuidedDayView: View {
         .background(.white, in: RoundedRectangle(cornerRadius: 17))
     }
 
+    private func workoutInsertionSlot(_ boundary: Int) -> some View {
+        ATHLTHPlanInsertionSlot { item in
+            guard let drag = ATHLTHPlanDragPayload.decode(item, scope: dragScope),
+                  drag.block == nil else { return false }
+            return onDropItem(item, boundary, nil, nil)
+        }
+        .padding(.vertical, -5)
+    }
+
+    private func deleteBlockButton(workout: Int, block: UUID) -> some View {
+        Button(role: .destructive) {
+            pendingWorkoutDeletion = nil
+            pendingBlockDeletion = (workout, block)
+            confirmingDeletion = true
+        } label: {
+            Image(systemName: "trash")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(secondary)
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("Delete step", "Slett deløkt"))
+    }
+
     private func workoutCard(
         _ workout: ATHLTHPlanStructuredWorkoutBlueprint, index: Int
     ) -> some View {
@@ -432,7 +534,9 @@ struct ATHLTHAdvancedGuidedDayView: View {
                 .foregroundStyle(secondary)
                 .frame(width: 30, height: 44)
                 .contentShape(Rectangle())
-                .draggable(ATHLTHPlanDragPayload.encode(scope: dragScope, key: dateKey, workout: index))
+                .draggable(ATHLTHPlanDragPayload.encode(scope: dragScope, key: dateKey, workout: index)) {
+                    ATHLTHPlanDragPreview(title: workout.title, detail: "\(workout.blocks.count) " + tr("blocks", "blokker"), symbol: workout.kind.systemImage)
+                }
                 .accessibilityLabel(tr("Drag workout", "Dra treningsøkt"))
             Button { onEditWorkout(index) } label: {
                 HStack(spacing: 9) {
@@ -457,20 +561,22 @@ struct ATHLTHAdvancedGuidedDayView: View {
             }
             .buttonStyle(.plain)
             }
-            .dropDestination(for: String.self) { items, _ in
-                items.first.map { onDropItem($0, index, .main, nil) } ?? false
-            }
+            .modifier(ATHLTHPlanDropHighlight { item in
+                guard let drag = ATHLTHPlanDragPayload.decode(item, scope: dragScope), drag.block != nil else { return false }
+                return onDropItem(item, index, .main, nil)
+            })
             HStack {
                 Spacer(minLength: 0)
                 Button(role: .destructive) {
                     pendingWorkoutDeletion = index
-                    confirmingWorkoutDeletion = true
+                    pendingBlockDeletion = nil
+                    confirmingDeletion = true
                 } label: {
                     Label(tr("Delete workout", "Slett treningsøkt"),
                           systemImage: "trash")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(secondary)
-                        .frame(minHeight: 34)
+                        .foregroundStyle(Color.red.opacity(0.82))
+                        .frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("athlth-guided-delete-workout-\(index)")
@@ -487,9 +593,9 @@ struct ATHLTHAdvancedGuidedDayView: View {
                     .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                     .padding(.horizontal, 8)
                     .background(canvas, in: RoundedRectangle(cornerRadius: 9))
-                    .dropDestination(for: String.self) { items, _ in
-                        items.first.map { onDropItem($0, index, phase, nil) } ?? false
-                    }
+                    .modifier(ATHLTHPlanDropHighlight { item in
+                        onDropItem(item, index, phase, nil)
+                    })
             }
             // Additional workouts are inserted by the common gold action
             // below every day, not by a second control inside the first card.
@@ -529,15 +635,16 @@ struct ATHLTHAdvancedGuidedDayView: View {
                 .accessibilityLabel(tr("Add to", "Legg til i") + " " + phase.title)
             }
             .contentShape(Rectangle())
-            .dropDestination(for: String.self) { items, _ in
-                items.first.map { onDropItem($0, workoutIndex, phase, nil) } ?? false
-            }
+            .modifier(ATHLTHPlanDropHighlight { item in
+                onDropItem(item, workoutIndex, phase, nil)
+            })
             ForEach(Array(blocks.enumerated()), id: \.element.editorDragID) { pair in
                 if let groupID = pair.element.groupID,
                    let groupKind = pair.element.groupKind {
                     if !blocks.prefix(pair.offset).contains(where: {
                         $0.groupID == groupID
                     }) {
+                        HStack(spacing: 2) {
                         ATHLTHAdvancedPlanGroupSummaryRow(
                             kind: groupKind,
                             blocks: blocks.filter { $0.groupID == groupID },
@@ -551,18 +658,17 @@ struct ATHLTHAdvancedGuidedDayView: View {
                                 }
                             }
                         )
-                        .draggable(ATHLTHPlanDragPayload.encode(scope: dragScope, key: dateKey, workout: workoutIndex, block: pair.element.editorDragID))
-                        .contextMenu {
-                            Button(role: .destructive) {
-                                pendingBlockDeletion = (workoutIndex, pair.element.editorDragID)
-                                confirmingBlockDeletion = true
-                            } label: { Label(tr("Delete group", "Slett gruppe"), systemImage: "trash") }
+                        .draggable(ATHLTHPlanDragPayload.encode(scope: dragScope, key: dateKey, workout: workoutIndex, block: pair.element.editorDragID)) {
+                            ATHLTHPlanDragPreview(title: pair.element.title, detail: "\(blocks.filter { $0.groupID == groupID }.count) " + tr("blocks", "blokker"), symbol: "link")
                         }
-                        .dropDestination(for: String.self) { items, _ in
-                            items.first.map { onDropItem($0, workoutIndex, phase, pair.element.editorDragID) } ?? false
+                        deleteBlockButton(workout: workoutIndex, block: pair.element.editorDragID)
                         }
+                        .modifier(ATHLTHPlanDropHighlight(insertion: true) { item in
+                            onDropItem(item, workoutIndex, phase, pair.element.editorDragID)
+                        })
                     }
                 } else {
+                HStack(spacing: 2) {
                 Button {
                     // Use the original blueprint index, not the index within
                     // a displayed phase. This also handles interleaved rests.
@@ -604,22 +710,24 @@ struct ATHLTHAdvancedGuidedDayView: View {
                         in: RoundedRectangle(cornerRadius: 9))
                 }
                 .buttonStyle(.plain)
-                .draggable(ATHLTHPlanDragPayload.encode(scope: dragScope, key: dateKey, workout: workoutIndex, block: pair.element.editorDragID))
-                .dropDestination(for: String.self) { items, _ in
-                    items.first.map { onDropItem($0, workoutIndex, phase, pair.element.editorDragID) } ?? false
-                }
-                .contextMenu {
-                    Button(role: .destructive) {
-                        pendingBlockDeletion = (workoutIndex, pair.element.editorDragID)
-                        confirmingBlockDeletion = true
-                    } label: { Label(tr("Delete step", "Slett deløkt"), systemImage: "trash") }
+                .draggable(ATHLTHPlanDragPayload.encode(scope: dragScope, key: dateKey, workout: workoutIndex, block: pair.element.editorDragID)) {
+                    ATHLTHPlanDragPreview(title: pair.element.title, detail: pair.element.targetText ?? "", symbol: pair.element.kind == .exercise ? "dumbbell" : pair.element.kind == .rest ? "pause.fill" : "figure.run")
                 }
                 .accessibilityHint(tr(
                     "Edit the duration, pace, intensity or recovery for this step.",
                     "Rediger varighet, tempo, intensitet eller pause for denne deløkten."
                 ))
+                deleteBlockButton(workout: workoutIndex, block: pair.element.editorDragID)
+                }
+                .modifier(ATHLTHPlanDropHighlight(insertion: true) { item in
+                    onDropItem(item, workoutIndex, phase, pair.element.editorDragID)
+                })
                 }
             }
+            ATHLTHPlanInsertionSlot { item in
+                onDropItem(item, workoutIndex, phase, nil)
+            }
+            .padding(.vertical, -3)
         }
     }
 
@@ -646,12 +754,12 @@ struct ATHLTHAdvancedGuidedDayView: View {
                 quick("running", "figure.run", tr("Running", "Løping"))
                 quick("strength", "dumbbell", tr("Strength", "Styrke"))
                 quick("cycling", "bicycle", tr("Cycling", "Sykling"))
-                moreActivities
             }
             quickRow {
                 quick("rest", "pause.fill", tr("Rest", "Pause"))
                 quick("active-rest", "figure.walk", tr("Active rest", "Aktiv pause"))
                 quick("stretching", "figure.cooldown", tr("Stretching", "Uttøying"))
+                moreActivities
             }
         }
     }
