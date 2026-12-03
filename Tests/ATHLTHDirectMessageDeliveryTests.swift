@@ -76,6 +76,19 @@ final class ATHLTHDirectMessageDeliveryTests: XCTestCase {
         XCTAssertTrue(projection.outgoing.isEmpty)
     }
 
+    func testThreadStartsWith25ItemsAndExpandsInPages() {
+        XCTAssertEqual(ATHLTHDirectMessageDisplayPolicy.visibleCount(requested: 25, available: 300), 25)
+        XCTAssertEqual(ATHLTHDirectMessageDisplayPolicy.visibleCount(requested: 25, available: 12), 12)
+        XCTAssertEqual(ATHLTHDirectMessageDisplayPolicy.nextCount(after: 25), 50)
+        XCTAssertEqual(ATHLTHDirectMessageDisplayPolicy.visibleCount(requested: 50, available: 300), 50)
+    }
+
+    func testNewMessageDoesNotInterruptReadingOlderHistory() {
+        XCTAssertFalse(ATHLTHDirectMessageDisplayPolicy.shouldFollowLatest(wasNearBottom: false, ownSend: false))
+        XCTAssertTrue(ATHLTHDirectMessageDisplayPolicy.shouldFollowLatest(wasNearBottom: true, ownSend: false))
+        XCTAssertTrue(ATHLTHDirectMessageDisplayPolicy.shouldFollowLatest(wasNearBottom: false, ownSend: true))
+    }
+
     func testIndependentMessageInsertsDoNotShareIdentity() {
         XCTAssertNotEqual(message().id, message().id)
     }

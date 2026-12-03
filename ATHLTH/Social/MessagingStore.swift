@@ -49,6 +49,22 @@ final class MessagingStore: ObservableObject {
     private static let maximumMessageWindow = 900
     @Published private(set) var messageWindowLimits: [UUID: Int] = [:]
     private var conversationRefreshInFlight: Set<UUID> = []
+    // Account-scoped, in-memory reading position.
+    private var threadReadingPositions: [UUID: (anchor: String, count: Int)] = [:]
+
+    func threadReadingPosition(in conversationID: UUID, owner: UUID) -> (anchor: String, count: Int)? {
+        guard preferenceAccountID == owner, currentUserID == owner else { return nil }
+        return threadReadingPositions[conversationID]
+    }
+
+    func setThreadReadingPosition(_ anchor: String?, count: Int, in conversationID: UUID, owner: UUID) {
+        guard preferenceAccountID == owner, currentUserID == owner else { return }
+        if let anchor {
+            threadReadingPositions[conversationID] = (anchor, count)
+        } else {
+            threadReadingPositions.removeValue(forKey: conversationID)
+        }
+    }
 
     func observeThreadChanges(owner: UUID, conversation: UUID,
                               onChange: @escaping @MainActor @Sendable () -> Void,
@@ -146,6 +162,7 @@ final class MessagingStore: ObservableObject {
         pendingDirectSends.removeAll()
         directSendsInFlight.removeAll()
         messageWindowLimits.removeAll()
+        threadReadingPositions.removeAll()
         conversationRefreshInFlight.removeAll()
         isRefreshing = false
         isPreferencesSyncing = false
@@ -954,5 +971,19 @@ struct ATHLTHInboxProjection {
         requestCount = incoming.filter { latest[$0.id] != nil }.count
         let accepted = Set(conversations.filter { $0.requestStatus == .accepted }.map(\.id))
         unreadCount = accepted.reduce(0) { $0 + (unread[$1] ?? 0) }
+    }
+}
+
+/// Keep the rendered window separate from invitation/read-state reconciliation.
+enum ATHLTHDirectMessageDisplayPolicy {
+    static let pageSize = 25
+    static func visibleCount(requested: Int, available: Int) -> Int {
+        min(max(0, available), max(pageSize, requested))
+    }
+    static func nextCount(after current: Int) -> Int {
+        max(pageSize, current) + pageSize
+    }
+    static func shouldFollowLatest(wasNearBottom: Bool, ownSend: Bool) -> Bool {
+        wasNearBottom || ownSend
     }
 }

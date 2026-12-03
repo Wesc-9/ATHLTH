@@ -19,6 +19,11 @@ struct DirectMessageThreadView: View {
     @State private var realtimeGeneration = UUID()
     @State private var realtimeConnected = false
     @State private var loadingOlderMessages = false
+    @State private var visibleMessageCount = ATHLTHDirectMessageDisplayPolicy.pageSize
+    @State private var readingAnchor: String?
+    @State private var nearThreadBottom = true
+    @State private var pendingOwnSendScroll = false
+    @State private var restoredReadingPosition = false
     @FocusState private var composerFocused: Bool
     @State private var text = ""
     @State private var selectedShare: MessageShareDraft?
@@ -537,25 +542,22 @@ struct DirectMessageThreadView: View {
             )
         let lifecycleEvents = challengeLifecycleEventsWithFriend
         let standaloneInvites = challengeInvitationsWithoutMessages(messages)
-        let timeline = threadTimelineItems(
+        let fullTimeline = threadTimelineItems(
             messages: messages,
             lifecycleEvents: lifecycleEvents,
             challengeInvitations: standaloneInvites
         )
+        let timeline = Array(fullTimeline.suffix(ATHLTHDirectMessageDisplayPolicy.visibleCount(
+            requested: visibleMessageCount, available: fullTimeline.count)))
+        let canLoadOlder = timeline.count < fullTimeline.count || messaging.canLoadOlderMessages(in: conversationID)
 
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    if messaging.canLoadOlderMessages(in: conversationID) {
+                    if canLoadOlder {
                         Button {
-                            guard !loadingOlderMessages else { return }
-                            loadingOlderMessages = true
-                            let anchor = timeline.first?.id
-                            Task {
-                                await messaging.loadOlderMessages(in: conversationID)
-                                loadingOlderMessages = false
-                                if let anchor { proxy.scrollTo(anchor, anchor: .top) }
-                            }
+                            loadOlderThreadPage(conversationID, anchor: timeline.first?.id,
+                                                available: fullTimeline.count, proxy: proxy)
                         } label: {
                             if loadingOlderMessages {
                                 ProgressView()
@@ -735,23 +737,94 @@ struct DirectMessageThreadView: View {
                         }
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.horizontal)
                 .padding(.top, 20)
                 .padding(.bottom, 8)
-                // A stable end marker works even when the last item is a
-                // challenge invitation or lifecycle event rather than a DM.
                 Color.clear.frame(height: 1).id("thread-bottom")
             }
             .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentSize.height - geometry.visibleRect.maxY < 80
+            } action: { _, isNearBottom in
+                nearThreadBottom = isNearBottom
+            }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentSize.height > geometry.containerSize.height + 80 &&
+                    geometry.visibleRect.minY < 20
+            } action: { wasAtTop, isAtTop in
+                if restoredReadingPosition && !wasAtTop && isAtTop && canLoadOlder {
+                    loadOlderThreadPage(conversationID, anchor: timeline.first?.id,
+                                        available: fullTimeline.count, proxy: proxy)
+                }
+            }
+            .scrollPosition(id: $readingAnchor, anchor: .top)
+            .onChange(of: readingAnchor) { _, anchor in
+                guard restoredReadingPosition, let owner = draftOwner else { return }
+                messaging.setThreadReadingPosition(nearThreadBottom ? nil : anchor,
+                    count: visibleMessageCount, in: conversationID, owner: owner)
+            }
             .onChange(of: timeline.last?.id) { _, _ in
-                withAnimation(.easeOut(duration: 0.2)) {
-                    proxy.scrollTo("thread-bottom", anchor: .bottom)
+                guard restoredReadingPosition else { return }
+                if ATHLTHDirectMessageDisplayPolicy.shouldFollowLatest(
+                    wasNearBottom: nearThreadBottom, ownSend: pendingOwnSendScroll) {
+                    pendingOwnSendScroll = false
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        proxy.scrollTo("thread-bottom", anchor: .bottom)
+                    }
+                } else if let readingAnchor, let index = fullTimeline.firstIndex(where: { $0.id == readingAnchor }) {
+                    visibleMessageCount = max(visibleMessageCount, fullTimeline.count - index)
                 }
             }
             .task(id: conversationID) {
-                // Wait for the lazy timeline to be laid out on first open.
-                await Task.yield()
-                proxy.scrollTo("thread-bottom", anchor: .bottom)
+                if let owner = draftOwner,
+                   let saved = messaging.threadReadingPosition(in: conversationID, owner: owner),
+                   let index = fullTimeline.firstIndex(where: { $0.id == saved.anchor }) {
+                    visibleMessageCount = max(saved.count, fullTimeline.count - index)
+                    await Task.yield()
+                    proxy.scrollTo(saved.anchor, anchor: .top)
+                    readingAnchor = saved.anchor
+                } else {
+                    await Task.yield()
+                    proxy.scrollTo("thread-bottom", anchor: .bottom)
+                }
+                restoredReadingPosition = true
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if !nearThreadBottom {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            proxy.scrollTo("thread-bottom", anchor: .bottom)
+                        }
+                    } label: {
+                        Image(systemName: "arrow.down")
+                            .font(.headline)
+                            .foregroundStyle(ATHLTHTheme.accentDeep)
+                            .frame(width: 44, height: 44)
+                            .background(.regularMaterial, in: Circle())
+                    }
+                    .accessibilityLabel(ATHLTHLocalization.choose(
+                        english: "Jump to latest message", norwegian: "Gå til nyeste melding"))
+                    .padding(12)
+                }
+            }
+        }
+    }
+
+    private func loadOlderThreadPage(_ id: UUID, anchor: String?, available: Int, proxy: ScrollViewProxy) {
+        guard !loadingOlderMessages else { return }
+        loadingOlderMessages = true
+        Task { @MainActor in
+            defer { loadingOlderMessages = false }
+            if visibleMessageCount >= available {
+                await messaging.loadOlderMessages(in: id)
+            }
+            guard !Task.isCancelled, conversationID == id else { return }
+            visibleMessageCount = ATHLTHDirectMessageDisplayPolicy.nextCount(after: visibleMessageCount)
+            await Task.yield()
+            if let anchor {
+                proxy.scrollTo(anchor, anchor: .top)
+                readingAnchor = anchor
             }
         }
     }
@@ -1871,8 +1944,13 @@ struct DirectMessageThreadView: View {
             // a stale "message request" composer after a pending conversation
             // has already been promoted to accepted.
             guard ownsThread() else { return }
+            if messaging.conversation(with: friend.userID)?.requestStatus == .accepted,
+               !messaging.messages(in: id).isEmpty {
+                conversationID = id
+            }
             await messaging.refreshConversation(id)
             guard ownsThread() else { return }
+            conversationID = id
             session.syncApprovedSharedWorkouts(from: messaging.messages(in: id))
             session.syncSharedWorkoutLifecycles(from: messaging.messages(in: id))
             await social.refreshChallenges(
@@ -1906,9 +1984,7 @@ struct DirectMessageThreadView: View {
                 }
 
                 pollTick += 1
-                if pollTick.isMultiple(
-                    of: 2
-                ) {
+                if pollTick.isMultiple(of: 15) {
                     await social
                         .refreshChallenges(
                             challengeStore:
@@ -2090,6 +2166,7 @@ struct DirectMessageThreadView: View {
               session.profile.userID == owner else { return }
 
         isSending = true
+        pendingOwnSendScroll = true
         defer { isSending = false }
         let body = text
         let attachment =
@@ -2120,6 +2197,7 @@ struct DirectMessageThreadView: View {
             }
             selectedShare = nil
         } else if !Task.isCancelled, session.signedIn, session.profile.userID == owner, draftOwner == owner {
+            pendingOwnSendScroll = false
             sendError = messaging.errorMessage ?? ATHLTHLocalization.choose(
                 english: "The message could not be confirmed. Your text has been kept.",
                 norwegian: "Meldingen kunne ikke bekreftes. Teksten din er beholdt.")
@@ -3821,6 +3899,15 @@ private struct MessageBubble: View {
         message.attachmentKind == .workout && message.shareVersion == 2
     }
 
+    private var isStructuredWorkoutStatus: Bool {
+        guard message.attachmentKind == .workout else { return false }
+        switch message.shareVersion {
+        case 5: return message.decodeSnapshot(WorkoutChangeDecision.self) != nil
+        case 6: return message.decodeSnapshot(WorkoutInviteLifecycleUpdate.self) != nil
+        default: return false
+        }
+    }
+
     private var isPlannedInviteResponse: Bool {
         message.attachmentKind == .workout && message.shareVersion == 3
     }
@@ -4330,7 +4417,7 @@ private struct MessageBubble: View {
                 // Keep the message body for push previews, but never duplicate
                 // a long invitation as a second chat bubble (also for history).
                 if let body = message.body,
-                   !body.isEmpty && !isPlannedInvitation {
+                   !body.isEmpty && !isPlannedInvitation && !isStructuredWorkoutStatus {
                     Text(body)
                         .font(.body)
                         .foregroundStyle(
