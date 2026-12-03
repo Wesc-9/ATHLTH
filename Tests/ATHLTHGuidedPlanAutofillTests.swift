@@ -43,6 +43,15 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertEqual(ATHLTHGuidedPlanAutofill.rebuildTrainingKeys(weeks: 2, preferredDays: [1, 3, 5], eligibleKeys: Set(2...14)), [3, 5, 8, 10, 12])
     }
 
+    func testRestOnlyProposalIsValidOnlyForExplicitRestFill() throws {
+        let draft = ATHLTHGuidedPlanAutofill.restOnlyDraft(weeks: 2)
+        XCTAssertTrue(ATHLTHPlanDraftValidator.issues(in: draft, expectedWeeks: 2, requireFullWeeks: true).contains("no_sessions"))
+        XCTAssertTrue(ATHLTHPlanDraftValidator.issues(in: draft, expectedWeeks: 2, requireFullWeeks: true, allowRestOnly: true).isEmpty)
+        let proposal = try ATHLTHGuidedPlanAutofill.propose(draft, existing: [:], protectedWeekdays: [], weekCount: 2, defaultSessionMinutes: 30)
+        XCTAssertEqual(proposal.restDays, 14)
+        XCTAssertEqual(proposal.addedWorkouts, 0)
+    }
+
     func testFourWeekAutofillProducesFourWeeksAndLeavesOtherDaysAsRest() throws {
         let proposal = try ATHLTHGuidedPlanAutofill.propose(
             aiDraft(weeks: 4),

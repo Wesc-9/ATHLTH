@@ -4887,12 +4887,23 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         )
 
         do {
-            if exerciseLibrary.allExercises.isEmpty { await exerciseLibrary.refresh() }
-            let draft = try await guidedAIService.generate(request,
-                library: exerciseLibrary.allExercises,
-                savedWorkouts: session.savedWorkoutTemplates,
-                focus: aiTrainingFocus, gymAvailable: equipment != .home,
-                selectedDateKeys: trainingKeys)
+            let draft: AIProgramDraft
+            if trainingKeys.isEmpty {
+                draft = ATHLTHGuidedPlanAutofill.restOnlyDraft(weeks: requestedWeeks)
+            } else {
+                if exerciseLibrary.allExercises.isEmpty { await exerciseLibrary.refresh() }
+                guard !exerciseLibrary.allExercises.isEmpty else {
+                    guidedAIError = ATHLTHLocalization.choose(
+                        english: "The exercise library could not be loaded. No dates were changed.",
+                        norwegian: "Øvelsesbiblioteket kunne ikke lastes inn. Ingen datoer ble endret.")
+                    return
+                }
+                draft = try await guidedAIService.generate(request,
+                    library: exerciseLibrary.allExercises,
+                    savedWorkouts: session.savedWorkoutTemplates,
+                    focus: aiTrainingFocus, gymAvailable: equipment != .home,
+                    selectedDateKeys: trainingKeys)
+            }
             guard !completedPlanCreation, (step == .week || step == .review),
                   session.signedIn, session.profile.userID == athleteID,
                   startDate == requestedStart, weekCount == requestedWeeks,
@@ -4908,7 +4919,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 allowedDayIndexes: availableDays,
                 maximumSessionsPerWeek: availableDays.count,
                 lockedDayKeys: [],
-                requireFullWeeks: true
+                requireFullWeeks: true,
+                allowRestOnly: trainingKeys.isEmpty
             )
             guard issues.isEmpty else {
                 guidedAIError = ATHLTHLocalization.choose(
@@ -7125,7 +7137,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     private var remainingGuidedCoachKeys: Set<Int> {
         var keys: Set<Int> = []
         for week in 0..<weekCount {
-            let missing = max(0, guidedWeeklyTarget - guidedWorkoutCount(week: week))
+            let existingCount = guidedWorkoutCount(week: week)
             let available = advancedWeekItems(for: week)
                 .filter { day in
                     let key = weekDayKey(day.weekday, weekIndex: week)
@@ -7136,7 +7148,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     let bPreferred = isSuggestedTrainingDay(b.weekday, week: week)
                     return aPreferred == bPreferred ? a.date < b.date : aPreferred
                 }
-            keys.formUnion(ATHLTHGuidedPlanAutofill.remainingTrainingKeys(target: missing, existing: 0, orderedEmptyKeys: available.map { weekDayKey($0.weekday, weekIndex: week) }))
+            keys.formUnion(ATHLTHGuidedPlanAutofill.remainingTrainingKeys(target: guidedWeeklyTarget, existing: existingCount, orderedEmptyKeys: available.map { weekDayKey($0.weekday, weekIndex: week) }))
         }
         return keys
     }

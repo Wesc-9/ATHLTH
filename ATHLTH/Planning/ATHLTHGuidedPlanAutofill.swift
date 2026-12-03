@@ -29,6 +29,17 @@ enum ATHLTHGuidedPlanAutofill {
         }).intersection(eligibleKeys)
     }
 
+    /// A completed weekly target needs no model or exercise library call.
+    static func restOnlyDraft(weeks: Int) -> AIProgramDraft {
+        AIProgramDraft(title: "ATHLTH Coach", summary: "",
+            weeks: (0..<max(0, weeks)).map { week in
+                AIProgramDraftWeek(weekNumber: week + 1, title: "ATHLTH Coach",
+                    days: (1...7).map { day in
+                        AIProgramDraftDay(dayIndex: day, title: ATHLTHLocalization.choose(english: "Rest day", norwegian: "Hviledag"), sessions: [])
+                    })
+            })
+    }
+
     enum ProposalError: LocalizedError {
         case incompleteSchedule
         case invalidWorkout

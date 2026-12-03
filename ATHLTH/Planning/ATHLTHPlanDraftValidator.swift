@@ -11,7 +11,8 @@ enum ATHLTHPlanDraftValidator {
         maximumSessionsPerWeek: Int? = nil,
         lockedDayKeys: Set<String> = [],
         requireFullWeeks: Bool = false,
-        requireExecutableWorkouts: Bool = false
+        requireExecutableWorkouts: Bool = false,
+        allowRestOnly: Bool = false
     ) -> [String] {
         var issues: [String] = []
         if draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -23,7 +24,7 @@ enum ATHLTHPlanDraftValidator {
         if let expectedWeeks, draft.weeks.count != expectedWeeks {
             issues.append("incomplete_program")
         }
-        if draft.sessionCount == 0 {
+        if draft.sessionCount == 0 && !allowRestOnly {
             issues.append("no_sessions")
         }
 
