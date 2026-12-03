@@ -741,6 +741,27 @@ struct DirectMessageThreadView: View {
                 .padding(.horizontal)
                 .padding(.top, 20)
                 .padding(.bottom, 8)
+                if let preview = messaging.composerPreviews[conversationID],
+                   !messages.contains(where: { $0.id == preview.id }) {
+                    HStack {
+                        Spacer(minLength: 48)
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text(preview.text)
+                                .foregroundStyle(Color.white)
+                                .padding(.horizontal, 15)
+                                .padding(.vertical, 11)
+                                .background(ATHLTHPlanDesign.outgoingMessage, in: RoundedRectangle(cornerRadius: 20))
+                            HStack(spacing: 5) {
+                                ProgressView().controlSize(.mini)
+                                Text(ATHLTHLocalization.choose(english: "Sending…", norwegian: "Sender …"))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .padding(.horizontal)
+                    .id(preview.id)
+                }
                 Color.clear.frame(height: 1).id("thread-bottom")
             }
             .defaultScrollAnchor(.bottom, for: .initialOffset)
@@ -748,6 +769,9 @@ struct DirectMessageThreadView: View {
                 geometry.contentSize.height - geometry.visibleRect.maxY < 80
             } action: { _, isNearBottom in
                 nearThreadBottom = isNearBottom
+                if isNearBottom, restoredReadingPosition, let owner = draftOwner {
+                    messaging.setThreadReadingPosition(nil, count: visibleMessageCount, in: conversationID, owner: owner)
+                }
             }
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentSize.height > geometry.containerSize.height + 80 &&
@@ -763,6 +787,11 @@ struct DirectMessageThreadView: View {
                 guard restoredReadingPosition, let owner = draftOwner else { return }
                 messaging.setThreadReadingPosition(nearThreadBottom ? nil : anchor,
                     count: visibleMessageCount, in: conversationID, owner: owner)
+            }
+            .onChange(of: messaging.composerPreviews[conversationID]?.id) { _, previewID in
+                if previewID != nil {
+                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("thread-bottom", anchor: .bottom) }
+                }
             }
             .onChange(of: timeline.last?.id) { _, _ in
                 guard restoredReadingPosition else { return }
@@ -1938,6 +1967,8 @@ struct DirectMessageThreadView: View {
         }
         do {
             let id = try await messaging.openConversation(with: friend.userID)
+            guard ownsThread() else { return }
+            messaging.clearUnreadReminder(id)
 
             // Keep the thread in its loading state until the backend status
             // and messages have been refreshed. This avoids briefly showing
@@ -2463,6 +2494,8 @@ struct DirectMessageThreadView: View {
         for invitation: DirectMessageRecord,
         in messages: [DirectMessageRecord]
     ) -> PlannedSession? {
+        guard invitation.attachmentKind == .workout, invitation.shareVersion == 2,
+              invitation.sourceObjectID != nil else { return nil }
         let lifecycle = latestWorkoutLifecycle(
             for: invitation, in: messages
         )

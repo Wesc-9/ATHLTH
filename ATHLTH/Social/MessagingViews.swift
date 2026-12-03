@@ -87,6 +87,8 @@ struct MessageInboxView: View {
     var initialWorkoutInviteID: UUID? = nil
     var onNewMessage: () -> Void = {}
 
+    @State private var swipeConversationID: UUID?
+    @State private var showingConversationActions = false
     @State private var arenaInboxVisibleCount = 0
     @State private var tournamentInboxVisibleCount = 0
     @State private var searchText = ""
@@ -317,6 +319,27 @@ struct MessageInboxView: View {
                 searchText = ""
             }
         }
+        .confirmationDialog(
+            ATHLTHLocalization.choose(english: "Conversation", norwegian: "Samtale"),
+            isPresented: $showingConversationActions,
+            titleVisibility: .hidden,
+            presenting: swipeConversationID
+        ) { id in
+            Button(messaging.isPinned(id)
+                ? ATHLTHLocalization.choose(english: "Unpin", norwegian: "Løsne")
+                : ATHLTHLocalization.choose(english: "Pin", norwegian: "Fest")) {
+                messaging.togglePinned(id)
+            }
+            Button(messaging.isArchived(id)
+                ? ATHLTHLocalization.choose(english: "Move to inbox", norwegian: "Flytt til innboks")
+                : ATHLTHLocalization.choose(english: "Archive", norwegian: "Arkiver")) {
+                messaging.toggleArchived(id)
+            }
+            Button(ATHLTHLocalization.choose(english: "Mark unread for later", norwegian: "Marker som ulest")) {
+                messaging.markConversationUnreadForLater(id)
+            }
+            Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
+        }
         .sheet(
             item: $selectedWorkoutInvite
         ) { invite in
@@ -379,9 +402,26 @@ struct MessageInboxView: View {
                                 }
                             }
                             .buttonStyle(.plain)
+                            .simultaneousGesture(
+                                DragGesture(minimumDistance: 28).onEnded { value in
+                                    guard let conversation = item.conversation,
+                                          value.translation.width < -65,
+                                          abs(value.translation.width) > abs(value.translation.height) * 2
+                                    else { return }
+                                    swipeConversationID = conversation.id
+                                    showingConversationActions = true
+                                }
+                            )
                             .contextMenu {
                                 if let conversation =
                                         item.conversation {
+                                    if conversation.requestStatus == .accepted {
+                                        Button {
+                                            messaging.markConversationUnreadForLater(conversation.id)
+                                        } label: {
+                                            Label(ATHLTHLocalization.choose(english: "Mark unread for later", norwegian: "Marker som ulest"), systemImage: "envelope.badge")
+                                        }
+                                    }
                                     Button {
                                         withAnimation(
                                             .easeInOut(duration: 0.18)
@@ -1662,9 +1702,8 @@ struct MessageInboxView: View {
                 conversation: item.conversation,
                 lastMessage: item.lastMessage,
                 unreadCount:
-                    messaging.unreadCount(
-                        for: item.conversation.id
-                    ),
+                    max(messaging.unreadCount(for: item.conversation.id),
+                        messaging.manuallyUnreadConversationIDs.contains(item.conversation.id) ? 1 : 0),
                 isPinned:
                     messaging.isPinned(
                         item.conversation.id

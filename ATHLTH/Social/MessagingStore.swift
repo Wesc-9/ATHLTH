@@ -51,6 +51,26 @@ final class MessagingStore: ObservableObject {
     private var conversationRefreshInFlight: Set<UUID> = []
     // Account-scoped, in-memory reading position.
     private var threadReadingPositions: [UUID: (anchor: String, count: Int)] = [:]
+    // Personal reminder only; do not rewrite server read receipts.
+    @Published private(set) var manuallyUnreadConversationIDs: Set<UUID> = []
+
+    func markConversationUnreadForLater(_ id: UUID) {
+        guard let owner = currentUserID, preferenceAccountID == owner,
+              conversations.contains(where: { $0.id == id && $0.requestStatus == .accepted })
+        else { return }
+        manuallyUnreadConversationIDs.insert(id)
+    }
+
+    func clearUnreadReminder(_ id: UUID) {
+        guard let owner = currentUserID, preferenceAccountID == owner else { return }
+        manuallyUnreadConversationIDs.remove(id)
+    }
+
+    struct ComposerPreview: Equatable {
+        let id: UUID
+        let text: String
+    }
+    @Published private(set) var composerPreviews: [UUID: ComposerPreview] = [:]
 
     func threadReadingPosition(in conversationID: UUID, owner: UUID) -> (anchor: String, count: Int)? {
         guard preferenceAccountID == owner, currentUserID == owner else { return nil }
@@ -163,6 +183,8 @@ final class MessagingStore: ObservableObject {
         directSendsInFlight.removeAll()
         messageWindowLimits.removeAll()
         threadReadingPositions.removeAll()
+        manuallyUnreadConversationIDs.removeAll()
+        composerPreviews.removeAll()
         conversationRefreshInFlight.removeAll()
         isRefreshing = false
         isPreferencesSyncing = false
@@ -594,7 +616,9 @@ final class MessagingStore: ObservableObject {
             // 60 seconds, which previously left the inbox unread badge stuck
             // after the thread had already been marked read on the backend.
             guard ownsRequest(owner, generation: generation) else { return }
-            await refresh(force: !polling || changed || markedUnread)
+            if !polling || changed || markedUnread {
+                await refresh(force: true)
+            }
             guard ownsRequest(owner, generation: generation) else { return }
 
             // Full inbox refreshes must not make a just-created pending
@@ -810,7 +834,18 @@ final class MessagingStore: ObservableObject {
         let pending = clearMatchingTextDraft && prior?.body == cleanBody && prior?.attachment == attachment
             ? (prior ?? PendingDirectSend(id: UUID(), body: cleanBody, attachment: attachment))
             : PendingDirectSend(id: UUID(), body: cleanBody, attachment: attachment)
-        if clearMatchingTextDraft { pendingDirectSends[conversationID] = pending }
+        if clearMatchingTextDraft {
+            pendingDirectSends[conversationID] = pending
+            if attachment == nil, let cleanBody, !cleanBody.isEmpty {
+                composerPreviews[conversationID] = ComposerPreview(id: pending.id, text: cleanBody)
+            }
+        }
+        defer {
+            if accountGeneration == generation,
+               composerPreviews[conversationID]?.id == pending.id {
+                composerPreviews.removeValue(forKey: conversationID)
+            }
+        }
 
         do {
             try await service.sendMessage(
@@ -918,6 +953,9 @@ final class MessagingStore: ObservableObject {
     }
 
     func reset() {
+        threadReadingPositions.removeAll()
+        manuallyUnreadConversationIDs.removeAll()
+        composerPreviews.removeAll()
         conversations = []
         recentMessages = []
         messagesByConversation = [:]
