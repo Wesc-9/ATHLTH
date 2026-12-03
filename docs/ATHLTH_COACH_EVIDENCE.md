@@ -1,6 +1,6 @@
 # ATHLTH Universal Coach — evidence and validation register
 
-Policy version: 2026.12.v2. Scope: general exercise planning for adults, not diagnosis, injury rehabilitation, or medical clearance. Review by qualified exercise professionals is pending. The numeric defaults and penalty weights are conservative product heuristics, not thresholds proven by the cited research.
+Policy version: 2026.12.v3. Scope: general exercise planning for adults, not diagnosis, injury rehabilitation, or medical clearance. Review by qualified exercise professionals is pending. The numeric defaults and penalty weights are conservative product heuristics, not thresholds proven by the cited research.
 
 ## Sources and implementation mapping
 
@@ -34,3 +34,9 @@ Policy version: 2026.12.v2. Scope: general exercise planning for adults, not dia
 - Ramos-Campo et al. (2021), resistance circuit training systematic review and meta-analysis: https://pubmed.ncbi.nlm.nih.gov/33924785/ — supports potential improvements in strength and cardiorespiratory fitness. Native grouped circuit candidates with controlled effort and recoveries; the exact rounds/rest are product heuristics, not a proven optimal dose.
 - HIIT vs continuous training meta-analysis (2026): https://pubmed.ncbi.nlm.nih.gov/41804294/ — protocols and individual goals matter. Do not use HIIT as a universal substitute for continuous training. EMOM, AMRAP and HIIT still need verified structured recipes and appropriate progression; no automatic all-out prescriptions.
 - Strength allocation includes resistance circuits unless separately selected; ordinary long-rest strength is preferred for maximal strength. Group rounds are not multiplied by independent sets.
+
+## v3 timed strength methods
+
+- Acute functional fitness protocol comparison (2025), https://pubmed.ncbi.nlm.nih.gov/40007896/ — rest structure changes physiological stress; no claim that EMOM or AMRAP is universally superior. Conservative timed groups for recorded strength experience, controlled repetitions, preparation/cooldown, no all-out targets or invented kg. Specific clocks, experience thresholds and ranking scores are product heuristics.
+- Drop-set meta-analysis (2026), https://pubmed.ncbi.nlm.nih.gov/41920484/ — time-efficient alternative with greater acute fatigue. Compatible authored recipes remain candidates; new drop-set construction requires verified load provenance.
+- Native timed group clock checks, duration/serialization regression coverage and recovery-week reduction of group clocks/rounds. Practical execution and independent professional review remain release gates.

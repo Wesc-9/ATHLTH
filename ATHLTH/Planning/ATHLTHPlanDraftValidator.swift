@@ -80,6 +80,7 @@ enum ATHLTHPlanDraftValidator {
                     }
                     if requireExecutableWorkouts {
                         let authored = workout.authoredWorkout?.resolvedWorkoutBlocks ?? []
+                        issues.append(contentsOf: timedGroupIssues(authored))
                         let isStrength = workout.kind == "strength"
                         let isCardio = workout.kind == "running" ||
                             workout.kind == "walking"
@@ -155,6 +156,40 @@ enum ATHLTHPlanDraftValidator {
             }
         }
 
+        return Array(Set(issues)).sorted()
+    }
+
+    /// Check native clock groups before expansion. The AMRAP deadline,
+    /// not a fabricated round limit, governs execution.
+    static func timedGroupIssues(_ blocks: [WorkoutTemplateBlock]) -> [String] {
+        var issues: [String] = []
+        let timed = blocks.filter { $0.groupKind == .emom || $0.groupKind == .amrap }
+        if timed.contains(where: { $0.groupID == nil }) { issues.append("timed_group_missing_id") }
+        for id in Set(timed.compactMap(\.groupID)) {
+            let members = blocks.filter { $0.groupID == id }
+            guard let first = members.first, let kind = first.groupKind,
+                  let clock = first.groupClockSeconds, clock.isFinite,
+                  clock > 0, clock <= 3600,
+                  members.allSatisfy({ $0.groupKind == kind && $0.groupClockSeconds == clock }) else {
+                issues.append("invalid_timed_group_clock")
+                continue
+            }
+            let indices = blocks.indices.filter { blocks[$0].groupID == id }
+            if let lo = indices.first, let hi = indices.last, hi - lo + 1 != indices.count {
+                issues.append("noncontiguous_timed_group")
+            }
+            let exercises = members.filter { $0.kind == .exercise }
+            if exercises.isEmpty || exercises.contains(where: {
+                ($0.repetitions ?? 0) <= 0 && ($0.durationSeconds ?? 0) <= 0
+            }) { issues.append("timed_group_missing_station") }
+            if kind == .emom {
+                let rounds = first.groupRounds ?? 1
+                if !(1...60).contains(rounds) || members.contains(where: { ($0.groupRounds ?? 1) != rounds }) ||
+                    clock * Double(rounds) * Double(exercises.count) > 14400 {
+                    issues.append("invalid_emom_rounds")
+                }
+            }
+        }
         return Array(Set(issues)).sorted()
     }
 }

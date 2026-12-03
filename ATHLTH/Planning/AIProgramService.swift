@@ -82,7 +82,7 @@ struct AIProgramGoalInput: Codable, Hashable {
 /// the same deterministic decisions. Defaults are conservative product
 /// choices, not individualized medical prescriptions or research cutoffs.
 enum ATHLTHUniversalCoachPolicy {
-    static let evidenceVersion = "2026.12.v2"
+    static let evidenceVersion = "2026.12.v3"
 
     enum StrengthIntent: Equatable { case general, hypertrophy, maximalStrength }
     struct StrengthPrescription: Equatable {
@@ -179,6 +179,65 @@ enum ATHLTHUniversalCoachPolicy {
         return members
     }
 
+    /// Native timed stations: EMOM clock per station, AMRAP clock per group.
+    /// No independent sets, additional rest, or inferred external load.
+    static func timedStrength(_ source: [WorkoutTemplateBlock],
+                              method: WorkoutBlockGroupKind,
+                              hasRecordedExperience: Bool,
+                              minutes: Int) -> [WorkoutTemplateBlock] {
+        guard hasRecordedExperience, minutes >= 15,
+              method == .emom || method == .amrap,
+              (2...3).contains(source.count),
+              source.allSatisfy({ $0.kind == .exercise && ($0.repetitions ?? 0) > 0 }) else { return [] }
+        let id = UUID()
+        let rounds = method == .emom ? 3 : 1
+        let clock = method == .emom ? 60.0 : 360.0
+        let groupSeconds = method == .emom ? clock * Double(rounds * source.count) : clock
+        guard groupSeconds + 480 <= Double(minutes * 60) else { return [] }
+        let members = source.enumerated().map { index, item -> WorkoutTemplateBlock in
+            var block = ATHLTHWorkoutPhasePlacement.renumbered(item, sequence: index + 2)
+            block.editorDragID = UUID()
+            block.phase = .main
+            block.setCount = nil
+            block.individualSetTargets = nil
+            block.restBetweenSetsSeconds = nil
+            block.durationSeconds = nil
+            block.distanceMeters = nil
+            block.groupID = id
+            block.groupKind = method
+            block.groupRounds = rounds
+            block.groupClockSeconds = clock
+            block.targetWeightKilograms = nil
+            block.repetitions = method == .emom ? 5 : 6
+            block.targetEffortRPE = 6
+            block.notes = method == .emom
+                ? ATHLTHLocalization.choose(english: "Finish comfortably and rest until the next minute. Skip if technique deteriorates.", norwegian: "Fullfør kontrollert og hvil resten av minuttet. Hopp over hvis teknikken svikter.")
+                : ATHLTHLocalization.choose(english: "Controlled rounds, with breaks as needed. Do not race or train to failure.", norwegian: "Kontrollerte runder med pauser ved behov. Ikke jag repetisjoner eller tren til utmattelse.")
+            return block
+        }
+        let warmup = WorkoutTemplateBlock(sequence: 1, kind: .note,
+            title: ATHLTHLocalization.choose(english: "Easy movement and practice repetitions", norwegian: "Rolig oppvarming og øving på bevegelsene"),
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 300,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
+        let cooldown = WorkoutTemplateBlock(sequence: members.count + 2, kind: .note,
+            title: ATHLTHLocalization.choose(english: "Easy cooldown", norwegian: "Rolig avslutning"),
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 180,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .cooldown)
+        return [warmup] + members + [cooldown]
+    }
+
+    static func methodPreferenceBonus(_ method: WorkoutBlockGroupKind?, goal: String) -> Int {
+        let text = goal.lowercased()
+        switch method {
+        case .emom: return text.contains("emom") ? 45 : 0
+        case .amrap: return text.contains("amrap") ? 45 : 0
+        case .dropSet: return text.contains("dropsett") || text.contains("drop set") || text.contains("dropset") ? 35 : 0
+        case .circuit: return text.contains("sirkel") || text.contains("circuit") ? 35 : 0
+        case .superset: return text.contains("supersett") || text.contains("superset") ? 35 : 0
+        default: return 0
+        }
+    }
+
     static func methodPenalty(_ method: WorkoutBlockGroupKind?, intent: StrengthIntent,
                               minutes: Int) -> Int {
         guard let method else { return 0 }
@@ -186,7 +245,9 @@ enum ATHLTHUniversalCoachPolicy {
         switch method {
         case .circuit: return intent == .general && minutes <= 35 ? -12 : 12
         case .superset: return minutes <= 35 ? -8 : 4
-        case .emom, .amrap, .dropSet: return 18
+        case .emom: return intent == .general && minutes <= 30 ? 3 : 24
+        case .amrap: return intent == .general && minutes <= 25 ? 8 : 30
+        case .dropSet: return intent == .hypertrophy && minutes <= 35 ? 4 : 30
         case .intervals: return 0
         }
     }
@@ -1306,6 +1367,28 @@ final class AIProgramService {
                             }
                         }
                     }
+                    // Optional timed methods for experienced general-fitness trainees.
+                    if profile == .fullBody, strengthIntent == .general,
+                       provenExperience, groupedPool.count >= 2,
+                       distributed.isEmpty || distributed[.strength] != nil {
+                        for method in [WorkoutBlockGroupKind.emom, .amrap] {
+                            let count = min(method == .emom && minutes < 17 ? 2 : 3, groupedPool.count)
+                            let blocks = ATHLTHUniversalCoachPolicy.timedStrength(
+                                Array(groupedPool.prefix(count)), method: method,
+                                hasRecordedExperience: provenExperience, minutes: minutes)
+                            guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),
+                                  seconds <= Double(minutes * 60) else { continue }
+                            let estimate = Int(ceil(seconds / 60))
+                            let title = method.title + (variant == 0 ? " · A" : " · B")
+                            var timed = PlannedSession(id: UUID(), title: title,
+                                kind: .strength, scheduledStart: nil, durationMinutes: estimate,
+                                targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                                routeID: nil, exercises: [], notes: nil)
+                            ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title,
+                                routeID: nil, estimatedMinutes: estimate, to: &timed)
+                            append(timed, composed: true)
+                        }
+                    }
                     if profile == .upperBody && minutes >= 15 && strengthIntent != .maximalStrength && groupedPool.count >= 2 {
                         let members = ATHLTHUniversalCoachPolicy.groupedStrength(
                             Array(groupedPool.prefix(2)), method: .superset, rounds: 2, restSeconds: 120)
@@ -1497,6 +1580,7 @@ final class AIProgramService {
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
                                     at: datePosition, history: muscleHistory)
                                 + ATHLTHUniversalCoachPolicy.methodPenalty(candidateMethods[index], intent: strengthIntent, minutes: minutes)
+                                - ATHLTHUniversalCoachPolicy.methodPreferenceBonus(candidateMethods[index], goal: sessionGoal)
                                 + ATHLTHUniversalCoachPolicy.nearbyDemandPenalty(
                                     demanding: candidateDemand[index], at: datePosition, history: demandHistory)
                                 + (aerobicModes.contains(candidateModes[index])
@@ -1528,13 +1612,15 @@ final class AIProgramService {
                        (week + 1).isMultiple(of: 4), var blocks = workout.workoutBlocks {
                         for index in blocks.indices {
                             if let rounds = blocks[index].groupRounds,
-                               blocks[index].groupKind == .circuit || blocks[index].groupKind == .superset {
+                               blocks[index].groupKind == .circuit || blocks[index].groupKind == .superset || blocks[index].groupKind == .emom {
                                 blocks[index].groupRounds = max(1, rounds - 1)
+                            } else if blocks[index].groupKind == .amrap, let clock = blocks[index].groupClockSeconds {
+                                blocks[index].groupClockSeconds = max(180, clock - 60)
                             } else if blocks[index].kind == .exercise, let count = blocks[index].setCount {
                                 blocks[index].setCount = max(1, count - 1)
                             }
                         }
-                        let duration = workout.durationMinutes
+                        let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks).map { Int(ceil($0 / 60)) } ?? workout.durationMinutes
                         let title = workout.title
                         let route = workout.routeID
                         ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title,

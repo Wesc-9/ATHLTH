@@ -146,6 +146,32 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
                              ATHLTHUniversalCoachPolicy.methodPenalty(.circuit, intent: .general, minutes: 30))
     }
 
+    func testCoachTimedGroupsUseNativeClocksAndRespectDuration() throws {
+        let stations = (1...3).map { i in
+            WorkoutTemplateBlock(sequence: i, kind: .exercise, title: "Station \(i)",
+                exerciseSlug: nil, distanceMeters: nil, repetitions: 10, durationSeconds: nil,
+                targetWeightKilograms: 20, loadNote: nil, notes: nil, phase: .main)
+        }
+        let policy = ATHLTHUniversalCoachPolicy.self
+        let emom = policy.timedStrength(stations, method: .emom, hasRecordedExperience: true, minutes: 20)
+        let amrap = policy.timedStrength(stations, method: .amrap, hasRecordedExperience: true, minutes: 20)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: emom), 1020)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: amrap), 840)
+        XCTAssertTrue(ATHLTHPlanDraftValidator.timedGroupIssues(emom).isEmpty)
+        XCTAssertTrue(ATHLTHPlanDraftValidator.timedGroupIssues(amrap).isEmpty)
+        XCTAssertTrue(emom.filter { $0.kind == .exercise }.allSatisfy {
+            $0.setCount == nil && $0.targetWeightKilograms == nil && $0.groupRounds == 3
+        })
+        XCTAssertTrue(policy.timedStrength(stations, method: .emom, hasRecordedExperience: false, minutes: 20).isEmpty)
+        XCTAssertTrue(policy.timedStrength(stations, method: .emom, hasRecordedExperience: true, minutes: 15).isEmpty)
+        var broken = emom
+        broken[1].groupClockSeconds = nil
+        XCTAssertTrue(ATHLTHPlanDraftValidator.timedGroupIssues(broken).contains("invalid_timed_group_clock"))
+        let decoded = try JSONDecoder().decode([WorkoutTemplateBlock].self, from: JSONEncoder().encode(amrap))
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: decoded), 840)
+        XCTAssertGreaterThan(policy.methodPreferenceBonus(.emom, goal: "EMOM"), policy.methodPreferenceBonus(.amrap, goal: "EMOM"))
+    }
+
     func testFourWeekAutofillProducesFourWeeksAndLeavesOtherDaysAsRest() throws {
         let proposal = try ATHLTHGuidedPlanAutofill.propose(
             aiDraft(weeks: 4),

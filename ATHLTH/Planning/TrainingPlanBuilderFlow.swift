@@ -5376,7 +5376,14 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                                 Image(systemName: method.symbol)
                                 Text(method.title)
                                 if let clock = pair.element.groupClockSeconds, method.usesGroupClock {
-                                    Text("· \(Int(clock)) " + ATHLTHLocalization.choose(english: "sec", norwegian: "sek"))
+                                    if method == .emom {
+                                        Text("· \(Int(clock)) " + ATHLTHLocalization.choose(english: "sec/station", norwegian: "sek/stasjon"))
+                                        if let rounds = pair.element.groupRounds {
+                                            Text("· \(rounds) " + ATHLTHLocalization.choose(english: "rounds", norwegian: "runder"))
+                                        }
+                                    } else {
+                                        Text("· " + ATHLTHWorkoutDurationEstimator.conciseDuration(clock) + " " + ATHLTHLocalization.choose(english: "total", norwegian: "totalt"))
+                                    }
                                 } else if let rounds = pair.element.groupRounds {
                                     Text("· \(rounds) " + ATHLTHLocalization.choose(english: "rounds", norwegian: "runder"))
                                 }
