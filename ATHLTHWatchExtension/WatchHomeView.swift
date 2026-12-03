@@ -1,7 +1,7 @@
 import SwiftUI
 
 private enum WatchShortcutDestination: Hashable {
-    case routes, ghostRace, favoriteWorkouts, favoriteRoutes, sent, planned, recommendation, dailyForm, connection, walking, running, other
+    case routes, ghostRace, favoriteWorkouts, favoriteRoutes, sent, planned, recommendation, dailyForm, connection, walking, running, other, more
 }
 
 struct WatchHomeView: View {
@@ -57,27 +57,31 @@ struct WatchHomeView: View {
         NavigationStack(path: $shortcutPath) {
             GeometryReader { proxy in
                 let compact = proxy.size.width < 180
-                let spacing: CGFloat = compact ? 4 : 5
-                let headerHeight: CGFloat = 30
-                let quickHeight: CGFloat = compact ? 54 : 58
-                let cardHeight = max(0, proxy.size.height - headerHeight - quickHeight - spacing * 2 - 2)
-                VStack(spacing: spacing) {
-                    header.frame(height: headerHeight)
-                    HStack(spacing: spacing) {
-                        nextCard.frame(maxWidth: .infinity)
-                        shortcuts.frame(width: max(70, (proxy.size.width - 14) * 0.45))
-                    }.frame(height: cardHeight)
-                    quickActions(height: quickHeight)
+                let headerHeight: CGFloat = 26
+                let quickHeight: CGFloat = compact ? 46 : 50
+                let spacing: CGFloat = 4
+                let bottomPadding: CGFloat = 2
+                // Two shortcuts, each with a minimum 44-point target.
+                let minimumCardHeight: CGFloat = 44 * 2 + spacing
+                let fixedHeight = headerHeight + quickHeight + spacing * 2 + bottomPadding
+                let cardHeight = min(compact ? 104 : 116,
+                                     max(minimumCardHeight, proxy.size.height - fixedHeight))
+                let dashboard = dashboardContent(width: proxy.size.width, spacing: spacing,
+                                                 headerHeight: headerHeight, cardHeight: cardHeight,
+                                                 quickHeight: quickHeight, bottomPadding: bottomPadding)
+                Group {
+                    if proxy.size.height < fixedHeight + minimumCardHeight {
+                        ScrollView { dashboard }
+                    } else {
+                        dashboard
+                    }
                 }
-                .padding(.horizontal, 5)
-                .padding(.bottom, 2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(WatchTheme.planCanvas.ignoresSafeArea())
-                .foregroundStyle(WatchTheme.planInk)
             }
-            // Reclaim the unused navigation inset on the dashboard only.
-            // Keep the top system safe area intact for the watchOS clock.
-            .ignoresSafeArea(.container, edges: .bottom)
+            // Fill the background, not the controls, through the system
+            // insets. The clock and the bottom quick actions stay clear.
+            .background(WatchTheme.planCanvas.ignoresSafeArea())
+            .foregroundStyle(WatchTheme.planInk)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: WatchShortcutDestination.self) { target in
                 switch target {
@@ -93,6 +97,7 @@ struct WatchHomeView: View {
                 case .connection: connectionPage
                 case .walking: activityPage(.walking)
                 case .running: activityPage(.running)
+                case .more: morePage
                 }
             }
         }
@@ -148,6 +153,22 @@ struct WatchHomeView: View {
         }
     }
 
+    private func dashboardContent(width: CGFloat, spacing: CGFloat, headerHeight: CGFloat,
+                                  cardHeight: CGFloat, quickHeight: CGFloat,
+                                  bottomPadding: CGFloat) -> some View {
+        VStack(spacing: spacing) {
+            header.frame(height: headerHeight)
+            HStack(spacing: spacing) {
+                nextCard.frame(maxWidth: .infinity)
+                dashboardShortcuts(spacing: spacing)
+                    .frame(width: max(0, (width - 10 - spacing) * 0.46))
+            }.frame(height: cardHeight)
+            quickActions(height: quickHeight)
+        }
+        .padding(.horizontal, 5)
+        .padding(.bottom, bottomPadding)
+    }
+
     private var header: some View {
         HStack(spacing: 5) {
             Button { shortcutPath.append(.dailyForm) } label: {
@@ -163,21 +184,17 @@ struct WatchHomeView: View {
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(formTint)
                         .monospacedDigit()
-                }.frame(width: 30, height: 30)
+                }.frame(width: 26, height: 26)
             }.buttonStyle(.plain)
             .accessibilityLabel(tr("Daily form", "Dagens form"))
             .accessibilityValue(dailyForm?.validScore.map { String($0) + " / 100" } ?? tr("Unavailable", "Ikke tilgjengelig"))
             Spacer(minLength: 0)
             HStack(spacing: 4) {
                 ATHLTHMarkShape(strokeScale: 0.72)
-                    .fill(Color.black).frame(width: 26, height: 21)
+                    .fill(Color.black).frame(width: 24, height: 19)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("ATHLTH").font(.system(size: 11, weight: .medium)).tracking(2)
-                    Text(tr("READY TO MOVE", "KLAR FOR ØKT"))
-                        .font(.system(size: 6, weight: .medium)).tracking(0.7)
-                        .foregroundStyle(WatchTheme.planSecondary)
-                }.lineLimit(1).minimumScaleFactor(0.75)
+                Text("ATHLTH").font(.system(size: 11, weight: .semibold)).tracking(2)
+                    .lineLimit(1).minimumScaleFactor(0.75)
             }.foregroundStyle(.black)
             Spacer(minLength: 0)
             Button { shortcutPath.append(.connection) } label: {
@@ -189,7 +206,7 @@ struct WatchHomeView: View {
                         Circle().fill(routeStore.companionLinked ? WatchTheme.planConnected : WatchTheme.planSecondary)
                             .frame(width: 6, height: 6)
                     }
-                }.frame(width: 26, height: 30).contentShape(Rectangle())
+                }.frame(width: 26, height: 26).contentShape(Rectangle())
             }.buttonStyle(.plain)
             .accessibilityLabel(tr("Connection and status", "Tilkobling og status"))
             .accessibilityValue(routeStore.companionLinked ? tr("Connected", "Tilkoblet") : tr("Offline", "Frakoblet"))
@@ -236,32 +253,69 @@ struct WatchHomeView: View {
         }.buttonStyle(.plain).accessibilityLabel(tr("Next planned workout", "Neste planlagte økt"))
     }
 
-    private var shortcuts: some View {
-        GeometryReader { proxy in
-            VStack(spacing: 1) {
-                shortcut(.favoriteWorkouts, icon: "star", title: tr("Favorite workouts", "Favorittøkter"), detail: dashboard.map { String($0.favorites.count) })
-                shortcut(.favoriteRoutes, icon: "map", title: tr("Favorite routes", "Favorittruter"), detail: dashboard.map { String($0.favoriteRouteIDs.count) })
-                shortcut(.sent, icon: "applewatch.and.arrow.forward", title: tr("Sent to Watch", "Sendt til klokken"), detail: sent.isEmpty ? nil : String(sent.count))
-                shortcut(.recommendation, icon: "bolt.fill", title: tr("Recommended", "Anbefalt økt"), detail: nil)
-            }
-            .frame(height: proxy.size.height)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 13))
-            .overlay { RoundedRectangle(cornerRadius: 13).strokeBorder(WatchTheme.planBorder, lineWidth: 0.6) }
+    private func dashboardShortcuts(spacing: CGFloat) -> some View {
+        VStack(spacing: spacing) {
+            dashboardShortcut(.favoriteWorkouts, icon: "star.fill",
+                              title: tr("Favorite workouts", "Favorittøkter"))
+            dashboardShortcut(.more, icon: "ellipsis.circle",
+                              title: tr("More", "Mer"), badge: sent.isEmpty ? nil : sent.count)
+                .accessibilityValue(sent.isEmpty ? "" : tr("\(sent.count) sent to Watch",
+                                                            "\(sent.count) sendt til klokken"))
         }
     }
 
-    private func shortcut(_ destination: WatchShortcutDestination, icon: String, title: String, detail: String?) -> some View {
+    private func dashboardShortcut(_ destination: WatchShortcutDestination, icon: String,
+                                   title: String, badge: Int? = nil) -> some View {
         Button { shortcutPath.append(destination) } label: {
-            HStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color(red: 0.52, green: 0.37, blue: 0.19))
-                    .frame(width: 13)
-                Text(title).font(.system(size: 9, weight: .semibold))
-                    .lineLimit(2).minimumScaleFactor(0.75)
+            VStack(spacing: 2) {
+                HStack(spacing: 4) {
+                    Image(systemName: icon).font(.system(size: 15, weight: .semibold))
+                    if let badge {
+                        Text(String(badge)).font(.system(size: 9, weight: .bold, design: .rounded))
+                            .monospacedDigit().padding(.horizontal, 4).padding(.vertical, 1)
+                            .background(WatchTheme.planSelected, in: Capsule())
+                            .accessibilityHidden(true)
+                    }
+                }.foregroundStyle(WatchTheme.planAccent)
+                Text(title).font(.system(size: 11, weight: .semibold))
+                    .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 3)
+            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(WatchTheme.planBorder, lineWidth: 0.7) }
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private var morePage: some View {
+        page(tr("More", "Mer")) {
+            moreShortcut(.sent, icon: "applewatch.and.arrow.forward",
+                         title: tr("Sent to Watch", "Sendt til klokken"),
+                         count: sent.isEmpty ? nil : sent.count)
+            moreShortcut(.favoriteRoutes, icon: "map", title: tr("Favorite routes", "Favorittruter"))
+            moreShortcut(.recommendation, icon: "bolt.fill", title: tr("Recommended", "Anbefalt økt"))
+        }
+    }
+
+    private func moreShortcut(_ destination: WatchShortcutDestination, icon: String, title: String,
+                              count: Int? = nil) -> some View {
+        Button { shortcutPath.append(destination) } label: {
+            HStack(spacing: 7) {
+                Image(systemName: icon).foregroundStyle(WatchTheme.planAccent).frame(width: 19)
+                Text(title).lineLimit(2)
                 Spacer(minLength: 0)
-                if let detail { Text(detail).font(.system(size: 8, weight: .bold)).foregroundStyle(WatchTheme.planAccent) }
-            }.padding(.horizontal, 4).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                if let count {
+                    Text(String(count)).font(.caption.weight(.bold)).foregroundStyle(WatchTheme.planAccent)
+                }
+                Image(systemName: "chevron.right").font(.caption2)
+                    .foregroundStyle(WatchTheme.planSecondary).accessibilityHidden(true)
+            }
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .watchSurface(radius: 12)
+            .contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
 
