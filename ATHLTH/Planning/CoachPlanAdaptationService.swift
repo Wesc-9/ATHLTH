@@ -78,8 +78,8 @@ final class CoachPlanAdaptationService {
         if asksForLess {
             for day in future.prefix(7) {
                 for workout in day.sessions {
-                    guard let duration = workout.durationMinutes, duration >= 20 else { continue }
-                    let shortened = max(15, Int(Double(duration) * 0.8))
+                    guard let duration = workout.durationMinutes,
+                          let shortened = ATHLTHUniversalCoachPolicy.shorterReviewDuration(duration) else { continue }
                     candidates.append(CoachPlanChange(
                         kind: .adjustDuration, sessionID: workout.id,
                         sourceDate: day.date.flatMap { dayFormatter.date(from: $0) },
@@ -96,7 +96,7 @@ final class CoachPlanAdaptationService {
         }
         candidates = Array(candidates.prefix(24))
         let labels = candidates.map { $0.title + " · " + $0.summary }
-        let ranked = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: labels, context: request.userNotes)
+        let ranked = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: labels, context: ATHLTHUniversalCoachPolicy.rankingContext + " " + request.userNotes)
         let chosen = (ranked ?? Array(candidates.indices)).first.map { [candidates[$0]] } ?? []
         return CoachPlanChangeProposal(
             planID: request.planID, planVersion: request.planVersion,

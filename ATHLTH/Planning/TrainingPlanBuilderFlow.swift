@@ -5069,11 +5069,15 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         let planningWeeks = (0..<weekCount).map { advancedWeekItems(for: $0) }
         var plannedMuscles: [Int: Set<String>] = [:]
         var plannedModes: [Int: [ATHLTHCoachMode]] = [:]
+        var plannedDemandingKeys: Set<Int> = []
         for (week, days) in planningWeeks.enumerated() {
             for day in days {
                 let key = week * 7 + day.weekday
                 plannedMuscles[key] = ATHLTHCoachScheduleVariety.muscleKeys(day.workouts.flatMap(\.blocks))
                 plannedModes[key] = day.workouts.map { ATHLTHCoachMode.classify(blocks: $0.blocks, kind: $0.kind) }
+                if day.workouts.contains(where: { ATHLTHUniversalCoachPolicy.isDemanding($0.blocks) }) {
+                    plannedDemandingKeys.insert(key)
+                }
             }
         }
         // Read already-available history only on a Coach request and only
@@ -5087,6 +5091,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         var recentSessions: [(position: Int, sessions: [String])] = []
         var recentMuscles: [Int: Set<String>] = [:]
         var historyNotes = ""
+        var recentLongestByMode: [ATHLTHCoachMode: Int] = [:]
         if historyAllowed {
             for log in coachStrengthStore.workoutHistory where log.isFinished && log.startedAt >= cutoff {
                 let position = calendar.dateComponents([.day], from: anchor, to: calendar.startOfDay(for: log.startedAt)).day ?? 0
@@ -5095,7 +5100,21 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     recentMuscles[position, default: []].formUnion(exercise.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))
                 }
             }
-            let workouts = coachHealthStore.workouts.filter { $0.startDate >= cutoff }
+            let workouts = coachHealthStore.workouts.filter { $0.startDate >= cutoff && $0.endDate <= Date() && $0.duration.isFinite && $0.duration > 0 }
+            for workout in workouts {
+                let mode: ATHLTHCoachMode?
+                switch workout.activity {
+                case .running: mode = .running
+                case .walking, .hiking: mode = .walking
+                case .cycling: mode = .cycling
+                case .rowing: mode = .rowing
+                case .stairClimbing: mode = .stairClimber
+                default: mode = nil
+                }
+                if let mode {
+                    recentLongestByMode[mode] = max(recentLongestByMode[mode, default: 0], Int(min(workout.duration / 60, 1440)))
+                }
+            }
             let minutes = Int(workouts.reduce(0.0) { $0 + $1.duration } / 60)
             let kilometers = workouts.reduce(0.0) { $0 + ($1.distanceMeters ?? 0) } / 1000
             historyNotes = "Available 28-day recorded workouts: \(workouts.count), \(minutes) minutes, \(kilometers) km. " + (strengthEvidence?.summary ?? "")
@@ -5128,8 +5147,11 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 " Session-count distribution: " + activityWeights.map { "\($0.key.rawValue) \($0.value)%" }.sorted().joined(separator: ", ") + ". " + scopeNotes +
                 " Selected measurable goals: " + planAIGoalContext +
                 " Requested changes: " + String(aiAdjustmentInstruction.prefix(2000)),
+            injurySafetyNotes: injuryFree
+                ? editableProfile?.injuriesOrLimitations
+                : injuriesOrLimitations,
             coachStrengthContext: strengthEvidence,
-            goals: [AIProgramGoalInput(focus: resolvedFocus)],
+            goals: [AIProgramGoalInput(focus: resolvedFocus)] + goalStore.activeGoals.filter { selectedGoalIDs.contains($0.id) }.map { AIProgramGoalInput(goal: $0) },
             existingDays: contextDays
         )
 
@@ -5153,7 +5175,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     replacingDateKeys: requestedScope,
                     plannedMusclesByDate: plannedMuscles, sessionGoal: requestedGoal,
                     recentCompletedSessions: recentSessions, recentCompletedMuscles: recentMuscles,
-                    modeWeights: activityWeights, plannedModesByDate: plannedModes)
+                    modeWeights: activityWeights, plannedModesByDate: plannedModes,
+                    trainingGoal: goal.title + " " + planAIGoalContext,
+                    recentLongestByMode: recentLongestByMode, plannedDemandingKeys: plannedDemandingKeys)
             }
             guard !completedPlanCreation, (step == .week || step == .review),
                   session.signedIn, session.profile.userID == athleteID,
@@ -5258,6 +5282,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 .font(.system(size: 18, weight: .semibold, design: .serif))
                 .foregroundStyle(ATHLTHTrainDesign.ink)
             Text(ATHLTHLocalization.choose(english: "Estimated \(workout.durationMinutes) min", norwegian: "Estimert \(workout.durationMinutes) min"))
+                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            Text(ATHLTHUniversalCoachPolicy.reviewExplanation(mode: ATHLTHCoachMode.classify(blocks: workout.blocks, kind: workout.kind)))
                 .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
             ForEach(ATHLTHWorkoutTimelinePresentation.sections(for: workout.blocks)) { section in
                 Label(section.phase.title, systemImage: section.phase.symbol)

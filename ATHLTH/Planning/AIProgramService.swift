@@ -77,6 +77,89 @@ struct AIProgramGoalInput: Codable, Hashable {
     }
 }
 
+/// The policy layer is deliberately independent of UI, network calls and
+/// HealthKit. The planner, review and future Coach entry points can share
+/// the same deterministic decisions. Defaults are conservative product
+/// choices, not individualized medical prescriptions or research cutoffs.
+enum ATHLTHUniversalCoachPolicy {
+    static let evidenceVersion = "2026.12.v1"
+
+    enum StrengthIntent: Equatable { case general, hypertrophy, maximalStrength }
+    struct StrengthPrescription: Equatable {
+        let sets: Int
+        let reps: Int
+        let rpe: Double
+        let restSeconds: Int
+        var estimatedSeconds: Int { sets * 45 + max(0, sets - 1) * restSeconds + 60 }
+    }
+
+    static func intent(goal: String) -> StrengthIntent {
+        let value = goal.lowercased()
+        if ["maksstyrke", "maximal strength", "maximum strength", "powerlifting", "styrkeløft"].contains(where: { value.contains($0) }) {
+            return .maximalStrength
+        }
+        if ["hypertrophy", "hypertrofi", "muskelvekst", "bygge muskler", "build muscle"].contains(where: { value.contains($0) }) {
+            return .hypertrophy
+        }
+        return .general
+    }
+
+    static func strengthPrescription(intent: StrengthIntent, hasRecordedExperience: Bool,
+                                     compound: Bool, minutes: Int) -> StrengthPrescription {
+        let sets = hasRecordedExperience && minutes >= 35 ? 3 : 2
+        switch intent {
+        case .maximalStrength where hasRecordedExperience && compound:
+            return StrengthPrescription(sets: sets, reps: 5, rpe: 7, restSeconds: 180)
+        case .hypertrophy:
+            return StrengthPrescription(sets: sets, reps: compound ? 8 : 12,
+                                        rpe: hasRecordedExperience ? 8 : 7,
+                                        restSeconds: compound ? 120 : 90)
+        default:
+            return StrengthPrescription(sets: sets, reps: 10, rpe: 7,
+                                        restSeconds: compound ? 120 : 90)
+        }
+    }
+
+    /// Use recorded duration as context, not an assumed readiness score.
+    /// No history means uncertain capacity; it does not prove inactivity.
+    static func aerobicDurationPenalty(minutes: Int, recentLongest: Int?) -> Int {
+        guard minutes > 0 else { return 0 }
+        let reference = max(10, recentLongest ?? 30)
+        return max(0, minutes - reference) * 2
+    }
+
+    static func isDemanding(_ blocks: [WorkoutTemplateBlock]) -> Bool {
+        blocks.contains {
+            ($0.targetEffortRPE ?? 0) >= 8 || ($0.targetHeartRateZone ?? 0) >= 4
+        }
+    }
+
+    static func nearbyDemandPenalty(demanding: Bool, at position: Int, history: Set<Int>) -> Int {
+        guard demanding else { return 0 }
+        return history.filter { abs($0 - position) == 1 }.count * 35
+    }
+
+    static func shorterReviewDuration(_ minutes: Int) -> Int? {
+        guard minutes >= 20 else { return nil }
+        return max(15, Int(Double(minutes) * 0.8))
+    }
+
+    static var rankingContext: String {
+        "Use athlete-specific goals, repeatable exercise selection, appropriate volume and intensity, and recovery between demanding sessions. Choose appropriate rather than maximal difficulty. Do not infer a safe load increase from absent evidence."
+    }
+
+    static func reviewExplanation(mode: ATHLTHCoachMode) -> String {
+        switch mode {
+        case .strength:
+            return ATHLTHLocalization.choose(english: "Review working sets, rest and exercise selection. Progress only when technique and recorded targets support it.", norwegian: "Kontroller arbeidssett, pauser og øvelsesvalg. Øk først når teknikk og gjennomførte mål støtter det.")
+        case .running, .cycling, .rowing, .stairClimber, .walking:
+            return ATHLTHLocalization.choose(english: "Review duration and intensity against your recent training and current capacity. Adjust effort to how you feel.", norwegian: "Kontroller varighet og intensitet mot nylig trening og nåværende kapasitet. Tilpass innsatsen til dagsformen.")
+        default:
+            return ATHLTHLocalization.choose(english: "Review the actual activity and targets before applying. Keep effort compatible with the rest of your plan.", norwegian: "Kontroller aktiviteten og målene før godkjenning. Tilpass belastningen til resten av planen.")
+        }
+    }
+}
+
 /// Shared Coach activity identity. WorkoutKind alone cannot distinguish
 /// cycling, rowing and other tagged sports. Keep the universal engine schema.
 enum ATHLTHCoachMode: String, CaseIterable, Identifiable {
@@ -819,13 +902,18 @@ struct AIProgramDraftExercise: Codable, Hashable {
 private enum LocalPlanningRecipeError: LocalizedError {
     case noCompatibleRecipe
     case missingMode(String)
+    case unresolvedRestrictions
 
     var errorDescription: String? {
         if case .missingMode(let mode) = self {
             return ATHLTHLocalization.choose(english: "No valid library workout for \(mode). Choose another mode or add an appropriate workout.", norwegian: "Ingen gyldig økt i biblioteket for \(mode). Velg en annen treningsform eller legg til en passende økt.")
         }
-        return
-        ATHLTHLocalization.choose(
+        if case .unresolvedRestrictions = self {
+            return ATHLTHLocalization.choose(
+                english: "Coach cannot safely interpret the injury or limitation as an exercise exclusion. Use a professionally reviewed workout or clarify the restrictions before generating a plan.",
+                norwegian: "Coach kan ikke tolke skaden eller begrensningen sikkert som et øvelsesfilter. Bruk en faglig vurdert økt eller avklar begrensningene før planen genereres.")
+        }
+        return ATHLTHLocalization.choose(
             english: "No executable workout in the library matches your training focus and available equipment. Check the equipment or exercise selection.",
             norwegian: "Ingen gyldig treningsøkt i biblioteket passer treningsfokuset og tilgjengelig utstyr. Kontroller utstyr eller øvelsesvalg.")
     }
@@ -854,7 +942,10 @@ final class AIProgramService {
         recentCompletedSessions: [(position: Int, sessions: [String])] = [],
         recentCompletedMuscles: [Int: Set<String>] = [:],
         modeWeights: [ATHLTHCoachMode: Int] = [:],
-        plannedModesByDate: [Int: [ATHLTHCoachMode]] = [:]
+        plannedModesByDate: [Int: [ATHLTHCoachMode]] = [:],
+        trainingGoal: String = "",
+        recentLongestByMode: [ATHLTHCoachMode: Int] = [:],
+        plannedDemandingKeys: Set<Int> = []
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
               (1...7).contains(request.sessionsPerWeek),
@@ -888,7 +979,7 @@ final class AIProgramService {
         // Unstructured medical restrictions cannot be made safe by a generic
         // fallback. Ask the athlete to resolve them instead of inventing advice.
         if request.injurySafetyNotes?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false &&
-            excluded.isEmpty { throw AIProgramError.unsafeProgram }
+            excluded.isEmpty { throw LocalPlanningRecipeError.unresolvedRestrictions }
 
         func accepts(_ workout: PlannedSession) -> Bool {
             let kind = workout.kind
@@ -1033,8 +1124,11 @@ final class AIProgramService {
             let evidence = request.coachStrengthContext?.exerciseSignals ?? []
             let recentNames = Set(evidence.filter { $0.completedSessions >= 2 }.map { ATHLTHExerciseReferenceResolver.key($0.exercise) })
             let provenExperience = (request.coachStrengthContext?.completedStrengthSessions ?? 0) >= 8
-            let sets = provenExperience && minutes >= 35 ? 3 : 2
-            let maximumExercises = min(6, max(1, (minutes - 4) / (sets == 3 ? 8 : 6)))
+            let intent = ATHLTHUniversalCoachPolicy.intent(goal: trainingGoal + " " + sessionGoal)
+            let basePrescription = ATHLTHUniversalCoachPolicy.strengthPrescription(
+                intent: intent, hasRecordedExperience: provenExperience, compound: true, minutes: minutes)
+            let budget = max(0, minutes * 60 - 240)
+            let maximumExercises = min(6, max(1, budget / basePrescription.estimatedSeconds))
             let profiles: [ATHLTHCoachSessionFocus] = sessionFocus.isSpecific
                 ? [sessionFocus] : [.fullBody, .upperBody, .lowerBody]
             for profile in profiles {
@@ -1075,12 +1169,14 @@ final class AIProgramService {
                     }
                     for entry in ordered where picked.count < maximumExercises { add(entry) }
                     guard !picked.isEmpty, (maximumExercises == 1 || picked.count >= 2) else { continue }
-                    let reps = sessionGoal.lowercased().contains("maksstyrke") && provenExperience ? 6 : 10
                     let exercises = picked.map { entry in
-                        PlannedExercise(id: UUID(), exerciseID: entry.id,
-                            embeddedExercise: entry.exercise.snapshot, sets: sets, reps: reps,
-                            targetWeightKilograms: nil, targetRPE: 7, restSeconds: reps <= 6 ? 120 : 90,
-                            notes: ATHLTHLocalization.choose(english: "Use a controlled load and leave 2–3 reps in reserve.", norwegian: "Velg kontrollert belastning og behold 2–3 repetisjoner i reserve."))
+                        let prescription = ATHLTHUniversalCoachPolicy.strengthPrescription(
+                            intent: intent, hasRecordedExperience: provenExperience,
+                            compound: ["knee", "hip", "push", "pull"].contains(movement(entry)), minutes: minutes)
+                        return PlannedExercise(id: UUID(), exerciseID: entry.id,
+                            embeddedExercise: entry.exercise.snapshot, sets: prescription.sets, reps: prescription.reps,
+                            targetWeightKilograms: nil, targetRPE: prescription.rpe, restSeconds: prescription.restSeconds,
+                            notes: ATHLTHLocalization.choose(english: "Choose a controlled load. Increase only after comparable completed targets and good technique.", norwegian: "Velg kontrollert belastning. Øk først etter sammenlignbare, gjennomførte mål og god teknikk."))
                     }
                     let title = profile.title + (variant == 0 ? " · A" : " · B")
                     var workout = PlannedSession(id: UUID(), title: title,
@@ -1172,7 +1268,7 @@ final class AIProgramService {
                 (composedIDs.contains(workout.id) ? "Coach-composed · " : "Library recipe · ") +
                 workout.resolvedWorkoutBlocks.prefix(8).map(\.title).joined(separator: ", ")
         }
-        let context = "Choose the best executable recipe for the athlete, not the hardest. Prefer useful compound movements, balanced movement patterns, repeatable progression and recovery. Do not assume readiness or prescribe a load increase without evidence. " +
+        let context = ATHLTHUniversalCoachPolicy.rankingContext + " " +
             request.userNotes + "\nGoals: " + request.goals.map(\.title).joined(separator: "; ")
             + "\nRequested session focus: " + sessionFocus.title
         let ranked = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: labels, context: context)
@@ -1202,6 +1298,10 @@ final class AIProgramService {
             workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise || $0.kind == .run }.map(\.title)
         }
         let candidateMuscles = selected.map { ATHLTHCoachScheduleVariety.muscleKeys($0.resolvedWorkoutBlocks) }
+        let candidateModes = selected.map { ATHLTHCoachMode.classify($0) }
+        let candidateDemand = selected.map { ATHLTHUniversalCoachPolicy.isDemanding($0.resolvedWorkoutBlocks) }
+        var demandHistory = Set(plannedDemandingKeys.filter { !replacingDateKeys.contains($0) }.map(position))
+        let aerobicModes: Set<ATHLTHCoachMode> = [.running, .cycling, .rowing, .stairClimber, .walking]
         let goalBonuses = selected.enumerated().map { index, workout in
             ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: workout.title, exerciseNames: candidateNames[index])
         }
@@ -1260,11 +1360,18 @@ final class AIProgramService {
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
                                     at: datePosition, history: muscleHistory)
+                                + ATHLTHUniversalCoachPolicy.nearbyDemandPenalty(
+                                    demanding: candidateDemand[index], at: datePosition, history: demandHistory)
+                                + (aerobicModes.contains(candidateModes[index])
+                                   ? ATHLTHUniversalCoachPolicy.aerobicDurationPenalty(
+                                       minutes: workout.durationMinutes ?? minutes,
+                                       recentLongest: recentLongestByMode[candidateModes[index]]) : 0)
                         }
                         return score(lhs) < score(rhs)
                     } ?? 0
                     let source = selected[index]
                     let selectedMode = ATHLTHCoachMode.classify(source)
+                    if candidateDemand[index] { demandHistory.insert(datePosition) }
                     generatedCounts[selectedMode, default: 0] += 1
                     previousKind = selectedMode
                     muscleHistory[datePosition, default: []].formUnion(candidateMuscles[index])

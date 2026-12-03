@@ -110,6 +110,22 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertEqual(remaining[.cycling], 2)
     }
 
+    func testUniversalCoachGoalSpecificPrescriptionsAndRecoveryPolicy() {
+        let policy = ATHLTHUniversalCoachPolicy.self
+        let beginner = policy.strengthPrescription(intent: .maximalStrength, hasRecordedExperience: false, compound: true, minutes: 45)
+        let strength = policy.strengthPrescription(intent: .maximalStrength, hasRecordedExperience: true, compound: true, minutes: 45)
+        let hypertrophy = policy.strengthPrescription(intent: .hypertrophy, hasRecordedExperience: true, compound: false, minutes: 45)
+        XCTAssertGreaterThan(strength.restSeconds, hypertrophy.restSeconds)
+        XCTAssertLessThan(strength.reps, beginner.reps)
+        XCTAssertEqual(beginner.sets, 2)
+        XCTAssertEqual(policy.intent(goal: "muskelvekst"), .hypertrophy)
+        XCTAssertGreaterThan(policy.aerobicDurationPenalty(minutes: 60, recentLongest: 20),
+                             policy.aerobicDurationPenalty(minutes: 30, recentLongest: 20))
+        XCTAssertGreaterThan(policy.nearbyDemandPenalty(demanding: true, at: 2, history: [1]), 0)
+        XCTAssertEqual(policy.nearbyDemandPenalty(demanding: false, at: 2, history: [1]), 0)
+        XCTAssertNil(policy.shorterReviewDuration(10))
+    }
+
     func testFourWeekAutofillProducesFourWeeksAndLeavesOtherDaysAsRest() throws {
         let proposal = try ATHLTHGuidedPlanAutofill.propose(
             aiDraft(weeks: 4),

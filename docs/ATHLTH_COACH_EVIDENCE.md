@@ -1,0 +1,30 @@
+# ATHLTH Universal Coach — evidence and validation register
+
+Policy version: 2026.12.v1. Scope: general exercise planning for adults, not diagnosis, injury rehabilitation, or medical clearance. Review by qualified exercise professionals is pending. The numeric defaults and penalty weights are conservative product heuristics, not thresholds proven by the cited research.
+
+## Sources and implementation mapping
+
+- ACSM, Resistance Training Prescription for Muscle Function, Hypertrophy, and Physical Performance in Healthy Adults (2026), https://pubmed.ncbi.nlm.nih.gov/41843416/ — strength and hypertrophy depend on prescription, volume and load. Goal-specific conservative sets/repetitions/rest defaults; no automatic kilogram increase without evidence.
+- Currier et al., Resistance training prescription for muscle strength and hypertrophy in healthy adults (2023), https://pubmed.ncbi.nlm.nih.gov/37414459/ — higher loads for strength, multiple sets for hypertrophy. Differentiate experienced strength-oriented compound work from general and hypertrophy prescriptions; keep loading editable.
+- Kassiano et al., Does Varying Resistance Exercises Promote Superior Muscle Hypertrophy and Strength Gains? (2022), https://pubmed.ncbi.nlm.nih.gov/35438660/ — systematic variation, avoid redundant/random rotation; prefer familiar exercises while avoiding near-day repetition. Small study base limits generalization.
+- Olympiatoppen intensity scale, https://olt-skala.nif.no/ — intensity depends on activity and individual status. Recent recorded duration and explicit high-intensity markers guide ranking; no inferred maximum heart rate or fabricated pace. ATHLTH's existing five-zone system is not identical to OLT's eight-zone scale.
+- Schumann et al., Compatibility of Concurrent Aerobic and Strength Training (2022), https://pubmed.ncbi.nlm.nih.gov/34757594/ — concurrent training generally compatible with hypertrophy/maximal strength, with possible explosive strength interference especially in same-session training. Keep activity quotas and discourage adjacent demanding sessions as a heuristic, not a universal recovery rule.
+
+## Implemented shared boundaries
+
+- ATHLTHUniversalCoachPolicy: reusable deterministic prescription/ranking/review helpers in the existing planning module, used by AIProgramService and CoachPlanAdaptationService.
+- Existing library identity, equipment filters, exercise target validation, date protection and approval remain authoritative.
+- ATHLTHCoachModeAllocation: normalized positive weights and integer quotas for any selected mode; category identity from shared workout timeline, not legacy WorkoutKind.
+- Coach reads available history only with the established permission; no changes to HealthKit acquisition or Home.
+- When limitations cannot be mapped to explicit exclusions, reject automatic generation rather than guess a clinical exercise.
+- Mode types requiring structured sport/HIIT/circuit recipes are not invented as generic timers.
+
+## Release gates not yet satisfied
+
+- Independent exercise scientist/physiotherapist review, including contraindications and accessible alternatives.
+- Structured movement taxonomy, joint/loading metadata, equipment substitutions and secondary muscle dose.
+- Validated individual running progression and periodization, time/intensity load model, fatigue uncertainty, missed-session adaptation and sport-specific templates.
+- End-to-end validation of per-muscle weekly volume, concurrent sessions and actual planned time; numerical targets in this policy are not universal bounds.
+- Proposal-level reasons tied to actual decision evidence, comparison of alternatives, explicit user approval of adaptations.
+- Integration of the shared service across Quick Train, Coach chat, competition and live workflows; avoid duplicate state or recording engines.
+- Test fixtures for beginner/experienced profiles, all modes, empty library, missing history, exclusions, irregular calendars and multi-device state. Run simulator and real-device tests. No claim of clinical or professional validation before external review.
