@@ -133,6 +133,26 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertEqual(result.durationMinutes, edited.durationMinutes)
     }
 
+    func testLobbyRefreshRejectsResponsesFromPriorAccountOrAuthenticationLifetime() {
+        let originalAccount = UUID()
+        let generation = UUID()
+        let request = SocialWorkoutLobbyRefreshScope(accountID: originalAccount,
+            cacheGeneration: generation, authenticationToken: "session-a")
+        let otherAccount = SocialWorkoutLobbyRefreshScope(accountID: UUID(),
+            cacheGeneration: generation, authenticationToken: "session-b")
+        let switchedBack = SocialWorkoutLobbyRefreshScope(accountID: originalAccount,
+            cacheGeneration: generation, authenticationToken: "new-session-a")
+        let resetCache = SocialWorkoutLobbyRefreshScope(accountID: originalAccount,
+            cacheGeneration: UUID(), authenticationToken: "session-a")
+
+        XCTAssertTrue(request.permits(request, isCancelled: false))
+        XCTAssertFalse(request.permits(request, isCancelled: true))
+        XCTAssertFalse(request.permits(nil, isCancelled: false))
+        XCTAssertFalse(request.permits(otherAccount, isCancelled: false))
+        XCTAssertFalse(request.permits(switchedBack, isCancelled: false))
+        XCTAssertFalse(request.permits(resetCache, isCancelled: false))
+    }
+
     func testRoomPushRequiresRecipientAndExactEntityType() {
         let source = UUID()
         let user = UUID()

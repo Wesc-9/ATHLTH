@@ -1,4 +1,23 @@
 import Foundation
+import Supabase
+
+/// Ties a lobby response to the authentication and cache lifetime that issued it.
+struct SocialWorkoutLobbyRefreshScope: Equatable {
+    let accountID: UUID
+    let cacheGeneration: UUID
+    // An in-memory equality marker only; never stored, sent again, or logged.
+    private let authenticationToken: String
+
+    init(accountID: UUID, cacheGeneration: UUID, authenticationToken: String) {
+        self.accountID = accountID
+        self.cacheGeneration = cacheGeneration
+        self.authenticationToken = authenticationToken
+    }
+
+    func permits(_ current: Self?, isCancelled: Bool) -> Bool {
+        !isCancelled && current == self
+    }
+}
 
 @MainActor
 final class SocialStore: ObservableObject {
@@ -20,6 +39,7 @@ final class SocialStore: ObservableObject {
     @Published private(set) var blockedUsers: [SocialBlockedUser] = []
     @Published private(set) var mutedUserIDs: Set<UUID> = []
     @Published private(set) var inboxEvents: [SocialInboxEvent] = []
+    private var workoutLobbyCacheGeneration = UUID()
     @Published private(set) var workoutSessions: [SocialWorkoutSessionRecord] = []
     @Published private(set) var workoutParticipants: [SocialWorkoutParticipantRecord] = []
     @Published private(set) var workoutInvites: [SocialWorkoutInviteDisplay] = []
@@ -1684,14 +1704,26 @@ final class SocialStore: ObservableObject {
         isCoordinatedLobbyMinimized = false
     }
 
+    private var workoutLobbyRefreshScope: SocialWorkoutLobbyRefreshScope? {
+        guard let session = service.client.auth.currentSession else { return nil }
+        return SocialWorkoutLobbyRefreshScope(accountID: session.user.id,
+            cacheGeneration: workoutLobbyCacheGeneration, authenticationToken: session.accessToken)
+    }
+
     func refreshWorkoutLobby(
         sessionID: UUID,
         promoteToActive: Bool = true
     ) async throws {
+        guard let scope = workoutLobbyRefreshScope else { throw CancellationError() }
         let (session, participants) =
             try await service.loadWorkoutLobby(
                 sessionID: sessionID
             )
+        // Check before touching any published cache. A sign-out/re-login to
+        // the same account is also a different authentication lifetime.
+        guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else {
+            throw CancellationError()
+        }
 
         // Ready lobby checks the server while waiting for both athletes.
         // @Published array mutations used to rebuild Home, Challenge and
@@ -1734,12 +1766,13 @@ final class SocialStore: ObservableObject {
         sessionID: UUID,
         captureDevice: WorkoutCaptureDevice
     ) async -> Bool {
-        guard let account = currentUserID else { return false }
+        guard let scope = workoutLobbyRefreshScope else { return false }
+        let account = scope.accountID
         do {
             try await refreshWorkoutLobby(
                 sessionID: sessionID
             )
-            guard currentUserID == account,
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
                   let live = workoutSessions.first(where: { $0.id == sessionID }),
                   live.status == .active,
                   WatchSharedLobbyStartPolicy.permitsReady(
@@ -1757,18 +1790,19 @@ final class SocialStore: ObservableObject {
             )
             // Keep the recording-device choice made inside the ready
             // lobby for the actual scheduled-workout launch.
-            guard currentUserID == account else { return false }
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return false }
             if workoutSessions.first(where: { $0.id == sessionID })?
                 .creatorID == account {
                 creatorCaptureDevices[sessionID] = captureDevice
             }
             try await refreshWorkoutLobby(sessionID: sessionID)
             let expected = captureDevice == .appleWatch ? "apple_watch" : "iphone"
-            return currentUserID == account && workoutParticipants.contains {
+            return scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) && workoutParticipants.contains {
                 $0.sessionID == sessionID && $0.userID == account &&
                 $0.isReady && $0.captureDevice == expected
             }
         } catch {
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return false }
             errorMessage = error.localizedDescription
             return false
         }
@@ -1778,13 +1812,15 @@ final class SocialStore: ObservableObject {
     /// The backend rejects requests once a shared countdown is scheduled.
     @discardableResult
     func unmarkCurrentUserReady(sessionID: UUID) async -> Bool {
+        guard let scope = workoutLobbyRefreshScope else { return false }
+        let currentUserID = scope.accountID
         errorMessage = nil
 
         do {
             try await refreshWorkoutLobby(sessionID: sessionID)
 
-            guard let currentUserID,
-                  let workout = workoutSessions.first(where: { $0.id == sessionID }),
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return false }
+            guard let workout = workoutSessions.first(where: { $0.id == sessionID }),
                   workout.status == .active,
                   workout.resolvedWorkoutPhase == .planned,
                   workout.coordinatedStartAt == nil,
@@ -1806,6 +1842,7 @@ final class SocialStore: ObservableObject {
                 try await service.unsetWorkoutReady(sessionID: sessionID)
             }
 
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return false }
             if workout.creatorID == currentUserID {
                 creatorCaptureDevices.removeValue(forKey: sessionID)
                 if creatorIndependentStartRequestedID == sessionID {
@@ -1815,8 +1852,9 @@ final class SocialStore: ObservableObject {
             participantIndependentStartRequestedIDs.remove(sessionID)
 
             try await refreshWorkoutLobby(sessionID: sessionID)
-            return true
+            return scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled)
         } catch {
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return false }
             errorMessage = error.localizedDescription
             try? await refreshWorkoutLobby(sessionID: sessionID)
             return false
@@ -4051,6 +4089,7 @@ final class SocialStore: ObservableObject {
     }
 
     private func reset() {
+        workoutLobbyCacheGeneration = UUID()
         pendingSharedRoomLaunch = nil
         quickTrainFriendIDs = []
         preparedQuickTrainFriendIDs = nil
