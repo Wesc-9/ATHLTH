@@ -3,6 +3,16 @@ import XCTest
 @testable import ATHLTH
 
 final class HomeActivityCenterSafetyTests: XCTestCase {
+    func testHomeFriendPreviewFitsAvailableWidthAndNeverExceedsFive() {
+        XCTAssertEqual(ATHLTHFriendsStripLayout.compactVisibleCount(for: 358), 5)
+        XCTAssertEqual(ATHLTHFriendsStripLayout.compactVisibleCount(for: 320), 4)
+        XCTAssertEqual(ATHLTHFriendsStripLayout.compactVisibleCount(for: 900), 5)
+        XCTAssertEqual(ATHLTHFriendsStripLayout.compactVisibleCount(for: 0), 1)
+        XCTAssertEqual(ATHLTHFriendsStripLayout.compactVisibleCount(for: .infinity), 1)
+        XCTAssertGreaterThanOrEqual(ATHLTHFriendsStripLayout.compactAvatarSize, 46)
+        XCTAssertLessThanOrEqual(ATHLTHFriendsStripLayout.compactTileMinHeight + 8, 76)
+    }
+
     func testCompactFriendsStripRetainsTouchTargetsAndReducesAvatarSize() {
         XCTAssertGreaterThanOrEqual(ATHLTHFriendsStripLayout.compactTileWidth, 44)
         XCTAssertGreaterThanOrEqual(ATHLTHFriendsStripLayout.compactTileMinHeight, 44)

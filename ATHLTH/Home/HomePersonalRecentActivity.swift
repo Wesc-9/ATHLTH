@@ -688,9 +688,20 @@ private struct HomeRecentActivityRevision:
 enum ATHLTHFriendsStripLayout {
     static let visibleCount = 5
     static let spacing: CGFloat = 6
-    static let compactTileWidth: CGFloat = 48
-    static let compactAvatarSize: CGFloat = 34
-    static let compactTileMinHeight: CGFloat = 56
+    // Home is a small preview, not a horizontally scrolling directory.
+    static let compactMaximumCount = 5
+    static let compactTileWidth: CGFloat = 60
+    static let compactAvatarSize: CGFloat = 46
+    static let compactTileMinHeight: CGFloat = 68
+    static let compactHorizontalInset: CGFloat = 10
+
+    static func compactVisibleCount(for availableWidth: CGFloat) -> Int {
+        guard availableWidth.isFinite, availableWidth > 0 else { return 1 }
+        let usable = max(0, availableWidth - 2 * compactHorizontalInset)
+        let fitting = min(CGFloat(compactMaximumCount),
+                          (usable + spacing) / (compactTileWidth + spacing))
+        return max(1, Int(fitting.rounded(.down)))
+    }
 
     static func tileWidth(for availableWidth: CGFloat) -> CGFloat {
         max(1, (availableWidth - CGFloat(visibleCount - 1) * spacing) / CGFloat(visibleCount))
@@ -714,6 +725,7 @@ struct HomeActiveFriendsStrip: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var stripWidth: CGFloat = 300
+    @State private var compactStripWidth: CGFloat = 300
     @State private var lastKnownFriends: [SocialProfileCard] = []
     @State private var cachedForUserID: UUID?
     @State private var selectedFriendID: UUID?
@@ -877,15 +889,38 @@ struct HomeActiveFriendsStrip: View {
     }
 
     private func compactRow(friends: [SocialProfileCard]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: ATHLTHFriendsStripLayout.spacing) {
-                ForEach(friends) { friend in
-                    friendTile(friend, width: dynamicTypeSize.isAccessibilitySize
-                        ? 86 : ATHLTHFriendsStripLayout.compactTileWidth)
+        let count = dynamicTypeSize.isAccessibilitySize
+            ? ATHLTHFriendsStripLayout.compactMaximumCount
+            : ATHLTHFriendsStripLayout.compactVisibleCount(for: compactStripWidth)
+        let preview = Array(friends.prefix(count))
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Preserve larger accessible labels on narrow screens.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: ATHLTHFriendsStripLayout.spacing) {
+                        ForEach(preview) { friend in
+                            friendTile(friend, width: 86)
+                        }
+                    }
                 }
+            } else {
+                HStack(alignment: .top, spacing: ATHLTHFriendsStripLayout.spacing) {
+                    ForEach(preview) { friend in
+                        friendTile(friend, width: ATHLTHFriendsStripLayout.compactTileWidth)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+        }
+        .padding(.horizontal, ATHLTHFriendsStripLayout.compactHorizontalInset)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { geometry in
+            geometry.size.width
+        } action: { width in
+            if width > 0 && abs(compactStripWidth - width) >= 0.5 {
+                compactStripWidth = width
+            }
         }
         .accessibilityIdentifier("athlth-home-friends-strip")
         .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
