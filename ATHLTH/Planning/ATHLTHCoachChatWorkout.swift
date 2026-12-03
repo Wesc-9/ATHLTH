@@ -184,8 +184,26 @@ enum ATHLTHCoachChatWorkoutFactory {
             let ordered = Array(candidates[start...]) + Array(candidates[..<start])
             let entries: [ExerciseLibraryEntry]
             if intake.focus == .fullBody {
-                entries = ATHLTHUniversalCoachPolicy.balancedIndices(
-                    patterns: ordered.map { ATHLTHUniversalCoachPolicy.movementPattern($0) }, count: count).map { ordered[$0] }
+                let used = Set(drafts.map { Set($0.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)) })
+                var options: [[ExerciseLibraryEntry]] = []
+                // Distinct alternatives should remain possible even if
+                // different rankings initially choose the same patterns.
+                for offset in 0..<min(ordered.count, 12) {
+                    let rotated = Array(ordered[offset...]) + Array(ordered[..<offset])
+                    let balanced = ATHLTHUniversalCoachPolicy.balancedIndices(
+                        patterns: rotated.map { ATHLTHUniversalCoachPolicy.movementPattern($0) }, count: count).map { rotated[$0] }
+                    options.append(balanced)
+                    if !used.contains(Set(balanced.map(\.id))) { break }
+                }
+                if let balanced = options.first(where: { !used.contains(Set($0.map(\.id))) }) {
+                    entries = balanced
+                } else {
+                    let fallback = (0...(candidates.count - count)).lazy.map {
+                        Array(candidates[$0..<($0 + count)])
+                    }.first { !used.contains(Set($0.map(\.id))) }
+                    guard let fallback else { return [] }
+                    entries = fallback
+                }
             } else {
                 entries = Array(candidates[start..<(start + count)])
             }

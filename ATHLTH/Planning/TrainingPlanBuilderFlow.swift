@@ -5194,22 +5194,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 }
             }
             let workouts = coachHealthStore.workouts.filter { $0.startDate >= cutoff && $0.endDate <= Date() && $0.duration.isFinite && $0.duration > 0 }
-            for workout in workouts {
-                let mode: ATHLTHCoachMode?
-                switch workout.activity {
-                case .running: mode = .running
-                case .walking, .hiking: mode = .walking
-                case .cycling: mode = .cycling
-                case .rowing: mode = .rowing
-                case .stairClimbing: mode = .stairClimber
-                default: mode = nil
-                }
-                if let mode {
-                    let duration = Int(min(workout.duration / 60, 1440))
-                    recentLongestByMode[mode] = max(recentLongestByMode[mode, default: 0], duration)
-                    aerobicEvidence[mode, default: .init()].record(minutes: duration, distanceMeters: workout.distanceMeters)
-                }
-            }
+            aerobicEvidence = ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: workouts)
+            recentLongestByMode = aerobicEvidence.mapValues(\.longestMinutes)
             let minutes = Int(workouts.reduce(0.0) { $0 + $1.duration } / 60)
             let kilometers = workouts.reduce(0.0) { $0 + ($1.distanceMeters ?? 0) } / 1000
             historyNotes = "Available 28-day recorded workouts: \(workouts.count), \(minutes) minutes, \(kilometers) km. " + (strengthEvidence?.summary ?? "")
