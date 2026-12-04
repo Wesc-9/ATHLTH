@@ -202,6 +202,8 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/HybridDerivedData" \
             -resultBundlePath "$RUNNER_TEMP/HomeScroll.xcresult" \
             -only-testing:ATHLTHTests/ATHLTHPerformanceStatisticsTests \
+            -only-testing:ATHLTHTests/ATHLTHExploreRoutePolicyTests \
+            -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testExploreMapPanAndZoomPerformance \
             -only-testing:ATHLTHTests/ATHLTHExerciseAlphabetLibraryTests/testRetiredSquatPrototypeRemainsResolvableButNotSelectable \
             -only-testing:ATHLTHTests/ATHLTHStudioAnalyticsTests/testEnduranceProjectionDeduplicatesExactHealthIdentity \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testHomeScrollingPerformance \
