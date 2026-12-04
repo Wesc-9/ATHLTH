@@ -2155,7 +2155,7 @@ struct AroundYouExploreView: View {
                 )
             }
 
-            if ExploreVisibleRegionSearchPolicy.showsSearchControl(
+            if selectedRoute == nil && ExploreVisibleRegionSearchPolicy.showsSearchControl(
                 hasVisibleRegion: visibleRegion != nil,
                 needsSearch: shouldSearchVisibleArea,
                 isSearching: isSearchingVisibleArea
@@ -2612,7 +2612,6 @@ struct AroundYouExploreView: View {
     ) {
         selectedEvent = nil
         selectedPublicWorkout = nil
-        if selectedRoute?.id != route.id { routePreviewSize = .zero }
         routeFocusRequest = UUID()
         routeCardRevision = UUID()
         selectedRouteIsOverview = !fullyLoaded &&

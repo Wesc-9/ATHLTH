@@ -35,7 +35,7 @@ enum ATHLTHExploreRouteMapPolicy {
 
         // Unwrap longitudes relative to the first valid vertex so a route
         // crossing the date line is not framed as an entire world map.
-        let world = MKMapSize.world.width
+        let world = MKMapRect.world.size.width
         var firstX: Double?
         var minX = Double.infinity, maxX = -Double.infinity
         var minY = Double.infinity, maxY = -Double.infinity

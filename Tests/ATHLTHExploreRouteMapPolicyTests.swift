@@ -1,9 +1,54 @@
 import CoreLocation
 import Foundation
+import MapKit
 import XCTest
 @testable import ATHLTH
 
 final class ATHLTHExploreRouteMapPolicyTests: XCTestCase {
+    func testSelectedRouteFitsAboveMeasuredPhonePreview() throws {
+        let points = [point(63.429, 10.39), point(63.45, 10.43), point(63.435, 10.48)]
+        let size = CGSize(width: 390, height: 760)
+        let rect = try XCTUnwrap(ATHLTHExploreRouteMapPolicy.focusRect(
+            points: points, viewport: size, top: 88, bottom: 420))
+        XCTAssertEqual(rect.size.width / rect.size.height, 390.0 / 760.0, accuracy: 0.00001)
+        for coordinate in points {
+            let p = MKMapPoint(coordinate)
+            let x = (p.x - rect.origin.x) / rect.size.width * Double(size.width)
+            let y = (p.y - rect.origin.y) / rect.size.height * Double(size.height)
+            XCTAssertGreaterThanOrEqual(x, 23.99)
+            XCTAssertLessThanOrEqual(x, 366.01)
+            XCTAssertGreaterThanOrEqual(y, 107.99)
+            XCTAssertLessThanOrEqual(y, 316.01)
+        }
+    }
+
+    func testSelectedRouteFitsBesideWideStudioPreview() throws {
+        let points = [point(63.43, 10.39), point(63.45, 10.43)]
+        let size = CGSize(width: 950, height: 720)
+        let rect = try XCTUnwrap(ATHLTHExploreRouteMapPolicy.focusRect(
+            points: points, viewport: size, top: 84, bottom: 20, leading: 400))
+        for coordinate in points {
+            let p = MKMapPoint(coordinate)
+            let x = (p.x - rect.origin.x) / rect.size.width * Double(size.width)
+            let y = (p.y - rect.origin.y) / rect.size.height * Double(size.height)
+            XCTAssertGreaterThanOrEqual(x, 423.99)
+            XCTAssertLessThanOrEqual(x, 926.01)
+            XCTAssertGreaterThanOrEqual(y, 103.99)
+            XCTAssertLessThanOrEqual(y, 676.01)
+        }
+    }
+
+    func testRouteFocusRejectsUnusableViewportAndHandlesDateLine() throws {
+        XCTAssertNil(ATHLTHExploreRouteMapPolicy.focusRect(
+            points: [], viewport: CGSize(width: 390, height: 760), top: 80, bottom: 300))
+        XCTAssertNil(ATHLTHExploreRouteMapPolicy.focusRect(
+            points: [point(63.4, 10.4)], viewport: CGSize(width: 390, height: 200), top: 100, bottom: 100))
+        let wrapped = try XCTUnwrap(ATHLTHExploreRouteMapPolicy.focusRect(
+            points: [point(60, 179.9), point(60, -179.9)],
+            viewport: CGSize(width: 390, height: 760), top: 80, bottom: 300))
+        XCTAssertLessThan(wrapped.size.width, MKMapRect.world.size.width / 100)
+    }
+
     func testStudioExploreUsesActualDetailWidth() {
         XCTAssertFalse(ATHLTHExploreStudioLayoutPolicy.usesWideMap(width: 600))
         XCTAssertNil(ATHLTHExploreStudioLayoutPolicy.previewWidth(width: 600))
