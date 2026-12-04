@@ -204,9 +204,13 @@ struct RunRouteBuilderView: View {
             }
         }
         .sheet(isPresented: $showingCoachRouteGenerator) {
-            ATHLTHCoachRouteGeneratorView(onRouteSaved: { _ in
-                onRouteSaved?()
-            })
+            ATHLTHCoachRouteGeneratorView(
+                initialSearchCenter: searchMapCenter ?? initialSearchCenter,
+                onRouteSaved: { route in
+                    onRouteSaved?()
+                    onSavedRoute?(route)
+                }
+            )
         }
         .alert("ATHLTH", isPresented: Binding(
             get: { errorMessage != nil || savedMessage != nil },
