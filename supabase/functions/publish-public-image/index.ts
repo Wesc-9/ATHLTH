@@ -344,6 +344,13 @@ async function destinationFor(
         path: `${userID}/header.jpg`,
         cacheControl: "3600",
       };
+    case "route_cover":
+      if (!entityID) return null;
+      return {
+        bucket: "route-covers",
+        path: `${userID}/${entityID}.jpg`,
+        cacheControl: "0",
+      };
     case "profile_gear":
       if (!entityID) return null;
       return {
@@ -535,6 +542,13 @@ Deno.serve(async (req: Request) => {
       message: uploadError.message,
     });
     return json({ status: "unavailable", reason: "storage_failed" });
+  }
+
+  if (destination.bucket === "route-covers") {
+    // Do not issue a permanent public URL: every read must follow route RLS.
+    return json({ status: "published",
+      url: `${supabaseURL}/storage/v1/object/authenticated/route-covers/${destination.path}`,
+      storage_path: destination.path });
   }
 
   const { data } = admin.storage
