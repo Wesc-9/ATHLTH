@@ -213,6 +213,31 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertEqual(stages.expandedForExecution().filter { $0.kind == .rest }.count, 0)
     }
 
+    func testRecentLongRunDoesNotImmediatelyBecomeNewPlanningBaseline() throws {
+        let now = Date(timeIntervalSince1970: 2_050_000_000)
+        typealias Sample = ATHLTHCoachRunningIntelligence.Exposure
+        func run(hoursAgo: Double, minutes: Int) -> Sample {
+            let end = now.addingTimeInterval(-hoursAgo * 3600)
+            return Sample(id: UUID(), start: end.addingTimeInterval(-Double(minutes * 60)), end: end,
+                duration: Double(minutes * 60), distanceMeters: Double(minutes * 100), indoor: false)
+        }
+        let latest = run(hoursAgo: 12, minutes: 60)
+        let earlier = [run(hoursAgo: 96, minutes: 30), run(hoursAgo: 160, minutes: 35)]
+        let review = try XCTUnwrap(ATHLTHCoachRunningIntelligence.recentExposureReview(history: earlier + [latest], now: now))
+        XCTAssertTrue(review.longerThanPrevious)
+        XCTAssertEqual(review.previousLongestMinutes, 35)
+        var evidence = ATHLTHUniversalCoachPolicy.AerobicEvidence()
+        for minutes in [30, 30, 35, 60] { evidence.record(minutes: minutes, distanceMeters: nil) }
+        evidence.recentExposureReview = review
+        XCTAssertTrue(evidence.hasRegularExposure)
+        XCTAssertEqual(evidence.planningLongestMinutes, 35)
+        let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: 60, evidence: evidence, speedFocus: true)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks), 2100)
+        XCTAssertTrue(blocks.allSatisfy { ($0.targetEffortRPE ?? 0) <= 3 })
+        XCTAssertNil(ATHLTHCoachRunningIntelligence.recentExposureReview(history: earlier + [latest], now: now.addingTimeInterval(72 * 3600)))
+        XCTAssertNil(ATHLTHCoachRunningIntelligence.recentExposureReview(history: [earlier[0], latest], now: now))
+    }
+
     func testCoachAerobicRecipesRespectEvidenceAndActualClock() {
         let policy = ATHLTHUniversalCoachPolicy.self
         var evidence = ATHLTHUniversalCoachPolicy.AerobicEvidence()

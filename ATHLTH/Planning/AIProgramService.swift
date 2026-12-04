@@ -121,8 +121,10 @@ enum ATHLTHUniversalCoachPolicy {
         let cutoff = now.addingTimeInterval(-28 * 86_400)
         var seen = Set<UUID>()
         var result: [ATHLTHCoachMode: AerobicEvidence] = [:]
+        var runs: [ATHLTHCoachRunningIntelligence.Exposure] = []
         for workout in workouts where workout.startDate >= cutoff && workout.endDate <= now &&
-            workout.duration.isFinite && workout.duration > 0 && seen.insert(workout.id).inserted {
+            workout.startDate <= workout.endDate &&
+            workout.duration.isFinite && (60...86_400).contains(workout.duration) && seen.insert(workout.id).inserted {
             let mode: ATHLTHCoachMode?
             switch workout.activity {
             case .running: mode = .running
@@ -133,8 +135,12 @@ enum ATHLTHUniversalCoachPolicy {
             default: mode = nil
             }
             if let mode {
-                result[mode, default: .init()].record(minutes: Int(min(workout.duration / 60, 1440)), distanceMeters: workout.distanceMeters)
+                result[mode, default: .init()].record(minutes: Int(workout.duration / 60), distanceMeters: workout.distanceMeters)
+                if mode == .running { runs.append(.init(workout)) }
             }
+        }
+        if let review = ATHLTHCoachRunningIntelligence.recentExposureReview(history: runs, now: now) {
+            result[.running]?.recentExposureReview = review
         }
         return result
     }
@@ -230,6 +236,17 @@ enum ATHLTHUniversalCoachPolicy {
         var longestMinutes = 0
         var longestDistanceMeters = 0.0
         var totalMinutes = 0
+        var recentExposureReview: ATHLTHCoachRunningIntelligence.ExposureReview? = nil
+
+        var reviewBeforeExtending: Bool {
+            guard let review = recentExposureReview else { return false }
+            return review.longerThanPrevious || review.fartherThanPrevious
+        }
+
+        var planningLongestMinutes: Int {
+            guard reviewBeforeExtending, let prior = recentExposureReview?.previousLongestMinutes else { return longestMinutes }
+            return min(longestMinutes, prior)
+        }
 
         mutating func record(minutes: Int, distanceMeters: Double?) {
             guard (1...1440).contains(minutes) else { return }
@@ -244,7 +261,7 @@ enum ATHLTHUniversalCoachPolicy {
     }
 
     static func aerobicBudget(requested: Int, evidence: AerobicEvidence?, week: Int = 0) -> Int {
-        let base = min(max(5, requested), max(5, evidence?.longestMinutes ?? 15))
+        let base = min(max(5, requested), max(5, evidence?.planningLongestMinutes ?? 15))
         // A proposed future workout is not new completed evidence.
         return (week + 1).isMultiple(of: 4) && base >= 20 ? max(15, base * 4 / 5) : base
     }
@@ -269,7 +286,7 @@ enum ATHLTHUniversalCoachPolicy {
         let cooldown = minutes >= 12 ? 180 : 60
         let available = minutes * 60 - warmup - cooldown
         add(tr("Easy warm-up", "Rolig oppvarming"), seconds: warmup, phase: .warmup, walking: !experienced, rpe: 2)
-        if speedFocus && experienced && available >= 480 {
+        if speedFocus && experienced && evidence?.reviewBeforeExtending != true && available >= 480 {
             let repeats = min(4, available / 180)
             for _ in 0..<repeats {
                 add(tr("Controlled faster running", "Kontrollert fartsdrag"), seconds: 60, phase: .main, walking: false, rpe: 6)
@@ -1872,7 +1889,10 @@ final class AIProgramService {
             if let evidence, evidence.longestDistanceMeters > 0, distance > evidence.longestDistanceMeters {
                 penalty += Int(min(100, (distance / evidence.longestDistanceMeters - 1) * 100))
             }
-            if evidence?.hasRegularExposure != true && ATHLTHUniversalCoachPolicy.isDemanding(workout.resolvedWorkoutBlocks) {
+            let higherEffort = workout.resolvedWorkoutBlocks.contains {
+                ($0.targetEffortRPE ?? 0) >= 6 || ($0.targetHeartRateZone ?? 0) >= 4
+            }
+            if (evidence?.hasRegularExposure != true || evidence?.reviewBeforeExtending == true) && higherEffort {
                 penalty += 70
             }
             return penalty

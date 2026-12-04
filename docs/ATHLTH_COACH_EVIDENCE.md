@@ -83,3 +83,7 @@ Policy version: 2026.12.v5. Scope: general exercise planning for adults, not dia
 ## Completed running review
 
 - The own recorded run detail can now use an opt-in local comparison against the preceding 28 days of earlier same-environment recordings. Duplicate IDs, future and overlapping workouts, missing environment and invalid values are excluded from comparison. Time and distance are descriptive exposure, not pace-adjusted fitness, fatigue, readiness or injury risk; no automatic edits. This path avoids a remote Coach request when local review is available. No additional HealthKit query or Home refresh.
+
+## Shared completed-run comparison in planning
+
+- If the latest recorded run in the last 48 hours exceeds earlier duration or distance and at least two earlier same-environment observations exist, newly composed running recipes use the earlier duration ceiling and omit faster intervals; higher-effort library candidates receive a ranking penalty. This is a conservative product heuristic, not a proven recovery window, clinical threshold, or guarantee of safety. The 48-hour window does not mean the athlete is recovered after it expires. No extra health refresh or automatic plan change. Library candidate ranking remains advisory.

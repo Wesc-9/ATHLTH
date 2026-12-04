@@ -67,6 +67,16 @@ enum ATHLTHCoachRunningIntelligence {
             fartherThanPrevious: farthest.flatMap { previous in current.validDistance.map { $0 > previous } } ?? false)
     }
 
+    /// Same comparison as the completed-run detail. A recent single-session
+    /// high prompts review, not a diagnosis or a validated recovery interval.
+    static func recentExposureReview(history: [Exposure], now: Date = Date()) -> ExposureReview? {
+        guard let latest = history.filter({ $0.valid && $0.end <= now }).max(by: { $0.end < $1.end }),
+              latest.end >= now.addingTimeInterval(-48 * 3600),
+              let result = review(current: latest, history: history, now: now),
+              result.previousRuns >= 2 else { return nil }
+        return result
+    }
+
     struct RecentRun: Encodable, Equatable {
         let title: String
         let daysAgo: Int
