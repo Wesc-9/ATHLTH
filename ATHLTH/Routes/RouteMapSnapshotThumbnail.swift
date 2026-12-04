@@ -1,5 +1,6 @@
 import ImageIO
 import MapKit
+import Supabase
 import SwiftUI
 import UIKit
 
@@ -812,48 +813,63 @@ struct GhostReplayRouteThumbnail: View {
 }
 
 
-/// Local route covers are account-scoped; never upload a private route photo
-/// or expose it to another account as a side effect of choosing a picture.
+/// Route covers use a private bucket with read access governed by the route's
+/// current community visibility. Only the moderated publisher may upload.
 @MainActor
 enum ATHLTHRoutePreviewCoverStore {
     static let didChange = Notification.Name("ATHLTHRoutePreviewCoverDidChange")
 
-    private static func file(accountID: UUID, routeID: UUID) throws -> URL {
-        let root = try FileManager.default.url(
+    private static func path(ownerID: UUID, routeID: UUID) -> String {
+        "\(ownerID.uuidString.lowercased())/\(routeID.uuidString.lowercased()).jpg"
+    }
+
+    private static func legacyFile(accountID: UUID, routeID: UUID) -> URL? {
+        guard let root = try? FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask,
-            appropriateFor: nil, create: true
-        )
+            appropriateFor: nil, create: false
+        ) else { return nil }
         return root.appendingPathComponent("RoutePreviewCovers", isDirectory: true)
             .appendingPathComponent(accountID.uuidString, isDirectory: true)
             .appendingPathComponent(routeID.uuidString + ".jpg")
     }
 
-    static func image(accountID: UUID, routeID: UUID) -> UIImage? {
-        guard let url = try? file(accountID: accountID, routeID: routeID) else { return nil }
-        return UIImage(contentsOfFile: url.path)
+    static func legacyData(accountID: UUID, routeID: UUID) -> Data? {
+        guard let file = legacyFile(accountID: accountID, routeID: routeID) else { return nil }
+        return try? Data(contentsOf: file)
     }
 
-    static func save(_ data: Data, accountID: UUID, routeID: UUID) throws {
+    static func image(ownerID: UUID, routeID: UUID) async -> UIImage? {
+        guard let data = try? await SupabaseEnvironment.client.storage
+            .from("route-covers")
+            .download(path: path(ownerID: ownerID, routeID: routeID)),
+              !Task.isCancelled else { return nil }
+        return UIImage(data: data)
+    }
+
+    static func save(_ data: Data, accountID: UUID, routeID: UUID) async throws {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 640
+                kCGImageSourceThumbnailMaxPixelSize: 960
               ] as CFDictionary),
-              let jpeg = UIImage(cgImage: thumbnail).jpegData(compressionQuality: 0.82)
+              let jpeg = UIImage(cgImage: thumbnail).jpegData(compressionQuality: 0.85)
         else { throw CocoaError(.fileReadCorruptFile) }
-        let url = try file(accountID: accountID, routeID: routeID)
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+        _ = try await ATHLTHPublicImagePublisher.publish(
+            jpegData: jpeg, purpose: .routeCover, entityID: routeID
         )
-        try jpeg.write(to: url, options: [.atomic, .completeFileProtection])
+        if let file = legacyFile(accountID: accountID, routeID: routeID) {
+            try? FileManager.default.removeItem(at: file)
+        }
         NotificationCenter.default.post(name: didChange, object: nil)
     }
 
-    static func remove(accountID: UUID, routeID: UUID) throws {
-        let url = try file(accountID: accountID, routeID: routeID)
-        if FileManager.default.fileExists(atPath: url.path) {
-            try FileManager.default.removeItem(at: url)
+    static func remove(accountID: UUID, routeID: UUID) async throws {
+        _ = try await SupabaseEnvironment.client.storage.from("route-covers")
+            .remove(paths: [path(ownerID: accountID, routeID: routeID)])
+        if let file = legacyFile(accountID: accountID, routeID: routeID),
+           FileManager.default.fileExists(atPath: file.path) {
+            try FileManager.default.removeItem(at: file)
         }
         NotificationCenter.default.post(name: didChange, object: nil)
     }
@@ -864,14 +880,29 @@ struct ATHLTHRoutePreviewCover: View {
     let route: TrainingRoute
     @State private var image: UIImage?
     @State private var loadedKey: String?
+    @State private var refreshID = UUID()
 
-    private var key: String { "\(session.profile.userID)-\(route.id)" }
+    private var ownerID: UUID { route.sharedSourceOwnerID ?? route.ownerID }
+    private var routeID: UUID { route.sharedSourceRouteID ?? route.id }
+    private var key: String {
+        "\(session.profile.userID)-\(ownerID)-\(routeID)-\(route.visibility.rawValue)-\(refreshID)"
+    }
 
-    private func reload() {
-        image = ATHLTHRoutePreviewCoverStore.image(
-            accountID: session.profile.userID, routeID: route.id
-        )
-        loadedKey = key
+    private func reload() async {
+        let request = key
+        let account = session.profile.userID
+        let owner = ownerID
+        let id = routeID
+        image = nil
+        loadedKey = nil
+        var result = await ATHLTHRoutePreviewCoverStore.image(ownerID: owner, routeID: id)
+        guard !Task.isCancelled, request == key else { return }
+        if result == nil, owner == account,
+           let data = ATHLTHRoutePreviewCoverStore.legacyData(accountID: account, routeID: id) {
+            result = UIImage(data: data)
+        }
+        image = result
+        loadedKey = request
     }
 
     var body: some View {
@@ -883,10 +914,11 @@ struct ATHLTHRoutePreviewCover: View {
             }
         }
         .frame(width: 78, height: 72)
+        .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 13))
-        .task(id: key) { reload() }
+        .task(id: key) { await reload() }
         .onReceive(NotificationCenter.default.publisher(for: ATHLTHRoutePreviewCoverStore.didChange)) { _ in
-            reload()
+            refreshID = UUID()
         }
         .accessibilityHidden(true)
     }
