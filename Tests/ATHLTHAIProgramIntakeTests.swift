@@ -2,6 +2,20 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHAIProgramIntakeTests: XCTestCase {
+    func testCoachEvidenceRegistryIsVersionedAndOnlyReviewedPrinciplesAreRanked() {
+        let sources = ATHLTHUniversalCoachPolicy.evidenceSources
+        XCTAssertFalse(ATHLTHUniversalCoachPolicy.evidenceVersion.isEmpty)
+        XCTAssertFalse(ATHLTHUniversalCoachPolicy.evidenceReviewedOn.isEmpty)
+        XCTAssertEqual(Set(sources.map(\.id)).count, sources.count)
+        XCTAssertTrue(sources.contains { $0.id == "acsm-rt-2026" })
+        XCTAssertTrue(sources.contains { $0.id == "running-exposure-2025" })
+        for source in sources {
+            XCTAssertTrue(source.url.hasPrefix("https://"))
+            XCTAssertFalse(source.limitation.isEmpty)
+            XCTAssertTrue(ATHLTHUniversalCoachPolicy.rankingContext.contains(source.principle))
+        }
+    }
+
     func testExplicitMuscleCoverageDistinguishesSelectedPrimaryGroups() {
         let target: Set<String> = ["Chest", "Back", "Arms"]
         XCTAssertEqual(ATHLTHUniversalCoachPolicy.selectedMuscleMatches("pectoralis major", groups: target), ["Chest"])
