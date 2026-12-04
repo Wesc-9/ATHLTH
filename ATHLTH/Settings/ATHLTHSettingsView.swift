@@ -60,7 +60,7 @@ private enum ATHLTHSettingsCategory: String, CaseIterable, Identifiable {
         case .app: return "app språk language engelsk norsk måleenheter measurements units tid time format widget widgets lock screen siri"
         case .membership: return "medlemskap premium athlth plus abonnement billing betal kjøp purchase restore subscription trial"
         case .privacy: return "privacy personvern rettigheter vilkår terms policy legal"
-        case .developer: return "utvikler developer support diagnostics diagnostikk debug usage ai lab control center"
+        case .developer: return "utvikler developer support diagnostics diagnostikk debug usage ai lab design kort control center"
         }
     }
 }
@@ -1658,6 +1658,28 @@ settingsSection("Account") {
 
     @ViewBuilder
     private var developerSettingsSections: some View {
+        if session.signedIn && session.currentRole == .owner {
+            settingsSection("Developer Tools") {
+                PremiumSettingsCard {
+                    NavigationLink {
+                        ATHLTHDesignLabView()
+                    } label: {
+                        PremiumSettingsRow(
+                            icon: "square.stack.3d.up",
+                            title: "ATHLTH Design Lab",
+                            subtitle: ATHLTHLocalization.choose(
+                                english: "21 interactive design examples · owner only",
+                                norwegian: "21 interaktive designeksempler · kun eier"
+                            )
+                        ) {
+                            Image(systemName: "chevron.right")
+                                .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
 if session.currentRole.canAccessControlCenter {
                         settingsSection("Support") {
                             PremiumSettingsCard {
