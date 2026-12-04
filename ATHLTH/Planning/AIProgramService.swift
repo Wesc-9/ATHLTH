@@ -260,6 +260,35 @@ enum ATHLTHUniversalCoachPolicy {
         var hasRegularExposure: Bool { completed >= 4 && longestMinutes >= 20 }
     }
 
+    enum PlanWeekPhase: Equatable { case foundation, build, lighter }
+    static func phase(week: Int, totalWeeks: Int) -> PlanWeekPhase {
+        guard totalWeeks >= 4 else { return .build }
+        if (week + 1).isMultiple(of: 4) { return .lighter }
+        return week == 0 ? .foundation : .build
+    }
+
+    /// No fabricated load progression. Keep the same movements, and use
+    /// one fewer working set/round in lighter weeks. Do not mutate library
+    /// recipes or independently authored individual-set prescriptions.
+    static func reducedStrengthBlocks(_ blocks: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
+        var result = blocks
+        for index in result.indices {
+            if let rounds = result[index].groupRounds,
+               let kind = result[index].groupKind,
+               [WorkoutBlockGroupKind.circuit, .superset, .emom].contains(kind) {
+                result[index].groupRounds = max(1, rounds - 1)
+            } else if result[index].groupKind == .amrap,
+                      let clock = result[index].groupClockSeconds, clock >= 180 {
+                result[index].groupClockSeconds = max(180, clock - 60)
+            } else if result[index].kind == .exercise, result[index].groupID == nil,
+                      result[index].individualSetTargets?.isEmpty != false,
+                      let count = result[index].setCount {
+                result[index].setCount = max(1, count - 1)
+            }
+        }
+        return result
+    }
+
     static func aerobicBudget(requested: Int, evidence: AerobicEvidence?, week: Int = 0) -> Int {
         let base = min(max(5, requested), max(5, evidence?.planningLongestMinutes ?? 15))
         // A proposed future workout is not new completed evidence.
@@ -814,6 +843,12 @@ enum ATHLTHCoachScheduleVariety {
     static func position(key: Int, startWeekday: Int) -> Int {
         let day = (key - 1) % 7 + 1
         return ((key - 1) / 7) * 7 + (day - startWeekday + 7) % 7
+    }
+
+    static func secondaryMuscleKeys(_ blocks: [WorkoutTemplateBlock]) -> Set<String> {
+        Set(blocks.filter { $0.kind == .exercise }.flatMap {
+            ($0.exerciseSnapshot?.secondaryMuscles ?? []).map(ATHLTHExerciseReferenceResolver.key)
+        }.filter { !$0.isEmpty })
     }
 
     static func muscleKeys(_ blocks: [WorkoutTemplateBlock]) -> Set<String> {
@@ -1384,6 +1419,45 @@ final class AIProgramService {
                 ? .strength : actual
         }
         let strengthIntent = ATHLTHUniversalCoachPolicy.intent(goal: trainingGoal + " " + sessionGoal)
+        let locked = Set(request.existingDays.filter { !$0.existingSessions.isEmpty }.map {
+            ($0.weekNumber - 1) * 7 + $0.dayIndex
+        })
+        let chosenByWeek = (0..<request.weekCount).map { week -> Set<Int> in
+            if let selectedDateKeys {
+                return Set((1...7).filter { selectedDateKeys.contains(week * 7 + $0) })
+            }
+            let available = allowedDays.sorted().filter { request.mode != "complete" || !locked.contains(week * 7 + $0) }
+            let already = request.mode == "complete" ? (1...7).filter { locked.contains(week * 7 + $0) }.count : 0
+            let count = min(available.count, max(0, request.sessionsPerWeek - already))
+            let rotated = request.varyWeeks && !available.isEmpty
+                ? Array(available.dropFirst(week % available.count)) + Array(available.prefix(week % available.count))
+                : available
+            return Set(rotated.prefix(count))
+        }
+        let chosenKeys = Set(chosenByWeek.enumerated().flatMap { week, days in days.map { week * 7 + $0 } })
+        guard chosenByWeek.allSatisfy({ $0.isSubset(of: allowedDays) && $0.count <= request.sessionsPerWeek }),
+              selectedDateKeys.map({ $0 == chosenKeys }) ?? true,
+              chosenKeys.isDisjoint(with: locked.subtracting(replacingDateKeys)) || request.mode != "complete"
+        else { throw AIProgramError.invalidRequest }
+        let slots = chosenKeys.count
+        var kindCounts: [ATHLTHCoachMode: Int] = [:]
+        let existingModes = plannedModesByDate.isEmpty
+            ? plannedKindsByDate.mapValues { $0.compactMap { ATHLTHCoachMode(rawValue: $0.rawValue) } }
+            : plannedModesByDate
+        for (key, kinds) in existingModes where !replacingDateKeys.contains(key) {
+            for kind in kinds {
+                let counted = kind == .circuit && distributed[.circuit] == nil && distributed[.strength] != nil ? ATHLTHCoachMode.strength : kind
+                kindCounts[counted, default: 0] += 1
+            }
+        }
+        let quotas = ATHLTHCoachModeAllocation.remaining(weights: distributed, existing: kindCounts, slots: slots)
+        guard slots > 0 else {
+            return AIProgramDraft(title: ATHLTHLocalization.choose(english: "No additional workouts", norwegian: "Ingen flere økter"), summary: "",
+                weeks: (0..<request.weekCount).map { week in
+                    AIProgramDraftWeek(weekNumber: week + 1, title: "\(week + 1)",
+                        days: (1...7).map { AIProgramDraftDay(dayIndex: $0, title: "", sessions: []) })
+                })
+        }
 
         func accepts(_ workout: PlannedSession) -> Bool {
             let kind = workout.kind
@@ -1398,7 +1472,13 @@ final class AIProgramService {
             }
             let blocks = workout.resolvedWorkoutBlocks
             guard !blocks.isEmpty,
-                  ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, ids: availableIDs) else { return false }
+                  ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, ids: availableIDs),
+                  ATHLTHPlanDraftValidator.nativeBlockIssues(blocks).isEmpty else { return false }
+            if !request.aiChoosesDuration {
+                guard let estimate = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks,
+                    defaultActivity: kind == .walking ? .walking : .running),
+                    estimate <= Double(minutes * 60) else { return false }
+            }
             for block in blocks {
                 let name = ATHLTHExerciseReferenceResolver.key(block.title)
                 if excluded.contains(where: { !$0.isEmpty && name.contains($0) }) { return false }
@@ -1830,7 +1910,7 @@ final class AIProgramService {
         }
         if !distributed.isEmpty {
             var balanced: [PlannedSession] = []
-            let kinds = distributed.keys.sorted { $0.rawValue < $1.rawValue }
+            let kinds = quotas.keys.filter { quotas[$0, default: 0] > 0 }.sorted { $0.rawValue < $1.rawValue }
             for kind in kinds {
                 let compatible = candidates.filter { quotaMode($0) == kind }
                 guard !compatible.isEmpty else { throw LocalPlanningRecipeError.missingMode(kind.title) }
@@ -1853,7 +1933,8 @@ final class AIProgramService {
         try Task.checkCancellation()
         // A model may return only its first few preferences. Keep all
         // validated alternatives so the scheduler can avoid repetition.
-        let rankedOrder = ranked ?? []
+        var seenRank = Set<Int>()
+        let rankedOrder = (ranked ?? []).filter { candidates.indices.contains($0) && seenRank.insert($0).inserted }
         let order = rankedOrder + candidates.indices.filter { !rankedOrder.contains($0) }
         let selected = order.map { candidates[$0] }
         let start = ISO8601DateFormatter().date(from: request.startDate) ?? Date()
@@ -1876,6 +1957,9 @@ final class AIProgramService {
             workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise || $0.kind == .run }.map(\.title)
         }
         let candidateMuscles = selected.map { ATHLTHCoachScheduleVariety.muscleKeys($0.resolvedWorkoutBlocks) }
+        let secondaryMuscles = selected.enumerated().map { index, workout in
+            ATHLTHCoachScheduleVariety.secondaryMuscleKeys(workout.resolvedWorkoutBlocks).subtracting(candidateMuscles[index])
+        }
         let candidateModes = selected.map(quotaMode)
         let candidateMethods = selected.map { $0.resolvedWorkoutBlocks.compactMap(\.groupKind).first }
         let candidateDemand = selected.map { ATHLTHUniversalCoachPolicy.isDemanding($0.resolvedWorkoutBlocks) }
@@ -1908,40 +1992,15 @@ final class AIProgramService {
         let familiarityBonuses = candidateNames.map { names in
             min(12, names.filter { familiarNames.contains(ATHLTHExerciseReferenceResolver.key($0)) }.count * 4)
         }
-        let locked = Set(request.existingDays.filter { !$0.existingSessions.isEmpty }.map {
-            ($0.weekNumber - 1) * 7 + $0.dayIndex
-        })
         let daysEN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
         let daysNO = ["Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag", "Lørdag", "Søndag"]
-        var kindCounts: [ATHLTHCoachMode: Int] = [:]
-        let existingModes = plannedModesByDate.isEmpty
-            ? plannedKindsByDate.mapValues { $0.compactMap { ATHLTHCoachMode(rawValue: $0.rawValue) } }
-            : plannedModesByDate
-        for (key, kinds) in existingModes where !replacingDateKeys.contains(key) {
-            for kind in kinds {
-                let counted = kind == .circuit && distributed[.circuit] == nil && distributed[.strength] != nil ? ATHLTHCoachMode.strength : kind
-                kindCounts[counted, default: 0] += 1
-            }
-        }
-        let slots = selectedDateKeys?.count ?? request.weekCount * request.sessionsPerWeek
-        let quotas = ATHLTHCoachModeAllocation.remaining(weights: distributed,
-            existing: kindCounts, slots: slots)
         var generatedCounts: [ATHLTHCoachMode: Int] = [:]
         var previousKind: ATHLTHCoachMode?
         var weeks: [AIProgramDraftWeek] = []
         for week in 0..<request.weekCount {
-            let chosen: Set<Int>
-            if let selectedDateKeys {
-                chosen = Set((1...7).filter { selectedDateKeys.contains(week * 7 + $0) })
-            } else {
-                let available = allowedDays.sorted().filter { request.mode != "complete" || !locked.contains(week * 7 + $0) }
-                let already = request.mode == "complete" ? (1...7).filter { locked.contains(week * 7 + $0) }.count : 0
-                let count = min(available.count, max(0, request.sessionsPerWeek - already))
-                let rotated = request.varyWeeks && !available.isEmpty
-                    ? Array(available.dropFirst(week % available.count)) + Array(available.prefix(week % available.count))
-                    : available
-                chosen = Set(rotated.prefix(count))
-            }
+            try Task.checkCancellation()
+            let chosen = chosenByWeek[week]
+            let phase = ATHLTHUniversalCoachPolicy.phase(week: week, totalWeeks: request.weekCount)
             let chronologicalDays = (1...7).sorted {
                 position(week * 7 + $0) < position(week * 7 + $1)
             }
@@ -1955,11 +2014,15 @@ final class AIProgramService {
                     let index = eligibleIndices.min { lhs, rhs in
                         func score(_ index: Int) -> Int {
                             let workout = selected[index]
-                            return index * 2 + runLoadPenalty[index] - goalBonuses[index] - familiarityBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
+                            let phasePenalty = phase == .build ? 0 :
+                                (candidateDemand[index] ? 45 : 0) + (composedIDs.contains(workout.id) ? 0 : 12)
+                            return phasePenalty + index * 2 + runLoadPenalty[index] - goalBonuses[index] - familiarityBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
                                     at: datePosition, history: muscleHistory)
+                                + ATHLTHCoachScheduleVariety.musclePenalty(secondaryMuscles[index],
+                                    at: datePosition, history: muscleHistory) / 3
                                 + ATHLTHUniversalCoachPolicy.methodPenalty(candidateMethods[index], intent: strengthIntent, minutes: minutes)
                                 - ATHLTHUniversalCoachPolicy.methodPreferenceBonus(candidateMethods[index], goal: sessionGoal)
                                 + ATHLTHUniversalCoachPolicy.nearbyDemandPenalty(
@@ -1990,24 +2053,17 @@ final class AIProgramService {
                     workout.workoutBlocks = source.resolvedWorkoutBlocks
                     workout.workoutCategory = source.workoutCategory
                     if composedIDs.contains(source.id), workout.kind == .strength,
-                       (week + 1).isMultiple(of: 4), var blocks = workout.workoutBlocks {
-                        for index in blocks.indices {
-                            if let rounds = blocks[index].groupRounds,
-                               blocks[index].groupKind == .circuit || blocks[index].groupKind == .superset || blocks[index].groupKind == .emom {
-                                blocks[index].groupRounds = max(1, rounds - 1)
-                            } else if blocks[index].groupKind == .amrap, let clock = blocks[index].groupClockSeconds {
-                                blocks[index].groupClockSeconds = max(180, clock - 60)
-                            } else if blocks[index].kind == .exercise, let count = blocks[index].setCount {
-                                blocks[index].setCount = max(1, count - 1)
-                            }
-                        }
+                       phase != .build, var blocks = workout.workoutBlocks {
+                        blocks = ATHLTHUniversalCoachPolicy.reducedStrengthBlocks(blocks)
                         let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks).map { Int(ceil($0 / 60)) } ?? workout.durationMinutes
                         let title = workout.title
                         let route = workout.routeID
                         ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title,
                             routeID: route, estimatedMinutes: duration, to: &workout)
                         workout.notes = (workout.notes ?? "") + "\n" +
-                            ATHLTHLocalization.choose(english: "Recovery week: reduce sets and keep loads comfortable.", norwegian: "Roligere uke: færre sett og komfortabel belastning.")
+                            (phase == .foundation
+                             ? ATHLTHLocalization.choose(english: "Foundation week: fewer working sets or rounds.", norwegian: "Grunnlagsuke: færre arbeidssett eller runder.")
+                             : ATHLTHLocalization.choose(english: "Recovery week: reduce sets and keep loads comfortable.", norwegian: "Roligere uke: færre sett og komfortabel belastning."))
                     }
                     // Never inflate a continuous workout to fill the requested
                     // time. Rebuild only Coach's own running recipe on lighter
@@ -2041,7 +2097,13 @@ final class AIProgramService {
                 title: ATHLTHLocalization.choose(english: "Week \(week + 1)", norwegian: "Uke \(week + 1)"), days: days.sorted { $0.dayIndex < $1.dayIndex }))
         }
         let draft = AIProgramDraft(title: ATHLTHLocalization.choose(english: "Coach training plan", norwegian: "Treningsplan fra Coach"),
-            summary: ATHLTHLocalization.choose(english: "Based on existing library workouts.", norwegian: "Basert på økter fra biblioteket."), weeks: weeks)
+            summary: ATHLTHLocalization.choose(english: "Library and Coach-composed workouts selected for your goals and time.", norwegian: "Bibliotekøkter og egenkomponerte økter valgt ut fra mål og tid."), weeks: weeks)
+        guard draft.sessionCount == slots,
+              quotas.allSatisfy({ generatedCounts[$0.key, default: 0] == $0.value }),
+              draft.weeks.flatMap(\.days).flatMap(\.sessions).allSatisfy({ item in
+                  guard let workout = item.authoredWorkout else { return false }
+                  return accepts(workout) && executable(workout)
+              }) else { throw AIProgramError.invalidProgram }
         guard ATHLTHPlanDraftValidator.issues(in: draft, expectedWeeks: request.weekCount,
             allowedDayIndexes: allowedDays, maximumSessionsPerWeek: request.sessionsPerWeek,
             requireFullWeeks: true, requireExecutableWorkouts: true).isEmpty else { throw AIProgramError.invalidProgram }

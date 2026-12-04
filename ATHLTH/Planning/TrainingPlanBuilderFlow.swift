@@ -5366,8 +5366,20 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 .foregroundStyle(ATHLTHTrainDesign.ink)
             Text(ATHLTHLocalization.choose(english: "Estimated \(workout.durationMinutes) min", norwegian: "Estimert \(workout.durationMinutes) min"))
                 .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
-            Text(ATHLTHUniversalCoachPolicy.reviewExplanation(mode: ATHLTHCoachMode.classify(blocks: workout.blocks, kind: workout.kind)))
+            DisclosureGroup(ATHLTHLocalization.choose(english: "Why this workout?", norwegian: "Hvorfor denne økten?")) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(ATHLTHUniversalCoachPolicy.reviewExplanation(mode: ATHLTHCoachMode.classify(blocks: workout.blocks, kind: workout.kind)))
+                    if let method = workout.blocks.compactMap(\.groupKind).first {
+                        Text(ATHLTHLocalization.choose(english: "Method: ", norwegian: "Treningsmetode: ") + method.title)
+                    }
+                    let muscles = ATHLTHCoachScheduleVariety.muscleKeys(workout.blocks)
+                    if !muscles.isEmpty {
+                        Text(ATHLTHLocalization.choose(english: "Primary muscle metadata: ", norwegian: "Registrerte primære muskler: ") + muscles.sorted().joined(separator: ", "))
+                    }
+                }
                 .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+            .font(.subheadline.weight(.medium)).tint(ATHLTHTrainDesign.bronze)
             ForEach(ATHLTHWorkoutTimelinePresentation.sections(for: workout.blocks)) { section in
                 Label(section.phase.title, systemImage: section.phase.symbol)
                     .font(.caption.weight(.semibold))

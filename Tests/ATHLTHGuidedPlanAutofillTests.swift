@@ -150,6 +150,25 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertNil(policy.shorterReviewDuration(10))
     }
 
+    func testCoachPeriodizationAndNativeTargetValidation() {
+        let policy = ATHLTHUniversalCoachPolicy.self
+        XCTAssertEqual(policy.phase(week: 0, totalWeeks: 12), .foundation)
+        XCTAssertEqual(policy.phase(week: 3, totalWeeks: 12), .lighter)
+        XCTAssertEqual(policy.phase(week: 7, totalWeeks: 12), .lighter)
+        XCTAssertEqual(policy.phase(week: 4, totalWeeks: 12), .build)
+        XCTAssertEqual(policy.phase(week: 0, totalWeeks: 1), .build)
+        var block = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: "Squat",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 8, durationSeconds: nil,
+            targetWeightKilograms: 20, loadNote: nil, notes: nil, phase: .main)
+        block.setCount = 3
+        XCTAssertTrue(ATHLTHPlanDraftValidator.nativeBlockIssues([block]).isEmpty)
+        let reduced = policy.reducedStrengthBlocks([block])
+        XCTAssertEqual(reduced.first?.setCount, 2)
+        XCTAssertEqual(reduced.first?.targetWeightKilograms, 20)
+        block.targetWeightKilograms = .infinity
+        XCTAssertTrue(ATHLTHPlanDraftValidator.nativeBlockIssues([block]).contains("invalid_native_target"))
+    }
+
     func testCoachNativeCircuitUsesRoundsInsteadOfMultiplyingSets() {
         let stations = (1...3).map { i -> WorkoutTemplateBlock in
             var block = WorkoutTemplateBlock(sequence: i, kind: .exercise, title: "Station \(i)",

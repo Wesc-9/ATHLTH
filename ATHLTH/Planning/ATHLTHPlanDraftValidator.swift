@@ -80,7 +80,7 @@ enum ATHLTHPlanDraftValidator {
                     }
                     if requireExecutableWorkouts {
                         let authored = workout.authoredWorkout?.resolvedWorkoutBlocks ?? []
-                        issues.append(contentsOf: timedGroupIssues(authored))
+                        issues.append(contentsOf: nativeBlockIssues(authored))
                         let isStrength = workout.kind == "strength"
                         let isCardio = workout.kind == "running" ||
                             workout.kind == "walking"
@@ -156,6 +156,33 @@ enum ATHLTHPlanDraftValidator {
             }
         }
 
+        return Array(Set(issues)).sorted()
+    }
+
+    /// Reject malformed values before timeline expansion or scheduling.
+    static func nativeBlockIssues(_ blocks: [WorkoutTemplateBlock]) -> [String] {
+        var issues = timedGroupIssues(blocks)
+        if blocks.count > 200 { issues.append("too_many_blocks") }
+        for block in blocks {
+            if block.durationSeconds.map({ !$0.isFinite || $0 <= 0 || $0 > 21600 }) == true ||
+                block.distanceMeters.map({ !$0.isFinite || $0 <= 0 }) == true ||
+                block.targetWeightKilograms.map({ !$0.isFinite || $0 < 0 }) == true ||
+                block.repetitions.map({ !(1...1000).contains($0) }) == true ||
+                block.setCount.map({ !(1...30).contains($0) }) == true ||
+                block.groupRounds.map({ !(1...60).contains($0) }) == true ||
+                block.targetEffortRPE.map({ !(1...10).contains($0) }) == true {
+                issues.append("invalid_native_target")
+            }
+            if (block.groupKind == nil) != (block.groupID == nil) {
+                issues.append("invalid_group_identity")
+            }
+        }
+        for id in Set(blocks.compactMap(\.groupID)) {
+            let members = blocks.filter { $0.groupID == id }
+            if let first = members.first, members.contains(where: {
+                $0.groupKind != first.groupKind || $0.groupRounds != first.groupRounds
+            }) { issues.append("inconsistent_group_targets") }
+        }
         return Array(Set(issues)).sorted()
     }
 
