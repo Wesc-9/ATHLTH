@@ -337,6 +337,10 @@ final class PublicTrailDiscoveryStore:
 
     private var lastRefreshAt: Date?
     private var lastCenter: CLLocation?
+    private var refreshTask: Task<Void, Never>?
+    private var refreshGeneration: UInt64 = 0
+    private var refreshKey: String?
+    private var refreshIsViewport = false
 
     private let refreshInterval:
         TimeInterval = 10 * 60
@@ -357,6 +361,46 @@ final class PublicTrailDiscoveryStore:
         radiusKilometers: Double = 12,
         force: Bool = false
     ) async {
+        guard CLLocationCoordinate2DIsValid(location.coordinate), radiusKilometers.isFinite else { return }
+        let key = "\(location.coordinate.latitude)|\(location.coordinate.longitude)|\(radiusKilometers)"
+        await runRefresh(key: key, viewport: false) {
+            await self.refreshNearImpl(near: location, radiusKilometers: radiusKilometers, force: force)
+        }
+    }
+
+    private func runRefresh(key: String, viewport: Bool, operation: @escaping @MainActor () async -> Void) async {
+        if let task = refreshTask {
+            if refreshKey == key || (!viewport && refreshIsViewport) {
+                await task.value
+                return
+            }
+            task.cancel()
+        }
+        refreshGeneration &+= 1
+        let generation = refreshGeneration
+        refreshKey = key
+        refreshIsViewport = viewport
+        let task = Task { @MainActor in await operation() }
+        refreshTask = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        if refreshGeneration == generation {
+            refreshTask = nil
+            refreshKey = nil
+            refreshIsViewport = false
+            isLoading = false
+        }
+    }
+
+    private func refreshNearImpl(
+        near location: CLLocation,
+        radiusKilometers: Double,
+        force: Bool
+    ) async {
+        let generation = refreshGeneration
         guard CLLocationCoordinate2DIsValid(
             location.coordinate
         ),
@@ -388,32 +432,12 @@ final class PublicTrailDiscoveryStore:
             return
         }
 
-        if isLoading {
-            // Home may have started an overlapping request just before the
-            // user opened Explore. Wait for that request instead of silently
-            // dropping Explore's initial load. If Home was cancelled, retry.
-            for _ in 0..<100 {
-                guard !Task.isCancelled else { return }
-                guard isLoading else { break }
-                do {
-                    try await Task.sleep(for: .milliseconds(250))
-                } catch {
-                    return
-                }
-            }
-            guard !isLoading, !Task.isCancelled else { return }
-            if !force,
-               !trails.isEmpty,
-               let lastCenter,
-               location.distance(from: lastCenter) < movementThreshold {
-                return
-            }
-        }
+        guard !Task.isCancelled, refreshGeneration == generation else { return }
 
         isLoading = true
         errorMessage = nil
         defer {
-            isLoading = false
+            if refreshGeneration == generation { isLoading = false }
         }
 
         do {
@@ -491,6 +515,18 @@ final class PublicTrailDiscoveryStore:
         in region: MKCoordinateRegion,
         force: Bool = true
     ) async {
+        guard CLLocationCoordinate2DIsValid(region.center) else { return }
+        let key = "viewport|\(region.center.latitude)|\(region.center.longitude)|\(region.span.latitudeDelta)|\(region.span.longitudeDelta)"
+        await runRefresh(key: key, viewport: true) {
+            await self.refreshRegionImpl(in: region, force: force)
+        }
+    }
+
+    private func refreshRegionImpl(
+        in region: MKCoordinateRegion,
+        force: Bool
+    ) async {
+        let generation = refreshGeneration
         guard CLLocationCoordinate2DIsValid(region.center),
               region.span.latitudeDelta.isFinite,
               region.span.longitudeDelta.isFinite,
@@ -505,30 +541,17 @@ final class PublicTrailDiscoveryStore:
         )
         let radius = center.distance(from: corner) / 1000
         if radius <= 19 {
-            await refresh(near: center, radiusKilometers: max(3, radius + 1), force: force)
+            await refreshNearImpl(near: center, radiusKilometers: max(3, radius + 1), force: force)
             return
         }
         if trails.isEmpty {
             await restoreCached(near: center, radiusKilometers: radius)
         }
-        // A Home request can still be finishing as Explore opens. Wait
-        // for it, then fetch the *selected viewport* instead of dropping
-        // this request and leaving the new map area blank.
-        if isLoading {
-            for _ in 0..<100 {
-                if !isLoading || Task.isCancelled { break }
-                do {
-                    try await Task.sleep(for: .milliseconds(250))
-                } catch {
-                    return
-                }
-            }
-            guard !isLoading, !Task.isCancelled else { return }
-        }
+        guard !Task.isCancelled, refreshGeneration == generation else { return }
 
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        defer { if refreshGeneration == generation { isLoading = false } }
 
         let tileRadius = min(20.0, max(12.0, radius / 2 + 2))
         let lat = region.span.latitudeDelta / 4
@@ -554,7 +577,7 @@ final class PublicTrailDiscoveryStore:
             var values: [PublicTrailDiscoveryResponse] = []
             var displayedFirstBatch = false
             for await item in group {
-                if Task.isCancelled {
+                if Task.isCancelled || refreshGeneration != generation {
                     group.cancelAll()
                     break
                 }
@@ -577,7 +600,7 @@ final class PublicTrailDiscoveryStore:
             }
             return values
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, refreshGeneration == generation else { return }
         guard !responses.isEmpty else {
             if trails.isEmpty {
                 errorMessage = ATHLTHLocalization.choose(
@@ -707,6 +730,12 @@ final class PublicTrailDiscoveryStore:
     }
 
     func clear() {
+        refreshGeneration &+= 1
+        refreshTask?.cancel()
+        refreshTask = nil
+        refreshKey = nil
+        refreshIsViewport = false
+        isLoading = false
         trails = []
         lastRefreshAt = nil
         lastCenter = nil
