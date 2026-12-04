@@ -82,7 +82,7 @@ struct AIProgramGoalInput: Codable, Hashable {
 /// the same deterministic decisions. Defaults are conservative product
 /// choices, not individualized medical prescriptions or research cutoffs.
 enum ATHLTHUniversalCoachPolicy {
-    static let evidenceVersion = "2026.12.v7"
+    static let evidenceVersion = "2026.12.v8"
 
     /// Shared coarse movement classification. Muscle metadata is a fallback,
     /// not proof of joint loading or a clinical biomechanical assessment.
@@ -563,14 +563,42 @@ enum ATHLTHUniversalCoachPolicy {
         return max(15, Int(Double(minutes) * 0.8))
     }
 
-    // Reviewed 2026-12-05. Sources describe population-level evidence,
-    // not individualized prescriptions or proof of optimality.
-    // ACSM 2026: doi:10.1249/MSS.0000000000003897
-    // Cowley et al. 2026: doi:10.1007/s40279-026-02428-1
-    // ACC 2026: doi:10.1016/j.jacc.2026.09.008
-    // Recreational running observational study: doi:10.1123/ijspp.2025-0348
+    /// Only reviewed, versioned evidence enters the runtime. Discovery of a
+    /// paper is not approval; no untrusted abstracts or remote prompts are
+    /// injected into the planner. See docs/coach-evidence.md for review rules.
+    struct EvidenceSource: Equatable {
+        let id: String
+        let year: Int
+        let reference: String
+        let url: String
+        let principle: String
+        let limitation: String
+    }
+
+    static let evidenceReviewedOn = "2026-12-05"
+    static let evidenceSources: [EvidenceSource] = [
+        .init(id: "acsm-rt-2026", year: 2026, reference: "ACSM resistance training position stand",
+            url: "https://doi.org/10.1249/MSS.0000000000003897",
+            principle: "Prioritize progressive, goal-specific resistance training, appropriate load, major muscle coverage and repeatable exercises. Failure is not required.",
+            limitation: "Healthy adults; chronic training evidence does not identify a universally optimal single workout."),
+        .init(id: "advanced-rt-2026", year: 2026, reference: "Cowley et al., Sports Medicine systematic review and network meta-analysis",
+            url: "https://doi.org/10.1007/s40279-026-02428-1",
+            principle: "Advanced methods are not consistently superior for hypertrophy. Choose them for goal, experience and time rather than novelty.",
+            limitation: "Heterogeneous methods; limited direct evidence for specific formats, including supersets."),
+        .init(id: "running-exposure-2025", year: 2025, reference: "BJSM prospective cohort, 5205 runners",
+            url: "https://doi.org/10.1136/bjsports-2024-109380",
+            principle: "Review abrupt single-run distance increases against recent completed exposure; avoid assuming a safe increase.",
+            limitation: "Observational association, not an individual injury prediction or guaranteed safe threshold."),
+        .init(id: "who-activity", year: 2020, reference: "WHO physical activity guidelines",
+            url: "https://www.who.int/europe/news-room/fact-sheets/item/physical-activity",
+            principle: "Match aerobic activity and effort to current capacity; regular activity matters. Walking is a valid aerobic activity.",
+            limitation: "Weekly public-health guidance is not a prescription for one workout.")
+    ]
+
     static var rankingContext: String {
-        "Use athlete-specific goals, repeatable exercise selection, appropriate volume and intensity, and recovery between demanding sessions. ACSM 2026 supports progressive resistance training; prioritize goal-specific load and major muscle coverage, do not require failure. Advanced methods are not consistently superior to traditional sets; choose them for suitability and time. For walking and running, individualize duration and effort to recent exposure; keep easy work easy. Do not infer a safe load increase from absent evidence."
+        "Use athlete-specific goals, repeatable movements, suitable volume, intensity and recovery. Choose appropriate rather than maximal difficulty. " +
+        evidenceSources.map(\.principle).joined(separator: " ") +
+        " Keep easy work easy. Never infer medical safety or a safe load increase from absent evidence."
     }
 
     enum EndurancePreference: String, CaseIterable, Identifiable {
