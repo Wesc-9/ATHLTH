@@ -252,6 +252,7 @@ struct AIProgramBuilderView: View {
         includeStretching = saved.stretching
         showEquipmentExclusions = saved.equipmentExpanded
         showInjuryDetails = saved.injuryExpanded
+        if standaloneIntake.isComplete { applyStandaloneIntakeToRequest() }
         preview = saved.preview
         coachJourneyStage = saved.stage == .preview && saved.preview == nil ? .intake : saved.stage
         Task { @MainActor in
@@ -1617,7 +1618,7 @@ struct AIProgramBuilderView: View {
         let primary: [ATHLTHCoachMode] = [.strength, .running, .walking, .cycling, .mobility, .circuit]
         let weights = standaloneIntake.modeWeights
         let ordered = ATHLTHCoachMode.allCases.filter { weights[$0] != nil }
-        let visible: [ATHLTHCoachMode] = isSingleWorkout ? [.walking, .running, .strength] :
+        let visible: [ATHLTHCoachMode] = isSingleWorkout ? ATHLTHAIProgramIntake.singleWorkoutActivityChoices :
             (standaloneShowsAllModes ? ATHLTHCoachMode.allCases :
             primary + ordered.filter { !primary.contains($0) })
         let colors: [Color] = [ATHLTHTrainDesign.bronze, Color(red: 0.70, green: 0.59, blue: 0.40),
@@ -1756,11 +1757,7 @@ struct AIProgramBuilderView: View {
         _ location: ATHLTHAIProgramIntake.Location
     ) {
         if isSingleWorkout {
-            standaloneIntake.locations = standaloneIntake.locations.contains(location) ? [] : [location]
-            if location != .home || !standaloneIntake.locations.contains(.home) {
-                standaloneIntake.equipment.removeAll()
-            }
-            standaloneIntake.otherEquipment = ""
+            standaloneIntake.selectSingleWorkoutLocation(location)
         } else {
             toggle(location, in: &standaloneIntake.locations)
         }
