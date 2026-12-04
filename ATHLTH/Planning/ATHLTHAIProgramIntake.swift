@@ -198,6 +198,69 @@ struct ATHLTHAIProgramIntake: Equatable {
     /// Cycling has its own user-facing choice. The legacy TrainingFocus
     /// enum has no cycling case; the request context carries this explicitly.
     var includesCycling = false
+    // Explicit shared mode selection. Legacy intake callers can still use
+    // trainingTypes and includesCycling without losing their old behavior.
+    var modeWeights: [ATHLTHCoachMode: Int] = [:]
+    var method: ATHLTHCoachChatWorkoutIntake.Method? = nil
+
+    var hasStrengthSelection: Bool {
+        modeWeights.isEmpty ? trainingTypes.contains(.strength) :
+            modeWeights[.strength] != nil || modeWeights[.circuit] != nil
+    }
+
+    mutating func selectMode(_ mode: ATHLTHCoachMode, singleWorkout: Bool) {
+        if singleWorkout {
+            modeWeights = modeWeights[mode] != nil ? [:] : [mode: 100]
+        } else {
+            modeWeights = ATHLTHCoachModeAllocation.toggle(mode, in: modeWeights)
+        }
+        trainingTypes = Set(modeWeights.keys.compactMap { mode -> TrainingFocus? in
+            switch mode {
+            case .strength, .circuit: return .strength
+            case .running: return .running
+            case .walking: return .walking
+            default: return nil
+            }
+        })
+        includesCycling = modeWeights[.cycling] != nil
+        if !hasStrengthSelection {
+            muscleGroups.removeAll()
+            method = nil
+        }
+    }
+
+    var sharedModeWeights: [ATHLTHCoachMode: Int] {
+        if !modeWeights.isEmpty { return modeWeights }
+        var legacy: [ATHLTHCoachMode: Int] = [:]
+        if trainingTypes.contains(.strength) { legacy[.strength] = 1 }
+        if trainingTypes.contains(.running) { legacy[.running] = 1 }
+        if trainingTypes.contains(.walking) { legacy[.walking] = 1 }
+        if includesCycling { legacy[.cycling] = 1 }
+        return ATHLTHCoachModeAllocation.normalized(legacy)
+    }
+
+    var sharedSessionFocus: ATHLTHCoachSessionFocus {
+        guard sharedModeWeights.count == 1 else { return .automatic }
+        if sharedModeWeights[.running] != nil { return .running }
+        if sharedModeWeights[.walking] != nil { return .walking }
+        if hasStrengthSelection {
+            if muscleGroups.contains("Full body") { return .fullBody }
+            if muscleGroups.count == 1, let muscle = muscleGroups.first {
+                switch muscle {
+                case "Legs": return .lowerBody
+                case "Glutes": return .glutes
+                case "Chest": return .chest
+                case "Back": return .back
+                case "Shoulders": return .shoulders
+                case "Arms": return .arms
+                case "Core": return .core
+                default: break
+                }
+            }
+            return .strength
+        }
+        return .automatic
+    }
     var outcomes: Set<Outcome> = []
     /// Only relevant when the athlete explicitly chooses a lift target.
     var targetExerciseName = ""
@@ -245,6 +308,13 @@ struct ATHLTHAIProgramIntake: Equatable {
     }
 
     var resolvedTrainingFocus: TrainingFocus? {
+        if !modeWeights.isEmpty {
+            if modeWeights.count > 1 { return .hybrid }
+            if hasStrengthSelection { return .strength }
+            if modeWeights[.running] != nil { return .running }
+            if modeWeights[.walking] != nil { return .walking }
+            return .generalFitness
+        }
         if trainingTypes.contains(.running) && trainingTypes.contains(.strength) {
             return .hybrid
         }
@@ -254,7 +324,7 @@ struct ATHLTHAIProgramIntake: Equatable {
 
     var validationIssues: [String] {
         var issues: [String] = []
-        if trainingTypes.isEmpty && !includesCycling {
+        if modeWeights.isEmpty && trainingTypes.isEmpty && !includesCycling {
             issues.append("trainingTypes")
         }
         if outcomes.isEmpty { issues.append("outcomes") }
@@ -266,7 +336,7 @@ struct ATHLTHAIProgramIntake: Equatable {
                 issues.append("targetLiftKilograms")
             }
         }
-        if trainingTypes.contains(.strength) && muscleGroups.isEmpty {
+        if hasStrengthSelection && muscleGroups.isEmpty {
             issues.append("muscleGroups")
         }
         if experience == nil { issues.append("experience") }
@@ -381,10 +451,13 @@ struct ATHLTHAIProgramIntake: Equatable {
     }
 
     var coachContext: String {
-        let types = (trainingTypes.map(\.title) +
+        let legacyTypes = (trainingTypes.map(\.title) +
             (includesCycling ? [
                 ATHLTHLocalization.choose(english: "Cycling", norwegian: "Sykling")
             ] : [])).sorted().joined(separator: ", ")
+        let types = modeWeights.isEmpty ? legacyTypes : ATHLTHCoachMode.allCases.compactMap { mode in
+            modeWeights[mode].map { "\(mode.title) \($0)%" }
+        }.joined(separator: ", ")
         let outcomeText = outcomes.map(\.title).sorted().joined(separator: ", ")
         let muscles = muscleGroups.sorted().joined(separator: ", ")
         let locationText = locations.map(\.title).sorted().joined(separator: ", ")

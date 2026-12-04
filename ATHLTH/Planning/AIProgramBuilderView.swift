@@ -140,6 +140,8 @@ struct AIProgramBuilderView: View {
     @State private var currentSessionsPerWeek = 0
     @State private var useProfileInterests = true
     @State private var standaloneIntake = ATHLTHAIProgramIntake()
+    @State private var standaloneShowsAllModes = false
+    @State private var standaloneBikeConfirmed = false
     @State private var showingCoachExitConfirmation = false
     @State private var coachDateEdited = false
     @State private var savedProfileInjuryNotes = ""
@@ -272,7 +274,7 @@ struct AIProgramBuilderView: View {
             intake.availableDays = []
             intake.varyWeeks = true
         }
-        return !intake.trainingTypes.isEmpty || intake.includesCycling ||
+        return !intake.modeWeights.isEmpty || !intake.trainingTypes.isEmpty || intake.includesCycling ||
             !intake.outcomes.isEmpty || !intake.muscleGroups.isEmpty ||
             intake.experience != nil || intake.durationWeeks != nil ||
             intake.sessionsPerWeek != nil || intake.coachChoosesFrequency ||
@@ -638,23 +640,23 @@ struct AIProgramBuilderView: View {
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
                 Spacer()
                 Text(ATHLTHLocalization.choose(
-                    english: "Nothing is preselected",
-                    norwegian: "Ingenting er forhåndsvalgt"
+                    english: isSingleWorkout ? "One workout" : "Your plan",
+                    norwegian: isSingleWorkout ? "Én treningsøkt" : "Din treningsplan"
                 ))
                 .font(.caption)
                 .foregroundStyle(ATHLTHTrainDesign.secondary)
             }
 
             Text(ATHLTHLocalization.choose(
-                english: "Tell ATHLTH Coach what you actually need.",
-                norwegian: "Fortell ATHLTH Coach hva du faktisk trenger."))
+                english: isSingleWorkout ? "Your next workout." : "Your training, your plan.",
+                norwegian: isSingleWorkout ? "Din neste treningsøkt." : "Din trening, din plan."))
                 .font(.largeTitle)
                 .fontDesign(.serif)
                 .foregroundStyle(ATHLTHTrainDesign.ink)
 
             Text(ATHLTHLocalization.choose(
-                english: "ATHLTH Coach waits until the required choices are yours. A linked main goal is optional.",
-                norwegian: "ATHLTH Coach venter til de nødvendige valgene er dine. Et koblet hovedmål er valgfritt."))
+                english: "Choose your focus. Coach combines your goals, time, equipment and available training history.",
+                norwegian: "Velg fokus. Coach kombinerer mål, tid, utstyr og tilgjengelig treningshistorikk."))
                 .font(.subheadline)
                 .foregroundStyle(ATHLTHTrainDesign.secondary)
 
@@ -674,8 +676,8 @@ struct AIProgramBuilderView: View {
                         .font(.caption)
                         .foregroundStyle(ATHLTHTrainDesign.secondary)
                     Text(ATHLTHLocalization.choose(
-                        english: "Calculated on your device from completed strength logs. Shared for plan creation because ATHLTH Coach History is enabled. Nothing is changed until you approve the plan.",
-                        norwegian: "Beregnet lokalt fra fullførte styrkeøkter. Deles ved planoppretting fordi ATHLTH Coach-historikk er aktivert. Ingen endringer lagres før du godkjenner planen."
+                        english: "Used locally with your Coach History permission. Nothing is scheduled until you approve.",
+                        norwegian: "Brukes lokalt med ditt samtykke til Coach-historikk. Ingenting planlegges før du godkjenner."
                     ))
                     .font(.caption2)
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
@@ -695,27 +697,7 @@ struct AIProgramBuilderView: View {
 
             coachIntakeCard("figure.mixed.cardio", ATHLTHLocalization.choose(
                 english: "What do you want to train?", norwegian: "Hva ønsker du å trene?")) {
-                coachChoiceGrid {
-                    ForEach(coachTrainingFocusOptions) { focus in
-                        coachToggleOption(
-                            focus.title,
-                            selected: standaloneIntake.trainingTypes.contains(focus)
-                        ) {
-                            toggleStandaloneTrainingType(focus)
-                        }
-                    }
-                    coachToggleOption(
-                        ATHLTHLocalization.choose(
-                            english: "Cycling", norwegian: "Sykling"
-                        ),
-                        selected: standaloneIntake.includesCycling
-                    ) {
-                        standaloneIntake.includesCycling.toggle()
-                        if standaloneIntake.includesCycling {
-                            standaloneIntake.trainingTypes.remove(.generalFitness)
-                        }
-                    }
-                }
+                standaloneActivityPicker
 
                 Divider()
 
@@ -758,7 +740,7 @@ struct AIProgramBuilderView: View {
                     )
                 }
 
-                if standaloneIntake.trainingTypes.contains(.strength) {
+                if standaloneIntake.hasStrengthSelection {
                     Divider()
                     Text(ATHLTHLocalization.choose(
                         english: "Muscle focus",
@@ -775,9 +757,27 @@ struct AIProgramBuilderView: View {
                                 localizedMuscleGroup(muscle),
                                 selected: standaloneIntake.muscleGroups.contains(muscle)
                             ) {
-                                toggle(muscle, in: &standaloneIntake.muscleGroups)
+                                if muscle == "Full body" {
+                                    standaloneIntake.muscleGroups = standaloneIntake.muscleGroups.contains(muscle) ? [] : [muscle]
+                                } else {
+                                    standaloneIntake.muscleGroups.remove("Full body")
+                                    toggle(muscle, in: &standaloneIntake.muscleGroups)
+                                }
                             }
                         }
+                    }
+                    if standaloneIntake.modeWeights[.strength] != nil {
+                        Divider()
+                        Picker(ATHLTHLocalization.choose(english: "Training method", norwegian: "Treningsmetode"),
+                            selection: $standaloneIntake.method) {
+                            Text(ATHLTHLocalization.choose(english: "Let Coach choose", norwegian: "La Coach velge")).tag(ATHLTHCoachChatWorkoutIntake.Method?.none)
+                            ForEach(ATHLTHCoachChatWorkoutIntake.Method.allCases, id: \.self) { method in
+                                Text(method.title).tag(Optional(method))
+                            }
+                        }
+                        .tint(ATHLTHTrainDesign.bronze)
+                        Text(ATHLTHLocalization.choose(english: "A preference, not a requirement. Coach considers your goal and experience.", norwegian: "Et ønske, ikke et krav. Coach vurderer hva som passer målet og erfaringen din."))
+                            .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                     }
                 }
 
@@ -1368,6 +1368,94 @@ struct AIProgramBuilderView: View {
             .buttonStyle(.plain)
             .disabled(!canGenerate)
             .opacity(canGenerate ? 1 : 0.5)
+        }
+    }
+
+    private var standaloneActivityPicker: some View {
+        let primary: [ATHLTHCoachMode] = [.strength, .running, .walking, .cycling, .mobility, .circuit]
+        let weights = standaloneIntake.modeWeights
+        let ordered = ATHLTHCoachMode.allCases.filter { weights[$0] != nil }
+        let visible = standaloneShowsAllModes ? ATHLTHCoachMode.allCases :
+            primary + ordered.filter { !primary.contains($0) }
+        let colors: [Color] = [ATHLTHTrainDesign.bronze, Color(red: 0.70, green: 0.59, blue: 0.40),
+            Color(red: 0.83, green: 0.77, blue: 0.65), Color(red: 0.49, green: 0.45, blue: 0.39)]
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(ATHLTHLocalization.choose(english: isSingleWorkout ? "Choose the main activity for this workout." : "Choose one or more activities for your plan.",
+                norwegian: isSingleWorkout ? "Velg hovedaktiviteten for denne økten." : "Velg én eller flere treningsformer for planen."))
+                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) {
+                ForEach(visible) { mode in
+                    let chosen = weights[mode] != nil
+                    Button {
+                        standaloneIntake.selectMode(mode, singleWorkout: isSingleWorkout)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: mode.symbol).foregroundStyle(ATHLTHTrainDesign.bronze)
+                            Text(mode.title).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 2)
+                            if chosen { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(ATHLTHTrainDesign.bronze) }
+                        }
+                        .foregroundStyle(ATHLTHTrainDesign.ink)
+                        .padding(10)
+                        .frame(minHeight: 48)
+                        .background(chosen ? ATHLTHTrainDesign.paleGold.opacity(0.65) : ATHLTHTrainDesign.canvas, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
+                }
+            }
+            Button {
+                standaloneShowsAllModes.toggle()
+            } label: {
+                Label(standaloneShowsAllModes
+                      ? ATHLTHLocalization.choose(english: "Show fewer", norwegian: "Vis færre")
+                      : ATHLTHLocalization.choose(english: "All activities", norwegian: "Alle treningsformer"),
+                      systemImage: standaloneShowsAllModes ? "chevron.up" : "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain).foregroundStyle(ATHLTHTrainDesign.bronze)
+            if !isSingleWorkout && ordered.count > 1 {
+                Divider()
+                HStack {
+                    Text(ATHLTHLocalization.choose(english: "Training balance", norwegian: "Treningsbalanse")).font(.headline)
+                    Spacer()
+                    Button(ATHLTHLocalization.choose(english: "Equal", norwegian: "Lik fordeling")) {
+                        standaloneIntake.modeWeights = ATHLTHCoachModeAllocation.normalized(Dictionary(uniqueKeysWithValues: ordered.map { ($0, 1) }))
+                    }.font(.caption.weight(.medium)).tint(ATHLTHTrainDesign.bronze)
+                }
+                GeometryReader { proxy in
+                    HStack(spacing: 2) {
+                        ForEach(Array(ordered.enumerated()), id: \.element) { pair in
+                            colors[pair.offset % colors.count].frame(width: max(0, proxy.size.width - CGFloat(ordered.count - 1) * 2) * CGFloat(weights[pair.element, default: 0]) / 100)
+                        }
+                    }.clipShape(Capsule())
+                }.frame(height: 10).accessibilityHidden(true)
+                ForEach(Array(ordered.enumerated()), id: \.element) { pair in
+                    let mode = pair.element
+                    let percent = weights[mode, default: 0]
+                    HStack(spacing: 8) {
+                        Circle().fill(colors[pair.offset % colors.count]).frame(width: 8, height: 8)
+                        Text(mode.title).font(.subheadline.weight(.medium))
+                        Spacer()
+                        Button {
+                            standaloneIntake.modeWeights = ATHLTHCoachModeAllocation.setting(mode, percent: percent - 5, in: weights)
+                        } label: { Image(systemName: "minus").frame(width: 32, height: 40) }
+                        .disabled(percent <= 1)
+                        Text("\(percent) %").font(.subheadline.monospacedDigit().weight(.semibold)).frame(minWidth: 46)
+                        Button {
+                            standaloneIntake.modeWeights = ATHLTHCoachModeAllocation.setting(mode, percent: percent + 5, in: weights)
+                        } label: { Image(systemName: "plus").frame(width: 32, height: 40) }
+                        .disabled(percent >= 101 - ordered.count)
+                    }.buttonStyle(.borderless).tint(ATHLTHTrainDesign.bronze)
+                }
+                Text(ATHLTHLocalization.choose(english: "100% of the planned sessions, rounded across the plan.", norwegian: "100 % av øktene, fordelt over hele planen."))
+                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+            if weights[.hiit] != nil {
+                Toggle(ATHLTHLocalization.choose(english: "I have access to a stationary bike", norwegian: "Jeg har tilgang til ergometersykkel"), isOn: $standaloneBikeConfirmed)
+                    .tint(ATHLTHTrainDesign.bronze)
+            }
         }
     }
 
@@ -2931,12 +3019,32 @@ struct AIProgramBuilderView: View {
         do {
             if exerciseLibrary.allExercises.isEmpty { await exerciseLibrary.refresh() }
             let gym = gymAccess.lowercased()
+            let historyAllowed = CoachHistoryPermission.isEnabled(userID: requestOwnerID)
+            let history = historyAllowed ? strength.workoutHistory : []
+            let evidence = historyAllowed ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: health.workouts) : [:]
+            let selectedModes = isStandaloneCoachJourney ? standaloneIntake.sharedModeWeights : [:]
+            let selectedFocus = isStandaloneCoachJourney ? standaloneIntake.sharedSessionFocus : .automatic
+            let explicitGoal = isStandaloneCoachJourney
+                ? standaloneIntake.outcomes.map(\.rawValue).sorted().joined(separator: " ") + " " +
+                    standaloneIntake.outcomes.map(\.title).sorted().joined(separator: " ") : ""
+            let method = isStandaloneCoachJourney ? standaloneIntake.method?.rawValue ?? "" : ""
+            let sessionGoal = isStandaloneCoachJourney
+                ? [standaloneIntake.targetExerciseName, standaloneIntake.muscleGroups.sorted().joined(separator: " "), method, coachFocusNotes, userNotes].joined(separator: " ")
+                : coachFocusNotes
             let result = try await service.generate(request,
                 library: exerciseLibrary.allExercises,
                 savedWorkouts: session.savedWorkoutTemplates,
                 focus: trainingFocus,
                 gymAvailable: gym == "yes" || gym.contains("gym") || gym.contains("treningssenter"),
-                allowedEquipment: homeEquipment)
+                allowedEquipment: homeEquipment,
+                sessionFocus: selectedFocus,
+                sessionGoal: sessionGoal,
+                modeWeights: selectedModes,
+                trainingGoal: explicitGoal + (isStandaloneCoachJourney && standaloneIntake.outcomes.contains(.stronger) ? " maximal strength" : ""),
+                recentLongestByMode: evidence.mapValues(\.longestMinutes),
+                verifiedDropSetLoads: ATHLTHUniversalCoachPolicy.dropSetEvidence(history: history),
+                aerobicEvidence: evidence,
+                bikeEquipmentConfirmed: isStandaloneCoachJourney && standaloneBikeConfirmed)
             guard session.signedIn, session.profile.userID == requestOwnerID else { return }
             // AI may propose something on a weekday the user already
             // detailed manually. Overlay the authoritative Studio workout
@@ -2980,7 +3088,11 @@ struct AIProgramBuilderView: View {
             if isStandaloneCoachJourney { coachJourneyStage = .intake }
         } catch {
             if isStandaloneCoachJourney { coachJourneyStage = .intake }
-            let coachError = error as? AIProgramError ?? .unavailable
+            guard let coachError = error as? AIProgramError else {
+                errorMessage = error.localizedDescription
+                canRetryCoachError = true
+                return
+            }
             if let cooldown = coachError.cooldownSeconds {
                 coachRetryUntil = Date().addingTimeInterval(TimeInterval(cooldown))
             }

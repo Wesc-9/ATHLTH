@@ -20,6 +20,26 @@ final class ATHLTHAIProgramIntakeTests: XCTestCase {
         XCTAssertFalse(intake.isComplete)
     }
 
+    func testSharedModeSelectionUsesExactWeightsAndSingleWorkoutFocus() {
+        var intake = ATHLTHAIProgramIntake()
+        intake.selectMode(.strength, singleWorkout: false)
+        intake.selectMode(.running, singleWorkout: false)
+        intake.selectMode(.cycling, singleWorkout: false)
+        XCTAssertEqual(intake.sharedModeWeights.values.reduce(0, +), 100)
+        XCTAssertEqual(intake.sharedModeWeights.count, 3)
+        XCTAssertEqual(intake.resolvedTrainingFocus, .hybrid)
+        intake.selectMode(.circuit, singleWorkout: true)
+        XCTAssertEqual(intake.sharedModeWeights, [.circuit: 100])
+        XCTAssertTrue(intake.validationIssues.contains("muscleGroups"))
+        intake.muscleGroups = ["Full body"]
+        XCTAssertEqual(intake.sharedSessionFocus, .fullBody)
+        intake.selectMode(.cycling, singleWorkout: true)
+        XCTAssertEqual(intake.sharedModeWeights, [.cycling: 100])
+        XCTAssertFalse(intake.hasStrengthSelection)
+        XCTAssertTrue(intake.muscleGroups.isEmpty)
+        XCTAssertFalse(intake.validationIssues.contains("trainingTypes"))
+    }
+
     func testStrengthPlanRequiresExplicitMuscleFocus() {
         var intake = completeIntake()
         intake.trainingTypes = [.strength]
