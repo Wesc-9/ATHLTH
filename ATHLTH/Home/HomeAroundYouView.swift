@@ -1082,7 +1082,9 @@ struct AroundYouExploreView: View {
     @State private var showFacilities = false
     @State private var showPersonalMap = false
     @State private var showHeatmap = false
-    @State private var previewActivity = "running"
+    @State private var routeFocusRequest = UUID()
+    @State private var routePreviewSize: CGSize = .zero
+    @State private var mapControlsHeight: CGFloat = 0
     @State private var showAdvancedFilters = false
     @State private var pendingCreatedRoute: TrainingRoute?
 
@@ -1190,9 +1192,23 @@ struct AroundYouExploreView: View {
     }
 
     private var selectionPreview: some View {
-        selectionPreviewContent
+        Group {
+            if selectedRoute != nil {
+                ViewThatFits(in: .vertical) {
+                    selectionPreviewContent.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { selectionPreviewContent }
+                }
+                .frame(maxHeight: studioMapHeight > 0 ? max(180, studioMapHeight * 0.62) : 500,
+                       alignment: .bottom)
+            } else {
+                selectionPreviewContent
+            }
+        }
             .padding(.horizontal, 12)
             .padding(.bottom, 6)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                if selectedRoute != nil { updateRoutePreviewSize(size) }
+            }
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .zIndex(10)
     }
@@ -1209,6 +1225,9 @@ struct AroundYouExploreView: View {
             .frame(maxHeight: max(160, studioMapHeight * 0.68), alignment: .bottom)
             .padding(.horizontal, studioWideMap ? 16 : 12)
             .padding(.bottom, 32)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                if selectedRoute != nil { updateRoutePreviewSize(size) }
+            }
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .zIndex(10)
         }
@@ -1531,7 +1550,7 @@ struct AroundYouExploreView: View {
                         shouldSearchVisibleArea = true
                     }
 
-                    if isActive,
+                    if isActive, selectedRoute == nil,
                        hasCenteredOnUser,
                        !hasRequestedInitialVisibleSearch {
                         hasRequestedInitialVisibleSearch = true
@@ -1654,22 +1673,27 @@ struct AroundYouExploreView: View {
                     : .infinity)
                 .padding(.trailing, embeddedInStudio && !studioWideMap ? 44 : 0)
                 .padding(.top, embeddedInStudio ? 10 : 0)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    let rounded = ceil(height / 8) * 8
+                    if mapControlsHeight != rounded { mapControlsHeight = rounded }
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .allowsHitTesting(true)
 
-            exploreMapQuickActions
-                .frame(
-                    maxWidth: .infinity,
-                    maxHeight: .infinity,
-                    alignment: .trailing
-                )
-                .padding(.trailing, embeddedInStudio ? 16 : 12)
+            if selectedRoute == nil {
+                exploreMapQuickActions
+                    .frame(
+                        maxWidth: .infinity,
+                        maxHeight: .infinity,
+                        alignment: .trailing
+                    )
+                    .padding(.trailing, embeddedInStudio ? 16 : 12)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
         } action: { size in
-            guard embeddedInStudio else { return }
             studioMapWidth = size.width
             studioMapHeight = size.height
         }
@@ -1754,6 +1778,13 @@ struct AroundYouExploreView: View {
 
     var body: some View {
         mapAndLifecycleContent
+        .task(id: selectedRouteFocusKey) {
+            guard isActive, selectedRoute != nil else { return }
+            // Wait for the actual card size instead of guessing a fixed height.
+            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            guard !Task.isCancelled else { return }
+            focusSelectedRouteInViewport()
+        }
         .onReceive(Publishers.Merge3(
             session.$savedRoutes.dropFirst().map { _ in () },
             routeDiscovery.$localRoutes.dropFirst().map { _ in () },
@@ -1785,7 +1816,7 @@ struct AroundYouExploreView: View {
         .onAppear {
             guard isActive else { return }
             locationStore.start()
-            centerOnUser()
+            if selectedRoute == nil { centerOnUser() }
         }
         .onDisappear {
             locationStore.stop()
@@ -1793,7 +1824,7 @@ struct AroundYouExploreView: View {
         }
         .task(id: geometryPreparationKey) {
             guard isActive, !shouldClusterMapRoutes, filter != .events else { return }
-            let candidates = mapVisibleRoutes.filter { routePresentationCache.needsPreparation($0) }
+            let candidates = mapVisibleRoutes.filter { $0.id != selectedRoute?.id && routePresentationCache.needsPreparation($0) }
             let account = session.profile.userID
             var completed = 0
             for item in candidates {
@@ -1815,7 +1846,7 @@ struct AroundYouExploreView: View {
             }
         }
         .onChange(of: locationStore.location?.timestamp) { _, _ in
-            if !hasCenteredOnUser {
+            if !hasCenteredOnUser && selectedRoute == nil {
                 centerOnUser()
             }
         }
@@ -2581,6 +2612,8 @@ struct AroundYouExploreView: View {
     ) {
         selectedEvent = nil
         selectedPublicWorkout = nil
+        if selectedRoute?.id != route.id { routePreviewSize = .zero }
+        routeFocusRequest = UUID()
         routeCardRevision = UUID()
         selectedRouteIsOverview = !fullyLoaded &&
             !session.savedRoutes.contains(where: { $0.id == route.id && $0.coordinates == route.coordinates }) &&
@@ -2691,7 +2724,8 @@ struct AroundYouExploreView: View {
     private func routePreviewCard(
         _ route: TrainingRoute
     ) -> some View {
-        let group = previewRankingGroup(route)
+        let activity = previewRankingActivity(route)
+        let group = previewRankingGroup(route, activity: activity)
         let topThree = group?.overall ?? []
         let personalTopThree = group?.personal ?? []
         let saved = isRouteSaved(route)
@@ -2715,11 +2749,11 @@ struct AroundYouExploreView: View {
 
         return VStack(
             alignment: .leading,
-            spacing: 11
+            spacing: 7
         ) {
             HStack(
                 alignment: .top,
-                spacing: 11
+                spacing: 10
             ) {
                 ATHLTHRoutePreviewCover(route: route)
 
@@ -2906,39 +2940,32 @@ struct AroundYouExploreView: View {
             // Compact read-only profile, elevation gain/loss and sourced
             // difficulty. Never render fake elevation or guessed grades.
             if elevation.hasContent {
-                ATHLTHRouteMiniElevationView(summary: elevation)
-                if elevation.isTerrainEstimate {
-                    Text(ATHLTHLocalization.choose(english: "Terrain estimate · Kartverket", norwegian: "Terrengestimat · Kartverket"))
-                        .font(.caption2)
-                        .foregroundStyle(ATHLTHTheme.mutedText)
-                }
+                ATHLTHRouteMiniElevationView(summary: elevation, compact: true)
             }
 
-            if isPublicTrailRoute(route) {
-                Text(
-                    publicTrailDiscovery
-                        .attribution
-                )
+            if elevation.isTerrainEstimate || isPublicTrailRoute(route) {
+                Text([
+                    elevation.isTerrainEstimate ? ATHLTHLocalization.choose(english: "Terrain estimate · Kartverket", norwegian: "Terrengestimat · Kartverket") : nil,
+                    isPublicTrailRoute(route) ? publicTrailDiscovery.attribution : nil
+                ].compactMap { $0 }.joined(separator: " · "))
                 .font(.caption2)
-                .foregroundStyle(
-                    ATHLTHTheme.mutedText
-                )
-                .lineLimit(1)
-                .padding(.horizontal, 2)
+                .foregroundStyle(ATHLTHTheme.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack(spacing: 8) {
-                Picker("Aktivitet", selection: $previewActivity) {
-                    Text("Løping").tag("running")
-                    Text("Gåing").tag("walking")
-                }
-                .pickerStyle(.segmented)
+                Text(activity == "walking"
+                     ? ATHLTHLocalization.choose(english: "Walking times", norwegian: "Gangtider")
+                     : ATHLTHLocalization.choose(english: "Running times", norwegian: "Løpetider"))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                Spacer(minLength: 0)
                 if let position = group?.rank {
                     Label("#\(position)", systemImage: "trophy")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ATHLTHTheme.accentDeep)
                 }
-                if previewActivity == "running", personalTopThree.first != nil {
+                if activity == "running", personalTopThree.first != nil {
                     NavigationLink {
                         RouteDetailView(route: route, ghostCompetitionSetup: true)
                     } label: {
@@ -3174,9 +3201,18 @@ struct AroundYouExploreView: View {
         return "\(session.profile.userID)|\(trail ? "trail" : "community")|\(trail ? publicTrailID(for: route) : route.id)"
     }
 
-    private func previewRankingGroup(_ route: TrainingRoute) -> ExploreRouteRanking.Group? {
+    private func previewRankingActivity(_ route: TrainingRoute) -> String {
+        // No activity tabs on the map card. Never rank walks against runs.
+        if let running = previewRankingGroup(route, activity: "running"),
+           !running.overall.isEmpty || !running.personal.isEmpty { return "running" }
+        if let walking = previewRankingGroup(route, activity: "walking"),
+           !walking.overall.isEmpty || !walking.personal.isEmpty { return "walking" }
+        return "running"
+    }
+
+    private func previewRankingGroup(_ route: TrainingRoute, activity: String) -> ExploreRouteRanking.Group? {
         guard rankingKey == previewRankingKey(route) else { return nil }
-        return ranking?.groups[previewActivity + ":" + (reverseSelectedRoute ? "reverse" : "forward")]
+        return ranking?.groups[activity + ":" + (reverseSelectedRoute ? "reverse" : "forward")]
     }
 
     private func previewLeaderboardIsLoading(for route: TrainingRoute) -> Bool {
@@ -3262,8 +3298,8 @@ struct AroundYouExploreView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, minHeight: 86, maxHeight: .infinity, alignment: .topLeading)
+        .padding(8)
+        .frame(maxWidth: .infinity, minHeight: 62, maxHeight: .infinity, alignment: .topLeading)
         .background(Color.white.opacity(0.42), in: RoundedRectangle(cornerRadius: 16))
     }
 
@@ -3954,10 +3990,37 @@ struct AroundYouExploreView: View {
 
     private func focusExploreRoute(_ route: TrainingRoute) {
         selectRoute(route)
-        guard let center = route.discoveryCenterCoordinate else { return }
-        let span = max(0.012, min(1, route.distanceKilometers / 80))
+    }
+
+    private func updateRoutePreviewSize(_ size: CGSize) {
+        let rounded = CGSize(width: ceil(size.width / 8) * 8,
+                             height: ceil(size.height / 8) * 8)
+        if routePreviewSize != rounded { routePreviewSize = rounded }
+    }
+
+    private var selectedRouteFocusKey: String {
+        guard let route = selectedRoute else { return "none" }
+        return "\(route.id)|\(routeFocusRequest)|\(isActive)|\(Int(studioMapWidth))|\(Int(studioMapHeight))|\(routePreviewSize.width)|\(routePreviewSize.height)|\(mapControlsHeight)"
+    }
+
+    private func focusSelectedRouteInViewport() {
+        guard let route = selectedRoute, routePreviewSize.height > 0,
+              studioMapWidth > 0, studioMapHeight > 0 else { return }
+        // The wide iPad places the card on the left; use the available
+        // space to its right. On iPhone use the map above the card.
+        let sideBySide = studioWideMap && studioMapWidth - routePreviewSize.width >= 180
+        let top = max(64, mapControlsHeight) + (embeddedInStudio ? 8 : 22)
+        guard let rect = ATHLTHExploreRouteMapPolicy.focusRect(
+            points: route.coordinates.map(\.coordinate),
+            viewport: CGSize(width: studioMapWidth, height: studioMapHeight),
+            top: top,
+            bottom: sideBySide ? 20 : routePreviewSize.height,
+            leading: sideBySide ? routePreviewSize.width : 0
+        ) else { return }
         suppressNextSearchPrompt = true
-        mapPosition = .region(MKCoordinateRegion(center: center, span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)))
+        withAnimation(.easeInOut(duration: 0.30)) {
+            mapPosition = .rect(rect)
+        }
     }
 
     private var geometryPreparationKey: String {
@@ -3967,14 +4030,20 @@ struct AroundYouExploreView: View {
 
     private var mapVisibleRoutes: [AroundYouRouteItem] {
         let _ = mapGeometryRevision
-        var routes = nearbyRoutes
-        // A freshly created route remains visible even when saved filters exclude it.
-        if let selectedRoute, !routes.contains(where: { $0.id == selectedRoute.id }) {
-            routes.insert(routePresentationCache.item(for: selectedRoute,
-                isMine: selectedRoute.ownerID == session.profile.userID,
-                isSaved: isRouteSaved(selectedRoute)), at: 0)
+        let routes = nearbyRoutes
+        // Selection is never culled by the viewport or 60-route budget.
+        // Draw it last, over the dimmed background routes.
+        let selectedItem = selectedRoute.map { route in
+            routes.first(where: { $0.id == route.id }) ??
+                routePresentationCache.item(for: route,
+                    isMine: route.ownerID == session.profile.userID,
+                    isSaved: isRouteSaved(route))
         }
-        guard let visibleRegion else { return Array(routes.prefix(60)) }
+        let backgroundRoutes = routes.lazy.filter { $0.id != selectedItem?.id }
+        let budget = selectedItem == nil ? 60 : 59
+        guard let visibleRegion else {
+            return Array(backgroundRoutes.prefix(budget)) + (selectedItem.map { [$0] } ?? [])
+        }
         let paddingLatitude = max(0.003, abs(visibleRegion.span.latitudeDelta) * 0.08)
         let paddingLongitude = max(0.003, abs(visibleRegion.span.longitudeDelta) * 0.08)
         let south = visibleRegion.center.latitude -
@@ -3985,11 +4054,11 @@ struct AroundYouExploreView: View {
             visibleRegion.span.longitudeDelta / 2 - paddingLongitude
         let east = visibleRegion.center.longitude +
             visibleRegion.span.longitudeDelta / 2 + paddingLongitude
-        return Array(routes.lazy.filter { route in
+        return Array(backgroundRoutes.filter { route in
             guard let bounds = route.renderBounds else { return false }
             return bounds.north >= south && bounds.south <= north &&
                 bounds.east >= west && bounds.west <= east
-        }.prefix(60))
+        }.prefix(budget)) + (selectedItem.map { [$0] } ?? [])
     }
 
     private var nearbyRoutes: [AroundYouRouteItem] {
