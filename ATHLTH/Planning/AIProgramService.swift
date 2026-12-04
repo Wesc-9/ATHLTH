@@ -82,7 +82,7 @@ struct AIProgramGoalInput: Codable, Hashable {
 /// the same deterministic decisions. Defaults are conservative product
 /// choices, not individualized medical prescriptions or research cutoffs.
 enum ATHLTHUniversalCoachPolicy {
-    static let evidenceVersion = "2026.12.v6"
+    static let evidenceVersion = "2026.12.v7"
 
     /// Shared coarse movement classification. Muscle metadata is a fallback,
     /// not proof of joint loading or a clinical biomechanical assessment.
@@ -560,8 +560,83 @@ enum ATHLTHUniversalCoachPolicy {
         return max(15, Int(Double(minutes) * 0.8))
     }
 
+    // Reviewed 2026-12-05. Sources describe population-level evidence,
+    // not individualized prescriptions or proof of optimality.
+    // ACSM 2026: doi:10.1249/MSS.0000000000003897
+    // Cowley et al. 2026: doi:10.1007/s40279-026-02428-1
+    // ACC 2026: doi:10.1016/j.jacc.2026.09.008
+    // Recreational running observational study: doi:10.1123/ijspp.2025-0348
     static var rankingContext: String {
-        "Use athlete-specific goals, repeatable exercise selection, appropriate volume and intensity, and recovery between demanding sessions. Choose appropriate rather than maximal difficulty. Do not infer a safe load increase from absent evidence."
+        "Use athlete-specific goals, repeatable exercise selection, appropriate volume and intensity, and recovery between demanding sessions. ACSM 2026 supports progressive resistance training; prioritize goal-specific load and major muscle coverage, do not require failure. Advanced methods are not consistently superior to traditional sets; choose them for suitability and time. For walking and running, individualize duration and effort to recent exposure; keep easy work easy. Do not infer a safe load increase from absent evidence."
+    }
+
+    enum EndurancePreference: String, CaseIterable, Identifiable {
+        case automatic, easy, steady, intervals
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .automatic: return ATHLTHLocalization.choose(english: "Coach chooses", norwegian: "La Coach velge")
+            case .easy: return ATHLTHLocalization.choose(english: "Easy / recovery", norwegian: "Rolig / restitusjon")
+            case .steady: return ATHLTHLocalization.choose(english: "Steady endurance", norwegian: "Jevn utholdenhet")
+            case .intervals: return ATHLTHLocalization.choose(english: "Controlled intervals", norwegian: "Kontrollerte intervaller")
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .automatic: return "sparkles"
+            case .easy: return "leaf"
+            case .steady: return "heart"
+            case .intervals: return "timer"
+            }
+        }
+    }
+
+    static func walkingRecipe(requested: Int, evidence: AerobicEvidence?,
+                              preference: EndurancePreference) -> [WorkoutTemplateBlock] {
+        let minutes = aerobicBudget(requested: requested, evidence: evidence)
+        var result: [WorkoutTemplateBlock] = []
+        func add(_ en: String, _ no: String, _ seconds: Int, _ phase: WorkoutPhaseKind, _ rpe: Int) {
+            guard seconds > 0 else { return }
+            var block = WorkoutTemplateBlock(sequence: result.count + 1, kind: .run,
+                title: ATHLTHLocalization.choose(english: en, norwegian: no),
+                exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                durationSeconds: Double(seconds), targetWeightKilograms: nil,
+                loadNote: nil, notes: nil, phase: phase)
+            block.cardioActivity = .walking
+            block.targetEffortRPE = rpe
+            result.append(block)
+        }
+        let warm = min(180, minutes * 60 / 4)
+        let cool = min(120, minutes * 60 / 4)
+        let main = minutes * 60 - warm - cool
+        add("Easy warm-up walk", "Rolig oppvarmingsgåing", warm, .warmup, 2)
+        if preference == .intervals && evidence?.hasRegularExposure == true && main >= 360 {
+            let rounds = min(5, main / 180)
+            for _ in 0..<rounds {
+                add("Brisk walk", "Rask gange", 120, .main, 5)
+                add("Easy walk", "Rolig gange", 60, .recovery, 2)
+            }
+            add("Steady walk", "Jevn gange", main - rounds * 180, .main, 3)
+        } else {
+            add("Steady walk", "Jevn gange", main, .main,
+                preference == .steady && evidence?.hasRegularExposure == true ? 4 : 3)
+        }
+        add("Easy cooldown walk", "Rolig avslutning", cool, .cooldown, 2)
+        return result
+    }
+
+    static func selectedMuscleMatches(_ primary: String, groups: Set<String>) -> Set<String> {
+        let keys: [String: [String]] = [
+            "Legs": ["quadriceps", "quads", "hamstring", "calf", "adductor", "leg"],
+            "Glutes": ["glute", "sete"], "Chest": ["chest", "pector", "bryst"],
+            "Back": ["back", "latissimus", "trapezius", "rygg"],
+            "Shoulders": ["shoulder", "deltoid", "skulder"],
+            "Arms": ["biceps", "triceps", "forearm", "arm"],
+            "Core": ["abdom", "core", "oblique", "kjerne"]
+        ]
+        return Set(groups.filter { group in
+            keys[group, default: []].contains(where: { primary.contains($0) })
+        })
     }
 
     static func reviewExplanation(mode: ATHLTHCoachMode) -> String {
@@ -1381,7 +1456,11 @@ final class AIProgramService {
         bikeEquipmentConfirmed: Bool = false,
         singleWorkoutTraditionalOnly: Bool = false,
         singleWorkoutCooldownJog: Bool = false,
-        singleWorkoutStretching: Bool = false
+        singleWorkoutStretching: Bool = false,
+        composeSingleWorkout: Bool = false,
+        selectedMuscleGroups: Set<String> = [],
+        endurancePreference: ATHLTHUniversalCoachPolicy.EndurancePreference = .automatic,
+        singleWorkoutIndoors: Bool? = nil
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
               (1...7).contains(request.sessionsPerWeek),
@@ -1520,9 +1599,17 @@ final class AIProgramService {
         var composedIDs: Set<UUID> = []
         var candidateKeys: Set<String> = []
         func append(_ source: PlannedSession, composed: Bool = false) {
+            guard !composeSingleWorkout || composed else { return }
             var workout = source
             guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady else { return }
             var blocks = workout.resolvedWorkoutBlocks
+            if composeSingleWorkout, let indoors = singleWorkoutIndoors {
+                for index in blocks.indices where blocks[index].kind == .run {
+                    blocks[index].isIndoor = indoors
+                    if !indoors { blocks[index].treadmillInclinePercent = nil }
+                }
+                workout.workoutBlocks = blocks
+            }
             if singleWorkoutTraditionalOnly && blocks.contains(where: { $0.groupKind?.isStrengthGroup == true }) { return }
             if singleWorkoutCooldownJog || singleWorkoutStretching {
                 // Respect explicit exclusions and the existing duration gate.
@@ -1580,7 +1667,7 @@ final class AIProgramService {
             if composed { composedIDs.insert(workout.id) }
         }
         // Approved published recipe families plus the athlete's own workouts.
-        if !sessionFocus.isSpecific {
+        if !composeSingleWorkout && !sessionFocus.isSpecific {
             for workout in savedWorkouts { append(workout) }
             for item in WorkoutTemplateCatalogStore.shared.entries {
                 append(item.plannedSession())
@@ -1609,7 +1696,7 @@ final class AIProgramService {
             ("race-half-marathon", .longRun),
             ("trail-hills-foundation", .hillRun)
         ]
-        for (slug, blueprint) in catalogChoices where sessionFocus.matches(blueprint) {
+        for (slug, blueprint) in catalogChoices where !composeSingleWorkout && sessionFocus.matches(blueprint) {
             guard let entry = ATHLTHCuratedTrainingPlans.entries.first(where: { $0.slug == slug }) else { continue }
             append(ATHLTHCatalogPlanSessionFactory.session(entry: entry, blueprint: blueprint, week: 1))
         }
@@ -1658,10 +1745,18 @@ final class AIProgramService {
                 intent: intent, hasRecordedExperience: provenExperience, compound: true, minutes: minutes)
             let budget = max(0, minutes * 60 - 240)
             let maximumExercises = min(6, max(distributed[.circuit] != nil && minutes >= 15 ? 3 : 1, budget / basePrescription.estimatedSeconds))
-            let profiles: [ATHLTHCoachSessionFocus] = sessionFocus.isSpecific
-                ? [sessionFocus] : [.fullBody, .upperBody, .lowerBody]
+            let requestedMuscles = selectedMuscleGroups.subtracting(["Full body"])
+            let explicitMuscles = composeSingleWorkout && !selectedMuscleGroups.contains("Full body") && !requestedMuscles.isEmpty
+            let profiles: [ATHLTHCoachSessionFocus] = explicitMuscles ? [.strength] :
+                (composeSingleWorkout && !sessionFocus.isSpecific ? [.fullBody] :
+                    (sessionFocus.isSpecific ? [sessionFocus] : [.fullBody, .upperBody, .lowerBody]))
             for profile in profiles {
-                let pool = eligible.filter { matchesFocus($0, profile) }
+                let pool = eligible.filter {
+                    if explicitMuscles {
+                        return !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText($0), groups: requestedMuscles).isEmpty
+                    }
+                    return matchesFocus($0, profile)
+                }
                 guard !pool.isEmpty else { continue }
                 let patterns: [String]
                 switch profile {
@@ -1693,6 +1788,22 @@ final class AIProgramService {
                               seen.insert(entry.id).inserted,
                               names.insert(ATHLTHExerciseReferenceResolver.key(entry.canonicalName)).inserted else { return }
                         picked.append(entry)
+                    }
+                    if explicitMuscles {
+                        var uncovered = requestedMuscles
+                        while !uncovered.isEmpty && picked.count < maximumExercises {
+                            let choices = ordered.filter { !seen.contains($0.id) }
+                            let best = choices.max { lhs, rhs in
+                                ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText(lhs), groups: uncovered).count <
+                                ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText(rhs), groups: uncovered).count
+                            }
+                            guard let best else { break }
+                            let coverage = ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText(best), groups: uncovered)
+                            guard !coverage.isEmpty else { break }
+                            add(best)
+                            uncovered.subtract(coverage)
+                        }
+                        guard uncovered.isEmpty else { continue }
                     }
                     for pattern in patterns {
                         let matches = ordered.filter { movement($0) == pattern }
@@ -1867,7 +1978,8 @@ final class AIProgramService {
         if cardioKinds.contains(.running), excluded.isEmpty {
             let evidence = aerobicEvidence[.running]
             let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: minutes,
-                evidence: evidence, speedFocus: sessionFocus == .speed)
+                evidence: evidence, speedFocus: sessionFocus == .speed ||
+                    (composeSingleWorkout && endurancePreference == .intervals))
             if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
                 let title = blocks.contains { $0.targetEffortRPE == 6 }
                     ? ATHLTHLocalization.choose(english: "Controlled speed intervals", norwegian: "Kontrollerte fartsintervaller")
@@ -1900,7 +2012,21 @@ final class AIProgramService {
                 append(workout, composed: true)
             }
         }
-        for kind in cardioKinds where sessionFocus != .speed && excluded.isEmpty &&
+        if composeSingleWorkout && cardioKinds.contains(.walking) && excluded.isEmpty {
+            let blocks = ATHLTHUniversalCoachPolicy.walkingRecipe(requested: minutes,
+                evidence: aerobicEvidence[.walking], preference: endurancePreference)
+            if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
+                let title = ATHLTHLocalization.choose(english: "Personalised walk", norwegian: "Tilpasset gåøkt")
+                var workout = PlannedSession(id: UUID(), title: title, kind: .walking,
+                    scheduledStart: nil, durationMinutes: Int(ceil(seconds / 60)),
+                    targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                    routeID: nil, exercises: [], notes: nil)
+                ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,
+                    estimatedMinutes: Int(ceil(seconds / 60)), to: &workout)
+                append(workout, composed: true)
+            }
+        }
+        for kind in cardioKinds where !composeSingleWorkout && sessionFocus != .speed && excluded.isEmpty &&
             !candidates.contains(where: { $0.kind == kind }) {
             var workout = PlannedSession(id: UUID(),
                 title: kind == .running
