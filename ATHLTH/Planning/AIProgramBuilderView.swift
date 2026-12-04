@@ -1628,13 +1628,23 @@ struct AIProgramBuilderView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    private var availableSingleWorkoutOutcomes: [ATHLTHAIProgramIntake.Outcome] {
+        if standaloneIntake.modeWeights[.strength] != nil {
+            return [.stronger, .buildMuscle, .betterFitness, .endurance, .weightManagement, .mobility, .wellbeing]
+        }
+        if standaloneIntake.modeWeights[.running] != nil || standaloneIntake.modeWeights[.walking] != nil {
+            return [.betterFitness, .endurance, .weightManagement, .wellbeing]
+        }
+        return []
+    }
+
     private var singleWorkoutOutcomes: some View {
         let icons: [ATHLTHAIProgramIntake.Outcome: String] = [
             .stronger: "dumbbell", .betterFitness: "heart", .buildMuscle: "figure.strengthtraining.traditional",
             .endurance: "figure.run", .weightManagement: "scalemass", .mobility: "figure.cooldown", .wellbeing: "sun.max"
         ]
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
-            ForEach(ATHLTHAIProgramIntake.Outcome.allCases) { outcome in
+            ForEach(availableSingleWorkoutOutcomes) { outcome in
                 let selected = standaloneIntake.outcomes.contains(outcome)
                 Button {
                     toggle(outcome, in: &standaloneIntake.outcomes)
@@ -1642,7 +1652,8 @@ struct AIProgramBuilderView: View {
                     HStack(spacing: 8) {
                         Image(systemName: icons[outcome] ?? "target")
                             .foregroundStyle(ATHLTHTrainDesign.bronze)
-                        Text(outcome.title).font(.subheadline.weight(.medium))
+                        Text(outcome == .stronger ? ATHLTHLocalization.choose(english: "Increase strength", norwegian: "Øke styrken") : outcome.title)
+                            .font(.subheadline.weight(.medium))
                             .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                         if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(ATHLTHTrainDesign.bronze) }
@@ -1678,6 +1689,11 @@ struct AIProgramBuilderView: View {
                         let chosen = weights[mode] != nil
                         Button {
                             standaloneIntake.selectMode(mode, singleWorkout: true)
+                            standaloneIntake.outcomes.formIntersection(Set(availableSingleWorkoutOutcomes))
+                            if !standaloneIntake.outcomes.contains(.stronger) {
+                                standaloneIntake.targetExerciseName = ""
+                                standaloneIntake.targetLiftKilograms = nil
+                            }
                             endurancePreference = .automatic
                             if mode != .running { includeCooldownJog = false }
                         } label: {
