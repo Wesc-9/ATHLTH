@@ -260,7 +260,9 @@ enum ATHLTHCoachChatWorkoutFactory {
                     compound: ["knee", "hip", "push", "pull"].contains(ATHLTHUniversalCoachPolicy.movementPattern(entry)),
                     minutes: intake.minutes)
                 return PlannedExercise(id: UUID(), exerciseID: entry.id, embeddedExercise: snapshot,
-                    sets: prescription.sets, reps: prescription.reps,
+                    // Grouped and timed methods use one station per movement.
+                    // Their own round/clock metadata controls repetitions of the group.
+                    sets: method == .traditional ? prescription.sets : 1, reps: prescription.reps,
                     targetWeightKilograms: weightCache[entry.id], targetRPE: prescription.rpe,
                     restSeconds: prescription.restSeconds, notes: nil)
             }
