@@ -79,3 +79,7 @@ Policy version: 2026.12.v5. Scope: general exercise planning for adults, not dia
 ## Completed strength review
 
 - Read-only local result review uses recorded working sets, explicit rep/time/load/resistance targets, unknown values, audited omissions and recorded high effort. Historical reviews compare only with earlier completed comparable sessions; no automatic progression or invented increment. Latest skipped/ambiguous prescriptions veto stale progression signals; load suggestions are bounded to eight weeks and exclude cancelled/shared/rest sessions. The own-workout detail uses this analysis only with the existing Coach History opt-in; no additional Home refresh or remote request is added. Running post-session review, wider method-specific progression and device validation remain open.
+
+## Completed running review
+
+- The own recorded run detail can now use an opt-in local comparison against the preceding 28 days of earlier same-environment recordings. Duplicate IDs, future and overlapping workouts, missing environment and invalid values are excluded from comparison. Time and distance are descriptive exposure, not pace-adjusted fitness, fatigue, readiness or injury risk; no automatic edits. This path avoids a remote Coach request when local review is available. No additional HealthKit query or Home refresh.

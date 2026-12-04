@@ -4,6 +4,69 @@ import Foundation
 /// Only transmitted to ATHLTH Coach when the athlete confirms the
 /// current question's health/training-history sharing.
 enum ATHLTHCoachRunningIntelligence {
+    /// Recorded exposure only. Similar environment does not establish
+    /// equivalent terrain, effort, weather, route or fitness.
+    struct Exposure: Equatable {
+        let id: UUID
+        let start: Date
+        let end: Date
+        let duration: Double
+        let distanceMeters: Double?
+        let indoor: Bool?
+
+        init(id: UUID, start: Date, end: Date, duration: Double, distanceMeters: Double?, indoor: Bool?) {
+            self.id = id
+            self.start = start
+            self.end = end
+            self.duration = duration
+            self.distanceMeters = distanceMeters
+            self.indoor = indoor
+        }
+
+        init(_ summary: WorkoutSummary) {
+            self.init(id: summary.id, start: summary.startDate, end: summary.endDate,
+                duration: summary.duration, distanceMeters: summary.distanceMeters, indoor: summary.isIndoor)
+        }
+
+        var valid: Bool {
+            start <= end && duration.isFinite && (60...86_400).contains(duration)
+        }
+        var validDistance: Double? {
+            guard let distanceMeters, distanceMeters.isFinite, distanceMeters > 0 else { return nil }
+            return distanceMeters
+        }
+    }
+
+    struct ExposureReview: Equatable {
+        let previousRuns: Int
+        let durationMinutes: Int
+        let previousLongestMinutes: Int?
+        let distanceMeters: Double?
+        let previousLongestDistanceMeters: Double?
+        let longerThanPrevious: Bool
+        let fartherThanPrevious: Bool
+    }
+
+    static func review(current: Exposure, history: [Exposure], now: Date = Date()) -> ExposureReview? {
+        guard current.valid, current.end <= now else { return nil }
+        let cutoff = current.start.addingTimeInterval(-28 * 86_400)
+        var seen = Set<UUID>()
+        let prior = history.filter {
+            $0.id != current.id && $0.valid && $0.end <= current.start &&
+            $0.start >= cutoff && current.indoor != nil && $0.indoor == current.indoor &&
+            seen.insert($0.id).inserted
+        }
+        let longest = prior.map(\.duration).max()
+        let farthest = prior.compactMap(\.validDistance).max()
+        return ExposureReview(previousRuns: prior.count,
+            durationMinutes: Int((current.duration / 60).rounded()),
+            previousLongestMinutes: longest.map { Int(($0 / 60).rounded()) },
+            distanceMeters: current.validDistance,
+            previousLongestDistanceMeters: farthest,
+            longerThanPrevious: longest.map { current.duration > $0 } ?? false,
+            fartherThanPrevious: farthest.flatMap { previous in current.validDistance.map { $0 > previous } } ?? false)
+    }
+
     struct RecentRun: Encodable, Equatable {
         let title: String
         let daysAgo: Int

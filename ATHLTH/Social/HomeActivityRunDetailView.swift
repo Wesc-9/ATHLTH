@@ -1461,6 +1461,53 @@ struct HomeActivityRunDetailView: View {
         }
     }
 
+    private var localRunReview: ATHLTHCoachRunningIntelligence.ExposureReview? {
+        guard session.signedIn, session.hasPaidAccess,
+              CoachHistoryPermission.isEnabled(userID: session.profile.userID),
+              let current = health.workouts.first(where: { $0.id == workout.id && $0.activity == .running })
+        else { return nil }
+        return ATHLTHCoachRunningIntelligence.review(
+            current: .init(current),
+            history: health.workouts.filter { $0.activity == .running }.map { .init($0) })
+    }
+
+    private func localRunReviewContent(_ review: ATHLTHCoachRunningIntelligence.ExposureReview) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(tr("Your run, reviewed", "Gjennomgang av løpeturen"))
+                .font(.system(.title3, design: .serif, weight: .semibold))
+            HStack(alignment: .top) {
+                summaryMetric(tr("This run", "Denne turen"), "\(review.durationMinutes) min")
+                Spacer()
+                summaryMetric(tr("Previous runs · 28 days", "Tidligere turer · 28 dager"), "\(review.previousRuns)")
+            }
+            if let longest = review.previousLongestMinutes {
+                Text(tr("Longest previous recorded run: \(longest) min.", "Lengste tidligere registrerte tur: \(longest) min."))
+                    .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+            }
+            if let distance = review.distanceMeters, let previous = review.previousLongestDistanceMeters {
+                Text(tr("Distance: \((distance / 1000).formatted(.number.precision(.fractionLength(1)))) km · previous longest \((previous / 1000).formatted(.number.precision(.fractionLength(1)))) km",
+                        "Distanse: \((distance / 1000).formatted(.number.precision(.fractionLength(1)))) km · tidligere lengste \((previous / 1000).formatted(.number.precision(.fractionLength(1)))) km"))
+                    .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+            }
+            Divider()
+            if review.previousRuns == 0 {
+                Text(tr("Not enough comparable recordings to assess recent exposure. Build gradually and choose effort according to how you feel.",
+                        "For få sammenlignbare registreringer til å vurdere nylig treningsmengde. Bygg gradvis og tilpass innsatsen etter dagsformen."))
+            } else if review.longerThanPrevious || review.fartherThanPrevious {
+                Text(tr("This run exceeded your recent recorded duration or distance. Review recovery and effort before extending the next run.",
+                        "Denne turen var lengre i tid eller distanse enn de nylig registrerte turene. Vurder restitusjon og innsats før du forlenger neste tur."))
+            } else {
+                Text(tr("This run is within your recent recorded exposure. Review effort and recovery before deciding whether to progress.",
+                        "Turen ligger innenfor nylig registrert treningsmengde. Vurder innsats og restitusjon før du bestemmer om du skal øke."))
+            }
+            Text(tr("Indoor and outdoor runs are compared separately. Duration and distance alone do not establish fitness or readiness.",
+                    "Innendørs og utendørs løping sammenlignes separat. Tid og distanse alene avgjør ikke form eller treningsklarhet."))
+                .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+        }
+        .font(.subheadline)
+        .accessibilityIdentifier("athlth-completed-run-coach-review")
+    }
+
     private var coachCard: some View {
         ATHLTHPlanSurface {
             VStack(
@@ -1508,7 +1555,9 @@ struct HomeActivityRunDetailView: View {
                 }
             }
 
-            if let aiInsight {
+            if let review = localRunReview {
+                localRunReviewContent(review)
+            } else if let aiInsight {
                 Text(aiInsight.headline)
                     .font(
                         .headline.weight(
@@ -1670,6 +1719,7 @@ struct HomeActivityRunDetailView: View {
 
     @MainActor
     private func loadCoachInsightIfNeeded() async {
+        if localRunReview != nil { return }
         guard aiInsight == nil,
               session.hasPaidAccess,
               session.aiHealthDataSharingEnabled,

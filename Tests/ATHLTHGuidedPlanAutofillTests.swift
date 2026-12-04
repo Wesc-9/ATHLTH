@@ -36,6 +36,30 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         )
     }
 
+    func testCompletedRunReviewUsesEarlierSameEnvironmentEvidence() throws {
+        let now = Date(timeIntervalSince1970: 2_050_000_000)
+        typealias Sample = ATHLTHCoachRunningIntelligence.Exposure
+        func run(daysAgo: Int, duration: Double = 1800, distance: Double? = 4000, indoor: Bool? = false) -> Sample {
+            let end = now.addingTimeInterval(-Double(daysAgo) * 86_400)
+            return Sample(id: UUID(), start: end.addingTimeInterval(-duration), end: end,
+                          duration: duration, distanceMeters: distance, indoor: indoor)
+        }
+        let current = run(daysAgo: 2, duration: 2400, distance: 5000)
+        let prior = run(daysAgo: 8)
+        let review = try XCTUnwrap(ATHLTHCoachRunningIntelligence.review(current: current,
+            history: [prior, prior, current, run(daysAgo: 1), run(daysAgo: 40),
+                      run(daysAgo: 4, indoor: true), run(daysAgo: 6, indoor: nil)], now: now))
+        XCTAssertEqual(review.previousRuns, 1)
+        XCTAssertEqual(review.previousLongestMinutes, 30)
+        XCTAssertTrue(review.longerThanPrevious)
+        XCTAssertTrue(review.fartherThanPrevious)
+        let unknown = run(daysAgo: 2, distance: nil, indoor: nil)
+        let noComparison = try XCTUnwrap(ATHLTHCoachRunningIntelligence.review(current: unknown, history: [prior], now: now))
+        XCTAssertEqual(noComparison.previousRuns, 0)
+        XCTAssertNil(noComparison.distanceMeters)
+        XCTAssertFalse(noComparison.fartherThanPrevious)
+    }
+
     func testCoachFillsOnlyMissingSessionsAndRespectsWeeklyTarget() {
         XCTAssertEqual(ATHLTHGuidedPlanAutofill.remainingTrainingKeys(target: 3, existing: 1, orderedEmptyKeys: [3, 5, 6]), [3, 5])
         XCTAssertEqual(ATHLTHGuidedPlanAutofill.remainingTrainingKeys(target: 3, existing: 3, orderedEmptyKeys: [2, 4]), [])
