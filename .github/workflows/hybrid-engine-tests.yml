@@ -448,6 +448,15 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHDirectMessageDeliveryTests \
             -only-testing:ATHLTHTests/ATHLTHCompetitionRaceRulesTests \
             -only-testing:ATHLTHTests/ATHLTHTournamentLocalCoachPolicyTests \
+            -only-testing:ATHLTHTests/ATHLTHGuidedPlanAutofillTests \
+            -only-testing:ATHLTHTests/ATHLTHAIProgramIntakeTests \
+            -only-testing:ATHLTHTests/ATHLTHCoachChatWorkoutTests \
+            -only-testing:ATHLTHTests/ATHLTHCoachLocalPlanReviewTests \
+            -only-testing:ATHLTHTests/ATHLTHCoachStrengthComparableHistoryTests \
+            -only-testing:ATHLTHTests/ATHLTHCoachStrengthDecisionTests \
+            -only-testing:ATHLTHTests/ATHLTHCoachStrengthIntelligenceTests \
+            -only-testing:ATHLTHTests/ATHLTHCoachProposalFlowTests \
+            -only-testing:ATHLTHTests/WorkoutTemplateTimelineTests \
             -only-testing:ATHLTHTests/TrainTogetherLiveDraftTests \
             -only-testing:ATHLTHTests/ATHLTHTournamentSeasonContinuationTests \
             -only-testing:ATHLTHTests/ATHLTHPlannedHeartRatePreviewTests \
