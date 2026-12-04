@@ -82,6 +82,22 @@ final class ATHLTHExploreRoutePolicyTests: XCTestCase {
         XCTAssertEqual(route.coordinates.count, 2000)
     }
 
+    func testFastPreviewAndBackgroundUpgradePreserveEndpoints() async {
+        let source = (0..<5_000).map { index in
+            CLLocationCoordinate2D(latitude: 63.4 + Double(index) * 0.000001,
+                longitude: 10.4 + sin(Double(index) * 0.04) * 0.001)
+        }
+        let quick = ATHLTHExploreRoutePolicy.quickDisplayPoints(source, maximum: 160)
+        XCTAssertEqual(quick.count, 160)
+        XCTAssertEqual(quick.first?.latitude, source.first?.latitude)
+        XCTAssertEqual(quick.last?.longitude, source.last?.longitude)
+        let detailed = await ATHLTHExploreRoutePolicy.preparedDisplayPoints(source, maximum: 600)
+        XCTAssertLessThanOrEqual(detailed.count, 600)
+        XCTAssertEqual(detailed.first?.latitude, source.first?.latitude)
+        XCTAssertEqual(detailed.last?.longitude, source.last?.longitude)
+        XCTAssertEqual(source.count, 5_000)
+    }
+
     func testGeometryBudgetPreservesEndPointsAndSharpTurn() {
         let coordinates = (0..<401).map { index -> CLLocationCoordinate2D in
             if index <= 200 {
@@ -142,7 +158,7 @@ final class ATHLTHExploreRoutePolicyTests: XCTestCase {
             center: CLLocationCoordinate2D(latitude: 63.42, longitude: 10.4),
             span: MKCoordinateSpan(latitudeDelta: 0.4, longitudeDelta: 0.4)
         )
-        for count in [100, 500, 1_000] {
+        for count in [100, 500, 1_000, 5_000] {
             let centers = (0..<count).map { index in
                 ATHLTHExploreRoutePolicy.Center(
                     id: UUID(),
