@@ -2,6 +2,29 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHAIProgramIntakeTests: XCTestCase {
+    func testSingleWorkoutShowsOnlyWalkingRunningAndStrength() {
+        XCTAssertEqual(ATHLTHAIProgramIntake.singleWorkoutActivityChoices,
+                       [.walking, .running, .strength])
+    }
+
+    func testSingleWorkoutHomeEquipmentDoesNotRestrictGymOrOutdoorTraining() {
+        var intake = ATHLTHAIProgramIntake()
+        intake.selectSingleWorkoutLocation(.home)
+        intake.equipment = ["Dumbbells"]
+        intake.unavailableEquipment = ["Treadmill"]
+        intake.otherEquipment = "Legacy notes"
+        intake.selectSingleWorkoutLocation(.gym)
+        XCTAssertEqual(intake.locations, [.gym])
+        XCTAssertTrue(intake.equipment.isEmpty)
+        XCTAssertTrue(intake.otherEquipment.isEmpty)
+        XCTAssertEqual(intake.unavailableEquipment, ["Treadmill"])
+        XCTAssertNil(intake.outdoorSharePercent)
+        intake.selectSingleWorkoutLocation(.outdoors)
+        XCTAssertEqual(intake.locations, [.outdoors])
+        intake.selectSingleWorkoutLocation(.outdoors)
+        XCTAssertTrue(intake.locations.isEmpty)
+    }
+
     func testFreshIntakeDoesNotChooseAnythingForAthlete() {
         let intake = ATHLTHAIProgramIntake()
 
