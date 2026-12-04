@@ -3,6 +3,23 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHScratchComposerPresentationPolicyTests: XCTestCase {
+    func testInterruptedPartnerComposerRestoresOnlyWithoutExplicitExitOrHandoff() {
+        for closed in [false, true] {
+            for finalized in [false, true] {
+                for ready in [false, true] {
+                    XCTAssertEqual(
+                        ATHLTHScratchComposerPresentationPolicy.shouldRestorePartnerComposerAfterDismissal(
+                            closedIntentionally: closed,
+                            isFinalized: finalized,
+                            readyForInvitation: ready
+                        ),
+                        !closed && !finalized && !ready
+                    )
+                }
+            }
+        }
+    }
+
     func testUnscheduledAdvancedQuickRunUsesOnlySharedStudio() {
         XCTAssertTrue(ATHLTHScratchComposerPresentationPolicy.usesDirectQuickRunStudio(
             resolved: true, advanced: true, forceBasic: false,
