@@ -92,6 +92,29 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(ATHLTHUniversalCoachPolicy.movementPattern(name: "Goblet squat", primaryMuscles: "Quadriceps"), "knee")
     }
 
+    @MainActor func testChatAndStudioCanCreateNativeCircuitWithoutInventingWeights() throws {
+        let entries = [("Goblet squat", "Quadriceps"), ("Push up", "Chest"), ("Cable row", "Back")].map { name, muscle -> ExerciseLibraryEntry in
+            let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
+                name: name, instructions: [], primaryMuscles: [muscle], secondaryMuscles: [],
+                equipment: ["Dumbbell"], imageURL: nil, isVisibleOutsideOwnerLibrary: true)
+            return ExerciseLibraryEntry(id: exercise.id, exercise: exercise, source: .athlthCatalog,
+                sourceIdentifier: nil, summary: nil, tips: [], category: "Strength", difficulty: "Beginner",
+                bodyPart: muscle, imageStartURL: nil, imagePeakURL: nil)
+        }
+        var intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en sirkeløkt")
+        intake.minutes = 20
+        XCTAssertEqual(intake.method, .circuit)
+        let draft = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).first)
+        let blocks = draft.workout.resolvedWorkoutBlocks
+        let stations = blocks.filter { $0.kind == .exercise }
+        XCTAssertEqual(stations.count, 3)
+        XCTAssertTrue(stations.allSatisfy { $0.groupKind == .circuit && $0.groupRounds == 2 && $0.targetWeightKilograms == nil })
+        XCTAssertTrue(ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(draft.workout, library: entries))
+        XCTAssertLessThanOrEqual(draft.workout.durationMinutes ?? 99, 20)
+        intake.method = .emom
+        XCTAssertTrue(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).isEmpty)
+    }
+
     func testSubmittedIntakePersists() throws {
         var intake = ATHLTHCoachChatWorkoutIntake()
         intake.submitted = true

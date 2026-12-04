@@ -67,3 +67,5 @@ Policy version: 2026.12.v5. Scope: general exercise planning for adults, not dia
 ## Shared Quick Train editor entry
 
 - The existing iPad workbench Coach sheet is now presented by the common workout editor on phone and tablet. Quick run/walk/strength entry shortcuts open the same editor and explicit Coach intake, not a separate recorder. Existing route and plan-linked start paths are preserved. Focus is limited by the current activity; running proposals inherit the editor environment. Consent-gated local evidence and duration estimates are shared with Coach chat. Existing draft restoration takes precedence over auto-opening the sheet. User reviews and inserts the recipe before normal device launch.
+
+- Local single-workout factory (shared chat and Studio/Quick Train) supports explicit native circuit, superset, EMOM and AMRAP methods for full-body focus. It uses the same policy helpers, exercise IDs, movement coverage and time validator; EMOM/AMRAP require recorded experience. No automatic selection of dropset load in this path yet. Stored older intakes remain decodable via an optional method field.

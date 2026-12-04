@@ -5201,7 +5201,7 @@ struct WorkoutTemplateBuilderView: View {
         self.isNewStandaloneScratch = startBlank
         self.resumeSavedScratchDraft = resumeSavedScratchDraft
         self.sourceTemplateID = sourceTemplateID
-        self.initialQuickAdd = startBlank ? nil : initialQuickAdd
+        self.initialQuickAdd = startBlank && initialQuickAdd != "coach" ? nil : initialQuickAdd
         self.initialFocusedBlockIndex = initialFocusedBlockIndex
         self.initialFocusedExecutionStepIndex = initialFocusedExecutionStepIndex
         self.openFocusedStepEditor = openFocusedStepEditor
@@ -6941,6 +6941,15 @@ struct WorkoutTemplateBuilderView: View {
                         Stepper(tr("Duration", "Varighet") + ": \(workbenchCoachIntake.minutes) min",
                                 value: $workbenchCoachIntake.minutes, in: 15...60, step: 5)
                         if workbenchCoachIntake.focus != .running && workbenchCoachIntake.focus != .walking {
+                            if workbenchCoachIntake.focus == .fullBody {
+                                Picker(tr("Method", "Treningsmetode"), selection: Binding(
+                                    get: { workbenchCoachIntake.method ?? .traditional },
+                                    set: { workbenchCoachIntake.method = $0 })) {
+                                    ForEach(ATHLTHCoachChatWorkoutIntake.Method.allCases, id: \.self) { Text($0.title).tag($0) }
+                                }
+                                Text(tr("Timed methods require suitable exercises and recorded experience.", "Tidsstyrte metoder krever passende øvelser og registrert erfaring."))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                             Stepper(tr("Alternatives", "Alternativer") + ": \(workbenchCoachIntake.alternatives)",
                                     value: $workbenchCoachIntake.alternatives, in: 1...3)
                             Picker(tr("Place", "Treningssted"), selection: $workbenchCoachIntake.place) {
@@ -6998,8 +7007,18 @@ struct WorkoutTemplateBuilderView: View {
                             ForEach(Array(draft.workout.resolvedWorkoutBlocks.enumerated()), id: \.offset) { item in
                                 Text(ATHLTHWorkoutNameSuggestion.displayStepTitle(item.element))
                                     .font(.subheadline)
+                                if let method = item.element.groupKind {
+                                    Text(method.title + (item.element.groupRounds.map { " · \($0) " + tr("rounds", "runder") } ?? ""))
+                                        .font(.caption).foregroundStyle(studioAccent)
+                                    if let clock = item.element.groupClockSeconds {
+                                        Text(ATHLTHWorkoutDurationEstimator.conciseDuration(clock) + (method == .emom ? tr(" / station", " / stasjon") : tr(" total", " totalt")))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
                                 if let sets = item.element.setCount, let reps = item.element.repetitions {
                                     Text("\(sets) × \(reps)").font(.caption).foregroundStyle(.secondary)
+                                } else if let reps = item.element.repetitions {
+                                    Text("\(reps) " + tr("reps", "reps")).font(.caption).foregroundStyle(.secondary)
                                 } else if let seconds = item.element.durationSeconds {
                                     Text(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)).font(.caption).foregroundStyle(.secondary)
                                 }

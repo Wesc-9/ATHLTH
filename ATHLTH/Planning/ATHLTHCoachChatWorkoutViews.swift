@@ -21,6 +21,13 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
             Picker(workoutText("Focus", "Fokus"), selection: binding(\.focus)) {
                 ForEach(ATHLTHCoachChatWorkoutIntake.Focus.allCases, id: \.self) { Text($0.title).tag($0) }
             }
+            if intake.focus == .fullBody {
+                Picker(workoutText("Method", "Treningsmetode"), selection: Binding(
+                    get: { intake.method ?? .traditional },
+                    set: { method in var updated = intake; updated.method = method; onChange(updated) })) {
+                    ForEach(ATHLTHCoachChatWorkoutIntake.Method.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+            }
             DatePicker(workoutText("Date", "Dato"), selection: binding(\.date), in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
             Stepper(workoutText("Duration", "Varighet") + ": \(intake.minutes) min", value: binding(\.minutes), in: 15...60, step: 5)
             Stepper(workoutText("Alternatives", "Alternativer") + ": \(intake.alternatives)", value: binding(\.alternatives), in: 1...3)
@@ -94,10 +101,20 @@ struct ATHLTHCoachChatWorkoutPreview: View {
                     ForEach(Array(draft.workout.resolvedWorkoutBlocks.enumerated()), id: \.offset) { item in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(item.element.title).font(.headline)
+                            if let method = item.element.groupKind {
+                                Text(method.title + (item.element.groupRounds.map { " · \($0) " + workoutText("rounds", "runder") } ?? ""))
+                                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.bronze)
+                                if let clock = item.element.groupClockSeconds {
+                                    Text(ATHLTHWorkoutDurationEstimator.conciseDuration(clock) + (method == .emom ? workoutText(" / station", " / stasjon") : workoutText(" total", " totalt")))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
                             if let sets = item.element.setCount, let reps = item.element.repetitions {
                                 Text("\(sets) × \(reps)").font(.subheadline).foregroundStyle(.secondary)
+                            } else if let reps = item.element.repetitions {
+                                Text("\(reps) reps").font(.subheadline).foregroundStyle(.secondary)
                             } else if let seconds = item.element.durationSeconds {
-                                Text("\(Int(seconds / 60)) min").font(.subheadline).foregroundStyle(.secondary)
+                                Text(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)).font(.subheadline).foregroundStyle(.secondary)
                             }
                         }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
                             .background(.white, in: RoundedRectangle(cornerRadius: 14))
