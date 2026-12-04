@@ -78,6 +78,7 @@ private struct CoachIntakePreferences: Codable, Equatable {
 
 struct AIProgramBuilderView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var goalStore: GoalStore
     @EnvironmentObject private var strength: StrengthWorkoutStore
@@ -88,6 +89,7 @@ struct AIProgramBuilderView: View {
     let seed: AIProgramBuilderSeed?
     let singleWorkoutDate: Date?
     let onSingleWorkoutSelected: ((PlannedSession) -> Void)?
+    let onSingleWorkoutClosed: (() -> Void)?
     let onProgramCreated: (() -> Void)?
     let onProgramCreatedPlanID: ((UUID) -> Void)?
     /// Coach's save icon creates a reusable plan template only; unlike
@@ -100,6 +102,7 @@ struct AIProgramBuilderView: View {
         saveAsTemplateOnly: Bool = false,
         singleWorkoutDate: Date? = nil,
         onSingleWorkoutSelected: ((PlannedSession) -> Void)? = nil,
+        onSingleWorkoutClosed: (() -> Void)? = nil,
         onProgramCreated: (() -> Void)? = nil,
         onProgramCreatedPlanID: ((UUID) -> Void)? = nil
     ) {
@@ -109,6 +112,7 @@ struct AIProgramBuilderView: View {
         self.saveAsTemplateOnly = saveAsTemplateOnly
         self.singleWorkoutDate = singleWorkoutDate
         self.onSingleWorkoutSelected = onSingleWorkoutSelected
+        self.onSingleWorkoutClosed = onSingleWorkoutClosed
         self.onProgramCreated = onProgramCreated
         self.onProgramCreatedPlanID = onProgramCreatedPlanID
     }
@@ -185,7 +189,7 @@ struct AIProgramBuilderView: View {
     @State private var didLoadDefaults = false
     @State private var completingPlanID: UUID?
     @State private var completingPlanVersion: Int?
-    private enum CoachJourneyStage {
+    private enum CoachJourneyStage: Equatable {
         case welcome, intake, generating, preview, ready
     }
     @State private var coachJourneyStage: CoachJourneyStage = .welcome
@@ -198,6 +202,78 @@ struct AIProgramBuilderView: View {
     }
 
     private var isSingleWorkout: Bool { singleWorkoutDate != nil && isStandaloneCoachJourney }
+
+    // Scene-level routing is saved by Home. Keep the active answers and
+    // preview in memory, including private injury choices, rather than
+    // writing sensitive health text into scene storage or UserDefaults.
+    private struct SingleCoachCheckpoint: Equatable {
+        let intake: ATHLTHAIProgramIntake
+        let notes: String
+        let goalIDs: Set<UUID>
+        let stage: CoachJourneyStage
+        let preview: AIProgramDraft?
+        let cooldownJog: Bool
+        let stretching: Bool
+        let equipmentExpanded: Bool
+        let injuryExpanded: Bool
+    }
+
+    @MainActor private static var singleCoachCheckpoints: [String: SingleCoachCheckpoint] = [:]
+    @State private var singleCoachClosed = false
+    @State private var restoringSingleCoach = false
+    @SceneStorage("athlth.home.singleCoach.sceneID") private var singleCoachSceneID = UUID().uuidString
+
+    private var singleCoachKey: String? {
+        guard isSingleWorkout, let date = singleWorkoutDate, session.signedIn else { return nil }
+        return "\(singleCoachSceneID).\(session.profile.userID.uuidString).\(Calendar.current.startOfDay(for: date).timeIntervalSince1970)"
+    }
+
+    private var singleCoachCheckpoint: SingleCoachCheckpoint? {
+        guard isSingleWorkout else { return nil }
+        return SingleCoachCheckpoint(intake: standaloneIntake, notes: coachFocusNotes,
+            goalIDs: selectedGoalIDs, stage: coachJourneyStage == .generating ? .intake : coachJourneyStage,
+            preview: preview, cooldownJog: includeCooldownJog, stretching: includeStretching,
+            equipmentExpanded: showEquipmentExclusions, injuryExpanded: showInjuryDetails)
+    }
+
+    private func checkpointSingleCoach() {
+        guard didLoadDefaults, !singleCoachClosed, !restoringSingleCoach,
+              let key = singleCoachKey, let checkpoint = singleCoachCheckpoint else { return }
+        Self.singleCoachCheckpoints[key] = checkpoint
+    }
+
+    private func restoreSingleCoach() {
+        guard let key = singleCoachKey, let saved = Self.singleCoachCheckpoints[key] else { return }
+        restoringSingleCoach = true
+        standaloneIntake = saved.intake
+        coachFocusNotes = saved.notes
+        selectedGoalIDs = saved.goalIDs
+        includeCooldownJog = saved.cooldownJog
+        includeStretching = saved.stretching
+        showEquipmentExclusions = saved.equipmentExpanded
+        showInjuryDetails = saved.injuryExpanded
+        preview = saved.preview
+        coachJourneyStage = saved.stage == .preview && saved.preview == nil ? .intake : saved.stage
+        Task { @MainActor in
+            await Task.yield()
+            restoringSingleCoach = false
+        }
+    }
+
+    private func clearSingleCoachCheckpoint() {
+        guard isSingleWorkout else { return }
+        singleCoachClosed = true
+        if let key = singleCoachKey { Self.singleCoachCheckpoints.removeValue(forKey: key) }
+    }
+
+    private func closeCoachExplicitly() {
+        clearSingleCoachCheckpoint()
+        if isSingleWorkout, let onSingleWorkoutClosed {
+            onSingleWorkoutClosed()
+        } else {
+            dismiss()
+        }
+    }
 
     private let service = AIProgramService()
     private let dayNames = ["M", "T", "W", "T", "F", "S", "S"]
@@ -297,7 +373,7 @@ struct AIProgramBuilderView: View {
     private func requestCloseCoach() {
         guard isStandaloneCoachJourney, hasCoachIntakeChanges,
               coachJourneyStage != .ready else {
-            dismiss()
+            closeCoachExplicitly()
             return
         }
         showingCoachExitConfirmation = true
@@ -371,13 +447,13 @@ struct AIProgramBuilderView: View {
                 if coachJourneyStage != .ready { preview = nil }
             }
             .onChange(of: coachFocusNotes) { _, _ in
-                if isStandaloneCoachJourney, preview != nil {
+                if isStandaloneCoachJourney, !restoringSingleCoach, preview != nil {
                     preview = nil
                     coachJourneyStage = .intake
                 }
             }
             .onChange(of: selectedGoalIDs) { _, _ in
-                if isStandaloneCoachJourney, preview != nil {
+                if isStandaloneCoachJourney, !restoringSingleCoach, preview != nil {
                     preview = nil
                     coachJourneyStage = .intake
                 }
@@ -390,9 +466,37 @@ struct AIProgramBuilderView: View {
                 // coachContext. Invalidate an old AI draft whenever the
                 // athlete changes injury notes, forbidden movements, or
                 // consent, so old suggestions cannot be accepted unchanged.
-                if isStandaloneCoachJourney, preview != nil {
+                if isStandaloneCoachJourney, !restoringSingleCoach, preview != nil {
                     preview = nil
                     coachJourneyStage = .intake
+                }
+            }
+            .onChange(of: includeCooldownJog) { _, _ in
+                if isSingleWorkout && !restoringSingleCoach && preview != nil {
+                    preview = nil
+                    coachJourneyStage = .intake
+                }
+            }
+            .onChange(of: includeStretching) { _, _ in
+                if isSingleWorkout && !restoringSingleCoach && preview != nil {
+                    preview = nil
+                    coachJourneyStage = .intake
+                }
+            }
+            .onChange(of: singleCoachCheckpoint) { _, _ in checkpointSingleCoach() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { checkpointSingleCoach() }
+            }
+            .onChange(of: session.profile.userID) { old, _ in
+                if isSingleWorkout {
+                    Self.singleCoachCheckpoints = Self.singleCoachCheckpoints.filter { !$0.key.contains(old.uuidString) }
+                    closeCoachExplicitly()
+                }
+            }
+            .onChange(of: session.signedIn) { _, signedIn in
+                if isSingleWorkout && !signedIn {
+                    Self.singleCoachCheckpoints.removeAll()
+                    closeCoachExplicitly()
                 }
             }
             .onChange(of: intakePreferences) { _, value in
@@ -415,7 +519,9 @@ struct AIProgramBuilderView: View {
                 }
             }
             .task {
+                let firstLoad = !didLoadDefaults
                 loadDefaultsIfNeeded()
+                if firstLoad && isSingleWorkout { restoreSingleCoach() }
                 if isStandaloneCoachJourney {
                     coachStrengthSummary = coachStrengthSnapshot?.summary
                 }
@@ -460,8 +566,8 @@ struct AIProgramBuilderView: View {
                 Text(errorMessage ?? "")
             }
         }
-        .interactiveDismissDisabled(isStandaloneCoachJourney &&
-                                    hasCoachIntakeChanges)
+        .interactiveDismissDisabled(isSingleWorkout || (isStandaloneCoachJourney &&
+                                    hasCoachIntakeChanges))
         .confirmationDialog(
             ATHLTHLocalization.choose(
                 english: isSingleWorkout ? "Leave ATHLTH Coach workout builder?" : "Leave ATHLTH Coach plan builder?",
@@ -477,7 +583,7 @@ struct AIProgramBuilderView: View {
                 english: "Discard answers and close",
                 norwegian: "Forkast valgene og lukk"
             ), role: .destructive) {
-                dismiss()
+                closeCoachExplicitly()
             }
         } message: {
             Text(ATHLTHLocalization.choose(
@@ -3339,6 +3445,7 @@ struct AIProgramBuilderView: View {
             }
             // A proposed workout is handed to Home's date/time confirmation.
             // Never add a TrainingPlan, alter active goals, or save implicitly.
+            clearSingleCoachCheckpoint()
             onSingleWorkoutSelected(workout)
             dismiss()
             return
