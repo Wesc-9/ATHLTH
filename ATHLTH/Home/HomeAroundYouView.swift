@@ -427,6 +427,20 @@ private enum ExploreMapLayer: String, CaseIterable, Identifiable {
     }
 }
 
+private struct ExploreRouteRanking: Decodable {
+    struct Group: Decodable {
+        let overall: [RouteAttemptRecord]
+        let personal: [RouteAttemptRecord]
+        let rank: Int?
+    }
+    let totalCount: Int
+    let groups: [String: Group]
+    enum CodingKeys: String, CodingKey {
+        case totalCount = "total_count"
+        case groups
+    }
+}
+
 private struct ExploreRoutePopularity: Decodable {
     let routeID: UUID
     let totalAttempts: Int
@@ -992,9 +1006,11 @@ struct AroundYouExploreView: View {
 
     @State private var lastMapRefreshAt: Date?
     @State private var lastMapRefreshAccountID: UUID?
-    @StateObject private var routeAttempts = RouteAttemptStore()
-    @StateObject private var publicTrailAttempts =
-        PublicTrailAttemptStore()
+    @State private var ranking: ExploreRouteRanking?
+    @State private var rankingKey: String?
+    @State private var rankingLoading = false
+    @State private var rankingFailed = false
+    @State private var rankingRetry = 0
 
     @State private var filter: AroundYouFilter = .all
     @State private var mapPosition: MapCameraPosition = .automatic
@@ -1676,25 +1692,9 @@ struct AroundYouExploreView: View {
             guard isActive else { return }
             await resolvePublicWorkoutAreas()
         }
-        .task(id: "\(isActive)-\(selectedRoute?.id.uuidString ?? "")") {
-            guard isActive, let selectedRoute else {
-                return
-            }
-
-            if isPublicTrailRoute(
-                selectedRoute
-            ) {
-                await publicTrailAttempts.refresh(
-                    trailID:
-                        publicTrailID(
-                            for: selectedRoute
-                        )
-                )
-            } else {
-                await routeAttempts.refresh(
-                    routeID: selectedRoute.id
-                )
-            }
+        .task(id: "\(isActive)-\(selectedRoute.map { previewRankingKey($0) } ?? "")-\(rankingRetry)") {
+            guard isActive, let selectedRoute else { return }
+            await loadPreviewRanking(selectedRoute)
         }
         .task(id: "\(isActive)-area-\(selectedRoute?.id.uuidString ?? "")") {
             guard isActive, let selectedRoute else { return }
@@ -1730,6 +1730,10 @@ struct AroundYouExploreView: View {
             selectedRoute = nil
             selectedGeometry = nil
             selectedGeometryTask?.cancel()
+            ranking = nil
+            rankingKey = nil
+            rankingFailed = false
+            rankingLoading = false
             showHeatmap = false
             showPersonalMap = false
             routePopularity = [:]
@@ -2613,11 +2617,9 @@ struct AroundYouExploreView: View {
     private func routePreviewCard(
         _ route: TrainingRoute
     ) -> some View {
-        let leaderboard = previewLeaderboard(
-            for: route
-        )
-        let topThree = Array(leaderboard.prefix(3))
-        let personalTopThree = Array(previewPersonalTimes(for: route).prefix(3))
+        let group = previewRankingGroup(route)
+        let topThree = group?.overall ?? []
+        let personalTopThree = group?.personal ?? []
         let saved = isRouteSaved(route)
         let creator = creatorProfile(for: route)
         let shape = ATHLTHRouteDetailsPolicy.shape(route)
@@ -2775,10 +2777,10 @@ struct AroundYouExploreView: View {
                     )
                 }
 
-                if !isPublicTrailRoute(route) {
+                if !isPublicTrailRoute(route), rankingKey == previewRankingKey(route), let ranking {
                     previewMetric(
                         value:
-                            "\(previewAttemptCount(for: route))",
+                            "\(ranking.totalCount)",
                         icon:
                             "arrow.trianglehead.2.clockwise.rotate.90"
                     )
@@ -2857,8 +2859,8 @@ struct AroundYouExploreView: View {
                     Text("Gåing").tag("walking")
                 }
                 .pickerStyle(.segmented)
-                if let position = leaderboard.firstIndex(where: { $0.userID == session.profile.userID }) {
-                    Label("#\(position + 1)", systemImage: "trophy")
+                if let position = group?.rank {
+                    Label("#\(position)", systemImage: "trophy")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ATHLTHTheme.accentDeep)
                 }
@@ -3093,24 +3095,44 @@ struct AroundYouExploreView: View {
             route.id
     }
 
-    private func previewLeaderboardIsLoading(
-        for route: TrainingRoute
-    ) -> Bool {
-        if isPublicTrailRoute(route) {
-            let trailID =
-                publicTrailID(
-                    for: route
-                )
-            return publicTrailAttempts
-                .isLoading &&
-                publicTrailAttempts
-                    .loadedTrailID !=
-                    trailID
-        }
+    private func previewRankingKey(_ route: TrainingRoute) -> String {
+        let trail = isPublicTrailRoute(route)
+        return "\(session.profile.userID)|\(trail ? "trail" : "community")|\(trail ? publicTrailID(for: route) : route.id)"
+    }
 
-        return routeAttempts.isLoading &&
-            routeAttempts.loadedRouteID !=
-                route.id
+    private func previewRankingGroup(_ route: TrainingRoute) -> ExploreRouteRanking.Group? {
+        guard rankingKey == previewRankingKey(route) else { return nil }
+        return ranking?.groups[previewActivity + ":" + (reverseSelectedRoute ? "reverse" : "forward")]
+    }
+
+    private func previewLeaderboardIsLoading(for route: TrainingRoute) -> Bool {
+        rankingKey != previewRankingKey(route) || rankingLoading
+    }
+
+    private func loadPreviewRanking(_ route: TrainingRoute) async {
+        let key = previewRankingKey(route)
+        let isTrail = isPublicTrailRoute(route)
+        rankingKey = key
+        ranking = nil
+        rankingFailed = false
+        rankingLoading = true
+        defer {
+            if rankingKey == key && !Task.isCancelled { rankingLoading = false }
+        }
+        do {
+            let result: ExploreRouteRanking = try await SupabaseEnvironment.client
+                .rpc("explore_route_preview", params: [
+                    "p_route_id": (isTrail ? publicTrailID(for: route) : route.id).uuidString.lowercased(),
+                    "p_source": isTrail ? "trail" : "community"
+                ])
+                .execute().value
+            guard !Task.isCancelled, rankingKey == key,
+                  selectedRoute.map({ previewRankingKey($0) }) == key else { return }
+            ranking = result
+        } catch {
+            guard !Task.isCancelled, rankingKey == key else { return }
+            rankingFailed = true
+        }
     }
 
     private func routePreviewVisibility(_ visibility: ProfileVisibility) -> String {
@@ -3134,22 +3156,6 @@ struct AroundYouExploreView: View {
         }
     }
 
-    private func previewPersonalTimes(for route: TrainingRoute) -> [RouteAttemptRecord] {
-        let records: [RouteAttemptRecord]
-        if isPublicTrailRoute(route) {
-            guard publicTrailAttempts.loadedTrailID == publicTrailID(for: route) else { return [] }
-            records = publicTrailAttempts.attempts
-        } else {
-            guard routeAttempts.loadedRouteID == route.id else { return [] }
-            records = routeAttempts.attempts
-        }
-        return ATHLTHRouteAttemptDirectionPolicy.eligible(
-            records, direction: reverseSelectedRoute ? .reverse : .forward,
-            userID: session.profile.userID
-        ).filter { $0.activityType == previewActivity && $0.durationSeconds.isFinite && $0.durationSeconds > 0 }
-            .sorted { $0.durationSeconds < $1.durationSeconds }
-    }
-
     private func previewTimesCard(title: String, icon: String, attempts: [RouteAttemptRecord], personal: Bool, loading: Bool) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Label(title, systemImage: icon)
@@ -3159,6 +3165,9 @@ struct AroundYouExploreView: View {
                 .minimumScaleFactor(0.75)
             if loading && attempts.isEmpty {
                 ProgressView().controlSize(.small)
+            } else if rankingFailed && attempts.isEmpty {
+                Button("Prøv igjen") { rankingRetry += 1 }
+                    .font(.caption2)
             } else if attempts.isEmpty {
                 Text(personal ? ATHLTHLocalization.choose(english: "No personal qualifying times yet", norwegian: "Ingen egne kvalifiserende tider ennå") : ATHLTHLocalization.choose(english: "No qualifying times yet", norwegian: "Ingen kvalifiserende tider ennå"))
                     .font(.caption2)
@@ -3349,52 +3358,6 @@ struct AroundYouExploreView: View {
         route.sharedSourceOwnerID ==
             PublicTrailRecord
                 .publicSourceOwnerID
-    }
-
-    private func previewLeaderboard(
-        for route: TrainingRoute
-    ) -> [RouteAttemptRecord] {
-        if isPublicTrailRoute(route) {
-            let trailID =
-                publicTrailID(
-                    for: route
-                )
-
-            guard publicTrailAttempts
-                .loadedTrailID == trailID,
-                  publicTrailAttempts
-                    .leaderboardEnabled
-            else {
-                return []
-            }
-
-            return ATHLTHRouteAttemptDirectionPolicy.bestByAthlete(
-                publicTrailAttempts.attempts.filter { $0.activityType == previewActivity && $0.durationSeconds.isFinite && $0.durationSeconds > 0 },
-                direction: reverseSelectedRoute ? .reverse : .forward
-            )
-        }
-
-        guard routeAttempts
-            .loadedRouteID == route.id
-        else {
-            return []
-        }
-
-        return ATHLTHRouteAttemptDirectionPolicy.bestByAthlete(
-            routeAttempts.attempts.filter { $0.activityType == previewActivity && $0.durationSeconds.isFinite && $0.durationSeconds > 0 },
-            direction: reverseSelectedRoute ? .reverse : .forward
-        )
-    }
-
-    private func previewAttemptCount(
-        for route: TrainingRoute
-    ) -> Int {
-        guard routeAttempts.loadedRouteID == route.id
-        else {
-            return 0
-        }
-
-        return routeAttempts.attempts.count
     }
 
     private func savedRouteCopy(
