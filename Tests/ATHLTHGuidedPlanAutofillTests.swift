@@ -212,6 +212,16 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertTrue(policy.isDemanding(hiit))
     }
 
+    func testUniversalCoachReviewSignalsDoNotInferMissingData() {
+        let policy = ATHLTHUniversalCoachPolicy.self
+        XCTAssertEqual(policy.trainingReviewSignal(volumeChangePercent: nil, highIntensityFraction: nil, hasRecoveryMeasurement: false), .insufficientEvidence)
+        XCTAssertEqual(policy.trainingReviewSignal(volumeChangePercent: .infinity, highIntensityFraction: 1.5, hasRecoveryMeasurement: false), .insufficientEvidence)
+        XCTAssertEqual(policy.trainingReviewSignal(volumeChangePercent: 60, highIntensityFraction: 0.3, hasRecoveryMeasurement: false), .increasedVolume)
+        XCTAssertEqual(policy.trainingReviewSignal(volumeChangePercent: nil, highIntensityFraction: 0.3, hasRecoveryMeasurement: false), .concentratedIntensity)
+        XCTAssertEqual(policy.trainingReviewSignal(volumeChangePercent: 0, highIntensityFraction: nil, hasRecoveryMeasurement: false), .reviewTrend)
+        XCTAssertTrue(policy.datedStrengthEvidence(history: [], anchor: Date()).sessions.isEmpty)
+    }
+
     func testFourWeekAutofillProducesFourWeeksAndLeavesOtherDaysAsRest() throws {
         let proposal = try ATHLTHGuidedPlanAutofill.propose(
             aiDraft(weeks: 4),

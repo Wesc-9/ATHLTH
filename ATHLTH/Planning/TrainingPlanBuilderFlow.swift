@@ -5186,13 +5186,10 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         var recentLongestByMode: [ATHLTHCoachMode: Int] = [:]
         var aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:]
         if historyAllowed {
-            for log in coachStrengthStore.workoutHistory where log.isFinished && log.startedAt >= cutoff {
-                let position = calendar.dateComponents([.day], from: anchor, to: calendar.startOfDay(for: log.startedAt)).day ?? 0
-                recentSessions.append((position, log.exercises.map { $0.exercise.name }))
-                for exercise in log.exercises {
-                    recentMuscles[position, default: []].formUnion(exercise.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))
-                }
-            }
+            let dated = ATHLTHUniversalCoachPolicy.datedStrengthEvidence(
+                history: coachStrengthStore.workoutHistory, anchor: anchor)
+            recentSessions = dated.sessions
+            recentMuscles = dated.muscles
             let workouts = coachHealthStore.workouts.filter { $0.startDate >= cutoff && $0.endDate <= Date() && $0.duration.isFinite && $0.duration > 0 }
             aerobicEvidence = ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: workouts)
             recentLongestByMode = aerobicEvidence.mapValues(\.longestMinutes)

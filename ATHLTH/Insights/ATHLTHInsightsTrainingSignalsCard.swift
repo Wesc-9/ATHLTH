@@ -458,47 +458,40 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
         .athlthInsightsSurface()
     }
 
+    private var coachingSignal: ATHLTHUniversalCoachPolicy.TrainingReviewSignal {
+        let highFraction = zones.flatMap { distribution -> Double? in
+            guard distribution.totalSeconds > 0 else { return nil }
+            return distribution.fraction(for: 3) + distribution.fraction(for: 4)
+        }
+        return ATHLTHUniversalCoachPolicy.trainingReviewSignal(
+            volumeChangePercent: loadPercent, highIntensityFraction: highFraction,
+            hasRecoveryMeasurement: lastRecovery != nil)
+    }
+
     private var coachingTitle: String {
-        if let change = loadPercent, change >= 50 {
-            return tr("A bigger training week",
-                      "En betydelig tyngre treningsuke")
+        switch coachingSignal {
+        case .increasedVolume: return tr("A bigger training week", "Mer registrert treningstid")
+        case .concentratedIntensity: return tr("A lot of high-intensity time", "Stor andel høy intensitet")
+        case .reviewTrend: return tr("See the full pattern", "Se etter helheten")
+        case .insufficientEvidence: return tr("Building your training picture", "Bygger opp treningsbildet")
         }
-        if let zones, zones.fraction(for: 3) +
-            zones.fraction(for: 4) >= 0.25 {
-            return tr("A lot of high-intensity time",
-                      "Stor andel høy intensitet")
-        }
-        if loadPercent != nil || zones != nil || lastRecovery != nil {
-            return tr("See the full pattern", "Se etter helheten")
-        }
-        return tr("Building your training picture",
-                  "Bygger opp treningsbildet")
     }
 
     private var coachingDetail: String {
-        if let change = loadPercent, change >= 50 {
-            return tr(
-                "Weekly volume is well above your four-week average. Look at how hard sessions and easier days are distributed before adding more.",
-                "Ukesvolumet ligger godt over fireukerssnittet. Se på fordelingen av harde økter og lettere dager før du øker mer."
-            )
+        switch coachingSignal {
+        case .increasedVolume:
+            return tr("Recorded duration is well above your recent weekly average. Review intensity and easier days before adding more. Duration alone does not measure fatigue.",
+                      "Registrert treningstid ligger godt over ukesnittet. Vurder intensitet og lettere dager før du øker mer. Tid alene måler ikke utmattelse.")
+        case .concentratedIntensity:
+            return tr("At least a quarter of measured zone time is in Z4–Z5. Review which sessions contributed. This is not an individual intensity limit.",
+                      "Minst en fjerdedel av målt sonetid er i Z4–Z5. Se hvilke økter som bidro. Dette er ikke en individuell intensitetsgrense.")
+        case .reviewTrend:
+            return tr("Review recorded duration, intensity and recovery together over several weeks. A single metric cannot establish progress or readiness.",
+                      "Vurder registrert tid, intensitet og restitusjon over flere uker. Én måling alene avgjør ikke progresjon eller treningsklarhet.")
+        case .insufficientEvidence:
+            return tr("Record workouts and relevant heart-rate data to see more specific patterns. No performance values are estimated.",
+                      "Registrer økter og pulsdata for å se tydeligere treningsmønstre. Prestasjonsverdier blir ikke anslått.")
         }
-        if let zones, zones.fraction(for: 3) +
-            zones.fraction(for: 4) >= 0.25 {
-            return tr(
-                "At least a quarter of recorded HR-zone time is in Z4–Z5. Check how that intensity is spread across sessions.",
-                "Minst en fjerdedel av målt pulstid er i Z4–Z5. Se hvordan intensiteten fordeler seg mellom øktene."
-            )
-        }
-        if loadPercent != nil || zones != nil || lastRecovery != nil {
-            return tr(
-                "Review load, measured intensity and post-exercise pulse together over several weeks. One metric alone cannot define training progress.",
-                "Vurder belastning, målt intensitet og pulsfall samlet over flere uker. Én måling alene sier ikke om formen har blitt bedre."
-            )
-        }
-        return tr(
-            "Record workouts and relevant heart-rate data to see more specific training patterns. No performance values are estimated.",
-            "Registrer økter og pulsdata for å se tydeligere treningsmønstre. Prestasjonsverdier blir ikke anslått."
-        )
     }
 
     private var coachingCard: some View {

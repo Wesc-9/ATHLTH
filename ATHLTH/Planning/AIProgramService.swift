@@ -139,6 +139,46 @@ enum ATHLTHUniversalCoachPolicy {
         return result
     }
 
+    /// Shared dated evidence for new workouts and plans. Only completed,
+    /// recent, nonduplicate recordings are used; future logs are excluded.
+    static func datedStrengthEvidence(history: [StrengthWorkoutLog], anchor: Date,
+                                      now: Date = Date(), calendar: Calendar = .current)
+        -> (sessions: [(position: Int, sessions: [String])], muscles: [Int: Set<String>]) {
+        let cutoff = now.addingTimeInterval(-28 * 86_400)
+        let day = calendar.startOfDay(for: anchor)
+        var seen = Set<UUID>()
+        var sessions: [(position: Int, sessions: [String])] = []
+        var muscles: [Int: Set<String>] = [:]
+        for log in history where log.isFinished && log.startedAt >= cutoff &&
+            (log.endedAt ?? log.startedAt) <= now && log.startedAt <= now &&
+            seen.insert(log.id).inserted {
+            let position = calendar.dateComponents([.day], from: day, to: calendar.startOfDay(for: log.startedAt)).day ?? 0
+            let completed = log.exercises.filter { exercise in
+                exercise.sets.contains { $0.countsTowardTrainingLoad && $0.isWarmUp != true && $0.plannedSetType != .warmUp }
+            }
+            guard !completed.isEmpty else { continue }
+            sessions.append((position, completed.map { $0.exercise.name }))
+            for exercise in completed {
+                muscles[position, default: []].formUnion(exercise.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))
+            }
+        }
+        return (sessions, muscles)
+    }
+
+    /// Descriptive coaching signals, not injury risk or readiness scores.
+    /// Thresholds are UI heuristics for review, never automatic load targets.
+    enum TrainingReviewSignal: Equatable { case increasedVolume, concentratedIntensity, reviewTrend, insufficientEvidence }
+    static func trainingReviewSignal(volumeChangePercent: Double?, highIntensityFraction: Double?,
+                                     hasRecoveryMeasurement: Bool) -> TrainingReviewSignal {
+        if let volumeChangePercent, volumeChangePercent.isFinite, volumeChangePercent >= 50 { return .increasedVolume }
+        if let highIntensityFraction, highIntensityFraction.isFinite,
+           (0.25...1).contains(highIntensityFraction) { return .concentratedIntensity }
+        if volumeChangePercent?.isFinite == true ||
+            highIntensityFraction.map({ $0.isFinite && (0...1).contains($0) }) == true ||
+            hasRecoveryMeasurement { return .reviewTrend }
+        return .insufficientEvidence
+    }
+
     enum StrengthIntent: Equatable { case general, hypertrophy, maximalStrength }
     struct StrengthPrescription: Equatable {
         let sets: Int

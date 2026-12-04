@@ -3022,6 +3022,7 @@ struct AIProgramBuilderView: View {
             let historyAllowed = CoachHistoryPermission.isEnabled(userID: requestOwnerID)
             let history = historyAllowed ? strength.workoutHistory : []
             let evidence = historyAllowed ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: health.workouts) : [:]
+            let dated = ATHLTHUniversalCoachPolicy.datedStrengthEvidence(history: history, anchor: startDate)
             let selectedModes = isStandaloneCoachJourney ? standaloneIntake.sharedModeWeights : [:]
             let selectedFocus = isStandaloneCoachJourney ? standaloneIntake.sharedSessionFocus : .automatic
             let explicitGoal = isStandaloneCoachJourney
@@ -3039,8 +3040,11 @@ struct AIProgramBuilderView: View {
                 allowedEquipment: homeEquipment,
                 sessionFocus: selectedFocus,
                 sessionGoal: sessionGoal,
+                recentCompletedSessions: dated.sessions,
+                recentCompletedMuscles: dated.muscles,
                 modeWeights: selectedModes,
-                trainingGoal: explicitGoal + (isStandaloneCoachJourney && standaloneIntake.outcomes.contains(.stronger) ? " maximal strength" : ""),
+                trainingGoal: explicitGoal + (isStandaloneCoachJourney && standaloneIntake.outcomes.contains(.stronger) ? " maximal strength" : "") +
+                    (isStandaloneCoachJourney && standaloneIntake.outcomes.contains(.buildMuscle) ? " hypertrophy" : ""),
                 recentLongestByMode: evidence.mapValues(\.longestMinutes),
                 verifiedDropSetLoads: ATHLTHUniversalCoachPolicy.dropSetEvidence(history: history),
                 aerobicEvidence: evidence,
