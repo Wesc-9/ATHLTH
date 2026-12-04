@@ -4496,13 +4496,19 @@ private struct ExploreRouteHeatmapView: View {
     @State private var weekly = true
     @State private var retry = 0
 
-    private var heatRoutes: [(route: AroundYouRouteItem, band: Int)] {
+    private struct HeatTrack: Identifiable {
+        let route: AroundYouRouteItem
+        let band: Int
+        var id: UUID { route.id }
+    }
+
+    private var heatRoutes: [HeatTrack] {
         routes.prefix(60).compactMap { route in
             guard ExploreHeatmapPolicy.canShow(route.trainingRoute),
                   let stat = stats[route.id] else { return nil }
             let band = ExploreHeatmapPolicy.band(weekly ? stat.weeklyAttempts : stat.totalAttempts)
             guard band > 0, route.renderCoordinates.count >= 2 else { return nil }
-            return (route, band)
+            return HeatTrack(route: route, band: band)
         }
     }
 
@@ -4515,7 +4521,7 @@ private struct ExploreRouteHeatmapView: View {
                     Text("Alle tider").tag(false)
                 }.pickerStyle(.segmented)
                 Map(position: $position) {
-                    ForEach(tracks, id: \.route.id) { track in
+                    ForEach(tracks) { track in
                         MapPolyline(coordinates: track.route.renderCoordinates)
                             .stroke(ATHLTHTheme.premiumGold.opacity(track.band == 1 ? 0.45 : track.band == 2 ? 0.72 : 0.96),
                                     style: StrokeStyle(lineWidth: CGFloat(3 + track.band * 2), lineCap: .round, lineJoin: .round))
