@@ -1896,6 +1896,10 @@ struct HomeWeeklyProgressStrip:
     @Environment(\.scenePhase) private var scenePhase
     @SceneStorage("athlth.home.weeklyProgress.openDay")
     private var persistedOpenDay: Double = 0
+    @SceneStorage("athlth.home.singleCoach.openDay")
+    private var persistedCoachDay: Double = 0
+    @SceneStorage("athlth.home.singleCoach.account")
+    private var persistedCoachAccount = ""
     // Scene-level editor intent survives a temporarily dismissed UIKit sheet.
     @SceneStorage("athlth.home.composerActive")
     private var composerActive = false
@@ -2056,11 +2060,21 @@ struct HomeWeeklyProgressStrip:
             if signedIn { restoreWorkoutComposerIfNeeded() }
         }
         .athlthStablePresentationBoundary()
-        .sheet(item: $selectedDay, onDismiss: {
+        .sheet(item: $selectedDay.keepingPresentedItemWhenInactive(scenePhase), onDismiss: {
             if pendingComposerPresentation {
                 pendingComposerPresentation = false
                 restoreWorkoutComposerIfNeeded()
-            } else if scenePhase == .active && !composerActive {
+            } else if persistedCoachDay > 0 &&
+                persistedCoachAccount == session.profile.userID.uuidString {
+                // The Coach is nested inside this day. A system dismissal
+                // cannot discard the active navigation intent.
+                if scenePhase == .active && selectedDay == nil {
+                    Task { @MainActor in
+                        await Task.yield()
+                        restoreDaySheetIfNeeded()
+                    }
+                }
+            } else if scenePhase == .active && !composerActive && selectedDay == nil {
                 persistedOpenDay = 0
             }
         }) {
@@ -2263,6 +2277,9 @@ struct HomeWeeklyProgressStrip:
     }
 
     private func restoreDaySheetIfNeeded() {
+        if persistedCoachDay > 0 && persistedCoachAccount == session.profile.userID.uuidString {
+            persistedOpenDay = persistedCoachDay
+        }
         guard !composerActive, selectedDay == nil, persistedOpenDay > 0 else { return }
         selectedDay = makeDaySelection(
             for: Date(timeIntervalSince1970: persistedOpenDay)
@@ -3230,6 +3247,10 @@ private struct HomeWeeklyProgressDaySheet: View {
     @Environment(\.scenePhase) private var scenePhase
     @SceneStorage("athlth.home.daySheet.completedWorkoutID")
     private var persistedCompletedWorkoutID = ""
+    @SceneStorage("athlth.home.singleCoach.openDay")
+    private var persistedCoachDay: Double = 0
+    @SceneStorage("athlth.home.singleCoach.account")
+    private var persistedCoachAccount = ""
     @State private var completedWorkoutPath: [UUID] = []
     @State private var confirmingDeleteWorkoutDraft = false
     @State private var dailyFormEntry: RecoverySorenessEntry?
@@ -3611,6 +3632,7 @@ private struct HomeWeeklyProgressDaySheet: View {
             .onAppear {
                 dailyFormEntry = RecoverySorenessStore(accountID: session.profile.userID).todayEntry
                 restoreCompletedWorkoutIfNeeded()
+                restoreSingleCoachIfNeeded()
                 #if targetEnvironment(simulator)
                 if ProcessInfo.processInfo.arguments.contains("--athlth-smoke-weekly-day") {
                     let weekday = Calendar.current.component(.weekday, from: selection.date)
@@ -3741,18 +3763,42 @@ private struct HomeWeeklyProgressDaySheet: View {
                     }
                 } else {
                     restoreCompletedWorkoutIfNeeded()
+                    restoreSingleCoachIfNeeded()
                 }
             }
         )
     }
 
+    private var hasOpenSingleCoach: Bool {
+        persistedCoachDay > 0 &&
+            persistedCoachAccount == session.profile.userID.uuidString &&
+            Calendar.current.isDate(Date(timeIntervalSince1970: persistedCoachDay), inSameDayAs: selection.date)
+    }
+
+    private func restoreSingleCoachIfNeeded() {
+        guard scenePhase == .active, hasOpenSingleCoach, !showingSingleWorkoutCoach else { return }
+        Task { @MainActor in
+            await Task.yield()
+            guard scenePhase == .active, hasOpenSingleCoach, !showingSingleWorkoutCoach else { return }
+            showingSingleWorkoutCoach = true
+        }
+    }
+
+    private func closeSingleCoach() {
+        persistedCoachDay = 0
+        persistedCoachAccount = ""
+        showingSingleWorkoutCoach = false
+    }
+
     private func coachPresentation(_ content: AnyView) -> AnyView {
         AnyView(
             content
-            .sheet(isPresented: $showingSingleWorkoutCoach, onDismiss: {
+            .sheet(isPresented: $showingSingleWorkoutCoach.keepingPresentedWhenInactive(scenePhase), onDismiss: {
                 if let picked = pendingCoachWorkout {
                     pendingCoachWorkout = nil
                     presentSuggestion(picked)
+                } else if hasOpenSingleCoach {
+                    restoreSingleCoachIfNeeded()
                 }
             }) {
                 AIProgramBuilderView(
@@ -3760,8 +3806,9 @@ private struct HomeWeeklyProgressDaySheet: View {
                     singleWorkoutDate: selection.date,
                     onSingleWorkoutSelected: { workout in
                         pendingCoachWorkout = workout
-                        showingSingleWorkoutCoach = false
-                    }
+                        closeSingleCoach()
+                    },
+                    onSingleWorkoutClosed: closeSingleCoach
                 )
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
@@ -4181,6 +4228,8 @@ private struct HomeWeeklyProgressDaySheet: View {
 
             if canPlanWorkout {
                 Button {
+                    persistedCoachAccount = session.profile.userID.uuidString
+                    persistedCoachDay = selection.date.timeIntervalSince1970
                     showingSingleWorkoutCoach = true
                 } label: {
                     HStack(spacing: 9) {
