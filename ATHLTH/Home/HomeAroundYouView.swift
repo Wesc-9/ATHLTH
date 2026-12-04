@@ -1028,6 +1028,7 @@ struct AroundYouExploreView: View {
     @State private var discoveryCreationMode: ExploreCreationMode?
     @State private var showFacilities = false
     @State private var showPersonalMap = false
+    @State private var showHeatmap = false
     @State private var previewActivity = "running"
     @State private var showAdvancedFilters = false
     @State private var pendingCreatedRoute: TrainingRoute?
@@ -1704,6 +1705,8 @@ struct AroundYouExploreView: View {
             routeCatalogRevision &+= 1
             selectedRoute = nil
             selectedGeometry = nil
+            showHeatmap = false
+            showPersonalMap = false
             routePopularity = [:]
             popularityCacheKey = nil
             popularityFetchedAt = nil
@@ -1792,6 +1795,15 @@ struct AroundYouExploreView: View {
         }
         .sheet(isPresented: $showPersonalMap) {
             ExplorePersonalWorkoutMap(workouts: exploreOwnHistory)
+        }
+        .sheet(isPresented: $showHeatmap) {
+            ExploreRouteHeatmapView(
+                accountID: session.profile.userID,
+                region: visibleRegion,
+                routes: mapVisibleRoutes.filter {
+                    ExploreHeatmapPolicy.canShow($0.trainingRoute)
+                }
+            )
         }
         .athlthStudioEditor(item: $eventToOpen, useFullScreen: embeddedInStudio) { item in
             NavigationStack {
@@ -1963,6 +1975,9 @@ struct AroundYouExploreView: View {
                     }
                     Button { showPersonalMap = true } label: {
                         Label("Mitt aktivitetskart", systemImage: "map.circle")
+                    }
+                    Button { showHeatmap = true } label: {
+                        Label("ATHLTH Heatmap", systemImage: "flame")
                     }
                     Button { resetExploreFilters() } label: {
                         Label(ATHLTHLocalization.choose(english: "Reset filters", norwegian: "Nullstill filtre"), systemImage: "arrow.counterclockwise")
@@ -4443,6 +4458,134 @@ private struct ExplorePersonalWorkoutMap: View {
                 guard !Task.isCancelled else { return }
                 tracks = prepared
             }
+        }
+    }
+}
+
+
+/// Heatmap v1 visualizes aggregate popularity of already-public route
+/// geometry, never individual GPS traces, hidden endpoints or private routes.
+enum ExploreHeatmapPolicy {
+    static func canShow(_ route: TrainingRoute) -> Bool {
+        route.visibility == .publicProfile &&
+        route.sharedSourceRouteID == nil &&
+        route.hideSharedStartNearHome != true &&
+        route.hideSharedEndNearHome != true
+    }
+
+    static func band(_ count: Int) -> Int {
+        switch count {
+        case 3..<10: return 1
+        case 10..<30: return 2
+        case 30...: return 3
+        default: return 0
+        }
+    }
+}
+
+private struct ExploreRouteHeatmapView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var session: AppSessionStore
+    let accountID: UUID
+    let region: MKCoordinateRegion?
+    let routes: [AroundYouRouteItem]
+    @State private var position: MapCameraPosition = .automatic
+    @State private var stats: [UUID: ExploreRoutePopularity] = [:]
+    @State private var loading = true
+    @State private var failed = false
+    @State private var weekly = true
+    @State private var retry = 0
+
+    private var heatRoutes: [(route: AroundYouRouteItem, band: Int)] {
+        routes.prefix(60).compactMap { route in
+            guard ExploreHeatmapPolicy.canShow(route.trainingRoute),
+                  let stat = stats[route.id] else { return nil }
+            let band = ExploreHeatmapPolicy.band(weekly ? stat.weeklyAttempts : stat.totalAttempts)
+            guard band > 0, route.renderCoordinates.count >= 2 else { return nil }
+            return (route, band)
+        }
+    }
+
+    var body: some View {
+        let tracks = heatRoutes
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                Picker("Periode", selection: $weekly) {
+                    Text("Siste 7 dager").tag(true)
+                    Text("Alle tider").tag(false)
+                }.pickerStyle(.segmented)
+                Map(position: $position) {
+                    ForEach(tracks, id: \.route.id) { track in
+                        MapPolyline(coordinates: track.route.renderCoordinates)
+                            .stroke(ATHLTHTheme.premiumGold.opacity(track.band == 1 ? 0.45 : track.band == 2 ? 0.72 : 0.96),
+                                    style: StrokeStyle(lineWidth: CGFloat(3 + track.band * 2), lineCap: .round, lineJoin: .round))
+                    }
+                }
+                .mapStyle(.standard(elevation: .flat))
+                .clipShape(RoundedRectangle(cornerRadius: 18))
+                .overlay(alignment: .top) {
+                    if loading {
+                        ProgressView("Henter popularitet…").padding(10)
+                            .background(.regularMaterial, in: Capsule()).padding(10)
+                    }
+                }
+                HStack(spacing: 12) {
+                    ForEach([1, 2, 3], id: \.self) { band in
+                        HStack(spacing: 4) {
+                            Capsule().fill(ATHLTHTheme.premiumGold.opacity(band == 1 ? 0.45 : band == 2 ? 0.72 : 0.96))
+                                .frame(width: 22, height: CGFloat(3 + band * 2))
+                            Text(band == 1 ? "3–9" : band == 2 ? "10–29" : "30+")
+                                .font(.caption2)
+                        }
+                    }
+                    Spacer()
+                }
+                Text("Kvalifiserte forsøk på offentlige ruter. Bare ruter med minst tre ulike utøvere i valgt periode vises. Individuelle GPS-spor og private ruter vises aldri.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if failed {
+                    Button("Kunne ikke laste. Prøv igjen") { retry += 1 }
+                        .font(.caption.weight(.semibold))
+                } else if !loading && tracks.isEmpty {
+                    Text("Ikke nok kvalifiserte forsøk i dette kartområdet ennå.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Text("Viser rutene i kartutsnittet du åpnet Heatmap fra. Gå tilbake til Utforsk for å søke i et annet område.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            .padding()
+            .navigationTitle("ATHLTH Heatmap")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
+            .task(id: retry) {
+                if let region { position = .region(region) }
+                await load()
+            }
+            .onChange(of: session.profile.userID) { _, _ in
+                stats = [:]
+                dismiss()
+            }
+        }
+    }
+
+    private func load() async {
+        guard session.profile.userID == accountID else { return }
+        loading = true
+        failed = false
+        stats = [:]
+        defer { if !Task.isCancelled { loading = false } }
+        let ids = Array(Set(routes.prefix(60).filter {
+            ExploreHeatmapPolicy.canShow($0.trainingRoute)
+        }.map { $0.id.uuidString.lowercased() })).sorted()
+        guard !ids.isEmpty else { return }
+        do {
+            let rows: [ExploreRoutePopularity] = try await SupabaseEnvironment.client
+                .rpc("explore_route_popularity", params: ["p_route_ids": ids])
+                .execute().value
+            guard !Task.isCancelled, session.profile.userID == accountID else { return }
+            stats = Dictionary(rows.map { ($0.routeID, $0) }, uniquingKeysWith: { first, _ in first })
+        } catch {
+            guard !Task.isCancelled, session.profile.userID == accountID else { return }
+            failed = true
         }
     }
 }
