@@ -204,7 +204,7 @@ private struct AroundYouRouteItem: Identifiable {
         // Map cards do not need the full GPS density. Keeping a compact
         // display/hit-test sample cuts transient allocations while panning
         // Explore without changing the stored route itself.
-        renderCoordinates = preparedCoordinates ?? ATHLTHExploreRoutePolicy.quickDisplayPoints(
+        renderCoordinates = preparedCoordinates ?? ATHLTHExploreRoutePolicy.displayPoints(
             coordinates.map(\.coordinate),
             maximum: 160
         )
@@ -299,7 +299,8 @@ private final class AroundYouRoutePresentationCache {
             isSaved: isSaved,
             isPublicTrail: isPublicTrail,
             trainingRoute: route,
-            preparedCoordinates: preparedIDs.contains(route.id) ? items[route.id]?.renderCoordinates : nil
+            preparedCoordinates: preparedIDs.contains(route.id) ? items[route.id]?.renderCoordinates :
+                ATHLTHExploreRoutePolicy.quickDisplayPoints(route.coordinates.map(\.coordinate), maximum: 160)
         )
         items[route.id] = value
         return value
@@ -1018,6 +1019,9 @@ struct AroundYouExploreView: View {
     @State private var is3DMapEnabled = false
     @State private var hasCenteredOnUser = false
     @State private var selectedRoute: TrainingRoute?
+    @State private var selectedRouteIsOverview = false
+    @State private var hydrationFailed = false
+    @State private var hydrationRetry = 0
     @State private var selectedGeometry: ExploreSelectedGeometry?
     @State private var reverseSelectedRoute = false
     @State private var routePreviewAreas: [UUID: String] = [:]
@@ -1168,7 +1172,11 @@ struct AroundYouExploreView: View {
         } else if let post = selectedPublicWorkout {
             publicWorkoutPreviewCard(post)
         } else if let route = selectedRoute {
-            routePreviewCard(route)
+            if selectedRouteIsOverview {
+                overviewLoadingCard(route)
+            } else {
+                routePreviewCard(route)
+            }
         }
     }
 
@@ -1692,6 +1700,25 @@ struct AroundYouExploreView: View {
             guard isActive else { return }
             await resolvePublicWorkoutAreas()
         }
+        .task(id: "\(isActive)-hydrate-\(session.profile.userID)-\(selectedRoute?.id.uuidString ?? "")-\(selectedRouteIsOverview)-\(hydrationRetry)") {
+            guard isActive, selectedRouteIsOverview, let route = selectedRoute else { return }
+            let account = session.profile.userID
+            hydrationFailed = false
+            do {
+                guard let full = try await routeDiscovery.loadFullExploreRoute(id: route.id),
+                      full.coordinates.count >= 2 else {
+                    if !Task.isCancelled { hydrationFailed = true }
+                    return
+                }
+                guard !Task.isCancelled, session.profile.userID == account,
+                      selectedRoute?.id == route.id, selectedRouteIsOverview else { return }
+                selectRoute(full, fullyLoaded: true)
+            } catch {
+                guard !Task.isCancelled, session.profile.userID == account,
+                      selectedRoute?.id == route.id else { return }
+                hydrationFailed = true
+            }
+        }
         .task(id: "\(isActive)-\(selectedRoute.map { previewRankingKey($0) } ?? "")-\(rankingRetry)") {
             guard isActive, let selectedRoute else { return }
             await loadPreviewRanking(selectedRoute)
@@ -1700,8 +1727,8 @@ struct AroundYouExploreView: View {
             guard isActive, let selectedRoute else { return }
             await resolveRoutePreviewArea(selectedRoute)
         }
-        .task(id: "\(isActive)-terrain-\(selectedRoute?.id.uuidString ?? "")-\(selectedRoute?.visibility.rawValue ?? "")") {
-            guard isActive, let route = selectedRoute else { return }
+        .task(id: "\(isActive)-terrain-\(selectedRoute?.id.uuidString ?? "")-\(selectedRoute?.visibility.rawValue ?? "")-\(selectedRouteIsOverview)") {
+            guard isActive, !selectedRouteIsOverview, let route = selectedRoute else { return }
             routeTerrainRevision = UUID()
             let published = publicTrailDiscovery.trails.first { $0.id == route.id || $0.id == route.sharedSourceRouteID }
             let summary = ATHLTHRouteMiniElevationPolicy.summary(for: route, published: published)
@@ -1729,6 +1756,7 @@ struct AroundYouExploreView: View {
             routeCatalogRevision &+= 1
             selectedRoute = nil
             selectedGeometry = nil
+            selectedRouteIsOverview = false
             selectedGeometryTask?.cancel()
             ranking = nil
             rankingKey = nil
@@ -2536,10 +2564,17 @@ struct AroundYouExploreView: View {
     }
 
     private func selectRoute(
-        _ route: TrainingRoute
+        _ route: TrainingRoute,
+        fullyLoaded: Bool = false
     ) {
         selectedEvent = nil
         selectedPublicWorkout = nil
+        selectedRouteIsOverview = !fullyLoaded &&
+            !session.savedRoutes.contains(where: { $0.id == route.id && $0.coordinates == route.coordinates }) &&
+            routeDiscovery.localRoutes.contains(where: {
+                $0.id == route.id && $0.previewOnly == true && $0.coordinates == route.coordinates
+            })
+        hydrationFailed = false
         if selectedRoute != route || selectedGeometry == nil {
             selectedGeometryTask?.cancel()
             let points = route.coordinates.map(\.coordinate)
@@ -2612,6 +2647,32 @@ struct AroundYouExploreView: View {
             percentages: route.surfacePercentages,
             publishedSummary: published?.surfaceSummary
         )
+    }
+
+    private func overviewLoadingCard(_ route: TrainingRoute) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(route.title).font(.headline)
+                if hydrationFailed {
+                    Text("Kunne ikke hente hele ruten.").font(.caption).foregroundStyle(.secondary)
+                    Button("Prøv igjen") { hydrationRetry += 1 }
+                        .font(.caption.weight(.semibold))
+                } else {
+                    ProgressView("Henter fullstendig rute…").font(.caption)
+                }
+            }
+            Spacer()
+            Button {
+                selectedRoute = nil
+                selectedRouteIsOverview = false
+                selectedGeometryTask?.cancel()
+            } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+            }.buttonStyle(.plain)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
     }
 
     private func routePreviewCard(
