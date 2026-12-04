@@ -2131,7 +2131,8 @@ struct RunQuickStartSheet: View {
                     saveButtonTitle: ATHLTHLocalization.choose(
                         english: "Use in Quick Train",
                         norwegian: "Bruk i Quick Train"
-                    )
+                    ),
+                    initialRunEnvironment: environment
                 )
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)

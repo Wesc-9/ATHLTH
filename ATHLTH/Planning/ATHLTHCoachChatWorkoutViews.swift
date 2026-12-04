@@ -4,6 +4,17 @@ private func workoutText(_ en: String, _ no: String) -> String {
     ATHLTHLocalization.choose(english: en, norwegian: no)
 }
 
+/// Observe already-loaded health history only while a Coach sheet is
+/// presented. The ordinary workout studio and Home do not subscribe here.
+struct ATHLTHCoachWorkoutEvidenceReader<Content: View>: View {
+    @EnvironmentObject private var health: HealthKitManager
+    let content: ([WorkoutSummary]) -> Content
+
+    var body: some View {
+        content(health.workouts)
+    }
+}
+
 struct ATHLTHCoachChatWorkoutIntakeCard: View {
     let intake: ATHLTHCoachChatWorkoutIntake
     let onChange: (ATHLTHCoachChatWorkoutIntake) -> Void

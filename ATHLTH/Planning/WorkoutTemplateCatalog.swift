@@ -4911,7 +4911,6 @@ struct WorkoutTemplateBuilderView: View {
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @EnvironmentObject private var settings: AppSettingsStore
     @EnvironmentObject private var strengthHistoryStore: StrengthWorkoutStore
-    @EnvironmentObject private var coachHealthStore: HealthKitManager
 
     @State private var title = ""
     @State private var blocks: [WorkoutTemplateBlock] = []
@@ -6911,7 +6910,7 @@ struct WorkoutTemplateBuilderView: View {
         showingWorkbenchCoach = true
     }
 
-    private var workbenchCoachSheet: some View {
+    private func workbenchCoachSheet(healthWorkouts: [WorkoutSummary]) -> some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -6973,7 +6972,7 @@ struct WorkoutTemplateBuilderView: View {
                             if intake.focus == .running || intake.focus == .walking { intake.alternatives = 1 }
                             let historyAllowed = CoachHistoryPermission.isEnabled(userID: session.profile.userID)
                             let evidence = historyAllowed
-                                ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: coachHealthStore.workouts) : [:]
+                                ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: healthWorkouts) : [:]
                             workbenchCoachDrafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(
                                 intake, library: exerciseLibrary.selectableExercises,
                                 history: historyAllowed ? strengthHistoryStore.workoutHistory : [],
@@ -7329,7 +7328,9 @@ struct WorkoutTemplateBuilderView: View {
     private var editorWithPresentation: AnyView {
         AnyView(editorScrollContent
             .sheet(isPresented: $showingWorkbenchCoach) {
-                workbenchCoachSheet
+                ATHLTHCoachWorkoutEvidenceReader { workouts in
+                    workbenchCoachSheet(healthWorkouts: workouts)
+                }
             }
             .onChange(of: session.profile.userID) { _, _ in
                 showingWorkbenchCoach = false
