@@ -10,6 +10,7 @@ enum ATHLTHPublicImagePurpose: String, Sendable {
     case workoutMedia = "workout_media"
     case challengeCover = "challenge_cover"
     case eventCover = "event_cover"
+    case routeCover = "route_cover"
     case clubCover = "club_cover"
     case clubHeader = "club_header"
     case clubContent = "club_content"
