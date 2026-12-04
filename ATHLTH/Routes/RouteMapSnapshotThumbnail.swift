@@ -1,3 +1,4 @@
+import ImageIO
 import MapKit
 import SwiftUI
 import UIKit
@@ -806,6 +807,87 @@ struct GhostReplayRouteThumbnail: View {
             }
         }
         .frame(height: height)
+        .accessibilityHidden(true)
+    }
+}
+
+
+/// Local route covers are account-scoped; never upload a private route photo
+/// or expose it to another account as a side effect of choosing a picture.
+@MainActor
+enum ATHLTHRoutePreviewCoverStore {
+    static let didChange = Notification.Name("ATHLTHRoutePreviewCoverDidChange")
+
+    private static func file(accountID: UUID, routeID: UUID) throws -> URL {
+        let root = try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: true
+        )
+        return root.appendingPathComponent("RoutePreviewCovers", isDirectory: true)
+            .appendingPathComponent(accountID.uuidString, isDirectory: true)
+            .appendingPathComponent(routeID.uuidString + ".jpg")
+    }
+
+    static func image(accountID: UUID, routeID: UUID) -> UIImage? {
+        guard let url = try? file(accountID: accountID, routeID: routeID) else { return nil }
+        return UIImage(contentsOfFile: url.path)
+    }
+
+    static func save(_ data: Data, accountID: UUID, routeID: UUID) throws {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 640
+              ] as CFDictionary),
+              let jpeg = UIImage(cgImage: thumbnail).jpegData(compressionQuality: 0.82)
+        else { throw CocoaError(.fileReadCorruptFile) }
+        let url = try file(accountID: accountID, routeID: routeID)
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try jpeg.write(to: url, options: [.atomic, .completeFileProtection])
+        NotificationCenter.default.post(name: didChange, object: nil)
+    }
+
+    static func remove(accountID: UUID, routeID: UUID) throws {
+        let url = try file(accountID: accountID, routeID: routeID)
+        if FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.removeItem(at: url)
+        }
+        NotificationCenter.default.post(name: didChange, object: nil)
+    }
+}
+
+struct ATHLTHRoutePreviewCover: View {
+    @EnvironmentObject private var session: AppSessionStore
+    let route: TrainingRoute
+    @State private var image: UIImage?
+    @State private var loadedKey: String?
+
+    private var key: String { "\(session.profile.userID)-\(route.id)" }
+
+    private func reload() {
+        image = ATHLTHRoutePreviewCoverStore.image(
+            accountID: session.profile.userID, routeID: route.id
+        )
+        loadedKey = key
+    }
+
+    var body: some View {
+        Group {
+            if loadedKey == key, let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                RouteMapSnapshotThumbnail(route: route, height: 72)
+            }
+        }
+        .frame(width: 78, height: 72)
+        .clipShape(RoundedRectangle(cornerRadius: 13))
+        .task(id: key) { reload() }
+        .onReceive(NotificationCenter.default.publisher(for: ATHLTHRoutePreviewCoverStore.didChange)) { _ in
+            reload()
+        }
         .accessibilityHidden(true)
     }
 }
