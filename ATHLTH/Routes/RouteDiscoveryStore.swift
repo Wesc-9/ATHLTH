@@ -21,6 +21,7 @@ struct CommunityRouteRecord: Codable, Identifiable, Hashable {
     let centerLongitude: Double
     let createdAt: Date
     let updatedAt: Date
+    var previewOnly: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -40,6 +41,7 @@ struct CommunityRouteRecord: Codable, Identifiable, Hashable {
         case centerLongitude = "center_longitude"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
+        case previewOnly = "preview_only"
     }
 
     var centerCoordinate: CLLocationCoordinate2D {
@@ -284,6 +286,31 @@ final class SupabaseRouteDiscoveryService {
         }
     }
 
+    private struct OverviewParams: Encodable {
+        let p_south: Double
+        let p_north: Double
+        let p_west: Double?
+        let p_east: Double?
+        let p_limit: Int
+    }
+
+    func loadOverviews(in region: MKCoordinateRegion) async throws -> [CommunityRouteRecord] {
+        guard let bounds = RouteDiscoveryRegionBounds(region: region) else { return [] }
+        let rows: [CommunityRouteRecord] = try await client
+            .rpc("explore_route_overviews", params: OverviewParams(
+                p_south: bounds.south, p_north: bounds.north,
+                p_west: bounds.west, p_east: bounds.east, p_limit: 100
+            ))
+            .execute().value
+        return rows.filter { bounds.contains(latitude: $0.centerLatitude, longitude: $0.centerLongitude) }
+    }
+
+    func loadFullRoute(id: UUID) async throws -> CommunityRouteRecord? {
+        let rows: [CommunityRouteRecord] = try await client
+            .from("community_routes").select().eq("id", value: id).limit(1).execute().value
+        return rows.first
+    }
+
     func searchRoutes(
         _ query: String,
         limit: Int = 24
@@ -493,7 +520,7 @@ final class RouteDiscoveryStore: ObservableObject {
                 if nearbyGeneration == generation { isLoadingNearby = false }
             }
             do {
-                let found = try await service.loadDiscoverableRoutes(in: region)
+                let found = try await service.loadOverviews(in: region)
                 guard !Task.isCancelled, nearbyGeneration == generation else { return }
                 localRoutes = found
                 lastNearbyRefreshAt = nil
@@ -514,6 +541,10 @@ final class RouteDiscoveryStore: ObservableObject {
             task.cancel()
         }
         if nearbyGeneration == generation { viewportTask = nil }
+    }
+
+    func loadFullExploreRoute(id: UUID) async throws -> TrainingRoute? {
+        try await service.loadFullRoute(id: id)?.trainingRoute
     }
 
     func search(_ query: String) async {
@@ -555,6 +586,7 @@ final class RouteDiscoveryStore: ObservableObject {
         do {
             try await service.remove(routeID: routeID)
             routes.removeAll { $0.id == routeID }
+            localRoutes.removeAll { $0.id == routeID }
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
