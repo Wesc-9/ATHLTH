@@ -168,7 +168,8 @@ private struct AroundYouRouteItem: Identifiable {
         isMine: Bool,
         isSaved: Bool = false,
         isPublicTrail: Bool = false,
-        trainingRoute: TrainingRoute
+        trainingRoute: TrainingRoute,
+        preparedCoordinates: [CLLocationCoordinate2D]? = nil
     ) {
         self.id = id
         self.title = title
@@ -203,7 +204,7 @@ private struct AroundYouRouteItem: Identifiable {
         // Map cards do not need the full GPS density. Keeping a compact
         // display/hit-test sample cuts transient allocations while panning
         // Explore without changing the stored route itself.
-        renderCoordinates = ATHLTHExploreRoutePolicy.displayPoints(
+        renderCoordinates = preparedCoordinates ?? ATHLTHExploreRoutePolicy.quickDisplayPoints(
             coordinates.map(\.coordinate),
             maximum: 160
         )
@@ -261,6 +262,7 @@ final class ExploreRouteRevisionMemo<Value> {
 private final class AroundYouRoutePresentationCache {
     private var items: [UUID: AroundYouRouteItem] = [:]
     private let filteredMemo = ExploreRouteRevisionMemo<[AroundYouRouteItem]>()
+    private var preparedIDs: Set<UUID> = []
 
     func filtered(key: String, build: () -> [AroundYouRouteItem]) -> [AroundYouRouteItem] {
         filteredMemo.value(for: key, build: build)
@@ -268,6 +270,7 @@ private final class AroundYouRoutePresentationCache {
 
     func clear() {
         items.removeAll()
+        preparedIDs.removeAll()
         filteredMemo.clear()
     }
 
@@ -284,6 +287,7 @@ private final class AroundYouRoutePresentationCache {
            current.isPublicTrail == isPublicTrail {
             return current
         }
+        if items[route.id]?.trainingRoute.coordinates != route.coordinates { preparedIDs.remove(route.id) }
         let value = AroundYouRouteItem(
             id: route.id,
             title: route.title,
@@ -294,16 +298,34 @@ private final class AroundYouRoutePresentationCache {
             isMine: isMine,
             isSaved: isSaved,
             isPublicTrail: isPublicTrail,
-            trainingRoute: route
+            trainingRoute: route,
+            preparedCoordinates: preparedIDs.contains(route.id) ? items[route.id]?.renderCoordinates : nil
         )
         items[route.id] = value
         return value
+    }
+
+    func needsPreparation(_ item: AroundYouRouteItem) -> Bool {
+        item.coordinates.count > 160 && !preparedIDs.contains(item.id)
+    }
+
+    func install(_ points: [CLLocationCoordinate2D], for item: AroundYouRouteItem) {
+        guard points.count >= 2, let current = items[item.id],
+              current.trainingRoute.coordinates == item.trainingRoute.coordinates else { return }
+        items[item.id] = AroundYouRouteItem(id: current.id, title: current.title,
+            distanceKilometers: current.distanceKilometers, elevationGainMeters: current.elevationGainMeters,
+            coordinates: current.coordinates, ownerID: current.ownerID, isMine: current.isMine,
+            isSaved: current.isSaved, isPublicTrail: current.isPublicTrail, trainingRoute: current.trainingRoute,
+            preparedCoordinates: points)
+        preparedIDs.insert(item.id)
+        filteredMemo.clear()
     }
 
     func removeAbsent(_ ids: Set<UUID>) {
         guard items.count != ids.count ||
                 !Set(items.keys).isSubset(of: ids) else { return }
         items = items.filter { ids.contains($0.key) }
+        preparedIDs.formIntersection(ids)
     }
 }
 
@@ -424,9 +446,9 @@ struct ExploreSelectedGeometry {
     let forwardCues: [ATHLTHExploreRouteMapPolicy.Cue]
     let reverseCues: [ATHLTHExploreRouteMapPolicy.Cue]
 
-    init(route: TrainingRoute) {
+    init(route: TrainingRoute, prepared: [CLLocationCoordinate2D]? = nil) {
         routeID = route.id
-        let points = ATHLTHExploreRoutePolicy.displayPoints(route.coordinates.map(\.coordinate), maximum: 600)
+        let points = prepared ?? ATHLTHExploreRoutePolicy.displayPoints(route.coordinates.map(\.coordinate), maximum: 600)
         forward = points
         reverse = Array(points.reversed())
         forwardCues = ATHLTHExploreRouteMapPolicy.directionCues(for: points)
@@ -987,6 +1009,8 @@ struct AroundYouExploreView: View {
     @State private var routeTerrainLoading = false
     @State private var routePresentationCache = AroundYouRoutePresentationCache()
     @State private var routeCatalogRevision: UInt64 = 0
+    @State private var mapGeometryRevision: UInt64 = 0
+    @State private var selectedGeometryTask: Task<Void, Never>?
     @State private var selectedEvent: CommunityEventItem?
     @State private var eventToOpen: CommunityEventItem?
     @State private var selectedPublicWorkout: TrainTogetherPost?
@@ -1705,6 +1729,7 @@ struct AroundYouExploreView: View {
             routeCatalogRevision &+= 1
             selectedRoute = nil
             selectedGeometry = nil
+            selectedGeometryTask?.cancel()
             showHeatmap = false
             showPersonalMap = false
             routePopularity = [:]
@@ -1720,6 +1745,22 @@ struct AroundYouExploreView: View {
         }
         .onDisappear {
             locationStore.stop()
+            selectedGeometryTask?.cancel()
+        }
+        .task(id: geometryPreparationKey) {
+            guard isActive, !shouldClusterMapRoutes, filter != .events else { return }
+            let candidates = mapVisibleRoutes.filter { routePresentationCache.needsPreparation($0) }
+            let account = session.profile.userID
+            var completed = 0
+            for item in candidates {
+                guard !Task.isCancelled, account == session.profile.userID else { return }
+                let points = await ATHLTHExploreRoutePolicy.preparedDisplayPoints(item.coordinates.map(\.coordinate), maximum: 160)
+                guard !Task.isCancelled, account == session.profile.userID else { return }
+                routePresentationCache.install(points, for: item)
+                completed += 1
+                if completed.isMultiple(of: 8) { mapGeometryRevision &+= 1 }
+            }
+            if !completed.isMultiple(of: 8) { mapGeometryRevision &+= 1 }
         }
         .onChange(of: isActive) { _, active in
             if active {
@@ -2496,7 +2537,14 @@ struct AroundYouExploreView: View {
         selectedEvent = nil
         selectedPublicWorkout = nil
         if selectedRoute != route || selectedGeometry == nil {
-            selectedGeometry = ExploreSelectedGeometry(route: route)
+            selectedGeometryTask?.cancel()
+            let points = route.coordinates.map(\.coordinate)
+            selectedGeometry = ExploreSelectedGeometry(route: route, prepared: ATHLTHExploreRoutePolicy.quickDisplayPoints(points, maximum: 160))
+            selectedGeometryTask = Task {
+                let prepared = await ATHLTHExploreRoutePolicy.preparedDisplayPoints(points, maximum: 600)
+                guard !Task.isCancelled, selectedRoute == route, !prepared.isEmpty else { return }
+                selectedGeometry = ExploreSelectedGeometry(route: route, prepared: prepared)
+            }
         }
         withAnimation(
             .spring(
@@ -3875,7 +3923,13 @@ struct AroundYouExploreView: View {
         mapPosition = .region(MKCoordinateRegion(center: center, span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)))
     }
 
+    private var geometryPreparationKey: String {
+        guard isActive, filter != .events, !shouldClusterMapRoutes else { return "inactive" }
+        return "\(session.profile.userID)-\(routeCatalogRevision)-" + mapVisibleRoutes.map(\.id.uuidString).joined(separator: ",")
+    }
+
     private var mapVisibleRoutes: [AroundYouRouteItem] {
+        let _ = mapGeometryRevision
         var routes = nearbyRoutes
         // A freshly created route remains visible even when saved filters exclude it.
         if let selectedRoute, !routes.contains(where: { $0.id == selectedRoute.id }) {
@@ -4450,7 +4504,7 @@ private struct ExplorePersonalWorkoutMap: View {
                 for workout in items {
                     guard !Task.isCancelled else { return }
                     let points = workout.points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-                    let simplified = ATHLTHExploreRoutePolicy.displayPoints(points, maximum: 400)
+                    let simplified = await ATHLTHExploreRoutePolicy.preparedDisplayPoints(points, maximum: 400)
                     if simplified.count >= 2 { prepared.append(Track(id: workout.id, points: simplified)) }
                     // Yield between tracks; publish one completed batch to MapKit.
                     await Task.yield()
