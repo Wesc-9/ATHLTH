@@ -2,6 +2,32 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHAIProgramIntakeTests: XCTestCase {
+    func testExplicitMuscleCoverageDistinguishesSelectedPrimaryGroups() {
+        let target: Set<String> = ["Chest", "Back", "Arms"]
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.selectedMuscleMatches("pectoralis major", groups: target), ["Chest"])
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.selectedMuscleMatches("latissimus dorsi biceps", groups: target), ["Back", "Arms"])
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.selectedMuscleMatches("quadriceps", groups: target).isEmpty)
+    }
+
+    func testWalkingIntervalsRemainConservativeWithoutRecordedExposure() {
+        let blocks = ATHLTHUniversalCoachPolicy.walkingRecipe(requested: 45, evidence: nil, preference: .intervals)
+        XCTAssertFalse(blocks.isEmpty)
+        XCTAssertTrue(blocks.allSatisfy { $0.kind == .run && $0.cardioActivity == .walking })
+        XCTAssertTrue(blocks.allSatisfy { ($0.targetEffortRPE ?? 0) <= 3 })
+        XCTAssertEqual(blocks.compactMap(\.durationSeconds).reduce(0, +), 900, accuracy: 0.01)
+        XCTAssertEqual(blocks.first?.resolvedPhase, .warmup)
+        XCTAssertEqual(blocks.last?.resolvedPhase, .cooldown)
+    }
+
+    func testWalkingIntervalsUseRecordedExposureAndTimeBudget() {
+        var evidence = ATHLTHUniversalCoachPolicy.AerobicEvidence()
+        for _ in 0..<5 { evidence.record(minutes: 30, distanceMeters: 2500) }
+        let blocks = ATHLTHUniversalCoachPolicy.walkingRecipe(requested: 20, evidence: evidence, preference: .intervals)
+        XCTAssertEqual(blocks.compactMap(\.durationSeconds).reduce(0, +), 1200, accuracy: 0.01)
+        XCTAssertTrue(blocks.contains { $0.targetEffortRPE == 5 && $0.resolvedPhase == .main })
+        XCTAssertTrue(blocks.contains { $0.resolvedPhase == .recovery })
+    }
+
     func testSingleWorkoutShowsOnlyWalkingRunningAndStrength() {
         XCTAssertEqual(ATHLTHAIProgramIntake.singleWorkoutActivityChoices,
                        [.walking, .running, .strength])
