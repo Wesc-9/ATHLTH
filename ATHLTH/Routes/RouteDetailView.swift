@@ -96,6 +96,9 @@ struct RouteDetailView: View {
     @State private var coverSelection: PhotosPickerItem?
     @State private var coverError: String?
     @State private var coverBusy = false
+    @State private var terrainValues: [Double]?
+    @State private var terrainLoading = false
+    @State private var terrainFailed = false
     @State private var showingDeleteConfirmation = false
     @State private var showingFullLeaderboard = false
     @State private var showingAllPersonalAttempts = false
@@ -587,6 +590,14 @@ struct RouteDetailView: View {
         .task(id: currentRoute.id) {
             await resolveEndpointAddresses()
         }
+        .task(id: currentRoute.id) {
+            terrainValues = ATHLTHRouteTerrainElevation.cached(currentRoute)
+            if currentRoute.visibility == .publicProfile,
+               currentRoute.hideSharedStartNearHome != true,
+               currentRoute.hideSharedEndNearHome != true {
+                await loadTerrainElevation()
+            }
+        }
         .onDisappear {
             routeLocation.stop()
             RouteMapSnapshotCache.setScrolling(false, owner: snapshotScrollID)
@@ -902,12 +913,32 @@ struct RouteDetailView: View {
         )) / 1_000
     }
 
+    private var measuredRouteElevation: ATHLTHRouteMiniElevationPolicy.Summary {
+        ATHLTHRouteMiniElevationPolicy.summary(for: currentRoute, published: publicTrailMetadata)
+    }
+
+    private var resolvedTerrainSummary: ATHLTHRouteMiniElevationPolicy.Summary? {
+        guard measuredRouteElevation.ascentMeters == nil, let terrainValues else { return nil }
+        return ATHLTHRouteMiniElevationPolicy.terrainSummary(terrainValues)
+    }
+
     private var resolvedProfileSamples: [Double] {
-        if let profile = publicTrailMetadata?.elevationProfile,
-           profile.count >= 2 {
-            return profile.filter { $0.isFinite }
-        }
-        return ATHLTHRouteDetailsPolicy.elevationSamples(currentRoute)
+        if let terrain = resolvedTerrainSummary { return terrain.profile }
+        return measuredRouteElevation.profile
+    }
+
+    private func loadTerrainElevation() async {
+        guard !terrainLoading, measuredRouteElevation.ascentMeters == nil else { return }
+        let route = currentRoute
+        let account = session.profile.userID
+        terrainLoading = true
+        terrainFailed = false
+        defer { terrainLoading = false }
+        let result = await ATHLTHRouteTerrainElevation.load(route)
+        guard !Task.isCancelled, currentRoute.id == route.id,
+              session.profile.userID == account else { return }
+        terrainValues = result
+        terrainFailed = result == nil
     }
 
     private var resolvedWalkEstimate: TimeInterval? {
@@ -1260,6 +1291,41 @@ struct RouteDetailView: View {
                     )
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                }
+
+                if resolvedTerrainSummary != nil {
+                    Text(ATHLTHLocalization.choose(
+                        english: "Estimated terrain heights · Kartverket",
+                        norwegian: "Estimerte terrenghøyder · Kartverket"
+                    ))
+                    .font(.caption2)
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                } else if measuredRouteElevation.ascentMeters == nil {
+                    if terrainLoading {
+                        ProgressView(ATHLTHLocalization.choose(english: "Loading elevation…", norwegian: "Henter høydedata…"))
+                            .font(.caption)
+                    } else {
+                        Button {
+                            Task { await loadTerrainElevation() }
+                        } label: {
+                            Label(ATHLTHLocalization.choose(english: "Get terrain elevation", norwegian: "Hent terrenghøyder"), systemImage: "mountain.2")
+                        }
+                        .font(.caption.weight(.semibold))
+                        Text(ATHLTHLocalization.choose(
+                            english: "Route coordinates are sent to Kartverket to estimate terrain heights.",
+                            norwegian: "Rutens koordinater sendes til Kartverket for å estimere terrenghøyder."
+                        ))
+                        .font(.caption2)
+                        .foregroundStyle(ATHLTHTheme.mutedText)
+                        if terrainFailed {
+                            Text(ATHLTHLocalization.choose(
+                                english: "Elevation data unavailable for this route.",
+                                norwegian: "Høydedata er ikke tilgjengelige for denne ruten."
+                            ))
+                            .font(.caption2)
+                            .foregroundStyle(ATHLTHTheme.mutedText)
+                        }
+                    }
                 }
             }
         }
@@ -1621,9 +1687,7 @@ struct RouteDetailView: View {
     }
 
     private var resolvedElevationGain: Double? {
-        publicTrailMetadata?.elevationGainMeters ??
-            currentRoute.elevationGainMeters ??
-            ATHLTHRouteDetailsPolicy.ascentDescent(resolvedProfileSamples)?.ascent
+        measuredRouteElevation.ascentMeters ?? resolvedTerrainSummary?.ascentMeters
     }
 
     private var trailCharacteristics: [String] {
