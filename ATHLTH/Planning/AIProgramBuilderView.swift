@@ -145,6 +145,10 @@ struct AIProgramBuilderView: View {
     @State private var useProfileInterests = true
     @State private var standaloneIntake = ATHLTHAIProgramIntake()
     @State private var standaloneShowsAllModes = false
+    private enum CompactCoachSection: String, Equatable {
+        case goal, muscles, format, duration, experience, location, homeEquipment, exclusions, injuries, finish, notes
+    }
+    @State private var expandedCompactSection: CompactCoachSection?
     @State private var showCoachHistoryDetails = false
     @State private var showEquipmentExclusions = false
     @State private var showInjuryDetails = false
@@ -219,6 +223,8 @@ struct AIProgramBuilderView: View {
         let stretching: Bool
         let equipmentExpanded: Bool
         let injuryExpanded: Bool
+        let compactSection: CompactCoachSection?
+        let historyExpanded: Bool
     }
 
     @MainActor private static var singleCoachCheckpoints: [String: SingleCoachCheckpoint] = [:]
@@ -236,7 +242,8 @@ struct AIProgramBuilderView: View {
         return SingleCoachCheckpoint(intake: standaloneIntake, notes: coachFocusNotes,
             goalIDs: selectedGoalIDs, stage: coachJourneyStage == .generating ? .intake : coachJourneyStage,
             preview: preview, endurancePreference: endurancePreference, cooldownJog: includeCooldownJog, stretching: includeStretching,
-            equipmentExpanded: showEquipmentExclusions, injuryExpanded: showInjuryDetails)
+            equipmentExpanded: showEquipmentExclusions, injuryExpanded: showInjuryDetails,
+            compactSection: expandedCompactSection, historyExpanded: showCoachHistoryDetails)
     }
 
     private func checkpointSingleCoach() {
@@ -256,6 +263,8 @@ struct AIProgramBuilderView: View {
         includeStretching = saved.stretching
         showEquipmentExclusions = saved.equipmentExpanded
         showInjuryDetails = saved.injuryExpanded
+        expandedCompactSection = saved.compactSection
+        showCoachHistoryDetails = saved.historyExpanded
         if standaloneIntake.isComplete { applyStandaloneIntakeToRequest() }
         preview = saved.preview
         coachJourneyStage = saved.stage == .preview && saved.preview == nil ? .intake : saved.stage
@@ -445,6 +454,12 @@ struct AIProgramBuilderView: View {
                     accent: ATHLTHTheme.champagne.opacity(0.20)
                 )
             )
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isSingleWorkout && (coachJourneyStage == .intake ||
+                    (coachJourneyStage == .preview && preview == nil)) {
+                    compactCoachFooter
+                }
+            }
             .disabled(isGenerating)
             // Standalone Coach already watches the intake itself below.
             // Avoid rebuilding its full AI request text on every view update.
@@ -532,7 +547,10 @@ struct AIProgramBuilderView: View {
             .task {
                 let firstLoad = !didLoadDefaults
                 loadDefaultsIfNeeded()
-                if firstLoad && isSingleWorkout { restoreSingleCoach() }
+                if firstLoad && isSingleWorkout {
+                    coachJourneyStage = .intake
+                    restoreSingleCoach()
+                }
                 if isStandaloneCoachJourney {
                     coachStrengthSummary = coachStrengthSnapshot?.summary
                 }
@@ -646,7 +664,7 @@ struct AIProgramBuilderView: View {
                 }
             }
         case .intake:
-            coachPlanIntake
+            if isSingleWorkout { compactSingleCoachIntake } else { coachPlanIntake }
         case .generating:
             ATHLTHCoachPlanGeneratingScreen(singleWorkout: isSingleWorkout)
         case .preview:
@@ -673,7 +691,7 @@ struct AIProgramBuilderView: View {
                     librarySaveChoice.padding(.horizontal, 20).padding(.vertical, 8)
                 }
             } else {
-                coachPlanIntake
+                if isSingleWorkout { compactSingleCoachIntake } else { coachPlanIntake }
             }
         case .ready:
             if let coachSavedPlan {
@@ -749,6 +767,376 @@ struct AIProgramBuilderView: View {
                     .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
             }
         }
+    }
+
+    // Single-session layout: visible values first, only one inline editor
+    // at a time. Reuses the exact intake state and generation/consent gates.
+    private var compactSingleCoachIntake: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(ATHLTHLocalization.choose(english: "YOUR TRAINING", norwegian: "DIN TRENING"))
+                    .font(.caption2.weight(.semibold)).tracking(2.2)
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                Text(ATHLTHLocalization.choose(english: "Shape your session", norwegian: "Din neste økt."))
+                    .font(.system(.largeTitle, design: .serif, weight: .medium))
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                Text(ATHLTHLocalization.choose(english: "Make a few choices. Coach builds the rest.", norwegian: "Velg det som betyr noe. Coach bygger resten."))
+                    .font(.subheadline).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+            .padding(.horizontal, 4)
+            compactCoachActivity
+            compactCoachSurface {
+                compactCoachRow(.goal, icon: "target", title: ATHLTHLocalization.choose(english: "Goal", norwegian: "Mål"),
+                    value: compactGoalSummary, missing: standaloneIntake.outcomes.isEmpty ||
+                        standaloneIntake.validationIssues.contains("targetExerciseName") ||
+                        standaloneIntake.validationIssues.contains("targetLiftKilograms")) {
+                    compactCoachGoals
+                }
+                if standaloneIntake.hasStrengthSelection {
+                    compactCoachRule
+                    compactCoachRow(.muscles, icon: "figure.strengthtraining.functional", title: ATHLTHLocalization.choose(english: "Muscle groups", norwegian: "Muskelgrupper"),
+                        value: compactMuscleSummary, missing: standaloneIntake.muscleGroups.isEmpty) {
+                        singleWorkoutMusclePicker
+                    }
+                }
+                if !standaloneIntake.modeWeights.isEmpty {
+                    compactCoachRule
+                    compactCoachRow(.format, icon: "slider.horizontal.3", title: ATHLTHLocalization.choose(english: "Workout format", norwegian: "Øktform"),
+                        value: compactFormatSummary) {
+                        compactCoachFormat
+                    }
+                }
+                compactCoachRule
+                compactCoachRow(.duration, icon: "clock", title: ATHLTHLocalization.choose(english: "Duration", norwegian: "Varighet"),
+                    value: compactDurationSummary, missing: !standaloneIntake.coachChoosesDuration && standaloneIntake.sessionDurationMinutes == nil) {
+                    singleWorkoutDurationControl
+                    Button {
+                        standaloneIntake.coachChoosesDuration = true
+                        standaloneIntake.sessionDurationMinutes = nil
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "Let Coach decide", norwegian: "La Coach bestemme"), systemImage: "sparkles")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }.buttonStyle(.plain)
+                }
+                compactCoachRule
+                compactCoachRow(.location, icon: "location", title: ATHLTHLocalization.choose(english: "Training location", norwegian: "Treningssted"),
+                    value: standaloneIntake.locations.first?.title ?? compactChoose, missing: standaloneIntake.locations.isEmpty) {
+                    ForEach(ATHLTHAIProgramIntake.Location.allCases) { location in
+                        coachEditorialRow(location.title, detail: locationDetail(location),
+                            icon: location == .gym ? "dumbbell" : location == .home ? "house" : "tree",
+                            selected: standaloneIntake.locations.contains(location)) {
+                            if !standaloneIntake.locations.contains(location) { toggleStandaloneLocation(location) }
+                            expandedCompactSection = location == .home ? .homeEquipment : nil
+                        }
+                    }
+                }
+                if standaloneIntake.locations.contains(.home) {
+                    compactCoachRule
+                    compactCoachRow(.homeEquipment, icon: "dumbbell", title: ATHLTHLocalization.choose(english: "Home equipment", norwegian: "Utstyr hjemme"),
+                        value: standaloneIntake.equipment.isEmpty
+                            ? ATHLTHLocalization.choose(english: "Bodyweight", norwegian: "Kroppsvekt")
+                            : standaloneIntake.equipment.sorted().map { localizedEquipment($0) }.joined(separator: ", ")) {
+                        coachChoiceGrid {
+                            ForEach(equipmentOptions, id: \.self) { gear in
+                                coachToggleOption(localizedEquipment(gear), selected: standaloneIntake.equipment.contains(gear)) {
+                                    standaloneIntake.unavailableEquipment.remove(gear)
+                                    toggle(gear, in: &standaloneIntake.equipment)
+                                }
+                            }
+                        }
+                    }
+                }
+                compactCoachRule
+                compactCoachRow(.experience, icon: "chart.bar", title: ATHLTHLocalization.choose(english: "Experience", norwegian: "Erfaring"),
+                    value: standaloneIntake.experience?.title ?? compactChoose, missing: standaloneIntake.experience == nil) {
+                    ForEach(ATHLTHAIProgramIntake.Experience.allCases) { level in
+                        coachEditorialRow(level.title, detail: experienceDetail(level),
+                            icon: level == .beginner ? "figure.walk" : level == .regular ? "chart.bar" : "chart.line.uptrend.xyaxis",
+                            selected: standaloneIntake.experience == level) {
+                            standaloneIntake.experience = level
+                            expandedCompactSection = nil
+                        }
+                    }
+                }
+            }
+
+            Text(ATHLTHLocalization.choose(english: "FINE-TUNE", norwegian: "TILPASNINGER"))
+                .font(.caption2.weight(.semibold)).tracking(1.7)
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .padding(.leading, 4)
+            compactCoachSurface {
+                compactCoachRow(.finish, icon: "figure.cooldown", title: ATHLTHLocalization.choose(english: "Finish", norwegian: "Avslutning"),
+                    value: compactFinishSummary) {
+                    HStack(spacing: 8) {
+                        if standaloneIntake.modeWeights[.running] != nil {
+                            singleCoachTile(ATHLTHLocalization.choose(english: "Cooldown jog", norwegian: "Nedjogging"),
+                                icon: "figure.run", selected: includeCooldownJog) { includeCooldownJog.toggle() }
+                        }
+                        singleCoachTile(ATHLTHLocalization.choose(english: "Stretching", norwegian: "Uttøying"),
+                            icon: "figure.cooldown", selected: includeStretching) { includeStretching.toggle() }
+                    }
+                }
+                compactCoachRule
+                compactCoachRow(.exclusions, icon: "minus.circle", title: ATHLTHLocalization.choose(english: "Unavailable equipment", norwegian: "Utilgjengelig utstyr"),
+                    value: standaloneIntake.unavailableEquipment.isEmpty ? compactNone :
+                        standaloneIntake.unavailableEquipment.sorted().map { localizedEquipment($0) }.joined(separator: ", ")) {
+                    coachEquipmentExclusionMenu
+                }
+                compactCoachRule
+                compactCoachRow(.injuries, icon: "cross.case", title: ATHLTHLocalization.choose(english: "Injuries and limitations", norwegian: "Skader og begrensninger"),
+                    value: standaloneIntake.injuryStatus?.title ?? ATHLTHLocalization.choose(english: "Not specified", norwegian: "Ikke oppgitt"),
+                    missing: standaloneIntake.validationIssues.contains("injuryEntries")) {
+                    coachInjuryContent
+                }
+                compactCoachRule
+                compactCoachRow(.notes, icon: "text.alignleft", title: ATHLTHLocalization.choose(english: "Other preferences", norwegian: "Andre ønsker"),
+                    value: coachFocusNotes.isEmpty && selectedGoalIDs.isEmpty ? compactNone :
+                        ATHLTHLocalization.choose(english: "Added", norwegian: "Lagt til")) {
+                    compactCoachNotes
+                }
+            }
+            singleCoachEvidenceHeader
+        }
+        .accessibilityIdentifier("athlth-coach-compact-intake")
+    }
+
+    private var compactChoose: String {
+        ATHLTHLocalization.choose(english: "Choose", norwegian: "Velg")
+    }
+    private var compactNone: String {
+        ATHLTHLocalization.choose(english: "None selected", norwegian: "Ingen valgt")
+    }
+    private var compactGoalSummary: String {
+        let labels = availableSingleWorkoutOutcomes.filter { standaloneIntake.outcomes.contains($0) }.map { outcome in
+            outcome == .stronger ? ATHLTHLocalization.choose(english: "Increase strength", norwegian: "Øke styrken") : outcome.title
+        }
+        return labels.isEmpty ? compactChoose : labels.joined(separator: ", ")
+    }
+    private var compactMuscleSummary: String {
+        let labels = muscleGroupOptions.filter { standaloneIntake.muscleGroups.contains($0) }.map { localizedMuscleGroup($0) }
+        return labels.isEmpty ? compactChoose : labels.joined(separator: ", ")
+    }
+    private var compactFormatSummary: String {
+        if standaloneIntake.hasStrengthSelection {
+            return standaloneIntake.method == .traditional
+                ? ATHLTHLocalization.choose(english: "Regular sets", norwegian: "Vanlige øvelser")
+                : ATHLTHLocalization.choose(english: "Coach chooses", norwegian: "Coach velger")
+        }
+        return endurancePreference.title
+    }
+    private var compactDurationSummary: String {
+        if standaloneIntake.coachChoosesDuration {
+            return ATHLTHLocalization.choose(english: "Coach chooses", norwegian: "Coach velger")
+        }
+        return standaloneIntake.sessionDurationMinutes.map { "\($0) min" } ?? compactChoose
+    }
+    private var compactFinishSummary: String {
+        var values: [String] = []
+        if standaloneIntake.modeWeights[.running] != nil && includeCooldownJog {
+            values.append(ATHLTHLocalization.choose(english: "Cooldown jog", norwegian: "Nedjogging"))
+        }
+        if includeStretching { values.append(ATHLTHLocalization.choose(english: "Stretching", norwegian: "Uttøying")) }
+        return values.isEmpty ? compactNone : values.joined(separator: " · ")
+    }
+
+    private var compactCoachActivity: some View {
+        HStack(spacing: 0) {
+            ForEach(ATHLTHAIProgramIntake.singleWorkoutActivityChoices) { mode in
+                let chosen = standaloneIntake.modeWeights[mode] != nil
+                Button {
+                    guard !chosen else { return }
+                    standaloneIntake.selectMode(mode, singleWorkout: true)
+                    standaloneIntake.outcomes.formIntersection(Set(availableSingleWorkoutOutcomes))
+                    if !standaloneIntake.outcomes.contains(.stronger) {
+                        standaloneIntake.targetExerciseName = ""
+                        standaloneIntake.targetLiftKilograms = nil
+                    }
+                    endurancePreference = .automatic
+                    if mode != .running { includeCooldownJog = false }
+                    expandedCompactSection = standaloneIntake.outcomes.isEmpty ? .goal : nil
+                } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: mode.symbol).font(.system(size: 22, weight: .medium))
+                        Text(mode == .walking ? ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå") : mode.title)
+                            .font(.subheadline.weight(chosen ? .semibold : .medium))
+                        Capsule().fill(chosen ? ATHLTHTrainDesign.bronze : Color.clear)
+                            .frame(width: 27, height: 2)
+                    }
+                    .foregroundStyle(chosen ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 65)
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 4)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 21))
+        .overlay { RoundedRectangle(cornerRadius: 21).strokeBorder(ATHLTHPlanDesign.outline.opacity(0.65), lineWidth: 0.7) }
+        .accessibilityLabel(ATHLTHLocalization.choose(english: "Activity", norwegian: "Treningsform"))
+    }
+
+    private func compactCoachSurface<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0, content: content)
+            .padding(.horizontal, 14).padding(.vertical, 4)
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 21))
+            .overlay { RoundedRectangle(cornerRadius: 21).strokeBorder(ATHLTHPlanDesign.outline.opacity(0.65), lineWidth: 0.7) }
+    }
+
+    private var compactCoachRule: some View {
+        Divider().opacity(0.45).padding(.leading, 30)
+    }
+
+    private func compactCoachRow<Content: View>(_ section: CompactCoachSection, icon: String, title: String,
+        value: String, missing: Bool = false, @ViewBuilder content: () -> Content) -> some View {
+        let expanded = expandedCompactSection == section
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    expandedCompactSection = expanded ? nil : section
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: icon).font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(ATHLTHTrainDesign.bronze).frame(width: 22)
+                    Text(title).font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 6)
+                    Text(value).font(.subheadline.weight(missing ? .semibold : .regular))
+                        .foregroundStyle(missing ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.secondary)
+                        .lineLimit(2).multilineTextAlignment(.trailing)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(ATHLTHTrainDesign.bronze.opacity(0.8))
+                }
+                .frame(minHeight: 48)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(value)
+            .accessibilityIdentifier("athlth-coach-compact-" + section.rawValue)
+            if expanded {
+                VStack(alignment: .leading, spacing: 8) {
+                    content()
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { expandedCompactSection = nil }
+                    } label: {
+                        Text(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig"))
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.bronze)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+                    }.buttonStyle(.plain)
+                }
+                .padding(.leading, 4).padding(.bottom, 6)
+            }
+        }
+    }
+
+    private var compactCoachGoals: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if availableSingleWorkoutOutcomes.isEmpty {
+                Text(ATHLTHLocalization.choose(english: "Choose an activity first.", norwegian: "Velg treningsform først."))
+                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            } else {
+                coachChoiceGrid {
+                    ForEach(availableSingleWorkoutOutcomes) { outcome in
+                        coachToggleOption(outcome == .stronger ? ATHLTHLocalization.choose(english: "Increase strength", norwegian: "Øke styrken") : outcome.title,
+                            selected: standaloneIntake.outcomes.contains(outcome)) {
+                            toggle(outcome, in: &standaloneIntake.outcomes)
+                        }
+                    }
+                }
+                if standaloneIntake.outcomes.contains(.stronger) {
+                    TextField(ATHLTHLocalization.choose(english: "Exercise, e.g. bench press", norwegian: "Øvelse, f.eks. benkpress"),
+                        text: $standaloneIntake.targetExerciseName).textFieldStyle(.roundedBorder)
+                    ATHLTHCoachNumberInput(label: ATHLTHLocalization.choose(english: "Target weight", norwegian: "Målvekt"),
+                        unit: "kg", value: $standaloneIntake.targetLiftKilograms, range: 1...600, step: 5)
+                }
+            }
+        }
+    }
+
+    private var compactCoachFormat: some View {
+        VStack(spacing: 0) {
+            if standaloneIntake.hasStrengthSelection {
+                coachEditorialRow(ATHLTHLocalization.choose(english: "Regular sets", norwegian: "Vanlige øvelser"),
+                    detail: ATHLTHLocalization.choose(english: "One exercise at a time", norwegian: "Én øvelse om gangen"),
+                    icon: "dumbbell", selected: standaloneIntake.method == .traditional) {
+                    standaloneIntake.method = .traditional
+                    expandedCompactSection = nil
+                }
+                Divider().opacity(0.4)
+                coachEditorialRow(ATHLTHLocalization.choose(english: "Open to other formats", norwegian: "Åpen for andre formater"),
+                    detail: ATHLTHLocalization.choose(english: "Coach chooses a suitable method", norwegian: "Coach velger egnet treningsmetode"),
+                    icon: "sparkles", selected: standaloneIntake.method == nil) {
+                    standaloneIntake.method = nil
+                    expandedCompactSection = nil
+                }
+            } else {
+                ForEach(ATHLTHUniversalCoachPolicy.EndurancePreference.allCases) { preference in
+                    coachEditorialRow(preference.title, detail: enduranceDetail(preference), icon: preference.symbol,
+                        selected: endurancePreference == preference) {
+                        endurancePreference = preference
+                        expandedCompactSection = nil
+                    }
+                    if preference != .intervals { Divider().opacity(0.4) }
+                }
+            }
+        }
+    }
+
+    private var compactCoachNotes: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(goalStore.activeGoals) { goal in
+                Button {
+                    selectedGoalIDs = selectedGoalIDs.contains(goal.id) ? [] : [goal.id]
+                } label: {
+                    Label(goal.title, systemImage: selectedGoalIDs.contains(goal.id) ? "checkmark.circle.fill" : "circle")
+                        .font(.subheadline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }.buttonStyle(.plain).foregroundStyle(ATHLTHTrainDesign.bronze)
+            }
+            TextField(ATHLTHLocalization.choose(english: "Other wishes for this workout", norwegian: "Andre ønsker for økten"),
+                text: $coachFocusNotes, axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder)
+            if !savedProfileTrainingNotes.isEmpty {
+                Button(ATHLTHLocalization.choose(english: "Use profile notes", norwegian: "Bruk profilnotater")) {
+                    coachFocusNotes = ATHLTHCoachProfileNotesPolicy.coachContext(
+                        profileNotes: savedProfileTrainingNotes, selectedByAthlete: true)
+                }.font(.caption.weight(.semibold))
+            }
+        }
+    }
+
+    private var compactCoachFooter: some View {
+        VStack(spacing: 7) {
+            if let issue = standaloneIntake.validationIssues.first {
+                Text(localizedMissingRequirement(issue))
+                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            Button {
+                applyStandaloneIntakeToRequest()
+                Task { await generatePreview() }
+            } label: {
+                HStack {
+                    Image(systemName: "sparkles")
+                    Spacer()
+                    Text(ATHLTHLocalization.choose(english: "Plan my workout", norwegian: "Planlegg økten min"))
+                    Spacer()
+                    Image(systemName: "arrow.right")
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 17)
+                .frame(minHeight: 50)
+                .background(ATHLTHTrainDesign.bronze.gradient, in: RoundedRectangle(cornerRadius: 16))
+            }
+            .buttonStyle(.plain).disabled(!canGenerate).opacity(canGenerate ? 1 : 0.55)
+            .accessibilityIdentifier("athlth-coach-compact-generate")
+        }
+        .padding(.horizontal, 20).padding(.vertical, 10)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .background(.regularMaterial)
     }
 
     private var coachPlanIntake: some View {
