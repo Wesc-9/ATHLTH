@@ -95,6 +95,7 @@ struct RouteDetailView: View {
 
     @State private var coverSelection: PhotosPickerItem?
     @State private var coverError: String?
+    @State private var coverBusy = false
     @State private var showingDeleteConfirmation = false
     @State private var showingFullLeaderboard = false
     @State private var showingAllPersonalAttempts = false
@@ -331,8 +332,8 @@ struct RouteDetailView: View {
                 Text(ATHLTHLocalization.choose(english: "Route cover", norwegian: "Rutebilde"))
                     .font(.headline)
                 Text(ATHLTHLocalization.choose(
-                    english: "Your photo or automatic map preview. Photos are saved on this device.",
-                    norwegian: "Eget bilde eller automatisk kartutsnitt. Bilder lagres på denne enheten."
+                    english: "Photos sync across devices, are checked for safety and follow the route’s visibility.",
+                    norwegian: "Bilder synkroniseres, sikkerhetskontrolleres og følger rutens synlighet."
                 ))
                 .font(.caption)
                 .foregroundStyle(ATHLTHTheme.mutedText)
@@ -341,19 +342,41 @@ struct RouteDetailView: View {
                         Label(ATHLTHLocalization.choose(english: "Choose photo", norwegian: "Velg bilde"), systemImage: "photo")
                     }
                     Button {
-                        coverSelection = nil
-                        do {
-                            try ATHLTHRoutePreviewCoverStore.remove(
-                                accountID: session.profile.userID, routeID: currentRoute.id
-                            )
-                            coverError = nil
-                        } catch { coverError = error.localizedDescription }
+                        let account = session.profile.userID
+                        let routeID = currentRoute.id
+                        coverBusy = true
+                        Task {
+                            defer { coverBusy = false }
+                            do {
+                                try await ATHLTHRoutePreviewCoverStore.remove(accountID: account, routeID: routeID)
+                                coverError = nil
+                            } catch { coverError = error.localizedDescription }
+                        }
                     } label: {
                         Text(ATHLTHLocalization.choose(english: "Use map", norwegian: "Bruk kart"))
                     }
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHTheme.accentDeep)
+                .disabled(coverBusy)
+                if coverBusy { ProgressView().controlSize(.small) }
+                if !coverBusy, let legacy = ATHLTHRoutePreviewCoverStore.legacyData(
+                    accountID: session.profile.userID, routeID: currentRoute.id
+                ) {
+                    Button(ATHLTHLocalization.choose(english: "Sync existing photo", norwegian: "Synkroniser eksisterende bilde")) {
+                        let account = session.profile.userID
+                        let routeID = currentRoute.id
+                        coverBusy = true
+                        Task {
+                            defer { coverBusy = false }
+                            do {
+                                try await ATHLTHRoutePreviewCoverStore.save(legacy, accountID: account, routeID: routeID)
+                                coverError = nil
+                            } catch { coverError = error.localizedDescription }
+                        }
+                    }
+                    .font(.caption.weight(.semibold))
+                }
                 if let coverError {
                     Text(coverError).font(.caption2).foregroundStyle(.red)
                 }
@@ -363,14 +386,16 @@ struct RouteDetailView: View {
         .padding(12)
         .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 17))
         .task(id: coverSelection) {
-            guard let selection = coverSelection else { return }
+            guard let selection = coverSelection, !coverBusy else { return }
+            coverBusy = true
+            defer { coverBusy = false }
             let account = session.profile.userID
             let routeID = currentRoute.id
             do {
                 guard let data = try await selection.loadTransferable(type: Data.self),
                       !Task.isCancelled, session.profile.userID == account,
                       currentRoute.id == routeID, isOwner else { return }
-                try ATHLTHRoutePreviewCoverStore.save(data, accountID: account, routeID: routeID)
+                try await ATHLTHRoutePreviewCoverStore.save(data, accountID: account, routeID: routeID)
                 coverError = nil
                 coverSelection = nil
             } catch {
@@ -3152,6 +3177,9 @@ struct RouteDetailView: View {
             return
         }
 
+        if currentRoute.sharedSourceRouteID == nil && !isPublicTrail {
+            try? await ATHLTHRoutePreviewCoverStore.remove(accountID: session.profile.userID, routeID: currentRoute.id)
+        }
         session.deleteSavedRoute(currentRoute.id)
         dismiss()
     }
