@@ -35,6 +35,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @State private var routeRequest = ""
     @State private var requestMessage: String?
     @State private var selectedPlanTitle: String?
+    @State private var terrainRequestedID: UUID?
+    @State private var terrainResults: [UUID: ATHLTHRouteMiniElevationPolicy.Summary] = [:]
+    @State private var terrainFailureID: UUID?
 
     private var selected: ATHLTHCoachRouteSuggestion? {
         suggestions.first { $0.id == selectedID }
@@ -267,6 +270,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                             .accessibilityLabel(tr("Route preview", "Forhåndsvisning av ruten"))
                             surfaceSummary(for: selected)
+                            terrainCheck(for: selected)
 
                             TextField(tr("Route name (optional)", "Rutenavn (valgfritt)"),
                                       text: $customTitle)
@@ -293,6 +297,24 @@ struct ATHLTHCoachRouteGeneratorView: View {
             }
             .task { locationStore.start() }
             .onDisappear { locationStore.stop() }
+            .onChange(of: selectedID) { _, _ in terrainRequestedID = nil }
+            .task(id: terrainRequestedID) {
+                guard let id = terrainRequestedID, let item = selected, item.id == id else { return }
+                let account = session.profile.userID
+                let route = TrainingRoute(id: id, ownerID: account, title: "Terrain preview",
+                    visibility: .privateOnly, coordinates: item.coordinates.enumerated().map {
+                        RouteCoordinate(latitude: $0.element.latitude, longitude: $0.element.longitude, altitude: nil, sequence: $0.offset)
+                    }, distanceKilometers: item.distanceMeters / 1000,
+                    elevationGainMeters: nil, importedFilename: nil, createdAt: Date())
+                let heights = await ATHLTHRouteTerrainElevation.load(route)
+                guard !Task.isCancelled, terrainRequestedID == id,
+                      selectedID == id, session.profile.userID == account else { return }
+                if let heights, let summary = ATHLTHRouteMiniElevationPolicy.terrainSummary(heights) {
+                    terrainResults[id] = summary
+                    terrainFailureID = nil
+                } else { terrainFailureID = id }
+                terrainRequestedID = nil
+            }
             .onChange(of: useMapCenter) { _, _ in
                 suggestions = []
                 selectedID = nil
@@ -330,6 +352,44 @@ struct ATHLTHCoachRouteGeneratorView: View {
             ))
             .font(.caption2)
             .foregroundStyle(ATHLTHPlanDesign.accentInk)
+        }
+        .padding(.vertical, 5)
+    }
+
+    private func terrainCheck(for item: ATHLTHCoachRouteSuggestion) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tr("Terrain check", "Terrengkontroll"))
+                .font(.subheadline.weight(.semibold))
+            if let summary = terrainResults[item.id] {
+                ATHLTHRouteMiniElevationView(summary: summary)
+                if let gain = summary.ascentMeters {
+                    let perKm = gain / max(0.1, item.distanceMeters / 1000)
+                    Text(tr("Estimated climbing", "Estimert stigning") + String(format: ": ≈%.0f hm · %.1f hm/km", gain, perKm))
+                        .font(.caption.weight(.medium))
+                    if brief.preferLessClimbing && perKm > 10 {
+                        Label(tr("More climbing than a flat route. Consider another suggestion.", "Mer stigning enn en flat rute. Vurder et annet forslag."), systemImage: "mountain.2")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Text(tr("Terrain estimate from Kartverket, not a measurement of surface or traffic.", "Terrengestimat fra Kartverket, ikke målt underlag eller trafikk."))
+                    .font(.caption2).foregroundStyle(.secondary)
+            } else if terrainRequestedID == item.id {
+                ProgressView(tr("Checking terrain…", "Sjekker terreng…")).font(.caption)
+            } else {
+                Button {
+                    terrainFailureID = nil
+                    terrainRequestedID = item.id
+                } label: {
+                    Label(tr("Check elevation", "Sjekk høydemeter"), systemImage: "mountain.2")
+                        .font(.caption.weight(.semibold))
+                }
+                Text(tr("Only when selected: route coordinates are sent to Kartverket to estimate elevation.", "Kun ved aktivt valg: rutens koordinater sendes til Kartverket for å estimere høydemeter."))
+                    .font(.caption2).foregroundStyle(.secondary)
+                if terrainFailureID == item.id {
+                    Text(tr("Terrain data unavailable for this route.", "Høydedata er ikke tilgjengelige for denne ruten."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
         }
         .padding(.vertical, 5)
     }
@@ -381,6 +441,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
         }
         let selectedBrief = brief
         let selectedMapCenter = useMapCenter
+        terrainRequestedID = nil
+        terrainResults = [:]
+        terrainFailureID = nil
         isGenerating = true
         suggestions = []
         selectedID = nil
