@@ -53,7 +53,42 @@ private struct CoachPlanAdaptationDraftChange: Decodable {
 /// Shared deterministic adaptation policy. A missing recording is not proof
 /// of a missed session. Never add an unrequested catch-up workout.
 enum ATHLTHCoachAdaptationPolicy {
+    /// Reduce only explicitly structured traditional working sets. Keep
+    /// exercises, load, rest, warm-up and cooldown; don't truncate groups.
+    static func reducedStrength(_ workout: PlannedSession) -> PlannedSession? {
+        guard workout.kind == .strength, !workout.isExplicitRestDay,
+              workout.cancelledAt == nil, workout.trainTogetherMode == nil,
+              workout.routeID == nil, workout.ghostTargetDurationSeconds == nil,
+              let blocks = workout.workoutBlocks, !blocks.isEmpty,
+              blocks.allSatisfy({ $0.groupKind == nil && $0.groupID == nil }),
+              let previous = workout.durationMinutes, previous >= 10,
+              let oldSeconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) else { return nil }
+        var reduced = blocks
+        var didReduce = false
+        for index in reduced.indices where reduced[index].kind == .exercise && reduced[index].resolvedPhase == .main {
+            guard reduced[index].individualSetTargets?.isEmpty != false,
+                  let sets = reduced[index].setCount, (1...30).contains(sets) else { return nil }
+            if sets >= 3 {
+                reduced[index].setCount = sets - 1
+                didReduce = true
+            }
+        }
+        guard didReduce, ATHLTHPlanDraftValidator.nativeBlockIssues(reduced).isEmpty,
+              let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: reduced),
+              seconds < oldSeconds, seconds >= 600 else { return nil }
+        let minutes = Int(ceil(seconds / 60))
+        guard minutes < previous else { return nil }
+        var edited = workout
+        ATHLTHUnifiedWorkout.apply(blocks: reduced, title: workout.title, routeID: nil,
+            estimatedMinutes: minutes, to: &edited)
+        return edited.kind == workout.kind ? edited : nil
+    }
+
     static func shorter(_ workout: PlannedSession, minutes: Int) -> PlannedSession? {
+        if workout.kind == .strength {
+            guard let edited = reducedStrength(workout), edited.durationMinutes == minutes else { return nil }
+            return edited
+        }
         guard [.running, .walking].contains(workout.kind),
               !workout.isExplicitRestDay, workout.cancelledAt == nil,
               workout.trainTogetherMode == nil, workout.routeID == nil,
@@ -113,6 +148,14 @@ enum ATHLTHCoachAdaptationPolicy {
                 guard !workout.isExplicitRestDay, workout.cancelledAt == nil, workout.trainTogetherMode == nil,
                       workout.scheduledStart.map({ calendar.isDate($0, inSameDayAs: day.date) }) ?? true else { continue }
                 if lighter && !rest, let duration = workout.durationMinutes,
+                   let reduced = reducedStrength(workout), let shortened = reduced.durationMinutes {
+                    results.append(CoachPlanChange(kind: .adjustDuration, sessionID: workout.id,
+                        sourceDate: day.date, title: workout.title,
+                        summary: tr("Fewer working sets · \(duration) → \(shortened) min", "Færre arbeidssett · \(duration) → \(shortened) min"),
+                        reason: tr("Remove one working set from main exercises with three or more sets. Keep exercise choices, load and rest unchanged.",
+                                   "Fjern ett arbeidssett fra hovedøvelser med tre eller flere sett. Behold øvelser, vekt og pauser."),
+                        durationMinutes: shortened))
+                } else if lighter && !rest, let duration = workout.durationMinutes,
                    let shortened = ATHLTHUniversalCoachPolicy.shorterReviewDuration(duration),
                    shorter(workout, minutes: shortened) != nil {
                     results.append(CoachPlanChange(kind: .adjustDuration, sessionID: workout.id,

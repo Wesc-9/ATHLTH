@@ -15,6 +15,33 @@ struct ATHLTHCoachWorkoutEvidenceReader<Content: View>: View {
     }
 }
 
+/// One presentation for actual workout metadata and optional generated
+/// selection reasoning, used by both guided and standalone proposal review.
+struct ATHLTHCoachWorkoutRationale: View {
+    let blocks: [WorkoutTemplateBlock]
+    let kind: WorkoutKind
+    var reason: String? = nil
+
+    var body: some View {
+        DisclosureGroup(workoutText("Why this workout?", "Hvorfor denne økten?")) {
+            VStack(alignment: .leading, spacing: 6) {
+                if let reason, !reason.isEmpty { Text(reason) }
+                Text(ATHLTHUniversalCoachPolicy.reviewExplanation(mode: ATHLTHCoachMode.classify(blocks: blocks, kind: kind)))
+                if let method = blocks.compactMap(\.groupKind).first {
+                    Text(workoutText("Method: ", "Treningsmetode: ") + method.title)
+                }
+                let muscles = ATHLTHCoachScheduleVariety.muscleKeys(blocks)
+                if !muscles.isEmpty {
+                    Text(workoutText("Primary muscle metadata: ", "Registrerte primære muskler: ") + muscles.sorted().joined(separator: ", "))
+                }
+            }
+            .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(.subheadline.weight(.medium)).tint(ATHLTHTrainDesign.bronze)
+    }
+}
+
 struct ATHLTHCoachChatWorkoutIntakeCard: View {
     let intake: ATHLTHCoachChatWorkoutIntake
     let onChange: (ATHLTHCoachChatWorkoutIntake) -> Void

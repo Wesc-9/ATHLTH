@@ -5359,27 +5359,14 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         }
     }
 
-    private func coachPreviewWorkout(_ workout: ATHLTHPlanStructuredWorkoutBlueprint) -> some View {
+    private func coachPreviewWorkout(_ workout: ATHLTHPlanStructuredWorkoutBlueprint, reason: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(workout.title, systemImage: workout.kind.systemImage)
                 .font(.system(size: 18, weight: .semibold, design: .serif))
                 .foregroundStyle(ATHLTHTrainDesign.ink)
             Text(ATHLTHLocalization.choose(english: "Estimated \(workout.durationMinutes) min", norwegian: "Estimert \(workout.durationMinutes) min"))
                 .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
-            DisclosureGroup(ATHLTHLocalization.choose(english: "Why this workout?", norwegian: "Hvorfor denne økten?")) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(ATHLTHUniversalCoachPolicy.reviewExplanation(mode: ATHLTHCoachMode.classify(blocks: workout.blocks, kind: workout.kind)))
-                    if let method = workout.blocks.compactMap(\.groupKind).first {
-                        Text(ATHLTHLocalization.choose(english: "Method: ", norwegian: "Treningsmetode: ") + method.title)
-                    }
-                    let muscles = ATHLTHCoachScheduleVariety.muscleKeys(workout.blocks)
-                    if !muscles.isEmpty {
-                        Text(ATHLTHLocalization.choose(english: "Primary muscle metadata: ", norwegian: "Registrerte primære muskler: ") + muscles.sorted().joined(separator: ", "))
-                    }
-                }
-                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
-            }
-            .font(.subheadline.weight(.medium)).tint(ATHLTHTrainDesign.bronze)
+            ATHLTHCoachWorkoutRationale(blocks: workout.blocks, kind: workout.kind, reason: reason)
             ForEach(ATHLTHWorkoutTimelinePresentation.sections(for: workout.blocks)) { section in
                 Label(section.phase.title, systemImage: section.phase.symbol)
                     .font(.caption.weight(.semibold))
@@ -5469,7 +5456,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                                                 .font(.subheadline).foregroundStyle(ATHLTHTrainDesign.secondary)
                                         }
                                         ForEach(Array(workouts.enumerated()), id: \.offset) { item in
-                                            coachPreviewWorkout(item.element)
+                                            coachPreviewWorkout(item.element, reason: day.sessions.indices.contains(item.offset) ? day.sessions[item.offset].coachReason : nil)
                                         }
                                     }
                                     .padding(12)

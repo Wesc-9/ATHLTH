@@ -1129,6 +1129,9 @@ struct AIProgramDraftSession: Codable, Hashable {
     /// Keeping the real PlannedSession preserves groups, sets, audio, route
     /// and exercise IDs that AIProgramDraftStep cannot represent losslessly.
     var authoredWorkout: PlannedSession? = nil
+    /// Generated selection rationale, kept in the proposal rather than
+    /// polluting the athlete's own workout notes. Older drafts decode nil.
+    var coachReason: String? = nil
 
     var visibleExerciseCount: Int {
         if let authoredWorkout {
@@ -2085,10 +2088,26 @@ final class AIProgramService {
                         workout.workoutBlocks = blocks
                         workout.durationMinutes = minutes
                     }
+                    var reasons = [composedIDs.contains(source.id)
+                        ? ATHLTHLocalization.choose(english: "Composed from eligible library exercises or activities.", norwegian: "Satt sammen av aktuelle øvelser eller aktiviteter fra biblioteket.")
+                        : ATHLTHLocalization.choose(english: "Selected an existing compatible library recipe.", norwegian: "Valgt blant kompatible treningsøkter i biblioteket.")]
+                    if wanted != nil {
+                        reasons.append(ATHLTHLocalization.choose(english: "Fills the planned share of \(selectedMode.title).", norwegian: "Bidrar til ønsket andel \(selectedMode.title)."))
+                    }
+                    if goalBonuses[index] > 0 {
+                        reasons.append(ATHLTHLocalization.choose(english: "Matches terms in your stated training focus.", norwegian: "Samsvarer med ord i treningsfokuset ditt."))
+                    }
+                    if phase != .build && composedIDs.contains(source.id) && workout.kind == .strength {
+                        reasons.append(ATHLTHLocalization.choose(english: "Working-set volume is reviewed for this plan phase.", norwegian: "Arbeidssettene vurderes for denne fasen av planen."))
+                    }
+                    if workout.kind == .running && aerobicEvidence[.running]?.reviewBeforeExtending == true {
+                        reasons.append(ATHLTHLocalization.choose(english: "Recent recorded running exposure was considered before extending duration.", norwegian: "Nylig registrert løpsmengde er vurdert før eventuell økning av varighet."))
+                    }
                     sessions = [AIProgramDraftSession(title: workout.title, kind: workout.kind.rawValue,
                         durationMinutes: workout.durationMinutes, targetDistanceKilometers: workout.targetDistanceKilometers,
                         targetPaceSecondsPerKilometer: workout.targetPaceSecondsPerKilometer,
-                        notes: workout.notes, exercises: [], authoredWorkout: workout)]
+                        notes: workout.notes, exercises: [], authoredWorkout: workout,
+                        coachReason: reasons.joined(separator: " "))]
                 }
                 return AIProgramDraftDay(dayIndex: weekday,
                     title: ATHLTHLocalization.choose(english: daysEN[weekday - 1], norwegian: daysNO[weekday - 1]), sessions: sessions)

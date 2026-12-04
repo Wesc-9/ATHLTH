@@ -297,6 +297,7 @@ struct CoachPlanAdaptationView: View {
                     ATHLTHLocalization.choose(english: "I missed a workout", norwegian: "Jeg gikk glipp av en økt"),
                     ATHLTHLocalization.choose(english: "Move a workout to another day", norwegian: "Flytt en økt til en annen dag"),
                     ATHLTHLocalization.choose(english: "I need a shorter workout", norwegian: "Jeg trenger en kortere økt"),
+                    ATHLTHLocalization.choose(english: "I need less training volume", norwegian: "Jeg trenger mindre treningsmengde"),
                     ATHLTHLocalization.choose(english: "I need a rest day today", norwegian: "Jeg trenger en hviledag i dag")
                 ], id: \.self) { option in
                     Button { userNotes = option } label: {

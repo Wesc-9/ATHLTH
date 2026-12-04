@@ -586,6 +586,7 @@ struct AIProgramBuilderView: View {
                     Text(draft.summary).font(.subheadline)
                         .foregroundStyle(ATHLTHTrainDesign.secondary)
                 }
+                ATHLTHCoachWorkoutRationale(blocks: workout.resolvedWorkoutBlocks, kind: workout.kind, reason: proposed.coachReason)
                 ATHLTHWorkoutCompactOutlineView(
                     blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
                     isRunning: workout.kind == .running || workout.kind == .walking)

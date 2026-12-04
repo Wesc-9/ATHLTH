@@ -26,6 +26,28 @@ final class ATHLTHCoachLocalPlanReviewTests: XCTestCase {
         XCTAssertNil(ATHLTHCoachAdaptationPolicy.shorter(workout, minutes: 32))
     }
 
+    func testAdaptationReducesActualStrengthSetsWithoutIncreasingLoad() throws {
+        var workout = PlannedSession(id: UUID(), title: "Strength", kind: .strength,
+            scheduledStart: nil, durationMinutes: 30, targetDistanceKilometers: nil,
+            targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
+        var block = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: "Squat",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 10, durationSeconds: nil,
+            targetWeightKilograms: 20, loadNote: nil, notes: nil, phase: .main)
+        block.setCount = 4
+        block.restBetweenSetsSeconds = 180
+        workout.workoutBlocks = [block]
+        let edited = try XCTUnwrap(ATHLTHCoachAdaptationPolicy.reducedStrength(workout))
+        XCTAssertEqual(edited.id, workout.id)
+        XCTAssertEqual(edited.resolvedWorkoutBlocks.first?.setCount, 3)
+        XCTAssertEqual(edited.resolvedWorkoutBlocks.first?.targetWeightKilograms, 20)
+        XCTAssertEqual(edited.resolvedWorkoutBlocks.first?.restBetweenSetsSeconds, 180)
+        XCTAssertNotNil(ATHLTHCoachAdaptationPolicy.shorter(workout, minutes: try XCTUnwrap(edited.durationMinutes)))
+        block.groupKind = .circuit
+        block.groupID = UUID()
+        workout.workoutBlocks = [block]
+        XCTAssertNil(ATHLTHCoachAdaptationPolicy.reducedStrength(workout))
+    }
+
     @MainActor func testAdaptationMoveUsesOnlyEligibleFutureSessionAndEmptyDay() throws {
         let suite = "ATHLTHAdaptation.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
