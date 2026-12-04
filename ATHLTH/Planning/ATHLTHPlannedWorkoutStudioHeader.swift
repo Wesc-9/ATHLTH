@@ -367,7 +367,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
 
     /// Count authored exercise rows once, not expanded sets, rounds or pauses.
     private var exerciseCount: Int {
-        blocks.filter { $0.kind == .exercise && !$0.isRestOrActiveRecovery }.count
+        ATHLTHPlannedWorkoutMetrics.strengthExerciseCount(for: blocks)
     }
 
     private func adaptiveMetrics(location: ATHLTHPlannedWorkoutMetrics.RunningLocation?,
@@ -383,7 +383,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                         shortLocationTitle(location))
                 }
                 metric("clock", ATHLTHLocalization.choose(english: "Duration", norwegian: "Varighet"), duration)
-                if exerciseCount > 0 || !showsCardioMetrics {
+                if exerciseCount > 0 {
                     metric("dumbbell", ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"), String(exerciseCount))
                 }
                 if showsCardioMetrics {
