@@ -7455,7 +7455,9 @@ struct SessionEditorView: View {
                     },
                     onFinalizeSharedWorkout: isStandalone && selectedPartnerID != nil &&
                         onPreparedWorkout == nil && selectedScratchWorkoutType != nil
-                        ? { workout in await finalizeSharedWorkoutAndQueueLobby(workout) } : nil
+                        ? { workout in await finalizeSharedWorkoutAndQueueLobby(workout) } : nil,
+                    initialRunEnvironment: directPartnerID != nil
+                        ? (directSetupIndoor ? .indoor : .outdoor) : nil
                 )
                 .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
                 .interactiveDismissDisabled(

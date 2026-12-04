@@ -30,6 +30,26 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         return block
     }
 
+    func testSharedIndoorSettingOverridesDefaultOutdoorWalkingBlock() {
+        var walk = run(indoor: false)
+        walk.cardioActivity = .walking
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.runningLocation(for: [], sharedEnvironment: .indoor), .indoor)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.runningLocation(for: [walk], sharedEnvironment: .indoor), .indoor)
+        let updated = ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(walk, environment: .indoor)
+        XCTAssertEqual(updated.isIndoor, true)
+        XCTAssertEqual(updated.cardioActivity, .walking)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.runningLocation(for: [updated]), .indoor)
+        let outdoor = ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(updated, environment: .outdoor)
+        XCTAssertEqual(outdoor.isIndoor, false)
+    }
+
+    func testSharedIndoorSettingPreservesTreadmillIncline() {
+        let treadmill = run(indoor: true, incline: 4)
+        let updated = ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(treadmill, environment: .indoor)
+        XCTAssertEqual(updated.treadmillInclinePercent, 4)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.runningLocation(for: [updated], sharedEnvironment: .indoor), .treadmill)
+    }
+
     func testTreadmillTwentyMinutesAtTenKilometersPerHourIsAboutThreePointThreeKm() {
         let treadmill = run(
             seconds: 20 * 60, pace: 360, indoor: true, incline: 1

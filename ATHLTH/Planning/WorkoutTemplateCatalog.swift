@@ -5443,7 +5443,7 @@ struct WorkoutTemplateBuilderView: View {
                 })
             }
         }
-        if initialActivity == .running {
+        if initialActivity == .running && !usesDirectTrainTogetherSetup {
             studioBasicRunEnvironment = stored.runningEnvironment ??
                 stored.blocks.first(where: { $0.kind == .run }).map { block in
                     block.isIndoor == true
@@ -5612,7 +5612,7 @@ struct WorkoutTemplateBuilderView: View {
                   ) : nil,
             intervalGhostConfiguration: intervalGhostConfiguration.isValid
                 ? intervalGhostConfiguration : nil,
-            runningEnvironment: initialActivity == .running
+            runningEnvironment: initialActivity == .running || usesDirectTrainTogetherSetup
                 ? studioBasicRunEnvironment : nil,
             basicRunMode: initialActivity == .running ? studioBasicRunMode.rawValue : nil,
             basicGoalSelected: initialActivity == .running ? studioBasicGoalSelected : nil,
@@ -6309,6 +6309,7 @@ struct WorkoutTemplateBuilderView: View {
                         }
                     }
                 }
+                if usesDirectTrainTogetherSetup { synchronizeRunningEnvironment() }
                 draftActive = true
                 if tracksWorkbenchHistory { workbenchHistory.reset(to: workbenchRecipe) }
                 // Save the opened source immediately, including an imported
@@ -6368,8 +6369,8 @@ struct WorkoutTemplateBuilderView: View {
             .onChange(of: blocks) { _, _ in
                 if let selectedStepID = inlineStudioStepID, !blocks.contains(where: { $0.editorDragID == selectedStepID }) { inlineStudioStepID = nil }
                 if let group = inlineStudioIntervalID, !blocks.contains(where: { $0.groupID == group }) { inlineStudioIntervalID = nil }
-                if isPlannedWorkout && initialActivity == .running {
-                    // New running steps inherit the environment selected in
+                if isPlannedWorkout && (initialActivity == .running || usesDirectTrainTogetherSetup) {
+                    // New running/walking steps inherit the environment selected in
                     // Workout Details, including when added in Advanced.
                     synchronizeRunningEnvironment()
                 }
@@ -6603,8 +6604,9 @@ struct WorkoutTemplateBuilderView: View {
                 dateSelectionLocked: focusedPlannerDay != nil,
                 scheduleReadOnly: onSaveSharedRevision != nil,
                 compactScheduleEditing: usesDirectTrainTogetherSetup,
-                runningEnvironment: initialActivity == .running
+                runningEnvironment: initialActivity == .running && !usesDirectTrainTogetherSetup
                     ? $studioBasicRunEnvironment : nil,
+                sharedTrainingEnvironment: usesDirectTrainTogetherSetup ? studioBasicRunEnvironment : nil,
                 trainingPartnerName: collaborationPartnerName,
                 collaborationInviteSent: collaborationInviteSent,
                 collaborationInviteSending: collaborationInviteSending,
@@ -11435,12 +11437,12 @@ struct WorkoutTemplateBuilderView: View {
     /// for the run blocks in both Basic and Advanced. Preserve explicit
     /// treadmill inclines instead of resetting every selection to 0%.
     private func synchronizeRunningEnvironment() {
-        guard isPlannedWorkout, initialActivity == .running else { return }
+        guard isPlannedWorkout, initialActivity == .running || usesDirectTrainTogetherSetup else { return }
         let place = studioBasicRunEnvironment
         for index in blocks.indices where blocks[index].kind == .run {
-            let updated = ATHLTHWorkoutRunEnvironmentSync.applying(
-                place, to: blocks[index]
-            )
+            let updated = usesDirectTrainTogetherSetup
+                ? ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(blocks[index], environment: place)
+                : ATHLTHWorkoutRunEnvironmentSync.applying(place, to: blocks[index])
             if blocks[index] != updated {
                 blocks[index] = updated
             }
@@ -11491,6 +11493,11 @@ struct WorkoutTemplateBuilderView: View {
             ? [ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()]
             : blocks
 
+        if usesDirectTrainTogetherSetup {
+            snapshotBlocks = snapshotBlocks.map {
+                ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock($0, environment: studioBasicRunEnvironment)
+            }
+        }
         if !snapshotBlocks.isEmpty {
             snapshotBlocks[0].intervalGhostConfiguration =
                 intervalGhostConfiguration.isEnabled && intervalGhostConfiguration.isValid
@@ -11510,6 +11517,10 @@ struct WorkoutTemplateBuilderView: View {
             notes: nil
         )
         workout.workoutBlocks = snapshotBlocks
+        if usesDirectTrainTogetherSetup {
+            workout.trainTogetherIndoor = studioBasicRunEnvironment != .outdoor
+            if studioBasicRunEnvironment != .outdoor { workout.routeID = nil }
+        }
         if gearSelectionTouched {
             workout.gearIDs = Array(selectedWorkoutGearIDs)
         }

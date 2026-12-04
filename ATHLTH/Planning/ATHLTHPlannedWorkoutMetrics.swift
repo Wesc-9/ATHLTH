@@ -7,7 +7,27 @@ enum ATHLTHPlannedWorkoutMetrics {
         case outdoor, indoor, treadmill, mixed
     }
 
-    static func runningLocation(for blocks: [WorkoutTemplateBlock]) -> RunningLocation? {
+    /// The shared workout setup owns indoor/outdoor for both running and
+    /// walking. Preserve explicit treadmill settings when training indoors.
+    static func sharedEnvironmentBlock(_ block: WorkoutTemplateBlock, environment: RunEnvironment) -> WorkoutTemplateBlock {
+        guard block.kind == .run else { return block }
+        if environment == .indoor && block.isIndoor == true && block.treadmillInclinePercent != nil {
+            return ATHLTHWorkoutRunEnvironmentSync.applying(.treadmill, to: block)
+        }
+        return ATHLTHWorkoutRunEnvironmentSync.applying(environment, to: block)
+    }
+
+    static func runningLocation(for blocks: [WorkoutTemplateBlock], sharedEnvironment: RunEnvironment? = nil) -> RunningLocation? {
+        if let sharedEnvironment {
+            switch sharedEnvironment {
+            case .outdoor: return .outdoor
+            case .treadmill: return .treadmill
+            case .indoor:
+                let runs = blocks.filter { $0.kind == .run && !$0.isActiveRecovery }
+                return !runs.isEmpty && runs.allSatisfy({ $0.isIndoor == true && $0.treadmillInclinePercent != nil })
+                    ? .treadmill : .indoor
+            }
+        }
         let runs = blocks.filter { $0.kind == .run && !$0.isActiveRecovery }
         guard !runs.isEmpty else { return nil }
         if runs.allSatisfy({
