@@ -354,7 +354,32 @@ private enum ExploreRouteSort:
     case nearest = "Nearest"
     case shortest = "Shortest"
     case longest = "Longest"
+    case newest = "Newest"
 
+    var id: String { rawValue }
+}
+
+private enum ExploreMapLayer: String, CaseIterable, Identifiable {
+    case standard, terrain, satellite
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .standard: return ATHLTHLocalization.choose(english: "Standard", norwegian: "Standard")
+        case .terrain: return ATHLTHLocalization.choose(english: "Terrain", norwegian: "Terreng")
+        case .satellite: return ATHLTHLocalization.choose(english: "Satellite", norwegian: "Satellitt")
+        }
+    }
+    var style: MapStyle {
+        switch self {
+        case .standard: return .standard(elevation: .flat)
+        case .terrain: return .standard(elevation: .realistic)
+        case .satellite: return .hybrid(elevation: .realistic)
+        }
+    }
+}
+
+private enum ExploreCreationMode: String, Identifiable {
+    case manual, coach
     var id: String { rawValue }
 }
 
@@ -921,11 +946,22 @@ struct AroundYouExploreView: View {
     @State private var isSearchingVisibleArea = false
     @State private var activeSearchCenter: CLLocation?
     @State private var suppressNextSearchPrompt = false
-    @State private var showOwnedRoutesOnly = false
-    @State private var routeLengthFilter:
-        ExploreRouteLengthFilter = .any
-    @State private var routeSort:
-        ExploreRouteSort = .nearest
+    @AppStorage("explore.ownedOnly") private var showOwnedRoutesOnly = false
+    @AppStorage("explore.length") private var routeLengthFilter: ExploreRouteLengthFilter = .any
+    @AppStorage("explore.sort") private var routeSort: ExploreRouteSort = .nearest
+    @AppStorage("explore.layer") private var mapLayer: ExploreMapLayer = .standard
+    @AppStorage("explore.surface") private var surfaceFilter = "any"
+    @AppStorage("explore.shape") private var shapeFilter = "any"
+    @AppStorage("explore.visibility") private var visibilityFilter = "any"
+    @AppStorage("explore.climb") private var climbFilter = "any"
+    @AppStorage("explore.duration") private var durationFilter = "any"
+    @AppStorage("explore.history") private var historyFilter = "any"
+    @AppStorage("explore.minKm") private var customMinimum = 0.0
+    @AppStorage("explore.maxKm") private var customMaximum = 100.0
+    @State private var creationMode: ExploreCreationMode?
+    @State private var showDiscoveryList = false
+    @State private var showAdvancedFilters = false
+    @State private var pendingCreatedRoute: TrainingRoute?
 
     @MapContentBuilder
     private var publicWorkoutMapAnnotations: some MapContent {
@@ -1338,9 +1374,7 @@ struct AroundYouExploreView: View {
                     publicWorkoutMapAnnotations
 
                 }
-                .mapStyle(
-                    .standard(elevation: .realistic)
-                )
+                .mapStyle(is3DMapEnabled && mapLayer == .standard ? .standard(elevation: .realistic) : mapLayer.style)
                 // Keep the map behind Dynamic Island, not its controls.
                 .ignoresSafeArea(
                     .container,
@@ -1613,14 +1647,48 @@ struct AroundYouExploreView: View {
             }
         }
         .onChange(of: filter) { _, nextFilter in
-            if nextFilter != .routes {
-                showOwnedRoutesOnly = false
-            }
-            withAnimation(.easeInOut(duration: 0.18)) {
+             withAnimation(.easeInOut(duration: 0.18)) {
                 selectedRoute = nil
                 selectedEvent = nil
                 selectedPublicWorkout = nil
             }
+        }
+        .athlthStudioEditor(item: $creationMode, useFullScreen: embeddedInStudio) { mode in
+            if mode == .coach {
+                ATHLTHCoachRouteGeneratorView(initialSearchCenter: visibleRegion?.center, onRouteSaved: { route in
+                    pendingCreatedRoute = route
+                    creationMode = nil
+                })
+            } else {
+                NavigationStack {
+                    RunRouteBuilderView(initialSearchCenter: visibleRegion?.center, onSavedRoute: { route in
+                        pendingCreatedRoute = route
+                        creationMode = nil
+                    })
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { creationMode = nil }
+                        }
+                    }
+                }
+            }
+        }
+        .onChange(of: creationMode) { _, mode in
+            if mode == nil, let route = pendingCreatedRoute {
+                pendingCreatedRoute = nil
+                filter = .routes
+                resetExploreFilters()
+                Task { @MainActor in
+                    await Task.yield()
+                    focusExploreRoute(route)
+                }
+            }
+        }
+        .sheet(isPresented: $showAdvancedFilters) {
+            NavigationStack { exploreAdvancedFilters }
+        }
+        .sheet(isPresented: $showDiscoveryList) {
+            NavigationStack { exploreDiscoveryList }
         }
         .athlthStudioEditor(item: $eventToOpen, useFullScreen: embeddedInStudio) { item in
             NavigationStack {
@@ -1778,41 +1846,22 @@ struct AroundYouExploreView: View {
                 )
 
                 Menu {
-                    Picker(
-                        "Distance",
-                        selection:
-                            $routeLengthFilter
-                    ) {
-                        ForEach(
-                            ExploreRouteLengthFilter
-                                .allCases
-                        ) { option in
-                            Text(option.rawValue)
-                                .tag(option)
-                        }
+                    Button { showAdvancedFilters = true } label: {
+                        Label(ATHLTHLocalization.choose(english: "Route filters", norwegian: "Rutefiltre"), systemImage: "slider.horizontal.3")
                     }
-
-                    Divider()
-
-                    Picker(
-                        "Sort",
-                        selection: $routeSort
-                    ) {
-                        ForEach(
-                            ExploreRouteSort
-                                .allCases
-                        ) { option in
-                            Text(option.rawValue)
-                                .tag(option)
-                        }
+                    Picker(ATHLTHLocalization.choose(english: "Map layer", norwegian: "Kartlag"), selection: $mapLayer) {
+                        ForEach(ExploreMapLayer.allCases) { Text($0.title).tag($0) }
+                    }
+                    Button { showDiscoveryList = true } label: {
+                        Label(ATHLTHLocalization.choose(english: "Discover routes", norwegian: "Oppdag ruter"), systemImage: "map")
+                    }
+                    Button { resetExploreFilters() } label: {
+                        Label(ATHLTHLocalization.choose(english: "Reset filters", norwegian: "Nullstill filtre"), systemImage: "arrow.counterclockwise")
                     }
                 } label: {
                     Image(
                         systemName:
-                            routeLengthFilter ==
-                                .any &&
-                            routeSort ==
-                                .nearest
+                            !hasExploreFilters
                                 ? "slider.horizontal.3"
                                 : "slider.horizontal.3.circle.fill"
                     )
@@ -1823,10 +1872,7 @@ struct AroundYouExploreView: View {
                         )
                     )
                     .foregroundStyle(
-                        routeLengthFilter ==
-                            .any &&
-                        routeSort ==
-                            .nearest
+                        !hasExploreFilters
                             ? ATHLTHTheme
                                 .accentDeep
                             : ATHLTHTheme
@@ -1917,6 +1963,15 @@ struct AroundYouExploreView: View {
                 .disabled(isSearchingVisibleArea)
             }
 
+            if filter != .events && selectedRoute == nil && selectedEvent == nil && selectedPublicWorkout == nil {
+                Button { showDiscoveryList = true } label: {
+                    Label(ATHLTHLocalization.choose(english: "Discover routes", norwegian: "Oppdag ruter"), systemImage: "map")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12).frame(height: 32)
+                        .background(.regularMaterial, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
             exploreTrailStatusOverlay
         }
         .padding(.horizontal, 12)
@@ -1950,8 +2005,13 @@ struct AroundYouExploreView: View {
                 norwegian: is3DMapEnabled ? "Bytt til 2D-kart" : "Bytt til 3D-kart"
             ))
 
-            NavigationLink {
-                RunRouteBuilderView(initialSearchCenter: visibleRegion?.center)
+            Menu {
+                Button { creationMode = .manual } label: {
+                    Label(ATHLTHLocalization.choose(english: "Create route manually", norwegian: "Lag egen rute"), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                }
+                Button { creationMode = .coach } label: {
+                    Label(ATHLTHLocalization.choose(english: "Create with ATHLTH Coach", norwegian: "Lag rute med ATHLTH Coach"), systemImage: "sparkles")
+                }
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 20, weight: .semibold))
@@ -3341,6 +3401,211 @@ struct AroundYouExploreView: View {
         }
     }
 
+    private var exploreLinkedRouteIDs: Set<UUID> {
+        Set(phoneWorkout.history.filter { $0.end != nil }.compactMap { $0.plannedComparisonRouteID ?? $0.plannedRouteID })
+    }
+
+    private var hasExploreFilters: Bool {
+        routeLengthFilter != .any || routeSort != .nearest || showOwnedRoutesOnly ||
+        surfaceFilter != "any" || shapeFilter != "any" || visibilityFilter != "any" ||
+        climbFilter != "any" || durationFilter != "any" || historyFilter != "any" ||
+        customMinimum > 0 || customMaximum < 100
+    }
+
+    private func resetExploreFilters() {
+        routeLengthFilter = .any; routeSort = .nearest; showOwnedRoutesOnly = false
+        surfaceFilter = "any"; shapeFilter = "any"; visibilityFilter = "any"
+        climbFilter = "any"; durationFilter = "any"; historyFilter = "any"
+        customMinimum = 0; customMaximum = 100
+    }
+
+    private func matchesExploreFilters(_ item: AroundYouRouteItem, trail: PublicTrailRecord?, linkedIDs: Set<UUID>) -> Bool {
+        let route = item.trainingRoute
+        if visibilityFilter != "any" && route.visibility.rawValue != visibilityFilter { return false }
+        if historyFilter != "any" {
+            let linked = linkedIDs.contains(route.id) || route.sharedSourceRouteID.map { linkedIDs.contains($0) } == true
+            if linked != (historyFilter == "linked") { return false }
+        }
+        if surfaceFilter != "any" {
+            let surfaces = ATHLTHRouteDetailsPolicy.cleanedSurfaces(route.surfacePercentages ?? [:])
+            if surfaceFilter == "mixed" {
+                guard surfaces.values.filter({ $0 > 0 }).count > 1 else { return false }
+            } else if (surfaces[surfaceFilter] ?? 0) <= 0 { return false }
+        }
+        if shapeFilter != "any" {
+            let shape = ATHLTHRouteDetailsPolicy.shape(route)
+            switch shapeFilter {
+            case "loop": if shape != .loop { return false }
+            case "return": if shape != .outAndBack { return false }
+            case "point": if shape != .pointToPoint { return false }
+            default: break
+            }
+        }
+        if climbFilter != "any" {
+            let measured = ATHLTHRouteMiniElevationPolicy.summary(for: route, published: trail)
+            guard let gain = measured.ascentMeters else { return false }
+            let perKm = gain / max(0.1, route.distanceKilometers)
+            if climbFilter == "flat" && perKm > 10 { return false }
+            if climbFilter == "rolling" && (perKm <= 10 || perKm > 30) { return false }
+            if climbFilter == "steep" && perKm <= 30 { return false }
+        }
+        if durationFilter != "any" {
+            guard let estimates = ATHLTHExploreRouteMapPolicy.estimatedTimes(
+                distanceKilometers: route.distanceKilometers,
+                publicWalkSeconds: trail?.estimatedWalkSeconds, publicRunSeconds: trail?.estimatedRunSeconds
+            ) else { return false }
+            switch durationFilter {
+            case "run30": if estimates.run > 1800 { return false }
+            case "run60": if estimates.run > 3600 { return false }
+            case "walk60": if estimates.walk > 3600 { return false }
+            default: break
+            }
+        }
+        return true
+    }
+
+    private func exploreChoice(_ title: String, selection: Binding<String>, options: [(String, String)]) -> some View {
+        Picker(title, selection: selection) {
+            ForEach(options, id: \.0) { item in Text(item.1).tag(item.0) }
+        }
+    }
+
+    private var exploreAdvancedFilters: some View {
+        Form {
+            Section(ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse")) {
+                HStack {
+                    Text("Min. \(customMinimum, specifier: "%.0f") km")
+                    Slider(value: $customMinimum, in: 0...100, step: 1)
+                        .onChange(of: customMinimum) { _, value in
+                            if customMaximum < value { customMaximum = value }
+                            routeLengthFilter = .any
+                        }
+                }
+                HStack {
+                    Text("Maks. \(customMaximum, specifier: "%.0f") km")
+                    Slider(value: $customMaximum, in: 0...100, step: 1)
+                        .onChange(of: customMaximum) { _, value in
+                            if customMinimum > value { customMinimum = value }
+                            routeLengthFilter = .any
+                        }
+                }
+                Picker("Distanse", selection: $routeLengthFilter) {
+                    ForEach(ExploreRouteLengthFilter.allCases) { Text($0.rawValue).tag($0) }
+                }
+            }
+            Section(ATHLTHLocalization.choose(english: "Route", norwegian: "Rute")) {
+                exploreChoice("Underlag", selection: $surfaceFilter,
+                    options: [("any", "Alle"), ("mixed", "Blandet")] + ATHLTHRouteSurface.allCases.map { ($0.rawValue, $0.title) })
+                exploreChoice("Løypetype", selection: $shapeFilter,
+                    options: [("any","Alle"),("loop","Rundløype"),("return","Tur/retur"),("point","A til B")])
+                exploreChoice("Høydemeter", selection: $climbFilter,
+                    options: [("any","Alle"),("flat","Flat ≤10 hm/km"),("rolling","Kupert 10–30 hm/km"),("steep","Bratt >30 hm/km")])
+                exploreChoice("Estimert varighet", selection: $durationFilter,
+                    options: [("any","Alle"),("run30","Løp ≤30 min"),("run60","Løp ≤60 min"),("walk60","Gå ≤60 min")])
+                Text("Ruter uten dokumentert underlag eller høyde vises ikke når slike filtre er aktive.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Synlighet og historikk") {
+                Toggle("Kun mine og lagrede", isOn: $showOwnedRoutesOnly)
+                exploreChoice("Synlighet", selection: $visibilityFilter,
+                    options: [("any","Alle"),("public","Offentlig"),("friends","Følgere"),("private","Privat")])
+                exploreChoice("Økter knyttet til ruten", selection: $historyFilter,
+                    options: [("any","Alle"),("linked","Registrert"),("unlinked","Ikke registrert")])
+                Text("Historikkfilteret bruker ferdige ATHLTH-økter på iPhone med koblet rute-ID.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Picker("Sorter", selection: $routeSort) {
+                    ForEach(ExploreRouteSort.allCases) { Text($0.rawValue).tag($0) }
+                }
+            }
+            Button("Nullstill filtre", action: resetExploreFilters)
+        }
+        .navigationTitle("Rutefiltre")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Ferdig") { showAdvancedFilters = false }
+            }
+        }
+    }
+
+    private var exploreDiscoveryList: some View {
+        let routes = mapVisibleRoutes
+        let history = phoneWorkout.history.filter { $0.end != nil && !$0.walking && $0.distanceMeters > 500 }
+            .sorted { $0.start > $1.start }.prefix(8)
+        let target = history.isEmpty ? 5.0 : history.reduce(0.0) { $0 + $1.distanceMeters / 1000 } / Double(history.count)
+        let suggested = routes.sorted {
+            abs($0.distanceKilometers - target) < abs($1.distanceKilometers - target)
+        }
+        let linked = exploreLinkedRouteIDs
+        let newRoutes = routes.filter { !linked.contains($0.id) && !($0.trainingRoute.sharedSourceRouteID.map { linked.contains($0) } ?? false) }
+        return List {
+            Section {
+                Button {
+                    showDiscoveryList = false
+                    creationMode = .coach
+                } label: { Label("Lag en ny rute med ATHLTH Coach", systemImage: "sparkles") }
+                Button {
+                    showDiscoveryList = false
+                    creationMode = .manual
+                } label: { Label("Lag egen rute", systemImage: "plus") }
+            }
+            if routes.isEmpty {
+                Text("Ingen ruter i kartområdet med valgte filtre. Søk i et større område eller endre filtrene.")
+                    .foregroundStyle(.secondary)
+            } else {
+                Section("Forslag til deg") {
+                    ForEach(Array(suggested.prefix(6))) { item in exploreDiscoveryRow(item) }
+                    Text(history.isEmpty ? "Forslag nær 5 km." : "Forslag basert på distansen i dine siste registrerte løpeturer.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Ikke registrert på iPhone") {
+                    ForEach(Array(newRoutes.prefix(10))) { item in exploreDiscoveryRow(item) }
+                }
+                Section("Nylig opprettet") {
+                    ForEach(Array(routes.filter { !$0.isPublicTrail }.sorted {
+                        $0.trainingRoute.createdAt > $1.trainingRoute.createdAt
+                    }.prefix(6))) { item in exploreDiscoveryRow(item) }
+                }
+                Section("Ruter i kartområdet") {
+                    ForEach(routes) { item in exploreDiscoveryRow(item) }
+                }
+            }
+        }
+        .navigationTitle("Oppdag ruter")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Lukk") { showDiscoveryList = false } }
+        }
+    }
+
+    private func exploreDiscoveryRow(_ item: AroundYouRouteItem) -> some View {
+        Button {
+            showDiscoveryList = false
+            focusExploreRoute(item.trainingRoute)
+        } label: {
+            HStack(spacing: 10) {
+                ATHLTHRoutePreviewCover(route: item.trainingRoute)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    Text("\(item.distanceKilometers, specifier: "%.1f") km · \(ATHLTHRouteDetailsPolicy.shape(item.trainingRoute).label)")
+                        .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption)
+            }
+            .foregroundStyle(ATHLTHTheme.primaryText)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func focusExploreRoute(_ route: TrainingRoute) {
+        selectRoute(route)
+        guard let center = route.discoveryCenterCoordinate else { return }
+        let span = max(0.012, min(1, route.distanceKilometers / 80))
+        suppressNextSearchPrompt = true
+        mapPosition = .region(MKCoordinateRegion(center: center, span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)))
+    }
+
     private var mapVisibleRoutes: [AroundYouRouteItem] {
         let routes = nearbyRoutes
         guard let visibleRegion else { return Array(routes.prefix(60)) }
@@ -3403,23 +3668,24 @@ struct AroundYouExploreView: View {
         }
         routePresentationCache.removeAbsent(Set(routesByID.keys))
 
-        let values =
-            Array(routesByID.values)
-                .filter {
-                    routeLengthFilter.matches($0.distanceKilometers) &&
-                    (!showOwnedRoutesOnly || $0.isMine || $0.isSaved)
-                }
+        let linkedIDs = exploreLinkedRouteIDs
+        let trails = Dictionary(publicTrailDiscovery.trails.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let values = Array(routesByID.values).filter {
+            routeLengthFilter.matches($0.distanceKilometers) &&
+            $0.distanceKilometers >= customMinimum && $0.distanceKilometers <= customMaximum &&
+            (!showOwnedRoutesOnly || $0.isMine || $0.isSaved) &&
+            matchesExploreFilters($0, trail: trails[$0.id], linkedIDs: linkedIDs)
+        }
 
         guard let location =
                 activeSearchCenter ??
                 locationStore.location
         else {
             return values.sorted {
-                routeSort == .longest
-                    ? $0.distanceKilometers >
-                        $1.distanceKilometers
-                    : $0.distanceKilometers <
-                        $1.distanceKilometers
+                if routeSort == .newest { return $0.trainingRoute.createdAt > $1.trainingRoute.createdAt }
+                return routeSort == .longest
+                    ? $0.distanceKilometers > $1.distanceKilometers
+                    : $0.distanceKilometers < $1.distanceKilometers
             }
         }
 
@@ -3460,8 +3726,9 @@ struct AroundYouExploreView: View {
                     return lhs.0.distanceKilometers <
                         rhs.0.distanceKilometers
                 case .longest:
-                    return lhs.0.distanceKilometers >
-                        rhs.0.distanceKilometers
+                    return lhs.0.distanceKilometers > rhs.0.distanceKilometers
+                case .newest:
+                    return lhs.0.trainingRoute.createdAt > rhs.0.trainingRoute.createdAt
                 }
             }
             .map(\.0)
