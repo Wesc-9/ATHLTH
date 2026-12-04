@@ -1378,7 +1378,10 @@ final class AIProgramService {
         plannedDemandingKeys: Set<Int> = [],
         verifiedDropSetLoads: [String: Double] = [:],
         aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:],
-        bikeEquipmentConfirmed: Bool = false
+        bikeEquipmentConfirmed: Bool = false,
+        singleWorkoutTraditionalOnly: Bool = false,
+        singleWorkoutCooldownJog: Bool = false,
+        singleWorkoutStretching: Bool = false
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
               (1...7).contains(request.sessionsPerWeek),
@@ -1518,8 +1521,59 @@ final class AIProgramService {
         var candidateKeys: Set<String> = []
         func append(_ source: PlannedSession, composed: Bool = false) {
             var workout = source
-            guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady,
-                  accepts(workout), executable(workout) else { return }
+            guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady else { return }
+            var blocks = workout.resolvedWorkoutBlocks
+            if singleWorkoutTraditionalOnly && blocks.contains(where: { $0.groupKind?.isStrengthGroup == true }) { return }
+            if singleWorkoutCooldownJog || singleWorkoutStretching {
+                // Respect explicit exclusions and the existing duration gate.
+                // Preserve the original recipe, including any safe cooldown.
+                if singleWorkoutCooldownJog && workout.kind == .running &&
+                    !blocks.contains(where: { $0.resolvedPhase == .cooldown && $0.kind == .run && $0.cardioActivity != .walking }) {
+                    if let index = blocks.lastIndex(where: { $0.resolvedPhase == .cooldown && $0.kind == .run && $0.groupID == nil && $0.distanceMeters == nil }) {
+                        blocks[index].cardioActivity = .running
+                        blocks[index].title = ATHLTHLocalization.choose(english: "Easy cooldown jog", norwegian: "Rolig nedjogging")
+                        blocks[index].targetEffortRPE = 2
+                        blocks[index].targetPaceSecondsPerKilometer = nil
+                        blocks[index].targetHeartRateZone = nil
+                    } else {
+                        var jog = WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .run,
+                            title: ATHLTHLocalization.choose(english: "Easy cooldown jog", norwegian: "Rolig nedjogging"),
+                            exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                            durationSeconds: 180, targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .cooldown)
+                        jog.cardioActivity = .running
+                        jog.targetEffortRPE = 2
+                        jog.isIndoor = blocks.last(where: { $0.kind == .run })?.isIndoor
+                        blocks.append(jog)
+                    }
+                }
+                if singleWorkoutStretching && !blocks.contains(where: { $0.resolvedPhase == .cooldown && $0.wellnessKind == .stretching }) {
+                    var stretch = WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .note,
+                        title: ATHLTHLocalization.choose(english: "Gentle stretching", norwegian: "Rolig uttøying"),
+                        exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                        durationSeconds: 180, targetWeightKilograms: nil, loadNote: nil,
+                        notes: ATHLTHLocalization.choose(english: "Gentle, comfortable movements; do not push into pain.", norwegian: "Rolige, komfortable bevegelser. Ikke press inn i smerte."), phase: .cooldown)
+                    stretch.wellnessKind = .stretching
+                    blocks.append(stretch)
+                }
+                if !request.aiChoosesDuration, let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),
+                    seconds > Double(minutes * 60) {
+                    // Only shorten a continuous time-based main effort; never
+                    // cut intervals, distance targets or strength prescriptions.
+                    let excess = seconds - Double(minutes * 60)
+                    if let index = blocks.indices.last(where: { blocks[$0].resolvedPhase == .main &&
+                        blocks[$0].kind == .run && blocks[$0].groupID == nil && blocks[$0].distanceMeters == nil &&
+                        (blocks[$0].durationSeconds ?? 0) > excess + 60 &&
+                        (blocks[$0].targetEffortRPE ?? 3) <= 3 }) {
+                        blocks[index].durationSeconds = (blocks[index].durationSeconds ?? 0) - excess
+                    } else { return }
+                }
+                let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks).map { Int(ceil($0 / 60)) }
+                let title = workout.title
+                let route = workout.routeID
+                ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: route,
+                    estimatedMinutes: duration, to: &workout)
+            }
+            guard accepts(workout), executable(workout) else { return }
             let key = ATHLTHCoachMode.classify(workout).rawValue + ":" + ATHLTHExerciseReferenceResolver.key(workout.title)
             guard candidateKeys.insert(key).inserted else { return }
             candidates.append(workout)
