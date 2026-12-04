@@ -408,6 +408,23 @@ private struct ExploreRoutePopularity: Decodable {
     }
 }
 
+private struct ExploreSelectedGeometry {
+    let routeID: UUID
+    let forward: [CLLocationCoordinate2D]
+    let reverse: [CLLocationCoordinate2D]
+    let forwardCues: [ATHLTHExploreRouteMapPolicy.Cue]
+    let reverseCues: [ATHLTHExploreRouteMapPolicy.Cue]
+
+    init(route: TrainingRoute) {
+        routeID = route.id
+        let points = ATHLTHExploreRoutePolicy.displayPoints(route.coordinates.map(\.coordinate), maximum: 600)
+        forward = points
+        reverse = Array(points.reversed())
+        forwardCues = ATHLTHExploreRouteMapPolicy.directionCues(for: points)
+        reverseCues = ATHLTHExploreRouteMapPolicy.directionCues(for: Array(points.reversed()))
+    }
+}
+
 private enum ExploreCreationMode: String, Identifiable {
     case manual, coach
     var id: String { rawValue }
@@ -954,6 +971,7 @@ struct AroundYouExploreView: View {
     @State private var is3DMapEnabled = false
     @State private var hasCenteredOnUser = false
     @State private var selectedRoute: TrainingRoute?
+    @State private var selectedGeometry: ExploreSelectedGeometry?
     @State private var reverseSelectedRoute = false
     @State private var routePreviewAreas: [UUID: String] = [:]
     @State private var routeTerrainRevision = UUID()
@@ -1315,9 +1333,7 @@ struct AroundYouExploreView: View {
                                     .annotationTitles(.hidden)
                                 }
 
-                                ForEach(ATHLTHExploreRouteMapPolicy.directionCues(
-                                    for: selectedDisplayCoordinates
-                                )) { cue in
+                                ForEach(selectedDirectionCues) { cue in
                                     Annotation("Retning", coordinate: cue.coordinate,
                                                anchor: .center) {
                                         Image(systemName: "arrow.up")
@@ -1678,6 +1694,7 @@ struct AroundYouExploreView: View {
             routePresentationCache.clear()
             routeCatalogRevision &+= 1
             selectedRoute = nil
+            selectedGeometry = nil
             routePopularity = [:]
             popularityCacheKey = nil
             popularityFetchedAt = nil
@@ -2432,12 +2449,15 @@ struct AroundYouExploreView: View {
     }
 
     private var selectedDisplayCoordinates: [CLLocationCoordinate2D] {
-        guard let selectedRoute else { return [] }
-        let source = selectedRoute.coordinates.map(\.coordinate)
-        return ATHLTHExploreRoutePolicy.displayPoints(
-            reverseSelectedRoute ? Array(source.reversed()) : source,
-            maximum: 600
-        )
+        guard let selectedRoute, let selectedGeometry,
+              selectedGeometry.routeID == selectedRoute.id else { return [] }
+        return reverseSelectedRoute ? selectedGeometry.reverse : selectedGeometry.forward
+    }
+
+    private var selectedDirectionCues: [ATHLTHExploreRouteMapPolicy.Cue] {
+        guard let selectedRoute, let selectedGeometry,
+              selectedGeometry.routeID == selectedRoute.id else { return [] }
+        return reverseSelectedRoute ? selectedGeometry.reverseCues : selectedGeometry.forwardCues
     }
 
     private func routeForWorkout(_ route: TrainingRoute) -> TrainingRoute {
@@ -2451,6 +2471,9 @@ struct AroundYouExploreView: View {
     ) {
         selectedEvent = nil
         selectedPublicWorkout = nil
+        if selectedRoute != route || selectedGeometry == nil {
+            selectedGeometry = ExploreSelectedGeometry(route: route)
+        }
         withAnimation(
             .spring(
                 response: 0.34,
@@ -4346,6 +4369,13 @@ private struct ExplorePersonalWorkoutMap: View {
     @Environment(\.dismiss) private var dismiss
     let workouts: [PhoneWorkout]
     @State private var position: MapCameraPosition = .automatic
+    @State private var tracks: [Track] = []
+    @State private var preparing = false
+
+    private struct Track: Identifiable {
+        let id: UUID
+        let points: [CLLocationCoordinate2D]
+    }
 
     private var visible: [PhoneWorkout] {
         Array(workouts.filter { $0.points.count >= 2 }.sorted { $0.start > $1.start }.prefix(50))
@@ -4364,15 +4394,20 @@ private struct ExplorePersonalWorkoutMap: View {
                     ContentUnavailableView("Ingen registrerte GPS-økter", systemImage: "map")
                 } else {
                     Map(position: $position) {
-                        ForEach(items) { workout in
-                            let points = workout.points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-                                .filter { CLLocationCoordinate2DIsValid($0) }
-                            if points.count >= 2 {
-                                MapPolyline(coordinates: ATHLTHExploreRoutePolicy.displayPoints(points, maximum: 400))
-                                    .stroke(ATHLTHTheme.premiumGold.opacity(0.75), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                            }
+                        ForEach(tracks) { track in
+                            MapPolyline(coordinates: track.points)
+                                .stroke(ATHLTHTheme.premiumGold.opacity(0.75), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                         }
-                    }.clipShape(RoundedRectangle(cornerRadius: 16))
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(alignment: .top) {
+                        if preparing {
+                            ProgressView("Forbereder aktivitetskart…")
+                                .font(.caption)
+                                .padding(10).background(.regularMaterial, in: Capsule())
+                                .padding(.top, 8)
+                        }
+                    }
                 }
                 Text("Privat kart over de siste 50 GPS-øktene registrert på iPhone. Rutene deles ikke med andre brukere.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -4381,6 +4416,21 @@ private struct ExplorePersonalWorkoutMap: View {
             .navigationTitle("Mitt aktivitetskart")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
+            .task {
+                preparing = true
+                defer { preparing = false }
+                var prepared: [Track] = []
+                for workout in items {
+                    guard !Task.isCancelled else { return }
+                    let points = workout.points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+                    let simplified = ATHLTHExploreRoutePolicy.displayPoints(points, maximum: 400)
+                    if simplified.count >= 2 { prepared.append(Track(id: workout.id, points: simplified)) }
+                    // Yield between tracks; publish one completed batch to MapKit.
+                    await Task.yield()
+                }
+                guard !Task.isCancelled else { return }
+                tracks = prepared
+            }
         }
     }
 }
