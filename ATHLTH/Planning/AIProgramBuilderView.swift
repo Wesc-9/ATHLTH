@@ -145,6 +145,7 @@ struct AIProgramBuilderView: View {
     @State private var useProfileInterests = true
     @State private var standaloneIntake = ATHLTHAIProgramIntake()
     @State private var standaloneShowsAllModes = false
+    @State private var showCoachHistoryDetails = false
     @State private var showEquipmentExclusions = false
     @State private var showInjuryDetails = false
     @State private var endurancePreference: ATHLTHUniversalCoachPolicy.EndurancePreference = .automatic
@@ -782,7 +783,9 @@ struct AIProgramBuilderView: View {
                 .font(.subheadline)
                 .foregroundStyle(ATHLTHTrainDesign.secondary)
 
-            if let strengthSummary = coachStrengthSummary {
+            if isSingleWorkout {
+                singleCoachEvidenceHeader
+            } else if let strengthSummary = coachStrengthSummary {
                 VStack(alignment: .leading, spacing: 5) {
                     Label(
                         ATHLTHLocalization.choose(
@@ -878,6 +881,9 @@ struct AIProgramBuilderView: View {
                         norwegian: "Velg minst én. Velg hele kroppen dersom du ikke ønsker et smalere fokus."))
                         .font(.caption)
                         .foregroundStyle(ATHLTHTrainDesign.secondary)
+                    if isSingleWorkout {
+                        singleWorkoutMusclePicker
+                    } else {
                     coachChoiceGrid {
                         ForEach(muscleGroupOptions, id: \.self) { muscle in
                             coachToggleOption(
@@ -892,6 +898,7 @@ struct AIProgramBuilderView: View {
                                 }
                             }
                         }
+                    }
                     }
                     if isSingleWorkout {
                         Divider()
@@ -1761,6 +1768,89 @@ struct AIProgramBuilderView: View {
         case .steady: return ATHLTHLocalization.choose(english: "Controlled, continuous effort", norwegian: "Jevn, kontrollert innsats")
         case .intervals: return ATHLTHLocalization.choose(english: "Alternate effort and recovery", norwegian: "Veksle mellom drag og aktiv pause")
         }
+    }
+
+    private var singleWorkoutMusclePicker: some View {
+        let chosen = standaloneIntake.muscleGroups
+        return VStack(alignment: .leading, spacing: 9) {
+            coachEditorialRow(localizedMuscleGroup("Full body"),
+                detail: ATHLTHLocalization.choose(english: "Balanced training across major muscle groups", norwegian: "Balansert trening av de store muskelgruppene"),
+                icon: "figure.strengthtraining.functional", selected: chosen.contains("Full body")) {
+                standaloneIntake.muscleGroups = chosen.contains("Full body") ? [] : ["Full body"]
+            }
+            Divider().opacity(0.5)
+            coachChoiceGrid {
+                ForEach(muscleGroupOptions.filter { $0 != "Full body" }, id: \.self) { muscle in
+                    Button {
+                        standaloneIntake.muscleGroups.remove("Full body")
+                        toggle(muscle, in: &standaloneIntake.muscleGroups)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(localizedMuscleGroup(muscle)).font(.subheadline.weight(.medium))
+                            if chosen.contains(muscle) {
+                                Image(systemName: "checkmark").font(.caption2.weight(.bold))
+                            }
+                        }
+                        .foregroundStyle(chosen.contains(muscle) ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.ink)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(chosen.contains(muscle) ? ATHLTHTrainDesign.paleGold.opacity(0.7) : Color.clear, in: Capsule())
+                        .overlay { Capsule().strokeBorder(ATHLTHTrainDesign.bronze.opacity(chosen.contains(muscle) ? 0.55 : 0.18), lineWidth: 0.8) }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(chosen.contains(muscle) ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    private var singleCoachEvidenceHeader: some View {
+        DisclosureGroup(isExpanded: $showCoachHistoryDetails) {
+            VStack(alignment: .leading, spacing: 8) {
+                if let strengthSummary = coachStrengthSummary {
+                    Text(strengthSummary)
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                } else {
+                    Text(ATHLTHLocalization.choose(
+                        english: "History is not available here. Coach uses your confirmed answers and reviewed training principles.",
+                        norwegian: "Historikk er ikke tilgjengelig her. Coach bruker valgene dine og gjennomgåtte treningsprinsipper."))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
+                Text(ATHLTHLocalization.choose(english: "Evidence version", norwegian: "Faggrunnlag") + " · " + ATHLTHUniversalCoachPolicy.evidenceVersion)
+                    .font(.caption2.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.bronze)
+                ForEach(ATHLTHUniversalCoachPolicy.evidenceSources, id: \.id) { source in
+                    if let url = URL(string: source.url) {
+                        Link(destination: url) {
+                            HStack {
+                                Text(source.reference).font(.caption)
+                                Spacer(minLength: 4)
+                                Image(systemName: "arrow.up.right").font(.caption2)
+                            }
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            .frame(minHeight: 35)
+                        }
+                    }
+                }
+                Text(ATHLTHLocalization.choose(
+                    english: "General training evidence, not individual medical advice. Nothing is scheduled before approval.",
+                    norwegian: "Generell treningsforskning, ikke individuell medisinsk rådgivning. Ingenting planlegges før godkjenning."))
+                    .font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+            .padding(.top, 8)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "sparkles").font(.title3).foregroundStyle(ATHLTHTrainDesign.bronze)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ATHLTHLocalization.choose(english: "Your Coach foundation", norwegian: "Ditt Coach-grunnlag"))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.ink)
+                    Text(ATHLTHLocalization.choose(english: "Training context and research", norwegian: "Treningsgrunnlag og faglige kilder"))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
+            }
+        }
+        .tint(ATHLTHTrainDesign.bronze)
+        .padding(14)
+        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 17))
     }
 
     private var singleWorkoutDurationControl: some View {
