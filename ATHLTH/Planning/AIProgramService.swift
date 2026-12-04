@@ -296,7 +296,8 @@ enum ATHLTHUniversalCoachPolicy {
     }
 
     static func runningRecipe(requested: Int, evidence: AerobicEvidence?,
-                              speedFocus: Bool, week: Int = 0) -> [WorkoutTemplateBlock] {
+                              speedFocus: Bool, week: Int = 0,
+                              steadyFocus: Bool = false) -> [WorkoutTemplateBlock] {
         let minutes = aerobicBudget(requested: requested, evidence: evidence, week: week)
         let experienced = evidence?.hasRegularExposure == true
         var blocks: [WorkoutTemplateBlock] = []
@@ -330,7 +331,9 @@ enum ATHLTHUniversalCoachPolicy {
             }
             add(tr("Comfortable jog", "Komfortabel jogg"), seconds: available % 120, phase: .main, walking: false, rpe: 3)
         } else {
-            add(tr("Easy run", "Rolig løping"), seconds: available, phase: .main, walking: false, rpe: 3)
+            let steady = steadyFocus && evidence?.reviewBeforeExtending != true
+            add(steady ? tr("Steady aerobic run", "Jevn utholdenhetsløping") : tr("Easy run", "Rolig løping"),
+                seconds: available, phase: .main, walking: false, rpe: steady ? 4 : 3)
         }
         add(tr("Easy cooldown", "Rolig avslutning"), seconds: cooldown, phase: .cooldown, walking: true, rpe: 2)
         return blocks
@@ -1556,6 +1559,14 @@ final class AIProgramService {
                 if !isRunning && !isWalking && !isStrength && !isMixed && kind != .walking { return false }
             }
             let blocks = workout.resolvedWorkoutBlocks
+            let requested = selectedMuscleGroups.subtracting(["Full body"])
+            if composeSingleWorkout && kind == .strength && !requested.isEmpty && !selectedMuscleGroups.contains("Full body") {
+                let coverage = blocks.filter { $0.kind == .exercise }.reduce(into: Set<String>()) { result, block in
+                    let primary = ATHLTHExerciseReferenceResolver.key(block.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
+                    result.formUnion(ATHLTHUniversalCoachPolicy.selectedMuscleMatches(primary, groups: requested))
+                }
+                guard requested.isSubset(of: coverage) else { return false }
+            }
             guard !blocks.isEmpty,
                   ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, ids: availableIDs),
                   ATHLTHPlanDraftValidator.nativeBlockIssues(blocks).isEmpty else { return false }
@@ -1774,9 +1785,44 @@ final class AIProgramService {
                     let score = base + familiar + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName])
                     return (item, score)
                 }
-                let ordered = scored.sorted {
+                var ordered = scored.sorted {
                     $0.score == $1.score ? $0.entry.canonicalName < $1.entry.canonicalName : $0.score > $1.score
                 }.map(\.entry)
+                if composeSingleWorkout {
+                    // Give the same private model actual exercise candidates,
+                    // not only completed workouts. Keep a diverse bounded
+                    // shortlist and retain the rest for deterministic coverage.
+                    var shortlist: [ExerciseLibraryEntry] = []
+                    var included = Set<UUID>()
+                    for pattern in patterns {
+                        for entry in ordered.filter({ movement($0) == pattern }).prefix(3) {
+                            if included.insert(entry.id).inserted { shortlist.append(entry) }
+                        }
+                    }
+                    for group in requestedMuscles.sorted() {
+                        for entry in ordered.filter({
+                            ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText($0), groups: [group]).contains(group)
+                        }).prefix(2) {
+                            if shortlist.count < 24 && included.insert(entry.id).inserted { shortlist.append(entry) }
+                        }
+                    }
+                    for entry in ordered where shortlist.count < 24 {
+                        if included.insert(entry.id).inserted { shortlist.append(entry) }
+                    }
+                    shortlist = Array(shortlist.prefix(24))
+                    let options = shortlist.map { entry in
+                        entry.canonicalName + " | " + entry.exercise.primaryMuscles.joined(separator: ", ") +
+                            " | " + entry.exercise.equipment.joined(separator: ", ")
+                    }
+                    if let ranking = try await ATHLTHIntelligenceEngine.localPlanningOrder(
+                        options: options, context: ATHLTHUniversalCoachPolicy.rankingContext +
+                            "\nRank individual movements for this session; favor target muscles, relevant familiar exercises and complementary movement patterns. Goal: " +
+                            trainingGoal + " " + sessionGoal + "\nSelected muscles: " + selectedMuscleGroups.sorted().joined(separator: ", ")) {
+                        let preferred = ranking.map { shortlist[$0] }
+                        let ids = Set(preferred.map(\.id))
+                        ordered = preferred + ordered.filter { !ids.contains($0.id) }
+                    }
+                }
                 // Keep a familiar progression candidate plus a complementary
                 // alternative; do not swap every exercise on every date.
                 for variant in 0..<2 {
@@ -1793,10 +1839,11 @@ final class AIProgramService {
                         var uncovered = requestedMuscles
                         while !uncovered.isEmpty && picked.count < maximumExercises {
                             let choices = ordered.filter { !seen.contains($0.id) }
-                            let best = choices.max { lhs, rhs in
-                                ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText(lhs), groups: uncovered).count <
-                                ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText(rhs), groups: uncovered).count
-                            }
+                            let best = choices.enumerated().max { lhs, rhs in
+                                let l = ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText(lhs.element), groups: uncovered).count
+                                let r = ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText(rhs.element), groups: uncovered).count
+                                return l == r ? lhs.offset > rhs.offset : l < r
+                            }?.element
                             guard let best else { break }
                             let coverage = ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText(best), groups: uncovered)
                             guard !coverage.isEmpty else { break }
@@ -1979,7 +2026,8 @@ final class AIProgramService {
             let evidence = aerobicEvidence[.running]
             let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: minutes,
                 evidence: evidence, speedFocus: sessionFocus == .speed ||
-                    (composeSingleWorkout && endurancePreference == .intervals))
+                    (composeSingleWorkout && endurancePreference == .intervals),
+                steadyFocus: composeSingleWorkout && endurancePreference == .steady)
             if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
                 let title = blocks.contains { $0.targetEffortRPE == 6 }
                     ? ATHLTHLocalization.choose(english: "Controlled speed intervals", norwegian: "Kontrollerte fartsintervaller")
