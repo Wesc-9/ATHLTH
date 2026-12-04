@@ -10,6 +10,60 @@ enum ATHLTHExploreRouteMapPolicy {
         let points: [CLLocationCoordinate2D]
     }
 
+    /// Fit all valid route vertices into the unobstructed part of the map.
+    /// The returned rect includes the space occupied by overlay controls.
+    /// Only the camera changes; the route itself is never resampled here.
+    static func focusRect(
+        points: [CLLocationCoordinate2D],
+        viewport: CGSize,
+        top: CGFloat,
+        bottom: CGFloat,
+        leading: CGFloat = 0,
+        trailing: CGFloat = 0
+    ) -> MKMapRect? {
+        let width = Double(viewport.width)
+        let height = Double(viewport.height)
+        guard width.isFinite, height.isFinite, width > 0, height > 0,
+              [top, bottom, leading, trailing].allSatisfy({ $0.isFinite && $0 >= 0 }) else { return nil }
+        let left = Double(leading) + 24
+        let right = Double(trailing) + 24
+        let upper = Double(top) + 20
+        let lower = Double(bottom) + 24
+        let usableWidth = width - left - right
+        let usableHeight = height - upper - lower
+        guard usableWidth >= 48, usableHeight >= 48 else { return nil }
+
+        // Unwrap longitudes relative to the first valid vertex so a route
+        // crossing the date line is not framed as an entire world map.
+        let world = MKMapSize.world.width
+        var firstX: Double?
+        var minX = Double.infinity, maxX = -Double.infinity
+        var minY = Double.infinity, maxY = -Double.infinity
+        for coordinate in points where CLLocationCoordinate2DIsValid(coordinate) {
+            let point = MKMapPoint(coordinate)
+            guard point.x.isFinite, point.y.isFinite else { continue }
+            let anchor = firstX ?? point.x
+            firstX = anchor
+            let x = point.x - ((point.x - anchor) / world).rounded() * world
+            minX = min(minX, x); maxX = max(maxX, x)
+            minY = min(minY, point.y); maxY = max(maxY, point.y)
+        }
+        guard firstX != nil, minX.isFinite, minY.isFinite else { return nil }
+        let centerY = (minY + maxY) / 2
+        let latitude = MKMapPoint(x: 0, y: centerY).coordinate.latitude
+        let minimumSpan = 120 * MKMapPointsPerMeterAtLatitude(latitude)
+        let scale = max(max(maxX - minX, minimumSpan) / usableWidth,
+                        max(maxY - minY, minimumSpan) / usableHeight)
+        guard scale.isFinite, scale > 0 else { return nil }
+
+        let rectWidth = width * scale
+        let rectHeight = height * scale
+        let centerX = (minX + maxX) / 2 + (right - left) * scale / 2
+        let shiftedY = centerY + (lower - upper) * scale / 2
+        return MKMapRect(x: centerX - rectWidth / 2, y: shiftedY - rectHeight / 2,
+                         width: rectWidth, height: rectHeight)
+    }
+
     /// Convert a tap to the closest actual *segment*, not the closest
     /// downsampled GPS point. A fixed 240 m radius used to select nearby
     /// unrelated streets and overlapping routes at normal city zoom levels.
