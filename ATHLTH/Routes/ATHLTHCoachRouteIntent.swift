@@ -57,12 +57,18 @@ enum ATHLTHCoachRouteIntent {
             lower.contains("a–b–a") {
             brief.routeShape = .outAndBack
         } else if lower.contains("rundløype") || lower.contains("rundtur") ||
-                    lower.contains("loop") {
+                    lower.contains("loop") || lower.contains("tilbake til start") ||
+                    lower.contains("der jeg startet") || lower.contains("return to start") {
             brief.routeShape = .loop
         } else if lower.contains("én vei") || lower.contains("en vei") ||
                     lower.contains("a-b") || lower.contains("a–b") ||
                     lower.contains("one way") {
             brief.routeShape = .oneWay
+        }
+        if lower.contains("kupert") || lower.contains("motbakke") || lower.contains("hilly") {
+            brief.preferLessClimbing = false
+        } else if lower.contains("flat") || lower.contains("færre høydemeter") {
+            brief.preferLessClimbing = true
         }
         return brief
     }
