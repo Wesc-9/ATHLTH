@@ -6738,6 +6738,7 @@ struct SessionEditorView: View {
                 // the builder receives no preselected sport.
                 prepareBlankWorkout(for: .custom)
                 showingUnifiedWorkoutComposer = true
+                persistDirectSetup()
             }
         )
     }
@@ -7174,6 +7175,20 @@ struct SessionEditorView: View {
         .accessibilityIdentifier("athlth-friend-invitation-review")
     }
 
+    private func restorePartnerComposerIfActive() {
+        guard scenePhase == .active, restoreScratchComposerOnWake,
+              !draftFinalized, !scratchBuilderClosedIntentionally else { return }
+        Task { @MainActor in
+            await Task.yield()
+            guard scenePhase == .active, restoreScratchComposerOnWake,
+                  !draftFinalized, !scratchBuilderClosedIntentionally else { return }
+            restoreScratchComposerOnWake = false
+            if !showingUnifiedWorkoutComposer {
+                showingUnifiedWorkoutComposer = true
+            }
+        }
+    }
+
     private var editorPartnerSheets: some View {
         AnyView(editorBaseForm)
             .sheet(isPresented: $showingAllTrainingPartners) {
@@ -7184,7 +7199,7 @@ struct SessionEditorView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             }
-            .sheet(isPresented: $showingMeetingPointPicker) {
+            .sheet(isPresented: $showingMeetingPointPicker.keepingPresentedWhenInactive(scenePhase)) {
                 ATHLTHCompetitionMeetingPointPicker(settings: .constant(.init()),
                     initialSharedPoint: meetingPoint, onSaveSharedPoint: { point in
                         meetingPoint = point
@@ -7255,10 +7270,23 @@ struct SessionEditorView: View {
                         selectedPartnerID != nil &&
                         selectedScratchWorkoutType != nil &&
                         onPreparedWorkout == nil {
-                        // A cancelled friend draft returns to the profile, not
-                        // the legacy sheet. A saved draft advances to the
-                        // compact partner review while keeping its exact IDs.
-                        if !partnerScratchReadyForInvite {
+                        // A system dismissal is not Cancel. Preserve the
+                        // same scratch ID and recover the child's checkpoint
+                        // even if onDismiss arrives after scene activation.
+                        if ATHLTHScratchComposerPresentationPolicy.shouldRestorePartnerComposerAfterDismissal(
+                            closedIntentionally: scratchBuilderClosedIntentionally,
+                            isFinalized: draftFinalized,
+                            readyForInvitation: partnerScratchReadyForInvite
+                        ) {
+                            restoreScratchComposerOnWake = true
+                            scratchResumingSavedComposer = true
+                            if directPartnerID != nil { persistDirectSetup() }
+                            restorePartnerComposerIfActive()
+                        } else if !partnerScratchReadyForInvite {
+                            restoreScratchComposerOnWake = false
+                            if directPartnerID != nil && !draftFinalized {
+                                persistDirectSetup()
+                            }
                             scratchBuilderClosedIntentionally = false
                             Task { @MainActor in
                                 await Task.yield()
@@ -7440,6 +7468,10 @@ struct SessionEditorView: View {
                     onCloseRequested: {
                         if !showingImportedAdvancedWorkout {
                             scratchBuilderClosedIntentionally = true
+                            restoreScratchComposerOnWake = false
+                            if directPartnerID != nil && !draftFinalized {
+                                persistDirectSetup()
+                            }
                         }
                     },
                     onDraftDiscarded: {
@@ -7469,7 +7501,7 @@ struct SessionEditorView: View {
             // transient state change cannot replace the scratch type
             // picker with the catalog while dismissing it.
             .sheet(
-                isPresented: $showingScratchTypePicker,
+                isPresented: $showingScratchTypePicker.keepingPresentedWhenInactive(scenePhase),
                 onDismiss: {
                     guard openScratchComposerAfterPickerDismiss else {
                         if directPartnerID != nil && selectedScratchWorkoutType == nil {
@@ -7498,7 +7530,8 @@ struct SessionEditorView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             }
-            .sheet(isPresented: $showingSavedWorkoutPicker, onDismiss: {
+            .sheet(isPresented: $showingSavedWorkoutPicker.keepingPresentedWhenInactive(scenePhase), onDismiss: {
+                guard !showingSavedWorkoutPicker else { return }
                 if scenePhase == .active && !hasSelectedWorkoutSource &&
                     !draftFinalized {
                     persistOpenNavigationStage(.source)
@@ -7707,6 +7740,7 @@ struct SessionEditorView: View {
                     // Collect shared workout rules before choosing a source.
                     restoreDirectSetupIfNeeded()
                     draftRestored = true
+                    restorePartnerComposerIfActive()
                 } else if restoreOpenNavigationStageIfNeeded() {
                     // The account-scoped route owns this presentation.
                 } else if !draftRestored, isStandalone, onPreparedWorkout == nil,
@@ -7822,10 +7856,13 @@ struct SessionEditorView: View {
                         default: break
                         }
                     }
-                    if restoreScratchComposerOnWake && !draftFinalized {
+                    if selectedPartnerID != nil {
+                        restorePartnerComposerIfActive()
+                    } else if restoreScratchComposerOnWake && !draftFinalized {
                         Task { @MainActor in
                             await Task.yield()
-                            guard restoreScratchComposerOnWake && !draftFinalized else {
+                            guard scenePhase == .active,
+                                  restoreScratchComposerOnWake && !draftFinalized else {
                                 return
                             }
                             restoreScratchComposerOnWake = false
@@ -11305,15 +11342,23 @@ struct SessionEditorView: View {
         let indoor: Bool
         let meeting: PlannedWorkoutMeetingPoint?
         let reminder: Int
+        // Optional for compatibility with setup-only checkpoints.
+        let openScratchID: UUID?
+        let openScratchType: ATHLTHPlannedWorkoutType?
     }
 
     private var directSetupStorageKey: String { draftStorageKey + ".directSetup" }
 
     private func persistDirectSetup() {
+        let keepOpenComposer = !draftFinalized && !scratchBuilderClosedIntentionally &&
+            !partnerScratchReadyForInvite && selectedScratchWorkoutType != nil &&
+            (showingUnifiedWorkoutComposer || restoreScratchComposerOnWake)
         let checkpoint = DirectSetupCheckpoint(name: directSetupName, time: scheduledTime,
             partnerID: selectedPartnerID, collaborative: allowInviteeExercises,
             physical: physicalMeetup, indoor: directSetupIndoor,
-            meeting: physicalMeetup ? meetingPoint : nil, reminder: reminderMinutesBefore)
+            meeting: physicalMeetup ? meetingPoint : nil, reminder: reminderMinutesBefore,
+            openScratchID: keepOpenComposer ? scratchTimelineDraftID : nil,
+            openScratchType: keepOpenComposer ? selectedScratchWorkoutType : nil)
         if let data = try? JSONEncoder().encode(checkpoint) {
             UserDefaults.standard.set(data, forKey: directSetupStorageKey)
         }
@@ -11323,7 +11368,8 @@ struct SessionEditorView: View {
         guard !directSetupRestored else { return }
         directSetupRestored = true
         guard let data = UserDefaults.standard.data(forKey: directSetupStorageKey),
-              let checkpoint = try? JSONDecoder().decode(DirectSetupCheckpoint.self, from: data)
+              let checkpoint = try? JSONDecoder().decode(DirectSetupCheckpoint.self, from: data),
+              checkpoint.partnerID == nil || checkpoint.partnerID == directPartnerID
         else { return }
         directSetupName = checkpoint.name
         scheduledTime = checkpoint.time
@@ -11333,6 +11379,18 @@ struct SessionEditorView: View {
         directSetupIndoor = checkpoint.indoor
         meetingPoint = checkpoint.meeting
         reminderMinutesBefore = checkpoint.reminder
+        if let id = checkpoint.openScratchID, let type = checkpoint.openScratchType {
+            scratchTimelineDraftID = id
+            selectedScratchWorkoutType = type
+            title = checkpoint.name
+            kind = type.scratchWorkoutKind
+            workoutCategory = type.rawValue
+            scheduledTimeEnabled = true
+            runEnvironment = checkpoint.indoor ? .indoor : .outdoor
+            hasSelectedWorkoutSource = true
+            scratchResumingSavedComposer = true
+            restoreScratchComposerOnWake = true
+        }
     }
 
     private func finishDraft() {
