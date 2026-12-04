@@ -141,6 +141,10 @@ struct AIProgramBuilderView: View {
     @State private var useProfileInterests = true
     @State private var standaloneIntake = ATHLTHAIProgramIntake()
     @State private var standaloneShowsAllModes = false
+    @State private var showEquipmentExclusions = false
+    @State private var showInjuryDetails = false
+    @State private var includeCooldownJog = false
+    @State private var includeStretching = false
     @State private var standaloneBikeConfirmed = false
     @State private var showingCoachExitConfirmation = false
     @State private var coachDateEdited = false
@@ -281,6 +285,7 @@ struct AIProgramBuilderView: View {
             !intake.availableDays.isEmpty || intake.sessionDurationMinutes != nil ||
             intake.coachChoosesDuration || !intake.varyWeeks || !intake.locations.isEmpty ||
             !intake.equipment.isEmpty || !intake.unavailableEquipment.isEmpty ||
+            intake.method != nil || includeCooldownJog || includeStretching ||
             !intake.injuries.isEmpty || intake.injuryStatus != nil ||
             !intake.injuryNotes.isEmpty || !intake.excludedMovements.isEmpty ||
             !coachFocusNotes.isEmpty || !selectedGoalIDs.isEmpty ||
@@ -707,6 +712,9 @@ struct AIProgramBuilderView: View {
                     norwegian: "Hva ønsker du å oppnå?"))
                     .font(.subheadline.bold())
 
+                if isSingleWorkout {
+                    singleWorkoutOutcomes
+                } else {
                 coachChoiceGrid {
                     ForEach(ATHLTHAIProgramIntake.Outcome.allCases) { outcome in
                         coachToggleOption(
@@ -716,6 +724,8 @@ struct AIProgramBuilderView: View {
                             toggle(outcome, in: &standaloneIntake.outcomes)
                         }
                     }
+                }
+
                 }
 
                 if standaloneIntake.outcomes.contains(.stronger) {
@@ -767,7 +777,23 @@ struct AIProgramBuilderView: View {
                             }
                         }
                     }
-                    if standaloneIntake.modeWeights[.strength] != nil {
+                    if isSingleWorkout {
+                        Divider()
+                        Text(ATHLTHLocalization.choose(english: "Workout format", norwegian: "Hvordan vil du trene?"))
+                            .font(.subheadline.bold())
+                        coachChoiceGrid {
+                            coachToggleOption(ATHLTHLocalization.choose(english: "Regular sets", norwegian: "Vanlige øvelser"),
+                                selected: standaloneIntake.method == .traditional) {
+                                standaloneIntake.method = .traditional
+                            }
+                            coachToggleOption(ATHLTHLocalization.choose(english: "Open to other formats", norwegian: "Åpen for andre formater"),
+                                selected: standaloneIntake.method == nil) {
+                                standaloneIntake.method = nil
+                            }
+                        }
+                        Text(ATHLTHLocalization.choose(english: "Coach can choose circuits, supersets, EMOM or AMRAP when appropriate.", norwegian: "Coach kan velge sirkeltrening, supersett, EMOM eller AMRAP når det passer."))
+                            .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    } else if standaloneIntake.modeWeights[.strength] != nil {
                         Divider()
                         Picker(ATHLTHLocalization.choose(english: "Training method", norwegian: "Treningsmetode"),
                             selection: $standaloneIntake.method) {
@@ -858,10 +884,12 @@ struct AIProgramBuilderView: View {
                         }
                     }
                 }
-                Stepper(ATHLTHLocalization.choose(
-                    english: "Currently \(currentSessionsPerWeek) sessions per week",
-                    norwegian: "Trener nå \(currentSessionsPerWeek) økter per uke"),
-                        value: $currentSessionsPerWeek, in: 0...14)
+                if !isSingleWorkout {
+                    Stepper(ATHLTHLocalization.choose(
+                        english: "Currently \(currentSessionsPerWeek) sessions per week",
+                        norwegian: "Trener nå \(currentSessionsPerWeek) økter per uke"),
+                            value: $currentSessionsPerWeek, in: 0...14)
+                }
             }
 
             coachIntakeCard("calendar", ATHLTHLocalization.choose(
@@ -1076,7 +1104,7 @@ struct AIProgramBuilderView: View {
                     }
                 }
 
-                if standaloneIntake.locations.contains(.gym) &&
+                if !isSingleWorkout && standaloneIntake.locations.contains(.gym) &&
                     standaloneIntake.locations.contains(.outdoors) {
                     Divider()
                     Text(ATHLTHLocalization.choose(
@@ -1127,14 +1155,15 @@ struct AIProgramBuilderView: View {
                     }
                 }
 
+                if !isSingleWorkout || standaloneIntake.locations.contains(.home) {
                 Divider()
                 Text(ATHLTHLocalization.choose(
-                    english: "Equipment you can use",
-                    norwegian: "Utstyr du har tilgang til"))
+                    english: isSingleWorkout ? "Equipment at home" : "Equipment you can use",
+                    norwegian: isSingleWorkout ? "Utstyr du har hjemme" : "Utstyr du har tilgang til"))
                     .font(.subheadline.bold())
                 Text(ATHLTHLocalization.choose(
-                    english: "If neither list is filled, ATHLTH Coach assumes you have access to all standard equipment.",
-                    norwegian: "Hvis du ikke velger noe, antar ATHLTH Coach at du har tilgang til alt vanlig utstyr."))
+                    english: isSingleWorkout ? "Choose equipment you actually have at home. Without a selection, Coach uses bodyweight." : "If neither list is filled, ATHLTH Coach assumes you have access to all standard equipment.",
+                    norwegian: isSingleWorkout ? "Velg utstyret du faktisk har hjemme. Uten valg bruker Coach kroppsvekt." : "Hvis du ikke velger noe, antar ATHLTH Coach at du har tilgang til alt vanlig utstyr."))
                     .font(.caption)
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
                 if !standaloneIntake.equipment.isEmpty {
@@ -1170,7 +1199,23 @@ struct AIProgramBuilderView: View {
                         .frame(maxWidth: .infinity, minHeight: 44,
                                alignment: .leading)
                 }
+                }
                 Divider()
+                if isSingleWorkout {
+                    DisclosureGroup(isExpanded: $showEquipmentExclusions) {
+                        coachEquipmentExclusionMenu
+                    } label: {
+                        HStack {
+                            Text(ATHLTHLocalization.choose(english: "Unavailable equipment", norwegian: "Utstyr du ikke har tilgjengelig"))
+                                .font(.subheadline.weight(.semibold))
+                            if !standaloneIntake.unavailableEquipment.isEmpty {
+                                Text("\(standaloneIntake.unavailableEquipment.count)")
+                                    .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.bronze)
+                            }
+                        }
+                    }
+                    .tint(ATHLTHTrainDesign.bronze)
+                } else {
                 Text(ATHLTHLocalization.choose(
                     english: "Equipment you cannot use",
                     norwegian: "Utstyr du ikke har tilgjengelig"
@@ -1216,11 +1261,109 @@ struct AIProgramBuilderView: View {
                           text: $standaloneIntake.otherEquipment, axis: .vertical)
                     .lineLimit(1...3)
                     .textFieldStyle(.roundedBorder)
+                }
+            }
+
+            if isSingleWorkout {
+                coachIntakeCard("figure.cooldown", ATHLTHLocalization.choose(english: "Finish your workout", norwegian: "Avslutning av økten")) {
+                    Text(ATHLTHLocalization.choose(english: "Would you like an extra cooldown or stretching?", norwegian: "Ønsker du nedjogging eller uttøying?"))
+                        .font(.subheadline.weight(.medium))
+                    if standaloneIntake.modeWeights[.running] != nil {
+                        Toggle(ATHLTHLocalization.choose(english: "Easy cooldown jog", norwegian: "Nedjogging"), isOn: $includeCooldownJog)
+                            .tint(ATHLTHTrainDesign.bronze)
+                    }
+                    Toggle(ATHLTHLocalization.choose(english: "Stretching", norwegian: "Uttøying"), isOn: $includeStretching)
+                        .tint(ATHLTHTrainDesign.bronze)
+                    Text(ATHLTHLocalization.choose(english: "Coach adapts the ending to the workout and available time.", norwegian: "Coach tilpasser avslutningen til økten og tiden du har."))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
             }
 
             coachIntakeCard("cross.case.fill", ATHLTHLocalization.choose(
                 english: "Injuries and limitations",
                 norwegian: "Skader og begrensninger")) {
+                if isSingleWorkout {
+                    DisclosureGroup(isExpanded: $showInjuryDetails) {
+                        coachInjuryContent
+                    } label: {
+                        Text(ATHLTHLocalization.choose(english: "Add or edit limitations", norwegian: "Legg til eller endre begrensninger"))
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .tint(ATHLTHTrainDesign.bronze)
+                } else {
+                    coachInjuryContent
+                }
+            }
+
+            if !standaloneIntake.validationIssues.isEmpty {
+                VStack(alignment: .leading, spacing: 7) {
+                    Label(
+                        ATHLTHLocalization.format(
+                            english: "%d required choices remain",
+                            norwegian: "%d nødvendige valg gjenstår",
+                            standaloneIntake.validationIssues.count
+                        ),
+                        systemImage: "info.circle"
+                    )
+                    .font(.subheadline.bold())
+
+                    ForEach(standaloneIntake.validationIssues, id: \.self) { issue in
+                        Text("• \(localizedMissingRequirement(issue))")
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    ATHLTHTrainDesign.paleGold.opacity(0.45),
+                    in: RoundedRectangle(cornerRadius: 14)
+                )
+            }
+
+            // Optional, simple preference immediately before generating.
+            // Variations mean planned progression, not random extra workouts.
+            if !isSingleWorkout {
+            Toggle(isOn: $standaloneIntake.varyWeeks) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ATHLTHLocalization.choose(
+                        english: "Vary the weeks", norwegian: "Varier ukene"
+                    ))
+                    .font(.subheadline.weight(.semibold))
+                    Text(ATHLTHLocalization.choose(
+                        english: "Adapt workouts and load between weeks while keeping progression and recovery.",
+                        norwegian: "La øktene og belastningen variere fra uke til uke, med god progresjon og restitusjon."
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
+            }
+            .tint(ATHLTHTrainDesign.bronze)
+            .accessibilityIdentifier("athlth-coach-vary-weeks")
+            }
+
+            Button {
+                applyStandaloneIntakeToRequest()
+                Task { await generatePreview() }
+            } label: {
+                Label(ATHLTHLocalization.choose(
+                    english: isSingleWorkout ? "Plan a workout with ATHLTH Coach" : "Build my plan with ATHLTH Coach",
+                    norwegian: isSingleWorkout ? "La ATHLTH Coach planlegge en økt" : "Lag planen min med ATHLTH Coach"),
+                      systemImage: "sparkles")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(ATHLTHTrainDesign.bronze.gradient,
+                                in: RoundedRectangle(cornerRadius: 17))
+            }
+            .buttonStyle(.plain)
+            .disabled(!canGenerate)
+            .opacity(canGenerate ? 1 : 0.5)
+        }
+    }
+
+    private var coachInjuryContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
                 ATHLTHCoachInjuryEntriesView(
                     intake: $standaloneIntake,
                     areas: injuryAreaOptions,
@@ -1303,72 +1446,64 @@ struct AIProgramBuilderView: View {
                         .font(.caption)
                         .foregroundStyle(ATHLTHTrainDesign.secondary)
                 }
-            }
 
-            if !standaloneIntake.validationIssues.isEmpty {
-                VStack(alignment: .leading, spacing: 7) {
-                    Label(
-                        ATHLTHLocalization.format(
-                            english: "%d required choices remain",
-                            norwegian: "%d nødvendige valg gjenstår",
-                            standaloneIntake.validationIssues.count
-                        ),
-                        systemImage: "info.circle"
-                    )
-                    .font(.subheadline.bold())
+        }
+    }
 
-                    ForEach(standaloneIntake.validationIssues, id: \.self) { issue in
-                        Text("• \(localizedMissingRequirement(issue))")
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHTrainDesign.secondary)
+    private var coachEquipmentExclusionMenu: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Menu {
+                ForEach(equipmentOptions.filter { $0 != "Bodyweight / no equipment" }, id: \.self) { equipment in
+                    Button {
+                        if standaloneIntake.unavailableEquipment.contains(equipment) {
+                            standaloneIntake.unavailableEquipment.remove(equipment)
+                        } else {
+                            standaloneIntake.equipment.remove(equipment)
+                            standaloneIntake.unavailableEquipment.insert(equipment)
+                        }
+                    } label: {
+                        Label(localizedEquipment(equipment), systemImage: standaloneIntake.unavailableEquipment.contains(equipment) ? "checkmark.circle.fill" : "circle")
                     }
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    ATHLTHTrainDesign.paleGold.opacity(0.45),
-                    in: RoundedRectangle(cornerRadius: 14)
-                )
-            }
-
-            // Optional, simple preference immediately before generating.
-            // Variations mean planned progression, not random extra workouts.
-            if !isSingleWorkout {
-            Toggle(isOn: $standaloneIntake.varyWeeks) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(ATHLTHLocalization.choose(
-                        english: "Vary the weeks", norwegian: "Varier ukene"
-                    ))
-                    .font(.subheadline.weight(.semibold))
-                    Text(ATHLTHLocalization.choose(
-                        english: "Adapt workouts and load between weeks while keeping progression and recovery.",
-                        norwegian: "La øktene og belastningen variere fra uke til uke, med god progresjon og restitusjon."
-                    ))
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHTrainDesign.secondary)
-                }
-            }
-            .tint(ATHLTHTrainDesign.bronze)
-            .accessibilityIdentifier("athlth-coach-vary-weeks")
-            }
-
-            Button {
-                applyStandaloneIntakeToRequest()
-                Task { await generatePreview() }
             } label: {
-                Label(ATHLTHLocalization.choose(
-                    english: isSingleWorkout ? "Find a workout with ATHLTH Coach" : "Build my plan with ATHLTH Coach",
-                    norwegian: isSingleWorkout ? "La ATHLTH Coach finne en økt" : "Lag planen min med ATHLTH Coach"),
-                      systemImage: "sparkles")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(ATHLTHTrainDesign.bronze.gradient,
-                                in: RoundedRectangle(cornerRadius: 17))
+                Label(ATHLTHLocalization.choose(english: "Select unavailable equipment", norwegian: "Velg utilgjengelig utstyr"), systemImage: "chevron.down")
+                    .font(.subheadline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
-            .buttonStyle(.plain)
-            .disabled(!canGenerate)
-            .opacity(canGenerate ? 1 : 0.5)
+            if !standaloneIntake.unavailableEquipment.isEmpty {
+                Text(standaloneIntake.unavailableEquipment.sorted().map { localizedEquipment($0) }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+        }
+    }
+
+    private var singleWorkoutOutcomes: some View {
+        let icons: [ATHLTHAIProgramIntake.Outcome: String] = [
+            .stronger: "dumbbell", .betterFitness: "heart", .buildMuscle: "figure.strengthtraining.traditional",
+            .endurance: "figure.run", .weightManagement: "scalemass", .mobility: "figure.cooldown", .wellbeing: "sun.max"
+        ]
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+            ForEach(ATHLTHAIProgramIntake.Outcome.allCases) { outcome in
+                let selected = standaloneIntake.outcomes.contains(outcome)
+                Button {
+                    toggle(outcome, in: &standaloneIntake.outcomes)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: icons[outcome] ?? "target")
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        Text(outcome.title).font(.subheadline.weight(.medium))
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(ATHLTHTrainDesign.bronze) }
+                    }
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+                    .background(selected ? ATHLTHTrainDesign.paleGold.opacity(0.65) : ATHLTHTrainDesign.canvas, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(ATHLTHTrainDesign.bronze.opacity(selected ? 0.55 : 0.12), lineWidth: 0.8) }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
         }
     }
 
@@ -1376,8 +1511,9 @@ struct AIProgramBuilderView: View {
         let primary: [ATHLTHCoachMode] = [.strength, .running, .walking, .cycling, .mobility, .circuit]
         let weights = standaloneIntake.modeWeights
         let ordered = ATHLTHCoachMode.allCases.filter { weights[$0] != nil }
-        let visible = standaloneShowsAllModes ? ATHLTHCoachMode.allCases :
-            primary + ordered.filter { !primary.contains($0) }
+        let visible: [ATHLTHCoachMode] = isSingleWorkout ? [.walking, .running, .strength] :
+            (standaloneShowsAllModes ? ATHLTHCoachMode.allCases :
+            primary + ordered.filter { !primary.contains($0) })
         let colors: [Color] = [ATHLTHTrainDesign.bronze, Color(red: 0.70, green: 0.59, blue: 0.40),
             Color(red: 0.83, green: 0.77, blue: 0.65), Color(red: 0.49, green: 0.45, blue: 0.39)]
         return VStack(alignment: .leading, spacing: 10) {
@@ -1405,6 +1541,7 @@ struct AIProgramBuilderView: View {
                     .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
             }
+            if !isSingleWorkout {
             Button {
                 standaloneShowsAllModes.toggle()
             } label: {
@@ -1416,6 +1553,7 @@ struct AIProgramBuilderView: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.plain).foregroundStyle(ATHLTHTrainDesign.bronze)
+            }
             if !isSingleWorkout && ordered.count > 1 {
                 Divider()
                 HStack {
@@ -1511,7 +1649,15 @@ struct AIProgramBuilderView: View {
     private func toggleStandaloneLocation(
         _ location: ATHLTHAIProgramIntake.Location
     ) {
-        toggle(location, in: &standaloneIntake.locations)
+        if isSingleWorkout {
+            standaloneIntake.locations = standaloneIntake.locations.contains(location) ? [] : [location]
+            if location != .home || !standaloneIntake.locations.contains(.home) {
+                standaloneIntake.equipment.removeAll()
+            }
+            standaloneIntake.otherEquipment = ""
+        } else {
+            toggle(location, in: &standaloneIntake.locations)
+        }
         if !(standaloneIntake.locations.contains(.gym) &&
              standaloneIntake.locations.contains(.outdoors)) {
             standaloneIntake.outdoorSharePercent = nil
@@ -3049,7 +3195,10 @@ struct AIProgramBuilderView: View {
                 recentLongestByMode: evidence.mapValues(\.longestMinutes),
                 verifiedDropSetLoads: ATHLTHUniversalCoachPolicy.dropSetEvidence(history: history),
                 aerobicEvidence: evidence,
-                bikeEquipmentConfirmed: isStandaloneCoachJourney && standaloneBikeConfirmed)
+                bikeEquipmentConfirmed: isStandaloneCoachJourney && standaloneBikeConfirmed,
+                singleWorkoutTraditionalOnly: isSingleWorkout && standaloneIntake.method == .traditional,
+                singleWorkoutCooldownJog: isSingleWorkout && standaloneIntake.modeWeights[.running] != nil && includeCooldownJog,
+                singleWorkoutStretching: isSingleWorkout && includeStretching)
             guard session.signedIn, session.profile.userID == requestOwnerID else { return }
             // AI may propose something on a weekday the user already
             // detailed manually. Overlay the authoritative Studio workout
