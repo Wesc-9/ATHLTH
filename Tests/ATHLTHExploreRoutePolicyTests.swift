@@ -4,6 +4,38 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHExploreRoutePolicyTests: XCTestCase {
+    func testHeatmapOnlyUsesPublicRoutesWithoutHiddenEndpoints() {
+        let owner = UUID()
+        var route = TrainingRoute(id: UUID(), ownerID: owner, title: "Public route",
+            visibility: .publicProfile, coordinates: [], distanceKilometers: 4,
+            elevationGainMeters: nil, importedFilename: nil, createdAt: Date())
+        XCTAssertTrue(ExploreHeatmapPolicy.canShow(route))
+        route.visibility = .privateOnly
+        XCTAssertFalse(ExploreHeatmapPolicy.canShow(route))
+        route.visibility = .friends
+        XCTAssertFalse(ExploreHeatmapPolicy.canShow(route))
+        route.visibility = .publicProfile
+        route.hideSharedStartNearHome = true
+        XCTAssertFalse(ExploreHeatmapPolicy.canShow(route))
+        route.hideSharedStartNearHome = false
+        route.hideSharedEndNearHome = true
+        XCTAssertFalse(ExploreHeatmapPolicy.canShow(route))
+        route.hideSharedEndNearHome = false
+        route.sharedSourceRouteID = UUID()
+        XCTAssertFalse(ExploreHeatmapPolicy.canShow(route))
+    }
+
+    func testHeatmapUsesBoundedPopularityBands() {
+        XCTAssertEqual(ExploreHeatmapPolicy.band(0), 0)
+        XCTAssertEqual(ExploreHeatmapPolicy.band(2), 0)
+        XCTAssertEqual(ExploreHeatmapPolicy.band(3), 1)
+        XCTAssertEqual(ExploreHeatmapPolicy.band(9), 1)
+        XCTAssertEqual(ExploreHeatmapPolicy.band(10), 2)
+        XCTAssertEqual(ExploreHeatmapPolicy.band(29), 2)
+        XCTAssertEqual(ExploreHeatmapPolicy.band(30), 3)
+        XCTAssertEqual(ExploreHeatmapPolicy.band(100000), 3)
+    }
+
     func testCatalogMemoReusesResultsAcrossCameraAndSelectionUpdates() {
         let memo = ExploreRouteRevisionMemo<[Int]>()
         var builds = 0
