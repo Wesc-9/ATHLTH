@@ -1575,6 +1575,7 @@ private struct CommunitySharedWorkoutVisual: View {
 
 struct FriendProfileView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var messaging: MessagingStore
     @EnvironmentObject private var session: AppSessionStore
@@ -1755,7 +1756,7 @@ struct FriendProfileView: View {
         .refreshable {
             await load(force: true)
         }
-        .sheet(isPresented: $showingTrainingEditor) {
+        .sheet(isPresented: $showingTrainingEditor.keepingPresentedWhenInactive(scenePhase)) {
             SessionEditorView(
                 standaloneDate: Date(),
                 partnerID: userID,
