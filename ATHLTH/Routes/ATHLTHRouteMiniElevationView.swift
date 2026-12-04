@@ -1,4 +1,5 @@
 import CoreLocation
+import Foundation
 import SwiftUI
 
 /// Shared, read-only projection of the route's *sourced* elevation data.
@@ -9,6 +10,7 @@ enum ATHLTHRouteMiniElevationPolicy {
         let ascentMeters: Double?
         let descentMeters: Double?
         let difficulty: String?
+        var isTerrainEstimate = false
 
         var hasContent: Bool {
             profile.count >= 2 || ascentMeters != nil ||
@@ -61,6 +63,27 @@ enum ATHLTHRouteMiniElevationPolicy {
         )
     }
 
+    static func terrainSummary(_ values: [Double], difficulty: String? = nil) -> Summary? {
+        guard values.count >= 2, values.allSatisfy({ validAltitude($0) != nil }) else { return nil }
+        // Suppress isolated terrain spikes, then sum all positive differences.
+        // Do not discard a gradual climb just because each step is under 3 m.
+        var filtered = values
+        if values.count > 2 {
+            for i in 1..<(values.count - 1) {
+                filtered[i] = [values[i - 1], values[i], values[i + 1]].sorted()[1]
+            }
+        }
+        var ascent = 0.0
+        var descent = 0.0
+        for (a, b) in zip(filtered, filtered.dropFirst()) {
+            ascent += max(0, b - a)
+            descent += max(0, a - b)
+        }
+        return Summary(profile: sampled(filtered, maximum: 72),
+                       ascentMeters: ascent, descentMeters: descent,
+                       difficulty: difficulty, isTerrainEstimate: true)
+    }
+
     private static func validAltitude(_ value: Double?) -> Double? {
         guard let value, value.isFinite,
               (-500...9000).contains(value) else { return nil }
@@ -81,6 +104,95 @@ enum ATHLTHRouteMiniElevationPolicy {
             let source = Int((fraction * Double(values.count - 1)).rounded())
             return values[source]
         }
+    }
+}
+
+/// Kartverket's documented point API accepts at most 50 east/north pairs.
+/// Sample along the entire path by distance, not only existing vertex indices.
+@MainActor
+enum ATHLTHRouteTerrainElevation {
+    private struct Response: Decodable {
+        struct Point: Decodable {
+            let x: Double
+            let y: Double
+            let z: Double?
+            let terreng: String?
+        }
+        let punkter: [Point]
+    }
+    private struct Key: Hashable {
+        let id: UUID
+        let coordinates: [RouteCoordinate]
+    }
+    private static var cache: [Key: [Double]] = [:]
+
+    static func cached(_ route: TrainingRoute) -> [Double]? {
+        cache[Key(id: route.id, coordinates: route.coordinates)]
+    }
+
+    static func sample(_ route: TrainingRoute) -> [CLLocationCoordinate2D] {
+        let points = ATHLTHRouteDetailsPolicy.ordered(route).map(\.coordinate)
+        guard points.count >= 2, points.allSatisfy({ CLLocationCoordinate2DIsValid($0) }) else { return [] }
+        var cumulative = [0.0]
+        for (a, b) in zip(points, points.dropFirst()) {
+            cumulative.append(cumulative.last! + CLLocation(latitude: a.latitude, longitude: a.longitude)
+                .distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude)))
+        }
+        guard let total = cumulative.last, total.isFinite, total > 0 else { return [] }
+        let count = max(2, min(400, Int(min(399, ceil(total / 25))) + 1))
+        var segment = 1
+        return (0..<count).map { index in
+            if index == 0 { return points[0] }
+            if index == count - 1 { return points[points.count - 1] }
+            let target = total * Double(index) / Double(count - 1)
+            while segment < cumulative.count - 1 && cumulative[segment] < target { segment += 1 }
+            let length = cumulative[segment] - cumulative[segment - 1]
+            let t = length > 0 ? (target - cumulative[segment - 1]) / length : 0
+            let a = points[segment - 1], b = points[segment]
+            return CLLocationCoordinate2D(latitude: a.latitude + (b.latitude - a.latitude) * t,
+                                          longitude: a.longitude + (b.longitude - a.longitude) * t)
+        }
+    }
+
+    static func load(_ route: TrainingRoute) async -> [Double]? {
+        if let values = cached(route) { return values }
+        let points = sample(route)
+        // Only use the Norwegian terrain service in its approximate coverage.
+        guard points.count >= 2, points.allSatisfy({
+            (57...81).contains($0.latitude) && (4...36).contains($0.longitude)
+        }) else { return nil }
+        var heights: [Double] = []
+        for start in stride(from: 0, to: points.count, by: 50) {
+            guard !Task.isCancelled else { return nil }
+            let batch = Array(points[start..<min(start + 50, points.count)])
+            guard let encoded = try? JSONEncoder().encode(batch.map { [$0.longitude, $0.latitude] }),
+                  let pairs = String(data: encoded, encoding: .utf8),
+                  var url = URLComponents(string: "https://ws.geonorge.no/hoydedata/v1/punkt") else { return nil }
+            url.queryItems = [URLQueryItem(name: "koordsys", value: "4326"),
+                              URLQueryItem(name: "punkter", value: pairs)]
+            guard let endpoint = url.url else { return nil }
+            var request = URLRequest(url: endpoint)
+            request.timeoutInterval = 12
+            request.httpShouldHandleCookies = false
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  let decoded = try? JSONDecoder().decode(Response.self, from: data),
+                  decoded.punkter.count == batch.count else { return nil }
+            for (point, expected) in zip(decoded.punkter, batch) {
+                // Never interpret bathymetric depth as a runnable elevation.
+                let terrain = point.terreng?.lowercased() ?? ""
+                guard abs(point.x - expected.longitude) < 0.0001,
+                      abs(point.y - expected.latitude) < 0.0001,
+                      !terrain.contains("hav"), !terrain.contains("sjø"),
+                      let height = point.z, height.isFinite,
+                      (-20...9000).contains(height) else { return nil }
+                heights.append(height)
+            }
+        }
+        guard !Task.isCancelled, heights.count == points.count else { return nil }
+        if cache.count >= 24 { cache.removeAll() }
+        cache[Key(id: route.id, coordinates: route.coordinates)] = heights
+        return heights
     }
 }
 
