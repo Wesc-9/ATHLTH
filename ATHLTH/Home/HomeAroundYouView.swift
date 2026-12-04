@@ -960,6 +960,10 @@ struct AroundYouExploreView: View {
     @AppStorage("explore.maxKm") private var customMaximum = 100.0
     @State private var creationMode: ExploreCreationMode?
     @State private var showDiscoveryList = false
+    @State private var discoveryCreationMode: ExploreCreationMode?
+    @State private var showFacilities = false
+    @State private var showPersonalMap = false
+    @State private var previewActivity = "running"
     @State private var showAdvancedFilters = false
     @State private var pendingCreatedRoute: TrainingRoute?
 
@@ -1647,7 +1651,12 @@ struct AroundYouExploreView: View {
             }
         }
         .onChange(of: filter) { _, nextFilter in
-             withAnimation(.easeInOut(duration: 0.18)) {
+            if nextFilter == .routes, let route = pendingCreatedRoute {
+                pendingCreatedRoute = nil
+                focusExploreRoute(route)
+                return
+            }
+            withAnimation(.easeInOut(duration: 0.18)) {
                 selectedRoute = nil
                 selectedEvent = nil
                 selectedPublicWorkout = nil
@@ -1675,20 +1684,30 @@ struct AroundYouExploreView: View {
         }
         .onChange(of: creationMode) { _, mode in
             if mode == nil, let route = pendingCreatedRoute {
-                pendingCreatedRoute = nil
-                filter = .routes
-                resetExploreFilters()
-                Task { @MainActor in
-                    await Task.yield()
+                if filter == .routes {
+                    pendingCreatedRoute = nil
                     focusExploreRoute(route)
+                } else {
+                    filter = .routes
                 }
             }
         }
         .sheet(isPresented: $showAdvancedFilters) {
             NavigationStack { exploreAdvancedFilters }
         }
-        .sheet(isPresented: $showDiscoveryList) {
+        .sheet(isPresented: $showDiscoveryList, onDismiss: {
+            if let mode = discoveryCreationMode {
+                discoveryCreationMode = nil
+                creationMode = mode
+            }
+        }) {
             NavigationStack { exploreDiscoveryList }
+        }
+        .sheet(isPresented: $showFacilities) {
+            ExploreTrainingPlacesView(region: visibleRegion)
+        }
+        .sheet(isPresented: $showPersonalMap) {
+            ExplorePersonalWorkoutMap(workouts: exploreOwnHistory)
         }
         .athlthStudioEditor(item: $eventToOpen, useFullScreen: embeddedInStudio) { item in
             NavigationStack {
@@ -1854,6 +1873,12 @@ struct AroundYouExploreView: View {
                     }
                     Button { showDiscoveryList = true } label: {
                         Label(ATHLTHLocalization.choose(english: "Discover routes", norwegian: "Oppdag ruter"), systemImage: "map")
+                    }
+                    Button { showFacilities = true } label: {
+                        Label("Treningssteder", systemImage: "figure.strengthtraining.traditional")
+                    }
+                    Button { showPersonalMap = true } label: {
+                        Label("Mitt aktivitetskart", systemImage: "map.circle")
                     }
                     Button { resetExploreFilters() } label: {
                         Label(ATHLTHLocalization.choose(english: "Reset filters", norwegian: "Nullstill filtre"), systemImage: "arrow.counterclockwise")
@@ -2672,6 +2697,38 @@ struct AroundYouExploreView: View {
                 .padding(.horizontal, 2)
             }
 
+            HStack(spacing: 8) {
+                Picker("Aktivitet", selection: $previewActivity) {
+                    Text("Løping").tag("running")
+                    Text("Gåing").tag("walking")
+                }
+                .pickerStyle(.segmented)
+                if let position = leaderboard.firstIndex(where: { $0.userID == session.profile.userID }) {
+                    Label("#\(position + 1)", systemImage: "trophy")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHTheme.accentDeep)
+                }
+                if previewActivity == "running", personalTopThree.first != nil {
+                    NavigationLink {
+                        RouteDetailView(route: route, ghostCompetitionSetup: true)
+                    } label: {
+                        Image(systemName: "figure.run.circle")
+                            .font(.title3)
+                            .foregroundStyle(ATHLTHTheme.accentDeep)
+                    }
+                    .accessibilityLabel("Utfordre egen tid med Ghost Race")
+                }
+                if let challengeRoute = route.ownerID == session.profile.userID ? route : savedRouteCopy(for: route) {
+                    NavigationLink {
+                        ChallengeCreationView(preselectedRouteID: challengeRoute.id)
+                    } label: {
+                        Image(systemName: "person.2")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHTheme.accentDeep)
+                    }
+                    .accessibilityLabel("Utfordre venner")
+                }
+            }
             HStack(alignment: .top, spacing: 8) {
                 previewTimesCard(
                     title: ATHLTHLocalization.choose(english: "Top 3 overall", norwegian: "Topp 3 totalt"),
@@ -2935,7 +2992,7 @@ struct AroundYouExploreView: View {
         return ATHLTHRouteAttemptDirectionPolicy.eligible(
             records, direction: reverseSelectedRoute ? .reverse : .forward,
             userID: session.profile.userID
-        ).filter { $0.durationSeconds.isFinite && $0.durationSeconds > 0 }
+        ).filter { $0.activityType == previewActivity && $0.durationSeconds.isFinite && $0.durationSeconds > 0 }
             .sorted { $0.durationSeconds < $1.durationSeconds }
     }
 
@@ -3157,8 +3214,10 @@ struct AroundYouExploreView: View {
                 return []
             }
 
-            return publicTrailAttempts
-                .leaderboard(direction: reverseSelectedRoute ? .reverse : .forward)
+            return ATHLTHRouteAttemptDirectionPolicy.bestByAthlete(
+                publicTrailAttempts.attempts.filter { $0.activityType == previewActivity && $0.durationSeconds.isFinite && $0.durationSeconds > 0 },
+                direction: reverseSelectedRoute ? .reverse : .forward
+            )
         }
 
         guard routeAttempts
@@ -3167,8 +3226,10 @@ struct AroundYouExploreView: View {
             return []
         }
 
-        return routeAttempts
-            .leaderboard(direction: reverseSelectedRoute ? .reverse : .forward)
+        return ATHLTHRouteAttemptDirectionPolicy.bestByAthlete(
+            routeAttempts.attempts.filter { $0.activityType == previewActivity && $0.durationSeconds.isFinite && $0.durationSeconds > 0 },
+            direction: reverseSelectedRoute ? .reverse : .forward
+        )
     }
 
     private func previewAttemptCount(
@@ -3401,8 +3462,13 @@ struct AroundYouExploreView: View {
         }
     }
 
+    private var exploreOwnHistory: [PhoneWorkout] {
+        guard phoneWorkout.recordingAccountID == session.profile.userID else { return [] }
+        return phoneWorkout.history.filter { $0.end != nil }
+    }
+
     private var exploreLinkedRouteIDs: Set<UUID> {
-        Set(phoneWorkout.history.filter { $0.end != nil }.compactMap { $0.plannedComparisonRouteID ?? $0.plannedRouteID })
+        Set(exploreOwnHistory.compactMap { $0.plannedComparisonRouteID ?? $0.plannedRouteID })
     }
 
     private var hasExploreFilters: Bool {
@@ -3530,7 +3596,7 @@ struct AroundYouExploreView: View {
 
     private var exploreDiscoveryList: some View {
         let routes = mapVisibleRoutes
-        let history = phoneWorkout.history.filter { $0.end != nil && !$0.walking && $0.distanceMeters > 500 }
+        let history = exploreOwnHistory.filter { !$0.walking && $0.distanceMeters > 500 }
             .sorted { $0.start > $1.start }.prefix(8)
         let target = history.isEmpty ? 5.0 : history.reduce(0.0) { $0 + $1.distanceMeters / 1000 } / Double(history.count)
         let suggested = routes.sorted {
@@ -3541,12 +3607,12 @@ struct AroundYouExploreView: View {
         return List {
             Section {
                 Button {
+                    discoveryCreationMode = .coach
                     showDiscoveryList = false
-                    creationMode = .coach
                 } label: { Label("Lag en ny rute med ATHLTH Coach", systemImage: "sparkles") }
                 Button {
+                    discoveryCreationMode = .manual
                     showDiscoveryList = false
-                    creationMode = .manual
                 } label: { Label("Lag egen rute", systemImage: "plus") }
             }
             if routes.isEmpty {
@@ -3607,7 +3673,13 @@ struct AroundYouExploreView: View {
     }
 
     private var mapVisibleRoutes: [AroundYouRouteItem] {
-        let routes = nearbyRoutes
+        var routes = nearbyRoutes
+        // A freshly created route remains visible even when saved filters exclude it.
+        if let selectedRoute, !routes.contains(where: { $0.id == selectedRoute.id }) {
+            routes.insert(routePresentationCache.item(for: selectedRoute,
+                isMine: selectedRoute.ownerID == session.profile.userID,
+                isSaved: isRouteSaved(selectedRoute)), at: 0)
+        }
         guard let visibleRegion else { return Array(routes.prefix(60)) }
         let paddingLatitude = max(0.003, abs(visibleRegion.span.latitudeDelta) * 0.08)
         let paddingLongitude = max(0.003, abs(visibleRegion.span.longitudeDelta) * 0.08)
@@ -4021,6 +4093,125 @@ struct AroundYouExploreView: View {
                     )
                 )
             )
+        }
+    }
+}
+
+
+private struct ExploreTrainingPlacesView: View {
+    @Environment(\.dismiss) private var dismiss
+    let region: MKCoordinateRegion?
+    @State private var category = "Treningssenter"
+    @State private var results: [MKMapItem] = []
+    @State private var loading = false
+    @State private var error: String?
+    @State private var position: MapCameraPosition = .automatic
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                Picker("Treningssted", selection: $category) {
+                    ForEach(["Treningssenter", "Utendørs treningspark", "Friidrettsbane", "Idrettsanlegg"], id: \.self) {
+                        Text($0).tag($0)
+                    }
+                }.pickerStyle(.menu)
+                if let region {
+                    Map(position: $position) {
+                        ForEach(Array(results.enumerated()), id: \.offset) { _, item in
+                            Marker(item.name ?? "Treningssted", coordinate: item.placemark.coordinate)
+                                .tint(ATHLTHTheme.premiumGold)
+                        }
+                    }.frame(height: 240).clipShape(RoundedRectangle(cornerRadius: 16))
+                        .onAppear { position = .region(region) }
+                }
+                if loading { ProgressView("Søker i kartområdet…") }
+                else if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
+                else if results.isEmpty { Text("Ingen treff i valgt kartområde.").foregroundStyle(.secondary) }
+                List {
+                    ForEach(Array(results.enumerated()), id: \.offset) { _, item in
+                        Button {
+                            position = .region(MKCoordinateRegion(center: item.placemark.coordinate,
+                                span: MKCoordinateSpan(latitudeDelta: 0.008, longitudeDelta: 0.008)))
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.name ?? "Treningssted").font(.subheadline.weight(.semibold))
+                                if let address = item.placemark.title { Text(address).font(.caption).foregroundStyle(.secondary) }
+                            }
+                        }
+                    }
+                }.listStyle(.plain)
+            }
+            .padding()
+            .navigationTitle("Treningssteder")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
+            .task(id: category) {
+                guard let region else { error = "Velg først et kartområde i Utforsk."; return }
+                loading = true; error = nil; results = []
+                let query = category
+                let request = MKLocalSearch.Request()
+                request.naturalLanguageQuery = query
+                request.region = region
+                request.resultTypes = .pointOfInterest
+                do {
+                    let response = try await MKLocalSearch(request: request).start()
+                    guard !Task.isCancelled, category == query else { return }
+                    let halfLat = abs(region.span.latitudeDelta) / 2
+                    let halfLon = abs(region.span.longitudeDelta) / 2
+                    results = Array(response.mapItems.filter {
+                        abs($0.placemark.coordinate.latitude - region.center.latitude) <= halfLat &&
+                        abs($0.placemark.coordinate.longitude - region.center.longitude) <= halfLon
+                    }.prefix(30))
+                    loading = false
+                } catch {
+                    guard !Task.isCancelled, category == query else { return }
+                    self.error = error.localizedDescription
+                    loading = false
+                }
+            }
+        }
+    }
+}
+
+private struct ExplorePersonalWorkoutMap: View {
+    @Environment(\.dismiss) private var dismiss
+    let workouts: [PhoneWorkout]
+    @State private var position: MapCameraPosition = .automatic
+
+    private var visible: [PhoneWorkout] {
+        Array(workouts.filter { $0.points.count >= 2 }.sorted { $0.start > $1.start }.prefix(50))
+    }
+
+    var body: some View {
+        let items = visible
+        NavigationStack {
+            VStack(spacing: 12) {
+                HStack {
+                    Label("\(items.count) økter", systemImage: "figure.run")
+                    Spacer()
+                    Text(String(format: "%.1f km", items.reduce(0.0) { $0 + $1.distanceMeters } / 1000))
+                }.font(.subheadline.weight(.semibold))
+                if items.isEmpty {
+                    ContentUnavailableView("Ingen registrerte GPS-økter", systemImage: "map")
+                } else {
+                    Map(position: $position) {
+                        ForEach(items) { workout in
+                            let points = workout.points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+                                .filter { CLLocationCoordinate2DIsValid($0) }
+                            if points.count >= 2 {
+                                MapPolyline(coordinates: ATHLTHExploreRoutePolicy.displayPoints(points, maximum: 400))
+                                    .stroke(ATHLTHTheme.premiumGold.opacity(0.75), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                            }
+                        }
+                    }.clipShape(RoundedRectangle(cornerRadius: 16))
+                }
+                Text("Privat kart over de siste 50 GPS-øktene registrert på iPhone. Rutene deles ikke med andre brukere.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding()
+            .navigationTitle("Mitt aktivitetskart")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
         }
     }
 }
