@@ -1,5 +1,6 @@
 @preconcurrency import CoreLocation
 import MapKit
+import Combine
 import Supabase
 import SwiftUI
 import UIKit
@@ -244,6 +245,22 @@ private struct AroundYouRouteItem: Identifiable {
 @MainActor
 private final class AroundYouRoutePresentationCache {
     private var items: [UUID: AroundYouRouteItem] = [:]
+    private var filteredKey: String?
+    private var filteredItems: [AroundYouRouteItem] = []
+
+    func filtered(key: String, build: () -> [AroundYouRouteItem]) -> [AroundYouRouteItem] {
+        if filteredKey == key { return filteredItems }
+        let value = build()
+        filteredKey = key
+        filteredItems = value
+        return value
+    }
+
+    func clear() {
+        items.removeAll()
+        filteredKey = nil
+        filteredItems.removeAll()
+    }
 
     func item(
         for route: TrainingRoute,
@@ -942,6 +959,7 @@ struct AroundYouExploreView: View {
     @State private var routeTerrainRevision = UUID()
     @State private var routeTerrainLoading = false
     @State private var routePresentationCache = AroundYouRoutePresentationCache()
+    @State private var routeCatalogRevision: UInt64 = 0
     @State private var selectedEvent: CommunityEventItem?
     @State private var eventToOpen: CommunityEventItem?
     @State private var selectedPublicWorkout: TrainTogetherPost?
@@ -1645,6 +1663,19 @@ struct AroundYouExploreView: View {
 
     var body: some View {
         mapAndLifecycleContent
+        .onReceive(Publishers.Merge3(
+            session.$savedRoutes.dropFirst().map { _ in () },
+            routeDiscovery.$localRoutes.dropFirst().map { _ in () },
+            publicTrailDiscovery.$trails.dropFirst().map { _ in () }
+        ).receive(on: RunLoop.main)) { _ in
+            routeCatalogRevision &+= 1
+        }
+        .onChange(of: session.profile.userID) { _, _ in
+            routePresentationCache.clear()
+            routeCatalogRevision &+= 1
+            selectedRoute = nil
+            routePopularity = [:]
+        }
         .onAppear {
             guard isActive else { return }
             locationStore.start()
@@ -2425,7 +2456,8 @@ struct AroundYouExploreView: View {
         toleranceMeters: Double
     ) {
         guard filter == .all || filter == .routes else { return }
-        let candidates = mapVisibleRoutes.map {
+        let visibleRoutes = mapVisibleRoutes
+        let candidates = visibleRoutes.map {
             ATHLTHExploreRouteMapPolicy.Candidate(
                 id: $0.id, points: $0.renderCoordinates
             )
@@ -2434,7 +2466,7 @@ struct AroundYouExploreView: View {
             to: coordinate, candidates: candidates,
             toleranceMeters: toleranceMeters,
             preferredID: selectedRoute?.id
-        ), let matched = mapVisibleRoutes.first(where: { $0.id == id })
+        ), let matched = visibleRoutes.first(where: { $0.id == id })
         else {
             // An unrelated tap must not unexpectedly replace or dismiss
             // the selected route card.
@@ -3710,7 +3742,7 @@ struct AroundYouExploreView: View {
             focusExploreRoute(item.trainingRoute)
         } label: {
             HStack(spacing: 10) {
-                ATHLTHRoutePreviewCover(route: item.trainingRoute)
+                ATHLTHRoutePreviewCover(route: item.trainingRoute, allowsLiveSnapshot: false)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                     Text("\(item.distanceKilometers, specifier: "%.1f") km · \(ATHLTHRouteDetailsPolicy.shape(item.trainingRoute).label)")
@@ -3755,7 +3787,7 @@ struct AroundYouExploreView: View {
             visibleRegion.span.longitudeDelta / 2 - paddingLongitude
         let east = visibleRegion.center.longitude +
             visibleRegion.span.longitudeDelta / 2 + paddingLongitude
-        return Array(routes.filter { route in
+        return Array(routes.lazy.filter { route in
             guard let bounds = route.renderBounds else { return false }
             return bounds.north >= south && bounds.south <= north &&
                 bounds.east >= west && bounds.west <= east
@@ -3763,6 +3795,19 @@ struct AroundYouExploreView: View {
     }
 
     private var nearbyRoutes: [AroundYouRouteItem] {
+        let location = activeSearchCenter ?? locationStore.location
+        // Rebuild only on route data, filter or meaningful search-center changes.
+        // Camera animation, selection, leaderboard and photo updates reuse the catalog.
+        let centerKey = location.map { "\(Int(($0.coordinate.latitude * 1000).rounded())):\(Int(($0.coordinate.longitude * 1000).rounded()))" } ?? "none"
+        let historyKey = historyFilter == "any" ? "none" : String(phoneWorkout.historyRevision)
+        let key = [session.profile.userID.uuidString, String(routeCatalogRevision), centerKey, historyKey,
+            routeLengthFilter.rawValue, routeSort.rawValue, String(showOwnedRoutesOnly), surfaceFilter,
+            shapeFilter, visibilityFilter, climbFilter, durationFilter, historyFilter,
+            String(customMinimum), String(customMaximum)].joined(separator: "|")
+        return routePresentationCache.filtered(key: key) { buildNearbyRoutes() }
+    }
+
+    private func buildNearbyRoutes() -> [AroundYouRouteItem] {
         var routesByID:
             [UUID: AroundYouRouteItem] = [:]
         // Set lookups avoid scanning every saved route for every public or
@@ -3804,8 +3849,8 @@ struct AroundYouExploreView: View {
         }
         routePresentationCache.removeAbsent(Set(routesByID.keys))
 
-        let linkedIDs = exploreLinkedRouteIDs
-        let trails = Dictionary(publicTrailDiscovery.trails.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let linkedIDs = historyFilter == "any" ? Set<UUID>() : exploreLinkedRouteIDs
+        let trails: [UUID: PublicTrailRecord] = climbFilter == "any" && durationFilter == "any" ? [:] : Dictionary(publicTrailDiscovery.trails.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let values = Array(routesByID.values).filter {
             routeLengthFilter.matches($0.distanceKilometers) &&
             $0.distanceKilometers >= customMinimum && $0.distanceKilometers <= customMaximum &&
