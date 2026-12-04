@@ -900,6 +900,7 @@ struct AroundYouExploreView: View {
     @State private var hasCenteredOnUser = false
     @State private var selectedRoute: TrainingRoute?
     @State private var reverseSelectedRoute = false
+    @State private var routePreviewAreas: [UUID: String] = [:]
     @State private var routePresentationCache = AroundYouRoutePresentationCache()
     @State private var selectedEvent: CommunityEventItem?
     @State private var eventToOpen: CommunityEventItem?
@@ -1144,6 +1145,12 @@ struct AroundYouExploreView: View {
                                 selectedRoute != nil &&
                                 !isSelected
 
+                            if isSelected {
+                                MapPolyline(coordinates: selectedDisplayCoordinates)
+                                    .stroke(Color.white.opacity(0.78), style: StrokeStyle(
+                                        lineWidth: 9, lineCap: .round, lineJoin: .round
+                                    ))
+                            }
                             MapPolyline(
                                 coordinates: isSelected
                                     ? selectedDisplayCoordinates
@@ -1159,19 +1166,12 @@ struct AroundYouExploreView: View {
                                             : route.isPublicTrail
                                                 ? ATHLTHTheme.vitality
                                                 : ATHLTHTheme.accent,
-                                lineWidth: isSelected
-                                    ? 8
-                                    : isDimmed
-                                        ? 2.5
-                                        : (
-                                            route.isMine
-                                                ? 5
-                                                : route.isSaved
-                                                    ? 4.6
-                                                    : route.isPublicTrail
-                                                        ? 4
-                                                        : 3.8
-                                        )
+                                style: StrokeStyle(
+                                    lineWidth: isSelected ? 6.5 : isDimmed ? 2.5 :
+                                        route.isMine ? 5 : route.isSaved ? 4.6 :
+                                        route.isPublicTrail ? 4 : 3.8,
+                                    lineCap: .round, lineJoin: .round
+                                )
                             )
 
                             // Show only the selected track's compact
@@ -1553,6 +1553,7 @@ struct AroundYouExploreView: View {
                 return
             }
 
+            async let area: Void = resolveRoutePreviewArea(selectedRoute)
             if isPublicTrailRoute(
                 selectedRoute
             ) {
@@ -1567,6 +1568,7 @@ struct AroundYouExploreView: View {
                     routeID: selectedRoute.id
                 )
             }
+            await area
         }
     }
 
@@ -2358,9 +2360,8 @@ struct AroundYouExploreView: View {
         let leaderboard = previewLeaderboard(
             for: route
         )
-        let topThree = Array(
-            leaderboard.prefix(3)
-        )
+        let topThree = Array(leaderboard.prefix(3))
+        let personalTopThree = Array(previewPersonalTimes(for: route).prefix(3))
         let saved = isRouteSaved(route)
         let creator = creatorProfile(for: route)
         let loop = ATHLTHExploreRoutePolicy.isLoop(
@@ -2383,10 +2384,10 @@ struct AroundYouExploreView: View {
                 alignment: .top,
                 spacing: 11
             ) {
-                creatorAvatar(
-                    route: route,
-                    profile: creator
-                )
+                RouteMapSnapshotThumbnail(route: route, height: 72)
+                    .frame(width: 78, height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 13))
+                    .accessibilityHidden(true)
 
                 VStack(
                     alignment: .leading,
@@ -2399,17 +2400,16 @@ struct AroundYouExploreView: View {
                         )
                         .lineLimit(1)
 
-                    Text(
-                        creatorLabel(
-                            route: route,
-                            profile: creator
-                        )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(
-                        ATHLTHTheme.mutedText
-                    )
-                    .lineLimit(1)
+                    HStack(spacing: 5) {
+                        creatorAvatar(route: route, profile: creator)
+                            .scaleEffect(0.47)
+                            .frame(width: 18, height: 18)
+                            .accessibilityHidden(true)
+                        Text(creatorLabel(route: route, profile: creator))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHTheme.mutedText)
+                            .lineLimit(1)
+                    }
                 }
 
                 Spacer()
@@ -2528,15 +2528,27 @@ struct AroundYouExploreView: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                Label(
-                    ATHLTHLocalization.choose(
-                        english: loop ? "Loop route" : "Point-to-point route",
-                        norwegian: loop ? "Rundløype" : "Fra A til B"
-                    ),
-                    systemImage: loop
-                        ? "arrow.triangle.2.circlepath" : "arrow.right"
-                )
-                .font(.caption2.weight(.semibold))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        Text(routePreviewAreas[route.id] ?? ATHLTHLocalization.choose(
+                            english: "Area unknown", norwegian: "Område ukjent"))
+                        Text("·")
+                        Text(ATHLTHLocalization.choose(
+                            english: loop ? "Loop route" : "Point-to-point",
+                            norwegian: loop ? "Rundløype" : "Fra A til B"))
+                        Text("·")
+                        Text(route.visibility.title)
+                        Text("·")
+                        Text(elevation.ascentMeters.map { "\(Int($0.rounded())) hm ↑" } ??
+                            ATHLTHLocalization.choose(english: "Elevation unknown", norwegian: "Høyde ukjent"))
+                        Text("·")
+                        Text(routePreviewSurface(for: route))
+                    }
+                    .font(.caption2.weight(.medium))
+                    .fixedSize(horizontal: true, vertical: false)
+                }
+                .accessibilityLabel(ATHLTHLocalization.choose(
+                    english: "Route information", norwegian: "Ruteinformasjon"))
 
                 // Distinct walking/running times, never the one ambiguous
                 // expectedTravelTimeSeconds from the old map card.
@@ -2557,12 +2569,6 @@ struct AroundYouExploreView: View {
                     .foregroundStyle(ATHLTHTheme.primaryText.opacity(0.88))
                 }
 
-                Label(
-                    routePreviewSurface(for: route),
-                    systemImage: "circle.hexagongrid"
-                )
-                .font(.caption2)
-                .lineLimit(2)
             }
             .foregroundStyle(ATHLTHTheme.mutedText)
 
@@ -2585,185 +2591,20 @@ struct AroundYouExploreView: View {
                 .padding(.horizontal, 2)
             }
 
-            if previewLeaderboardIsLoading(
-                for: route
-            ) &&
-                topThree.isEmpty {
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .controlSize(.small)
-
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Loading leaderboard…",
-                            norwegian:
-                                "Laster toppliste…"
-                        )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(
-                        ATHLTHTheme.mutedText
-                    )
-
-                    Spacer()
-                }
-                .frame(height: 52)
-                .padding(.horizontal, 12)
-                .background(
-                    Color.white.opacity(0.42),
-                    in: RoundedRectangle(
-                        cornerRadius: 16,
-                        style: .continuous
-                    )
+            HStack(alignment: .top, spacing: 8) {
+                previewTimesCard(
+                    title: ATHLTHLocalization.choose(english: "Top 3 overall", norwegian: "Topp 3 totalt"),
+                    icon: "trophy",
+                    attempts: topThree,
+                    personal: false,
+                    loading: previewLeaderboardIsLoading(for: route)
                 )
-            } else if !topThree.isEmpty {
-                HStack(spacing: 10) {
-                    Image(
-                        systemName:
-                            "trophy.fill"
-                    )
-                    .font(
-                        .system(
-                            size: 15,
-                            weight: .semibold
-                        )
-                    )
-                    .foregroundStyle(
-                        ATHLTHInsightsStyle.accent
-                    )
-                    .frame(
-                        width: 36,
-                        height: 36
-                    )
-                    .background(
-                        ATHLTHTheme
-                            .champagneSoft
-                            .opacity(0.82),
-                        in: Circle()
-                    )
-
-                    VStack(
-                        alignment: .leading,
-                        spacing: 2
-                    ) {
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Leaderboard",
-                                norwegian:
-                                    "Toppliste"
-                            )
-                        )
-                        .font(
-                            .caption.weight(
-                                .bold
-                            )
-                        )
-                        .foregroundStyle(
-                            ATHLTHTheme.primaryText
-                        )
-
-                        Text(
-                            compactLeaderboardSummary(
-                                topThree
-                            )
-                        )
-                        .font(.caption2)
-                        .foregroundStyle(
-                            ATHLTHTheme.mutedText
-                        )
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.76)
-                    }
-
-                    Spacer(
-                        minLength: 4
-                    )
-
-                    NavigationLink {
-                        RouteDetailView(
-                            route: route
-                        )
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "See all",
-                                    norwegian:
-                                        "Se alle"
-                                )
-                            )
-
-                            Image(
-                                systemName:
-                                    "chevron.right"
-                            )
-                        }
-                        .font(
-                            .caption.weight(
-                                .semibold
-                            )
-                        )
-                        .foregroundStyle(
-                            ATHLTHTheme.accentDeep
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 11)
-                .frame(height: 56)
-                .background(
-                    Color.white.opacity(0.52),
-                    in: RoundedRectangle(
-                        cornerRadius: 17,
-                        style: .continuous
-                    )
-                )
-                .overlay {
-                    RoundedRectangle(
-                        cornerRadius: 17,
-                        style: .continuous
-                    )
-                    .stroke(
-                        Color.white.opacity(0.72),
-                        lineWidth: 0.8
-                    )
-                }
-            } else {
-                HStack(spacing: 8) {
-                    Image(
-                        systemName:
-                            "trophy"
-                    )
-                    .foregroundStyle(
-                        ATHLTHTheme.mutedText
-                    )
-
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "No qualifying times yet",
-                            norwegian:
-                                "Ingen kvalifiserende tider ennå"
-                        )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(
-                        ATHLTHTheme.mutedText
-                    )
-
-                    Spacer()
-                }
-                .frame(height: 48)
-                .padding(.horizontal, 12)
-                .background(
-                    Color.white.opacity(0.34),
-                    in: RoundedRectangle(
-                        cornerRadius: 16,
-                        style: .continuous
-                    )
+                previewTimesCard(
+                    title: ATHLTHLocalization.choose(english: "My top 3", norwegian: "Mine topp 3"),
+                    icon: "stopwatch",
+                    attempts: personalTopThree,
+                    personal: true,
+                    loading: previewLeaderboardIsLoading(for: route)
                 )
             }
 
@@ -2979,6 +2820,68 @@ struct AroundYouExploreView: View {
                 route.id
     }
 
+    private func resolveRoutePreviewArea(_ route: TrainingRoute) async {
+        guard routePreviewAreas[route.id] == nil,
+              let point = route.coordinates.first?.coordinate,
+              CLLocationCoordinate2DIsValid(point) else { return }
+        let geocoder = CLGeocoder()
+        let location = CLLocation(latitude: point.latitude, longitude: point.longitude)
+        guard let mark = try? await geocoder.reverseGeocodeLocation(location).first,
+              !Task.isCancelled else { return }
+        if let area = mark.subAdministrativeArea ?? mark.locality, !area.isEmpty {
+            routePreviewAreas[route.id] = area
+        }
+    }
+
+    private func previewPersonalTimes(for route: TrainingRoute) -> [RouteAttemptRecord] {
+        let records: [RouteAttemptRecord]
+        if isPublicTrailRoute(route) {
+            guard publicTrailAttempts.loadedTrailID == publicTrailID(for: route) else { return [] }
+            records = publicTrailAttempts.attempts
+        } else {
+            guard routeAttempts.loadedRouteID == route.id else { return [] }
+            records = routeAttempts.attempts
+        }
+        return ATHLTHRouteAttemptDirectionPolicy.eligible(
+            records, direction: reverseSelectedRoute ? .reverse : .forward,
+            userID: session.profile.userID
+        ).filter { $0.durationSeconds.isFinite && $0.durationSeconds > 0 }
+            .sorted { $0.durationSeconds < $1.durationSeconds }
+    }
+
+    private func previewTimesCard(title: String, icon: String, attempts: [RouteAttemptRecord], personal: Bool, loading: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label(title, systemImage: icon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHTheme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            if loading && attempts.isEmpty {
+                ProgressView().controlSize(.small)
+            } else if attempts.isEmpty {
+                Text(personal ? ATHLTHLocalization.choose(english: "No personal qualifying times yet", norwegian: "Ingen egne kvalifiserende tider ennå") : ATHLTHLocalization.choose(english: "No qualifying times yet", norwegian: "Ingen kvalifiserende tider ennå"))
+                    .font(.caption2)
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(Array(attempts.enumerated()), id: \.element.id) { index, attempt in
+                    HStack(spacing: 4) {
+                        Text("\(index + 1).")
+                        if !personal { Text(compactAthleteName(attempt)).lineLimit(1) }
+                        Spacer(minLength: 2)
+                        Text(routeClock(attempt.durationSeconds)).monospacedDigit()
+                    }
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 86, alignment: .topLeading)
+        .background(Color.white.opacity(0.42), in: RoundedRectangle(cornerRadius: 16))
+    }
+
     private func compactLeaderboardSummary(
         _ attempts: [RouteAttemptRecord]
     ) -> String {
@@ -3165,7 +3068,7 @@ struct AroundYouExploreView: View {
             }
 
             return publicTrailAttempts
-                .leaderboard()
+                .leaderboard(direction: reverseSelectedRoute ? .reverse : .forward)
         }
 
         guard routeAttempts
@@ -3175,7 +3078,7 @@ struct AroundYouExploreView: View {
         }
 
         return routeAttempts
-            .leaderboard()
+            .leaderboard(direction: reverseSelectedRoute ? .reverse : .forward)
     }
 
     private func previewAttemptCount(
