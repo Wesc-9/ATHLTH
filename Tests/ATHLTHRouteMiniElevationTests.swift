@@ -127,4 +127,30 @@ final class ATHLTHRouteMiniElevationTests: XCTestCase {
         XCTAssertEqual(summary.ascentMeters, 4796)
         XCTAssertEqual(summary.descentMeters, 0)
     }
+
+    func testTerrainEstimatesPreserveGradualClimbAndUseAllSamples() {
+        let values = (0..<200).map { 100 + Double($0) }
+        let summary = ATHLTHRouteMiniElevationPolicy.terrainSummary(values)
+        XCTAssertEqual(summary?.ascentMeters, 199)
+        XCTAssertEqual(summary?.descentMeters, 0)
+        XCTAssertEqual(summary?.profile.count, 72)
+        XCTAssertEqual(summary?.isTerrainEstimate, true)
+        XCTAssertNil(ATHLTHRouteMiniElevationPolicy.terrainSummary([100, .nan]))
+    }
+
+    func testTerrainSamplingInterpolatesSparseRouteAndPreservesEndpoints() {
+        let first = point(nil, 0)
+        let last = point(nil, 1000)
+        let samples = ATHLTHRouteTerrainElevation.sample(route([last, first]))
+        XCTAssertGreaterThan(samples.count, 2)
+        XCTAssertLessThanOrEqual(samples.count, 400)
+        XCTAssertEqual(samples.first?.latitude, first.latitude)
+        XCTAssertEqual(samples.last?.latitude, last.latitude)
+        XCTAssertTrue(samples.dropFirst().allSatisfy { $0.latitude > first.latitude })
+    }
+
+    func testTerrainSamplingRejectsZeroLength() {
+        let p = point(nil, 0)
+        XCTAssertTrue(ATHLTHRouteTerrainElevation.sample(route([p, p])).isEmpty)
+    }
 }
