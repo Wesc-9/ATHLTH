@@ -279,6 +279,7 @@ struct ATHLTHiPadStudioRootView: View {
 
     var body: some View {
         studioNavigationContent
+        .athlthStablePresentationBoundary()
         #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
         .background { GarminPersonalAccountBoundary().frame(width: 0, height: 0) }
         #endif
@@ -386,6 +387,7 @@ struct ATHLTHiPadStudioRootView: View {
     private var studioPresentationContent: some View {
         studioSplitView
         .navigationSplitViewStyle(.balanced)
+        .athlthStablePresentationBoundary()
         // A single root-level, read-only full-screen spectator handles both
         // running and strength. Do not display a second legacy floating card.
         // iPhone/iPad share the workout engine; only Studio navigation and
@@ -489,6 +491,7 @@ struct ATHLTHiPadStudioRootView: View {
 
     private var studioLifecycleContent: some View {
         studioPresentationContent
+        .athlthStablePresentationBoundary()
         .task(id: "\(shortcutNavigationToken)|\(scenePhase == .active)|\(session.signedIn)") {
             guard scenePhase == .active, session.signedIn,
                   let route = ATHLTHShortcutNavigation.consume(shortcutNavigationToken) else { return }
@@ -645,6 +648,7 @@ struct ATHLTHiPadStudioRootView: View {
 
     private var studioNavigationContent: some View {
         studioLifecycleContent
+        .athlthStablePresentationBoundary()
         .onChange(of: selection) { _, destination in
             // openStudio(_:) already resets navigation and side destinations.
             // Resetting NavigationStack a second time in this observer can
@@ -701,8 +705,13 @@ struct ATHLTHiPadStudioRootView: View {
     }
 
     private var studioSplitView: some View {
-        NavigationSplitView(columnVisibility: $sidebarVisibility) {
-            sidebar
+        makeStudioSplitView()
+    }
+
+    @inline(never)
+    private func makeStudioSplitView() -> AnyView {
+        AnyView(NavigationSplitView(columnVisibility: $sidebarVisibility) {
+            makeStudioSidebar()
                 // One system-owned sidebar toggle; no duplicate custom icon.
                 .navigationSplitViewColumnWidth(
                     min: ATHLTHStudioSidebarLayoutPolicy.fixedWidth,
@@ -710,8 +719,19 @@ struct ATHLTHiPadStudioRootView: View {
                     max: ATHLTHStudioSidebarLayoutPolicy.fixedWidth
                 )
         } detail: {
-            NavigationStack(path: $detailNavigationPath) {
-                studioDetail
+            makeStudioDetailStack()
+        })
+    }
+
+    @inline(never)
+    private func makeStudioSidebar() -> AnyView {
+        AnyView(sidebar)
+    }
+
+    @inline(never)
+    private func makeStudioDetailStack() -> AnyView {
+        AnyView(NavigationStack(path: $detailNavigationPath) {
+                makeStudioDetailRoot()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(canvas.ignoresSafeArea())
                     // Overview owns its compact title/metrics inside the
@@ -745,8 +765,7 @@ struct ATHLTHiPadStudioRootView: View {
                         .padding(.trailing, 4)
                 }
             }
-            .id(detailNavigationIdentity)
-        }
+            .id(detailNavigationIdentity))
     }
 
     /// One global Inbox affordance in the top navigation bar. It stays
@@ -797,26 +816,25 @@ struct ATHLTHiPadStudioRootView: View {
         }
     }
 
-    @ViewBuilder
-    private var studioDetail: some View {
+    @inline(never)
+    private func makeStudioDetailRoot() -> AnyView {
         if let libraryPage {
-            ATHLTHiPadLibraryWorkspaceView(
+            return AnyView(ATHLTHiPadLibraryWorkspaceView(
                 page: libraryPage,
                 onSelect: openLibrary,
                 onBack: { returnFromSidebarPage() }
             )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity))
         } else if let sidebarPage {
-            ATHLTHiPadSidebarPageView(
+            return AnyView(ATHLTHiPadSidebarPageView(
                 destination: sidebarPage,
                 onBack: { returnFromSidebarPage() }
             )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity))
         } else {
-            // Plan Studio is a detail destination. The sidebar stays at
-            // the exact width and visibility chosen by the user.
-            page
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Do not materialize a nested generic sum of every Studio page.
+            return AnyView(makeStudioPage()
+                .frame(maxWidth: .infinity, maxHeight: .infinity))
         }
     }
 
@@ -1293,11 +1311,11 @@ struct ATHLTHiPadStudioRootView: View {
         openStudio(.community)
     }
 
-    @ViewBuilder
-    private var page: some View {
+    @inline(never)
+    private func makeStudioPage() -> AnyView {
         switch selection {
         case .overview:
-            ATHLTHStudioEditorialDashboardView(
+            return AnyView(ATHLTHStudioEditorialDashboardView(
                 onInspect: inspect,
                 onOpenPlanner: { openStudio(.planner) },
                 onOpenPlanSync: { showingPlanSync = true },
@@ -1337,9 +1355,9 @@ struct ATHLTHiPadStudioRootView: View {
                 focusedPlanningDate: $focusedPlanningDate,
                 selectedDate: $selectedHomeWeekDate,
                 scrollToTopRequest: homeScrollRequest
-            )
+            ))
         case .train:
-            ATHLTHTrainView(
+            return AnyView(ATHLTHTrainView(
                 navigationRequest: .constant(nil),
                 isActive: true,
                 deferInitialDashboard: true,
@@ -1351,9 +1369,9 @@ struct ATHLTHiPadStudioRootView: View {
                 onStudioTrainTogether: { openSidebarPage(.trainTogether) }
             )
             .environment(\.athlthStudioFullscreenEditing, true)
-            .athlthStablePresentationBoundary()
+            .athlthStablePresentationBoundary())
         case .planner:
-            ATHLTHStudioPlannerView(
+            return AnyView(ATHLTHStudioPlannerView(
                 onStartWorkout: { planID, workoutID in
                     trainRequest = .startPlannedWorkout(
                         planID: planID, workoutID: workoutID
@@ -1373,24 +1391,24 @@ struct ATHLTHiPadStudioRootView: View {
                     showingTrain = true
                 },
                 onOpenCoach: { openStudio(.coach) }
-            )
+            ))
         case .insights:
-            ATHLTHStudioInsightsView(onOpenCoach: { openStudio(.coach) })
+            return AnyView(ATHLTHStudioInsightsView(onOpenCoach: { openStudio(.coach) }))
         case .history:
-            ATHLTHStudioHistoryView(onInspect: inspect)
+            return AnyView(ATHLTHStudioHistoryView(onInspect: inspect))
         case .explore:
             // Same map, filters, previews and workout actions as iPhone;
             // Studio supplies the existing detail navigation stack.
-            ATHLTHExploreView(embeddedInStudio: true)
+            return AnyView(ATHLTHExploreView(embeddedInStudio: true)
                 .environment(\.athlthStudioFullscreenEditing, true)
-                .accessibilityIdentifier("athlth-ipad-shared-explore")
+                .accessibilityIdentifier("athlth-ipad-shared-explore"))
         case .community:
-            ATHLTHCommunityV5View(initialTab: communityTab)
-                .id(communityTab)
+            return AnyView(ATHLTHCommunityV5View(initialTab: communityTab)
+                .id(communityTab))
         case .coach:
-            ATHLTHiPadCoachWorkspaceView()
+            return AnyView(ATHLTHiPadCoachWorkspaceView())
         case .settings:
-            ATHLTHSettingsView()
+            return AnyView(ATHLTHSettingsView())
         }
     }
 
