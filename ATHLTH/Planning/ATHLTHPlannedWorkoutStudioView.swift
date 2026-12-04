@@ -1367,11 +1367,48 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                         let position = rows.firstIndex(where: {
                             $0.editorDragID == member.editorDragID
                         }).map { $0 + 1 } ?? (index + 1)
+                        let isRoundPause = kind.canInsertRoundPause &&
+                            member.editorDragID == members.last?.editorDragID &&
+                            member.isRestOrActiveRecovery
                         stepRow(
                             member, position: position, phase: phase,
-                            phaseRows: rows
+                            phaseRows: rows,
+                            titleOverride: isRoundPause
+                                ? ATHLTHLocalization.choose(english: "Rest between rounds", norwegian: "Pause mellom rundene")
+                                : nil
                         )
                     }
+                }
+
+                if kind.canInsertRoundPause &&
+                    !members.contains(where: { $0.isRestOrActiveRecovery }) {
+                    Button {
+                        onAddRestToSuperset(phase, id)
+                    } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: "pause.circle")
+                                .foregroundStyle(bronze)
+                            Text(ATHLTHLocalization.choose(
+                                english: "Rest between rounds", norwegian: "Pause mellom rundene"))
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(ink)
+                            Spacer(minLength: 4)
+                            Text("0 " + ATHLTHLocalization.choose(english: "sec", norwegian: "sek"))
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "plus.circle")
+                                .foregroundStyle(bronze)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 44)
+                        .background(groupGoldIcon, in: RoundedRectangle(cornerRadius: 10))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("athlth-group-add-round-rest")
+                    .accessibilityHint(ATHLTHLocalization.choose(
+                        english: "Add a rest interval, then tap it to change duration.",
+                        norwegian: "Legg til en pause og trykk på den for å endre varighet."))
                 }
 
                 groupExplanationLine(
@@ -1402,21 +1439,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     .buttonStyle(.plain)
                 }
 
-                if kind.canInsertRoundPause &&
-                   !members.contains(where: { $0.isRestOrActiveRecovery }) {
-                    Button {
-                        onAddRestToSuperset(phase, id)
-                    } label: {
-                        Label(ATHLTHLocalization.choose(
-                            english: "Add rest between rounds",
-                            norwegian: "Legg til pause mellom runder"
-                        ), systemImage: "pause.circle")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(bronze)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.vertical, 6)
-                }
             } else if exercises.count < kind.minimumStrengthExercises &&
                       kind.allowsAdditionalStations {
                 Button {
@@ -1699,7 +1721,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         position: Int,
         phase: WorkoutPhaseKind,
         phaseRows: [WorkoutTemplateBlock]? = nil,
-        editOverride: (() -> Void)? = nil
+        editOverride: (() -> Void)? = nil,
+        titleOverride: String? = nil
     ) -> some View {
         // Reuse the containing phase snapshot. Re-filtering all blocks for
         // each of 35+ rows made rendering quadratic under parent updates.
@@ -1744,6 +1767,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 }
             },
             onReorderEnd: endLiveReorder,
+            titleOverride: titleOverride,
             onDuplicate: block.kind == .run && block.groupID == nil &&
                 !block.isRestOrActiveRecovery && block.assessmentMethod == nil
                 ? { onDuplicate(block.editorDragID) } : nil
