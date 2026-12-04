@@ -97,6 +97,9 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
     var lapPointOnly = false
     var initialSharedPoint: PlannedWorkoutMeetingPoint? = nil
     var onSaveSharedPoint: (@MainActor (PlannedWorkoutMeetingPoint?) async -> String?)? = nil
+    // Direct Train Together setup owns the remaining optional instructions.
+    // Other consumers retain the explicit Done confirmation.
+    var confirmsNearbySelection = false
     @State private var selectedSharedPoint: PlannedWorkoutMeetingPoint?
     @State private var savingSharedPoint = false
     @State private var sharedSaveError: String?
@@ -329,7 +332,10 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
             } else {
                 ForEach(Array(nearby.enumerated()), id: \.offset) { index, item in
-                    placeRow(item, showDistance: true) { choose(item) }
+                    placeRow(item, showDistance: true) {
+                        guard !savingSharedPoint else { return }
+                        choose(item, confirm: confirmsNearbySelection && onSaveSharedPoint != nil && !lapPointOnly)
+                    }
                     if index < nearby.count - 1 { Divider() }
                 }
             }
@@ -470,7 +476,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
         }
     }
 
-    private func choose(_ item: MKMapItem) {
+    private func choose(_ item: MKMapItem, confirm: Bool = false) {
         addressFocused = false
         reverseLookupID = nil
         let coordinate = item.placemark.coordinate
@@ -480,8 +486,14 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             address: item.placemark.title ?? address, latitude: coordinate.latitude, longitude: coordinate.longitude)
         suggestions = []
         searchMessage = nil
-        focus(coordinate)
-        refreshNearby(around: coordinate)
+        if confirm {
+            // Persist exactly the explicitly tapped venue, including its name,
+            // address, coordinates and current instructions, before dismissing.
+            Task { await saveSharedPoint() }
+        } else {
+            focus(coordinate)
+            refreshNearby(around: coordinate)
+        }
     }
 
     private func addressLabel(_ item: MKMapItem) -> String {

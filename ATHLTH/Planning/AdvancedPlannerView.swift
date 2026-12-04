@@ -6826,14 +6826,27 @@ struct SessionEditorView: View {
                             }
                             if physicalMeetup {
                                 Divider()
+                                HStack(alignment: .center, spacing: 8) {
+                                    Text(ATHLTHLocalization.choose(english: "Training place", norwegian: "Treningssted"))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                                    Spacer(minLength: 4)
+                                    if meetingPoint != nil {
+                                        Button(ATHLTHLocalization.choose(english: "Remove place", norwegian: "Fjern sted")) {
+                                            meetingPoint = nil
+                                        }
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                        .frame(minHeight: 44)
+                                        .buttonStyle(.plain)
+                                        .accessibilityIdentifier("athlth-direct-remove-training-place")
+                                    }
+                                }
                                 Button(action: onChooseMeetingPoint) {
                                     HStack(spacing: 10) {
                                         Image(systemName: "mappin.and.ellipse")
                                             .foregroundStyle(ATHLTHPlanDesign.accentInk)
                                         VStack(alignment: .leading, spacing: 4) {
-                                            Text(ATHLTHLocalization.choose(english: "Training place", norwegian: "Treningssted"))
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundStyle(ATHLTHPlanDesign.ink)
                                             Text(meetingPoint?.name ?? ATHLTHLocalization.choose(
                                                 english: "Address, gym, sports venue or hotel",
                                                 norwegian: "Adresse, treningssenter, idrettsanlegg eller hotell"
@@ -6863,11 +6876,6 @@ struct SessionEditorView: View {
                                         .padding(10)
                                         .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55),
                                                     in: RoundedRectangle(cornerRadius: 12))
-                                    Button(ATHLTHLocalization.choose(english: "Remove place", norwegian: "Fjern sted")) {
-                                        meetingPoint = nil
-                                    }
-                                    .font(.caption.weight(.semibold))
-                                    .frame(minHeight: 44)
                                 }
                             }
                         }
@@ -7181,7 +7189,7 @@ struct SessionEditorView: View {
                     initialSharedPoint: meetingPoint, onSaveSharedPoint: { point in
                         meetingPoint = point
                         return nil
-                    })
+                    }, confirmsNearbySelection: directPartnerID != nil)
             }
             .sheet(isPresented: $showingRecoveryRestPlanner, onDismiss: {
                 if scenePhase == .active && !draftFinalized {
