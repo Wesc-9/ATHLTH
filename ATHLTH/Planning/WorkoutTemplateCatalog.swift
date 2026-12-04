@@ -6604,6 +6604,7 @@ struct WorkoutTemplateBuilderView: View {
                 dateSelectionLocked: focusedPlannerDay != nil,
                 scheduleReadOnly: onSaveSharedRevision != nil,
                 compactScheduleEditing: usesDirectTrainTogetherSetup,
+                simpleMetrics: !studioAdvanced,
                 runningEnvironment: initialActivity == .running && !usesDirectTrainTogetherSetup
                     ? $studioBasicRunEnvironment : nil,
                 sharedTrainingEnvironment: usesDirectTrainTogetherSetup ? studioBasicRunEnvironment : nil,
