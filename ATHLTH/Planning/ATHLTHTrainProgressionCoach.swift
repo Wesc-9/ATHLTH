@@ -46,8 +46,10 @@ enum ATHLTHTrainProgressionCoach {
 
         let plannedIDs = Set(plan.weeks.flatMap(\.days)
             .flatMap(\.sessions).map(\.id))
+        let cutoff = now.addingTimeInterval(-56 * 86_400)
         let logList = strengthHistory.filter {
-            $0.isFinished &&
+            $0.isFinished && $0.startedAt <= now &&
+            ($0.endedAt ?? $0.startedAt) >= cutoff &&
             ($0.endedAt ?? $0.startedAt) <= now &&
             $0.plannedSessionID.map(plannedIDs.contains) == true
         }
@@ -95,7 +97,9 @@ enum ATHLTHTrainProgressionCoach {
 
                 for workout in day.sessions where workout.kind == .strength {
                     guard !completedSessionIDs.contains(workout.id),
-                          !skippedSessionIDs.contains(workout.id) else { continue }
+                          !skippedSessionIDs.contains(workout.id),
+                          workout.cancelledAt == nil, !workout.isExplicitRestDay,
+                          workout.trainTogetherMode == nil else { continue }
                     for exercise in workout.exercises {
                         let name = exercise.embeddedExercise.displayName
                         guard let identityKey = ATHLTHCoachStrengthComparableHistory
@@ -272,7 +276,9 @@ enum ATHLTHTrainProgressionCoach {
                 ), scheduled >= today else { continue }
                 for workout in day.sessions where workout.kind == .strength {
                     guard !completedSessionIDs.contains(workout.id),
-                          !skippedSessionIDs.contains(workout.id) else { continue }
+                          !skippedSessionIDs.contains(workout.id),
+                          workout.cancelledAt == nil, !workout.isExplicitRestDay,
+                          workout.trainTogetherMode == nil else { continue }
                     for planned in workout.exercises {
                         guard planned.resolvedTargetKind == .reps,
                               planned.resolvedLoadKind == .weightKilograms,

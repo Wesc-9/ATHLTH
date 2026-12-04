@@ -56,6 +56,38 @@ final class ATHLTHCoachStrengthIntelligenceTests: XCTestCase {
         )
     }
 
+    func testCompletedReviewUsesOnlyKnownTargetsAndEarlierComparableWorkouts() throws {
+        let current = workout(daysAgo: 3, includeWarmup: true)
+        let older = workout(daysAgo: 9)
+        let later = workout(daysAgo: 1)
+        let review = try XCTUnwrap(ATHLTHCoachStrengthIntelligence.review(workout: current, history: [older, later, current], now: now))
+        XCTAssertEqual(review.completedSets, 3)
+        XCTAssertEqual(review.metTargets, 3)
+        XCTAssertEqual(review.progressionReviewExercises, ["Bench Press"])
+        let futureOnly = try XCTUnwrap(ATHLTHCoachStrengthIntelligence.review(workout: current, history: [later], now: now))
+        XCTAssertTrue(futureOnly.progressionReviewExercises.isEmpty)
+        var incomplete = current
+        incomplete.exercises[0].sets[1].completedReps = nil
+        let uncertain = try XCTUnwrap(ATHLTHCoachStrengthIntelligence.review(workout: incomplete, history: [older], now: now))
+        XCTAssertEqual(uncertain.unverifiedSets, 1)
+        XCTAssertEqual(uncertain.belowTargets, 0)
+        XCTAssertTrue(uncertain.progressionReviewExercises.isEmpty)
+    }
+
+    func testSkippedLatestExerciseVetoesOlderProgressionAndRemovedSets() {
+        var newest = workout(daysAgo: 2)
+        for index in newest.exercises[0].sets.indices {
+            newest.exercises[0].sets[index].completedAt = nil
+            newest.exercises[0].sets[index].skippedAt = newest.endedAt
+        }
+        let snapshot = ATHLTHCoachStrengthIntelligence.snapshot(
+            from: [newest, workout(daysAgo: 8), workout(daysAgo: 14)], now: now)
+        XCTAssertFalse(snapshot.exerciseSignals.contains { $0.recommendation == "review_small_increase" })
+        var removed = workout(daysAgo: 2)
+        removed.exercises[0].skippedPlannedSetCount = 1
+        XCTAssertNil(ATHLTHCoachStrengthComparableHistory.targetEvidence(for: removed.exercises[0]))
+    }
+
     func testNoHistoryDoesNotInventStrengthOrRecommendations() {
         let snapshot = ATHLTHCoachStrengthIntelligence.snapshot(from: [], now: now)
         XCTAssertFalse(snapshot.hasEvidence)

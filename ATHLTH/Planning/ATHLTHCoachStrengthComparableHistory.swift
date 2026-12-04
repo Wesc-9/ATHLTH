@@ -126,6 +126,7 @@ enum ATHLTHCoachStrengthComparableHistory {
         }
         let working = prescribed.filter(\.countsTowardTrainingLoad)
         guard exercise.isEmbeddedRunningInterval != true,
+              exercise.auditedSkippedSets == 0,
               exercise.groupStyle != .dropSet,
               prescribed.count >= 2,
               prescribed.count == working.count,

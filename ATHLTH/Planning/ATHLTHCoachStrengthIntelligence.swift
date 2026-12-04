@@ -59,6 +59,82 @@ enum ATHLTHCoachStrengthIntelligence {
         }
     }
 
+    /// A descriptive review of actual recorded set targets, separate from
+    /// any future prescription. Unknown data is not a failed target.
+    struct WorkoutReview: Equatable {
+        let completedSets: Int
+        let metTargets: Int
+        let belowTargets: Int
+        let unverifiedSets: Int
+        let skippedSets: Int
+        let hardEffortSets: Int
+        let progressionReviewExercises: [String]
+    }
+
+    static func review(workout: StrengthWorkoutLog, history: [StrengthWorkoutLog],
+                       now: Date = Date()) -> WorkoutReview? {
+        guard workout.isFinished, let end = workout.endedAt,
+              workout.startedAt <= end, end <= now else { return nil }
+        var completed = 0, met = 0, below = 0, unknown = 0, skipped = 0, hard = 0
+        var ready: [String] = []
+        let exercises = workout.exercises.filter { $0.isEmbeddedRunningInterval != true && !$0.isWarmUpExercise }
+        let keys = Dictionary(grouping: exercises.compactMap { exercise -> (String, StrengthExerciseLog)? in
+            guard let key = ATHLTHCoachStrengthComparableHistory.identityKey(for: exercise.exercise) else { return nil }
+            return (key, exercise)
+        }, by: { $0.0 })
+        // Evaluate historical workouts as of their own completion, not using
+        // later records or a second imported copy of the current workout.
+        let earlier = history.filter { $0.id != workout.id && ($0.endedAt ?? $0.startedAt) < end }
+        for exercise in exercises {
+            skipped += max(0, exercise.auditedSkippedSets)
+            for set in exercise.sets where set.countsTowardTrainingLoad && set.skippedAt == nil {
+                completed += 1
+                if set.rpe.map({ $0.isFinite && $0 >= 9 }) == true ||
+                    set.rir.map({ $0.isFinite && $0 <= 1 }) == true { hard += 1 }
+                var checks: [Bool] = []
+                var missing = false
+                if let target = set.plannedReps, target > 0 {
+                    if let actual = set.resolvedCompletedReps, actual >= 0 { checks.append(actual >= target) }
+                    else { missing = true }
+                }
+                if let target = set.plannedDurationSeconds, target > 0 {
+                    if let actual = set.resolvedCompletedDurationSeconds, actual >= 0 { checks.append(actual >= target) }
+                    else { missing = true }
+                }
+                if let target = set.plannedWeightKilograms, target.isFinite, target > 0, set.recordsWeight != false {
+                    if set.effortSegments?.isEmpty == false { missing = true }
+                    else if let actual = set.completedWeightKilograms, actual.isFinite, actual >= 0 { checks.append(actual + 0.01 >= target) }
+                    else { missing = true }
+                }
+                if let target = set.plannedResistanceLevel, target > 0 {
+                    if let actual = set.completedResistanceLevel, actual >= 0 { checks.append(actual >= target) }
+                    else { missing = true }
+                }
+                if missing || checks.isEmpty { unknown += 1 }
+                else if checks.allSatisfy({ $0 }) { met += 1 }
+                else { below += 1 }
+            }
+            guard let key = ATHLTHCoachStrengthComparableHistory.identityKey(for: exercise.exercise),
+                  keys[key]?.count == 1,
+                  let current = ATHLTHCoachStrengthComparableHistory.targetEvidence(for: exercise),
+                  current.metAllTargets,
+                  exercise.auditedSkippedSets == 0 else { continue }
+            let previous = ATHLTHCoachStrengthComparableHistory.sessions(for: exercise, in: earlier, now: end, limit: 1)
+            guard let last = previous.first, !last.isAmbiguous,
+                  let lastEvidence = ATHLTHCoachStrengthComparableHistory.targetEvidence(for: last.exercise) else { continue }
+            let result = ATHLTHCoachStrengthDecision.assess(evidence: [
+                .init(workoutID: workout.id, date: end, workingSetIDs: current.workingSetIDs,
+                      minimumWorkingWeightKg: current.minimumRecordedWeightKg, metTargets: current.metAllTargets),
+                .init(workoutID: last.workoutID, date: last.date, workingSetIDs: lastEvidence.workingSetIDs,
+                      minimumWorkingWeightKg: lastEvidence.minimumRecordedWeightKg, metTargets: lastEvidence.metAllTargets)
+            ], prescribedLoadKg: current.minimumRecordedWeightKg)
+            if result.action == .reviewSmallIncrease { ready.append(exercise.exercise.name) }
+        }
+        return WorkoutReview(completedSets: completed, metTargets: met, belowTargets: below,
+            unverifiedSets: unknown, skippedSets: skipped, hardEffortSets: hard,
+            progressionReviewExercises: ready)
+    }
+
     private struct SetEvidence {
         let actualWeight: Double?
         let actualReps: Int?
@@ -101,7 +177,7 @@ enum ATHLTHCoachStrengthIntelligence {
             let date = log.endedAt ?? log.startedAt
             return log.isFinished &&
                 seenLogs.insert(log.id).inserted &&
-                date <= now && date >= start
+                log.startedAt <= date && date <= now && date >= start
         }
         var grouped: [String: (display: String, entries: [SessionEvidence])] = [:]
         var totalSets = 0
@@ -109,16 +185,21 @@ enum ATHLTHCoachStrengthIntelligence {
 
         for log in completed {
             let day = log.endedAt ?? log.startedAt
-            for exercise in log.exercises where exercise.isEmbeddedRunningInterval != true {
+            let eligible = log.exercises.filter { $0.isEmbeddedRunningInterval != true && !$0.isWarmUpExercise }
+            let counts = Dictionary(grouping: eligible.compactMap { ATHLTHCoachStrengthComparableHistory.identityKey(for: $0.exercise) }, by: { $0 })
+            for exercise in eligible {
                 guard let key = ATHLTHCoachStrengthComparableHistory
                     .identityKey(for: exercise.exercise) else { continue }
                 let sets = exercise.sets.filter {
                     $0.countsTowardTrainingLoad &&
                         $0.resolvedLoadKind == .weightKilograms
                 }
-                guard !sets.isEmpty else { continue }
+                // An unresolved or skipped latest prescription must still
+                // appear in the timeline and veto stale load increases.
+                guard !sets.isEmpty || exercise.auditedSkippedSets > 0 ||
+                    exercise.sets.contains(where: { $0.plannedReps != nil || $0.plannedWeightKilograms != nil }) else { continue }
                 totalSets += sets.count
-                totalVolume += sets.reduce(0) { $0 + $1.volumeKilograms }
+                totalVolume += sets.map(\.volumeKilograms).filter { $0.isFinite && $0 > 0 }.reduce(0, +)
                 let evidence = sets.map(setEvidence)
                 let valid = evidence.compactMap(\.estimatedOneRepMax).max()
                 let latestLoad = evidence.compactMap(\.actualWeight).max()
@@ -131,7 +212,7 @@ enum ATHLTHCoachStrengthIntelligence {
                     id: log.id, date: day, load: latestLoad,
                     minimumRecordedWorkingLoad: reviewed?.minimumRecordedWeightKg,
                     oneRepMax: valid,
-                    verifiedTargetSuccess: reviewed?.metAllTargets == true,
+                    verifiedTargetSuccess: reviewed?.metAllTargets == true && counts[key]?.count == 1,
                     workingSetIDs: reviewed?.workingSetIDs ?? [],
                     workingSets: sets.count
                 )

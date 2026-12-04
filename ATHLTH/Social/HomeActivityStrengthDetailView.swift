@@ -117,7 +117,15 @@ struct HomeActivityStrengthDetailView: View {
                     healthMetricsCard
                 }
 
-                coachCard
+                if session.signedIn, session.hasPaidAccess,
+                   CoachHistoryPermission.isEnabled(userID: session.profile.userID),
+                   let localWorkout = editableStrengthWorkout,
+                   let review = ATHLTHCoachStrengthIntelligence.review(
+                        workout: localWorkout, history: strength.workoutHistory) {
+                    localCoachReviewCard(review)
+                } else {
+                    coachCard
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 10)
@@ -2195,6 +2203,58 @@ struct HomeActivityStrengthDetailView: View {
         )
     }
 
+    private func localCoachReviewCard(_ review: ATHLTHCoachStrengthIntelligence.WorkoutReview) -> some View {
+        func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+        return VStack(alignment: .leading, spacing: 12) {
+            Label("ATHLTH COACH", systemImage: "sparkles")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+            Text(tr("Your workout, reviewed", "Gjennomgang av økten"))
+                .font(.system(.title3, design: .serif, weight: .semibold))
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(review.metTargets)/\(review.metTargets + review.belowTargets)")
+                        .font(.title2.weight(.semibold).monospacedDigit())
+                    Text(tr("Verified targets met", "Verifiserte mål nådd")).font(.caption)
+                }
+                Spacer()
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(review.completedSets)").font(.title2.weight(.semibold).monospacedDigit())
+                    Text(tr("Working sets", "Arbeidssett")).font(.caption)
+                }
+            }
+            .foregroundStyle(ATHLTHTheme.primaryText)
+            if review.unverifiedSets > 0 || review.skippedSets > 0 {
+                Text(tr("\(review.unverifiedSets) sets without verifiable targets · \(review.skippedSets) skipped",
+                        "\(review.unverifiedSets) sett uten verifiserbare mål · \(review.skippedSets) hoppet over"))
+                    .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+            }
+            Divider()
+            if review.belowTargets > 0 || review.hardEffortSets > 0 {
+                Text(tr("Review load, rest and technique before increasing your targets. One workout does not establish a trend.",
+                        "Vurder belastning, pauser og teknikk før du øker målene. Én økt alene sier ikke om utviklingen."))
+                    .font(.subheadline)
+            } else if !review.progressionReviewExercises.isEmpty {
+                Text(tr("Consider a small progression", "Vurder en liten progresjon")).font(.subheadline.weight(.semibold))
+                Text(review.progressionReviewExercises.joined(separator: " · ")).font(.subheadline)
+                Text(tr("Two comparable sessions met their recorded targets. Confirm technique, recovery and equipment before changing anything.",
+                        "To sammenlignbare økter nådde registrerte mål. Bekreft teknikk, restitusjon og utstyr før du endrer noe."))
+                    .font(.caption)
+            } else {
+                Text(tr("Keep collecting comparable results before changing targets.",
+                        "Registrer flere sammenlignbare resultater før du endrer målene."))
+                    .font(.subheadline)
+            }
+            Text(tr("Local analysis. Nothing in your plan or history is changed.",
+                    "Lokal analyse. Ingenting i planen eller historikken endres."))
+                .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ATHLTHTrainDesign.paleGold.opacity(0.32), in: RoundedRectangle(cornerRadius: 22))
+        .accessibilityIdentifier("athlth-completed-strength-coach-review")
+    }
+
     private var coachCard: some View {
         VStack(
             alignment: .leading,
@@ -2311,6 +2371,10 @@ struct HomeActivityStrengthDetailView: View {
 
     @MainActor
     private func loadCoachInsight() async {
+        // The local review is authoritative for the user's own completed
+        // log when Coach History is enabled. Avoid an unnecessary AI call.
+        if session.signedIn, CoachHistoryPermission.isEnabled(userID: session.profile.userID),
+           editableStrengthWorkout?.isFinished == true { return }
         guard aiInsight == nil,
               !isLoadingAIInsight,
               session.hasPaidAccess,
