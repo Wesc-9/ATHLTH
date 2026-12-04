@@ -1553,7 +1553,6 @@ struct AroundYouExploreView: View {
                 return
             }
 
-            async let area: Void = resolveRoutePreviewArea(selectedRoute)
             if isPublicTrailRoute(
                 selectedRoute
             ) {
@@ -1568,7 +1567,10 @@ struct AroundYouExploreView: View {
                     routeID: selectedRoute.id
                 )
             }
-            await area
+        }
+        .task(id: "\(isActive)-area-\(selectedRoute?.id.uuidString ?? "")") {
+            guard isActive, let selectedRoute else { return }
+            await resolveRoutePreviewArea(selectedRoute)
         }
     }
 
@@ -2347,7 +2349,7 @@ struct AroundYouExploreView: View {
     }
 
     private func routePreviewSurface(for route: TrainingRoute) -> String {
-        let published = publicTrailDiscovery.trails.first { $0.id == route.id }
+        let published = publicTrailDiscovery.trails.first { $0.id == route.id || $0.id == route.sharedSourceRouteID }
         return ATHLTHExploreRouteMapPolicy.surfaceLabel(
             percentages: route.surfacePercentages,
             publishedSummary: published?.surfaceSummary
@@ -2364,9 +2366,7 @@ struct AroundYouExploreView: View {
         let personalTopThree = Array(previewPersonalTimes(for: route).prefix(3))
         let saved = isRouteSaved(route)
         let creator = creatorProfile(for: route)
-        let loop = ATHLTHExploreRoutePolicy.isLoop(
-            route.coordinates.map(\.coordinate)
-        )
+        let shape = ATHLTHRouteDetailsPolicy.shape(route)
         // Compute once for the selected route card. Keep published trail
         // elevation/difficulty separate from the map's visual basemap.
         let publishedElevation = publicTrailDiscovery.trails.first {
@@ -2384,10 +2384,7 @@ struct AroundYouExploreView: View {
                 alignment: .top,
                 spacing: 11
             ) {
-                RouteMapSnapshotThumbnail(route: route, height: 72)
-                    .frame(width: 78, height: 72)
-                    .clipShape(RoundedRectangle(cornerRadius: 13))
-                    .accessibilityHidden(true)
+                ATHLTHRoutePreviewCover(route: route)
 
                 VStack(
                     alignment: .leading,
@@ -2533,11 +2530,9 @@ struct AroundYouExploreView: View {
                         Text(routePreviewAreas[route.id] ?? ATHLTHLocalization.choose(
                             english: "Area unknown", norwegian: "Område ukjent"))
                         Text("·")
-                        Text(ATHLTHLocalization.choose(
-                            english: loop ? "Loop route" : "Point-to-point",
-                            norwegian: loop ? "Rundløype" : "Fra A til B"))
+                        Text(shape.label)
                         Text("·")
-                        Text(route.visibility.title)
+                        Text(routePreviewVisibility(route.visibility))
                         Text("·")
                         Text(elevation.ascentMeters.map { "\(Int($0.rounded())) hm ↑" } ??
                             ATHLTHLocalization.choose(english: "Elevation unknown", norwegian: "Høyde ukjent"))
@@ -2547,8 +2542,6 @@ struct AroundYouExploreView: View {
                     .font(.caption2.weight(.medium))
                     .fixedSize(horizontal: true, vertical: false)
                 }
-                .accessibilityLabel(ATHLTHLocalization.choose(
-                    english: "Route information", norwegian: "Ruteinformasjon"))
 
                 // Distinct walking/running times, never the one ambiguous
                 // expectedTravelTimeSeconds from the old map card.
@@ -2607,6 +2600,7 @@ struct AroundYouExploreView: View {
                     loading: previewLeaderboardIsLoading(for: route)
                 )
             }
+            .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
                 if embeddedInStudio || isPublicTrailRoute(route) {
@@ -2820,6 +2814,14 @@ struct AroundYouExploreView: View {
                 route.id
     }
 
+    private func routePreviewVisibility(_ visibility: ProfileVisibility) -> String {
+        switch visibility {
+        case .publicProfile: return ATHLTHLocalization.choose(english: "Public", norwegian: "Offentlig")
+        case .privateOnly: return ATHLTHLocalization.choose(english: "Private", norwegian: "Privat")
+        case .friends: return ATHLTHLocalization.choose(english: "Followers", norwegian: "Følgere")
+        }
+    }
+
     private func resolveRoutePreviewArea(_ route: TrainingRoute) async {
         guard routePreviewAreas[route.id] == nil,
               let point = route.coordinates.first?.coordinate,
@@ -2878,7 +2880,7 @@ struct AroundYouExploreView: View {
             Spacer(minLength: 0)
         }
         .padding(10)
-        .frame(maxWidth: .infinity, minHeight: 86, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 86, maxHeight: .infinity, alignment: .topLeading)
         .background(Color.white.opacity(0.42), in: RoundedRectangle(cornerRadius: 16))
     }
 
