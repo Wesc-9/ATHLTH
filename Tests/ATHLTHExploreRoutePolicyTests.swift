@@ -4,6 +4,52 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHExploreRoutePolicyTests: XCTestCase {
+    func testCatalogMemoReusesResultsAcrossCameraAndSelectionUpdates() {
+        let memo = ExploreRouteRevisionMemo<[Int]>()
+        var builds = 0
+        for _ in 0..<100 {
+            XCTAssertEqual(memo.value(for: "account-A|revision-1|filters-A") {
+                builds += 1
+                return [1, 2, 3]
+            }, [1, 2, 3])
+        }
+        XCTAssertEqual(builds, 1)
+        XCTAssertEqual(memo.value(for: "account-A|revision-2|filters-A") {
+            builds += 1
+            return [4]
+        }, [4])
+        XCTAssertEqual(memo.value(for: "account-B|revision-2|filters-A") {
+            builds += 1
+            return [5]
+        }, [5])
+        XCTAssertEqual(builds, 3)
+        memo.clear()
+        XCTAssertEqual(memo.value(for: "account-B|revision-2|filters-A") {
+            builds += 1
+            return [6]
+        }, [6])
+        XCTAssertEqual(builds, 4)
+    }
+
+    func testSelectedGeometryIsBoundedAndReversibleWithoutMutatingRoute() {
+        let points = (0..<2000).map { index in
+            RouteCoordinate(latitude: 63.4 + Double(index) * 0.000001,
+                            longitude: 10.4 + sin(Double(index) * 0.05) * 0.001,
+                            altitude: nil, sequence: index)
+        }
+        let route = TrainingRoute(id: UUID(), ownerID: UUID(), title: "Dense route",
+            visibility: .privateOnly, coordinates: points, distanceKilometers: 8,
+            elevationGainMeters: nil, importedFilename: nil, createdAt: Date())
+        let geometry = ExploreSelectedGeometry(route: route)
+        XCTAssertLessThanOrEqual(geometry.forward.count, 600)
+        XCTAssertEqual(geometry.reverse.count, geometry.forward.count)
+        XCTAssertEqual(geometry.forward.first?.latitude, points.first?.latitude)
+        XCTAssertEqual(geometry.reverse.first?.latitude, points.last?.latitude)
+        XCTAssertLessThanOrEqual(geometry.forwardCues.count, 7)
+        XCTAssertLessThanOrEqual(geometry.reverseCues.count, 7)
+        XCTAssertEqual(route.coordinates.count, 2000)
+    }
+
     func testGeometryBudgetPreservesEndPointsAndSharpTurn() {
         let coordinates = (0..<401).map { index -> CLLocationCoordinate2D in
             if index <= 200 {
