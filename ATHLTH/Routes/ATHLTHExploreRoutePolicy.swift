@@ -36,6 +36,7 @@ enum ATHLTHExploreRoutePolicy {
             var stack: [(Int, Int)] = [(0, valid.count - 1)]
 
             while let (start, end) = stack.popLast() {
+                if Task.isCancelled { return [0, valid.count - 1] }
                 guard end > start + 1 else { continue }
                 let a = planar[start]
                 let b = planar[end]
@@ -78,6 +79,7 @@ enum ATHLTHExploreRoutePolicy {
         var best = [0, valid.count - 1]
 
         for _ in 0..<13 {
+            if Task.isCancelled { return [] }
             let middle = (lower + upper) / 2
             let indices = reduced(middle * middle)
             if indices.count > budget {
@@ -88,6 +90,29 @@ enum ATHLTHExploreRoutePolicy {
             }
         }
         return best.map { valid[$0] }
+    }
+
+    /// Cheap, deterministic initial display while detailed geometry is prepared
+    /// off the main actor. It never modifies the original workout track.
+    static func quickDisplayPoints(_ points: [CLLocationCoordinate2D], maximum: Int) -> [CLLocationCoordinate2D] {
+        let valid = points.filter(CLLocationCoordinate2DIsValid)
+        let budget = max(2, maximum)
+        guard valid.count > budget else { return valid }
+        return (0..<budget).map { index in
+            valid[Int((Double(index) * Double(valid.count - 1) / Double(budget - 1)).rounded())]
+        }
+    }
+
+    static func preparedDisplayPoints(_ points: [CLLocationCoordinate2D], maximum: Int) async -> [CLLocationCoordinate2D] {
+        let task = Task.detached(priority: .userInitiated) {
+            guard !Task.isCancelled else { return [CLLocationCoordinate2D]() }
+            return displayPoints(points, maximum: maximum)
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     /// This copy is used only when starting a workout in the opposite direction.
