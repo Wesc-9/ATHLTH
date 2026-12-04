@@ -15,6 +15,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
     let readOnly: Bool
     let scheduleReadOnly: Bool
     let compactScheduleEditing: Bool
+    let simpleMetrics: Bool
     /// Only supplied for running workouts. Other activities never expose
     /// the running environment selector.
     let runningEnvironment: Binding<RunEnvironment>?
@@ -38,6 +39,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         readOnly: Bool = false,
         scheduleReadOnly: Bool = false,
         compactScheduleEditing: Bool = false,
+        simpleMetrics: Bool = false,
         runningEnvironment: Binding<RunEnvironment>? = nil,
         sharedTrainingEnvironment: RunEnvironment? = nil,
         trainingPartnerName: String? = nil,
@@ -55,6 +57,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         self.readOnly = readOnly
         self.scheduleReadOnly = scheduleReadOnly
         self.compactScheduleEditing = compactScheduleEditing
+        self.simpleMetrics = simpleMetrics
         self.runningEnvironment = runningEnvironment
         self.sharedTrainingEnvironment = sharedTrainingEnvironment
         self.trainingPartnerName = trainingPartnerName
@@ -339,7 +342,10 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 let paceValue = metrics.variablePace
                     ? ATHLTHLocalization.choose(english: "Varied", norwegian: "Varierer")
                     : (paceText == "–" ? "–" : paceText + " /km")
-                if (dateSelectionLocked || readOnly) && !showsCardioMetrics {
+                if simpleMetrics && !readOnly {
+                    basicMetrics(location: runningLocation, duration: plannedDurationText,
+                        distance: distanceText, pace: paceValue, incline: inclineText, zone: zoneText)
+                } else if (dateSelectionLocked || readOnly) && !showsCardioMetrics {
                     HStack(spacing: 4) {
                         if let runningLocation {
                             metric(self.runningLocationSymbol(runningLocation),
@@ -393,6 +399,62 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
             }
         }
         .accessibilityIdentifier("athlth-planned-shared-workout-details")
+    }
+
+    /// Basic gives the shared training environment, time and distance equal
+    /// width. Real additional targets get a separate full-width row rather
+    /// than squeezing six columns into the phone's compact card.
+    private func basicMetrics(location: ATHLTHPlannedWorkoutMetrics.RunningLocation?,
+        duration: String, distance: String, pace: String, incline: String, zone: String) -> some View {
+        VStack(spacing: 12) {
+            basicMetricLayout {
+                if let runningEnvironment {
+                    compactEnvironmentMenu(runningEnvironment)
+                        .frame(maxWidth: .infinity, alignment: .top)
+                } else if let location {
+                    metric(runningLocationSymbol(location),
+                        ATHLTHLocalization.choose(english: "Setting", norwegian: "Miljø"),
+                        shortLocationTitle(location))
+                }
+                metric("clock", ATHLTHLocalization.choose(english: "Duration", norwegian: "Varighet"), duration)
+                if showsCardioMetrics || distance != "–" || compactScheduleEditing {
+                    metric("point.topleft.down.to.point.bottomright.curvepath",
+                        ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"), distance)
+                } else {
+                    metric("list.bullet", ATHLTHLocalization.choose(english: "Steps", norwegian: "Deløkter"),
+                        String(blocks.count))
+                }
+            }
+            if pace != "–" || incline != "–" || zone != "–" {
+                basicMetricLayout {
+                    if pace != "–" {
+                        metric("speedometer", ATHLTHLocalization.choose(english: "Pace", norwegian: "Tempo"), pace)
+                    }
+                    if incline != "–" {
+                        metric("mountain.2", ATHLTHLocalization.choose(english: "Incline", norwegian: "Stigning"), incline)
+                    }
+                    if zone != "–" {
+                        metric("heart", ATHLTHLocalization.choose(english: "Zone", norwegian: "Sone"), zone)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier("athlth-basic-workout-metrics")
+    }
+
+    private func basicMetricLayout<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        // Keep columns equal and centered; switch to vertical presentation
+        // only for narrow windows or accessibility text sizes.
+        let row = content()
+        return ViewThatFits(in: .horizontal) {
+            if !dynamicTypeSize.isAccessibilitySize {
+                HStack(alignment: .top, spacing: 8) { row }
+                    .frame(maxWidth: .infinity)
+            }
+            VStack(spacing: 10) { row }
+                .frame(maxWidth: .infinity)
+        }
     }
 
     private func shortLocationTitle(_ value: ATHLTHPlannedWorkoutMetrics.RunningLocation) -> String {
