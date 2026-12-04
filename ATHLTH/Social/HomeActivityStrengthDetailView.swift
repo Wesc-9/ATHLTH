@@ -2213,8 +2213,12 @@ struct HomeActivityStrengthDetailView: View {
                 .font(.system(.title3, design: .serif, weight: .semibold))
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("\(review.metTargets)/\(review.metTargets + review.belowTargets)")
-                        .font(.title2.weight(.semibold).monospacedDigit())
+                    if review.metTargets + review.belowTargets > 0 {
+                        Text("\(review.metTargets)/\(review.metTargets + review.belowTargets)")
+                            .font(.title2.weight(.semibold).monospacedDigit())
+                    } else {
+                        Text("—").font(.title2.weight(.semibold))
+                    }
                     Text(tr("Verified targets met", "Verifiserte mål nådd")).font(.caption)
                 }
                 Spacer()
