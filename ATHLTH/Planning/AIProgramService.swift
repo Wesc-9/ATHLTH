@@ -254,7 +254,7 @@ enum ATHLTHUniversalCoachPolicy {
         let minutes = aerobicBudget(requested: requested, evidence: evidence, week: week)
         let experienced = evidence?.hasRegularExposure == true
         var blocks: [WorkoutTemplateBlock] = []
-        func add(_ title: String, seconds: Int, phase: WorkoutPhaseKind, walking: Bool, rpe: Double) {
+        func add(_ title: String, seconds: Int, phase: WorkoutPhaseKind, walking: Bool, rpe: Int) {
             guard seconds > 0 else { return }
             var block = WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .run,
                 title: title, exerciseSlug: nil, distanceMeters: nil,
@@ -296,7 +296,7 @@ enum ATHLTHUniversalCoachPolicy {
         guard equipmentConfirmed, evidence?.hasRegularExposure == true,
               aerobicBudget(requested: requested, evidence: evidence) >= 20 else { return [] }
         var blocks: [WorkoutTemplateBlock] = []
-        func add(_ title: String, seconds: Int, phase: WorkoutPhaseKind, rpe: Double) {
+        func add(_ title: String, seconds: Int, phase: WorkoutPhaseKind, rpe: Int) {
             var block = WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .note,
                 title: title, exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
                 durationSeconds: Double(seconds), targetWeightKilograms: nil, loadNote: nil,
@@ -1516,16 +1516,18 @@ final class AIProgramService {
                 case .lowerBody: patterns = ["knee", "hip", "accessory"]
                 default: patterns = ["push", "pull", "knee", "hip", "core", "accessory"]
                 }
-                let ordered = pool.sorted { left, right in
-                    func score(_ item: ExerciseLibraryEntry) -> Int {
-                        let name = ATHLTHExerciseReferenceResolver.key(item.canonicalName)
-                        let base = movement(item) == "accessory" ? 0 : 12
-                        let familiar = recentNames.contains(name) ? 18 : 0
-                        return base + familiar + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName])
-                    }
-                    let l = score(left), r = score(right)
-                    return l == r ? left.canonicalName < right.canonicalName : l > r
+                // Compute scores in the generator's actor context once,
+                // rather than invoking actor-isolated helpers inside sort.
+                let scored = pool.map { item -> (entry: ExerciseLibraryEntry, score: Int) in
+                    let name = ATHLTHExerciseReferenceResolver.key(item.canonicalName)
+                    let base = movement(item) == "accessory" ? 0 : 12
+                    let familiar = recentNames.contains(name) ? 18 : 0
+                    let score = base + familiar + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName])
+                    return (item, score)
                 }
+                let ordered = scored.sorted {
+                    $0.score == $1.score ? $0.entry.canonicalName < $1.entry.canonicalName : $0.score > $1.score
+                }.map(\.entry)
                 // Keep a familiar progression candidate plus a complementary
                 // alternative; do not swap every exercise on every date.
                 for variant in 0..<2 {
