@@ -1,5 +1,6 @@
 import Foundation
 import MapKit
+import PhotosUI
 import SwiftUI
 
 /// Keep ambiguous start/end names out of the top workout-style card.
@@ -92,6 +93,8 @@ struct RouteDetailView: View {
     let route: TrainingRoute
     var ghostCompetitionSetup = false
 
+    @State private var coverSelection: PhotosPickerItem?
+    @State private var coverError: String?
     @State private var showingDeleteConfirmation = false
     @State private var showingFullLeaderboard = false
     @State private var showingAllPersonalAttempts = false
@@ -321,6 +324,61 @@ struct RouteDetailView: View {
         }.buttonStyle(.plain)
     }
 
+    private var routeCoverEditor: some View {
+        HStack(spacing: 12) {
+            ATHLTHRoutePreviewCover(route: currentRoute)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(ATHLTHLocalization.choose(english: "Route cover", norwegian: "Rutebilde"))
+                    .font(.headline)
+                Text(ATHLTHLocalization.choose(
+                    english: "Your photo or automatic map preview. Photos are saved on this device.",
+                    norwegian: "Eget bilde eller automatisk kartutsnitt. Bilder lagres på denne enheten."
+                ))
+                .font(.caption)
+                .foregroundStyle(ATHLTHTheme.mutedText)
+                HStack(spacing: 14) {
+                    PhotosPicker(selection: $coverSelection, matching: .images) {
+                        Label(ATHLTHLocalization.choose(english: "Choose photo", norwegian: "Velg bilde"), systemImage: "photo")
+                    }
+                    Button {
+                        coverSelection = nil
+                        do {
+                            try ATHLTHRoutePreviewCoverStore.remove(
+                                accountID: session.profile.userID, routeID: currentRoute.id
+                            )
+                            coverError = nil
+                        } catch { coverError = error.localizedDescription }
+                    } label: {
+                        Text(ATHLTHLocalization.choose(english: "Use map", norwegian: "Bruk kart"))
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHTheme.accentDeep)
+                if let coverError {
+                    Text(coverError).font(.caption2).foregroundStyle(.red)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 17))
+        .task(id: coverSelection) {
+            guard let selection = coverSelection else { return }
+            let account = session.profile.userID
+            let routeID = currentRoute.id
+            do {
+                guard let data = try await selection.loadTransferable(type: Data.self),
+                      !Task.isCancelled, session.profile.userID == account,
+                      currentRoute.id == routeID, isOwner else { return }
+                try ATHLTHRoutePreviewCoverStore.save(data, accountID: account, routeID: routeID)
+                coverError = nil
+                coverSelection = nil
+            } catch {
+                if !Task.isCancelled { coverError = error.localizedDescription }
+            }
+        }
+    }
+
     private var routePrimaryContent: some View {
         ScrollView {
             // Build 147: UUID-matched crash symbolication identified this
@@ -330,6 +388,9 @@ struct RouteDetailView: View {
             // Keep lazy mounting, card order and visibility conditions intact.
             LazyVStack(spacing: 16) {
                 AnyView(overviewCard)
+                if isOwner && !isPublicTrail && currentRoute.sharedSourceRouteID == nil {
+                    AnyView(routeCoverEditor)
+                }
                 if ghostCompetitionSetup {
                     AnyView(ghostOpponentCard)
                 }
