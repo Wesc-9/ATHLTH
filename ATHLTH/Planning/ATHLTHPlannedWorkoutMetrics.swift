@@ -3,6 +3,19 @@ import Foundation
 /// Read-only preview statistics for the advanced workout editor.
 /// Never creates recorded distances or changes the saved workout recipe.
 enum ATHLTHPlannedWorkoutMetrics {
+    /// Count only authored strength movements, never cardio, wellness,
+    /// recovery, free strength placeholders, or expanded sets/rounds.
+    static func strengthExerciseCount(for blocks: [WorkoutTemplateBlock]) -> Int {
+        blocks.filter { block in
+            guard block.kind == .exercise,
+                  !block.isRestOrActiveRecovery,
+                  block.wellnessKind == nil,
+                  !ATHLTHFreeStrengthRecipePolicy.isFreeStrength(block) else { return false }
+            let normalized = ATHLTHRunningLibraryExerciseAdapter.adapt(block)
+            return ATHLTHWorkoutSportMode.forBlock(normalized) == .strength
+        }.count
+    }
+
     enum RunningLocation: Equatable {
         case outdoor, indoor, treadmill, mixed
     }
