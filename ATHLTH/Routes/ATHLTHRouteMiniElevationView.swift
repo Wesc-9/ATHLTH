@@ -121,13 +121,33 @@ enum ATHLTHRouteTerrainElevation {
         let punkter: [Point]
     }
     private struct Key: Hashable {
+        let owner: UUID
+        let id: UUID
+    }
+    private struct Entry {
+        let coordinates: [RouteCoordinate]
+        let heights: [Double]
+    }
+    private struct Flight {
         let id: UUID
         let coordinates: [RouteCoordinate]
+        let task: Task<[Double]?, Never>
     }
-    private static var cache: [Key: [Double]] = [:]
+    private static var cache: [Key: Entry] = [:]
+    private static var order: [Key] = []
+    private static var flights: [Key: Flight] = [:]
+    private static let terrainSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 5
+        configuration.timeoutIntervalForResource = 12
+        configuration.httpMaximumConnectionsPerHost = 2
+        return URLSession(configuration: configuration)
+    }()
 
     static func cached(_ route: TrainingRoute) -> [Double]? {
-        cache[Key(id: route.id, coordinates: route.coordinates)]
+        let key = Key(owner: route.ownerID, id: route.id)
+        guard let entry = cache[key], entry.coordinates == route.coordinates else { return nil }
+        return entry.heights
     }
 
     static func sample(_ route: TrainingRoute) -> [CLLocationCoordinate2D] {
@@ -156,6 +176,32 @@ enum ATHLTHRouteTerrainElevation {
 
     static func load(_ route: TrainingRoute) async -> [Double]? {
         if let values = cached(route) { return values }
+        let key = Key(owner: route.ownerID, id: route.id)
+        if let flight = flights[key], flight.coordinates == route.coordinates {
+            return await flight.task.value
+        }
+        flights.removeValue(forKey: key)?.task.cancel()
+        guard flights.count < 2, !Task.isCancelled else { return nil }
+        let token = UUID()
+        let task = Task { @MainActor in await fetch(route) }
+        flights[key] = Flight(id: token, coordinates: route.coordinates, task: task)
+        let heights = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        guard flights[key]?.id == token else { return nil }
+        flights.removeValue(forKey: key)
+        guard !Task.isCancelled, let heights else { return nil }
+        order.removeAll { $0 == key }
+        order.append(key)
+        cache[key] = Entry(coordinates: route.coordinates, heights: heights)
+        while order.count > 24 { cache.removeValue(forKey: order.removeFirst()) }
+        return heights
+    }
+
+    private static func fetch(_ route: TrainingRoute) async -> [Double]? {
+        let deadline = Date().addingTimeInterval(12)
         let points = sample(route)
         // Only use the Norwegian terrain service in its approximate coverage.
         guard points.count >= 2, points.allSatisfy({
@@ -163,7 +209,7 @@ enum ATHLTHRouteTerrainElevation {
         }) else { return nil }
         var heights: [Double] = []
         for start in stride(from: 0, to: points.count, by: 50) {
-            guard !Task.isCancelled else { return nil }
+            guard !Task.isCancelled, deadline.timeIntervalSinceNow > 0 else { return nil }
             let batch = Array(points[start..<min(start + 50, points.count)])
             guard let encoded = try? JSONEncoder().encode(batch.map { [$0.longitude, $0.latitude] }),
                   let pairs = String(data: encoded, encoding: .utf8),
@@ -172,9 +218,9 @@ enum ATHLTHRouteTerrainElevation {
                               URLQueryItem(name: "punkter", value: pairs)]
             guard let endpoint = url.url else { return nil }
             var request = URLRequest(url: endpoint)
-            request.timeoutInterval = 12
+            request.timeoutInterval = min(5, max(0.1, deadline.timeIntervalSinceNow))
             request.httpShouldHandleCookies = false
-            guard let (data, response) = try? await URLSession.shared.data(for: request),
+            guard let (data, response) = try? await terrainSession.data(for: request),
                   (response as? HTTPURLResponse)?.statusCode == 200,
                   let decoded = try? JSONDecoder().decode(Response.self, from: data),
                   decoded.punkter.count == batch.count else { return nil }
@@ -189,9 +235,8 @@ enum ATHLTHRouteTerrainElevation {
                 heights.append(height)
             }
         }
-        guard !Task.isCancelled, heights.count == points.count else { return nil }
-        if cache.count >= 24 { cache.removeAll() }
-        cache[Key(id: route.id, coordinates: route.coordinates)] = heights
+        guard !Task.isCancelled, deadline.timeIntervalSinceNow >= 0,
+              heights.count == points.count else { return nil }
         return heights
     }
 }
