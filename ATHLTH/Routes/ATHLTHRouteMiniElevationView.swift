@@ -245,9 +245,10 @@ enum ATHLTHRouteTerrainElevation {
 /// The large route-detail elevation view remains unchanged.
 struct ATHLTHRouteMiniElevationView: View {
     let summary: ATHLTHRouteMiniElevationPolicy.Summary
+    var compact = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: compact ? 3 : 7) {
             HStack(spacing: 7) {
                 Image(systemName: "mountain.2")
                     .font(.caption2.weight(.semibold))
@@ -258,6 +259,23 @@ struct ATHLTHRouteMiniElevationView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHTheme.primaryText)
                 Spacer(minLength: 0)
+                if compact {
+                    HStack(spacing: 8) {
+                        if let ascent = summary.ascentMeters {
+                            Label("\(Int(ascent.rounded())) m", systemImage: "arrow.up.right")
+                                .accessibilityLabel(ATHLTHLocalization.choose(english: "Ascent", norwegian: "Stigning") + " \(Int(ascent.rounded())) m")
+                        }
+                        if let descent = summary.descentMeters {
+                            Label("\(Int(descent.rounded())) m", systemImage: "arrow.down.right")
+                                .accessibilityLabel(ATHLTHLocalization.choose(english: "Descent", norwegian: "Nedstigning") + " \(Int(descent.rounded())) m")
+                        }
+                    }
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                }
             }
 
             if summary.profile.count >= 2 {
@@ -286,7 +304,7 @@ struct ATHLTHRouteMiniElevationView: View {
                     }
                     .frame(width: geometry.size.width, height: geometry.size.height)
                 }
-                .frame(height: 49)
+                .frame(height: compact ? 27 : 49)
                 .accessibilityLabel(ATHLTHLocalization.choose(
                     english: "Route elevation profile from available elevation data",
                     norwegian: "Rutens høydeprofil fra tilgjengelige høydedata"
@@ -306,7 +324,7 @@ struct ATHLTHRouteMiniElevationView: View {
                 }
             }
 
-            if summary.ascentMeters != nil || summary.descentMeters != nil {
+            if !compact && (summary.ascentMeters != nil || summary.descentMeters != nil) {
                 HStack(spacing: 15) {
                     if let ascent = summary.ascentMeters {
                         Label(
@@ -344,7 +362,7 @@ struct ATHLTHRouteMiniElevationView: View {
             }
         }
         .padding(.horizontal, 11)
-        .padding(.vertical, 10)
+        .padding(.vertical, compact ? 6 : 10)
         .background(
             Color.white.opacity(0.42),
             in: RoundedRectangle(cornerRadius: 15, style: .continuous)
