@@ -117,6 +117,17 @@ enum ATHLTHScratchComposerPresentationPolicy {
         isScratchHost || hasEdits
     }
 
+    /// A partner editor may receive onDismiss during suspension or after
+    /// reactivation. Only the explicit close callback or a completed handoff
+    /// can end that editing flow; scene timing alone is not a close intent.
+    static func shouldRestorePartnerComposerAfterDismissal(
+        closedIntentionally: Bool,
+        isFinalized: Bool,
+        readyForInvitation: Bool
+    ) -> Bool {
+        !closedIntentionally && !isFinalized && !readyForInvitation
+    }
+
     /// App suspension is not the same as cancelling the workout editor.
     /// Restore the exact same builder instead of exposing the legacy form.
     static func shouldRestoreOnWake(
