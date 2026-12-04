@@ -92,6 +92,16 @@ enum ATHLTHExploreRoutePolicy {
         return best.map { valid[$0] }
     }
 
+    /// A closed loop reduced to identical endpoints cannot be painted.
+    /// Do not replace a visible preview with a degenerate async result.
+    static func hasVisibleGeometry(_ points: [CLLocationCoordinate2D]) -> Bool {
+        guard let first = points.first(where: CLLocationCoordinate2DIsValid) else { return false }
+        return points.contains { point in
+            CLLocationCoordinate2DIsValid(point) &&
+                (point.latitude != first.latitude || point.longitude != first.longitude)
+        }
+    }
+
     /// Cheap, deterministic initial display while detailed geometry is prepared
     /// off the main actor. It never modifies the original workout track.
     static func quickDisplayPoints(_ points: [CLLocationCoordinate2D], maximum: Int) -> [CLLocationCoordinate2D] {

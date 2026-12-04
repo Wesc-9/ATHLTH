@@ -4,6 +4,14 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHExploreRoutePolicyTests: XCTestCase {
+    func testSelectedPolylineRejectsCollapsedLoopButAcceptsClosedTrack() {
+        let start = CLLocationCoordinate2D(latitude: 63.43, longitude: 10.39)
+        let turn = CLLocationCoordinate2D(latitude: 63.44, longitude: 10.40)
+        XCTAssertFalse(ATHLTHExploreRoutePolicy.hasVisibleGeometry([]))
+        XCTAssertFalse(ATHLTHExploreRoutePolicy.hasVisibleGeometry([start, start]))
+        XCTAssertTrue(ATHLTHExploreRoutePolicy.hasVisibleGeometry([start, turn, start]))
+    }
+
     func testHeatmapOnlyUsesPublicRoutesWithoutHiddenEndpoints() {
         let owner = UUID()
         var route = TrainingRoute(id: UUID(), ownerID: owner, title: "Public route",

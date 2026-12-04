@@ -1322,194 +1322,76 @@ struct AroundYouExploreView: View {
                                 .annotationTitles(.hidden)
                             }
                         } else {
-                        ForEach(mapVisibleRoutes) { route in
-                            let isSelected =
-                                selectedRoute?.id == route.id
-                            let isDimmed =
-                                selectedRoute != nil &&
-                                !isSelected
-
-                            if isSelected {
-                                MapPolyline(coordinates: selectedDisplayCoordinates)
-                                    .stroke(Color.white.opacity(0.78), style: StrokeStyle(
-                                        lineWidth: 9, lineCap: .round, lineJoin: .round
-                                    ))
-                            }
-                            MapPolyline(
-                                coordinates: isSelected
-                                    ? selectedDisplayCoordinates
-                                    : route.renderCoordinates
-                            )
-                            .stroke(
-                                isDimmed
-                                    ? Color.secondary.opacity(0.28)
-                                    : route.isMine
-                                        ? ATHLTHTheme.premiumGold
-                                        : route.isSaved
-                                            ? ATHLTHTheme.accentDeep
-                                            : route.isPublicTrail
-                                                ? ATHLTHTheme.vitality
-                                                : ATHLTHTheme.accent,
-                                style: StrokeStyle(
-                                    lineWidth: isSelected ? 6.5 : isDimmed ? 2.5 :
-                                        route.isMine ? 5 : route.isSaved ? 4.6 :
-                                        route.isPublicTrail ? 4 : 3.8,
-                                    lineCap: .round, lineJoin: .round
-                                )
-                            )
-
-                            // Show only the selected track's compact
-                            // start/finish and actual route-geometry turns.
-                            // Pure annotations: no map-tap interception.
-                            if isSelected,
-                               let start = selectedDisplayCoordinates.first,
-                               let finish = selectedDisplayCoordinates.last {
-                                let loop = CLLocation(
-                                    latitude: start.latitude,
-                                    longitude: start.longitude
-                                ).distance(from: CLLocation(
-                                    latitude: finish.latitude,
-                                    longitude: finish.longitude
-                                )) < 35
-
-                                Annotation(loop ? "Start og mål" : "Start",
-                                           coordinate: start, anchor: .center) {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: loop
-                                              ? "flag.checkered" : "circle.fill")
-                                            .font(.system(size: 9, weight: .bold))
-                                        Text(loop ? "S/M" : "S")
-                                            .font(.system(size: 10, weight: .bold))
-                                    }
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 8)
-                                    .frame(height: 24)
-                                    .background(ATHLTHTheme.accentDeep,
-                                                in: Capsule())
-                                    .overlay {
-                                        Capsule().stroke(.white, lineWidth: 1.5)
-                                    }
-                                    .shadow(color: .black.opacity(0.16), radius: 3, y: 1)
-                                    .accessibilityLabel(loop
-                                        ? "Rundløype: start og mål"
-                                        : "Rutens start")
-                                    .allowsHitTesting(false)
-                                }
-                                .annotationTitles(.hidden)
-
-                                if !loop {
-                                    Annotation("Mål", coordinate: finish,
-                                               anchor: .center) {
-                                        Image(systemName: "flag.checkered")
-                                            .font(.system(size: 11, weight: .bold))
-                                            .foregroundStyle(.white)
-                                            .frame(width: 26, height: 26)
-                                            .background(
-                                                ATHLTHTheme.premiumGold,
-                                                in: Circle()
-                                            )
-                                            .overlay {
-                                                Circle().stroke(.white, lineWidth: 1.5)
-                                            }
-                                            .shadow(color: .black.opacity(0.14),
-                                                    radius: 3, y: 1)
-                                            .accessibilityLabel("Rutens mål")
-                                            .allowsHitTesting(false)
-                                    }
-                                    .annotationTitles(.hidden)
-                                }
-
-                                ForEach(selectedDirectionCues) { cue in
-                                    Annotation("Retning", coordinate: cue.coordinate,
-                                               anchor: .center) {
-                                        Image(systemName: "arrow.up")
-                                            .font(.system(size: 11, weight: .bold))
-                                            .foregroundStyle(ATHLTHTheme.accentDeep)
-                                            .frame(width: 22, height: 22)
-                                            .background(
-                                                Color.white.opacity(0.93),
-                                                in: Circle()
-                                            )
-                                            .overlay {
-                                                Circle().stroke(
-                                                    ATHLTHTheme.premiumGold.opacity(0.55),
-                                                    lineWidth: 0.8
-                                                )
-                                            }
-                                            .rotationEffect(.degrees(
-                                                cue.bearingDegrees -
-                                                    (lastObservedMapCamera?.heading ?? 0)
-                                            ))
-                                            .shadow(color: .black.opacity(0.10),
-                                                    radius: 2, y: 1)
-                                            .accessibilityLabel(
-                                                "Retning langs valgt rute"
-                                            )
-                                            .allowsHitTesting(false)
-                                    }
-                                    .annotationTitles(.hidden)
-                                }
-                            }
-
-                            if !isSelected, let center = route.centerCoordinate {
-                                Annotation(
-                                    route.title,
-                                    coordinate: center
-                                ) {
-                                    Button {
-                                        selectRoute(
-                                            route.trainingRoute
-                                        )
-                                    } label: {
-                                        Image(
-                                            systemName:
-                                                isSelected
-                                                    ? "figure.run.circle.fill"
-                                                    : route.isSaved && !route.isMine
-                                                        ? "bookmark.circle.fill"
-                                                        : "figure.run.circle"
-                                        )
-                                        .font(
-                                            isSelected
-                                                ? .title2
-                                                : .title3
-                                        )
-                                        .foregroundStyle(
-                                            route.isMine
-                                                ? ATHLTHTheme.premiumGold
-                                                : route.isSaved
-                                                    ? ATHLTHTheme.accentDeep
-                                                    : route.isPublicTrail
-                                                        ? ATHLTHTheme.vitality
-                                                        : ATHLTHTheme.accentDeep
-                                        )
-                                        .background(
-                                            .white,
-                                            in: Circle()
-                                        )
-                                        .shadow(
-                                            color: .black.opacity(
-                                                isSelected
-                                                    ? 0.16
-                                                    : 0.08
-                                            ),
-                                            radius:
-                                                isSelected ? 7 : 3,
-                                            y: 2
-                                        )
-                                    }
-                                    .buttonStyle(.plain)
-                                    .opacity(isDimmed ? 0.34 : 1)
-                                    .accessibilityLabel(
-                                        ATHLTHLocalization.format(
-                                            english: "Preview %@",
-                                            norwegian: "Forhåndsvis %@",
-                                            route.title
+                            ForEach(mapVisibleRoutes.filter { $0.id != selectedRoute?.id }) { route in
+                                let isDimmed = selectedRoute != nil
+                                MapPolyline(coordinates: route.renderCoordinates)
+                                    .stroke(
+                                        isDimmed ? Color.secondary.opacity(0.24)
+                                            : route.isMine ? ATHLTHTheme.premiumGold
+                                            : route.isSaved ? ATHLTHTheme.accentDeep
+                                            : route.isPublicTrail ? ATHLTHTheme.vitality
+                                            : ATHLTHTheme.accent,
+                                        style: StrokeStyle(
+                                            lineWidth: isDimmed ? 2.5 :
+                                                route.isMine ? 5 : route.isSaved ? 4.6 :
+                                                route.isPublicTrail ? 4 : 3.8,
+                                            lineCap: .round, lineJoin: .round
                                         )
                                     )
+                                if let center = route.centerCoordinate {
+                                    Annotation(
+                                        route.title,
+                                        coordinate: center
+                                    ) {
+                                        Button {
+                                            selectRoute(
+                                                route.trainingRoute
+                                            )
+                                        } label: {
+                                            Image(
+                                                systemName:
+                                                    route.isSaved && !route.isMine
+                                                            ? "bookmark.circle.fill"
+                                                            : "figure.run.circle"
+                                            )
+                                            .font(
+                                                .title3
+                                            )
+                                            .foregroundStyle(
+                                                route.isMine
+                                                    ? ATHLTHTheme.premiumGold
+                                                    : route.isSaved
+                                                        ? ATHLTHTheme.accentDeep
+                                                        : route.isPublicTrail
+                                                            ? ATHLTHTheme.vitality
+                                                            : ATHLTHTheme.accentDeep
+                                            )
+                                            .background(
+                                                .white,
+                                                in: Circle()
+                                            )
+                                            .shadow(
+                                                color: .black.opacity(
+                                                    0.08
+                                                ),
+                                                radius:
+                                                    3,
+                                                y: 2
+                                            )
+                                        }
+                                        .buttonStyle(.plain)
+                                        .opacity(isDimmed ? 0.34 : 1)
+                                        .accessibilityLabel(
+                                            ATHLTHLocalization.format(
+                                                english: "Preview %@",
+                                                norwegian: "Forhåndsvis %@",
+                                                route.title
+                                            )
+                                        )
+                                    }
                                 }
                             }
-                        }
+                            selectedRouteMapContent
                         }
                     }
 
@@ -2588,10 +2470,120 @@ struct AroundYouExploreView: View {
         .shadow(color: .black.opacity(0.12), radius: 14, y: 7)
     }
 
+    // A dedicated overlay, independent of the background route ForEach.
+    // Explicitly place both strokes above map labels and all ordinary routes.
+    @MapContentBuilder
+    private var selectedRouteMapContent: some MapContent {
+        if selectedRoute != nil {
+            let points = selectedDisplayCoordinates
+            if let start = points.first, let finish = points.last, points.count >= 2 {
+                MapPolyline(coordinates: points)
+                    .stroke(Color.white.opacity(0.94), style: StrokeStyle(
+                        lineWidth: 10, lineCap: .round, lineJoin: .round
+                    ))
+                    .mapOverlayLevel(level: .aboveLabels)
+                MapPolyline(coordinates: points)
+                    .stroke(Color(red: 0.64, green: 0.43, blue: 0.19), style: StrokeStyle(
+                        lineWidth: 6.5, lineCap: .round, lineJoin: .round
+                    ))
+                    .mapOverlayLevel(level: .aboveLabels)
+            let loop = CLLocation(
+                latitude: start.latitude,
+                longitude: start.longitude
+            ).distance(from: CLLocation(
+                latitude: finish.latitude,
+                longitude: finish.longitude
+            )) < 35
+
+            Annotation(loop ? "Start og mål" : "Start",
+                       coordinate: start, anchor: .center) {
+                HStack(spacing: 4) {
+                    Image(systemName: loop
+                          ? "flag.checkered" : "circle.fill")
+                        .font(.system(size: 9, weight: .bold))
+                    Text(loop ? "S/M" : "S")
+                        .font(.system(size: 10, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .frame(height: 24)
+                .background(ATHLTHTheme.accentDeep,
+                            in: Capsule())
+                .overlay {
+                    Capsule().stroke(.white, lineWidth: 1.5)
+                }
+                .shadow(color: .black.opacity(0.16), radius: 3, y: 1)
+                .accessibilityLabel(loop
+                    ? "Rundløype: start og mål"
+                    : "Rutens start")
+                .allowsHitTesting(false)
+            }
+            .annotationTitles(.hidden)
+
+            if !loop {
+                Annotation("Mål", coordinate: finish,
+                           anchor: .center) {
+                    Image(systemName: "flag.checkered")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 26, height: 26)
+                        .background(
+                            ATHLTHTheme.premiumGold,
+                            in: Circle()
+                        )
+                        .overlay {
+                            Circle().stroke(.white, lineWidth: 1.5)
+                        }
+                        .shadow(color: .black.opacity(0.14),
+                                radius: 3, y: 1)
+                        .accessibilityLabel("Rutens mål")
+                        .allowsHitTesting(false)
+                }
+                .annotationTitles(.hidden)
+            }
+
+            ForEach(selectedDirectionCues) { cue in
+                Annotation("Retning", coordinate: cue.coordinate,
+                           anchor: .center) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(ATHLTHTheme.accentDeep)
+                        .frame(width: 22, height: 22)
+                        .background(
+                            Color.white.opacity(0.93),
+                            in: Circle()
+                        )
+                        .overlay {
+                            Circle().stroke(
+                                ATHLTHTheme.premiumGold.opacity(0.55),
+                                lineWidth: 0.8
+                            )
+                        }
+                        .rotationEffect(.degrees(
+                            cue.bearingDegrees -
+                                (lastObservedMapCamera?.heading ?? 0)
+                        ))
+                        .shadow(color: .black.opacity(0.10),
+                                radius: 2, y: 1)
+                        .accessibilityLabel(
+                            "Retning langs valgt rute"
+                        )
+                        .allowsHitTesting(false)
+                }
+                .annotationTitles(.hidden)
+            }
+            }
+        }
+    }
+
     private var selectedDisplayCoordinates: [CLLocationCoordinate2D] {
-        guard let selectedRoute, let selectedGeometry,
-              selectedGeometry.routeID == selectedRoute.id else { return [] }
-        return reverseSelectedRoute ? selectedGeometry.reverse : selectedGeometry.forward
+        guard let route = selectedRoute else { return [] }
+        if let selectedGeometry, selectedGeometry.routeID == route.id,
+           ATHLTHExploreRoutePolicy.hasVisibleGeometry(selectedGeometry.forward) {
+            return reverseSelectedRoute ? selectedGeometry.reverse : selectedGeometry.forward
+        }
+        let fallback = ATHLTHExploreRoutePolicy.quickDisplayPoints(route.coordinates.map(\.coordinate), maximum: 160)
+        return reverseSelectedRoute ? Array(fallback.reversed()) : fallback
     }
 
     private var selectedDirectionCues: [ATHLTHExploreRouteMapPolicy.Cue] {
@@ -2626,7 +2618,8 @@ struct AroundYouExploreView: View {
             selectedGeometry = ExploreSelectedGeometry(route: route, prepared: ATHLTHExploreRoutePolicy.quickDisplayPoints(points, maximum: 160))
             selectedGeometryTask = Task {
                 let prepared = await ATHLTHExploreRoutePolicy.preparedDisplayPoints(points, maximum: 600)
-                guard !Task.isCancelled, selectedRoute == route, !prepared.isEmpty else { return }
+                guard !Task.isCancelled, selectedRoute == route,
+                      ATHLTHExploreRoutePolicy.hasVisibleGeometry(prepared) else { return }
                 selectedGeometry = ExploreSelectedGeometry(route: route, prepared: prepared)
             }
         }
