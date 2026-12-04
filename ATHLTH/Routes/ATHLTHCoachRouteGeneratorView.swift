@@ -11,14 +11,19 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @StateObject private var locationStore = HomeLocationStore()
 
     var onRouteSaved: ((TrainingRoute) -> Void)? = nil
+    private let initialSearchCenter: CLLocationCoordinate2D?
+    @State private var useMapCenter: Bool
 
     @State private var brief: ATHLTHCoachRouteBrief
 
     init(
         initialBrief: ATHLTHCoachRouteBrief = ATHLTHCoachRouteBrief(),
+        initialSearchCenter: CLLocationCoordinate2D? = nil,
         onRouteSaved: ((TrainingRoute) -> Void)? = nil
     ) {
         self.onRouteSaved = onRouteSaved
+        self.initialSearchCenter = initialSearchCenter
+        _useMapCenter = State(initialValue: initialSearchCenter != nil)
         _brief = State(initialValue: initialBrief)
     }
     @State private var suggestions: [ATHLTHCoachRouteSuggestion] = []
@@ -93,9 +98,13 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 }
 
                 Section(tr("Starting point", "Startsted")) {
+                    if initialSearchCenter != nil {
+                        Toggle(tr("Use selected map area", "Bruk valgt kartområde"), isOn: $useMapCenter)
+                            .tint(ATHLTHTrainDesign.bronze)
+                    }
                     Picker(tr("Start", "Start"), selection: $brief.startMode) {
                         ForEach(ATHLTHCoachRouteBrief.StartMode.allCases) {
-                            Text($0.title).tag($0)
+                            Text(useMapCenter ? ($0 == .current ? tr("Map center", "Midt i kartet") : tr("Near map center", "Nær kartets sentrum")) : $0.title).tag($0)
                         }
                     }
                     if brief.startMode == .nearby {
@@ -254,6 +263,11 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 }
             }
             .task { locationStore.start() }
+            .onDisappear { locationStore.stop() }
+            .onChange(of: useMapCenter) { _, _ in
+                suggestions = []
+                selectedID = nil
+            }
             .onChange(of: brief) { _, _ in
                 // Never allow a route generated for stale preferences to be
                 // confirmed after the athlete changes the request.
@@ -294,7 +308,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
     private func generate() {
         guard !isGenerating,
               brief.validationMessage == nil else { return }
-        guard let location = locationStore.location else {
+        let anchor = useMapCenter ? initialSearchCenter.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) } : locationStore.location
+        guard let location = anchor else {
             failureMessage = tr(
                 "Your location is unavailable. Allow location access in Settings.",
                 "Posisjonen er ikke tilgjengelig. Tillat posisjonstilgang i Innstillinger."
@@ -302,6 +317,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
             return
         }
         let selectedBrief = brief
+        let selectedMapCenter = useMapCenter
         isGenerating = true
         suggestions = []
         selectedID = nil
@@ -311,7 +327,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 let results = try await ATHLTHCoachRouteGenerator.generate(
                     brief: selectedBrief, location: location
                 )
-                guard brief == selectedBrief else {
+                guard brief == selectedBrief, useMapCenter == selectedMapCenter else {
                     isGenerating = false
                     return
                 }
@@ -370,9 +386,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
             elevationGainMeters: nil,
             importedFilename: nil,
             createdAt: Date(),
-            startName: brief.startMode == .current
-                ? tr("My location", "Der jeg er")
-                : tr("Nearby start", "Start i nærheten"),
+            startName: useMapCenter
+                ? tr("Selected map area", "Valgt kartområde")
+                : (brief.startMode == .current ? tr("My location", "Der jeg er") : tr("Nearby start", "Start i nærheten")),
             endName: selected.shape == .oneWay
                 ? tr("Destination", "Mål")
                 : tr("Return to start", "Tilbake til start"),
