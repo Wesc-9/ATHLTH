@@ -240,26 +240,35 @@ private struct AroundYouRouteItem: Identifiable {
     }
 }
 
+/// A single-entry revision cache: no unbounded accumulation of old filter
+/// combinations or stale account data. The caller supplies a cheap key.
+final class ExploreRouteRevisionMemo<Value> {
+    private var entry: (key: String, value: Value)?
+
+    func value(for key: String, build: () -> Value) -> Value {
+        if let entry, entry.key == key { return entry.value }
+        let result = build()
+        entry = (key, result)
+        return result
+    }
+
+    func clear() { entry = nil }
+}
+
 /// Cache expensive route samples once per content revision, not per camera
 /// update. This is a plain reference cache; it does not publish UI changes.
 @MainActor
 private final class AroundYouRoutePresentationCache {
     private var items: [UUID: AroundYouRouteItem] = [:]
-    private var filteredKey: String?
-    private var filteredItems: [AroundYouRouteItem] = []
+    private let filteredMemo = ExploreRouteRevisionMemo<[AroundYouRouteItem]>()
 
     func filtered(key: String, build: () -> [AroundYouRouteItem]) -> [AroundYouRouteItem] {
-        if filteredKey == key { return filteredItems }
-        let value = build()
-        filteredKey = key
-        filteredItems = value
-        return value
+        filteredMemo.value(for: key, build: build)
     }
 
     func clear() {
         items.removeAll()
-        filteredKey = nil
-        filteredItems.removeAll()
+        filteredMemo.clear()
     }
 
     func item(
@@ -408,7 +417,7 @@ private struct ExploreRoutePopularity: Decodable {
     }
 }
 
-private struct ExploreSelectedGeometry {
+struct ExploreSelectedGeometry {
     let routeID: UUID
     let forward: [CLLocationCoordinate2D]
     let reverse: [CLLocationCoordinate2D]
@@ -3881,7 +3890,10 @@ struct AroundYouExploreView: View {
         let location = activeSearchCenter ?? locationStore.location
         // Rebuild only on route data, filter or meaningful search-center changes.
         // Camera animation, selection, leaderboard and photo updates reuse the catalog.
-        let centerKey = location.map { "\(Int(($0.coordinate.latitude * 1000).rounded())):\(Int(($0.coordinate.longitude * 1000).rounded()))" } ?? "none"
+        let centerKey = location.flatMap { value -> String? in
+            guard CLLocationCoordinate2DIsValid(value.coordinate) else { return nil }
+            return "\(Int((value.coordinate.latitude * 1000).rounded())):\(Int((value.coordinate.longitude * 1000).rounded()))"
+        } ?? "none"
         let historyKey = historyFilter == "any" ? "none" : String(phoneWorkout.historyRevision)
         let key = [session.profile.userID.uuidString, String(routeCatalogRevision), centerKey, historyKey,
             routeLengthFilter.rawValue, routeSort.rawValue, String(showOwnedRoutesOnly), surfaceFilter,
