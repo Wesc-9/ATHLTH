@@ -1,3 +1,10 @@
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-04 — 3.1.4)
+
+- Current active development: `release/v3.1.4` (build 154). All new source, fixes, tests and workflow changes belong exclusively here.
+- Freeze 3.1.3 build 153 at `4476e0b4e2fd93badc0bfa92f83b742a15832a0d` on `release/v3.1.3`, `locked/v3.1.3`, and `backup/v3.1.3-locked-before-v3.1.4`. TestFlight run 47345221434 completed successfully, including the App Store Connect upload step. User confirmed the build is OK. Never modify or move these refs. Freeze is by policy and preservation refs, not administrator-enforced branch protection.
+- Preserve the unified workout engine, single recording owner, privacy, and the Explore performance changes. Routine CI may run. No 3.1.4 TestFlight upload without fresh explicit authorization.
+- User requested a faster internal TestFlight workflow after the 3.1.3 test gate took over three hours. Design a separate internal-only release path with critical build/tests/signing/archive checks, comprehensive acceptance/performance tests in parallel, and strict full gates for public distribution. Do not carry forward one-time bypasses or silently weaken the public gate. The workflow change remains to be implemented and verified before the next authorized upload.
+
 # ACTIVE ATHLTH DEVELOPMENT (2026-12-02 — 3.1.2)
 
 - Current active development: `release/v3.1.2` (build 152). All new fixes, features and tests belong here.
