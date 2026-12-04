@@ -32,6 +32,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @State private var isGenerating = false
     @State private var failureMessage: String?
     @State private var customTitle = ""
+    @State private var routeRequest = ""
+    @State private var requestMessage: String?
+    @State private var selectedPlanTitle: String?
 
     private var selected: ATHLTHCoachRouteSuggestion? {
         suggestions.first { $0.id == selectedID }
@@ -54,6 +57,32 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                 }
                 .listRowBackground(ATHLTHPlanDesign.selectedSurface)
+
+                Section(tr("Coach request", "Ønsket rute")) {
+                    TextField(tr("e.g. Flat 8 km loop", "F.eks. flat rundløype på 8 km"), text: $routeRequest, axis: .vertical)
+                        .lineLimit(1...3)
+                    Button {
+                        let text = routeRequest.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !text.isEmpty else { return }
+                        brief = ATHLTHCoachRouteIntent.initialBrief(from: text)
+                        selectedPlanTitle = nil
+                        requestMessage = tr("Review the interpreted settings before generating.", "Kontroller innstillingene før Coach lager ruteforslag.")
+                    } label: {
+                        Label(tr("Interpret request", "Bruk ønskene mine"), systemImage: "sparkles")
+                    }
+                    .disabled(routeRequest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isGenerating)
+                    if session.activePlan != nil || !session.standalonePlannedSessions.isEmpty {
+                        Button(action: applyTodayPlan) {
+                            Label(tr("Use today's planned workout", "Bruk dagens planlagte økt"), systemImage: "calendar")
+                        }.disabled(isGenerating)
+                    }
+                    if let selectedPlanTitle {
+                        Text(selectedPlanTitle).font(.caption.weight(.semibold))
+                    }
+                    if let requestMessage {
+                        Text(requestMessage).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
 
                 Section(tr("Distance and time", "Distanse og tid")) {
                     Toggle(tr("Distance", "Distanse"), isOn: $brief.useDistance)
@@ -303,6 +332,40 @@ struct ATHLTHCoachRouteGeneratorView: View {
             .foregroundStyle(ATHLTHPlanDesign.accentInk)
         }
         .padding(.vertical, 5)
+    }
+
+    private func applyTodayPlan() {
+        let now = Date()
+        var candidates = session.activePlan.map { session.plannedSessions(on: now, in: $0) } ?? []
+        candidates += session.standalonePlannedSessions.filter {
+            $0.scheduledStart.map { Calendar.current.isDate($0, inSameDayAs: now) } == true
+        }
+        guard let workout = candidates.first(where: {
+            ($0.kind == .running || $0.kind == .walking) && $0.cancelledAt == nil &&
+            ($0.targetDistanceKilometers.map { $0.isFinite && (0.8...30).contains($0) } == true ||
+             $0.durationMinutes.map { (15...180).contains($0) } == true)
+        }) else {
+            requestMessage = tr("No running or walking workout with a supported distance or duration today.", "Ingen løpe- eller gåøkt med støttet distanse eller varighet i dagens plan.")
+            return
+        }
+        var updated = brief
+        if let distance = workout.targetDistanceKilometers, distance.isFinite, (0.8...30).contains(distance) {
+            updated.useDistance = true
+            updated.distanceKilometers = distance
+        } else { updated.useDistance = false }
+        if let duration = workout.durationMinutes, (15...180).contains(duration) {
+            updated.useDuration = true
+            updated.durationMinutes = duration
+        } else { updated.useDuration = false }
+        if let pace = workout.targetPaceSecondsPerKilometer, pace.isFinite, (240...720).contains(pace) {
+            updated.paceMinutesPerKilometer = pace / 60
+        } else if workout.kind == .walking {
+            updated.paceMinutesPerKilometer = 12
+        }
+        updated.routeShape = .loop
+        brief = updated
+        selectedPlanTitle = workout.title
+        requestMessage = tr("Review the distance, time and pace. The planned workout is not modified.", "Kontroller distanse, tid og tempo. Den planlagte økten endres ikke.")
     }
 
     private func generate() {
