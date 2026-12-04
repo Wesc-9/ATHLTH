@@ -1812,6 +1812,7 @@ struct RunQuickStartSheet: View {
     @State private var didResolveSetupMode = false
     @State private var isAdvancedSetup = false
     @State private var showingDirectRunOptions = false
+    @State private var openRunBuilderWithCoach = false
     @State private var directRunLaunchCompleted = false
     @State private var directRunLaunchSnapshot: PlannedSession?
     @State private var directRunSimplePresentation = false
@@ -1907,6 +1908,12 @@ struct RunQuickStartSheet: View {
                     }
                     if mode == .free && plannedSession == nil {
                         buildOwnRunButton
+                        ATHLTHQuickStartBuildButton(title: ATHLTHLocalization.choose(english: "Build with ATHLTH Coach", norwegian: "Bygg med ATHLTH Coach")) {
+                            openRunBuilderWithCoach = true
+                            routeBuilderPhase = nil
+                            showingDetailedWorkoutBuilder = true
+                        }
+                        .accessibilityIdentifier("athlth-quick-run-coach")
                     }
 
                     if let plannedSession {
@@ -2074,6 +2081,7 @@ struct RunQuickStartSheet: View {
             }
             .sheet(isPresented: $showingDetailedWorkoutBuilder, onDismiss: {
                 routeBuilderPhase = nil
+                openRunBuilderWithCoach = false
             }) {
                 // Exactly the same advanced studio and ordered timeline as
                 // Plan -> From Scratch -> Running, not the legacy interval
@@ -2087,6 +2095,7 @@ struct RunQuickStartSheet: View {
                     initialRouteID: routeBuilderPhase != nil ? selectedRoute?.id :
                         (basicGoalSelected ? nil : advancedWorkout?.routeID ?? selectedWorkout?.routeID),
                     initialPhase: routeBuilderPhase == .warmup ? .main : nil,
+                    initialQuickAdd: openRunBuilderWithCoach ? "coach" : nil,
                     draftContext: "quick-run-advanced",
                     initialActivity: .running,
                     initialStudioAdvanced: true,
@@ -4404,6 +4413,7 @@ struct WalkQuickStartSheet: View {
     @State private var walkingRouteChoiceTouched = false
     @State private var showingAllWalkTypes = false
     @State private var showingWalkBuilder = false
+    @State private var openWalkBuilderWithCoach = false
     @State private var customWalk: PlannedSession?
     @State private var walkRoutePhase: WorkoutPhaseKind?
     @State private var walkDraftID = UUID()
@@ -4475,6 +4485,11 @@ struct WalkQuickStartSheet: View {
                         ATHLTHQuickStartBuildButton(title: ATHLTHLocalization.choose(english: "Build your own workout", norwegian: "Bygg egen økt")) {
                             showingWalkBuilder = true
                         }
+                        ATHLTHQuickStartBuildButton(title: ATHLTHLocalization.choose(english: "Build with ATHLTH Coach", norwegian: "Bygg med ATHLTH Coach")) {
+                            openWalkBuilderWithCoach = true
+                            showingWalkBuilder = true
+                        }
+                        .accessibilityIdentifier("athlth-quick-walk-coach")
                     }
                     if let customWalk {
                         ATHLTHRunQuickStartPlanPreview(workout: nil, plannedSession: customWalk, compactBasic: !isAdvancedSetup)
@@ -4616,12 +4631,14 @@ struct WalkQuickStartSheet: View {
             }
             .sheet(isPresented: $showingWalkBuilder, onDismiss: {
                 walkRoutePhase = nil
+                openWalkBuilderWithCoach = false
             }) {
                 WorkoutTemplateBuilderView(
                     initialTitle: customWalk?.title ?? selectedWalkingRoute?.title ?? "",
                     initialBlocks: walkBuilderBlocks,
                     initialRouteID: customWalk?.routeID ?? selectedWalkingRoute?.id,
                     initialPhase: walkRoutePhase == .warmup ? .main : nil,
+                    initialQuickAdd: openWalkBuilderWithCoach ? "coach" : nil,
                     draftContext: "quick-walk-\(walkDraftID.uuidString)",
                     initialActivity: .walking,
                     initialStudioAdvanced: isAdvancedSetup,
@@ -5071,6 +5088,26 @@ struct StrengthQuickStartSheet: View {
                     }
 
                     ATHLTHLiveWorkoutPrestartToggle(isOn: $shareThisWorkoutOnIPad)
+
+                    NavigationLink {
+                        WorkoutTemplateBuilderView(
+                            initialTitle: "",
+                            initialQuickAdd: "coach",
+                            draftContext: "quick-strength-coach-\(draftID.uuidString)",
+                            initialActivity: .strength,
+                            initialStudioAdvanced: true,
+                            onAddStandalone: { workout in beginWorkout(workout); return true },
+                            saveButtonTitle: ATHLTHLocalization.choose(english: "Continue to start", norwegian: "Gå videre til start")
+                        )
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "Build with ATHLTH Coach", norwegian: "Bygg med ATHLTH Coach"), systemImage: "sparkles")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("athlth-quick-strength-coach")
 
                     Text(ATHLTHLocalization.choose(
                         english: "Make it yours",

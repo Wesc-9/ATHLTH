@@ -63,3 +63,7 @@ Policy version: 2026.12.v5. Scope: general exercise planning for adults, not dia
 
 - The same coarse movement classifier now serves plan composition, Coach chat and unrestricted strength competition suggestions. Classification by name and primary muscles is heuristic, not a verified joint-load taxonomy. Competition-specific catalog and metric rules remain authoritative; personal history is not used for competitive selection.
 - Chat's local workout factory reuses evidence-bounded running and strength prescriptions, checks estimated executable duration, and uses only consented history. It does not infer a weight increase or transmit additional health data. Quick Train, detailed biomechanical analysis and independent review remain open.
+
+## Shared Quick Train editor entry
+
+- The existing iPad workbench Coach sheet is now presented by the common workout editor on phone and tablet. Quick run/walk/strength entry shortcuts open the same editor and explicit Coach intake, not a separate recorder. Existing route and plan-linked start paths are preserved. Focus is limited by the current activity; running proposals inherit the editor environment. Consent-gated local evidence and duration estimates are shared with Coach chat. Existing draft restoration takes precedence over auto-opening the sheet. User reviews and inserts the recipe before normal device launch.

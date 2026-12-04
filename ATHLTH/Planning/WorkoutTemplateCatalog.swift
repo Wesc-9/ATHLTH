@@ -4911,6 +4911,7 @@ struct WorkoutTemplateBuilderView: View {
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @EnvironmentObject private var settings: AppSettingsStore
     @EnvironmentObject private var strengthHistoryStore: StrengthWorkoutStore
+    @EnvironmentObject private var coachHealthStore: HealthKitManager
 
     @State private var title = ""
     @State private var blocks: [WorkoutTemplateBlock] = []
@@ -6346,7 +6347,13 @@ struct WorkoutTemplateBuilderView: View {
                     }
                 } else if !initialQuickAddConsumed, let initialQuickAdd {
                     initialQuickAddConsumed = true
-                    if initialQuickAdd == "exercise" && isPlannedWorkout {
+                    if initialQuickAdd == "coach" {
+                        Task { @MainActor in
+                            await Task.yield()
+                            guard draftActive else { return }
+                            openWorkbenchCoach()
+                        }
+                    } else if initialQuickAdd == "exercise" && isPlannedWorkout {
                         // Present the shared library only after the Studio
                         // sheet has actually entered its view hierarchy.
                         Task { @MainActor in
@@ -6692,9 +6699,6 @@ struct WorkoutTemplateBuilderView: View {
                 if old == nil { workbenchHistory.reset(to: recipe) }
                 else { workbenchHistory.record(recipe) }
             }
-            .sheet(isPresented: $showingWorkbenchCoach) {
-                workbenchCoachSheet
-            }
             .onChange(of: session.profile.userID) { _, _ in
                 resetWorkbenchTransientState()
             }
@@ -6881,6 +6885,15 @@ struct WorkoutTemplateBuilderView: View {
         persistWorkoutDraft()
     }
 
+    private var workbenchCoachFocuses: [ATHLTHCoachChatWorkoutIntake.Focus] {
+        switch initialActivity {
+        case .running: return [.running]
+        case .walking: return [.walking]
+        case .strength: return ATHLTHCoachChatWorkoutIntake.Focus.allCases.filter { $0 != .running && $0 != .walking }
+        default: return ATHLTHCoachChatWorkoutIntake.Focus.allCases
+        }
+    }
+
     private func openWorkbenchCoach() {
         guard session.signedIn else {
             actionNotice = tr("Sign in to use Coach.", "Logg inn for å bruke Coach.")
@@ -6910,8 +6923,9 @@ struct WorkoutTemplateBuilderView: View {
                             .textFieldStyle(.roundedBorder)
                         Button(tr("Use description", "Bruk beskrivelsen")) {
                             var intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: workbenchCoachPrompt)
-                            if initialActivity == .running { intake.focus = .running }
-                            if initialActivity == .walking { intake.focus = .walking }
+                            if !workbenchCoachFocuses.contains(intake.focus) {
+                                intake.focus = workbenchCoachFocuses.first ?? .fullBody
+                            }
                             workbenchCoachIntake = intake
                         }
                         .buttonStyle(.bordered)
@@ -6920,7 +6934,7 @@ struct WorkoutTemplateBuilderView: View {
                                 "Coach tolker støttede valg for fokus, varighet og treningssted. Kontroller dem nedenfor før du lager forslag."))
                             .font(.caption).foregroundStyle(.secondary)
                         Picker(tr("Focus", "Fokus"), selection: $workbenchCoachIntake.focus) {
-                            ForEach(ATHLTHCoachChatWorkoutIntake.Focus.allCases, id: \.self) {
+                            ForEach(workbenchCoachFocuses, id: \.self) {
                                 Text($0.title).tag($0)
                             }
                         }
@@ -6948,9 +6962,13 @@ struct WorkoutTemplateBuilderView: View {
                             guard session.signedIn, session.profile.userID == workbenchCoachOwner else { return }
                             var intake = workbenchCoachIntake
                             if intake.focus == .running || intake.focus == .walking { intake.alternatives = 1 }
+                            let historyAllowed = CoachHistoryPermission.isEnabled(userID: session.profile.userID)
+                            let evidence = historyAllowed
+                                ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: coachHealthStore.workouts) : [:]
                             workbenchCoachDrafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(
                                 intake, library: exerciseLibrary.selectableExercises,
-                                history: strengthHistoryStore.workoutHistory
+                                history: historyAllowed ? strengthHistoryStore.workoutHistory : [],
+                                aerobicEvidence: evidence
                             )
                             workbenchCoachNotice = workbenchCoachDrafts.isEmpty
                                 ? tr("No matching workout. Adjust the choices.", "Fant ingen passende økt. Endre valgene.") : nil
@@ -6973,6 +6991,10 @@ struct WorkoutTemplateBuilderView: View {
                     ForEach(workbenchCoachDrafts) { draft in
                         VStack(alignment: .leading, spacing: 9) {
                             Text(draft.workout.title).font(.title3.weight(.semibold))
+                            if let minutes = draft.workout.durationMinutes {
+                                Text(tr("Estimated", "Estimert") + " \(minutes) min")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                             ForEach(Array(draft.workout.resolvedWorkoutBlocks.enumerated()), id: \.offset) { item in
                                 Text(ATHLTHWorkoutNameSuggestion.displayStepTitle(item.element))
                                     .font(.subheadline)
@@ -6990,7 +7012,19 @@ struct WorkoutTemplateBuilderView: View {
                                     return
                                 }
                                 let before = blocks
-                                appendSavedWorkout(draft.workout)
+                                var workout = draft.workout
+                                if initialActivity == .running {
+                                    workout = ATHLTHQuickRunTimelineAdapter.withEnvironment(workout, environment: studioBasicRunEnvironment)
+                                }
+                                if let issue = onValidateSave?(workout) {
+                                    workbenchCoachNotice = issue
+                                    return
+                                }
+                                appendSavedWorkout(workout)
+                                if before.isEmpty, !blocks.isEmpty, title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    title = workout.title
+                                    persistWorkoutDraft()
+                                }
                                 if before != blocks {
                                     showingWorkbenchCoach = false
                                 } else {
@@ -7229,6 +7263,13 @@ struct WorkoutTemplateBuilderView: View {
                         durationSettings
                         timeline
                     }
+                    if !usesDirectTrainTogetherSetup && onSaveSharedRevision == nil &&
+                        onFinalizeSharedWorkout == nil && session.signedIn {
+                        workbenchAction(tr("Build with ATHLTH Coach", "Bygg med ATHLTH Coach"), symbol: "sparkles") {
+                            openWorkbenchCoach()
+                        }
+                        .accessibilityIdentifier("athlth-studio-universal-coach")
+                    }
                     if !compactPlanWorkoutSettings && !usesDirectTrainTogetherSetup && quickStartFooter == nil {
                         if isPlannedWorkout && !studioAdvanced {
                             AnyView(workoutExtrasMenu)
@@ -7268,6 +7309,23 @@ struct WorkoutTemplateBuilderView: View {
 
     private var editorWithPresentation: AnyView {
         AnyView(editorScrollContent
+            .sheet(isPresented: $showingWorkbenchCoach) {
+                workbenchCoachSheet
+            }
+            .onChange(of: session.profile.userID) { _, _ in
+                showingWorkbenchCoach = false
+                workbenchCoachOwner = nil
+                workbenchCoachDrafts = []
+                workbenchCoachPrompt = ""
+            }
+            .onChange(of: session.signedIn) { _, signedIn in
+                if !signedIn {
+                    showingWorkbenchCoach = false
+                    workbenchCoachOwner = nil
+                    workbenchCoachDrafts = []
+                    workbenchCoachPrompt = ""
+                }
+            }
             .disabled(quickStartBusy)
             // Mode choice belongs to the shared workout editor rather than
             // either Basic or Advanced content. Keep it pinned while scrolling
