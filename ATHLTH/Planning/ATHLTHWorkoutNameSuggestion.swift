@@ -100,6 +100,28 @@ enum ATHLTHWorkoutNameSuggestion {
             )
         }
         if let activityTitle = cardioPhaseTitle(block) { return activityTitle }
+        // Recipes store the original exercise reference and title, not a
+        // language-specific copy. Resolve the display name on every locale
+        // change; do not rename the saved exercise or change its identity.
+        if block.kind == .exercise, ATHLTHLocalization.isNorwegian {
+            if let reviewed = NorwegianExerciseText.name(for: block.exerciseSlug),
+               !reviewed.isEmpty {
+                return reviewed
+            }
+            let key = block.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            switch key {
+            case "knee armhevings", "knee push-up", "knee push-ups", "knee push up", "knee push ups":
+                return "Armheving på knær"
+            case "ball pike", "stability ball pike", "swiss ball pike":
+                return "Pike med treningsball"
+            case "hack knebøy", "hack squat":
+                return "Hackknebøy"
+            default:
+                if block.exerciseSlug != nil {
+                    return ATHLTHExerciseNameLocalization.norwegianName(for: block.title)
+                }
+            }
+        }
         // Older imported/existing recipes can contain an English default,
         // even when the app is now displayed in Norwegian.
         switch block.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
