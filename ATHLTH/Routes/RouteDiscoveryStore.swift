@@ -392,6 +392,8 @@ final class RouteDiscoveryStore: ObservableObject {
     private var lastRefreshAt: Date?
     private var lastNearbyRefreshAt: Date?
     private var lastNearbyCenter: CLLocation?
+    private var nearbyGeneration: UInt64 = 0
+    private var viewportTask: Task<Void, Never>?
 
     init(
         service: SupabaseRouteDiscoveryService =
@@ -449,35 +451,19 @@ final class RouteDiscoveryStore: ObservableObject {
             return
         }
 
-        if isLoadingNearby {
-            // A tab switch can cancel one view task while the next starts.
-            // Do not discard the new tab's initial request as a duplicate.
-            for _ in 0..<80 {
-                guard !Task.isCancelled else { return }
-                guard isLoadingNearby else { break }
-                do {
-                    try await Task.sleep(for: .milliseconds(250))
-                } catch { return }
-            }
-            guard !isLoadingNearby, !Task.isCancelled else { return }
-            if !force,
-               !localRoutes.isEmpty,
-               let lastNearbyRefreshAt,
-               let lastNearbyCenter,
-               Date().timeIntervalSince(lastNearbyRefreshAt) < 180,
-               location.distance(from: lastNearbyCenter) < 1_500 {
-                return
-            }
-        }
+        // Home is lower priority than a deliberate Explore viewport search.
+        guard !isLoadingNearby else { return }
+        nearbyGeneration &+= 1
+        let generation = nearbyGeneration
         isLoadingNearby = true
-        defer { isLoadingNearby = false }
+        defer { if nearbyGeneration == generation { isLoadingNearby = false } }
 
         do {
             let found = try await service.loadDiscoverableRoutes(
                 near: location,
                 radiusKilometers: radiusKilometers
             )
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, nearbyGeneration == generation else { return }
             localRoutes = found
             lastNearbyCenter = location
             lastNearbyRefreshAt = Date()
@@ -486,7 +472,7 @@ final class RouteDiscoveryStore: ObservableObject {
             return
         } catch {
             guard !Task.isCancelled else { return }
-            if localRoutes.isEmpty && routes.isEmpty {
+            if nearbyGeneration == generation, localRoutes.isEmpty && routes.isEmpty {
                 errorMessage = error.localizedDescription
             }
         }
@@ -498,32 +484,36 @@ final class RouteDiscoveryStore: ObservableObject {
         _ region: MKCoordinateRegion
     ) async {
         guard RouteDiscoveryRegionBounds(region: region) != nil else { return }
-        if isLoadingNearby {
-            // A legacy location query started before the map appeared
-            // should never make the explicit viewport search a no-op.
-            for _ in 0..<100 {
-                if !isLoadingNearby || Task.isCancelled { break }
-                do {
-                    try await Task.sleep(for: .milliseconds(250))
-                } catch { return }
-            }
-            guard !isLoadingNearby, !Task.isCancelled else { return }
-        }
+        nearbyGeneration &+= 1
+        let generation = nearbyGeneration
+        viewportTask?.cancel()
         isLoadingNearby = true
-        defer { isLoadingNearby = false }
-
-        do {
-            let found = try await service.loadDiscoverableRoutes(in: region)
-            guard !Task.isCancelled else { return }
-            localRoutes = found
-            errorMessage = nil
-        } catch is CancellationError {
-            return
-        } catch {
-            guard !Task.isCancelled else { return }
-            localRoutes = []
-            errorMessage = error.localizedDescription
+        let task = Task { @MainActor in
+            defer {
+                if nearbyGeneration == generation { isLoadingNearby = false }
+            }
+            do {
+                let found = try await service.loadDiscoverableRoutes(in: region)
+                guard !Task.isCancelled, nearbyGeneration == generation else { return }
+                localRoutes = found
+                lastNearbyRefreshAt = nil
+                lastNearbyCenter = nil
+                errorMessage = nil
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, nearbyGeneration == generation else { return }
+                // Leave the previous usable viewport on screen during errors.
+                errorMessage = error.localizedDescription
+            }
         }
+        viewportTask = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        if nearbyGeneration == generation { viewportTask = nil }
     }
 
     func search(_ query: String) async {
