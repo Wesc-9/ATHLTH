@@ -1314,102 +1314,138 @@ struct ATHLTHiPadStudioRootView: View {
     @inline(never)
     private func makeStudioPage() -> AnyView {
         switch selection {
-        case .overview:
-            return AnyView(ATHLTHStudioEditorialDashboardView(
-                onInspect: inspect,
-                onOpenPlanner: { openStudio(.planner) },
-                onOpenPlanSync: { showingPlanSync = true },
-                onOpenInsights: { openStudio(.insights) },
-                onOpenSettings: { openStudio(.settings) },
-                onOpenCommunity: { tab in
-                    openCommunity(tab)
-                },
-                onOpenClubs: { openSidebarPage(.clubs) },
-                onOpenCompetition: { openSidebarPage(.arena) },
-                onOpenTrainTogether: {
-                    openSidebarPage(.trainTogether)
-                },
-                onOpenWorkoutLibrary: { openPersonalLibrary(.workouts) },
-                onOpenCoach: { openStudio(.coach) },
-                onOpenNotifications: {
-                    openSidebarPage(.notifications)
-                },
-                onOpenWorkout: { entry in
-                    if entry.planID != nil { selectedCalendarPlanOverview = entry }
-                    else { selectedStandaloneWorkout = entry.workout }
-                },
-                onStartWorkout: { entry in
-                    openStudioWorkoutStart(entry)
-                },
-                onSendToWatch: { entry in
-                    relayStudioWorkout(entry, device: .appleWatch)
-                },
-                onStartAfter: { entry, seconds in
-                    guard let planID = entry.planID else { return }
-                    trainRequest = .startPlannedWorkoutAfter(
-                        planID: planID, workoutID: entry.workout.id,
-                        seconds: seconds
-                    )
-                    showingTrain = true
-                },
-                focusedPlanningDate: $focusedPlanningDate,
-                selectedDate: $selectedHomeWeekDate,
-                scrollToTopRequest: homeScrollRequest
-            ))
-        case .train:
-            return AnyView(ATHLTHTrainView(
-                navigationRequest: .constant(nil),
-                isActive: true,
-                deferInitialDashboard: true,
-                studioLanding: true,
-                onStudioPlanWorkout: {
-                    openStudio(.overview)
-                    planFromWeekDay(.now)
-                },
-                onStudioTrainTogether: { openSidebarPage(.trainTogether) }
-            )
-            .environment(\.athlthStudioFullscreenEditing, true)
-            .athlthStablePresentationBoundary())
-        case .planner:
-            return AnyView(ATHLTHStudioPlannerView(
-                onStartWorkout: { planID, workoutID in
-                    trainRequest = .startPlannedWorkout(
-                        planID: planID, workoutID: workoutID
-                    )
-                    showingTrain = true
-                },
-                onSendToWatch: { planID, workoutID in
-                    trainRequest = .sendPlannedWorkoutToWatch(
-                        planID: planID, workoutID: workoutID
-                    )
-                    showingTrain = true
-                },
-                onStartAfter: { planID, workoutID, seconds in
-                    trainRequest = .startPlannedWorkoutAfter(
-                        planID: planID, workoutID: workoutID, seconds: seconds
-                    )
-                    showingTrain = true
-                },
-                onOpenCoach: { openStudio(.coach) }
-            ))
-        case .insights:
-            return AnyView(ATHLTHStudioInsightsView(onOpenCoach: { openStudio(.coach) }))
-        case .history:
-            return AnyView(ATHLTHStudioHistoryView(onInspect: inspect))
-        case .explore:
-            // Same map, filters, previews and workout actions as iPhone;
-            // Studio supplies the existing detail navigation stack.
-            return AnyView(ATHLTHExploreView(embeddedInStudio: true)
-                .environment(\.athlthStudioFullscreenEditing, true)
-                .accessibilityIdentifier("athlth-ipad-shared-explore"))
-        case .community:
-            return AnyView(ATHLTHCommunityV5View(initialTab: communityTab)
-                .id(communityTab))
-        case .coach:
-            return AnyView(ATHLTHiPadCoachWorkspaceView())
-        case .settings:
-            return AnyView(ATHLTHSettingsView())
+        case .overview: return makeOverviewPage()
+        case .train: return makeTrainPage()
+        case .planner: return makePlannerPage()
+        case .insights: return makeInsightsPage()
+        case .history: return makeHistoryPage()
+        case .explore: return makeExplorePage()
+        case .community: return makeCommunityPage()
+        case .coach: return makeCoachPage()
+        case .settings: return makeSettingsPage()
         }
+    }
+
+    @inline(never)
+    private func makeOverviewPage() -> AnyView {
+        return AnyView(ATHLTHStudioEditorialDashboardView(
+            onInspect: inspect,
+            onOpenPlanner: { openStudio(.planner) },
+            onOpenPlanSync: { showingPlanSync = true },
+            onOpenInsights: { openStudio(.insights) },
+            onOpenSettings: { openStudio(.settings) },
+            onOpenCommunity: { tab in
+                openCommunity(tab)
+            },
+            onOpenClubs: { openSidebarPage(.clubs) },
+            onOpenCompetition: { openSidebarPage(.arena) },
+            onOpenTrainTogether: {
+                openSidebarPage(.trainTogether)
+            },
+            onOpenWorkoutLibrary: { openPersonalLibrary(.workouts) },
+            onOpenCoach: { openStudio(.coach) },
+            onOpenNotifications: {
+                openSidebarPage(.notifications)
+            },
+            onOpenWorkout: { entry in
+                if entry.planID != nil { selectedCalendarPlanOverview = entry }
+                else { selectedStandaloneWorkout = entry.workout }
+            },
+            onStartWorkout: { entry in
+                openStudioWorkoutStart(entry)
+            },
+            onSendToWatch: { entry in
+                relayStudioWorkout(entry, device: .appleWatch)
+            },
+            onStartAfter: { entry, seconds in
+                guard let planID = entry.planID else { return }
+                trainRequest = .startPlannedWorkoutAfter(
+                    planID: planID, workoutID: entry.workout.id,
+                    seconds: seconds
+                )
+                showingTrain = true
+            },
+            focusedPlanningDate: $focusedPlanningDate,
+            selectedDate: $selectedHomeWeekDate,
+            scrollToTopRequest: homeScrollRequest
+        ))
+    }
+
+    @inline(never)
+    private func makeTrainPage() -> AnyView {
+        return AnyView(ATHLTHTrainView(
+            navigationRequest: .constant(nil),
+            isActive: true,
+            deferInitialDashboard: true,
+            studioLanding: true,
+            onStudioPlanWorkout: {
+                openStudio(.overview)
+                planFromWeekDay(.now)
+            },
+            onStudioTrainTogether: { openSidebarPage(.trainTogether) }
+        )
+        .environment(\.athlthStudioFullscreenEditing, true)
+        .athlthStablePresentationBoundary())
+    }
+
+    @inline(never)
+    private func makePlannerPage() -> AnyView {
+        return AnyView(ATHLTHStudioPlannerView(
+            onStartWorkout: { planID, workoutID in
+                trainRequest = .startPlannedWorkout(
+                    planID: planID, workoutID: workoutID
+                )
+                showingTrain = true
+            },
+            onSendToWatch: { planID, workoutID in
+                trainRequest = .sendPlannedWorkoutToWatch(
+                    planID: planID, workoutID: workoutID
+                )
+                showingTrain = true
+            },
+            onStartAfter: { planID, workoutID, seconds in
+                trainRequest = .startPlannedWorkoutAfter(
+                    planID: planID, workoutID: workoutID, seconds: seconds
+                )
+                showingTrain = true
+            },
+            onOpenCoach: { openStudio(.coach) }
+        ))
+    }
+
+    @inline(never)
+    private func makeInsightsPage() -> AnyView {
+        return AnyView(ATHLTHStudioInsightsView(onOpenCoach: { openStudio(.coach) }))
+    }
+
+    @inline(never)
+    private func makeHistoryPage() -> AnyView {
+        return AnyView(ATHLTHStudioHistoryView(onInspect: inspect))
+    }
+
+    @inline(never)
+    private func makeExplorePage() -> AnyView {
+        // Same map, filters, previews and workout actions as iPhone;
+        // Studio supplies the existing detail navigation stack.
+        return AnyView(ATHLTHExploreView(embeddedInStudio: true)
+            .environment(\.athlthStudioFullscreenEditing, true)
+            .accessibilityIdentifier("athlth-ipad-shared-explore"))
+    }
+
+    @inline(never)
+    private func makeCommunityPage() -> AnyView {
+        return AnyView(ATHLTHCommunityV5View(initialTab: communityTab)
+            .id(communityTab))
+    }
+
+    @inline(never)
+    private func makeCoachPage() -> AnyView {
+        return AnyView(ATHLTHiPadCoachWorkspaceView())
+    }
+
+    @inline(never)
+    private func makeSettingsPage() -> AnyView {
+        return AnyView(ATHLTHSettingsView())
     }
 
     /// iPad scene restoration is intentionally per-window. A signed-out or
