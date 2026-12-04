@@ -428,6 +428,13 @@ private enum ExploreMapLayer: String, CaseIterable, Identifiable {
     }
 }
 
+private struct ExploreRouteCardMetrics {
+    let shape: ATHLTHRouteDetailsPolicy.Shape
+    let elevation: ATHLTHRouteMiniElevationPolicy.Summary
+    let surface: String
+    let estimates: (walk: TimeInterval, run: TimeInterval)?
+}
+
 private struct ExploreRouteRanking: Decodable {
     struct Group: Decodable {
         let overall: [RouteAttemptRecord]
@@ -1026,6 +1033,8 @@ struct AroundYouExploreView: View {
     @State private var reverseSelectedRoute = false
     @State private var routePreviewAreas: [UUID: String] = [:]
     @State private var routeTerrainRevision = UUID()
+    @State private var routeCardRevision = UUID()
+    @State private var routeCardMemo = ExploreRouteRevisionMemo<ExploreRouteCardMetrics>()
     @State private var routeTerrainLoading = false
     @State private var routePresentationCache = AroundYouRoutePresentationCache()
     @State private var routeCatalogRevision: UInt64 = 0
@@ -1491,6 +1500,7 @@ struct AroundYouExploreView: View {
 
                 }
                 .mapStyle(is3DMapEnabled && mapLayer == .standard ? .standard(elevation: .realistic) : mapLayer.style)
+                .accessibilityIdentifier("athlth-explore-map")
                 // Keep the map behind Dynamic Island, not its controls.
                 .ignoresSafeArea(
                     .container,
@@ -1756,6 +1766,8 @@ struct AroundYouExploreView: View {
             routeCatalogRevision &+= 1
             selectedRoute = nil
             selectedGeometry = nil
+            routeCardMemo.clear()
+            routePreviewAreas.removeAll()
             selectedRouteIsOverview = false
             selectedGeometryTask?.cancel()
             ranking = nil
@@ -2569,6 +2581,7 @@ struct AroundYouExploreView: View {
     ) {
         selectedEvent = nil
         selectedPublicWorkout = nil
+        routeCardRevision = UUID()
         selectedRouteIsOverview = !fullyLoaded &&
             !session.savedRoutes.contains(where: { $0.id == route.id && $0.coordinates == route.coordinates }) &&
             routeDiscovery.localRoutes.contains(where: {
@@ -2683,22 +2696,22 @@ struct AroundYouExploreView: View {
         let personalTopThree = group?.personal ?? []
         let saved = isRouteSaved(route)
         let creator = creatorProfile(for: route)
-        let shape = ATHLTHRouteDetailsPolicy.shape(route)
-        // Compute once for the selected route card. Keep published trail
-        // elevation/difficulty separate from the map's visual basemap.
-        let publishedElevation = publicTrailDiscovery.trails.first {
-            $0.id == route.id || $0.id == route.sharedSourceRouteID
+        let metrics = routeCardMemo.value(for: "\(route.id)|\(routeCardRevision)|\(routeCatalogRevision)|\(routeTerrainRevision)") {
+            let published = publicTrailDiscovery.trails.first { $0.id == route.id || $0.id == route.sharedSourceRouteID }
+            let measured = ATHLTHRouteMiniElevationPolicy.summary(for: route, published: published)
+            let elevation = measured.ascentMeters == nil
+                ? (ATHLTHRouteTerrainElevation.cached(route).flatMap {
+                    ATHLTHRouteMiniElevationPolicy.terrainSummary($0, difficulty: measured.difficulty)
+                } ?? measured)
+                : measured
+            return ExploreRouteCardMetrics(shape: ATHLTHRouteDetailsPolicy.shape(route),
+                elevation: elevation,
+                surface: ATHLTHExploreRouteMapPolicy.surfaceLabel(percentages: route.surfacePercentages, publishedSummary: published?.surfaceSummary),
+                estimates: ATHLTHExploreRouteMapPolicy.estimatedTimes(distanceKilometers: route.distanceKilometers,
+                    publicWalkSeconds: published?.estimatedWalkSeconds, publicRunSeconds: published?.estimatedRunSeconds))
         }
-        let measuredElevation = ATHLTHRouteMiniElevationPolicy.summary(
-            for: route, published: publishedElevation
-        )
-        // Reading the revision invalidates this preview when terrain arrives.
-        let _ = routeTerrainRevision
-        let elevation = measuredElevation.ascentMeters == nil
-            ? (ATHLTHRouteTerrainElevation.cached(route).flatMap {
-                ATHLTHRouteMiniElevationPolicy.terrainSummary($0, difficulty: measuredElevation.difficulty)
-            } ?? measuredElevation)
-            : measuredElevation
+        let shape = metrics.shape
+        let elevation = metrics.elevation
 
         return VStack(
             alignment: .leading,
@@ -2831,7 +2844,7 @@ struct AroundYouExploreView: View {
                 )
 
                 if let distance =
-                    distanceToRouteStart(routeForWorkout(route)) {
+                    distanceToRouteStart(route, reversed: reverseSelectedRoute) {
                     previewMetric(
                         value: distance,
                         icon: "location.fill"
@@ -2862,7 +2875,7 @@ struct AroundYouExploreView: View {
                             (routeTerrainLoading ? ATHLTHLocalization.choose(english: "Loading elevation…", norwegian: "Henter høyde…") :
                                 ATHLTHLocalization.choose(english: "Elevation unknown", norwegian: "Høyde ukjent")))
                         Text("·")
-                        Text(routePreviewSurface(for: route))
+                        Text(metrics.surface)
                     }
                     .font(.caption2.weight(.medium))
                     .fixedSize(horizontal: true, vertical: false)
@@ -2870,7 +2883,7 @@ struct AroundYouExploreView: View {
 
                 // Distinct walking/running times, never the one ambiguous
                 // expectedTravelTimeSeconds from the old map card.
-                if let estimates = routePreviewEstimates(for: route) {
+                if let estimates = metrics.estimates {
                     HStack(spacing: 8) {
                         Label(
                             "Gå · ~" + routeEstimatedMinutes(estimates.walk),
@@ -3213,6 +3226,7 @@ struct AroundYouExploreView: View {
         guard let mark = try? await geocoder.reverseGeocodeLocation(location).first,
               !Task.isCancelled else { return }
         if let area = mark.subAdministrativeArea ?? mark.locality, !area.isEmpty {
+            if routePreviewAreas.count >= 128 { routePreviewAreas.removeAll(keepingCapacity: true) }
             routePreviewAreas[route.id] = area
         }
     }
@@ -3444,12 +3458,11 @@ struct AroundYouExploreView: View {
     }
 
     private func distanceToRouteStart(
-        _ route: TrainingRoute
+        _ route: TrainingRoute, reversed: Bool = false
     ) -> String? {
         guard let userLocation =
                 locationStore.location,
-              let first =
-                route.coordinates.first
+              let first = reversed ? route.coordinates.last : route.coordinates.first
         else {
             return nil
         }
