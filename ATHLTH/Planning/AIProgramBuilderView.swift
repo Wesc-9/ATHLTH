@@ -147,6 +147,7 @@ struct AIProgramBuilderView: View {
     @State private var standaloneShowsAllModes = false
     @State private var showEquipmentExclusions = false
     @State private var showInjuryDetails = false
+    @State private var endurancePreference: ATHLTHUniversalCoachPolicy.EndurancePreference = .automatic
     @State private var includeCooldownJog = false
     @State private var includeStretching = false
     @State private var standaloneBikeConfirmed = false
@@ -212,6 +213,7 @@ struct AIProgramBuilderView: View {
         let goalIDs: Set<UUID>
         let stage: CoachJourneyStage
         let preview: AIProgramDraft?
+        let endurancePreference: ATHLTHUniversalCoachPolicy.EndurancePreference
         let cooldownJog: Bool
         let stretching: Bool
         let equipmentExpanded: Bool
@@ -232,7 +234,7 @@ struct AIProgramBuilderView: View {
         guard isSingleWorkout else { return nil }
         return SingleCoachCheckpoint(intake: standaloneIntake, notes: coachFocusNotes,
             goalIDs: selectedGoalIDs, stage: coachJourneyStage == .generating ? .intake : coachJourneyStage,
-            preview: preview, cooldownJog: includeCooldownJog, stretching: includeStretching,
+            preview: preview, endurancePreference: endurancePreference, cooldownJog: includeCooldownJog, stretching: includeStretching,
             equipmentExpanded: showEquipmentExclusions, injuryExpanded: showInjuryDetails)
     }
 
@@ -248,6 +250,7 @@ struct AIProgramBuilderView: View {
         standaloneIntake = saved.intake
         coachFocusNotes = saved.notes
         selectedGoalIDs = saved.goalIDs
+        endurancePreference = saved.endurancePreference
         includeCooldownJog = saved.cooldownJog
         includeStretching = saved.stretching
         showEquipmentExclusions = saved.equipmentExpanded
@@ -362,7 +365,7 @@ struct AIProgramBuilderView: View {
             !intake.availableDays.isEmpty || intake.sessionDurationMinutes != nil ||
             intake.coachChoosesDuration || !intake.varyWeeks || !intake.locations.isEmpty ||
             !intake.equipment.isEmpty || !intake.unavailableEquipment.isEmpty ||
-            intake.method != nil || includeCooldownJog || includeStretching ||
+            intake.method != nil || endurancePreference != .automatic || includeCooldownJog || includeStretching ||
             !intake.injuries.isEmpty || intake.injuryStatus != nil ||
             !intake.injuryNotes.isEmpty || !intake.excludedMovements.isEmpty ||
             !coachFocusNotes.isEmpty || !selectedGoalIDs.isEmpty ||
@@ -468,6 +471,12 @@ struct AIProgramBuilderView: View {
                 // athlete changes injury notes, forbidden movements, or
                 // consent, so old suggestions cannot be accepted unchanged.
                 if isStandaloneCoachJourney, !restoringSingleCoach, preview != nil {
+                    preview = nil
+                    coachJourneyStage = .intake
+                }
+            }
+            .onChange(of: endurancePreference) { _, _ in
+                if isSingleWorkout && !restoringSingleCoach && preview != nil {
                     preview = nil
                     coachJourneyStage = .intake
                 }
@@ -912,6 +921,21 @@ struct AIProgramBuilderView: View {
                         .tint(ATHLTHTrainDesign.bronze)
                         Text(ATHLTHLocalization.choose(english: "A preference, not a requirement. Coach considers your goal and experience.", norwegian: "Et ønske, ikke et krav. Coach vurderer hva som passer målet og erfaringen din."))
                             .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
+                }
+
+                if isSingleWorkout && (standaloneIntake.modeWeights[.running] != nil || standaloneIntake.modeWeights[.walking] != nil) {
+                    Divider()
+                    Text(ATHLTHLocalization.choose(english: "How do you want to train?", norwegian: "Hvordan vil du trene?"))
+                        .font(.subheadline.weight(.semibold))
+                    Text(ATHLTHLocalization.choose(english: "Coach adapts effort to your recent training.", norwegian: "Coach tilpasser belastningen til treningshistorikken din."))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                        ForEach(ATHLTHUniversalCoachPolicy.EndurancePreference.allCases) { preference in
+                            singleCoachTile(preference.title, icon: preference.symbol, selected: endurancePreference == preference) {
+                                endurancePreference = preference
+                            }
+                        }
                     }
                 }
 
@@ -1375,12 +1399,14 @@ struct AIProgramBuilderView: View {
                 coachIntakeCard("figure.cooldown", ATHLTHLocalization.choose(english: "Finish your workout", norwegian: "Avslutning av økten")) {
                     Text(ATHLTHLocalization.choose(english: "Would you like an extra cooldown or stretching?", norwegian: "Ønsker du nedjogging eller uttøying?"))
                         .font(.subheadline.weight(.medium))
-                    if standaloneIntake.modeWeights[.running] != nil {
-                        Toggle(ATHLTHLocalization.choose(english: "Easy cooldown jog", norwegian: "Nedjogging"), isOn: $includeCooldownJog)
-                            .tint(ATHLTHTrainDesign.bronze)
+                    HStack(spacing: 8) {
+                        if standaloneIntake.modeWeights[.running] != nil {
+                            singleCoachTile(ATHLTHLocalization.choose(english: "Cooldown jog", norwegian: "Nedjogging"),
+                                icon: "figure.run", selected: includeCooldownJog) { includeCooldownJog.toggle() }
+                        }
+                        singleCoachTile(ATHLTHLocalization.choose(english: "Stretching", norwegian: "Uttøying"),
+                            icon: "figure.cooldown", selected: includeStretching) { includeStretching.toggle() }
                     }
-                    Toggle(ATHLTHLocalization.choose(english: "Stretching", norwegian: "Uttøying"), isOn: $includeStretching)
-                        .tint(ATHLTHTrainDesign.bronze)
                     Text(ATHLTHLocalization.choose(english: "Coach adapts the ending to the workout and available time.", norwegian: "Coach tilpasser avslutningen til økten og tiden du har."))
                         .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                 }
@@ -1583,6 +1609,25 @@ struct AIProgramBuilderView: View {
         }
     }
 
+    private func singleCoachTile(_ title: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon).font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                Text(title).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if selected { Image(systemName: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.bronze) }
+            }
+            .foregroundStyle(ATHLTHTrainDesign.ink)
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .background(selected ? ATHLTHTrainDesign.paleGold.opacity(0.65) : ATHLTHTrainDesign.canvas, in: RoundedRectangle(cornerRadius: 13))
+            .overlay { RoundedRectangle(cornerRadius: 13).strokeBorder(ATHLTHTrainDesign.bronze.opacity(selected ? 0.55 : 0.12), lineWidth: 0.8) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     private var singleWorkoutOutcomes: some View {
         let icons: [ATHLTHAIProgramIntake.Outcome: String] = [
             .stronger: "dumbbell", .betterFitness: "heart", .buildMuscle: "figure.strengthtraining.traditional",
@@ -1627,6 +1672,31 @@ struct AIProgramBuilderView: View {
             Text(ATHLTHLocalization.choose(english: isSingleWorkout ? "Choose the main activity for this workout." : "Choose one or more activities for your plan.",
                 norwegian: isSingleWorkout ? "Velg hovedaktiviteten for denne økten." : "Velg én eller flere treningsformer for planen."))
                 .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            if isSingleWorkout {
+                HStack(spacing: 8) {
+                    ForEach(visible) { mode in
+                        let chosen = weights[mode] != nil
+                        Button {
+                            standaloneIntake.selectMode(mode, singleWorkout: true)
+                            endurancePreference = .automatic
+                            if mode != .running { includeCooldownJog = false }
+                        } label: {
+                            VStack(spacing: 6) {
+                                Image(systemName: mode.symbol).font(.system(size: 23, weight: .medium))
+                                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                Text(mode == .walking ? ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå") : mode.title)
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.ink)
+                                    .lineLimit(1).minimumScaleFactor(0.75)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 72)
+                            .background(chosen ? ATHLTHTrainDesign.paleGold.opacity(0.65) : ATHLTHTrainDesign.canvas, in: RoundedRectangle(cornerRadius: 15))
+                            .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(ATHLTHTrainDesign.bronze.opacity(chosen ? 0.7 : 0.15), lineWidth: 0.8) }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(chosen ? .isSelected : [])
+                    }
+                }
+            } else {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) {
                 ForEach(visible) { mode in
                     let chosen = weights[mode] != nil
@@ -1647,6 +1717,7 @@ struct AIProgramBuilderView: View {
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
+            }
             }
             if !isSingleWorkout {
             Button {
@@ -1945,7 +2016,7 @@ struct AIProgramBuilderView: View {
             content()
         }
         .padding(17)
-        .background(.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 21))
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 21))
         .overlay {
             RoundedRectangle(cornerRadius: 21)
                 .strokeBorder(ATHLTHPlanDesign.outline.opacity(0.65), lineWidth: 0.7)
@@ -3301,7 +3372,11 @@ struct AIProgramBuilderView: View {
                 bikeEquipmentConfirmed: isStandaloneCoachJourney && standaloneBikeConfirmed,
                 singleWorkoutTraditionalOnly: isSingleWorkout && standaloneIntake.method == .traditional,
                 singleWorkoutCooldownJog: isSingleWorkout && standaloneIntake.modeWeights[.running] != nil && includeCooldownJog,
-                singleWorkoutStretching: isSingleWorkout && includeStretching)
+                singleWorkoutStretching: isSingleWorkout && includeStretching,
+                composeSingleWorkout: isSingleWorkout,
+                selectedMuscleGroups: isSingleWorkout ? standaloneIntake.muscleGroups : [],
+                endurancePreference: isSingleWorkout ? endurancePreference : .automatic,
+                singleWorkoutIndoors: isSingleWorkout ? !standaloneIntake.locations.contains(.outdoors) : nil)
             guard session.signedIn, session.profile.userID == requestOwnerID else { return }
             // AI may propose something on a weekday the user already
             // detailed manually. Overlay the authoritative Studio workout
