@@ -208,6 +208,17 @@ struct ATHLTHAIProgramIntake: Equatable {
             modeWeights[.strength] != nil || modeWeights[.circuit] != nil
     }
 
+    static let singleWorkoutActivityChoices: [ATHLTHCoachMode] = [.walking, .running, .strength]
+
+    /// The single workout has one training location. Home equipment is
+    /// scoped to Home and must never restrict a later gym/outdoor recipe.
+    mutating func selectSingleWorkoutLocation(_ location: Location) {
+        locations = locations.contains(location) ? [] : [location]
+        if !locations.contains(.home) { equipment.removeAll() }
+        otherEquipment = ""
+        outdoorSharePercent = nil
+    }
+
     mutating func selectMode(_ mode: ATHLTHCoachMode, singleWorkout: Bool) {
         if singleWorkout {
             modeWeights = modeWeights[mode] != nil ? [:] : [mode: 100]
