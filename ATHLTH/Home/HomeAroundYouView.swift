@@ -1,5 +1,6 @@
 @preconcurrency import CoreLocation
 import MapKit
+import Supabase
 import SwiftUI
 import UIKit
 
@@ -375,6 +376,18 @@ private enum ExploreMapLayer: String, CaseIterable, Identifiable {
         case .terrain: return .standard(elevation: .realistic)
         case .satellite: return .hybrid(elevation: .realistic)
         }
+    }
+}
+
+private struct ExploreRoutePopularity: Decodable {
+    let routeID: UUID
+    let totalAttempts: Int
+    let weeklyAttempts: Int
+
+    enum CodingKeys: String, CodingKey {
+        case routeID = "route_id"
+        case totalAttempts = "total_attempts"
+        case weeklyAttempts = "weekly_attempts"
     }
 }
 
@@ -960,6 +973,9 @@ struct AroundYouExploreView: View {
     @AppStorage("explore.maxKm") private var customMaximum = 100.0
     @State private var creationMode: ExploreCreationMode?
     @State private var showDiscoveryList = false
+    @State private var routePopularity: [UUID: ExploreRoutePopularity] = [:]
+    @State private var popularityLoading = false
+    @State private var popularityFailed = false
     @State private var discoveryCreationMode: ExploreCreationMode?
     @State private var showFacilities = false
     @State private var showPersonalMap = false
@@ -3603,6 +3619,10 @@ struct AroundYouExploreView: View {
             abs($0.distanceKilometers - target) < abs($1.distanceKilometers - target)
         }
         let linked = exploreLinkedRouteIDs
+        let popular = routes.filter { (routePopularity[$0.id]?.totalAttempts ?? 0) > 0 }
+            .sorted { (routePopularity[$0.id]?.totalAttempts ?? 0) > (routePopularity[$1.id]?.totalAttempts ?? 0) }
+        let weekly = popular.filter { (routePopularity[$0.id]?.weeklyAttempts ?? 0) > 0 }
+            .sorted { (routePopularity[$0.id]?.weeklyAttempts ?? 0) > (routePopularity[$1.id]?.weeklyAttempts ?? 0) }
         let newRoutes = routes.filter { !linked.contains($0.id) && !($0.trainingRoute.sharedSourceRouteID.map { linked.contains($0) } ?? false) }
         return List {
             Section {
@@ -3624,6 +3644,23 @@ struct AroundYouExploreView: View {
                     Text(history.isEmpty ? "Forslag nær 5 km." : "Forslag basert på distansen i dine siste registrerte løpeturer.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                Section("Populært i kartområdet") {
+                    if popularityLoading {
+                        ProgressView()
+                    } else if popularityFailed {
+                        Text("Popularitet kunne ikke lastes.").font(.caption).foregroundStyle(.secondary)
+                    } else if popular.isEmpty {
+                        Text("Ikke nok kvalifiserte forsøk fra forskjellige utøvere ennå.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(Array(popular.prefix(6))) { item in exploreDiscoveryRow(item) }
+                    }
+                }
+                if !weekly.isEmpty {
+                    Section("Populært siste 7 dager") {
+                        ForEach(Array(weekly.prefix(6))) { item in exploreDiscoveryRow(item) }
+                    }
+                }
                 Section("Ikke registrert på iPhone") {
                     ForEach(Array(newRoutes.prefix(10))) { item in exploreDiscoveryRow(item) }
                 }
@@ -3639,8 +3676,31 @@ struct AroundYouExploreView: View {
         }
         .navigationTitle("Oppdag ruter")
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: "\(session.profile.userID)-\(routes.map(\.id.uuidString).sorted().joined(separator: ","))") {
+            await loadExplorePopularity(routes)
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Lukk") { showDiscoveryList = false } }
+        }
+    }
+
+    private func loadExplorePopularity(_ routes: [AroundYouRouteItem]) async {
+        routePopularity = [:]
+        popularityFailed = false
+        let account = session.profile.userID
+        let ids = Array(Set(routes.filter { $0.trainingRoute.visibility == .publicProfile }.map { $0.id.uuidString.lowercased() })).sorted()
+        guard !ids.isEmpty else { popularityLoading = false; return }
+        popularityLoading = true
+        defer { if !Task.isCancelled { popularityLoading = false } }
+        do {
+            let rows: [ExploreRoutePopularity] = try await SupabaseEnvironment.client
+                .rpc("explore_route_popularity", params: ["p_route_ids": ids])
+                .execute().value
+            guard !Task.isCancelled, session.profile.userID == account else { return }
+            routePopularity = Dictionary(rows.map { ($0.routeID, $0) }, uniquingKeysWith: { first, _ in first })
+        } catch {
+            guard !Task.isCancelled, session.profile.userID == account else { return }
+            popularityFailed = true
         }
     }
 
@@ -3655,6 +3715,10 @@ struct AroundYouExploreView: View {
                     Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                     Text("\(item.distanceKilometers, specifier: "%.1f") km · \(ATHLTHRouteDetailsPolicy.shape(item.trainingRoute).label)")
                         .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                    if let stats = routePopularity[item.id] {
+                        Text("\(stats.totalAttempts) kvalifiserte forsøk")
+                            .font(.caption2).foregroundStyle(ATHLTHTheme.accentDeep)
+                    }
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption)
