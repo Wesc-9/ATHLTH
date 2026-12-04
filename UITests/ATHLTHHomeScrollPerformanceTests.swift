@@ -120,6 +120,39 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
     }
 
     @MainActor
+    func testExploreMapPanAndZoomPerformance() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-tab=3"]
+        app.launch()
+        let permissionMonitor = addUIInterruptionMonitor(withDescription: "Map location permission") { alert in
+            let buttons = alert.buttons
+            for label in ["Allow While Using App", "Tillat mens appen er i bruk", "Allow Once", "Tillat én gang", "Don't Allow", "Ikke tillat"] {
+                if buttons[label].exists { buttons[label].tap(); return true }
+            }
+            return false
+        }
+        defer { removeUIInterruptionMonitor(permissionMonitor) }
+        let identified = app.descendants(matching: .any)["athlth-explore-map"].firstMatch
+        let map = identified.waitForExistence(timeout: 30) ? identified : app.maps.firstMatch
+        XCTAssertTrue(map.waitForExistence(timeout: 60))
+        // Resolve an optional location permission before taking measurements.
+        map.tap()
+        XCTAssertTrue(map.isHittable)
+        let options = XCTMeasureOptions()
+        options.iterationCount = 3
+        measure(metrics: [XCTClockMetric(), XCTCPUMetric(application: app),
+                          XCTMemoryMetric(application: app)], options: options) {
+            map.swipeLeft()
+            map.swipeRight()
+            map.pinch(withScale: 1.25, velocity: 1)
+            map.pinch(withScale: 0.8, velocity: -1)
+        }
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertTrue(map.exists)
+    }
+
+    @MainActor
     func testHomeLaunchPerformance() {
         continueAfterFailure = false
         let app = XCUIApplication()
