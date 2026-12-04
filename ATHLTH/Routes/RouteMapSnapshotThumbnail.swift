@@ -831,6 +831,46 @@ enum ATHLTHRoutePreviewCoverStore {
     // No persistent cache of other users' images: visibility can change.
     private static var missing: [RequestKey: Date] = [:]
     private static let ownImages = NSCache<NSString, UIImage>()
+    private static var activeDownloads = 0
+    private static var downloadWaiters: [CheckedContinuation<Void, Never>] = []
+
+    private static func acquireDownload() async {
+        if activeDownloads < 3 {
+            activeDownloads += 1
+            return
+        }
+        await withCheckedContinuation { continuation in
+            downloadWaiters.append(continuation)
+        }
+    }
+
+    private static func releaseDownload() {
+        if downloadWaiters.isEmpty {
+            activeDownloads -= 1
+        } else {
+            downloadWaiters.removeFirst().resume()
+        }
+    }
+
+    private static func decodedThumbnail(_ data: Data) async -> UIImage? {
+        let worker = Task.detached(priority: .utility) { () -> CGImage? in
+            guard !Task.isCancelled,
+                  let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 256,
+                kCGImageSourceShouldCacheImmediately: true
+            ] as CFDictionary)
+        }
+        let image = await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+        guard !Task.isCancelled, let image else { return nil }
+        return UIImage(cgImage: image)
+    }
 
     private static func invalidate(ownerID: UUID, routeID: UUID) {
         for key in Array(flights.keys) where key.owner == ownerID && key.route == routeID {
@@ -869,18 +909,13 @@ enum ATHLTHRoutePreviewCoverStore {
         if let flight = flights[key] { return await flight.task.value }
         let id = UUID()
         let task = Task<UIImage?, Never> { @MainActor in
+            await acquireDownload()
+            defer { releaseDownload() }
             guard !Task.isCancelled,
                   let data = try? await SupabaseEnvironment.client.storage
                     .from("route-covers").download(path: objectPath),
-                  !Task.isCancelled,
-                  let source = CGImageSourceCreateWithData(data as CFData, nil),
-                  let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                      kCGImageSourceCreateThumbnailFromImageAlways: true,
-                      kCGImageSourceCreateThumbnailWithTransform: true,
-                      kCGImageSourceThumbnailMaxPixelSize: 256
-                  ] as CFDictionary)
-            else { return nil }
-            return UIImage(cgImage: thumbnail)
+                  !Task.isCancelled else { return nil }
+            return await decodedThumbnail(data)
         }
         flights[key] = Flight(id: id, task: task)
         let result = await task.value
