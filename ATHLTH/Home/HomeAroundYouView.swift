@@ -992,6 +992,10 @@ struct AroundYouExploreView: View {
     @State private var creationMode: ExploreCreationMode?
     @State private var showDiscoveryList = false
     @State private var routePopularity: [UUID: ExploreRoutePopularity] = [:]
+    @State private var popularityCacheKey: String?
+    @State private var popularityFetchedAt: Date?
+    @State private var discoveryTargetKilometers = 5.0
+    @State private var discoveryTargetReason = "Forslag nær 5 km."
     @State private var popularityLoading = false
     @State private var popularityFailed = false
     @State private var discoveryCreationMode: ExploreCreationMode?
@@ -1675,6 +1679,10 @@ struct AroundYouExploreView: View {
             routeCatalogRevision &+= 1
             selectedRoute = nil
             routePopularity = [:]
+            popularityCacheKey = nil
+            popularityFetchedAt = nil
+            discoveryTargetKilometers = 5
+            discoveryTargetReason = "Forslag nær 5 km."
         }
         .onAppear {
             guard isActive else { return }
@@ -1749,6 +1757,9 @@ struct AroundYouExploreView: View {
             }
         }) {
             NavigationStack { exploreDiscoveryList }
+                .task(id: session.profile.userID) {
+                    prepareDiscoveryRecommendations()
+                }
         }
         .sheet(isPresented: $showFacilities) {
             ExploreTrainingPlacesView(region: visibleRegion)
@@ -3644,9 +3655,7 @@ struct AroundYouExploreView: View {
 
     private var exploreDiscoveryList: some View {
         let routes = mapVisibleRoutes
-        let history = exploreOwnHistory.filter { !$0.walking && $0.distanceMeters > 500 }
-            .sorted { $0.start > $1.start }.prefix(8)
-        let target = history.isEmpty ? 5.0 : history.reduce(0.0) { $0 + $1.distanceMeters / 1000 } / Double(history.count)
+        let target = discoveryTargetKilometers
         let suggested = routes.sorted {
             abs($0.distanceKilometers - target) < abs($1.distanceKilometers - target)
         }
@@ -3673,7 +3682,7 @@ struct AroundYouExploreView: View {
             } else {
                 Section("Forslag til deg") {
                     ForEach(Array(suggested.prefix(6))) { item in exploreDiscoveryRow(item) }
-                    Text(history.isEmpty ? "Forslag nær 5 km." : "Forslag basert på distansen i dine siste registrerte løpeturer.")
+                    Text(discoveryTargetReason)
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Populært i kartområdet") {
@@ -3716,11 +3725,60 @@ struct AroundYouExploreView: View {
         }
     }
 
+    private func prepareDiscoveryRecommendations() {
+        // Called only when the user opens Discover. No extra HealthKit fetch,
+        // route import, location read, or network transfer is performed.
+        let today = Date()
+        var planned = session.activePlan.map { session.plannedSessions(on: today, in: $0) } ?? []
+        planned += session.standalonePlannedSessions.filter {
+            $0.scheduledStart.map { Calendar.current.isDate($0, inSameDayAs: today) } == true
+        }
+        if let workout = planned.first(where: {
+            ($0.kind == .running || $0.kind == .walking) && $0.cancelledAt == nil &&
+            ($0.targetDistanceKilometers.map { $0.isFinite && $0 > 0 } == true ||
+             $0.durationMinutes.map { $0 > 0 } == true)
+        }) {
+            let pace = workout.targetPaceSecondsPerKilometer.flatMap {
+                $0.isFinite && $0 > 0 ? $0 : nil
+            } ?? (workout.kind == .walking ? 720 : 360)
+            discoveryTargetKilometers = workout.targetDistanceKilometers.flatMap {
+                $0.isFinite && $0 > 0 ? $0 : nil
+            } ?? (Double(workout.durationMinutes ?? 30) * 60 / pace)
+            discoveryTargetReason = "Forslag til dagens økt: \(workout.title)."
+            return
+        }
+        let health = settings.appleHealthIntegrationEnabled ? HealthKitManager.shared.workouts : []
+        let healthIDs = Set(health.map(\.id))
+        var seen = Set<UUID>()
+        var samples: [(Date, Double)] = []
+        for workout in health where workout.activity == .running && workout.isIndoor != true {
+            guard seen.insert(workout.id).inserted,
+                  let meters = workout.distanceMeters, meters.isFinite, meters > 500 else { continue }
+            samples.append((workout.startDate, meters))
+        }
+        for workout in exploreOwnHistory where !workout.walking && workout.runEnvironment != .treadmill {
+            guard workout.distanceMeters.isFinite, workout.distanceMeters > 500,
+                  seen.insert(workout.id).inserted,
+                  workout.healthID.map({ !healthIDs.contains($0) }) ?? true else { continue }
+            samples.append((workout.start, workout.distanceMeters))
+        }
+        let recent = samples.sorted { $0.0 > $1.0 }.prefix(8)
+        discoveryTargetKilometers = recent.isEmpty ? 5 : recent.reduce(0.0) { $0 + $1.1 / 1000 } / Double(recent.count)
+        discoveryTargetReason = recent.isEmpty ? "Forslag nær 5 km." :
+            "Forslag basert på nyere løpeturer i tilgjengelig treningshistorikk."
+    }
+
     private func loadExplorePopularity(_ routes: [AroundYouRouteItem]) async {
-        routePopularity = [:]
-        popularityFailed = false
         let account = session.profile.userID
         let ids = Array(Set(routes.filter { $0.trainingRoute.visibility == .publicProfile }.map { $0.id.uuidString.lowercased() })).sorted()
+        let key = account.uuidString + "|" + ids.joined(separator: ",")
+        if key == popularityCacheKey, let date = popularityFetchedAt,
+           Date().timeIntervalSince(date) < 120 {
+            popularityLoading = false
+            return
+        }
+        routePopularity = [:]
+        popularityFailed = false
         guard !ids.isEmpty else { popularityLoading = false; return }
         popularityLoading = true
         defer { if !Task.isCancelled { popularityLoading = false } }
@@ -3730,6 +3788,8 @@ struct AroundYouExploreView: View {
                 .execute().value
             guard !Task.isCancelled, session.profile.userID == account else { return }
             routePopularity = Dictionary(rows.map { ($0.routeID, $0) }, uniquingKeysWith: { first, _ in first })
+            popularityCacheKey = key
+            popularityFetchedAt = Date()
         } catch {
             guard !Task.isCancelled, session.profile.userID == account else { return }
             popularityFailed = true
