@@ -818,6 +818,27 @@ struct GhostReplayRouteThumbnail: View {
 @MainActor
 enum ATHLTHRoutePreviewCoverStore {
     static let didChange = Notification.Name("ATHLTHRoutePreviewCoverDidChange")
+    private struct RequestKey: Hashable {
+        let viewer: UUID
+        let owner: UUID
+        let route: UUID
+    }
+    private struct Flight {
+        let id: UUID
+        let task: Task<UIImage?, Never>
+    }
+    private static var flights: [RequestKey: Flight] = [:]
+    // No persistent cache of other users' images: visibility can change.
+    private static var missing: [RequestKey: Date] = [:]
+    private static let ownImages = NSCache<NSString, UIImage>()
+
+    private static func invalidate(ownerID: UUID, routeID: UUID) {
+        for key in Array(flights.keys) where key.owner == ownerID && key.route == routeID {
+            flights.removeValue(forKey: key)?.task.cancel()
+        }
+        missing = missing.filter { $0.key.owner != ownerID || $0.key.route != routeID }
+        ownImages.removeObject(forKey: path(ownerID: ownerID, routeID: routeID) as NSString)
+    }
 
     private static func path(ownerID: UUID, routeID: UUID) -> String {
         "\(ownerID.uuidString.lowercased())/\(routeID.uuidString.lowercased()).jpg"
@@ -838,12 +859,42 @@ enum ATHLTHRoutePreviewCoverStore {
         return try? Data(contentsOf: file)
     }
 
-    static func image(ownerID: UUID, routeID: UUID) async -> UIImage? {
-        guard let data = try? await SupabaseEnvironment.client.storage
-            .from("route-covers")
-            .download(path: path(ownerID: ownerID, routeID: routeID)),
-              !Task.isCancelled else { return nil }
-        return UIImage(data: data)
+    static func image(viewerID: UUID, ownerID: UUID, routeID: UUID) async -> UIImage? {
+        let key = RequestKey(viewer: viewerID, owner: ownerID, route: routeID)
+        let objectPath = path(ownerID: ownerID, routeID: routeID)
+        if viewerID == ownerID, let image = ownImages.object(forKey: objectPath as NSString) {
+            return image
+        }
+        if let until = missing[key], until > Date() { return nil }
+        if let flight = flights[key] { return await flight.task.value }
+        let id = UUID()
+        let task = Task<UIImage?, Never> { @MainActor in
+            guard !Task.isCancelled,
+                  let data = try? await SupabaseEnvironment.client.storage
+                    .from("route-covers").download(path: objectPath),
+                  !Task.isCancelled,
+                  let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                      kCGImageSourceCreateThumbnailFromImageAlways: true,
+                      kCGImageSourceCreateThumbnailWithTransform: true,
+                      kCGImageSourceThumbnailMaxPixelSize: 256
+                  ] as CFDictionary)
+            else { return nil }
+            return UIImage(cgImage: thumbnail)
+        }
+        flights[key] = Flight(id: id, task: task)
+        let result = await task.value
+        guard flights[key]?.id == id else { return nil }
+        flights.removeValue(forKey: key)
+        if let result, viewerID == ownerID {
+            ownImages.countLimit = 24
+            ownImages.totalCostLimit = 8 * 1024 * 1024
+            ownImages.setObject(result, forKey: objectPath as NSString, cost: Int(result.size.width * result.size.height * 4))
+        } else if result == nil {
+            if missing.count >= 128 { missing.removeAll() }
+            missing[key] = Date().addingTimeInterval(20)
+        }
+        return result
     }
 
     static func save(_ data: Data, accountID: UUID, routeID: UUID) async throws {
@@ -861,7 +912,8 @@ enum ATHLTHRoutePreviewCoverStore {
         if let file = legacyFile(accountID: accountID, routeID: routeID) {
             try? FileManager.default.removeItem(at: file)
         }
-        NotificationCenter.default.post(name: didChange, object: nil)
+        invalidate(ownerID: accountID, routeID: routeID)
+        NotificationCenter.default.post(name: didChange, object: routeID)
     }
 
     static func remove(accountID: UUID, routeID: UUID) async throws {
@@ -871,13 +923,15 @@ enum ATHLTHRoutePreviewCoverStore {
            FileManager.default.fileExists(atPath: file.path) {
             try FileManager.default.removeItem(at: file)
         }
-        NotificationCenter.default.post(name: didChange, object: nil)
+        invalidate(ownerID: accountID, routeID: routeID)
+        NotificationCenter.default.post(name: didChange, object: routeID)
     }
 }
 
 struct ATHLTHRoutePreviewCover: View {
     @EnvironmentObject private var session: AppSessionStore
     let route: TrainingRoute
+    var allowsLiveSnapshot = true
     @State private var image: UIImage?
     @State private var loadedKey: String?
     @State private var refreshID = UUID()
@@ -895,7 +949,12 @@ struct ATHLTHRoutePreviewCover: View {
         let id = routeID
         image = nil
         loadedKey = nil
-        var result = await ATHLTHRoutePreviewCoverStore.image(ownerID: owner, routeID: id)
+        let isPublicTrail = owner == PublicTrailRecord.publicSourceOwnerID ||
+            route.routeSource == "openstreetmap" || route.routeSource == "kartverket_turrutebasen"
+        var result: UIImage?
+        if !isPublicTrail {
+            result = await ATHLTHRoutePreviewCoverStore.image(viewerID: account, ownerID: owner, routeID: id)
+        }
         guard !Task.isCancelled, request == key else { return }
         if result == nil, owner == account,
            let data = ATHLTHRoutePreviewCoverStore.legacyData(accountID: account, routeID: id) {
@@ -910,15 +969,15 @@ struct ATHLTHRoutePreviewCover: View {
             if loadedKey == key, let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                RouteMapSnapshotThumbnail(route: route, height: 72)
+                RouteMapSnapshotThumbnail(route: route, height: 72, allowsLiveSnapshot: allowsLiveSnapshot)
             }
         }
         .frame(width: 78, height: 72)
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 13))
         .task(id: key) { await reload() }
-        .onReceive(NotificationCenter.default.publisher(for: ATHLTHRoutePreviewCoverStore.didChange)) { _ in
-            refreshID = UUID()
+        .onReceive(NotificationCenter.default.publisher(for: ATHLTHRoutePreviewCoverStore.didChange)) { notification in
+            if notification.object as? UUID == routeID { refreshID = UUID() }
         }
         .accessibilityHidden(true)
     }
