@@ -111,7 +111,47 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertTrue(stations.allSatisfy { $0.groupKind == .circuit && $0.groupRounds == 2 && $0.targetWeightKilograms == nil })
         XCTAssertTrue(ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(draft.workout, library: entries))
         XCTAssertLessThanOrEqual(draft.workout.durationMinutes ?? 99, 20)
+        XCTAssertEqual(Set(stations.compactMap(\.exerciseID)), Set(entries.map(\.id)))
+        let pauses = blocks.filter { $0.kind == .rest }
+        XCTAssertEqual(pauses.count, 1)
+        let pause = try XCTUnwrap(pauses.first)
+        XCTAssertEqual(pause.durationSeconds, 75)
+        XCTAssertEqual(pause.groupID, stations.first?.groupID)
+        XCTAssertEqual(pause.groupRounds, 2)
+
+        // Verify the real execution order and the duration, not only the editor.
+        let playback = blocks.expandedForExecution()
+        let group = playback.filter { $0.executionGroupKind == .circuit }
+        XCTAssertEqual(group.map(\.kind), [.exercise, .exercise, .exercise, .rest, .exercise, .exercise, .exercise])
+        XCTAssertEqual(group.filter { $0.kind == .exercise }.compactMap(\.exerciseID),
+                       stations.compactMap(\.exerciseID) + stations.compactMap(\.exerciseID))
+        XCTAssertEqual(group.filter { $0.kind == .rest }.map(\.durationSeconds), [75])
+        XCTAssertEqual(group.filter { $0.kind == .rest }.map(\.executionRound), [1])
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks), 705)
+
+        // Three rounds must include exactly two between-round pauses.
+        let threeRound = ATHLTHUniversalCoachPolicy.groupedStrength(stations, method: .circuit,
+            rounds: 3, restSeconds: 75)
+        let threeRoundPlayback = threeRound.expandedForExecution()
+        XCTAssertEqual(threeRoundPlayback.filter { $0.kind == .exercise }.count, 9)
+        XCTAssertEqual(threeRoundPlayback.filter { $0.kind == .rest }.map(\.executionRound), [1, 2])
+        XCTAssertEqual(threeRoundPlayback.filter { $0.kind == .rest }.map(\.durationSeconds), [75, 75])
+
+        // The same station rule applies to supersets, not conventional strength.
+        intake.method = .superset
+        let paired = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).first)
+        let pairedBlocks = paired.workout.resolvedWorkoutBlocks
+        XCTAssertEqual(pairedBlocks.filter { $0.kind == .exercise }.count, 2)
+        let pairedPlayback = pairedBlocks.expandedForExecution().filter { $0.executionGroupKind == .superset }
+        XCTAssertEqual(pairedPlayback.map(\.kind), [.exercise, .exercise, .rest, .exercise, .exercise])
+        XCTAssertEqual(pairedPlayback.filter { $0.kind == .rest }.map(\.durationSeconds), [75])
+
+        intake.method = .traditional
+        let traditional = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).first)
+        XCTAssertEqual(traditional.workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise }.count, 4)
         intake.method = .emom
+        XCTAssertTrue(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).isEmpty)
+        intake.method = .amrap
         XCTAssertTrue(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).isEmpty)
     }
 
