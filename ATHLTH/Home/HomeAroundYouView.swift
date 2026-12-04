@@ -901,6 +901,8 @@ struct AroundYouExploreView: View {
     @State private var selectedRoute: TrainingRoute?
     @State private var reverseSelectedRoute = false
     @State private var routePreviewAreas: [UUID: String] = [:]
+    @State private var routeTerrainRevision = UUID()
+    @State private var routeTerrainLoading = false
     @State private var routePresentationCache = AroundYouRoutePresentationCache()
     @State private var selectedEvent: CommunityEventItem?
     @State private var eventToOpen: CommunityEventItem?
@@ -1571,6 +1573,19 @@ struct AroundYouExploreView: View {
         .task(id: "\(isActive)-area-\(selectedRoute?.id.uuidString ?? "")") {
             guard isActive, let selectedRoute else { return }
             await resolveRoutePreviewArea(selectedRoute)
+        }
+        .task(id: "\(isActive)-terrain-\(selectedRoute?.id.uuidString ?? "")-\(selectedRoute?.visibility.rawValue ?? "")") {
+            guard isActive, let route = selectedRoute else { return }
+            routeTerrainRevision = UUID()
+            let published = publicTrailDiscovery.trails.first { $0.id == route.id || $0.id == route.sharedSourceRouteID }
+            let summary = ATHLTHRouteMiniElevationPolicy.summary(for: route, published: published)
+            // Never send hidden home endpoints or private geometry automatically.
+            guard summary.ascentMeters == nil, route.visibility == .publicProfile,
+                  route.hideSharedStartNearHome != true, route.hideSharedEndNearHome != true else { return }
+            routeTerrainLoading = true
+            defer { routeTerrainLoading = false }
+            _ = await ATHLTHRouteTerrainElevation.load(route)
+            if !Task.isCancelled { routeTerrainRevision = UUID() }
         }
     }
 
@@ -2372,9 +2387,16 @@ struct AroundYouExploreView: View {
         let publishedElevation = publicTrailDiscovery.trails.first {
             $0.id == route.id || $0.id == route.sharedSourceRouteID
         }
-        let elevation = ATHLTHRouteMiniElevationPolicy.summary(
+        let measuredElevation = ATHLTHRouteMiniElevationPolicy.summary(
             for: route, published: publishedElevation
         )
+        // Reading the revision invalidates this preview when terrain arrives.
+        let _ = routeTerrainRevision
+        let elevation = measuredElevation.ascentMeters == nil
+            ? (ATHLTHRouteTerrainElevation.cached(route).flatMap {
+                ATHLTHRouteMiniElevationPolicy.terrainSummary($0, difficulty: measuredElevation.difficulty)
+            } ?? measuredElevation)
+            : measuredElevation
 
         return VStack(
             alignment: .leading,
@@ -2534,8 +2556,9 @@ struct AroundYouExploreView: View {
                         Text("·")
                         Text(routePreviewVisibility(route.visibility))
                         Text("·")
-                        Text(elevation.ascentMeters.map { "\(Int($0.rounded())) hm ↑" } ??
-                            ATHLTHLocalization.choose(english: "Elevation unknown", norwegian: "Høyde ukjent"))
+                        Text(elevation.ascentMeters.map { "\(elevation.isTerrainEstimate ? "≈" : "")\(Int($0.rounded())) hm ↑" } ??
+                            (routeTerrainLoading ? ATHLTHLocalization.choose(english: "Loading elevation…", norwegian: "Henter høyde…") :
+                                ATHLTHLocalization.choose(english: "Elevation unknown", norwegian: "Høyde ukjent")))
                         Text("·")
                         Text(routePreviewSurface(for: route))
                     }
@@ -2569,6 +2592,11 @@ struct AroundYouExploreView: View {
             // difficulty. Never render fake elevation or guessed grades.
             if elevation.hasContent {
                 ATHLTHRouteMiniElevationView(summary: elevation)
+                if elevation.isTerrainEstimate {
+                    Text(ATHLTHLocalization.choose(english: "Terrain estimate · Kartverket", norwegian: "Terrengestimat · Kartverket"))
+                        .font(.caption2)
+                        .foregroundStyle(ATHLTHTheme.mutedText)
+                }
             }
 
             if isPublicTrailRoute(route) {
