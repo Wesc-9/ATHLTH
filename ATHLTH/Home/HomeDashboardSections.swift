@@ -4154,8 +4154,8 @@ private struct HomeWeeklyProgressDaySheet: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                     Text(ATHLTHLocalization.choose(
-                        english: "Choose a suggestion below, or let Coach find a workout for you.",
-                        norwegian: "Velg et forslag nedenfor, eller la Coach finne en økt til deg."
+                        english: "Choose a suggestion below, or let Coach plan a workout for you.",
+                        norwegian: "Velg et forslag nedenfor, eller la Coach planlegge en økt for deg."
                     ))
                     .font(.system(size: 13))
                     .foregroundStyle(dayInk.opacity(0.64))
@@ -4188,7 +4188,7 @@ private struct HomeWeeklyProgressDaySheet: View {
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(ATHLTHPlanDesign.accentInk)
                         Text(ATHLTHLocalization.choose(
-                            english: "Let Coach find a workout", norwegian: "La Coach finne en økt"
+                            english: "Let Coach plan a workout", norwegian: "La Coach planlegge en økt"
                         ))
                         Spacer()
                         Image(systemName: "arrow.up.right")
@@ -4206,7 +4206,7 @@ private struct HomeWeeklyProgressDaySheet: View {
                 .buttonStyle(.plain)
                 .accessibilityHint(ATHLTHLocalization.choose(
                     english: "Open the Coach workout builder",
-                    norwegian: "Åpner Coach for å finne en tilpasset økt"
+                    norwegian: "Åpner Coach for å planlegge en tilpasset økt"
                 ))
             }
         }
