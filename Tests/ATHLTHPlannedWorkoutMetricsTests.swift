@@ -30,6 +30,26 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         return block
     }
 
+    func testStrengthExerciseCountExcludesCardioRecoveryAndNotes() {
+        var strength = run()
+        strength.kind = .exercise
+        strength.title = "Squat"
+        strength.setCount = 3
+        strength.groupRounds = 4
+        var walking = run(seconds: 60)
+        walking.cardioActivity = .walking
+        var legacyRunning = strength
+        legacyRunning.title = "Running"
+        var note = run()
+        note.kind = .note
+        note.activityTag = "cycling"
+        let nonStrength = [run(seconds: 60), walking, rest(seconds: 30), legacyRunning, note]
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.strengthExerciseCount(for: []), 0)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.strengthExerciseCount(for: nonStrength), 0)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.strengthExerciseCount(for: nonStrength + [strength]), 1)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.strengthExerciseCount(for: [strength, strength]), 2)
+    }
+
     func testSharedIndoorSettingOverridesDefaultOutdoorWalkingBlock() {
         var walk = run(indoor: false)
         walk.cardioActivity = .walking
