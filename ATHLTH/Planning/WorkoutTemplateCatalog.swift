@@ -7003,6 +7003,7 @@ struct WorkoutTemplateBuilderView: View {
                                 Text(tr("Estimated", "Estimert") + " \(minutes) min")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
+                            ATHLTHCoachWorkoutRationale(blocks: draft.workout.resolvedWorkoutBlocks, kind: draft.workout.kind)
                             ForEach(Array(draft.workout.resolvedWorkoutBlocks.enumerated()), id: \.offset) { item in
                                 Text(ATHLTHWorkoutNameSuggestion.displayStepTitle(item.element))
                                     .font(.subheadline)

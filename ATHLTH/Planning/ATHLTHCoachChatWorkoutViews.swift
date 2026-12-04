@@ -136,6 +136,7 @@ struct ATHLTHCoachChatWorkoutPreview: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(draft.workout.title).font(.system(.largeTitle, design: .serif))
                     Text("\(draft.workout.durationMinutes ?? 0) min").foregroundStyle(.secondary)
+                    ATHLTHCoachWorkoutRationale(blocks: draft.workout.resolvedWorkoutBlocks, kind: draft.workout.kind)
                     ForEach(Array(draft.workout.resolvedWorkoutBlocks.enumerated()), id: \.offset) { item in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(item.element.title).font(.headline)

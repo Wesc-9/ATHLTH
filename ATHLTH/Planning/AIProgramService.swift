@@ -2117,8 +2117,11 @@ final class AIProgramService {
         }
         let draft = AIProgramDraft(title: ATHLTHLocalization.choose(english: "Coach training plan", norwegian: "Treningsplan fra Coach"),
             summary: ATHLTHLocalization.choose(english: "Library and Coach-composed workouts selected for your goals and time.", norwegian: "Bibliotekøkter og egenkomponerte økter valgt ut fra mål og tid."), weeks: weeks)
+        let actualModes = draft.weeks.flatMap(\.days).flatMap(\.sessions).compactMap { $0.authoredWorkout }.map(quotaMode)
+        let actualCounts = Dictionary(grouping: actualModes, by: { $0 }).mapValues(\.count)
         guard draft.sessionCount == slots,
-              quotas.allSatisfy({ generatedCounts[$0.key, default: 0] == $0.value }),
+              quotas.allSatisfy({ actualCounts[$0.key, default: 0] == $0.value }),
+              distributed.isEmpty || actualCounts.keys.allSatisfy({ quotas[$0, default: 0] > 0 }),
               draft.weeks.flatMap(\.days).flatMap(\.sessions).allSatisfy({ item in
                   guard let workout = item.authoredWorkout else { return false }
                   return accepts(workout) && executable(workout)

@@ -325,6 +325,11 @@ struct ATHLTHCoachPlanDraftScreen: View {
                     .background(canvas.opacity(0.85), in: RoundedRectangle(cornerRadius: 11))
                 }
                 .buttonStyle(.plain)
+                if let authored = workout.authoredWorkout {
+                    ATHLTHCoachWorkoutRationale(blocks: authored.resolvedWorkoutBlocks,
+                        kind: authored.kind, reason: workout.coachReason)
+                        .padding(.horizontal, 5)
+                }
             }
         }
         .padding(11)

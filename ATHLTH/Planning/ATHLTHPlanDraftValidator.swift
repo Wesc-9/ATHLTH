@@ -164,7 +164,7 @@ enum ATHLTHPlanDraftValidator {
         var issues = timedGroupIssues(blocks)
         if blocks.count > 200 { issues.append("too_many_blocks") }
         for block in blocks {
-            if block.durationSeconds.map({ !$0.isFinite || $0 <= 0 || $0 > 21600 }) == true ||
+            if block.durationSeconds.map({ !$0.isFinite || $0 < 0 || ($0 == 0 && block.kind != .rest) || $0 > 21600 }) == true ||
                 block.distanceMeters.map({ !$0.isFinite || $0 <= 0 }) == true ||
                 block.targetWeightKilograms.map({ !$0.isFinite || $0 < 0 }) == true ||
                 block.repetitions.map({ !(1...1000).contains($0) }) == true ||

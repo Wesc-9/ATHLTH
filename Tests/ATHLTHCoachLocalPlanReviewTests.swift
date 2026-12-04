@@ -34,13 +34,13 @@ final class ATHLTHCoachLocalPlanReviewTests: XCTestCase {
             exerciseSlug: nil, distanceMeters: nil, repetitions: 10, durationSeconds: nil,
             targetWeightKilograms: 20, loadNote: nil, notes: nil, phase: .main)
         block.setCount = 4
-        block.restBetweenSetsSeconds = 180
+        block.restBetweenSetsSeconds = 240
         workout.workoutBlocks = [block]
         let edited = try XCTUnwrap(ATHLTHCoachAdaptationPolicy.reducedStrength(workout))
         XCTAssertEqual(edited.id, workout.id)
         XCTAssertEqual(edited.resolvedWorkoutBlocks.first?.setCount, 3)
         XCTAssertEqual(edited.resolvedWorkoutBlocks.first?.targetWeightKilograms, 20)
-        XCTAssertEqual(edited.resolvedWorkoutBlocks.first?.restBetweenSetsSeconds, 180)
+        XCTAssertEqual(edited.resolvedWorkoutBlocks.first?.restBetweenSetsSeconds, 240)
         XCTAssertNotNil(ATHLTHCoachAdaptationPolicy.shorter(workout, minutes: try XCTUnwrap(edited.durationMinutes)))
         block.groupKind = .circuit
         block.groupID = UUID()
