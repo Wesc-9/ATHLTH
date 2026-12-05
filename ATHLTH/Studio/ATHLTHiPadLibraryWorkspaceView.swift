@@ -378,19 +378,18 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
         .accessibilityIdentifier("athlth-ipad-library-card-\(destination.rawValue)")
     }
 
-    @ViewBuilder
-    private var categoryContent: some View {
+    private var categoryContent: AnyView {
         switch page {
         case .overview:
-            EmptyView()
+            return AnyView(EmptyView())
         case .exercises:
-            exerciseWorkspace
+            return AnyView(exerciseWorkspace)
         case .workouts:
-            ATHLTHUnifiedWorkoutsLibraryView()
+            return AnyView(ATHLTHUnifiedWorkoutsLibraryView())
         case .trainingPlans:
-            ATHLTHUnifiedPlansLibraryView()
+            return AnyView(ATHLTHUnifiedPlansLibraryView())
         case .routes:
-            VStack(spacing: 0) {
+            return AnyView(VStack(spacing: 0) {
                 Picker(ATHLTHLocalization.choose(english: "Route workspace", norwegian: "Rutearbeidsområde"), selection: $showSavedRouteStudio) {
                     Text(ATHLTHLocalization.choose(english: "Explore routes", norwegian: "Utforsk ruter")).tag(false)
                     Text(ATHLTHLocalization.choose(english: "My routes", norwegian: "Mine ruter")).tag(true)
@@ -398,11 +397,11 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
                 .pickerStyle(.segmented)
                 .padding(12)
                 if showSavedRouteStudio {
-                    ATHLTHStudioRouteWorkspaceView()
+                    AnyView(ATHLTHStudioRouteWorkspaceView())
                 } else {
-                    RouteLibraryListView(source: .database)
+                    AnyView(RouteLibraryListView(source: .database))
                 }
-            }
+            })
         }
     }
 
