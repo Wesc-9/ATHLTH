@@ -794,6 +794,25 @@ jobs:
               simctl_bounded "terminate ATHLTH $DEVICE_NAME" 35 terminate "$UDID" com.wesc9.athlth || true
             done
 
+            # Exercise actual Coach rendering stages without a live AI dependency.
+            for FLOW in workout plan; do
+              for STAGE in intake generating preview; do
+                COACH_ARGS=(--athlth-compatibility-preview "--athlth-coach-stage=$STAGE")
+                if [ "$FLOW" = "plan" ]; then COACH_ARGS+=(--athlth-coach-plan); fi
+                COACH_OUTPUT=$(simctl_bounded "launch Coach $FLOW $STAGE" 75 launch --terminate-running-process "$UDID" com.wesc9.athlth "${COACH_ARGS[@]}" 2>&1)
+                echo "$COACH_OUTPUT"
+                COACH_PID=$(echo "$COACH_OUTPUT" | awk -F': ' '/com\.wesc9\.athlth:/ {print $2}')
+                verify_fresh_process "$COACH_PID" "$DEVICE_NAME Coach $FLOW $STAGE"
+                sleep 5
+                require_live_process "$COACH_PID" "$DEVICE_NAME Coach $FLOW $STAGE"
+                validate_nonblank_screen "$UDID" "$RUNNER_TEMP/athlth-$CLASS-coach-$FLOW-$STAGE.png" "$DEVICE_NAME Coach $FLOW $STAGE" final "$COACH_PID"
+                require_live_process "$COACH_PID" "$DEVICE_NAME Coach $FLOW $STAGE"
+                simctl_bounded "verify Coach stage" 65 spawn "$UDID" log show --last 3m --style compact --predicate "processIdentifier == $COACH_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"CoachSmoke\"" > "$RUNNER_TEMP/athlth-$CLASS-coach-$FLOW-$STAGE.log"
+                grep -Fq "Coach stage appeared: $STAGE" "$RUNNER_TEMP/athlth-$CLASS-coach-$FLOW-$STAGE.log"
+                simctl_bounded "terminate Coach" 35 terminate "$UDID" com.wesc9.athlth || true
+              done
+            done
+
             echo "All five main tabs rendered on $DEVICE_NAME."
 
             cleanup_device "$UDID"
