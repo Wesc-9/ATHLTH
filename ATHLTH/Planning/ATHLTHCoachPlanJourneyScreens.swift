@@ -242,9 +242,7 @@ struct ATHLTHCoachPlanDraftScreen: View {
             .foregroundStyle(bronze)
 
             if let chosenWeek {
-                Text(chosenWeek.title)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(muted)
+                weekOverview(chosenWeek)
 
                 ForEach(chosenWeek.days.sorted(by: { $0.dayIndex < $1.dayIndex }), id: \.dayIndex) { day in
                     dayCard(day, week: chosenWeek.weekNumber)
@@ -287,6 +285,49 @@ struct ATHLTHCoachPlanDraftScreen: View {
         }
         .frame(maxWidth: .infinity, minHeight: 75)
         .background(.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func weekOverview(_ week: AIProgramDraftWeek) -> some View {
+        let sessions = week.days.flatMap(\.sessions)
+        let workouts = sessions.compactMap(\.authoredWorkout)
+        let volume = ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: workouts)
+        let restDays = week.days.filter { $0.sessions.isEmpty }.count
+        let minutes = sessions.compactMap(\.durationMinutes)
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                summary(tr("Workouts", "Økter"), "\(sessions.count)", "dumbbell")
+                summary(tr("Rest days", "Hviledager"), "\(restDays)", "leaf")
+                summary(tr("Minutes", "Minutter"),
+                    minutes.count == sessions.count ? "\(minutes.reduce(0, +))" : "–", "clock")
+            }
+            if !volume.setsByMuscle.isEmpty {
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(volume.setsByMuscle.keys.sorted(), id: \.self) { muscle in
+                            HStack {
+                                Text(muscle.capitalized)
+                                Spacer()
+                                Text("\(volume.setsByMuscle[muscle, default: 0])")
+                                    .monospacedDigit()
+                            }.font(.caption)
+                        }
+                        Text(tr("Planned working sets by primary muscle. A set can count for multiple muscles. Timed or unknown targets are not converted to sets.",
+                                "Planlagte arbeidssett per primærmuskel. Ett sett kan telle for flere muskler. Tidsstyrte eller ukjente mål regnes ikke om til sett."))
+                            .font(.caption2).foregroundStyle(muted)
+                        if volume.unclassifiedExercises + volume.nonComparableExercises > 0 {
+                            Text(tr("Some exercise targets are not included.", "Noen øvelsesmål er ikke medregnet."))
+                                .font(.caption2).foregroundStyle(muted)
+                        }
+                    }.padding(.top, 6)
+                } label: {
+                    Label(tr("Planned muscle volume", "Planlagt muskelvolum"), systemImage: "chart.bar")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(ink)
+                }
+                .tint(bronze)
+            }
+        }
+        .padding(10)
+        .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func dayCard(_ day: AIProgramDraftDay, week: Int) -> some View {
@@ -354,10 +395,12 @@ struct ATHLTHCoachPlanDraftScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                     if index == 0 || blocks[index - 1].resolvedPhase != block.resolvedPhase {
-                        Text(block.resolvedPhase == .warmup ? tr("Warm-up", "Oppvarming") :
-                            (block.resolvedPhase == .cooldown ? tr("Cooldown", "Avslutning") : tr("Main session", "Hoveddel")))
-                            .font(.caption.weight(.semibold)).foregroundStyle(muted)
-                            .padding(.top, 5)
+                        if block.resolvedPhase != .recovery {
+                            Label(block.resolvedPhase.title, systemImage: block.resolvedPhase.symbol)
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(ink)
+                                .padding(.top, 5)
+                                .accessibilityAddTraits(.isHeader)
+                        }
                     }
                     if let rounds = block.groupRounds, let group = block.groupID,
                        index == 0 || blocks[index - 1].groupID != group {
@@ -393,7 +436,9 @@ struct ATHLTHCoachPlanDraftScreen: View {
             Image(systemName: opensDetails ? "dumbbell" : (block.kind == .rest ? "timer" : "clock"))
                 .foregroundStyle(bronze).frame(width: 23)
             VStack(alignment: .leading, spacing: 3) {
-                Text(block.title).font(.subheadline.weight(.medium)).foregroundStyle(ink)
+                Text(block.isRestOrActiveRecovery && (block.groupKind == .circuit || block.groupKind == .superset)
+                     ? tr("Rest between rounds", "Pause mellom rundene") : block.title)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(ink)
                 Text([
                     block.setCount.map { "\($0) " + tr("sets", "sett") },
                     block.repetitions.map { "\($0) reps" },
