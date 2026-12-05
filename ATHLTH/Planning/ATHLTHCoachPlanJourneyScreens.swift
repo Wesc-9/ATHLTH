@@ -394,14 +394,6 @@ struct ATHLTHCoachPlanDraftScreen: View {
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                    if index == 0 || blocks[index - 1].resolvedPhase != block.resolvedPhase {
-                        if block.resolvedPhase != .recovery {
-                            Label(block.resolvedPhase.title, systemImage: block.resolvedPhase.symbol)
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(ink)
-                                .padding(.top, 5)
-                                .accessibilityAddTraits(.isHeader)
-                        }
-                    }
                     if let rounds = block.groupRounds, let group = block.groupID,
                        index == 0 || blocks[index - 1].groupID != group {
                         Text((block.groupKind?.title ?? tr("Group", "Gruppe")) + " · " +
@@ -433,7 +425,7 @@ struct ATHLTHCoachPlanDraftScreen: View {
 
     private func contentRow(_ block: WorkoutTemplateBlock, opensDetails: Bool) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: opensDetails ? "dumbbell" : (block.kind == .rest ? "timer" : "clock"))
+            Image(systemName: block.isRestOrActiveRecovery ? "pause.circle" : block.kind.systemImage)
                 .foregroundStyle(bronze).frame(width: 23)
             VStack(alignment: .leading, spacing: 3) {
                 Text(block.isRestOrActiveRecovery && (block.groupKind == .circuit || block.groupKind == .superset)
