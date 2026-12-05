@@ -1705,10 +1705,19 @@ final class AIProgramService {
             candidates.append(workout)
             if composed { composedIDs.insert(workout.id) }
         }
-        // Approved published recipe families plus the athlete's own workouts.
+        // Keep the main-actor library access and recipe validation intact,
+        // but give UI rendering and cancellation a chance between batches.
         if !composeSingleWorkout && !sessionFocus.isSpecific {
-            for workout in savedWorkouts { append(workout) }
-            for item in WorkoutTemplateCatalogStore.shared.entries {
+            for (index, workout) in savedWorkouts.enumerated() {
+                if index.isMultiple(of: 8) {
+                    try await Task.sleep(nanoseconds: 1_000_000)
+                }
+                append(workout)
+            }
+            for (index, item) in WorkoutTemplateCatalogStore.shared.entries.enumerated() {
+                if index.isMultiple(of: 8) {
+                    try await Task.sleep(nanoseconds: 1_000_000)
+                }
                 append(item.plannedSession())
             }
         }
@@ -1736,6 +1745,7 @@ final class AIProgramService {
             ("trail-hills-foundation", .hillRun)
         ]
         for (slug, blueprint) in catalogChoices where !composeSingleWorkout && sessionFocus.matches(blueprint) {
+            try await Task.sleep(nanoseconds: 1_000_000)
             guard let entry = ATHLTHCuratedTrainingPlans.entries.first(where: { $0.slug == slug }) else { continue }
             append(ATHLTHCatalogPlanSessionFactory.session(entry: entry, blueprint: blueprint, week: 1))
         }
@@ -1790,6 +1800,7 @@ final class AIProgramService {
                 (composeSingleWorkout && !sessionFocus.isSpecific ? [.fullBody] :
                     (sessionFocus.isSpecific ? [sessionFocus] : [.fullBody, .upperBody, .lowerBody]))
             for profile in profiles {
+                try await Task.sleep(nanoseconds: 1_000_000)
                 let pool = eligible.filter {
                     if explicitMuscles {
                         return !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText($0), groups: requestedMuscles).isEmpty
@@ -1854,6 +1865,7 @@ final class AIProgramService {
                 // Keep a familiar progression candidate plus a complementary
                 // alternative; do not swap every exercise on every date.
                 for variant in 0..<2 {
+                    try await Task.sleep(nanoseconds: 1_000_000)
                     var picked: [ExerciseLibraryEntry] = []
                     var seen = Set<UUID>()
                     var names = Set<String>()
@@ -2257,7 +2269,7 @@ final class AIProgramService {
         var previousKind: ATHLTHCoachMode?
         var weeks: [AIProgramDraftWeek] = []
         for week in 0..<request.weekCount {
-            try Task.checkCancellation()
+            try await Task.sleep(nanoseconds: 1_000_000)
             let chosen = chosenByWeek[week]
             let phase = ATHLTHUniversalCoachPolicy.phase(week: week, totalWeeks: request.weekCount)
             let chronologicalDays = (1...7).sorted {
@@ -2373,6 +2385,7 @@ final class AIProgramService {
         }
         let draft = AIProgramDraft(title: ATHLTHLocalization.choose(english: "Coach training plan", norwegian: "Treningsplan fra Coach"),
             summary: ATHLTHLocalization.choose(english: "Library and Coach-composed workouts selected for your goals and time.", norwegian: "Bibliotekøkter og egenkomponerte økter valgt ut fra mål og tid."), weeks: weeks)
+        try await Task.sleep(nanoseconds: 1_000_000)
         let actualModes = draft.weeks.flatMap(\.days).flatMap(\.sessions).compactMap { $0.authoredWorkout }.map(quotaMode)
         let actualCounts = Dictionary(grouping: actualModes, by: { $0 }).mapValues(\.count)
         guard draft.sessionCount == slots,
