@@ -196,7 +196,7 @@ struct AIProgramBuilderView: View {
     @State private var didLoadDefaults = false
     @State private var completingPlanID: UUID?
     @State private var completingPlanVersion: Int?
-    private enum CoachJourneyStage: Equatable {
+    private enum CoachJourneyStage: Hashable {
         case welcome, intake, generating, preview, ready
     }
     @State private var coachJourneyStage: CoachJourneyStage = .welcome
@@ -453,6 +453,10 @@ struct AIProgramBuilderView: View {
                 .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity)
             }
+            // Each journey stage has a different content height. Keeping the
+            // intake's bottom scroll offset can leave the shorter loading or
+            // preview screen entirely outside the visible viewport.
+            .id(isStandaloneCoachJourney ? coachJourneyStage : .welcome)
             .background(
                 ATHLTHPremiumCanvas(
                     accent: ATHLTHTheme.champagne.opacity(0.20)
@@ -670,7 +674,11 @@ struct AIProgramBuilderView: View {
         case .intake:
             if isSingleWorkout { compactSingleCoachIntake } else { coachPlanIntake }
         case .generating:
-            ATHLTHCoachPlanGeneratingScreen(singleWorkout: isSingleWorkout)
+            if isGenerating {
+                ATHLTHCoachPlanGeneratingScreen(singleWorkout: isSingleWorkout)
+            } else {
+                if isSingleWorkout { compactSingleCoachIntake } else { coachPlanIntake }
+            }
         case .preview:
             if let preview, isSingleWorkout {
                 singleWorkoutPreview(preview)
@@ -702,6 +710,8 @@ struct AIProgramBuilderView: View {
                 ATHLTHCoachPlanReadyScreen(plan: coachSavedPlan) {
                     dismiss()
                 }
+            } else {
+                if isSingleWorkout { compactSingleCoachIntake } else { coachPlanIntake }
             }
         }
     }
@@ -3969,7 +3979,14 @@ struct AIProgramBuilderView: View {
             coachJourneyStage = .generating
         }
         isGenerating = true
-        defer { isGenerating = false }
+        defer {
+            isGenerating = false
+            // No early return or cancellation may strand this journey on
+            // the loading screen. Keep the answers available for another try.
+            if isStandaloneCoachJourney && coachJourneyStage == .generating {
+                coachJourneyStage = .intake
+            }
+        }
 
         let requestOwnerID = session.profile.userID
         let request = AIProgramRequest(
@@ -4014,7 +4031,20 @@ struct AIProgramBuilderView: View {
         )
 
         do {
+            // Give SwiftUI a frame to present the loading stage before local
+            // recipe enumeration starts on the main actor.
+            if isStandaloneCoachJourney {
+                try await Task.sleep(nanoseconds: 50_000_000)
+            }
+            try Task.checkCancellation()
+            guard session.signedIn, session.profile.userID == requestOwnerID else {
+                throw AIProgramError.sessionExpired
+            }
             if exerciseLibrary.allExercises.isEmpty { await exerciseLibrary.refresh() }
+            try Task.checkCancellation()
+            guard session.signedIn, session.profile.userID == requestOwnerID else {
+                throw AIProgramError.sessionExpired
+            }
             let gym = gymAccess.lowercased()
             let historyAllowed = CoachHistoryPermission.isEnabled(userID: requestOwnerID)
             let history = historyAllowed ? strength.workoutHistory : []
@@ -4053,7 +4083,10 @@ struct AIProgramBuilderView: View {
                 selectedMuscleGroups: isSingleWorkout ? standaloneIntake.muscleGroups : [],
                 endurancePreference: isSingleWorkout ? endurancePreference : .automatic,
                 singleWorkoutIndoors: isSingleWorkout ? !standaloneIntake.locations.contains(.outdoors) : nil)
-            guard session.signedIn, session.profile.userID == requestOwnerID else { return }
+            try Task.checkCancellation()
+            guard session.signedIn, session.profile.userID == requestOwnerID else {
+                throw AIProgramError.sessionExpired
+            }
             // AI may propose something on a weekday the user already
             // detailed manually. Overlay the authoritative Studio workout
             // before validation, so we never reject a safe proposal merely
