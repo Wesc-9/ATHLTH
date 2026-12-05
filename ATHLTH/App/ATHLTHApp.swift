@@ -1038,6 +1038,143 @@ private var athlthIPadProductionRootSmoke: Bool {
     #endif
 }
 
+/// Version-scoped launch journal. A failed Studio mount is recoverable without
+/// deleting account, training, HealthKit, or scene data. No account identifiers
+/// or workout details are persisted here. The atomic file survives a crash.
+@MainActor
+private enum ATHLTHStudioStartupJournal {
+    private struct Entry: Codable {
+        var build: String
+        var incompleteLaunches: Int
+    }
+
+    private static var processDecision: Bool?
+    private static var build: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let number = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        return version + "-" + number
+    }
+
+    private static var file: URL? {
+        guard let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        return directory.appendingPathComponent("athlth-studio-startup-journal.json")
+    }
+
+    private static func read() -> Int {
+        guard let file, let data = try? Data(contentsOf: file),
+              let entry = try? JSONDecoder().decode(Entry.self, from: data),
+              entry.build == build else { return 0 }
+        return min(2, max(0, entry.incompleteLaunches))
+    }
+
+    private static func write(_ count: Int) {
+        guard let file else { return }
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(Entry(build: build, incompleteLaunches: count))
+            try data.write(to: file, options: .atomic)
+        } catch {
+            Logger(subsystem: "com.wesc9.athlth", category: "Startup").error("Studio startup journal unavailable")
+        }
+    }
+
+    static func shouldRecover() -> Bool {
+        // Multiple Stage Manager windows must not count as multiple launches.
+        if let processDecision { return processDecision }
+        let attempts = read()
+        let recover = attempts >= 2
+        processDecision = recover
+        if !recover { write(attempts + 1) }
+        return recover
+    }
+
+    static func retry() {
+        processDecision = false
+        // If retry itself crashes, remain in recovery on the next launch.
+        write(2)
+    }
+
+    static func markHealthy() {
+        processDecision = false
+        write(0)
+    }
+}
+
+@MainActor
+private struct ATHLTHStudioStartupHost: View {
+    private enum Stage { case checking, studio, recovery }
+    @State private var stage: Stage = .checking
+    @State private var showingSettings = false
+    @State private var mountStarted = ProcessInfo.processInfo.systemUptime
+
+    var body: some View {
+        Group {
+            switch stage {
+            case .checking:
+                ATHLTHLaunchGateView()
+            case .studio:
+                ATHLTHiPadStudioRootView()
+                    .onAppear {
+                        if athlthIPadProductionRootSmoke {
+                            Logger(subsystem: "com.wesc9.athlth", category: "iPadSmoke")
+                                .notice("ATHLTH production iPad Studio root appeared")
+                        }
+                        ATHLTHPerformance.recordDuration("iPadStudioAppearance", since: mountStarted)
+                    }
+                    .task {
+                        // Clear only after Studio has survived initial layout.
+                        do { try await Task.sleep(for: .seconds(5)) }
+                        catch { return }
+                        guard !Task.isCancelled else { return }
+                        ATHLTHStudioStartupJournal.markHealthy()
+                    }
+            case .recovery:
+                VStack(spacing: 18) {
+                    Image(systemName: "shield.lefthalf.filled").font(.system(size: 42))
+                    Text(ATHLTHLocalization.choose(english: "Safe startup", norwegian: "Sikker oppstart"))
+                        .font(.title2.weight(.semibold))
+                    Text(ATHLTHLocalization.choose(
+                        english: "Studio did not finish starting. Your training data and account have not been changed.",
+                        norwegian: "Studio fullførte ikke oppstarten. Treningsdataene og kontoen din er ikke endret."))
+                        .multilineTextAlignment(.center)
+                    Button(ATHLTHLocalization.choose(english: "Try normal startup", norwegian: "Prøv normal oppstart")) {
+                        ATHLTHStudioStartupJournal.retry()
+                        mountStarted = ProcessInfo.processInfo.systemUptime
+                        stage = .studio
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button(ATHLTHLocalization.choose(english: "Open settings", norwegian: "Åpne innstillinger")) {
+                        showingSettings = true
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(28)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(ATHLTHSidebarPalette.canvas.ignoresSafeArea())
+                .sheet(isPresented: $showingSettings) {
+                    NavigationStack {
+                        ATHLTHSettingsView()
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {
+                                        showingSettings = false
+                                    }
+                                }
+                            }
+                    }
+                }
+                .accessibilityIdentifier("athlth-studio-safe-startup")
+            }
+        }
+        .task {
+            guard stage == .checking else { return }
+            mountStarted = ProcessInfo.processInfo.systemUptime
+            stage = ATHLTHStudioStartupJournal.shouldRecover() ? .recovery : .studio
+        }
+    }
+}
+
 struct AppRootView: View {
 
     @MainActor
@@ -1889,12 +2026,7 @@ struct AppRootView: View {
                 Group {
             if appSession.previewModeEnabled && athlthIPadProductionRootSmoke {
                 if startupAuthenticationResolved {
-                    AnyView(ATHLTHiPadStudioRootView()
-                        .environmentObject(ipadLiveScene)
-                        .onAppear {
-                            Logger(subsystem: "com.wesc9.athlth", category: "iPadSmoke")
-                                .notice("ATHLTH production iPad Studio root appeared")
-                        })
+                    AnyView(ATHLTHStudioStartupHost().environmentObject(ipadLiveScene))
                 } else {
                     ATHLTHLaunchGateView()
                 }
@@ -1919,7 +2051,7 @@ struct AppRootView: View {
                 // Studio has its own adaptive landscape-first navigation.
                 // Keep the existing iPhone tab shell untouched.
                 AnyView(
-                    ATHLTHiPadStudioRootView()
+                    ATHLTHStudioStartupHost()
                         .environmentObject(ipadLiveScene)
                 )
             } else {
