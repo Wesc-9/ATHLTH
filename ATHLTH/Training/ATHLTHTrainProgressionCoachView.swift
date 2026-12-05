@@ -113,6 +113,13 @@ struct ATHLTHTrainProgressionCoachView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     header
                     localStrengthEvidence
+                    if let plan, plan.weeks.contains(where: { week in
+                        week.days.contains { day in day.sessions.contains {
+                            $0.kind == .running || $0.resolvedWorkoutBlocks.contains { $0.kind == .run && $0.cardioActivity != .walking }
+                        } }
+                    }) {
+                        runningEvidenceCard
+                    }
                     controlCard
                     if hasStrengthProgressionGoal {
                         repetitionControlCard
@@ -204,6 +211,60 @@ struct ATHLTHTrainProgressionCoachView: View {
             }
         }
         .preferredColorScheme(.light)
+    }
+
+    private var runningEvidenceCard: some View {
+        let allowed = CoachHistoryPermission.isEnabled(userID: session.profile.userID)
+        let exposures = allowed ? health.workouts.filter { $0.activity == .running }
+            .map { ATHLTHCoachRunningIntelligence.Exposure($0) } : []
+        let baselines = [false, true].compactMap {
+            ATHLTHCoachRunningIntelligence.environmentBaseline(history: exposures, indoor: $0)
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            Label(tr("Running foundation", "Løpsgrunnlag"), systemImage: "figure.run")
+                .font(.headline).foregroundStyle(ink)
+            if !allowed {
+                Text(tr("Enable Coach history access to review recent running recordings.", "Gi Coach tilgang til treningshistorikk for å vurdere nylig registrert løping."))
+                    .font(.caption).foregroundStyle(muted)
+            } else if baselines.isEmpty {
+                Text(tr("At least two recent recordings in the same known environment are required.", "Minst to nylige registrerte løpeturer i samme kjente treningsmiljø kreves."))
+                    .font(.caption).foregroundStyle(muted)
+            }
+            ForEach(baselines, id: \.indoor) { baseline in
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text(baseline.indoor ? tr("Indoors", "Innendørs") : tr("Outdoors", "Utendørs"))
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Text("\(baseline.recordedRuns) " + tr("runs", "turer"))
+                            .font(.caption).foregroundStyle(muted)
+                    }
+                    Text(tr("Typical recorded duration", "Typisk registrert varighet") +
+                         " · " + "\(baseline.medianMinutes.formatted(.number.precision(.fractionLength(0...1)))) min")
+                        .font(.caption)
+                    if let distance = baseline.medianDistanceMeters {
+                        Text(tr("Median distance", "Median distanse") + " · " +
+                             "\((distance / 1000).formatted(.number.precision(.fractionLength(0...2)))) km")
+                            .font(.caption)
+                    }
+                    if let pace = baseline.medianObservedPace {
+                        let seconds = Int(pace.rounded())
+                        Text(tr("Median recorded pace", "Median registrert tempo") + " · " +
+                             String(format: "%d:%02d/km", seconds / 60, seconds % 60))
+                            .font(.caption)
+                    }
+                }
+                .foregroundStyle(ink)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(paper, in: RoundedRectangle(cornerRadius: 12))
+            }
+            Text(tr("Last 28 days. Duration, distance and pace describe recordings, not equivalent effort. Coach does not automatically increase your pace.", "Siste 28 dager. Varighet, distanse og tempo beskriver registrerte økter, ikke lik intensitet. Coach øker ikke tempoet automatisk."))
+                .font(.caption2).foregroundStyle(muted)
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white, in: RoundedRectangle(cornerRadius: 17))
     }
 
     private var header: some View {
