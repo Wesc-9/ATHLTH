@@ -187,6 +187,62 @@ final class TrainingBlockProgressionEngineTests: XCTestCase {
         XCTAssertEqual(result.summary.changedWorkouts, 2)
     }
 
+    func testNativeProgressionChangesExecutableRecipeOnly() throws {
+        var initial = plan()
+        var warmup = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Warmup",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 600,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
+        warmup.cardioActivity = .running
+        var squat = WorkoutTemplateBlock(sequence: 2, kind: .exercise, title: "Squat",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 8, durationSeconds: nil,
+            targetWeightKilograms: 40, loadNote: nil, notes: nil, phase: .main)
+        squat.setCount = 3
+        squat.restBetweenSetsSeconds = 90
+        var cooldown = warmup
+        cooldown.sequence = 3
+        cooldown.phase = .cooldown
+        cooldown.durationSeconds = 180
+        let source = [warmup, squat, cooldown]
+        initial.weeks[1].days[0].sessions[0].workoutBlocks = source
+        initial.weeks[1].days[0].sessions[0].exercises = []
+        let result = try XCTUnwrap(TrainingBlockProgressionEngine.prepare(
+            plan: initial, blockID: blockID, rule: rule(.weight),
+            protectedSessionIDs: [], now: start, calendar: calendar))
+        let edited = workout(result.plan, week: 2)
+        let blocks = try XCTUnwrap(edited.workoutBlocks)
+        XCTAssertEqual(blocks[0], warmup)
+        XCTAssertEqual(blocks[2], cooldown)
+        XCTAssertEqual(blocks[1].targetWeightKilograms, 42.5)
+        XCTAssertEqual(blocks[1].setCount, 3)
+        XCTAssertEqual(blocks[1].restBetweenSetsSeconds, 90)
+        XCTAssertTrue(edited.exercises.isEmpty)
+        XCTAssertEqual(edited.id, workout(initial, week: 2).id)
+        XCTAssertEqual(workout(initial, week: 2).workoutBlocks, source)
+        XCTAssertEqual(edited.durationMinutes, ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks).map { Int(ceil($0 / 60)) })
+        XCTAssertTrue(blocks.expandedForExecution().filter { $0.kind == .exercise }.allSatisfy { $0.targetWeightKilograms == 42.5 })
+    }
+
+    func testNativeRecoveryPreservesCircuitAndReducesWholeRounds() throws {
+        let stations = (1...3).map { i in
+            WorkoutTemplateBlock(sequence: i, kind: .exercise, title: "Station \(i)",
+                exerciseSlug: nil, distanceMeters: nil, repetitions: 10, durationSeconds: nil,
+                targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+        }
+        let circuit = ATHLTHUniversalCoachPolicy.groupedStrength(stations, method: .circuit, rounds: 4, restSeconds: 75)
+        var original = session(week: 1)
+        original.exercises = []
+        original.workoutBlocks = circuit
+        let edited = try XCTUnwrap(TrainingBlockProgressionEngine.adjustedRecipe(original,
+            weekOffset: 0, rule: rule(.recovery))).workout
+        let blocks = try XCTUnwrap(edited.workoutBlocks)
+        XCTAssertEqual(blocks.first, circuit.first)
+        XCTAssertEqual(blocks.last, circuit.last)
+        XCTAssertTrue(blocks.filter { $0.groupID != nil }.allSatisfy { $0.groupRounds == 2 })
+        XCTAssertEqual(blocks.expandedForExecution().filter { $0.kind == .rest }.count, 1)
+        XCTAssertEqual(blocks.expandedForExecution().filter { $0.kind == .exercise }.count, 6)
+        XCTAssertNil(TrainingBlockProgressionEngine.adjustedRecipe(original, weekOffset: 1, rule: rule(.weight)))
+    }
+
     func testRunningSessionsAreUntouched() throws {
         var initial = plan()
         initial.weeks[2].days[0].sessions = [session(week: 3, kind: .running)]
