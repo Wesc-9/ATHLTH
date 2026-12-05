@@ -4496,9 +4496,6 @@ private struct HomeWeeklyProgressDaySheet: View {
             // The fixed "Dagens økt" header already identifies this
             // section; avoid repeating "I dag" below the action button.
             if !currentPlanned.isEmpty {
-                sectionTitle(ATHLTHLocalization.choose(
-                    english: "Planned", norwegian: "Planlagt"
-                ))
                 ForEach(currentPlanned) { workout in
                     plannedRow(workout)
                 }
@@ -5153,41 +5150,7 @@ private struct HomeWeeklyProgressDaySheet: View {
                 norwegian: "Åpne den planlagte økten"
             ))
 
-            if canLaunchPlannedWorkout(workout) {
-                Menu {
-                    Button {
-                        onStartStandaloneWorkout?(workout, .iPhone)
-                    } label: {
-                        Label(ATHLTHLocalization.choose(
-                            english: "Start on iPhone", norwegian: "Start på iPhone"
-                        ), systemImage: "iphone")
-                    }
-                    if canStartWithWatch {
-                        Button {
-                            onStartStandaloneWorkout?(workout, .appleWatch)
-                        } label: {
-                            Label(ATHLTHLocalization.choose(
-                                english: "Start on Apple Watch",
-                                norwegian: "Start på Apple Watch"
-                            ), systemImage: "applewatch")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 34, height: 34)
-                        .background(dayInk, in: Circle())
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(ATHLTHLocalization.choose(
-                    english: "Start (workout.title)",
-                    norwegian: "Start (workout.title)"
-                ))
-                .accessibilityIdentifier("athlth-home-day-start-planned-workout")
-            }
-            if canModifyPlannedWorkout(workout) || canRemovePlannedWorkout(workout) {
+            if canModifyPlannedWorkout(workout) || canRemovePlannedWorkout(workout) || canLaunchPlannedWorkout(workout) {
                 Menu {
                     if canModifyPlannedWorkout(workout) {
                         Button {
@@ -5197,14 +5160,6 @@ private struct HomeWeeklyProgressDaySheet: View {
                                 english: "Edit workout",
                                 norwegian: "Rediger økt"
                             ), systemImage: "pencil")
-                        }
-                        Button {
-                            editTimeOfWorkout(workout)
-                        } label: {
-                            Label(ATHLTHLocalization.choose(
-                                english: "Change time",
-                                norwegian: "Endre klokkeslett"
-                            ), systemImage: "clock")
                         }
                         if let planID = HomeWeeklyProgressCalendar.containingPlanID(for: workout, in: plan),
                            let livePlan = session.trainingPlan(withID: planID),
@@ -5237,12 +5192,41 @@ private struct HomeWeeklyProgressDaySheet: View {
                             ), systemImage: "trash")
                         }
                     }
+                    if canLaunchPlannedWorkout(workout) {
+                        // Keep the start actions together at the bottom.
+                        // Explicit order prevents the system from reversing
+                        // actions depending on the menu's attachment edge.
+                        if canModifyPlannedWorkout(workout) || canRemovePlannedWorkout(workout) {
+                            Divider()
+                        }
+                        if canStartWithWatch {
+                            Button {
+                                guard canLaunchPlannedWorkout(workout), canStartWithWatch else { return }
+                                onStartStandaloneWorkout?(workout, .appleWatch)
+                            } label: {
+                                Label(ATHLTHLocalization.choose(
+                                    english: "Start on Apple Watch", norwegian: "Start fra Apple Watch"
+                                ), systemImage: "applewatch")
+                            }
+                        }
+                        Button {
+                            guard canLaunchPlannedWorkout(workout) else { return }
+                            onStartStandaloneWorkout?(workout, .iPhone)
+                        } label: {
+                            Label(ATHLTHLocalization.choose(
+                                english: "Start on iPhone", norwegian: "Start fra iPhone"
+                            ), systemImage: "iphone")
+                        }
+                    }
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(width: 30, height: 42)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .menuOrder(.fixed)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Workout actions", norwegian: "Økthandlinger"))
                 .accessibilityIdentifier("athlth-home-day-workout-actions")
             }
         }
@@ -5329,20 +5313,22 @@ private struct HomeWeeklyProgressDaySheet: View {
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                 }
             }
-            Spacer(minLength: 4)
-            Text(completed
-                ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført")
-                : isCancelledPlannedWorkout(workout)
-                    ? ATHLTHLocalization.choose(english: "Cancelled", norwegian: "Avlyst")
-                    : workout.isExplicitRestDay
-                        ? ATHLTHLocalization.choose(english: "Rest", norwegian: "Hvile")
-                        : recordedTimes != nil
-                            ? ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår")
-                            : ATHLTHLocalization.choose(english: "Planned", norwegian: "Planlagt"))
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(completed
-                    ? ATHLTHTheme.vitality
-                    : ATHLTHPlanDesign.secondaryInk)
+            Spacer(minLength: 0)
+            // Ordinary scheduled sessions need no redundant status label.
+            // Preserve meaningful exceptions (including rest and completion).
+            if completed || isCancelledPlannedWorkout(workout) || workout.isExplicitRestDay || recordedTimes != nil {
+                Text(completed
+                    ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført")
+                    : isCancelledPlannedWorkout(workout)
+                        ? ATHLTHLocalization.choose(english: "Cancelled", norwegian: "Avlyst")
+                        : workout.isExplicitRestDay
+                            ? ATHLTHLocalization.choose(english: "Rest", norwegian: "Hvile")
+                            : ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår"))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(completed
+                        ? ATHLTHTheme.vitality
+                        : ATHLTHPlanDesign.secondaryInk)
+            }
         }
         .padding(.leading, 10)
         .padding(.vertical, 9)
