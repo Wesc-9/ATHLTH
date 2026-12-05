@@ -1241,8 +1241,20 @@ struct ATHLTHTournamentCreator: View {
     }
 
     private var scoringSettingsSection: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: 9) {
             sectionTitle("Resultater og poeng")
+            Divider().opacity(0.45)
+            HStack(spacing: 8) {
+                Label("Poengmetode", systemImage: "trophy")
+                    .font(.subheadline.weight(.medium))
+                Spacer(minLength: 4)
+                Button {
+                    showingScoringHelp.toggle()
+                } label: {
+                    Image(systemName: "info.circle").foregroundStyle(ATHLTHArenaV3Style.secondary)
+                        .frame(width: 32, height: 44)
+                }.buttonStyle(.plain).accessibilityLabel("Om poengmetoden")
+            }
             Picker("Poengmetode", selection: Binding(
                 get: { competitionSettings.race.effectiveScoringMode },
                 set: { mode in
@@ -1260,28 +1272,54 @@ struct ATHLTHTournamentCreator: View {
                     Text(mode.title).tag(mode)
                 }
             }.pickerStyle(.menu)
-            Text(competitionSettings.race.effectiveScoringMode.detail)
-                .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+            .labelsHidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, -3)
+            if showingScoringHelp {
+                Text(competitionSettings.race.effectiveScoringMode.detail)
+                    .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+            }
+            Divider().opacity(0.45)
             Stepper(value: Binding(get: { competitionSettings.race.pointsPerExercise ?? 1 },
                 set: { competitionSettings.race.pointsPerExercise = $0 }), in: 1...10) {
-                Text("Grunnpoeng: \(competitionSettings.race.pointsPerExercise ?? 1)")
+                HStack(spacing: 7) {
+                    Image(systemName: "number").foregroundStyle(ATHLTHArenaV3Style.gold)
+                    Text("Grunnpoeng").fontWeight(.medium)
+                    Text("\(competitionSettings.race.pointsPerExercise ?? 1)").monospacedDigit().foregroundStyle(ATHLTHArenaV3Style.secondary)
+                }
             }.font(.subheadline)
-            Divider()
-            Text("Godkjenningsfrist").font(.subheadline.weight(.semibold))
-            Picker("Tid til å godkjenne eller bestride", selection: Binding(
+            Divider().opacity(0.45)
+            HStack(spacing: 6) {
+                Label("Godkjenningsfrist", systemImage: "clock")
+                    .font(.subheadline.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Picker("Tid til å godkjenne eller bestride", selection: Binding(
                 get: { competitionSettings.race.reviewHours ?? 48 },
                 set: { competitionSettings.race.reviewHours = $0 })) {
                 ForEach([12, 24, 48, 72, 168], id: \.self) { hours in
                     Text(ATHLTHTournamentCadence.window(hours)).tag(hours)
                 }
-            }.pickerStyle(.menu)
-            Text("Et innsendt resultat som ikke bestrides innen fristen godkjennes automatisk etter den avtalte regelen. Dette er ikke sensorverifisering. Bestridte resultater må korrigeres før øvelsesfristen.")
-                .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
-            Divider()
-            Text("Handicap").font(.subheadline.weight(.semibold))
-            Toggle("Bruk handicap", isOn: Binding(
+                }.pickerStyle(.menu).labelsHidden()
+                Button {
+                    showingReviewHelp.toggle()
+                } label: {
+                    Image(systemName: "info.circle")
+                        .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                        .frame(width: 24, height: 44)
+                }.buttonStyle(.plain).accessibilityLabel("Om godkjenningsfristen")
+            }
+            if showingReviewHelp {
+                Text("Et innsendt resultat som ikke bestrides innen fristen godkjennes automatisk etter den avtalte regelen. Dette er ikke sensorverifisering. Bestridte resultater må korrigeres før øvelsesfristen.")
+                    .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+            }
+            Divider().opacity(0.45)
+            Toggle(isOn: Binding(
                 get: { competitionSettings.race.handicapPercentages != nil },
-                set: { competitionSettings.race.handicapPercentages = $0 ? [:] : nil }))
+                set: { competitionSettings.race.handicapPercentages = $0 ? [:] : nil })) {
+                Label("Handicap", systemImage: "scalemass")
+                    .font(.subheadline.weight(.medium))
+            }
             if competitionSettings.race.handicapPercentages != nil {
                 Text("Avtal en fordel på 0–30 % per deltaker. Tiden reduseres ved tidskonkurranse; andre målinger økes. Originalmålingen endres ikke. Alle må godkjenne.")
                     .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
@@ -1298,7 +1336,9 @@ struct ATHLTHTournamentCreator: View {
                 Text("Velg godkjenning fra deltaker eller arrangør. Full sensorverifisering er foreløpig ikke tilgjengelig for alle måletyper.")
                     .font(.caption).foregroundStyle(.orange)
             }
-        }.padding(15).background(ATHLTHArenaV3Style.panel())
+        }
+        .padding(15)
+        .background(ATHLTHArenaV3Style.panel())
         .tint(ATHLTHArenaV3Style.gold)
     }
 
