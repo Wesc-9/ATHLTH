@@ -29,7 +29,21 @@ enum ATHLTHHomeWorkoutComposerRecoveryPolicy {
         let updatedAt: Date
     }
 
-    private static let storageKey = "athlth.home.workoutComposer.intent.v2"
+    private static let legacyStorageKey = "athlth.home.workoutComposer.intent.v2"
+
+    private static func storageKey(for accountID: UUID) -> String {
+        "athlth.home.workoutComposer.intent.v3." + accountID.uuidString
+    }
+
+    private static func legacyIntent(defaults: UserDefaults) -> Intent? {
+        guard let data = defaults.data(forKey: legacyStorageKey) else { return nil }
+        return try? JSONDecoder().decode(Intent.self, from: data)
+    }
+
+    private static func clearLegacyIntent(for accountID: UUID, defaults: UserDefaults) {
+        guard legacyIntent(defaults: defaults)?.accountID == accountID else { return }
+        defaults.removeObject(forKey: legacyStorageKey)
+    }
 
     static func save(
         accountID: UUID,
@@ -40,7 +54,8 @@ enum ATHLTHHomeWorkoutComposerRecoveryPolicy {
         guard day.isFinite, day > 0 else { return }
         let intent = Intent(accountID: accountID, day: day, updatedAt: now)
         if let data = try? JSONEncoder().encode(intent) {
-            defaults.set(data, forKey: storageKey)
+            defaults.set(data, forKey: storageKey(for: accountID))
+            clearLegacyIntent(for: accountID, defaults: defaults)
         }
     }
 
@@ -49,9 +64,15 @@ enum ATHLTHHomeWorkoutComposerRecoveryPolicy {
         defaults: UserDefaults = .standard,
         now: Date = Date()
     ) -> Intent? {
-        guard let data = defaults.data(forKey: storageKey),
-              let intent = try? JSONDecoder().decode(Intent.self, from: data),
-              intent.accountID == accountID,
+        let intent: Intent?
+        if let data = defaults.data(forKey: storageKey(for: accountID)) {
+            // An existing scoped record takes precedence even if corrupt.
+            // Never resurrect an older legacy record after a scoped edit.
+            intent = try? JSONDecoder().decode(Intent.self, from: data)
+        } else {
+            intent = legacyIntent(defaults: defaults)
+        }
+        guard let intent, intent.accountID == accountID,
               canRestore(
                 account: intent.accountID.uuidString,
                 currentAccountID: accountID,
@@ -69,9 +90,7 @@ enum ATHLTHHomeWorkoutComposerRecoveryPolicy {
         for accountID: UUID,
         defaults: UserDefaults = .standard
     ) {
-        guard let data = defaults.data(forKey: storageKey),
-              let intent = try? JSONDecoder().decode(Intent.self, from: data),
-              intent.accountID == accountID else { return }
-        defaults.removeObject(forKey: storageKey)
+        defaults.removeObject(forKey: storageKey(for: accountID))
+        clearLegacyIntent(for: accountID, defaults: defaults)
     }
 }
