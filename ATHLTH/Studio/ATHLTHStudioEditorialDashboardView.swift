@@ -206,6 +206,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
 
     @Binding var selectedDate: Date
     let scrollToTopRequest: Int
+    var onContentReady: () -> Void = {}
     @State private var periodDays = 28
     @SceneStorage("athlth.studio.home.showWeek") private var showWeek = true
     @SceneStorage("athlth.studio.home.showProgress") private var showProgress = true
@@ -343,15 +344,13 @@ struct ATHLTHStudioEditorialDashboardView: View {
         )
     }
 
-    private var currentHomeProjection: ATHLTHStudioHomeProjection {
-        if let cached = homeProjection,
-           cached.accountID == session.profile.userID,
-           cached.selectedWeekDate == selectedDate,
-           cached.analyticsPeriodDays == periodDays,
-           session.signedIn {
-            return cached
-        }
-        return makeHomeProjection()
+    private var currentHomeProjection: ATHLTHStudioHomeProjection? {
+        guard let cached = homeProjection,
+              cached.accountID == session.profile.userID,
+              cached.selectedWeekDate == selectedDate,
+              cached.analyticsPeriodDays == periodDays,
+              session.signedIn || session.previewModeEnabled else { return nil }
+        return cached
     }
 
     private func scheduleProjectionRefresh() {
@@ -367,101 +366,118 @@ struct ATHLTHStudioEditorialDashboardView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
+        dashboardPresentations
+    }
+
+    // The first frame mounts the shell and plan banner before the potentially
+    // expensive account/history projection. No synchronous fallback in body.
+    private var dashboardLayout: AnyView {
+        AnyView(GeometryReader { geometry in
             if let focusedPlanningDate {
-                ATHLTHStudioFocusedWeekPlannerView(
+                AnyView(ATHLTHStudioFocusedWeekPlannerView(
                     initialDate: focusedPlanningDate,
                     onClose: { self.focusedPlanningDate = nil }
-                )
+                ).onAppear(perform: onContentReady))
             } else {
-                // A single render pass shares one merged workout history and
-                // week projection across the calendar and summary/chart.
-                // New Health/local data automatically triggers a fresh pass.
-                let home = currentHomeProjection
-                let workouts = home.workouts
-                let week = home.week
                 let width = geometry.size.width
                 let split = width >= 730 && !dynamicTypeSize.isAccessibilitySize
-                let cardWidths = ATHLTHStudioHomeRowPolicy.widths(availableWidth: width, accessibility: dynamicTypeSize.isAccessibilitySize)
-
-                // Keep the mountain hero fixed while the cards scroll in
-                // their own content area. The existing plan button stays live.
                 VStack(spacing: 0) {
-                    mountainPlanHero
+                    AnyView(mountainPlanHero)
                         .frame(maxWidth: .infinity)
                         .frame(height: program == nil ? 290 : (split ? 344 : 308))
-
-                    ScrollViewReader { scrollProxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: split ? 20 : 16) {
-                            // This is the actual signed-in iPad Home, not the
-                            // legacy dashboard. Keep cross-device discovery
-                            // above the large next-workout and analytics cards.
-                            // The child observes live state independently,
-                            // avoiding rebuilding the full training dashboard
-                            // for every four-second spectator heartbeat.
-                            ATHLTHiPadLiveWorkoutStatusCard()
-                            let upcoming = nextWorkouts(from: home.upcoming)
-
-                            if let cardWidths {
-                                StudioHomeThreeCardRow(spacing: 18, centerWidth: cardWidths.calendar, rightWidth: cardWidths.readiness) {
-                                    nextWorkoutCard(upcoming, availableWidth: max(0, cardWidths.workout - 32))
-                                    StudioHomeCalendarAndFriendsColumn(onOpenWorkout: onOpenWorkout, isActive: scenePhase == .active)
-                                    compactReadinessCard
-                                }
-                            } else {
-                                nextWorkoutCard(upcoming, availableWidth: max(280, width - 64))
-                                StudioHomeCalendarAndFriendsColumn(onOpenWorkout: onOpenWorkout, isActive: scenePhase == .active)
-                                compactReadinessCard
-                            }
-
-                            HStack {
-                                Text(tr("Your overview", "Din oversikt"))
-                                    .font(.headline)
-                                    .foregroundStyle(ink)
-                                Spacer()
-                                Button {
-                                    showingHomeLayout = true
-                                } label: {
-                                    Label(tr("Customize", "Tilpass"), systemImage: "slider.horizontal.3")
-                                        .font(.subheadline.weight(.medium))
-                                        .frame(minHeight: 44)
-                                }
-                                .buttonStyle(.bordered)
-                                .accessibilityIdentifier("athlth-ipad-home-customize")
-                            }
-                            if showWeek { weekCard(week, width: width) }
-                            if showProgress { progressCard(wide: split, data: home.analytics, week: week) }
-                            if showCommunity {
-                                ATHLTHStudioHomeCommunitySummary(
-                                    onOpenCommunity: onOpenCommunity,
-                                    onOpenClubs: onOpenClubs,
-                                    onOpenCompetition: onOpenCompetition,
-                                    onOpenTrainTogether: onOpenTrainTogether,
-                                    onOpenNotifications: onOpenNotifications
-                                )
-                            }
-                        }
-                        .padding(.horizontal, split ? 22 : 14)
-                        .padding(.vertical, 17)
-                        .frame(maxWidth: 1500)
-                        .frame(maxWidth: .infinity)
-                        .id("athlth-studio-home-top")
-                    }
-                    .scrollIndicators(.hidden)
-                    .accessibilityIdentifier("athlth-ipad-home-scroll")
-                    .athlthScrollPhaseProbe(.home)
-                    .background(cream)
-                    .onChange(of: scrollToTopRequest) { _, _ in
-                        withAnimation(.easeOut(duration: 0.20)) {
-                            scrollProxy.scrollTo("athlth-studio-home-top", anchor: .top)
-                        }
-                    }
+                    if let home = currentHomeProjection {
+                        makeDashboardScroll(home: home, width: width, split: split)
+                    } else {
+                        ProgressView(tr("Loading your overview", "Laster oversikten"))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .accessibilityIdentifier("athlth-ipad-home-loading")
                     }
                 }
                 .ignoresSafeArea(.container, edges: .top)
             }
+        })
+    }
+
+    @inline(never)
+    private func makeDashboardScroll(home: ATHLTHStudioHomeProjection, width: CGFloat, split: Bool) -> AnyView {
+        let week = home.week
+        let cardWidths = ATHLTHStudioHomeRowPolicy.widths(
+            availableWidth: width, accessibility: dynamicTypeSize.isAccessibilitySize
+        )
+        return AnyView(
+        ScrollViewReader { scrollProxy in
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: split ? 20 : 16) {
+                // This is the actual signed-in iPad Home, not the
+                // legacy dashboard. Keep cross-device discovery
+                // above the large next-workout and analytics cards.
+                // The child observes live state independently,
+                // avoiding rebuilding the full training dashboard
+                // for every four-second spectator heartbeat.
+                ATHLTHiPadLiveWorkoutStatusCard()
+                let upcoming = nextWorkouts(from: home.upcoming)
+
+                if let cardWidths {
+                    StudioHomeThreeCardRow(spacing: 18, centerWidth: cardWidths.calendar, rightWidth: cardWidths.readiness) {
+                        AnyView(nextWorkoutCard(upcoming, availableWidth: max(0, cardWidths.workout - 32)))
+                        AnyView(StudioHomeCalendarAndFriendsColumn(onOpenWorkout: onOpenWorkout, isActive: scenePhase == .active))
+                        AnyView(compactReadinessCard)
+                    }
+                } else {
+                    AnyView(nextWorkoutCard(upcoming, availableWidth: max(280, width - 64)))
+                    AnyView(StudioHomeCalendarAndFriendsColumn(onOpenWorkout: onOpenWorkout, isActive: scenePhase == .active))
+                    AnyView(compactReadinessCard)
+                }
+
+                HStack {
+                    Text(tr("Your overview", "Din oversikt"))
+                        .font(.headline)
+                        .foregroundStyle(ink)
+                    Spacer()
+                    Button {
+                        showingHomeLayout = true
+                    } label: {
+                        Label(tr("Customize", "Tilpass"), systemImage: "slider.horizontal.3")
+                            .font(.subheadline.weight(.medium))
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("athlth-ipad-home-customize")
+                }
+                if showWeek { AnyView(weekCard(week, width: width)) }
+                if showProgress { AnyView(progressCard(wide: split, data: home.analytics, week: week)) }
+                if showCommunity {
+                    ATHLTHStudioHomeCommunitySummary(
+                        onOpenCommunity: onOpenCommunity,
+                        onOpenClubs: onOpenClubs,
+                        onOpenCompetition: onOpenCompetition,
+                        onOpenTrainTogether: onOpenTrainTogether,
+                        onOpenNotifications: onOpenNotifications
+                    )
+                }
+            }
+            .padding(.horizontal, split ? 22 : 14)
+            .padding(.vertical, 17)
+            .frame(maxWidth: 1500)
+            .frame(maxWidth: .infinity)
+            .id("athlth-studio-home-top")
         }
+        .scrollIndicators(.hidden)
+        .accessibilityIdentifier("athlth-ipad-home-scroll")
+        .athlthScrollPhaseProbe(.home)
+        .background(cream)
+        .onChange(of: scrollToTopRequest) { _, _ in
+            withAnimation(.easeOut(duration: 0.20)) {
+                scrollProxy.scrollTo("athlth-studio-home-top", anchor: .top)
+            }
+        }
+        }
+            .onAppear(perform: onContentReady)
+        )
+    }
+
+    private var dashboardLifecycle: AnyView {
+        AnyView(dashboardLayout
         .background(cream.ignoresSafeArea())
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
@@ -484,6 +500,9 @@ struct ATHLTHStudioEditorialDashboardView: View {
         }
         .task(id: session.profile.userID) {
             reloadDailyForm()
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            if currentHomeProjection == nil { homeProjection = makeHomeProjection() }
             scheduleProjectionRefresh()
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("athlth.dailyCheckInDidUpdate"))) { _ in
@@ -495,6 +514,11 @@ struct ATHLTHStudioEditorialDashboardView: View {
             garminStore.refresh(account: session.profile.userID)
         }
         #endif
+        )
+    }
+
+    private var dashboardDataObservers: AnyView {
+        AnyView(dashboardLifecycle
         .onReceive(health.$workouts) { _ in
             scheduleProjectionRefresh()
         }
@@ -513,6 +537,11 @@ struct ATHLTHStudioEditorialDashboardView: View {
         .onReceive(session.$standalonePlannedSessions) { _ in
             scheduleProjectionRefresh()
         }
+        )
+    }
+
+    private var dashboardCalendarObservers: AnyView {
+        AnyView(dashboardDataObservers
         .onReceive(session.$pausedTrainingPlanIDs) { _ in
             scheduleProjectionRefresh()
         }
@@ -545,6 +574,11 @@ struct ATHLTHStudioEditorialDashboardView: View {
         .onDisappear {
             pendingProjectionTask?.cancel()
         }
+        )
+    }
+
+    private var dashboardPresentations: AnyView {
+        AnyView(dashboardCalendarObservers
         .sheet(isPresented: $showingHomeLayout) {
             NavigationStack {
                 Form {
@@ -585,7 +619,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
                 heart: health.heart,
                 assessment: dailyFormAssessment
             )
-        }
+        })
     }
 
     /// Full-bleed premium plan banner. Render real plan details over an
