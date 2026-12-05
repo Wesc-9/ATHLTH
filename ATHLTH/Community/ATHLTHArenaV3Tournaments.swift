@@ -790,9 +790,9 @@ struct ATHLTHTournamentCreator: View {
                             .background(ATHLTHArenaV3Style.panel())
                     }
                     if competitionSettings.race.discipline == .workout {
-                        rematchExerciseSection.id("exercises")
+                        ATHLTHTrainDeferredContent(makeContent: { AnyView(rematchExerciseSection) }).id("exercises")
+                        ATHLTHTrainDeferredContent(makeContent: { AnyView(scoringSettingsSection) }).id("scoring")
                     }
-                    if competitionSettings.race.discipline == .workout { scoringSettingsSection.id("scoring") }
                     if !(competitionSettings.race.discipline == .workout && usesExplicitExercises) {
                         templateEntry.id("template")
                         exerciseRulesSection.id("exercise-rules")
@@ -1274,7 +1274,6 @@ struct ATHLTHTournamentCreator: View {
             }.pickerStyle(.menu)
             .labelsHidden()
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, -3)
             if showingScoringHelp {
                 Text(competitionSettings.race.effectiveScoringMode.detail)
                     .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
@@ -1586,9 +1585,11 @@ struct ATHLTHTournamentCreator: View {
                 showingDuelRoute = true
             }.disabled(!canAddExercise)
             if competitionSettings.race.routeID != nil {
-                Button("Fjern felles rute", systemImage: "trash", role: .destructive) {
+                Button(role: .destructive) {
                     competitionSettings.race.routeID = nil
                     competitionSettings.race.routeName = ""
+                } label: {
+                    Label("Fjern felles rute", systemImage: "trash")
                 }
             }
         } label: {
