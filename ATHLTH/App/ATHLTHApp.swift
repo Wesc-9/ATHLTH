@@ -50,8 +50,79 @@ struct ATHLTHApp: App {
                 // their host does not need production app startup side effects.
                 Color.clear
             } else {
-                ATHLTHSceneRootView()
+                ATHLTHInitialSceneGate()
             }
+        }
+    }
+}
+
+/// A small gate before allocating the production scene's store graph.
+/// Only iPad needs this recovery path; iPhone behavior stays unchanged.
+private struct ATHLTHInitialSceneGate: View {
+    private enum Stage { case checking, scene, recovery }
+    @State private var stage: Stage = .checking
+
+    private var recoveryEnabled: Bool {
+        guard ATHLTHDeviceRole.isIPad else { return false }
+        #if targetEnvironment(simulator)
+        return athlthProductionRootSmoke ||
+            ProcessInfo.processInfo.arguments.contains("--athlth-ipad-early-recovery-smoke")
+        #else
+        return true
+        #endif
+    }
+
+    var body: some View {
+        if !recoveryEnabled {
+            ATHLTHSceneRootView()
+        } else {
+            recoveryContent
+        }
+    }
+
+    private var recoveryContent: AnyView {
+        switch stage {
+        case .checking:
+            return AnyView(ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .task {
+                    guard stage == .checking else { return }
+                    stage = ATHLTHStartupJournal.scene.shouldRecover() ? .recovery : .scene
+                })
+        case .scene:
+            return AnyView(ATHLTHSceneRootView()
+                .onAppear {
+                    // This checkpoint is for constructing the outer graph.
+                    // The separate Studio journal protects actual content.
+                    ATHLTHStartupJournal.scene.markHealthy()
+                    Logger(subsystem: "com.wesc9.athlth", category: "Startup")
+                        .notice("iPad scene graph mounted")
+                })
+        case .recovery:
+            return AnyView(VStack(spacing: 18) {
+                Image(systemName: "shield.lefthalf.filled")
+                    .font(.system(size: 42))
+                Text(ATHLTHLocalization.choose(english: "Safe startup", norwegian: "Sikker oppstart"))
+                    .font(.title2.weight(.semibold))
+                Text(ATHLTHLocalization.choose(
+                    english: "Startup was interrupted before the app finished loading. Your saved data has not been deleted.",
+                    norwegian: "Oppstarten ble avbrutt før appen var ferdig lastet. Lagrede data er ikke slettet."))
+                    .multilineTextAlignment(.center)
+                Button(ATHLTHLocalization.choose(english: "Try startup again", norwegian: "Prøv oppstart igjen")) {
+                    ATHLTHStartupJournal.scene.retry()
+                    stage = .scene
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding(28)
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(ATHLTHSidebarPalette.canvas.ignoresSafeArea())
+            .accessibilityIdentifier("athlth-ipad-early-recovery")
+            .onAppear {
+                Logger(subsystem: "com.wesc9.athlth", category: "Startup")
+                    .notice("iPad early recovery appeared")
+            })
         }
     }
 }
@@ -1096,32 +1167,37 @@ private var athlthProductionRootSmoke: Bool {
 /// deleting account, training, HealthKit, or scene data. No account identifiers
 /// or workout details are persisted here. The atomic file survives a crash.
 @MainActor
-private enum ATHLTHStudioStartupJournal {
+private final class ATHLTHStartupJournal {
+    static let studio = ATHLTHStartupJournal(fileName: "athlth-studio-startup-journal.json")
+    static let scene = ATHLTHStartupJournal(fileName: "athlth-scene-startup-journal.json")
+
+    private let fileName: String
+    private init(fileName: String) { self.fileName = fileName }
     private struct Entry: Codable {
         var build: String
         var incompleteLaunches: Int
     }
 
-    private static var processDecision: Bool?
-    private static var build: String {
+    private var processDecision: Bool?
+    private var build: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let number = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         return version + "-" + number
     }
 
-    private static var file: URL? {
+    private var file: URL? {
         guard let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        return directory.appendingPathComponent("athlth-studio-startup-journal.json")
+        return directory.appendingPathComponent(fileName)
     }
 
-    private static func read() -> Int {
+    private func read() -> Int {
         guard let file, let data = try? Data(contentsOf: file),
               let entry = try? JSONDecoder().decode(Entry.self, from: data),
               entry.build == build else { return 0 }
         return min(2, max(0, entry.incompleteLaunches))
     }
 
-    private static func write(_ count: Int) {
+    private func write(_ count: Int) {
         guard let file else { return }
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -1132,7 +1208,7 @@ private enum ATHLTHStudioStartupJournal {
         }
     }
 
-    static func shouldRecover() -> Bool {
+    func shouldRecover() -> Bool {
         // Multiple Stage Manager windows must not count as multiple launches.
         if let processDecision { return processDecision }
         let attempts = read()
@@ -1142,13 +1218,13 @@ private enum ATHLTHStudioStartupJournal {
         return recover
     }
 
-    static func retry() {
+    func retry() {
         processDecision = false
         // If retry itself crashes, remain in recovery on the next launch.
         write(2)
     }
 
-    static func markHealthy() {
+    func markHealthy() {
         processDecision = false
         write(0)
     }
@@ -1187,7 +1263,7 @@ private struct ATHLTHStudioStartupHost: View {
                         catch { return }
                         guard !Task.isCancelled, scenePhase == .active else { return }
                         didMarkHealthy = true
-                        ATHLTHStudioStartupJournal.markHealthy()
+                        ATHLTHStartupJournal.studio.markHealthy()
                         Logger(subsystem: "com.wesc9.athlth", category: "Startup")
                             .notice("Studio content reached healthy foreground checkpoint")
                     }
@@ -1201,7 +1277,7 @@ private struct ATHLTHStudioStartupHost: View {
                         norwegian: "Studio fullførte ikke oppstarten. Treningsdataene og kontoen din er ikke endret."))
                         .multilineTextAlignment(.center)
                     Button(ATHLTHLocalization.choose(english: "Try normal startup", norwegian: "Prøv normal oppstart")) {
-                        ATHLTHStudioStartupJournal.retry()
+                        ATHLTHStartupJournal.studio.retry()
                         resetNavigationOnLaunch = true
                         contentReady = false
                         didMarkHealthy = false
@@ -1239,7 +1315,7 @@ private struct ATHLTHStudioStartupHost: View {
         .task {
             guard stage == .checking else { return }
             mountStarted = ProcessInfo.processInfo.systemUptime
-            stage = ATHLTHStudioStartupJournal.shouldRecover() ? .recovery : .studio
+            stage = ATHLTHStartupJournal.studio.shouldRecover() ? .recovery : .studio
         }
     }
 }
