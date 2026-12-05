@@ -474,6 +474,7 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHStrengthAccountSyncTests \
             -only-testing:ATHLTHTests/ATHLTHAudioCoachAccountSyncTests \
             -only-testing:ATHLTHTests/ATHLTHAIProgramWorkoutStepsTests \
+            -only-testing:ATHLTHTests/ATHLTHStartupAccountRecoveryTests \
             -only-testing:ATHLTHTests/WorkoutIntegrity174Tests \
             -only-testing:ATHLTHTests/AppleWatchConnectionPolicyTests \
             -only-testing:ATHLTHTests/ATHLTHRouteDirectionGeometryTests \
