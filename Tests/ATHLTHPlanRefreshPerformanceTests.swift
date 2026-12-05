@@ -130,6 +130,23 @@ final class ATHLTHPlanRefreshPerformanceTests: XCTestCase {
         XCTAssertEqual(reads, 4)
     }
 
+    func testRefreshCoalescerUsesElapsedTimeAndExpiresAtBoundary() async {
+        var uptime: TimeInterval = 100
+        let gate = ATHLTHRefreshCoalescer(uptime: { uptime })
+        var reads = 0
+        await gate.run(maxAge: 60) { reads += 1; return true }
+        uptime = 159
+        await gate.run(maxAge: 60) { reads += 1; return true }
+        XCTAssertEqual(reads, 1)
+        uptime = 160
+        await gate.run(maxAge: 60) { reads += 1; return true }
+        XCTAssertEqual(reads, 2)
+        // Fail open for a backwards or invalid elapsed reading.
+        uptime = 90
+        await gate.run(maxAge: 60) { reads += 1; return true }
+        XCTAssertEqual(reads, 3)
+    }
+
     func testEmptyPlansRefreshDoesNotPublish() throws {
         let suite = "ATHLTHNoPlansPerformance.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

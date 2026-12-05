@@ -174,7 +174,14 @@ final class ATHLTHBoundedProjectionMemo<Key: Equatable, Value> {
 @MainActor
 final class ATHLTHRefreshCoalescer {
     private var pending: (id: UUID, task: Task<Bool, Never>)?
-    private var lastSuccess: Date?
+    private var lastSuccess: TimeInterval?
+    private let uptime: () -> TimeInterval
+
+    // Monotonic time prevents manual clock changes or NTP adjustments from
+    // causing a successful refresh to be cached for the wrong duration.
+    init(uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.uptime = uptime
+    }
 
     func run(maxAge: TimeInterval, force: Bool = false,
              work: @escaping @MainActor () async -> Bool) async {
@@ -184,8 +191,8 @@ final class ATHLTHRefreshCoalescer {
             return
         }
         if !force, let lastSuccess {
-            let age = Date().timeIntervalSince(lastSuccess)
-            if age >= 0 && age < maxAge { return }
+            let age = uptime() - lastSuccess
+            if age.isFinite && age >= 0 && age < maxAge { return }
         }
         let id = UUID()
         let task = Task { @MainActor in
@@ -196,7 +203,7 @@ final class ATHLTHRefreshCoalescer {
         let succeeded = await task.value
         guard pending?.id == id else { return }
         pending = nil
-        if succeeded && !task.isCancelled { lastSuccess = Date() }
+        if succeeded && !task.isCancelled { lastSuccess = uptime() }
     }
 
     func reset() {

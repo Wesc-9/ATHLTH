@@ -27,7 +27,13 @@ struct ATHLTHStrengthSyncDocument: Codable, Equatable {
         title = workout.title
         startedAt = workout.startedAt
         endedAt = ended
-        exercises = workout.exercises.map { original in
+        exercises = Self.sanitizedExercises(workout.exercises)
+    }
+
+    // Apply the same privacy boundary on both encoding and reconstruction.
+    // Codable decoding can bypass init(workout:), including old cloud rows.
+    private static func sanitizedExercises(_ exercises: [StrengthExerciseLog]) -> [StrengthExerciseLog] {
+        exercises.map { original in
             var value = original
             value.exercise.instructions = []
             value.targetHeartRateZone = nil
@@ -55,7 +61,7 @@ struct ATHLTHStrengthSyncDocument: Codable, Equatable {
             title: title,
             startedAt: startedAt,
             endedAt: endedAt,
-            exercises: exercises,
+            exercises: Self.sanitizedExercises(exercises),
             healthMetrics: LinkedHealthWorkoutMetrics(
                 healthKitWorkoutUUID: nil,
                 duration: nil,
@@ -160,7 +166,7 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
         // Periodic foreground checks are cheap when nothing changed. Local
         // completed workouts bypass this delay and publish promptly.
         if !force, let lastSuccessfulSync,
-           Date().timeIntervalSince(lastSuccessfulSync) < 60,
+           (0..<60).contains(Date().timeIntervalSince(lastSuccessfulSync)),
            lastSyncedLocalIDs == Set(strength.workoutHistory.map(\.id)),
            lastSyncedDeletionIDs == StrengthWorkoutStore.deletedHistoryIDs(for: owner) {
             return
@@ -182,7 +188,7 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
 
         func ownsSync() -> Bool {
             !Task.isCancelled && accountGeneration == generation &&
-                accountID == owner && session.signedIn &&
+                accountID == owner && session.signedIn && !session.previewModeEnabled &&
                 session.profile.userID == owner && strength.recordingAccountID == owner && client.auth.currentUser?.id == owner
         }
 
@@ -235,7 +241,12 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
                 if page.count < pageSize { break }
             }
 
-            let remoteIDs = Set(remote.map(\.workout_id))
+            // Invalid rows must not count as successful synchronization.
+            // Keep their IDs reserved so we do not repeatedly attempt inserts
+            // that cannot succeed against the existing unique server record.
+            let remoteIDs = Set(remote.filter { $0.user_id == owner }.map(\.workout_id))
+            let validatedRemote = remote.compactMap { $0.validatedWorkout(owner: owner) }
+            let hasInvalidRemoteRows = validatedRemote.count != remote.count
             let local = strength.workoutHistory
             let deletedIDs = StrengthWorkoutStore.deletedHistoryIDs(for: owner)
             var seenLocal = Set<UUID>()
@@ -271,14 +282,12 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
             // Local records always win for the same ID: they may contain
             // private HealthKit associations not sent to the server.
             let currentIDs = Set(strength.workoutHistory.map(\.id))
-            let downloads = remote.compactMap { row in
-                currentIDs.contains(row.workout_id) ? nil : row.validatedWorkout(owner: owner)
-            }
+            let downloads = validatedRemote.filter { !currentIDs.contains($0.id) }
             let added = try strength.mergeAccountSyncedWorkouts(
                 downloads, for: owner
             )
             let currentDeletions = StrengthWorkoutStore.deletedHistoryIDs(for: owner)
-            if pendingUploads > 0 || pendingDeletes > 0 || !currentDeletions.isSubset(of: remoteDeletions) {
+            if hasInvalidRemoteRows || pendingUploads > 0 || pendingDeletes > 0 || !currentDeletions.isSubset(of: remoteDeletions) {
                 // Do not claim an incomplete upload is fully synchronized.
                 lastSuccessfulSync = nil
                 lastSyncedLocalIDs = nil
@@ -295,8 +304,10 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
             }
         } catch {
             if ownsSync() {
-                status = ATHLTHLocalization.choose(english: "Offline or sync unavailable; local workouts remain safe. ", norwegian: "Synkronisering er utilgjengelig. Lokale økter er bevart. ") +
-                    error.localizedDescription
+                // Do not expose arbitrary backend error text in the UI.
+                lastSyncedLocalIDs = nil
+                lastSyncedDeletionIDs = nil
+                status = ATHLTHLocalization.choose(english: "Offline or sync unavailable; local workouts remain safe.", norwegian: "Synkronisering er utilgjengelig. Lokale økter er bevart.")
             }
         }
     }

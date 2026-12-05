@@ -29,6 +29,10 @@ struct ATHLTHAudioCoachAccountSnapshot: Codable, Hashable {
 
 enum ATHLTHAudioCoachAccountSyncDecision {
     enum Action: Equatable { case unchanged, upload, download }
+
+    static func acceptsRevision(_ revision: Int64, after expected: Int64) -> Bool {
+        expected >= 0 && revision > expected
+    }
     static func choose(
         local: String, remote: String, lastAcknowledged: String?,
         localEditedAt: Date, remoteEditedAt: Date
@@ -239,8 +243,15 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
                 p_body_base64: data.base64EncodedString()
             )
         ).execute().value
-        guard revision > expected, accountID == userID, accountGeneration == generation,
-              !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
+        guard accountID == userID, accountGeneration == generation,
+              !Task.isCancelled, client.auth.currentUser?.id == userID else {
+            throw CancellationError()
+        }
+        guard ATHLTHAudioCoachAccountSyncDecision.acceptsRevision(revision, after: expected) else {
+            // Do not acknowledge an upload or report success if the server
+            // did not confirm a newer revision.
+            throw NSError(domain: "ATHLTH.AudioCoachSync", code: 3)
+        }
         // Only acknowledge if no changes happened during the network request.
         let uploaded = try fingerprint(snapshot)
         acknowledge(uploaded, userID: userID)

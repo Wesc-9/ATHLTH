@@ -88,6 +88,15 @@ final class ATHLTHAudioCoachAccountSyncTests: XCTestCase {
         )
     }
 
+    func testUploadRequiresNewerNonnegativeRevision() {
+        let policy = ATHLTHAudioCoachAccountSyncDecision.self
+        XCTAssertTrue(policy.acceptsRevision(1, after: 0))
+        XCTAssertTrue(policy.acceptsRevision(12, after: 11))
+        XCTAssertFalse(policy.acceptsRevision(11, after: 11))
+        XCTAssertFalse(policy.acceptsRevision(10, after: 11))
+        XCTAssertFalse(policy.acceptsRevision(0, after: -1))
+    }
+
     func testSameSnapshotDoesNotLoopBetweenPhoneAndPad() {
         XCTAssertEqual(
             ATHLTHAudioCoachAccountSyncDecision.choose(

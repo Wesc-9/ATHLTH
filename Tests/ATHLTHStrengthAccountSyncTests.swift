@@ -121,6 +121,28 @@ final class ATHLTHStrengthAccountSyncTests: XCTestCase {
         XCTAssertNil(received.exercises.first?.targetHeartRateZone)
     }
 
+    func testLegacyCloudDocumentIsSanitizedOnReconstruction() throws {
+        let source = makeWorkout()
+        let document = try XCTUnwrap(ATHLTHStrengthSyncDocument(workout: source))
+        // Simulate an older or malformed server row with private exercise
+        // fields that bypassed the current upload initializer.
+        let bytes = try JSONEncoder().encode(document)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        json["exercises"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(source.exercises))
+        let received = try JSONDecoder().decode(ATHLTHStrengthSyncDocument.self,
+            from: JSONSerialization.data(withJSONObject: json)).asWorkout()
+        let exercise = try XCTUnwrap(received.exercises.first)
+        let set = try XCTUnwrap(exercise.sets.first)
+        XCTAssertTrue(exercise.exercise.instructions.isEmpty)
+        XCTAssertNil(exercise.targetHeartRateZone)
+        XCTAssertNil(set.plannedNote)
+        XCTAssertNil(set.watchAverageHeartRateBPM)
+        XCTAssertNil(set.watchMaximumHeartRateBPM)
+        XCTAssertEqual(set.completedWeightKilograms, 25)
+        XCTAssertEqual(set.completedReps, 8)
+        XCTAssertEqual(received.id, source.id)
+    }
+
     func testIncompleteWorkoutsAreNeverUploaded() {
         var running = makeWorkout()
         running.endedAt = nil
