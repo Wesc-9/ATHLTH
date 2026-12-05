@@ -60,6 +60,33 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertFalse(noComparison.fartherThanPrevious)
     }
 
+    func testOutdoorAllocationBalancesPrefixesAndPreservesFixedRecipes() {
+        for percent in [0, 25, 50, 75, 100] {
+            var outdoor = 0
+            for count in 1...20 {
+                if ATHLTHUniversalCoachPolicy.wantsOutdoor(nextCount: count, outdoorCount: outdoor, percent: percent) {
+                    outdoor += 1
+                }
+                XCTAssertEqual(outdoor, (count * percent + 50) / 100)
+            }
+        }
+        var run = PlannedSession(id: UUID(), title: "Run", kind: .running, scheduledStart: nil,
+            durationMinutes: 30, targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+            routeID: nil, exercises: [], notes: nil)
+        var block = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Easy run", exerciseSlug: nil,
+            distanceMeters: nil, repetitions: nil, durationSeconds: 1800, targetWeightKilograms: nil,
+            loadNote: nil, notes: nil, phase: .main)
+        run.workoutBlocks = [block]
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.canTransferCardio(run))
+        block.treadmillInclinePercent = 3
+        run.workoutBlocks = [block]
+        XCTAssertFalse(ATHLTHUniversalCoachPolicy.canTransferCardio(run))
+        block.treadmillInclinePercent = nil
+        run.workoutBlocks = [block]
+        run.routeID = UUID()
+        XCTAssertFalse(ATHLTHUniversalCoachPolicy.canTransferCardio(run))
+    }
+
     func testRunningBaselineSeparatesEnvironmentAndRejectsMissingOrDuplicateEvidence() throws {
         let now = Date(timeIntervalSince1970: 2_050_000_000)
         typealias Sample = ATHLTHCoachRunningIntelligence.Exposure

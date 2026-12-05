@@ -117,6 +117,27 @@ enum ATHLTHUniversalCoachPolicy {
         return Array((diverse + patterns.indices.filter { !used.contains($0) }).prefix(count))
     }
 
+    /// Distribute compatible cardio sessions by count, not elapsed time.
+    /// Round the running target at each prefix so short plans are balanced.
+    static func wantsOutdoor(nextCount: Int, outdoorCount: Int, percent: Int) -> Bool {
+        let target = (max(0, nextCount) * min(100, max(0, percent)) + 50) / 100
+        return outdoorCount < target
+    }
+
+    /// Never reinterpret outdoor terrain or route-specific work as treadmill
+    /// work. Only ordinary cardio recipes are transferable between environments.
+    static func canTransferCardio(_ workout: PlannedSession) -> Bool {
+        let blocks = workout.resolvedWorkoutBlocks
+        return [.running, .walking].contains(workout.kind) && workout.routeID == nil &&
+            !blocks.isEmpty && blocks.contains { $0.kind == .run } &&
+            blocks.allSatisfy {
+                ($0.kind == .run || $0.kind == .rest || $0.kind == .note) &&
+                $0.routeID == nil && $0.targetTerrainType == nil &&
+                $0.targetElevationGainMeters == nil && $0.targetGradientPercent == nil &&
+                $0.treadmillInclinePercent == nil
+            }
+    }
+
     static func aerobicEvidence(workouts: [WorkoutSummary], now: Date = Date()) -> [ATHLTHCoachMode: AerobicEvidence] {
         let cutoff = now.addingTimeInterval(-28 * 86_400)
         var seen = Set<UUID>()
@@ -1565,7 +1586,8 @@ final class AIProgramService {
         composeSingleWorkout: Bool = false,
         selectedMuscleGroups: Set<String> = [],
         endurancePreference: ATHLTHUniversalCoachPolicy.EndurancePreference = .automatic,
-        singleWorkoutIndoors: Bool? = nil
+        singleWorkoutIndoors: Bool? = nil,
+        outdoorSharePercent: Int? = nil
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
               (1...7).contains(request.sessionsPerWeek),
@@ -1761,7 +1783,11 @@ final class AIProgramService {
             var blocks = workout.resolvedWorkoutBlocks
             if let indoors = singleWorkoutIndoors {
                 // Route-based workouts cannot be converted into treadmill sessions.
-                if indoors && workout.routeID != nil { return }
+                if indoors && (workout.routeID != nil || blocks.contains(where: {
+                    $0.routeID != nil || $0.targetTerrainType != nil || $0.targetElevationGainMeters != nil ||
+                    $0.targetGradientPercent != nil
+                })) { return }
+                if !indoors && blocks.contains(where: { $0.treadmillInclinePercent != nil }) { return }
                 for index in blocks.indices where blocks[index].kind == .run {
                     blocks[index].isIndoor = indoors
                     if !indoors { blocks[index].treadmillInclinePercent = nil }
@@ -2398,6 +2424,8 @@ final class AIProgramService {
         let daysNO = ["Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag", "Lørdag", "Søndag"]
         var generatedCounts: [ATHLTHCoachMode: Int] = [:]
         var previousKind: ATHLTHCoachMode?
+        var cardioCount = 0
+        var outdoorCount = 0
         var weeks: [AIProgramDraftWeek] = []
         for week in 0..<request.weekCount {
             try await Task.sleep(nanoseconds: 1_000_000)
@@ -2502,6 +2530,21 @@ final class AIProgramService {
                         blocks[0].durationSeconds = Double(minutes * 60)
                         workout.workoutBlocks = blocks
                         workout.durationMinutes = minutes
+                    }
+                    // Balance compatible cardio environments without changing
+                    // route, hill, treadmill or other sport-specific targets.
+                    if let percent = outdoorSharePercent, singleWorkoutIndoors == nil,
+                       [.running, .walking].contains(workout.kind) {
+                        cardioCount += 1
+                        let preferOutdoor = ATHLTHUniversalCoachPolicy.wantsOutdoor(
+                            nextCount: cardioCount, outdoorCount: outdoorCount, percent: percent)
+                        if ATHLTHUniversalCoachPolicy.canTransferCardio(workout),
+                           var blocks = workout.workoutBlocks {
+                            for i in blocks.indices where blocks[i].kind == .run { blocks[i].isIndoor = !preferOutdoor }
+                            workout.workoutBlocks = blocks
+                        }
+                        let cardio = workout.resolvedWorkoutBlocks.filter { $0.kind == .run }
+                        if !cardio.isEmpty && cardio.allSatisfy({ $0.isIndoor != true }) { outdoorCount += 1 }
                     }
                     // Use the actual expanded recipe, including rounds, rest
                     // and timed warm-up/cooldown, for the proposal summary.

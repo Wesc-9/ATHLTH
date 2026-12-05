@@ -4358,7 +4358,9 @@ struct AIProgramBuilderView: View {
                 singleWorkoutIndoors: isStandaloneCoachJourney && !standaloneIntake.locations.isEmpty
                     ? (standaloneIntake.locations.contains(.outdoors)
                         ? (standaloneIntake.locations.count == 1 ? false : nil) : true)
-                    : nil)
+                    : nil,
+                outdoorSharePercent: isStandaloneCoachJourney && !isSingleWorkout
+                    ? standaloneIntake.outdoorSharePercent : nil)
             try Task.checkCancellation()
             guard session.signedIn, session.profile.userID == requestOwnerID else {
                 throw AIProgramError.sessionExpired
