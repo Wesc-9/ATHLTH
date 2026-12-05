@@ -743,7 +743,6 @@ struct ProductRootTabView: View {
         // Isolate the coordinated lobby's observation and presentation from
         // the large root TabView's AttributeGraph modifier chain.
         .modifier(ATHLTHRootLobbyPresentation())
-        .athlthStablePresentationBoundary()
         .overlay {
             ZStack(alignment: .leading) {
                 if showingSideMenu {
@@ -778,7 +777,6 @@ struct ProductRootTabView: View {
                 value: showingSideMenu
             )
         }
-        .athlthStablePresentationBoundary()
         .sheet(item: $sideMenuModalDestination) { _ in
             NavigationStack {
                 ATHLTHSettingsView()
@@ -2013,7 +2011,6 @@ struct ATHLTHHomeView: View {
                     showingGettingStartedPopup = true
                 }
             }
-            .athlthStablePresentationBoundary()
             // Trend cards receive their own update as soon as HealthKit
             // reports a new snapshot. They must not wait for friends,
             // import-inbox processing or other Home network work, and never
@@ -2043,7 +2040,6 @@ struct ATHLTHHomeView: View {
             .onChange(of: health.sleep) { refreshWatchDailyForm() }
             .onChange(of: health.heart.hrvDate) { refreshWatchDailyForm() }
             .onChange(of: health.heart.restingHeartRateDate) { refreshWatchDailyForm() }
-            .athlthStablePresentationBoundary()
             .task(id: "\(isActive)-\(session.profile.userID.uuidString)-social") {
                 guard isActive, !session.previewModeEnabled else { return }
                 let userID = session.profile.userID
@@ -2144,7 +2140,6 @@ struct ATHLTHHomeView: View {
                 homeInitialLoadAccountID = session.profile.userID
                 lastHomeInitialLoadAt = Date()
             }
-            .athlthStablePresentationBoundary()
             .onChange(of: strengthWorkout.workoutHistory.count) {
                 scheduleHomeWatchSync()
                 scheduleHomeStreakRefresh()
@@ -5176,9 +5171,7 @@ struct ATHLTHTrainView: View {
                     AnyView(trainLifecycleContent)
                 })
             } else {
-                NavigationStack {
-                    ATHLTHTrainDeferredContent(makeContent: { AnyView(trainLifecycleContent) })
-                }
+                NavigationStack { trainLifecycleContent }
             }
         }
         .onAppear {
@@ -6003,7 +5996,6 @@ struct ATHLTHTrainView: View {
                 scheduleTrainDailyRecommendationRefresh()
             }
         }
-        .athlthStablePresentationBoundary()
         .task(id: "\(isActive)-\(session.profile.userID.uuidString)") {
             guard isActive else { return }
             // Retain the prepared catalog and plan state across quick
@@ -6120,7 +6112,6 @@ struct ATHLTHTrainView: View {
             // ScrollPositions during a tab transition can force layout
             // work on the main thread and cause a visible hitch.
         }
-        .athlthStablePresentationBoundary()
         .alert(
             ATHLTHLocalization.choose(english: "Apple Watch is not available", norwegian: "Apple Watch er ikke tilgjengelig"),
             isPresented: Binding(
@@ -12430,7 +12421,6 @@ struct ATHLTHTrainDeferredContent: View {
 // UIKit asks Swift to demangle it during presentation.
 // Shared by the iPhone and iPad presentation roots within the app target.
 extension View {
-    @inline(never)
     func athlthStablePresentationBoundary() -> AnyView {
         AnyView(self)
     }
