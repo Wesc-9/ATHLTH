@@ -8348,8 +8348,8 @@ struct WorkoutTemplateBuilderView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// Only one compact list is visible in Basic: no phase cards, groups,
-    /// interval editors or per-set wizard until the athlete chooses Advanced.
+    /// Simple presentation of the same canonical phases and groups.
+    /// No alternate recipe or automatic switch to Advanced.
     private var basicWorkoutContents: some View {
         let items = ATHLTHBasicRunningExerciseOutline.items(for: blocks)
         let visibleCount = basicContentsExpanded ? items.count : min(6, items.count)
@@ -8366,6 +8366,18 @@ struct WorkoutTemplateBuilderView: View {
             }
 
             ForEach(Array(items.prefix(visibleCount))) { item in
+                if blocks.indices.contains(item.id) {
+                    let phase = blocks[item.id].resolvedPhase
+                    if item.id == 0 || blocks[item.id - 1].resolvedPhase != phase {
+                        if phase != .recovery {
+                            Label(phase.title, systemImage: phase.symbol)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                                .padding(.top, 5)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
+                }
                 if blocks.indices.contains(item.id),
                    let group = blocks[item.id].groupID,
                    let kind = blocks[item.id].groupKind, kind.isStrengthGroup {
