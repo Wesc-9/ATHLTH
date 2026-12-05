@@ -110,6 +110,66 @@ enum ATHLTHPlanWeeklyFollowThrough {
 
     /// A deliberately transparent first step toward load-aware planning.
     /// These are planning estimates, never measured exertion or recovery.
+    /// A mixed workout's whole duration must not be assigned to its primary
+    /// sport. This projection reads the canonical recipe once. Native groups
+    /// remain atomic and include their own recovery; standalone pauses are
+    /// separate. Unknown targets remain unknown, not zero workload.
+    struct ActivityVolume {
+        var secondsByCategory: [String: Double] = [:]
+        var unestimatedPortions = 0
+        var estimatedSeconds: Double { secondsByCategory.values.reduce(0, +) }
+    }
+
+    static func activityVolume(workouts: [PlannedSession]) -> ActivityVolume {
+        var result = ActivityVolume()
+        var seen = Set<UUID>()
+        for workout in workouts where !workout.isExplicitRestDay && workout.cancelledAt == nil {
+            guard seen.insert(workout.id).inserted else { continue }
+            let blocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+            if blocks.isEmpty {
+                if let minutes = workout.durationMinutes, (1...240).contains(minutes) {
+                    result.secondsByCategory[ATHLTHUnifiedActivityProfile.category(for: workout), default: 0] += Double(minutes) * 60
+                } else { result.unestimatedPortions += 1 }
+                continue
+            }
+            var cursor = 0
+            while cursor < blocks.count {
+                let first = blocks[cursor]
+                var end = cursor + 1
+                if let id = first.groupID {
+                    while end < blocks.count && blocks[end].groupID == id { end += 1 }
+                }
+                let portion = Array(blocks[cursor..<end])
+                cursor = end
+                let category: String
+                let seconds: Double?
+                if first.groupKind?.isStrengthGroup == true {
+                    category = first.groupKind == .circuit ? "circuit" : "strength"
+                    seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: portion)
+                } else if first.isRestOrActiveRecovery && first.groupID == nil {
+                    category = "recovery"
+                    seconds = first.durationSeconds
+                } else if first.kind == .note &&
+                            ATHLTHWorkoutSportMode.forBlock(first) == .instructions {
+                    guard first.durationSeconds != nil else { continue }
+                    category = "instructions"
+                    seconds = first.durationSeconds
+                } else {
+                    category = first.kind == .run && first.cardioActivity == nil && workout.kind == .walking
+                        ? "walking" : ATHLTHWorkoutSportMode.forBlock(first).category
+                    seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: portion,
+                        defaultActivity: workout.kind == .walking ? .walking : .running)
+                }
+                if let seconds, seconds.isFinite, (0...14_400).contains(seconds) {
+                    result.secondsByCategory[category, default: 0] += seconds
+                } else {
+                    result.unestimatedPortions += 1
+                }
+            }
+        }
+        return result
+    }
+
     struct PlannedLoadSummary {
         let estimatedMinutes: Int
         let runningMinutes: Int
