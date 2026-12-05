@@ -6061,29 +6061,41 @@ struct ATHLTHHomeQuickStartCard: View {
     }
 
     private func shortcut(title: String, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 3) {
-                Image(systemName: icon)
-                    .font(.subheadline.weight(.medium))
-                    .accessibilityHidden(true)
+        // A single tappable surface, not a separate floating play button.
+        // Keep the activity symbol prominent and a quiet, consistent
+        // forward affordance aligned at the trailing edge of the title.
+        VStack(alignment: .leading, spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .frame(height: 22, alignment: .leading)
+                .accessibilityHidden(true)
+
+            HStack(alignment: .center, spacing: 3) {
+                Text(title)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
                 Spacer(minLength: 0)
-                Image(systemName: "play.fill")
-                    .font(.system(size: 9, weight: .semibold))
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
                     .accessibilityHidden(true)
             }
-            .foregroundStyle(ATHLTHTrainDesign.bronze)
-            Text(title)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(ATHLTHTrainDesign.ink)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                .minimumScaleFactor(0.85)
-                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 5)
         .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-        .background(ATHLTHTrainDesign.canvas.opacity(0.45),
-                    in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .background(ATHLTHTrainDesign.canvas.opacity(0.55),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.28), lineWidth: 0.7)
+                .allowsHitTesting(false)
+        }
         .contentShape(Rectangle())
     }
 }
