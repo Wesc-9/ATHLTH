@@ -3,6 +3,14 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHCompletedRunningPerformanceTests: XCTestCase {
+    func testCoachPaceRejectsNonfiniteAndExtremeSpeedInsteadOfTrapping() {
+        XCTAssertEqual(ATHLTHCoachRunningIntelligence.observedPaceSecondsPerKilometer(speed: 12), 300)
+        for speed in [0.0, -1, .infinity, .nan, Double.leastNonzeroMagnitude, Double.greatestFiniteMagnitude] {
+            XCTAssertNil(ATHLTHCoachRunningIntelligence.observedPaceSecondsPerKilometer(speed: speed))
+        }
+        XCTAssertNil(ATHLTHCoachRunningIntelligence.observedPaceSecondsPerKilometer(speed: nil))
+    }
+
     func testSingleRecordedWatchEffortDoesNotBecomeAnIntervalCard() {
         let phase = ATHLTHRecordedRunningStep(
             index: 0, title: "Run", phase: "main",

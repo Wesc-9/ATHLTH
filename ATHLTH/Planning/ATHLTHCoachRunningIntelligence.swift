@@ -29,7 +29,9 @@ enum ATHLTHCoachRunningIntelligence {
         }
 
         var valid: Bool {
-            start <= end && duration.isFinite && (60...86_400).contains(duration)
+            start.timeIntervalSinceReferenceDate.isFinite &&
+                end.timeIntervalSinceReferenceDate.isFinite &&
+                start <= end && duration.isFinite && (60...86_400).contains(duration)
         }
         var validDistance: Double? {
             guard let distanceMeters, distanceMeters.isFinite, distanceMeters > 0 else { return nil }
@@ -104,7 +106,7 @@ enum ATHLTHCoachRunningIntelligence {
             guard sorted.count >= 2 else { return nil }
             let middle = sorted.count / 2
             return sorted.count.isMultiple(of: 2)
-                ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
+                ? sorted[middle - 1] / 2 + sorted[middle] / 2 : sorted[middle]
         }
         guard let minutes = median(recent.map { $0.duration / 60 }) else { return nil }
         let distances = recent.compactMap(\.validDistance)
@@ -204,6 +206,16 @@ enum ATHLTHCoachRunningIntelligence {
         let recentRuns: [RecentRun]
     }
 
+    /// Avoid trapping on Double-to-Int conversion for malformed or tiny
+    /// speed values. Use the same descriptive pace bounds as the environment
+    /// baseline; unsupported measurements stay unknown.
+    static func observedPaceSecondsPerKilometer(speed: Double?) -> Int? {
+        guard let speed, speed.isFinite, speed > 0 else { return nil }
+        let pace = 3_600 / speed
+        guard pace.isFinite, (120...1800).contains(pace) else { return nil }
+        return Int(pace.rounded())
+    }
+
     static func snapshot(
         from performances: [ATHLTHCompletedRunningPerformance],
         now: Date = Date(),
@@ -221,14 +233,14 @@ enum ATHLTHCoachRunningIntelligence {
             let seconds = record.steps.reduce(0) {
                 $0 + max(0, $1.activeSeconds.isFinite ? $1.activeSeconds : 0)
             }
-            let speed = record.averageWorkSpeed
-            let pace = speed.flatMap {
-                $0.isFinite && $0 > 0 ? Int((3_600 / $0).rounded()) : nil
-            }
+            let pace = observedPaceSecondsPerKilometer(speed: record.averageWorkSpeed)
             return RecentRun(
                 title: String(record.title.prefix(90)),
                 daysAgo: max(0, Int(now.timeIntervalSince(record.completedAt) / 86_400)),
-                durationMinutes: Int((seconds / 60).rounded()),
+                // A finite per-step value can still overflow when summed.
+                // The bounded recording contract is at most 24 hours.
+                durationMinutes: seconds.isFinite && (0...86_400).contains(seconds)
+                    ? Int((seconds / 60).rounded()) : 0,
                 averageWorkPaceSecondsPerKilometer: pace,
                 wasUserReported: record.userReported
             )

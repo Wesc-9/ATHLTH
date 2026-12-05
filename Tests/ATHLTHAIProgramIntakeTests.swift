@@ -2,6 +2,23 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHAIProgramIntakeTests: XCTestCase {
+    func testAutomaticFrequencyRespectsReportedOneSessionCeiling() {
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.automaticWeeklyFrequency(
+            available: 7, recentStrengthDays: 16, recentAerobicSessions: 0,
+            reportedWeeklySessions: 1), 1)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.automaticWeeklyFrequency(
+            available: 7, recentStrengthDays: 0, recentAerobicSessions: 0,
+            reportedWeeklySessions: 0), 2)
+    }
+
+    func testWeekdayRotationHandlesNegativeOffsetWithoutChangingAvailability() {
+        let days = [1, 3, 5, 7]
+        let negative = ATHLTHUniversalCoachPolicy.spacedWeekdays(days, count: 2, rotation: -1)
+        XCTAssertEqual(negative, ATHLTHUniversalCoachPolicy.spacedWeekdays(days, count: 2, rotation: 3))
+        XCTAssertEqual(negative.count, 2)
+        XCTAssertTrue(negative.isSubset(of: Set(days)))
+    }
+
     func testCoachEvidenceRegistryIsVersionedAndOnlyReviewedPrinciplesAreRanked() {
         let sources = ATHLTHUniversalCoachPolicy.evidenceSources
         XCTAssertFalse(ATHLTHUniversalCoachPolicy.evidenceVersion.isEmpty)

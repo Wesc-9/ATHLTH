@@ -176,14 +176,17 @@ enum ATHLTHUniversalCoachPolicy {
         var seen = Set<UUID>()
         var sessions: [(position: Int, sessions: [String])] = []
         var muscles: [Int: Set<String>] = [:]
-        for log in history where log.isFinished && log.startedAt >= cutoff &&
-            (log.endedAt ?? log.startedAt) <= now && log.startedAt <= now &&
-            seen.insert(log.id).inserted {
+        for log in history {
+            guard log.isFinished, let end = log.endedAt,
+                  log.startedAt >= cutoff, log.startedAt <= end, end <= now,
+                  log.startedAt.timeIntervalSinceReferenceDate.isFinite,
+                  end.timeIntervalSinceReferenceDate.isFinite else { continue }
             let position = calendar.dateComponents([.day], from: day, to: calendar.startOfDay(for: log.startedAt)).day ?? 0
             let completed = log.exercises.filter { exercise in
-                exercise.sets.contains { $0.countsTowardTrainingLoad && $0.isWarmUp != true && $0.plannedSetType != .warmUp }
+                exercise.isEmbeddedRunningInterval != true && !exercise.isWarmUpExercise &&
+                    exercise.sets.contains { $0.countsTowardTrainingLoad && $0.isWarmUp != true && $0.plannedSetType != .warmUp }
             }
-            guard !completed.isEmpty else { continue }
+            guard !completed.isEmpty, seen.insert(log.id).inserted else { continue }
             sessions.append((position, completed.map { $0.exercise.name }))
             for exercise in completed {
                 muscles[position, default: []].formUnion(exercise.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))
@@ -305,7 +308,10 @@ enum ATHLTHUniversalCoachPolicy {
         let durationLimit = sessionMinutes >= 90 ? 3 : 5
         // The athlete may report training that HealthKit cannot see. Use
         // this as a ceiling against recorded evidence, never proof of extra capacity.
-        let reportedLimit = reportedWeeklySessions.map { max(2, min(5, $0)) } ?? 5
+        // One reported weekly session is a real ceiling, not two.
+        // Zero means no current routine: retain the conservative starter
+        // default rather than generating an empty plan.
+        let reportedLimit = reportedWeeklySessions.map { $0 == 1 ? 1 : max(2, min(5, $0)) } ?? 5
         let recoveryLimit = extraRecovery ? 3 : 5
         return min(max(0, available), min(target, min(experienceLimit,
             min(durationLimit, min(reportedLimit, recoveryLimit)))))
@@ -318,8 +324,10 @@ enum ATHLTHUniversalCoachPolicy {
         let n = min(max(0, count), values.count)
         guard n > 0 else { return [] }
         if n == values.count { return Set(values) }
-        let preferred = Array(values.dropFirst(rotation % values.count)) +
-            Array(values.prefix(rotation % values.count))
+        let remainder = rotation % values.count
+        let offset = remainder < 0 ? remainder + values.count : remainder
+        let preferred = Array(values.dropFirst(offset)) +
+            Array(values.prefix(offset))
         var best: [Int] = []
         var bestCost = Int.max
         for mask in 1..<(1 << values.count) where mask.nonzeroBitCount == n {

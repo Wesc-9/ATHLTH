@@ -88,6 +88,29 @@ final class ATHLTHCoachStrengthIntelligenceTests: XCTestCase {
         XCTAssertNil(ATHLTHCoachStrengthComparableHistory.targetEvidence(for: removed.exercises[0]))
     }
 
+    func testInvalidDuplicateDoesNotHideValidStrengthEvidence() {
+        let valid = workout(daysAgo: 3)
+        var invalid = valid
+        invalid.endedAt = now.addingTimeInterval(3600)
+        let result = ATHLTHCoachStrengthIntelligence.snapshot(from: [invalid, valid], now: now)
+        XCTAssertEqual(result.completedStrengthSessions, 1)
+        XCTAssertEqual(result.completedWorkingSets, 3)
+    }
+
+    func testDatedStrengthEvidenceRejectsReversedDatesAndWarmupOnly() {
+        let valid = workout(daysAgo: 3)
+        var invalid = valid
+        invalid.endedAt = invalid.startedAt.addingTimeInterval(-1)
+        var warmup = workout(daysAgo: 4)
+        for i in warmup.exercises[0].sets.indices {
+            warmup.exercises[0].sets[i].isWarmUp = true
+        }
+        let result = ATHLTHUniversalCoachPolicy.datedStrengthEvidence(
+            history: [invalid, warmup, valid], anchor: now, now: now)
+        XCTAssertEqual(result.sessions.count, 1)
+        XCTAssertEqual(result.sessions.first?.sessions, ["Bench Press"])
+    }
+
     func testNoHistoryDoesNotInventStrengthOrRecommendations() {
         let snapshot = ATHLTHCoachStrengthIntelligence.snapshot(from: [], now: now)
         XCTAssertFalse(snapshot.hasEvidence)
@@ -104,6 +127,7 @@ final class ATHLTHCoachStrengthIntelligenceTests: XCTestCase {
         XCTAssertNil(ATHLTHCoachStrengthIntelligence.estimatedOneRepMax(weightKg: 0, reps: 5))
         XCTAssertNil(ATHLTHCoachStrengthIntelligence.estimatedOneRepMax(weightKg: 60, reps: 20))
         XCTAssertNil(ATHLTHCoachStrengthIntelligence.estimatedOneRepMax(weightKg: .infinity, reps: 5))
+        XCTAssertNil(ATHLTHCoachStrengthIntelligence.estimatedOneRepMax(weightKg: .greatestFiniteMagnitude, reps: 12))
     }
 
     func testTwoVerifiedSessionsPermitOnlyReviewNotAutomaticIncrease() {

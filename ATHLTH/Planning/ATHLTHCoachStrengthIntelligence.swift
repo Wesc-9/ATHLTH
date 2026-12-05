@@ -160,7 +160,8 @@ enum ATHLTHCoachStrengthIntelligence {
         guard weightKg.isFinite, weightKg > 0,
               (1...12).contains(reps) else { return nil }
         let value = weightKg * (1 + Double(reps) / 30)
-        return (value * 10).rounded() / 10
+        let rounded = (value * 10).rounded() / 10
+        return rounded.isFinite ? rounded : nil
     }
 
     static func snapshot(
@@ -176,8 +177,10 @@ enum ATHLTHCoachStrengthIntelligence {
         let completed = history.filter { log in
             let date = log.endedAt ?? log.startedAt
             return log.isFinished &&
-                seenLogs.insert(log.id).inserted &&
-                log.startedAt <= date && date <= now && date >= start
+                log.startedAt.timeIntervalSinceReferenceDate.isFinite &&
+                date.timeIntervalSinceReferenceDate.isFinite &&
+                log.startedAt <= date && date <= now && date >= start &&
+                seenLogs.insert(log.id).inserted
         }
         var grouped: [String: (display: String, entries: [SessionEvidence])] = [:]
         var totalSets = 0
