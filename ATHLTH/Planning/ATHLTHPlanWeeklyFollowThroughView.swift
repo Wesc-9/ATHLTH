@@ -261,7 +261,38 @@ struct ATHLTHPlanWeeklyFollowThroughView: View {
 
             if let currentWeekIndex, currentPlan.weeks.indices.contains(currentWeekIndex) {
                 let week = currentPlan.weeks[currentWeekIndex]
-                let volume = ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: week.days.flatMap(\.sessions))
+                let workouts = week.days.flatMap(\.sessions)
+                let volume = ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: workouts)
+                let activityVolume = ATHLTHPlanWeeklyFollowThrough.activityVolume(workouts: workouts)
+                if !activityVolume.secondsByCategory.isEmpty || activityVolume.unestimatedPortions > 0 {
+                    DisclosureGroup {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(activityVolume.secondsByCategory.keys.sorted(), id: \.self) { category in
+                                let mode = ATHLTHWorkoutSportMode(category: category)
+                                HStack {
+                                    Label(mode.title, systemImage: mode.systemImage)
+                                    Spacer()
+                                    Text(ATHLTHWorkoutDurationEstimator.conciseDuration(activityVolume.secondsByCategory[category, default: 0]))
+                                        .monospacedDigit()
+                                }.font(.caption)
+                            }
+                            if activityVolume.unestimatedPortions > 0 {
+                                Text(ATHLTHLocalization.choose(
+                                    english: "\(activityVolume.unestimatedPortions) portions without a reliable time estimate.",
+                                    norwegian: "\(activityVolume.unestimatedPortions) deler uten pålitelig tidsestimat."))
+                                    .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            }
+                            Text(ATHLTHLocalization.choose(
+                                english: "Planned time by activity. Group and set recovery is included in its format. Time is not a physiological load score.",
+                                norwegian: "Planlagt tid per aktivitet. Gruppe- og settpauser inngår i formatet. Tid er ikke en fysiologisk belastningsscore."))
+                                .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }.padding(.top, 6)
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "Planned activity distribution", norwegian: "Planlagt aktivitetsfordeling"), systemImage: "chart.pie")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .tint(ATHLTHPlanDesign.accent)
+                }
                 if !volume.setsByMuscle.isEmpty {
                     DisclosureGroup {
                         VStack(alignment: .leading, spacing: 6) {
