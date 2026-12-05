@@ -35,8 +35,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       RELEASE_BRANCH: ${{ inputs.release_branch || (github.ref_name == 'release/v3.1.5' && 'release/v3.1.4' || (github.ref_name == 'release/v3.1.4' && 'release/v3.1.3' || 'release/v3.0.7')) }}
       IMAGE_UUID: ${{ inputs.image_uuid || (github.ref_name == 'release/v3.1.5' && 'a26ae1ce-fd3f-3fbf-b6dd-d8db09d60a1b' || (github.ref_name == 'release/v3.1.4' && '0c0fdc1b-0af8-3c52-8044-45161d876b7a' || '404785e3-4c10-3709-ad00-0a8f1bc9923c')) }}
-      IMAGE_BASE: ${{ inputs.image_base || (github.ref_name == 'release/v3.1.5' && '0x104dc4000' || (github.ref_name == 'release/v3.1.4' && '0x102680000' || '0x100860000')) }}
-      FRAME_ADDRESSES: ${{ inputs.frame_addresses || (github.ref_name == 'release/v3.1.5' && '0x106fcfb9c 0x106fc3398 0x106fc1d1c 0x106fc147c 0x106fc1094 0x10702115c 0x106fc0d74 0x106fb04a0 0x106fb9394 0x106fabfec 0x106fab78c 0x1050c424c' || (github.ref_name == 'release/v3.1.4' && '0x1026de464 0x104da8db0 0x104da8af8 0x104da8754 0x104da7dbc 0x104db5080 0x104da6bc8 0x104da6928 0x104df60b0 0x10290657c' || '0x1008b8a40 0x10424d4b8 0x10424cd78 0x10424c71c 0x104252b70')) }}
+      IMAGE_BASE: ${{ inputs.image_base || (github.ref_name == 'release/v3.1.5' && '0x100ae4000' || (github.ref_name == 'release/v3.1.4' && '0x102680000' || '0x100860000')) }}
+      FRAME_ADDRESSES: ${{ inputs.frame_addresses || (github.ref_name == 'release/v3.1.5' && '0x100b7fad4 0x100af45c0 0x100af4104 0x100af91cc 0x100afb910 0x100affb84 0x100b800c8 0x100b09448 0x100de424c' || (github.ref_name == 'release/v3.1.4' && '0x1026de464 0x104da8db0 0x104da8af8 0x104da8754 0x104da7dbc 0x104db5080 0x104da6bc8 0x104da6928 0x104df60b0 0x10290657c' || '0x1008b8a40 0x10424d4b8 0x10424cd78 0x10424c71c 0x104252b70')) }}
     steps:
       - name: Find exact UUID-matched release symbols and decode app frames
         shell: bash
