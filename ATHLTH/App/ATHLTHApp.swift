@@ -1119,6 +1119,7 @@ private struct ATHLTHStudioStartupHost: View {
     private enum Stage { case checking, studio, recovery }
     @State private var stage: Stage = .checking
     @State private var showingSettings = false
+    @State private var resetNavigationOnLaunch = false
     @State private var mountStarted = ProcessInfo.processInfo.systemUptime
 
     var body: some View {
@@ -1127,7 +1128,7 @@ private struct ATHLTHStudioStartupHost: View {
             case .checking:
                 ATHLTHLaunchGateView()
             case .studio:
-                ATHLTHiPadStudioRootView()
+                ATHLTHiPadStudioRootView(resetNavigationOnLaunch: resetNavigationOnLaunch)
                     .onAppear {
                         if athlthIPadProductionRootSmoke {
                             Logger(subsystem: "com.wesc9.athlth", category: "iPadSmoke")
@@ -1153,6 +1154,7 @@ private struct ATHLTHStudioStartupHost: View {
                         .multilineTextAlignment(.center)
                     Button(ATHLTHLocalization.choose(english: "Try normal startup", norwegian: "Prøv normal oppstart")) {
                         ATHLTHStudioStartupJournal.retry()
+                        resetNavigationOnLaunch = true
                         mountStarted = ProcessInfo.processInfo.systemUptime
                         stage = .studio
                     }
@@ -1179,6 +1181,9 @@ private struct ATHLTHStudioStartupHost: View {
                     }
                 }
                 .accessibilityIdentifier("athlth-studio-safe-startup")
+                .onAppear {
+                    Logger(subsystem: "com.wesc9.athlth", category: "Startup").notice("Studio recovery appeared")
+                }
             }
         }
         .task {
