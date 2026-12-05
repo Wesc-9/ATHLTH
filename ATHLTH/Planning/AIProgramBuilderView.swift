@@ -4001,6 +4001,7 @@ struct AIProgramBuilderView: View {
             aiChoosesDuration: isStandaloneCoachJourney &&
                 standaloneIntake.coachChoosesDuration,
             varyWeeks: isStandaloneCoachJourney && standaloneIntake.varyWeeks,
+            trainingExperience: isStandaloneCoachJourney ? standaloneIntake.experience?.rawValue : experience,
             userNotes: String(coachContext.prefix(2_200)) +
                 "\nAdditional preferences: " + String(userNotes.prefix(400)) +
                 "\nRecent training context: " + String(historyContext.prefix(400)),
