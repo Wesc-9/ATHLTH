@@ -39,6 +39,33 @@ final class ATHLTHPlanWeekBalanceAdvisorTests: XCTestCase {
         )
     }
 
+    func testMuscleVolumeCountsWholeRoundsButNotWarmupOrTimedGroups() {
+        let stations = (1...3).map { i -> WorkoutTemplateBlock in
+            var block = WorkoutTemplateBlock(sequence: i, kind: .exercise, title: "Station \(i)",
+                exerciseSlug: nil, distanceMeters: nil, repetitions: 10, durationSeconds: nil,
+                targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+            block.exerciseSnapshot = ExerciseSnapshot(name: block.title, instructions: [],
+                primaryMuscles: ["quads"], secondaryMuscles: ["glutes"], equipment: ["bodyweight"], imageURL: nil)
+            return block
+        }
+        let circuit = ATHLTHUniversalCoachPolicy.groupedStrength(stations, method: .circuit, rounds: 3, restSeconds: 75)
+        var workout = session(kind: .strength, minutes: 19)
+        workout.workoutBlocks = circuit
+        let report = ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [workout])
+        XCTAssertEqual(report.setsByMuscle["quads"], 9)
+        XCTAssertNil(report.setsByMuscle["glutes"])
+        XCTAssertEqual(report.unclassifiedExercises, 0)
+        let reduced = ATHLTHCoachAdaptationPolicy.reducedStrength(workout)
+        XCTAssertNotNil(reduced)
+        if let reduced {
+            let blocks = reduced.resolvedWorkoutBlocks
+            XCTAssertEqual(blocks.first?.resolvedPhase, .warmup)
+            XCTAssertEqual(blocks.last?.resolvedPhase, .cooldown)
+            XCTAssertTrue(blocks.filter { $0.groupID != nil }.allSatisfy { $0.groupRounds == 2 })
+            XCTAssertEqual(ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [reduced]).setsByMuscle["quads"], 6)
+        }
+    }
+
     func testMixedStrengthAndRunSameDayIsAnInformationalReview() {
         let report = ATHLTHPlanWeekBalanceAdvisor.inspect(week(scheduled: [
             1: [session(kind: .running), session(kind: .strength)],
