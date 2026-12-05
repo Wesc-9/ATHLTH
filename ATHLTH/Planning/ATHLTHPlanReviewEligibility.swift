@@ -28,6 +28,11 @@ enum ATHLTHPlanReviewEligibility {
                         for: workout.scheduledStart ?? fallback
                     )
                     guard date >= today,
+                          ATHLTHTrainingPlanSchedule.contains(date, start: startDate, end: plan.endDate,
+                              weekCount: plan.weeks.count, calendar: calendar),
+                          !workout.isExplicitRestDay, workout.cancelledAt == nil, workout.trainTogetherMode == nil,
+                          store.recordedTimes(for: workout.id) == nil,
+                          store.linkedHealthWorkoutID(planID: plan.id, sessionID: workout.id) == nil,
                           !store.isPlanSessionSkipped(
                             planID: plan.id, sessionID: workout.id
                           ),

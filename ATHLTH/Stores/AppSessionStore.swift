@@ -3558,13 +3558,9 @@ final class AppSessionStore: ObservableObject {
             let calendar = Calendar.current
             let start = calendar.startOfDay(for: startDate)
             let target = calendar.startOfDay(for: date)
-            guard let offset = calendar.dateComponents(
-                [.day],
-                from: start,
-                to: target
-            ).day,
-            offset >= 0,
-            offset < plan.weeks.count * 7
+            guard ATHLTHTrainingPlanSchedule.contains(target, start: start, end: plan.endDate,
+                      weekCount: plan.weeks.count, calendar: calendar),
+                  let offset = calendar.dateComponents([.day], from: start, to: target).day
             else {
                 return nil
             }
@@ -5263,7 +5259,8 @@ final class AppSessionStore: ObservableObject {
             byAdding: .day,
             value: weekIndex * 7 + day.dayIndex - 1,
             to: Calendar.current.startOfDay(for: start)
-        ), plannedDate >= Calendar.current.startOfDay(for: Date())
+        ), plannedDate >= Calendar.current.startOfDay(for: Date()),
+            ATHLTHTrainingPlanSchedule.contains(plannedDate, start: start, end: plan.endDate, weekCount: plan.weeks.count)
         else { return false }
 
         // The day selected in Plan Studio is authoritative. A reused
@@ -5288,6 +5285,9 @@ final class AppSessionStore: ObservableObject {
                   let workoutIndex = day.sessions.firstIndex(where: {
                     $0.id == editingWorkoutID
                   }),
+                  day.sessions[workoutIndex].cancelledAt == nil,
+                  recordedTimes(for: editingWorkoutID) == nil,
+                  linkedHealthWorkoutID(planID: planID, sessionID: editingWorkoutID) == nil,
                   !isPlanSessionSkipped(
                     planID: planID, sessionID: editingWorkoutID
                   ),

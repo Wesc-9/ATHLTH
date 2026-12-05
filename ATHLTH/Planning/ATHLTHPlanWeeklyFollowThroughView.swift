@@ -223,7 +223,9 @@ struct ATHLTHPlanWeeklyFollowThroughView: View {
                 [.day], from: calendar.startOfDay(for: start), to: today
             ).day ?? -1
             let index = days / 7
-            return days >= 0 && index < currentPlan.weeks.count ? index : nil
+            return days >= 0 && index < currentPlan.weeks.count &&
+                ATHLTHTrainingPlanSchedule.contains(today, start: start, end: currentPlan.endDate,
+                    weekCount: currentPlan.weeks.count, calendar: calendar) ? index : nil
         }
         let relevant = report.relevantWeeks
         let movePreview = ATHLTHPlanWeeklyFollowThrough.previewNextSafeMove(
@@ -264,6 +266,50 @@ struct ATHLTHPlanWeeklyFollowThroughView: View {
                 let workouts = week.days.flatMap(\.sessions)
                 let volume = ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: workouts)
                 let activityVolume = ATHLTHPlanWeeklyFollowThrough.activityVolume(workouts: workouts)
+                if CoachHistoryPermission.isEnabled(userID: session.profile.userID),
+                   let actual = ATHLTHPlanWeeklyFollowThrough.recordedWeek(plan: currentPlan, weekIndex: currentWeekIndex,
+                       store: session, healthWorkouts: health.workouts) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        Label(ATHLTHLocalization.choose(english: "Your actual training this week", norwegian: "Din faktiske trening denne uken"), systemImage: "waveform.path.ecg")
+                            .font(.subheadline.weight(.semibold))
+                        if actual.recordedCount > 0 {
+                            HStack(alignment: .top, spacing: 12) {
+                                VStack(alignment: .leading) {
+                                    Text(ATHLTHWorkoutDurationEstimator.conciseDuration(actual.seconds)).font(.title3.weight(.semibold))
+                                    Text(ATHLTHLocalization.choose(english: "Recorded", norwegian: "Registrert")).font(.caption2)
+                                }
+                                Spacer()
+                                VStack(alignment: .leading) {
+                                    Text("\(actual.recordedCount)").font(.title3.weight(.semibold))
+                                    Text(ATHLTHLocalization.choose(english: "Workouts", norwegian: "Økter")).font(.caption2)
+                                }
+                                Spacer()
+                                VStack(alignment: .leading) {
+                                    Text("\(actual.recordedDays)").font(.title3.weight(.semibold))
+                                    Text(ATHLTHLocalization.choose(english: "Active days", norwegian: "Aktive dager")).font(.caption2)
+                                }
+                            }
+                            Text(ATHLTHLocalization.choose(english: "\(actual.linkedPlanCount) recordings linked to this plan. Includes other recorded training; incomplete data may understate activity.",
+                                norwegian: "\(actual.linkedPlanCount) registreringer knyttet til planen. Inkluderer annen registrert trening. Manglende data kan gi for lavt tall."))
+                                .font(.caption2)
+                            ForEach(actual.secondsByActivity.keys.sorted(by: { $0.rawValue < $1.rawValue }), id: \.self) { activity in
+                                HStack {
+                                    Text(activity.rawValue)
+                                    Spacer()
+                                    Text(ATHLTHWorkoutDurationEstimator.conciseDuration(actual.secondsByActivity[activity, default: 0]))
+                                }.font(.caption)
+                            }
+                        } else {
+                            Text(ATHLTHLocalization.choose(english: "No completed recordings available in this period. This does not prove that you rested.", norwegian: "Ingen tilgjengelige fullførte registreringer i perioden. Det betyr ikke nødvendigvis at du har hvilt."))
+                                .font(.caption)
+                        }
+                        Text(ATHLTHLocalization.choose(english: "Recorded duration is not a measure of physiological strain.", norwegian: "Registrert varighet er ikke et mål på fysiologisk belastning."))
+                            .font(.caption2)
+                    }
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .padding(12)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+                }
                 if !activityVolume.secondsByCategory.isEmpty || activityVolume.unestimatedPortions > 0 {
                     DisclosureGroup {
                         VStack(alignment: .leading, spacing: 6) {

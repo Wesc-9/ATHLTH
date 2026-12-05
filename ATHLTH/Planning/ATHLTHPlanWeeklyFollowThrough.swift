@@ -170,6 +170,55 @@ enum ATHLTHPlanWeeklyFollowThrough {
         return result
     }
 
+    /// Recorded exposure in the actual calendar week, including exercise
+    /// outside the plan. This is not a physiological load or readiness score.
+    struct RecordedWeek {
+        var secondsByActivity: [WorkoutActivity: Double] = [:]
+        var recordedCount = 0
+        var recordedDays = 0
+        var linkedPlanCount = 0
+        var seconds: Double { secondsByActivity.values.reduce(0, +) }
+    }
+
+    static func recordedWeek(workouts: [WorkoutSummary], linkedIDs: Set<UUID>,
+                             start: Date, endExclusive: Date, now: Date = Date(),
+                             calendar: Calendar = .current) -> RecordedWeek {
+        var report = RecordedWeek()
+        var seen = Set<UUID>()
+        var days = Set<Date>()
+        guard start < endExclusive else { return report }
+        for workout in workouts {
+            guard workout.startDate >= start, workout.startDate < endExclusive,
+                  workout.endDate >= workout.startDate, workout.endDate <= now,
+                  workout.duration.isFinite, (1...86400).contains(workout.duration),
+                  seen.insert(workout.id).inserted else { continue }
+            report.recordedCount += 1
+            if linkedIDs.contains(workout.id) { report.linkedPlanCount += 1 }
+            report.secondsByActivity[workout.activity, default: 0] += workout.duration
+            days.insert(calendar.startOfDay(for: workout.startDate))
+        }
+        report.recordedDays = days.count
+        return report
+    }
+
+    /// The current week's actual training is based on recordings, including
+    /// unplanned sessions, not on manually marked completion or plan targets.
+    static func recordedWeek(plan: TrainingPlan, weekIndex: Int, store: AppSessionStore,
+                             healthWorkouts: [WorkoutSummary], now: Date = Date(),
+                             calendar: Calendar = .current) -> RecordedWeek? {
+        guard plan.weeks.indices.contains(weekIndex), let start = plan.startDate,
+              let weekStart = calendar.date(byAdding: .day, value: weekIndex * 7, to: calendar.startOfDay(for: start)),
+              let fullEnd = calendar.date(byAdding: .day, value: 7, to: weekStart)
+        else { return nil }
+        let end = plan.endDate.flatMap { calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: $0)) }
+            .map { min($0, fullEnd) } ?? fullEnd
+        let linked = Set(plan.weeks.flatMap(\.days).flatMap(\.sessions).compactMap {
+            store.linkedHealthWorkoutID(planID: plan.id, sessionID: $0.id)
+        })
+        return recordedWeek(workouts: healthWorkouts, linkedIDs: linked, start: weekStart,
+                            endExclusive: end, now: now, calendar: calendar)
+    }
+
     struct PlannedLoadSummary {
         let estimatedMinutes: Int
         let runningMinutes: Int
@@ -767,7 +816,7 @@ enum ATHLTHPlanWeeklyFollowThrough {
 
             for day in week.days.sorted(by: { $0.dayIndex < $1.dayIndex }) {
                 for workout in day.sessions {
-                    guard !workout.isExplicitRestDay,
+                    guard !workout.isExplicitRestDay, workout.cancelledAt == nil,
                           seen.insert(workout.id).inserted else { continue }
 
                     let scheduled = effectiveDate(
@@ -777,6 +826,10 @@ enum ATHLTHPlanWeeklyFollowThrough {
                         dayIndex: day.dayIndex,
                         calendar: calendar
                     )
+                    if let start, let scheduled, !ATHLTHTrainingPlanSchedule.contains(scheduled,
+                        start: start, end: plan.endDate, weekCount: plan.weeks.count, calendar: calendar) {
+                        continue
+                    }
                     let isPast = scheduled.map { calendar.startOfDay(for: $0) < today } ?? false
                     if isPast { pastDated += 1 }
                     if store.isPlanSessionSkipped(

@@ -29,6 +29,29 @@ final class ATHLTHPlanWeeklyFollowThroughTests: XCTestCase {
     }
 
     @MainActor
+    func testRecordedWeekCountsUnplannedAndLinkedActivitiesOnlyOnce() throws {
+        let start = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_920_000_000))
+        let end = start.addingTimeInterval(7 * 86400)
+        func record(_ type: HKWorkoutActivityType, _ offset: Double, _ duration: Double) -> WorkoutSummary {
+            let began = start.addingTimeInterval(offset)
+            return WorkoutSummary(workout: HKWorkout(activityType: type, start: began,
+                end: began.addingTimeInterval(duration)))
+        }
+        let run = record(.running, 3600, 1800)
+        let strength = record(.traditionalStrengthTraining, 86400 + 3600, 2700)
+        let outside = record(.cycling, 8 * 86400, 1800)
+        let report = ATHLTHPlanWeeklyFollowThrough.recordedWeek(
+            workouts: [run, run, strength, outside], linkedIDs: [run.id],
+            start: start, endExclusive: end, now: end)
+        XCTAssertEqual(report.recordedCount, 2)
+        XCTAssertEqual(report.linkedPlanCount, 1)
+        XCTAssertEqual(report.recordedDays, 2)
+        XCTAssertEqual(report.seconds, 4500)
+        XCTAssertEqual(report.secondsByActivity[.running], 1800)
+        XCTAssertEqual(report.secondsByActivity[.strength], 2700)
+    }
+
+    @MainActor
     func testPastRequiresReviewButTodayAndFutureRemainUpcoming() throws {
         let (store, defaults, suite, plan) = try prepared()
         defer { defaults.removePersistentDomain(forName: suite) }
