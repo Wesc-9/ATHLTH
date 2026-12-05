@@ -77,6 +77,47 @@ enum ATHLTHCoachRunningIntelligence {
         return result
     }
 
+    /// A review of recent exposure, not a prediction of fitness or injury.
+    /// Keep indoor/outdoor separate and require two independent recordings.
+    /// Missing distance is never treated as zero. Pace is an observed
+    /// aggregate only, not a prescribed pace or equivalent effort.
+    struct EnvironmentBaseline: Equatable {
+        let indoor: Bool
+        let recordedRuns: Int
+        let medianMinutes: Double
+        let medianDistanceMeters: Double?
+        let medianObservedPace: Double?
+        let latestRun: Date
+    }
+
+    static func environmentBaseline(history: [Exposure], indoor: Bool,
+                                    now: Date = Date()) -> EnvironmentBaseline? {
+        let cutoff = now.addingTimeInterval(-28 * 86_400)
+        var seen = Set<UUID>()
+        let recent = history.filter {
+            $0.valid && $0.start >= cutoff && $0.end <= now &&
+            $0.indoor == indoor && seen.insert($0.id).inserted
+        }.sorted { $0.end > $1.end }
+        guard recent.count >= 2, let latest = recent.first else { return nil }
+        func median(_ values: [Double]) -> Double? {
+            let sorted = values.sorted()
+            guard sorted.count >= 2 else { return nil }
+            let middle = sorted.count / 2
+            return sorted.count.isMultiple(of: 2)
+                ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
+        }
+        guard let minutes = median(recent.map { $0.duration / 60 }) else { return nil }
+        let distances = recent.compactMap(\.validDistance)
+        let paces = recent.compactMap { run -> Double? in
+            guard let distance = run.validDistance else { return nil }
+            let pace = run.duration / (distance / 1000)
+            return pace.isFinite && (120...1800).contains(pace) ? pace : nil
+        }
+        return EnvironmentBaseline(indoor: indoor, recordedRuns: recent.count,
+            medianMinutes: minutes, medianDistanceMeters: median(distances),
+            medianObservedPace: median(paces), latestRun: latest.end)
+    }
+
     struct RecentRun: Encodable, Equatable {
         let title: String
         let daysAgo: Int
