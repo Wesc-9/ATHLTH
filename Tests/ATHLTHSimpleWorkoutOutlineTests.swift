@@ -92,6 +92,39 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         XCTAssertEqual(items.map(\.representedSteps), [2, 2])
     }
 
+    func testFlatBasicProjectionKeepsWarmupRunStrengthCircuitAndCooldownInOrder() {
+        let warmup = block("Warmup run", phase: .warmup, index: 1, duration: 600)
+        let squat = block("Squat", kind: .exercise, phase: .main, index: 2)
+        let group = UUID()
+        var circuit = (3...5).map { index -> WorkoutTemplateBlock in
+            var station = block("Station \(index)", kind: .exercise, phase: .main, index: index)
+            station.groupID = group
+            station.groupKind = .circuit
+            station.groupRounds = 3
+            return station
+        }
+        var rest = block("Round rest", kind: .rest, phase: .recovery, index: 6, duration: 75)
+        rest.groupID = group
+        rest.groupKind = .circuit
+        rest.groupRounds = 3
+        circuit.append(rest)
+        let cooldown = block("Cooldown run", phase: .cooldown, index: 7, duration: 180)
+        let recipe = [warmup, squat] + circuit + [cooldown]
+        let original = recipe
+        let items = ATHLTHBasicRunningExerciseOutline.items(for: recipe)
+        XCTAssertEqual(items.map(\.id), [0, 1, 2, 6])
+        XCTAssertEqual(items.map(\.representedSteps), [1, 1, 4, 1])
+        XCTAssertEqual(items[2].repetitions, 3)
+        XCTAssertEqual(items[2].title, WorkoutBlockGroupKind.circuit.title)
+        XCTAssertEqual(recipe, original)
+        XCTAssertEqual(recipe.expandedForExecution().filter { $0.kind == .rest }.count, 2)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: circuit), 690)
+        let removed = ATHLTHBasicWorkoutContentsPolicy.removing(from: recipe,
+            startingAt: items[2].id, representedSteps: items[2].representedSteps)
+        XCTAssertEqual(removed.map(\.resolvedPhase), [.warmup, .main, .cooldown])
+        XCTAssertEqual(removed.map(\.title), [warmup.title, squat.title, cooldown.title])
+    }
+
     func testCompactModeNeverChangesSourceOrderOrSequence() {
         let recipe = [
             block("Warm up", phase: .warmup, index: 1, duration: 300),
