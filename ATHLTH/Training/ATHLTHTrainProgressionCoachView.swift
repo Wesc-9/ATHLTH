@@ -26,6 +26,13 @@ struct ATHLTHTrainProgressionCoachView: View {
     @State private var confirmationVisible = false
     @State private var resultMessage: String?
     @State private var expandedEvidenceExerciseIDs: Set<UUID> = []
+    private struct RunningProposal {
+        let dayID: UUID
+        let version: Int
+        let result: ATHLTHCoachRunningIntelligence.Progression
+    }
+    @State private var pendingRunning: RunningProposal?
+    @State private var runningConfirmationVisible = false
 
     private let ink = Color(red: 0.17, green: 0.17, blue: 0.18)
     private let muted = Color(red: 0.47, green: 0.45, blue: 0.43)
@@ -119,6 +126,9 @@ struct ATHLTHTrainProgressionCoachView: View {
                         } }
                     }) {
                         runningEvidenceCard
+                        if let proposal = runningProgressionProposal {
+                            runningProgressionCard(proposal)
+                        }
                     }
                     controlCard
                     if hasStrengthProgressionGoal {
@@ -200,6 +210,14 @@ struct ATHLTHTrainProgressionCoachView: View {
                     ))
                 }
             }
+            .confirmationDialog(tr("Did both recent runs feel comfortable?", "Føltes begge de siste løpeturene komfortable?"),
+                isPresented: $runningConfirmationVisible, titleVisibility: .visible) {
+                Button(tr("Yes, extend this run", "Ja, forleng denne økten")) { approveRunning() }
+                Button(tr("Keep current plan", "Behold planen"), role: .cancel) { pendingRunning = nil }
+            } message: {
+                Text(tr("Only the easy main effort is extended. Keep the same comfortable intensity. Do not increase if you have pain, unusual fatigue or have not recovered.",
+                        "Bare den rolige hoveddelen forlenges. Behold samme komfortable intensitet. Ikke øk ved smerter, uvanlig tretthet eller manglende restitusjon."))
+            }
             .alert(tr("Training plan", "Treningsplan"),
                    isPresented: Binding(
                     get: { resultMessage != nil },
@@ -211,6 +229,84 @@ struct ATHLTHTrainProgressionCoachView: View {
             }
         }
         .preferredColorScheme(.light)
+    }
+
+    private var runningProgressionProposal: RunningProposal? {
+        guard CoachHistoryPermission.isEnabled(userID: session.profile.userID),
+              let plan, let start = plan.startDate else { return nil }
+        let now = Date()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        let all = plan.weeks.flatMap(\.days).flatMap(\.sessions)
+        let recordings = Dictionary(health.workouts.filter { $0.activity == .running }.map { ($0.id, $0) },
+                                    uniquingKeysWith: { first, _ in first })
+        let evidence = all.compactMap { workout -> ATHLTHCoachRunningIntelligence.ProgressionEvidence? in
+            guard !session.isPlanSessionSkipped(planID: planID, sessionID: workout.id),
+                  session.isPlanSessionCompleted(planID: planID, sessionID: workout.id,
+                      healthWorkouts: health.workouts, strengthHistory: strength.workoutHistory),
+                  let id = session.linkedHealthWorkoutID(planID: planID, sessionID: workout.id),
+                  let record = recordings[id] else { return nil }
+            return .init(prescribed: workout, recorded: .init(record))
+        }
+        for (offset, week) in plan.weeks.enumerated() {
+            for day in week.days.sorted(by: { $0.dayIndex < $1.dayIndex }) {
+                guard let date = calendar.date(byAdding: .day, value: offset * 7 + day.dayIndex - 1, to: calendar.startOfDay(for: start)),
+                      date >= today,
+                      ATHLTHTrainingPlanSchedule.contains(date, start: start, end: plan.endDate, weekCount: plan.weeks.count) else { continue }
+                for workout in day.sessions where workout.kind == .running {
+                    guard workout.scheduledStart.map({ calendar.startOfDay(for: $0) == date }) ?? true,
+                          !session.isPlanSessionSkipped(planID: planID, sessionID: workout.id),
+                          !session.isPlanSessionCompleted(planID: planID, sessionID: workout.id,
+                            healthWorkouts: health.workouts, strengthHistory: strength.workoutHistory),
+                          session.recordedTimes(for: workout.id) == nil,
+                          let result = ATHLTHCoachRunningIntelligence.durationProgression(workout, evidence: evidence, now: now)
+                    else { continue }
+                    return RunningProposal(dayID: day.id, version: plan.version, result: result)
+                }
+            }
+        }
+        return nil
+    }
+
+    private func runningProgressionCard(_ proposal: RunningProposal) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label(tr("Review a small duration increase", "Vurder litt lengre løpetur"), systemImage: "figure.run")
+                .font(.headline).foregroundStyle(ink)
+            Text(proposal.result.workout.title).font(.subheadline)
+            Text(ATHLTHWorkoutDurationEstimator.conciseDuration(proposal.result.beforeSeconds) + " → " +
+                 ATHLTHWorkoutDurationEstimator.conciseDuration(proposal.result.afterSeconds))
+                .font(.title3.weight(.semibold)).foregroundStyle(champagne)
+            Text(tr("Two recent, explicitly linked runs with the same recipe met the recorded duration. This is not evidence that you should run faster.",
+                    "To nylige, koblede løpeturer med samme oppskrift oppfylte tidsmålet. Dette betyr ikke at du bør løpe raskere."))
+                .font(.caption).foregroundStyle(muted)
+            Button {
+                pendingRunning = proposal
+                runningConfirmationVisible = true
+            } label: {
+                Text(tr("Review change", "Se gjennom endringen"))
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }.buttonStyle(.bordered).tint(champagne)
+        }
+        .padding(15).frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white, in: RoundedRectangle(cornerRadius: 17))
+    }
+
+    private func approveRunning() {
+        guard let pending = pendingRunning, let fresh = runningProgressionProposal,
+              pending.version == fresh.version, pending.dayID == fresh.dayID,
+              pending.result.workout == fresh.result.workout,
+              pending.result.sourceIDs == fresh.result.sourceIDs else {
+            pendingRunning = nil
+            resultMessage = tr("The plan or evidence changed. Review again.", "Planen eller treningsgrunnlaget er endret. Se gjennom på nytt.")
+            return
+        }
+        let saved = session.savePlanStudioWorkout(fresh.result.workout, inPlan: planID,
+            dayID: fresh.dayID, editingWorkoutID: fresh.result.workout.id,
+            expectedPlanVersion: fresh.version, healthWorkouts: health.workouts, strengthHistory: strength.workoutHistory)
+        pendingRunning = nil
+        resultMessage = saved ? tr("Run updated.", "Løpeøkten er oppdatert.") :
+            tr("Nothing changed. Review the plan again.", "Ingenting er endret. Se gjennom planen på nytt.")
     }
 
     private var runningEvidenceCard: some View {

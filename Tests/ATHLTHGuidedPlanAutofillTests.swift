@@ -60,6 +60,44 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertFalse(noComparison.fartherThanPrevious)
     }
 
+    func testEasyRunProgressionRequiresTwoLinkedComparableRunsAndPreservesPhases() throws {
+        let now = Date(timeIntervalSince1970: 2_050_000_000)
+        func session() -> PlannedSession {
+            var workout = PlannedSession(id: UUID(), title: "Easy", kind: .running, scheduledStart: nil,
+                durationMinutes: 30, targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                routeID: nil, exercises: [], notes: nil)
+            let phases: [WorkoutPhaseKind] = [.warmup, .main, .cooldown]
+            workout.workoutBlocks = phases.enumerated().map { index, phase in
+                var block = WorkoutTemplateBlock(sequence: index + 1, kind: .run, title: "Run", exerciseSlug: nil,
+                    distanceMeters: nil, repetitions: nil, durationSeconds: [300.0, 1200, 300][index],
+                    targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: phase)
+                block.isIndoor = false
+                block.cardioActivity = .running
+                block.targetEffortRPE = 3
+                return block
+            }
+            return workout
+        }
+        let target = session()
+        func sample(_ days: Int, seconds: Double = 1800, indoor: Bool = false) -> ATHLTHCoachRunningIntelligence.ProgressionEvidence {
+            let end = now.addingTimeInterval(-Double(days) * 86400)
+            return .init(prescribed: session(), recorded: .init(id: UUID(),
+                start: end.addingTimeInterval(-seconds), end: end, duration: seconds, distanceMeters: nil, indoor: indoor))
+        }
+        let first = sample(3), second = sample(7)
+        XCTAssertNil(ATHLTHCoachRunningIntelligence.durationProgression(target, evidence: [first, first], now: now))
+        XCTAssertNil(ATHLTHCoachRunningIntelligence.durationProgression(target, evidence: [first, sample(7, indoor: true)], now: now))
+        XCTAssertNil(ATHLTHCoachRunningIntelligence.durationProgression(target, evidence: [first, sample(7, seconds: 900)], now: now))
+        let result = try XCTUnwrap(ATHLTHCoachRunningIntelligence.durationProgression(target, evidence: [first, second], now: now))
+        XCTAssertEqual(result.beforeSeconds, 1800)
+        XCTAssertEqual(result.afterSeconds, 1860)
+        XCTAssertEqual(result.workout.workoutBlocks?[0], target.workoutBlocks?[0])
+        XCTAssertEqual(result.workout.workoutBlocks?[2], target.workoutBlocks?[2])
+        XCTAssertEqual(result.workout.workoutBlocks?[1].targetEffortRPE, 3)
+        XCTAssertEqual(result.workout.durationMinutes, 31)
+        XCTAssertEqual(result.workout.id, target.id)
+    }
+
     func testOutdoorAllocationBalancesPrefixesAndPreservesFixedRecipes() {
         for percent in [0, 25, 50, 75, 100] {
             var outdoor = 0

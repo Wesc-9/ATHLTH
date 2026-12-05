@@ -118,6 +118,77 @@ enum ATHLTHCoachRunningIntelligence {
             medianObservedPace: median(paces), latestRun: latest.end)
     }
 
+    struct ProgressionEvidence {
+        let prescribed: PlannedSession
+        let recorded: Exposure
+    }
+
+    struct Progression {
+        let workout: PlannedSession
+        let beforeSeconds: Double
+        let afterSeconds: Double
+        let sourceIDs: [UUID]
+    }
+
+    /// Only explicit, easy, continuous, time-targeted recipes qualify.
+    /// Completion confirms exposure, not effort or readiness; the athlete
+    /// must confirm the recent runs felt comfortable before accepting.
+    /// Never raise pace, distance and duration together.
+    static func durationProgression(_ target: PlannedSession, evidence: [ProgressionEvidence],
+                                    now: Date = Date()) -> Progression? {
+        guard target.kind == .running, target.cancelledAt == nil, !target.isExplicitRestDay,
+              target.trainTogetherMode == nil, target.recoveryAdjustedAt == nil,
+              target.ghostTargetDurationSeconds == nil, target.targetDistanceKilometers == nil,
+              target.targetPaceSecondsPerKilometer == nil,
+              target.exercises.isEmpty, target.runningWorkout == nil,
+              target.runningWorkouts?.isEmpty != false,
+              ATHLTHUniversalCoachPolicy.canTransferCardio(target),
+              var blocks = target.workoutBlocks, !blocks.isEmpty,
+              blocks.allSatisfy({
+                  $0.kind == .run && $0.groupID == nil && $0.groupKind == nil &&
+                  $0.distanceMeters == nil && $0.targetPaceSecondsPerKilometer == nil &&
+                  $0.targetPaceMaxSecondsPerKilometer == nil && $0.manuallyAdvance != true &&
+                  $0.durationSeconds.map { $0.isFinite && $0 > 0 } == true &&
+                  $0.targetEffortRPE.map { (1...4).contains($0) } == true &&
+                  ($0.targetHeartRateZone ?? 0) <= 2
+              }),
+              let indoor = blocks.first?.isIndoor,
+              blocks.allSatisfy({ $0.isIndoor == indoor }) else { return nil }
+        let mains = blocks.indices.filter { blocks[$0].resolvedPhase == .main }
+        guard mains.count == 1, let index = mains.first,
+              blocks[index].cardioActivity != .walking,
+              blocks.allSatisfy({ $0.resolvedPhase == .warmup || $0.resolvedPhase == .main || $0.resolvedPhase == .cooldown }),
+              let main = blocks[index].durationSeconds, (600...3600).contains(main),
+              let total = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) else { return nil }
+        let cutoff = now.addingTimeInterval(-28 * 86400)
+        var seenRecorded = Set<UUID>()
+        var seenSessions = Set<UUID>()
+        let comparable = evidence.filter {
+            $0.prescribed.id != target.id && $0.prescribed.kind == .running &&
+            $0.prescribed.workoutBlocks == blocks &&
+            $0.recorded.valid && $0.recorded.indoor == indoor &&
+            $0.recorded.start >= cutoff && $0.recorded.end <= now
+        }.sorted { $0.recorded.end > $1.recorded.end }.filter {
+            seenRecorded.insert($0.recorded.id).inserted && seenSessions.insert($0.prescribed.id).inserted
+        }
+        let latest = Array(comparable.prefix(2))
+        guard latest.count == 2,
+              !Calendar.current.isDate(latest[0].recorded.end, inSameDayAs: latest[1].recorded.end),
+              latest.allSatisfy({ abs($0.recorded.duration - total) <= total * 0.1 }) else { return nil }
+        // Conservative product heuristic for a reviewable small change,
+        // not a validated workload or injury-risk threshold.
+        let increment = min(120, floor(main * 0.05 / 30) * 30)
+        guard increment >= 30 else { return nil }
+        blocks[index].durationSeconds = main + increment
+        guard ATHLTHPlanDraftValidator.nativeBlockIssues(blocks).isEmpty,
+              let newTotal = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) else { return nil }
+        var edited = target
+        edited.workoutBlocks = blocks
+        edited.durationMinutes = Int(ceil(newTotal / 60))
+        return Progression(workout: edited, beforeSeconds: total, afterSeconds: newTotal,
+                           sourceIDs: latest.map { $0.recorded.id })
+    }
+
     struct RecentRun: Encodable, Equatable {
         let title: String
         let daysAgo: Int
