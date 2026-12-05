@@ -1157,7 +1157,10 @@ private enum ATHLTHStudioStartupJournal {
 @MainActor
 private struct ATHLTHStudioStartupHost: View {
     private enum Stage { case checking, studio, recovery }
+    @Environment(\.scenePhase) private var scenePhase
     @State private var stage: Stage = .checking
+    @State private var contentReady = false
+    @State private var didMarkHealthy = false
     @State private var showingSettings = false
     @State private var resetNavigationOnLaunch = false
     @State private var mountStarted = ProcessInfo.processInfo.systemUptime
@@ -1168,7 +1171,9 @@ private struct ATHLTHStudioStartupHost: View {
             case .checking:
                 ATHLTHLaunchGateView()
             case .studio:
-                ATHLTHiPadStudioRootView(resetNavigationOnLaunch: resetNavigationOnLaunch)
+                AnyView(ATHLTHiPadStudioRootView(resetNavigationOnLaunch: resetNavigationOnLaunch, onContentReady: {
+                    contentReady = true
+                }))
                     .onAppear {
                         if athlthProductionRootSmoke {
                             Logger(subsystem: "com.wesc9.athlth", category: "iPadSmoke")
@@ -1176,12 +1181,15 @@ private struct ATHLTHStudioStartupHost: View {
                         }
                         ATHLTHPerformance.recordDuration("iPadStudioAppearance", since: mountStarted)
                     }
-                    .task {
-                        // Clear only after Studio has survived initial layout.
+                    .task(id: contentReady && scenePhase == .active) {
+                        guard contentReady, scenePhase == .active, !didMarkHealthy else { return }
                         do { try await Task.sleep(for: .seconds(5)) }
                         catch { return }
-                        guard !Task.isCancelled else { return }
+                        guard !Task.isCancelled, scenePhase == .active else { return }
+                        didMarkHealthy = true
                         ATHLTHStudioStartupJournal.markHealthy()
+                        Logger(subsystem: "com.wesc9.athlth", category: "Startup")
+                            .notice("Studio content reached healthy foreground checkpoint")
                     }
             case .recovery:
                 VStack(spacing: 18) {
@@ -1195,6 +1203,8 @@ private struct ATHLTHStudioStartupHost: View {
                     Button(ATHLTHLocalization.choose(english: "Try normal startup", norwegian: "Prøv normal oppstart")) {
                         ATHLTHStudioStartupJournal.retry()
                         resetNavigationOnLaunch = true
+                        contentReady = false
+                        didMarkHealthy = false
                         mountStarted = ProcessInfo.processInfo.systemUptime
                         stage = .studio
                     }
