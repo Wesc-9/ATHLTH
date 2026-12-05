@@ -3,6 +3,7 @@ import CoreLocation
 import Foundation
 import SwiftUI
 import Supabase
+import OSLog
 
 /// XCTest launches ATHLTH as a host process for model and persistence tests.
 /// Do not initialize the complete production scene, HealthKit mirroring or
@@ -1888,7 +1889,12 @@ struct AppRootView: View {
                 Group {
             if appSession.previewModeEnabled && athlthIPadProductionRootSmoke {
                 if startupAuthenticationResolved {
-                    AnyView(ATHLTHiPadStudioRootView().environmentObject(ipadLiveScene))
+                    AnyView(ATHLTHiPadStudioRootView()
+                        .environmentObject(ipadLiveScene)
+                        .onAppear {
+                            Logger(subsystem: "com.wesc9.athlth", category: "iPadSmoke")
+                                .notice("ATHLTH production iPad Studio root appeared")
+                        })
                 } else {
                     ATHLTHLaunchGateView()
                 }
