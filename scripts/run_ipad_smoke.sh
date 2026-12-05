@@ -309,6 +309,25 @@ if ! grep -Fq "ATHLTH production iPad Studio root appeared" "$PRODUCTION_LOG"; t
 fi
 simctl_bounded "terminate iPad production root" 35 terminate "$UDID" com.wesc9.athlth || true
 
+# Test real Coach surfaces using local deterministic fixtures, without an AI
+# request or any changes to real training data.
+for FLOW in workout plan; do
+  for STAGE in intake generating preview; do
+    COACH_ARGS=(--athlth-compatibility-preview "--athlth-coach-stage=$STAGE")
+    if [ "$FLOW" = "plan" ]; then COACH_ARGS+=(--athlth-coach-plan); fi
+    COACH_OUTPUT=$(simctl_bounded "launch iPad Coach $FLOW $STAGE" 65 launch --terminate-running-process "$UDID" com.wesc9.athlth "${COACH_ARGS[@]}" 2>&1)
+    echo "$COACH_OUTPUT"
+    COACH_PID=$(echo "$COACH_OUTPUT" | awk -F': ' '/com\.wesc9\.athlth:/ {print $2}')
+    sleep 5
+    test -n "$COACH_PID" && kill -0 "$COACH_PID"
+    validate_screen "coach-$FLOW-$STAGE"
+    kill -0 "$COACH_PID"
+    simctl_bounded "verify Coach $FLOW $STAGE appearance" 65 spawn "$UDID" log show --last 3m --style compact --predicate "processIdentifier == $COACH_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"CoachSmoke\"" > "$RUNNER_TEMP/athlth-coach-$FLOW-$STAGE.log"
+    grep -Fq "Coach stage appeared: $STAGE" "$RUNNER_TEMP/athlth-coach-$FLOW-$STAGE.log"
+    simctl_bounded "terminate iPad Coach" 35 terminate "$UDID" com.wesc9.athlth || true
+  done
+done
+
 if [ "$IPAD_SIZE" = "13" ]; then
   # A separate runner with the real 13-inch layout must exercise the
   # Studio destinations most vulnerable to environment and split-view
