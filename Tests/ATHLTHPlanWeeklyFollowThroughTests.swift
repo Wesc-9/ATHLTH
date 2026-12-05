@@ -819,6 +819,48 @@ final class ATHLTHPlanWeeklyFollowThroughTests: XCTestCase {
     }
 
     @MainActor
+    func testMixedActivityVolumeUsesRecipeAndDoesNotDoubleCount() {
+        var mixed = workout()
+        mixed.kind = .strength
+        mixed.durationMinutes = 99 // The stale calendar estimate is not authoritative.
+        var warmup = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Warm up",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 600,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
+        warmup.cardioActivity = .running
+        var lift = WorkoutTemplateBlock(sequence: 2, kind: .exercise, title: "Squat",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 10, durationSeconds: nil,
+            targetWeightKilograms: 40, loadNote: nil, notes: nil, phase: .main)
+        lift.setCount = 3
+        lift.restBetweenSetsSeconds = 90
+        let rest = WorkoutTemplateBlock(sequence: 3, kind: .rest, title: "Pause",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 60,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .recovery)
+        var walk = warmup
+        walk.sequence = 4
+        walk.phase = .cooldown
+        walk.cardioActivity = .walking
+        walk.durationSeconds = 300
+        mixed.workoutBlocks = [warmup, lift, rest, walk]
+        let report = ATHLTHPlanWeeklyFollowThrough.activityVolume(workouts: [mixed, mixed])
+        XCTAssertEqual(report.secondsByCategory["running"], 600)
+        XCTAssertEqual(report.secondsByCategory["walking"], 300)
+        XCTAssertEqual(report.secondsByCategory["strength"], 345)
+        XCTAssertEqual(report.secondsByCategory["recovery"], 60)
+        XCTAssertEqual(report.estimatedSeconds, 1305)
+        XCTAssertEqual(report.unestimatedPortions, 0)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: mixed.resolvedWorkoutBlocks), 1305)
+
+        var unbounded = workout()
+        var free = warmup
+        free.durationSeconds = nil
+        free.phase = .main
+        unbounded.workoutBlocks = [free]
+        let missing = ATHLTHPlanWeeklyFollowThrough.activityVolume(workouts: [unbounded])
+        XCTAssertEqual(missing.unestimatedPortions, 1)
+        XCTAssertTrue(missing.secondsByCategory.isEmpty)
+    }
+
+    @MainActor
     func testWeeklyLoadSummarySeparatesWeeksAndFlagsConsecutiveLongDays() throws {
         let (_, defaults, suite, plan) = try prepared(weekCount: 2)
         defer { defaults.removePersistentDomain(forName: suite) }
