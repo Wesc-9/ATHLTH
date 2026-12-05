@@ -159,4 +159,46 @@ final class ATHLTHStartupAccountRecoveryTests: XCTestCase {
         }
     }
 
+
+    func testLargeExistingTrainingSnapshotLoadsAndProjectsBoundedCalendar() throws {
+        try withDefaults { defaults in
+            let owner = try cacheVerifiedAccount(defaults)
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+            let now = try XCTUnwrap(calendar.date(from: DateComponents(
+                year: 2026, month: 12, day: 7, hour: 12
+            )))
+            let sessions: [PlannedSession] = try (-1500..<14).map { offset in
+                let date = try XCTUnwrap(calendar.date(byAdding: .day, value: offset, to: now))
+                return PlannedSession(
+                    id: UUID(), title: "Fixture \(offset)", kind: .running,
+                    scheduledStart: date, durationMinutes: 30,
+                    targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                    routeID: nil, exercises: [], notes: nil
+                )
+            }
+            let snapshot = AccountTrainingContent(
+                activePlan: nil, scheduledPlans: [], planTemplates: [],
+                savedWorkoutTemplates: [], standalonePlannedSessions: sessions,
+                manuallyCompletedPlanSessions: [], savedRoutes: [], onboardingProfile: nil
+            )
+            defaults.set(
+                try JSONEncoder().encode(snapshot),
+                forKey: AccountLocalStorage.key("training", userID: owner)
+            )
+            let restored = AppSessionStore(defaults: defaults)
+            XCTAssertTrue(restored.restoreOfflineAccount(persistedAuthUserID: owner))
+            XCTAssertFalse(restored.trainingStorageRequiresRecovery)
+            XCTAssertEqual(restored.standalonePlannedSessions.count, 1514)
+            let window = ATHLTHStudioSchedule.studioHomeWindows(
+                plans: restored.trainingPlans,
+                standalone: restored.standalonePlannedSessions,
+                selectedWeekDate: now, upcomingFrom: now, calendar: calendar
+            )
+            XCTAssertEqual(window.week.count, 7)
+            XCTAssertEqual(window.upcoming.count, 14)
+            XCTAssertEqual(Set(window.upcoming.map(\.workout.id)), Set(sessions.suffix(14).map(\.id)))
+        }
+    }
+
 }
