@@ -281,6 +281,25 @@ PY
   return 1
 }
 
+# Exercise the production AppRootView and its real lifecycle modifier graph
+# with offline preview data before the isolated tab smoke checks. This
+# catches startup failures hidden by the compatibility-only root.
+PRODUCTION_OUTPUT=$(simctl_bounded "launch iPad production root" 65 launch "$UDID" com.wesc9.athlth \
+  --athlth-compatibility-preview --athlth-ipad-production-root-smoke --athlth-compatibility-tab=0 2>&1)
+echo "$PRODUCTION_OUTPUT"
+PRODUCTION_PID=$(echo "$PRODUCTION_OUTPUT" | awk -F': ' '/com\.wesc9\.athlth:/ {print $2}')
+sleep 8
+if [ -z "$PRODUCTION_PID" ] || ! kill -0 "$PRODUCTION_PID" 2>/dev/null; then
+  echo "::error::ATHLTH iPad production root exited before rendering."
+  exit 1
+fi
+validate_screen "production-root"
+if ! kill -0 "$PRODUCTION_PID" 2>/dev/null; then
+  echo "::error::ATHLTH iPad production root crashed after rendering."
+  exit 1
+fi
+simctl_bounded "terminate iPad production root" 35 terminate "$UDID" com.wesc9.athlth || true
+
 if [ "$IPAD_SIZE" = "13" ]; then
   # A separate runner with the real 13-inch layout must exercise the
   # Studio destinations most vulnerable to environment and split-view
