@@ -102,7 +102,7 @@ jobs:
   build-smoke-app:
     name: Build shared iPhone simulator app
     runs-on: xcode-27
-    timeout-minutes: 100
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -149,25 +149,31 @@ jobs:
 
       - name: Build simulator app
         shell: bash
-        timeout-minutes: 75
+        timeout-minutes: 130
         run: |
           set -euo pipefail
           # Keep an on-runner build log and periodic progress output so a
           # stalled Xcode build can be distinguished from a slow compile.
-          # Smoke tests validate launch and rendering; Release compilation is
-          # already verified separately by the required Build ATHLTH gate.
+          # From 3.1.5 exercise the optimized app, not only Debug rendering.
+          CONFIGURATION=Debug
+          OPTIMIZATION=-Onone
+          if [ "$GITHUB_REF_NAME" = "release/v3.1.5" ]; then
+            CONFIGURATION=Release
+            OPTIMIZATION=-O
+          fi
+          echo "ATHLTH_SMOKE_CONFIGURATION=$CONFIGURATION" >> "$GITHUB_ENV"
           LOG="$RUNNER_TEMP/athlth-iphone-simulator-build.log"
           set +e
           xcodebuild \
             -project ATHLTH.xcodeproj \
             -scheme ATHLTH \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/ATHLTHSourcePackages" \
-            -configuration Debug \
+            -configuration "$CONFIGURATION" \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
-            SWIFT_OPTIMIZATION_LEVEL=-Onone \
+            SWIFT_OPTIMIZATION_LEVEL="$OPTIMIZATION" \
             -jobs 2 \
             build > "$LOG" 2>&1 &
           build_pid=$!
@@ -200,7 +206,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APP="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/ATHLTH.app"
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/$ATHLTH_SMOKE_CONFIGURATION-iphonesimulator/ATHLTH.app"
           test -x "$APP/ATHLTH"
           python3 -c 'import plistlib,sys; p=plistlib.load(open(sys.argv[1],"rb")); assert {1,2}.issubset(p["UIDeviceFamily"]), "Expected universal iPhone/iPad app"' "$APP/Info.plist"
           mkdir -p "$RUNNER_TEMP/athlth-smoke-package"
