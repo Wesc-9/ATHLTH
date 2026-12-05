@@ -2795,18 +2795,30 @@ struct AIProgramBuilderView: View {
         _ icon: String, _ title: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack(spacing: 9) {
-                Image(systemName: icon)
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    .frame(width: 34, height: 34)
-                    .background(ATHLTHTrainDesign.paleGold, in: Circle())
-                Text(title)
-                    .font(.system(size: 19, weight: .semibold, design: .serif))
-                    .foregroundStyle(ATHLTHTrainDesign.ink)
-                Spacer()
+        VStack(alignment: .leading, spacing: 14) {
+            if isSingleWorkout {
+                planSectionHeading(icon, title, summary: nil, expanded: nil)
+                content()
+            } else {
+                let expanded = expandedPlanSections.contains(icon)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        if expanded { expandedPlanSections.remove(icon) }
+                        else { expandedPlanSections.insert(icon) }
+                    }
+                } label: {
+                    planSectionHeading(icon, title, summary: planSectionSummary(icon), expanded: expanded)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityValue(expanded
+                    ? ATHLTHLocalization.choose(english: "Expanded", norwegian: "Åpen")
+                    : ATHLTHLocalization.choose(english: "Collapsed", norwegian: "Lukket"))
+                if expanded {
+                    Divider().overlay(ATHLTHPlanDesign.outline.opacity(0.35))
+                    content()
+                }
             }
-            content()
         }
         .padding(isSingleWorkout ? 19 : 17)
         .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 23))
@@ -2815,6 +2827,59 @@ struct AIProgramBuilderView: View {
                 .strokeBorder(ATHLTHPlanDesign.outline.opacity(0.65), lineWidth: 0.7)
         }
         .shadow(color: ATHLTHTrainDesign.bronze.opacity(isSingleWorkout ? 0.045 : 0), radius: 8, y: 3)
+    }
+
+    private func planSectionHeading(_ icon: String, _ title: String, summary: String?, expanded: Bool?) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .frame(width: 44, height: 44)
+                .background(ATHLTHTrainDesign.paleGold.opacity(0.75), in: RoundedRectangle(cornerRadius: 13))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 18, weight: .semibold, design: .serif))
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                if let summary {
+                    Text(summary).font(.caption)
+                        .foregroundStyle(ATHLTHTrainDesign.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 4)
+            if let expanded {
+                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private func planSectionSummary(_ icon: String) -> String {
+        let choose = ATHLTHLocalization.choose(english: "Choose your preferences", norwegian: "Tilpass valgene dine")
+        switch icon {
+        case "figure.mixed.cardio":
+            let names = standaloneIntake.sharedModeWeights.keys.map(\.title).sorted()
+            return names.isEmpty ? choose : names.joined(separator: " · ")
+        case "chart.bar.fill":
+            return [standaloneIntake.experience?.title,
+                    planExtraRecovery ? ATHLTHLocalization.choose(english: "Extra recovery", norwegian: "Ekstra restitusjon") : nil,
+                    confirmsCurrentWeeklySessions ? "\(currentSessionsPerWeek) " + ATHLTHLocalization.choose(english: "sessions/week", norwegian: "økter/uke") : nil]
+                .compactMap { $0 }.joined(separator: " · ")
+        case "calendar":
+            return [standaloneIntake.durationWeeks.map { "\($0) " + ATHLTHLocalization.choose(english: "weeks", norwegian: "uker") },
+                    standaloneIntake.coachChoosesFrequency ? ATHLTHLocalization.choose(english: "Coach chooses frequency", norwegian: "Coach velger frekvens") :
+                        standaloneIntake.sessionsPerWeek.map { "\($0) " + ATHLTHLocalization.choose(english: "sessions/week", norwegian: "økter/uke") }]
+                .compactMap { $0 }.joined(separator: " · ")
+        case "location.fill":
+            let names = standaloneIntake.locations.map(\.title).sorted()
+            return names.isEmpty ? choose : names.joined(separator: " · ")
+        case "cross.case.fill":
+            return standaloneIntake.injuryStatus?.title ?? ATHLTHLocalization.choose(english: "Optional · Private", norwegian: "Valgfritt · Privat")
+        default:
+            return choose
+        }
     }
 
     private func intakeOption(
