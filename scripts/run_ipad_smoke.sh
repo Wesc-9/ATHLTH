@@ -298,6 +298,15 @@ if ! kill -0 "$PRODUCTION_PID" 2>/dev/null; then
   echo "::error::ATHLTH iPad production root crashed after rendering."
   exit 1
 fi
+# A screenshot of the launch gate or onboarding is not proof of Studio.
+PRODUCTION_LOG="$RUNNER_TEMP/athlth-ipad-production-root.log"
+simctl_bounded "verify production Studio appearance" 65 spawn "$UDID" log show --last 3m --style compact \
+  --predicate 'subsystem == "com.wesc9.athlth" AND category == "iPadSmoke"' > "$PRODUCTION_LOG" 2>&1
+if ! grep -Fq "ATHLTH production iPad Studio root appeared" "$PRODUCTION_LOG"; then
+  cat "$PRODUCTION_LOG"
+  echo "::error::The production iPad Studio root did not appear."
+  exit 1
+fi
 simctl_bounded "terminate iPad production root" 35 terminate "$UDID" com.wesc9.athlth || true
 
 if [ "$IPAD_SIZE" = "13" ]; then
