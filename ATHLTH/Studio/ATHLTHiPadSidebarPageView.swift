@@ -108,31 +108,30 @@ struct ATHLTHiPadSidebarPageView: View {
         }
     }
 
-    @ViewBuilder
-    private var destinationContent: some View {
+    private var destinationContent: AnyView {
         switch destination {
         case .search:
-            ATHLTHGlobalSearchView()
+            return AnyView(ATHLTHGlobalSearchView())
         case .notifications:
-            ATHLTHNotificationCenterView()
+            return AnyView(ATHLTHNotificationCenterView())
         case .trainTogether:
-            TrainTogetherMarketplaceView()
+            return AnyView(TrainTogetherMarketplaceView())
         case .arena:
-            ATHLTHCompetitionEntryView(usesStudioHubLayout: true)
+            return AnyView(ATHLTHCompetitionEntryView(usesStudioHubLayout: true))
         case .ghostRace:
-            ATHLTHCompetitionEntryView(openGhostInitially: true)
+            return AnyView(ATHLTHCompetitionEntryView(openGhostInitially: true))
         case .profile:
-            ATHLTHProfileView()
+            return AnyView(ATHLTHProfileView())
         case .clubs:
-            ATHLTHClubsHubView()
+            return AnyView(ATHLTHClubsHubView())
         default:
-            ContentUnavailableView(
+            return AnyView(ContentUnavailableView(
                 ATHLTHLocalization.choose(
                     english: "Select a Studio section",
                     norwegian: "Velg en Studio-side"
                 ),
                 systemImage: "square.grid.2x2"
-            )
+            ))
         }
     }
 }
