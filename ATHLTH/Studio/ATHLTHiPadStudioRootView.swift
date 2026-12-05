@@ -259,7 +259,16 @@ struct ATHLTHiPadStudioRootView: View {
         let destinations: [ATHLTHStudioDestination] = [
             .overview, .planner, .insights, .explore, .community
         ]
-        let initial = destinations[min(max(0, index), 4)]
+        let defaultDestination = destinations[min(max(0, index), 4)]
+        #if targetEnvironment(simulator)
+        let destinationPrefix = "--athlth-compatibility-studio-destination="
+        let requestedDestination = ProcessInfo.processInfo.arguments
+            .first(where: { $0.hasPrefix(destinationPrefix) })
+            .flatMap { ATHLTHStudioDestination(rawValue: String($0.dropFirst(destinationPrefix.count))) }
+        let initial = requestedDestination ?? defaultDestination
+        #else
+        let initial = defaultDestination
+        #endif
         let libraryArgument = ProcessInfo.processInfo.arguments.first {
             $0.hasPrefix("--athlth-compatibility-library=")
         }
@@ -545,7 +554,8 @@ struct ATHLTHiPadStudioRootView: View {
                     ? .detailOnly : (sidebarUserVisible ? .all : .detailOnly)
                 let compatibilityLaunch = ProcessInfo.processInfo.arguments
                     .contains {
-                        $0.hasPrefix("--athlth-compatibility-tab=") ||
+                         $0.hasPrefix("--athlth-compatibility-tab=") ||
+                            $0.hasPrefix("--athlth-compatibility-studio-destination=") ||
                             $0.hasPrefix("--athlth-compatibility-library=") ||
                             $0.hasPrefix("--athlth-compatibility-sidebar=") ||
                             $0 == "--athlth-compatibility-workout-planner" ||
@@ -859,7 +869,15 @@ struct ATHLTHiPadStudioRootView: View {
         } else {
             // Do not materialize a nested generic sum of every Studio page.
             return AnyView(ATHLTHStudioDeferredNavigationContent(makeContent: { makeStudioPage() })
-                .frame(maxWidth: .infinity, maxHeight: .infinity))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onAppear {
+                    #if targetEnvironment(simulator)
+                    if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-preview") {
+                        Logger(subsystem: "com.wesc9.athlth", category: "StudioSmoke")
+                            .notice("Studio destination appeared: \(selection.rawValue, privacy: .public)")
+                    }
+                    #endif
+                })
         }
     }
 
