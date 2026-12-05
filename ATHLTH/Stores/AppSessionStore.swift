@@ -3624,6 +3624,7 @@ final class AppSessionStore: ObservableObject {
                       let source = sessionLocation(sessionID),
                       let target = dayLocation(for: targetDate),
                       target.week == source.week, target.day != source.day,
+                      ATHLTHCoachAdaptationPolicy.permitsCoachMove(to: targetDate, in: plan, calendar: calendar),
                       calendar.startOfDay(for: targetDate) > calendar.startOfDay(for: sourceDate),
                       plan.weeks[target.week].days[target.day].sessions.isEmpty
                 else { return false }

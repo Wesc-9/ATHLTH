@@ -26,6 +26,31 @@ final class ATHLTHCoachLocalPlanReviewTests: XCTestCase {
         XCTAssertNil(ATHLTHCoachAdaptationPolicy.shorter(workout, minutes: 32))
     }
 
+    func testPhasedEasyRunShortensMainWithoutDroppingWarmupOrCooldown() throws {
+        var workout = PlannedSession(id: UUID(), title: "Easy run", kind: .running,
+            scheduledStart: nil, durationMinutes: 40, targetDistanceKilometers: nil,
+            targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
+        let phases: [WorkoutPhaseKind] = [.warmup, .main, .cooldown]
+        let source = phases.enumerated().map { index, phase -> WorkoutTemplateBlock in
+            var block = WorkoutTemplateBlock(sequence: index + 1, kind: .run, title: "Run",
+                exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                durationSeconds: [300.0, 1800, 300][index], targetWeightKilograms: nil,
+                loadNote: nil, notes: nil, phase: phase)
+            block.targetEffortRPE = 3
+            block.cardioActivity = .running
+            return block
+        }
+        workout.workoutBlocks = source
+        let edited = try XCTUnwrap(ATHLTHCoachAdaptationPolicy.shorter(workout, minutes: 32))
+        XCTAssertEqual(edited.workoutBlocks?.first, source.first)
+        XCTAssertEqual(edited.workoutBlocks?.last, source.last)
+        XCTAssertEqual(edited.workoutBlocks?[1].durationSeconds, 1320)
+        XCTAssertEqual(edited.durationMinutes, 32)
+        XCTAssertNil(ATHLTHCoachAdaptationPolicy.shorter(workout, minutes: 12))
+        workout.workoutBlocks?[1].targetPaceSecondsPerKilometer = 300
+        XCTAssertNil(ATHLTHCoachAdaptationPolicy.shorter(workout, minutes: 32))
+    }
+
     func testAdaptationReducesActualStrengthSetsWithoutIncreasingLoad() throws {
         var workout = PlannedSession(id: UUID(), title: "Strength", kind: .strength,
             scheduledStart: nil, durationMinutes: 30, targetDistanceKilometers: nil,

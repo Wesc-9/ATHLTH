@@ -110,7 +110,9 @@ enum ATHLTHCoachAdaptationPolicy {
         guard [.running, .walking].contains(workout.kind),
               !workout.isExplicitRestDay, workout.cancelledAt == nil,
               workout.trainTogetherMode == nil, workout.routeID == nil,
+              workout.recoveryAdjustedAt == nil,
               workout.targetDistanceKilometers == nil,
+              workout.targetPaceSecondsPerKilometer == nil,
               workout.ghostTargetDurationSeconds == nil,
               workout.runningWorkout == nil, workout.runningWorkouts?.isEmpty != false,
               workout.exercises.isEmpty,
@@ -119,20 +121,44 @@ enum ATHLTHCoachAdaptationPolicy {
         var edited = workout
         let blocks = workout.resolvedWorkoutBlocks
         if !blocks.isEmpty {
-            guard blocks.count == 1, var block = blocks.first,
-                  block.kind == .run, block.groupID == nil, block.groupKind == nil,
-                  block.resolvedPhase == .main, block.distanceMeters == nil,
-                  !ATHLTHUniversalCoachPolicy.isDemanding(blocks),
-                  let seconds = block.durationSeconds, seconds.isFinite,
-                  abs(seconds - Double(previous) * 60) <= 60,
-                  Double(minutes) * 60 < seconds else { return nil }
-            block.durationSeconds = Double(minutes) * 60
-            edited.workoutBlocks = [block]
+            let mainIndices = blocks.indices.filter { blocks[$0].resolvedPhase == .main }
+            guard mainIndices.count == 1, let index = mainIndices.first,
+                  ATHLTHUniversalCoachPolicy.canTransferCardio(workout),
+                  blocks.allSatisfy({
+                      $0.kind == .run && $0.groupID == nil && $0.groupKind == nil &&
+                      $0.distanceMeters == nil && $0.targetPaceSecondsPerKilometer == nil &&
+                      $0.targetPaceMaxSecondsPerKilometer == nil && $0.manuallyAdvance != true &&
+                      $0.assessmentMethod == nil && $0.intervalGhostConfiguration == nil &&
+                      ($0.targetEffortRPE ?? 3) <= 4 && ($0.targetHeartRateZone ?? 0) <= 2 &&
+                      ($0.resolvedPhase == .main || $0.resolvedPhase == .warmup || $0.resolvedPhase == .cooldown) &&
+                      $0.durationSeconds.map { $0.isFinite && $0 > 0 } == true
+                  }),
+                  let total = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),
+                  abs(total - Double(previous) * 60) <= 60,
+                  let main = blocks[index].durationSeconds else { return nil }
+            let reduction = total - Double(minutes) * 60
+            guard reduction > 0, main - reduction >= 300 else { return nil }
+            var adjusted = blocks
+            adjusted[index].durationSeconds = main - reduction
+            guard ATHLTHPlanDraftValidator.nativeBlockIssues(adjusted).isEmpty else { return nil }
+            edited.workoutBlocks = adjusted
         } else {
             guard workout.targetPaceSecondsPerKilometer == nil else { return nil }
         }
         edited.durationMinutes = minutes
         return edited
+    }
+
+    static func permitsCoachMove(to date: Date, in plan: TrainingPlan, calendar: Calendar = .current) -> Bool {
+        guard let start = plan.startDate,
+              ATHLTHTrainingPlanSchedule.contains(date, start: start, end: plan.endDate,
+                  weekCount: plan.weeks.count, calendar: calendar) else { return false }
+        // Coach intake stores calendar weekdays. Older manually authored
+        // plans may use a different convention; do not reinterpret them.
+        guard let profile = plan.builderProfile, profile.coachPreferences != nil,
+              !profile.preferredDayIndexes.isEmpty else { return true }
+        let weekday = ((calendar.component(.weekday, from: date) + 5) % 7) + 1
+        return profile.preferredDayIndexes.contains(weekday)
     }
 
     struct Day {
@@ -157,11 +183,16 @@ enum ATHLTHCoachAdaptationPolicy {
                 guard (1...7).contains(day.dayIndex),
                       let date = calendar.date(byAdding: .day, value: week * 7 + day.dayIndex - 1,
                                                to: calendar.startOfDay(for: start)) else { return nil }
+                guard ATHLTHTrainingPlanSchedule.contains(date, start: start, end: plan.endDate,
+                    weekCount: plan.weeks.count, calendar: calendar) else { return nil }
                 return Day(week: week, date: date, sessions: day.sessions)
             }
         }.sorted { $0.date < $1.date }
         var results: [CoachPlanChange] = []
-        for day in all.filter({ $0.date >= today }).prefix(7) {
+        // A multiweek review is explicit; still apply one proposal at a time.
+        let multiweek = ["next two weeks", "next 14 days", "neste to uker", "neste 14 dager", "kommende to uker"]
+            .contains { text.contains($0) }
+        for day in all.filter({ $0.date >= today }).prefix(multiweek ? 14 : 7) {
             for workout in day.sessions where eligibleIDs.contains(workout.id) {
                 guard !workout.isExplicitRestDay, workout.cancelledAt == nil, workout.trainTogetherMode == nil,
                       workout.scheduledStart.map({ calendar.isDate($0, inSameDayAs: day.date) }) ?? true else { continue }
@@ -202,6 +233,7 @@ enum ATHLTHCoachAdaptationPolicy {
                 let before = crowding(at: day.date)
                 let targets = all.filter {
                     $0.week == day.week && $0.date > day.date && $0.sessions.isEmpty &&
+                    permitsCoachMove(to: $0.date, in: plan, calendar: calendar) &&
                     crowding(at: $0.date) <= before && (!missed || move || rest || crowding(at: $0.date) < before)
                 }.sorted { lhs, rhs in
                     let l = crowding(at: lhs.date), r = crowding(at: rhs.date)
