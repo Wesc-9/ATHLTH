@@ -2648,9 +2648,11 @@ struct ATHLTHHomeView: View {
     }
 
     private var homeTodayCalendarCard: some View {
-        let entries = Array(homeAgendaEntries.prefix(4))
+        let entries = homeAgendaEntries
+        let dailyCounts = Dictionary(grouping: entries, by: \.day).mapValues(\.count)
+        let accessible = homeDynamicTypeSize.isAccessibilitySize
         let height: CGFloat = homeDynamicTypeSize.isAccessibilitySize ? 175 : ATHLTHHomeQuickStartCard.compactHeight
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 3) {
             Button {
                 showingHomeTodayCalendarAll = true
             } label: {
@@ -2670,7 +2672,7 @@ struct ATHLTHHomeView: View {
                         .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(ATHLTHTheme.accentDeep)
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: accessible ? 44 : 32)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2689,24 +2691,37 @@ struct ATHLTHHomeView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
+                    LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                             if index == 0 || entries[index - 1].day != entry.day {
-                                Text(homeAgendaDateLabel(entry.day))
-                                    .font(.system(size: 9, weight: .medium))
-                                    .foregroundStyle(ATHLTHTrainDesign.secondary)
-                                    .accessibilityAddTraits(.isHeader)
+                                HStack(spacing: 3) {
+                                    Text(homeAgendaDateLabel(entry.day))
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    if let count = dailyCounts[entry.day], count > 1 {
+                                        Text("\(count)")
+                                            .monospacedDigit()
+                                            .accessibilityLabel(ATHLTHLocalization.choose(
+                                                english: "\(count) activities", norwegian: "\(count) aktiviteter"))
+                                    }
+                                }
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundStyle(ATHLTHTrainDesign.secondary)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityAddTraits(.isHeader)
                             }
                             homeAgendaRow(entry, compact: true)
                                 .athlthStablePresentationBoundary()
                         }
                     }
                 }
-                .scrollIndicators(.hidden)
+                .scrollIndicators(.visible)
+                .accessibilityIdentifier("athlth-home-calendar-scroll")
                 .scrollBounceBehavior(.basedOnSize)
             }
         }
-        .padding(10)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
         .background(ATHLTHTrainDesign.paper,
                     in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -2856,7 +2871,8 @@ struct ATHLTHHomeView: View {
         trainingPartner: String? = nil,
         cancelled: Bool = false
     ) -> some View {
-        HStack(alignment: .center, spacing: 5) {
+        let accessible = homeDynamicTypeSize.isAccessibilitySize
+        return HStack(alignment: .center, spacing: 5) {
             VStack(alignment: .leading, spacing: 2) {
                 Text((endTime ?? time)?.formatted(date: .omitted, time: .shortened) ?? "—")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
@@ -2873,8 +2889,9 @@ struct ATHLTHHomeView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(cancelled ? ATHLTHTrainDesign.secondary : ATHLTHTrainDesign.ink)
                     .strikethrough(cancelled)
-                    .lineLimit(2)
+                    .lineLimit(accessible ? 2 : 1)
                     .multilineTextAlignment(.leading)
+                    .accessibilityLabel(title)
 
                 if cancelled {
                     Text(ATHLTHLocalization.choose(english: "Cancelled", norwegian: "Avlyst"))
@@ -2898,12 +2915,12 @@ struct ATHLTHHomeView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 6)
-        .padding(.vertical, 5)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .padding(.vertical, accessible ? 5 : 2)
+        .frame(maxWidth: .infinity, minHeight: accessible ? 44 : 27, alignment: .leading)
         .background(ATHLTHTrainDesign.canvas.opacity(0.55), in: RoundedRectangle(cornerRadius: 11))
     }
 
-    // The preview is capped at four entries; See all retains the entire horizon.
+    // Both surfaces use the complete agenda. The compact card scrolls in place.
     private var homeTodayCalendarAllSheet: some View {
         let entries = homeAgendaEntries
         return NavigationStack {
