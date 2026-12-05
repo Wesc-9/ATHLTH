@@ -1999,7 +1999,7 @@ final class AIProgramService {
                             compound: ["knee", "hip", "push", "pull"].contains(movement(entry)), minutes: minutes)
                         return PlannedExercise(id: UUID(), exerciseID: entry.id,
                             embeddedExercise: entry.exercise.snapshot, sets: prescription.sets, reps: prescription.reps,
-                            targetWeightKilograms: nil, targetRPE: prescription.rpe, restSeconds: prescription.restSeconds,
+                            targetWeightKilograms: nil, targetRPE: request.extraRecovery ? min(6, prescription.rpe) : prescription.rpe, restSeconds: prescription.restSeconds,
                             notes: ATHLTHLocalization.choose(english: "Choose a controlled load. Increase only after comparable completed targets and good technique.", norwegian: "Velg kontrollert belastning. Øk først etter sammenlignbare, gjennomførte mål og god teknikk."))
                     }
                     let title = profile.title + (variant == 0 ? " · A" : " · B")
@@ -2014,7 +2014,7 @@ final class AIProgramService {
 
                     // Add at most one controlled accessory drop set, only
                     // with exact comparable exercise/load evidence.
-                    if variant == 0, provenExperience, strengthIntent == .hypertrophy,
+                    if !request.extraRecovery, variant == 0, provenExperience, strengthIntent == .hypertrophy,
                        minutes >= 20, !verifiedDropSetLoads.isEmpty {
                         let accessory = ordered.first { entry in
                             let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
@@ -2111,7 +2111,7 @@ final class AIProgramService {
                         }
                     }
                     // Optional timed methods for experienced general-fitness trainees.
-                    if profile == .fullBody, strengthIntent == .general,
+                    if !request.extraRecovery, profile == .fullBody, strengthIntent == .general,
                        provenExperience, groupedPool.count >= 2,
                        distributed.isEmpty || distributed[.strength] != nil {
                         for method in [WorkoutBlockGroupKind.emom, .amrap] {
@@ -2293,9 +2293,11 @@ final class AIProgramService {
                 (composedIDs.contains(workout.id) ? "Coach-composed · " : "Library recipe · ") +
                 workout.resolvedWorkoutBlocks.prefix(8).map(\.title).joined(separator: ", ")
         }
-        let context = ATHLTHUniversalCoachPolicy.rankingContext + " " +
+        let context = "Primary training goal: " + String(trainingGoal.prefix(240)) +
+            "\nRequested session focus: " + sessionFocus.title +
+            (request.extraRecovery ? "\nPrefer low-fatigue recipes and extra recovery." : "") +
+            "\n" + ATHLTHUniversalCoachPolicy.rankingContext + " " +
             request.userNotes + "\nGoals: " + request.goals.map(\.title).joined(separator: "; ")
-            + "\nRequested session focus: " + sessionFocus.title
         let ranked = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: labels, context: context)
         try Task.checkCancellation()
         // A model may return only its first few preferences. Keep all
@@ -2428,9 +2430,11 @@ final class AIProgramService {
                         ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title,
                             routeID: route, estimatedMinutes: duration, to: &workout)
                         workout.notes = (workout.notes ?? "") + "\n" +
-                            (phase == .foundation
-                             ? ATHLTHLocalization.choose(english: "Foundation week: fewer working sets or rounds.", norwegian: "Grunnlagsuke: færre arbeidssett eller runder.")
-                             : ATHLTHLocalization.choose(english: "Recovery week: reduce sets and keep loads comfortable.", norwegian: "Roligere uke: færre sett og komfortabel belastning."))
+                            (request.extraRecovery
+                             ? ATHLTHLocalization.choose(english: "Extra recovery preference: keep effort and volume controlled.", norwegian: "Ekstra restitusjon: hold intensitet og mengde kontrollert.")
+                             : (phase == .foundation
+                                ? ATHLTHLocalization.choose(english: "Foundation week: fewer working sets or rounds.", norwegian: "Grunnlagsuke: færre arbeidssett eller runder.")
+                                : ATHLTHLocalization.choose(english: "Recovery week: reduce sets and keep loads comfortable.", norwegian: "Roligere uke: færre sett og komfortabel belastning.")))
                     }
                     // Never inflate a continuous workout to fill the requested
                     // time. Rebuild only Coach's own running recipe on lighter
