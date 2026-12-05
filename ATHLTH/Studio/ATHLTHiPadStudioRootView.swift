@@ -1,4 +1,5 @@
 import SwiftUI
+import OSLog
 
 /// A small, non-generic navigation child. SwiftUI evaluates the factory in
 /// its own body update, rather than synchronously inside split/stack init.
@@ -661,6 +662,7 @@ struct ATHLTHiPadStudioRootView: View {
         studioLifecycleContent
         .athlthStablePresentationBoundary()
         .onChange(of: selection) { _, destination in
+            Logger(subsystem: "com.wesc9.athlth", category: "Navigation").notice("Studio destination: \(destination.rawValue, privacy: .public)")
             // openStudio(_:) already resets navigation and side destinations.
             // Resetting NavigationStack a second time in this observer can
             // race SwiftUI's detail-column transition and leave Home blank.
@@ -670,6 +672,7 @@ struct ATHLTHiPadStudioRootView: View {
             if destination != .overview { focusedPlanningDate = nil }
         }
         .onChange(of: libraryPage) { _, page in
+            Logger(subsystem: "com.wesc9.athlth", category: "Navigation").notice("Studio library: \(page?.rawValue ?? "none", privacy: .public)")
             savedLibraryPage = page?.rawValue ?? ""
             if page != nil { savedSidebarPage = "" }
         }
@@ -677,6 +680,7 @@ struct ATHLTHiPadStudioRootView: View {
             sidebarVisibility = focused ? .detailOnly : (sidebarUserVisible ? .all : .detailOnly)
         }
         .onChange(of: sidebarPage) { _, page in
+            Logger(subsystem: "com.wesc9.athlth", category: "Navigation").notice("Studio sidebar: \(page?.rawValue ?? "none", privacy: .public)")
             savedSidebarPage = page?.rawValue ?? ""
             if page != nil { savedLibraryPage = "" }
         }
