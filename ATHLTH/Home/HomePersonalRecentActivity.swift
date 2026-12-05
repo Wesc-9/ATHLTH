@@ -926,7 +926,7 @@ struct HomeActiveFriendsStrip: View {
         .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
         .overlay {
             RoundedRectangle(cornerRadius: 15)
-                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
+                .strokeBorder(compactHome ? Color.primary.opacity(0.055) : ATHLTHPlanDesign.outline, lineWidth: 0.7)
                 .allowsHitTesting(false)
         }
     }
@@ -954,7 +954,7 @@ struct HomeActiveFriendsStrip: View {
         .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
         .overlay {
             RoundedRectangle(cornerRadius: 15)
-                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
+                .strokeBorder(compactHome ? Color.primary.opacity(0.055) : ATHLTHPlanDesign.outline, lineWidth: 0.7)
                 .allowsHitTesting(false)
         }
         .accessibilityIdentifier("athlth-home-add-friend")
