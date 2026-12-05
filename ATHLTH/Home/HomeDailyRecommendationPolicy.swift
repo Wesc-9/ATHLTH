@@ -9,10 +9,9 @@ enum HomeCalendarRecommendationDisplayPolicy {
         clubEventCount: Int,
         tournamentCount: Int
     ) -> Bool {
-        let total = max(0, plannedWorkoutCount)
-            + max(0, personalEventCount)
-            + max(0, clubEventCount)
-            + max(0, tournamentCount)
+        // Only the threshold matters; saturate each count before summing.
+        let total = [plannedWorkoutCount, personalEventCount, clubEventCount, tournamentCount]
+            .reduce(0) { $0 + min(2, max(0, $1)) }
         return total < 2
     }
 }
@@ -35,30 +34,28 @@ enum HomeCoachWorkoutSelection {
             (readiness == .recover || readiness == .takeItEasy)
         // Under recovery warnings, avoid suggesting hard workouts. Existing
         // scheduled sessions are still accessible unchanged in the calendar.
-        let eligible = candidates.enumerated().filter { _, workout in
-            !workout.isExplicitRestDay &&
-            (!isRecoveryDay || workout.kind == .walking)
-        }
-        let plannedKinds = Set(planned.filter { !$0.isExplicitRestDay }.map(\.kind))
+        guard limit > 0 else { return [] }
+        let plannedKinds = Set(planned.filter { !$0.isExplicitRestDay && $0.cancelledAt == nil }.map(\.kind))
         let latestKind = recentKinds.first
-        return eligible.sorted { lhs, rhs in
-            func score(_ workout: PlannedSession) -> Int {
-                var value = 0
-                if let recommendedKind, workout.kind == recommendedKind { value += 20 }
-                if plannedKinds.contains(workout.kind) { value += 12 }
-                // Another demanding session on a scheduled day should not
-                // automatically jump ahead of low-impact alternatives.
-                if !plannedKinds.isEmpty && workout.kind == .walking { value += 8 }
-                if workout.kind == latestKind { value -= 9 }
-                if workout.kind == .walking && isRecoveryDay { value += 50 }
-                if workout.durationMinutes.map({ $0 <= 45 }) == true { value += 2 }
-                return value
-            }
-            let l = score(lhs.element), r = score(rhs.element)
-            return l == r ? lhs.offset < rhs.offset : l > r
+        var seen = Set<UUID>()
+        // Compute each score once, rather than once per sort comparison.
+        // Keep the original position as the stable tie-break.
+        let ranked = candidates.enumerated().compactMap { index, workout -> (Int, Int, PlannedSession)? in
+            guard !workout.isExplicitRestDay, workout.cancelledAt == nil,
+                  !isRecoveryDay || workout.kind == .walking,
+                  seen.insert(workout.id).inserted else { return nil }
+            var score = 0
+            if let recommendedKind, workout.kind == recommendedKind { score += 20 }
+            if plannedKinds.contains(workout.kind) { score += 12 }
+            if !plannedKinds.isEmpty && workout.kind == .walking { score += 8 }
+            if workout.kind == latestKind { score -= 9 }
+            if workout.kind == .walking && isRecoveryDay { score += 50 }
+            if workout.durationMinutes.map({ $0 > 0 && $0 <= 45 }) == true { score += 2 }
+            return (index, score, workout)
         }
-        .prefix(limit)
-        .map { $0.element }
+        return ranked.sorted { lhs, rhs in
+            lhs.1 == rhs.1 ? lhs.0 < rhs.0 : lhs.1 > rhs.1
+        }.prefix(limit).map { $0.2 }
     }
 }
 
@@ -130,12 +127,9 @@ enum HomeDailyRecommendationPolicy {
                 byAdding: .day, value: -28,
                 to: calendar.startOfDay(for: now)
             ) ?? now.addingTimeInterval(-28 * 86_400)
-            let recent = workouts.filter {
-                $0.startDate >= start &&
-                $0.startDate <= now &&
-                $0.duration.isFinite &&
-                $0.duration >= 5 * 60
-            }
+            let recent = WorkoutSummary.completedHistory(
+                workouts, from: start, through: now, minimumDuration: 5 * 60
+            )
             let runs = recent.filter { $0.activity == .running }
             let lastRun = runs.map(\.startDate).max()
             let daysAgo = lastRun.map {

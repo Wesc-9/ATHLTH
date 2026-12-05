@@ -25,6 +25,25 @@ final class InsightsSessionBaselinesTests: XCTestCase {
         return WorkoutSummary(workout: workout)
     }
 
+    func testHomeInsightsAndPersonalizedHistoryShareCompletedWorkoutEligibility() {
+        let run = summary(.running, daysAgo: 1, minutes: 30)
+        let strength = summary(.traditionalStrengthTraining, daysAgo: 2, minutes: 60)
+        // Starts before now but has not ended yet.
+        let unfinished = summary(.running, daysAgo: 1.0 / 1440, minutes: 90)
+        let history = [run, run, strength, unfinished]
+        let baseline = InsightsSessionBaselines.calculate(workouts: history, at: now)
+        XCTAssertEqual(baseline.allSessionMinutes ?? 0, 45, accuracy: 0.001)
+        XCTAssertEqual(baseline.runningWeeklySessions ?? 0, 0.25, accuracy: 0.001)
+        let home = HomeDailyRecommendationPolicy.TrainingHistory.from(workouts: history, now: now)
+        XCTAssertEqual(home.sessionsLast28Days, 2)
+        XCTAssertEqual(home.runsLast28Days, 1)
+        XCTAssertEqual(home.averageRecentRunMinutes, 30)
+        let personalized = HomeTrainingPatternAdvisor.snapshot(
+            workouts: history, strengthHistory: [], phoneHistory: [], now: now)
+        XCTAssertEqual(personalized.events.count, 2)
+        XCTAssertEqual(personalized.pattern(.running)?.count42Days, 1)
+    }
+
     func testCalculatesRunningAndAllWorkoutsInOnePass() {
         let workouts = [
             summary(.running, daysAgo: 1, minutes: 30),

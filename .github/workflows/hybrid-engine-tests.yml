@@ -468,6 +468,23 @@ jobs:
             -only-testing:ATHLTHTests/PerformanceCache174Tests \
             -only-testing:ATHLTHTests/ATHLTHUnifiedQuickStartPresentationTests \
             -only-testing:ATHLTHTests/ATHLTHHomeWorkoutComposerRecoveryTests \
+            -only-testing:ATHLTHTests/ATHLTHPerformanceStatisticsTests \
+            -only-testing:ATHLTHTests/ATHLTHStrengthAccountSyncTests \
+            -only-testing:ATHLTHTests/ATHLTHAudioCoachAccountSyncTests \
+            -only-testing:ATHLTHTests/ATHLTHAIProgramWorkoutStepsTests \
+            -only-testing:ATHLTHTests/WorkoutIntegrity174Tests \
+            -only-testing:ATHLTHTests/AppleWatchConnectionPolicyTests \
+            -only-testing:ATHLTHTests/ATHLTHRouteDirectionGeometryTests \
+            -only-testing:ATHLTHTests/HomeDailyRecommendationPolicyTests \
+            -only-testing:ATHLTHTests/HomeCoachWorkoutSelectionTests \
+            -only-testing:ATHLTHTests/InsightsSessionBaselinesTests \
+            -only-testing:ATHLTHTests/HomeTrainingPatternAdvisorTests \
+            -only-testing:ATHLTHTests/ATHLTHPlanDraftValidatorTests \
+            -only-testing:ATHLTHTests/ATHLTHWatchLaunchPolicyTests \
+            -only-testing:ATHLTHTests/ATHLTHTrainDelayedStartStoreTests \
+            -only-testing:ATHLTHTests/ATHLTHCoachPlanModernIntakeTests \
+            -only-testing:ATHLTHTests/ATHLTHCoachPlanChatAndHealthEvidenceTests \
+            -only-testing:ATHLTHTests/ATHLTHSystemResourcePolicyTests \
             CODE_SIGNING_ALLOWED=NO \
             test
 

@@ -735,6 +735,28 @@ struct WorkoutSummary: Identifiable, Hashable {
         }
     }
 
+    /// Shared read-only eligibility for completed-workout statistics.
+    /// Preserve input order and only deduplicate AFTER validating the row.
+    /// Do not infer an identity from time, activity type or distance.
+    static func completedHistory(_ workouts: [Self], from cutoff: Date,
+                                 through now: Date,
+                                 minimumDuration: TimeInterval = 0,
+                                 maximumDuration: TimeInterval = .infinity) -> [Self] {
+        guard cutoff.timeIntervalSinceReferenceDate.isFinite,
+              now.timeIntervalSinceReferenceDate.isFinite,
+              cutoff <= now else { return [] }
+        var seen = Set<UUID>()
+        return workouts.filter { workout in
+            let elapsed = workout.endDate.timeIntervalSince(workout.startDate)
+            return workout.startDate >= cutoff && workout.endDate <= now &&
+                elapsed.isFinite && elapsed > 0 &&
+                workout.duration.isFinite && workout.duration > 0 &&
+                workout.duration >= minimumDuration && workout.duration <= maximumDuration &&
+                workout.duration <= elapsed + 1 &&
+                seen.insert(workout.id).inserted
+        }
+    }
+
     var distanceKilometers: Double? {
         distanceMeters.map { $0 / 1_000 }
     }

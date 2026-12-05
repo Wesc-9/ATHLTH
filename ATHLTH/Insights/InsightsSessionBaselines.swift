@@ -49,14 +49,7 @@ struct InsightsSessionBaselines: Equatable {
         var walkingTotal = 0.0
         var walkingCount = 0
 
-        for workout in workouts {
-            guard workout.startDate >= cutoff,
-                  workout.startDate <= date,
-                  workout.duration.isFinite,
-                  workout.duration > 0 else {
-                continue
-            }
-
+        for workout in WorkoutSummary.completedHistory(workouts, from: cutoff, through: date) {
             let minutes = workout.duration / 60
             allCount += 1
             allTotal += minutes

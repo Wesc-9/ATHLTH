@@ -66,6 +66,30 @@ final class HomeCoachWorkoutSelectionTests: XCTestCase {
         XCTAssertEqual(selected.first?.id, run.id)
     }
 
+    func testCancelledAndDuplicateWorkoutsNeverOccupyRecommendationSlots() {
+        let first = workout(.walking, title: "Walk A")
+        let second = workout(.walking, title: "Walk B")
+        var cancelled = workout(.running, title: "Cancelled")
+        cancelled.cancelledAt = Date()
+        let candidates = [cancelled, first, first, second]
+        let selected = HomeCoachWorkoutSelection.ordered(
+            candidates, planned: [cancelled], recentKinds: [],
+            readiness: .ready, isToday: true, recommendedKind: .running, limit: 2)
+        XCTAssertEqual(selected.map(\.id), [first.id, second.id])
+        XCTAssertTrue(HomeCoachWorkoutSelection.ordered(
+            candidates, planned: [], recentKinds: [], readiness: .ready,
+            isToday: true, limit: -1).isEmpty)
+    }
+
+    func testCalendarThresholdCannotOverflow() {
+        XCTAssertFalse(HomeCalendarRecommendationDisplayPolicy.showsRecommendation(
+            plannedWorkoutCount: .max, personalEventCount: .max,
+            clubEventCount: .max, tournamentCount: .max))
+        XCTAssertTrue(HomeCalendarRecommendationDisplayPolicy.showsRecommendation(
+            plannedWorkoutCount: 1, personalEventCount: 0,
+            clubEventCount: 0, tournamentCount: 0))
+    }
+
     func testLimitAndStableTieBreak() {
         let a = workout(.walking, title: "Walk A")
         let b = workout(.walking, title: "Walk B")

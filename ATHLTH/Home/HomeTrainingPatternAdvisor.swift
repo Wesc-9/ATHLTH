@@ -127,8 +127,9 @@ enum HomeTrainingPatternAdvisor {
             (5 * 60...8 * 3_600).contains(duration)
         }
 
-        for workout in workouts where accepts(
-            workout.startDate, duration: workout.duration
+        for workout in WorkoutSummary.completedHistory(
+            workouts, from: start, through: now,
+            minimumDuration: 5 * 60, maximumDuration: 8 * 3600
         ) {
             append(Event(
                 id: workout.id, activity: Activity(workout.activity),
@@ -137,15 +138,19 @@ enum HomeTrainingPatternAdvisor {
             ))
         }
 
+        var seenStrength = Set<UUID>()
         let finishedStrength = strengthHistory.filter {
-            guard let end = $0.endedAt else { return false }
-            return accepts($0.startedAt, duration: end.timeIntervalSince($0.startedAt))
+            guard let end = $0.endedAt, end <= now,
+                  accepts($0.startedAt, duration: end.timeIntervalSince($0.startedAt))
+            else { return false }
+            return seenStrength.insert($0.id).inserted
         }
         for record in finishedStrength {
             // HealthKit and ATHLTH logs can describe the same workout.
-            if (record.healthMetrics.healthKitWorkoutUUID.map {
-                eventIDs.contains($0)
-            } ?? false) ||
+            if eventIDs.contains(record.id) ||
+                (record.healthMetrics.healthKitWorkoutUUID.map {
+                    eventIDs.contains($0)
+                } ?? false) ||
                 hasNearbyStart(record.startedAt, activity: .strength) {
                 continue
             }
@@ -157,7 +162,7 @@ enum HomeTrainingPatternAdvisor {
         }
 
         for record in phoneHistory {
-            guard let end = record.end,
+            guard let end = record.end, end <= now,
                   accepts(record.start, duration: end.timeIntervalSince(record.start))
             else { continue }
             let activity: Activity = record.walking ? .walking : .running
