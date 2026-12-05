@@ -423,6 +423,7 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHTrainTodayLayoutTests \
             -only-testing:ATHLTHTests/ATHLTHTrainPlanStudioIntegrationTests \
             -only-testing:ATHLTHTests/ATHLTHWorkoutDurationEstimatorTests \
+            -only-testing:ATHLTHTests/ATHLTHPlannedWorkoutMetricsTests \
             -only-testing:ATHLTHTests/ATHLTHWorkoutPhaseRelocationTests \
             -only-testing:ATHLTHTests/ATHLTHWorkoutContentSummaryTests \
             -only-testing:ATHLTHTests/StrengthWorkoutCompletionRecoveryTests \

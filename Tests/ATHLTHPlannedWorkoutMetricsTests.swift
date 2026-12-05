@@ -2,7 +2,7 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
-    private func run(
+    private func makeRunBlock(
         seconds: Double? = nil,
         meters: Double? = nil,
         pace: Double? = nil,
@@ -24,26 +24,26 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
     }
 
     private func rest(seconds: Double, pace: Double? = nil) -> WorkoutTemplateBlock {
-        var block = run(seconds: seconds, pace: pace)
+        var block = makeRunBlock(seconds: seconds, pace: pace)
         block.kind = .rest
         block.title = "Pause"
         return block
     }
 
     func testStrengthExerciseCountExcludesCardioRecoveryAndNotes() {
-        var strength = run()
+        var strength = makeRunBlock()
         strength.kind = .exercise
         strength.title = "Squat"
         strength.setCount = 3
         strength.groupRounds = 4
-        var walking = run(seconds: 60)
+        var walking = makeRunBlock(seconds: 60)
         walking.cardioActivity = .walking
         var legacyRunning = strength
         legacyRunning.title = "Running"
-        var note = run()
+        var note = makeRunBlock()
         note.kind = .note
         note.activityTag = "cycling"
-        let nonStrength = [run(seconds: 60), walking, rest(seconds: 30), legacyRunning, note]
+        let nonStrength = [makeRunBlock(seconds: 60), walking, rest(seconds: 30), legacyRunning, note]
         XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.strengthExerciseCount(for: []), 0)
         XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.strengthExerciseCount(for: nonStrength), 0)
         XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.strengthExerciseCount(for: nonStrength + [strength]), 1)
@@ -51,7 +51,7 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
     }
 
     func testSharedIndoorSettingOverridesDefaultOutdoorWalkingBlock() {
-        var walk = run(indoor: false)
+        var walk = makeRunBlock(indoor: false)
         walk.cardioActivity = .walking
         XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.runningLocation(for: [], sharedEnvironment: .indoor), .indoor)
         XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.runningLocation(for: [walk], sharedEnvironment: .indoor), .indoor)
@@ -64,14 +64,14 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
     }
 
     func testSharedIndoorSettingPreservesTreadmillIncline() {
-        let treadmill = run(indoor: true, incline: 4)
+        let treadmill = makeRunBlock(indoor: true, incline: 4)
         let updated = ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(treadmill, environment: .indoor)
         XCTAssertEqual(updated.treadmillInclinePercent, 4)
         XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.runningLocation(for: [updated], sharedEnvironment: .indoor), .treadmill)
     }
 
     func testTreadmillTwentyMinutesAtTenKilometersPerHourIsAboutThreePointThreeKm() {
-        let treadmill = run(
+        let treadmill = makeRunBlock(
             seconds: 20 * 60, pace: 360, indoor: true, incline: 1
         )
         XCTAssertEqual(
@@ -97,7 +97,7 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
     }
 
     func testDistanceRecomputesWhenTimeOrTargetPaceChanges() {
-        var step = run(seconds: 1_200, pace: 360)
+        var step = makeRunBlock(seconds: 1_200, pace: 360)
         XCTAssertEqual(
             ATHLTHPlannedWorkoutMetrics.estimatedDistanceKilometers(for: [step]) ?? -1,
             10.0 / 3, accuracy: 0.0001
@@ -116,9 +116,9 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
 
     func testDifferentIntervalSpeedsAndPacedRecoveriesAreSummedIndividually() {
         let steps = [
-            run(seconds: 240, pace: 300),
+            makeRunBlock(seconds: 240, pace: 300),
             rest(seconds: 60, pace: 600),
-            run(seconds: 240, pace: 240),
+            makeRunBlock(seconds: 240, pace: 240),
             rest(seconds: 60, pace: 600)
         ]
         // 0.8 km + 0.1 km + 1.0 km + 0.1 km.
@@ -134,7 +134,7 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
 
     func testCompactIntervalGroupExpandsBeforeEstimatingTotalDistance() {
         let group = UUID()
-        var effort = run(seconds: 240, pace: 300)
+        var effort = makeRunBlock(seconds: 240, pace: 300)
         effort.groupID = group
         effort.groupKind = .intervals
         effort.groupRounds = 2
@@ -153,8 +153,8 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
 
     func testExplicitDistanceAddsToKnownTimedDistance() {
         let steps = [
-            run(meters: 5_000),
-            run(seconds: 600, pace: 300),
+            makeRunBlock(meters: 5_000),
+            makeRunBlock(seconds: 600, pace: 300),
             rest(seconds: 90)
         ]
         XCTAssertEqual(
@@ -165,25 +165,25 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
 
     func testIncompleteOrInvalidSpeedNeverFabricatesDistance() {
         XCTAssertNil(ATHLTHPlannedWorkoutMetrics.estimatedDistanceKilometers(
-            for: [run(seconds: 1_200)]
+            for: [makeRunBlock(seconds: 1_200)]
         ))
         XCTAssertNil(ATHLTHPlannedWorkoutMetrics.estimatedDistanceKilometers(
-            for: [run(seconds: 1_200, pace: 360), run(seconds: 300)]
+            for: [makeRunBlock(seconds: 1_200, pace: 360), makeRunBlock(seconds: 300)]
         ))
         XCTAssertNil(ATHLTHPlannedWorkoutMetrics.estimatedDistanceKilometers(
-            for: [run(seconds: 1_200, pace: 0)]
+            for: [makeRunBlock(seconds: 1_200, pace: 0)]
         ))
         var active = rest(seconds: 60)
         active.activityTag = "active_recovery"
         XCTAssertNil(ATHLTHPlannedWorkoutMetrics.estimatedDistanceKilometers(
-            for: [run(seconds: 1_200, pace: 360), active]
+            for: [makeRunBlock(seconds: 1_200, pace: 360), active]
         ))
     }
 
     func testIndoorOutdoorAndMixedEnvironmentsAndInclineRange() {
-        let outdoor = run(seconds: 600, pace: 360)
-        let indoor = run(seconds: 600, pace: 360, indoor: true)
-        let treadmill = run(
+        let outdoor = makeRunBlock(seconds: 600, pace: 360)
+        let indoor = makeRunBlock(seconds: 600, pace: 360, indoor: true)
+        let treadmill = makeRunBlock(
             seconds: 600, pace: 360, indoor: true, incline: 0
         )
         var uphill = treadmill
@@ -219,16 +219,16 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         }
         UserDefaults.standard.set("nb", forKey: "settings.language")
 
-        var warmup = run(seconds: 600)
+        var warmup = makeRunBlock(seconds: 600)
         warmup.sourceIntensityZoneLabel = "Z1-Z2"
         warmup.targetHeartRatePercentMin = 50
         warmup.targetHeartRatePercentMax = 70
-        var drills = run(seconds: 300)
+        var drills = makeRunBlock(seconds: 300)
         drills.title = "Driller"
-        var assessment = run(seconds: 180)
+        var assessment = makeRunBlock(seconds: 180)
         assessment.title = "3 min maksimaltest"
         assessment.targetHeartRateZone = 5
-        var cooldown = run(seconds: 600)
+        var cooldown = makeRunBlock(seconds: 600)
         cooldown.title = "Gå, deretter rolig jogg"
         cooldown.targetHeartRateZone = 1
 
@@ -249,7 +249,7 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
     }
 
     func testAddingTargetPaceImmediatelyChangesPreviewWithoutMutatingInput() throws {
-        var timed = run(seconds: 600)
+        var timed = makeRunBlock(seconds: 600)
         let original = timed
         let fallback = try XCTUnwrap(ATHLTHPlannedWorkoutMetrics.previewDistance(for: [timed]))
         XCTAssertEqual(fallback.kilometers, 600 / 360.0, accuracy: 0.0001)
@@ -264,9 +264,9 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
     }
 
     func testPreviewWalkTreadmillAndStationaryPauseAreNotOvercounted() throws {
-        var walk = run(seconds: 720)
+        var walk = makeRunBlock(seconds: 720)
         walk.cardioActivity = .walking
-        let treadmill = run(seconds: 600, pace: 300, indoor: true, incline: 2)
+        let treadmill = makeRunBlock(seconds: 600, pace: 300, indoor: true, incline: 2)
         let resting = rest(seconds: 120)
         let preview = try XCTUnwrap(
             ATHLTHPlannedWorkoutMetrics.previewDistance(for: [walk, treadmill, resting])
@@ -278,9 +278,9 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
     }
 
     func testZoneRangePreservesOriginalMultiZoneAndMapsZ6ToS5() {
-        var ranged = run(seconds: 600)
+        var ranged = makeRunBlock(seconds: 600)
         ranged.sourceIntensityZoneLabel = "Z1-Z2"
-        var high = run(seconds: 180)
+        var high = makeRunBlock(seconds: 180)
         high.sourceIntensityZoneLabel = "Z4-Z6"
         XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.plannedHeartRateZoneRange(for: [ranged, high]),
                        1...5)
@@ -294,19 +294,19 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
     }
 
     func testNeverInventStrengthOrOpenEndedCardioDistances() {
-        var strength = run(seconds: 900)
+        var strength = makeRunBlock(seconds: 900)
         strength.kind = .exercise
         XCTAssertNil(ATHLTHPlannedWorkoutMetrics.previewDistance(for: [strength]))
         XCTAssertNil(ATHLTHPlannedWorkoutMetrics.plannedHeartRateZoneRange(for: [strength]))
-        let open = run(seconds: nil)
+        let open = makeRunBlock(seconds: nil)
         XCTAssertNil(ATHLTHPlannedWorkoutMetrics.previewDistance(for: [open]))
-        let invalid = run(seconds: 600, pace: 0)
+        let invalid = makeRunBlock(seconds: 600, pace: 0)
         XCTAssertNil(ATHLTHPlannedWorkoutMetrics.previewDistance(for: [invalid]))
     }
 
     func testIntervalRepeatsAndThreeStationaryRecoveriesKeepCorrectDistance() throws {
         let groupID = UUID()
-        var main = run(seconds: 240, pace: 300)
+        var main = makeRunBlock(seconds: 240, pace: 300)
         main.groupID = groupID
         main.groupKind = .intervals
         main.groupRounds = 4
@@ -324,7 +324,7 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
 
 
     func testKnownDistanceAndTimeNeedNoPaceAssumptionOrDisplayValue() throws {
-        var prescribed = run(seconds: 900, meters: 2_500)
+        var prescribed = makeRunBlock(seconds: 900, meters: 2_500)
         // The athlete has supplied both facts, but has NOT selected tempo.
         XCTAssertNil(prescribed.targetPaceSecondsPerKilometer)
         let result = try XCTUnwrap(
@@ -363,7 +363,7 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
     }
 
     func testAddingTimeImprovesDistancePreviewWithoutWritingAssumedPace() throws {
-        var block = run(seconds: nil)
+        var block = makeRunBlock(seconds: nil)
         XCTAssertNil(ATHLTHPlannedWorkoutMetrics.previewDistance(for: [block]))
         block.durationSeconds = 600
         let first = try XCTUnwrap(
@@ -387,8 +387,8 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
     }
 
     func testExplicitMixedPacesCannotBecomeOneMisleadingWorkoutTempo() {
-        let work = run(seconds: 240, pace: 300)
-        let recovery = run(seconds: 240, pace: 450)
+        let work = makeRunBlock(seconds: 240, pace: 300)
+        let recovery = makeRunBlock(seconds: 240, pace: 450)
         XCTAssertNil(
             ATHLTHPlannedWorkoutMetrics.commonPaceSecondsPerKilometer(
                 for: [work, recovery]
