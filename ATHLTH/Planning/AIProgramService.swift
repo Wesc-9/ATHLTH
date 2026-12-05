@@ -82,7 +82,7 @@ struct AIProgramGoalInput: Codable, Hashable {
 /// the same deterministic decisions. Defaults are conservative product
 /// choices, not individualized medical prescriptions or research cutoffs.
 enum ATHLTHUniversalCoachPolicy {
-    static let evidenceVersion = "2026.12.v8"
+    static let evidenceVersion = "2026.12.v9"
 
     /// Shared coarse movement classification. Muscle metadata is a fallback,
     /// not proof of joint loading or a clinical biomechanical assessment.
@@ -266,7 +266,9 @@ enum ATHLTHUniversalCoachPolicy {
     static func automaticWeeklyFrequency(available: Int, recentStrengthDays: Int,
                                          recentAerobicSessions: Int,
                                          experience: String? = nil,
-                                         sessionMinutes: Int = 60) -> Int {
+                                         sessionMinutes: Int = 60,
+                                         reportedWeeklySessions: Int? = nil,
+                                         extraRecovery: Bool = false) -> Int {
         let strengthDays = max(0, min(28, recentStrengthDays))
         let aerobicSessions = max(0, min(28, recentAerobicSessions))
         let observed = max(strengthDays, aerobicSessions)
@@ -280,7 +282,12 @@ enum ATHLTHUniversalCoachPolicy {
         // Self-reported experience alone never increases the history-based dose.
         let experienceLimit = experience == "beginner" ? 3 : 5
         let durationLimit = sessionMinutes >= 90 ? 3 : 5
-        return min(max(0, available), min(target, min(experienceLimit, durationLimit)))
+        // The athlete may report training that HealthKit cannot see. Use
+        // this as a ceiling against recorded evidence, never proof of extra capacity.
+        let reportedLimit = reportedWeeklySessions.map { max(2, min(5, $0)) } ?? 5
+        let recoveryLimit = extraRecovery ? 3 : 5
+        return min(max(0, available), min(target, min(experienceLimit,
+            min(durationLimit, min(reportedLimit, recoveryLimit)))))
     }
 
     /// Choose the most evenly spaced permitted weekdays across the repeating
@@ -1087,6 +1094,8 @@ struct AIProgramRequest: Encodable {
     var varyWeeks: Bool = false
     /// Self-reported experience is a ceiling for automatic frequency only.
     var trainingExperience: String? = nil
+    var reportedWeeklySessions: Int? = nil
+    var extraRecovery: Bool = false
     /// Only the language code is sent; no locale-specific personal data.
     var language: String = Locale.current.language.languageCode?.identifier ?? "no"
     let userNotes: String
@@ -1613,7 +1622,8 @@ final class AIProgramService {
                 available: min(allowedDays.count, request.sessionsPerWeek),
                 recentStrengthDays: strengthRequested ? Set(recentCompletedSessions.map(\.position)).count : 0,
                 recentAerobicSessions: relevantAerobic.values.reduce(0) { $0 + $1.completed },
-                experience: request.trainingExperience, sessionMinutes: minutes)
+                experience: request.trainingExperience, sessionMinutes: minutes,
+                reportedWeeklySessions: request.reportedWeeklySessions, extraRecovery: request.extraRecovery)
             : request.sessionsPerWeek
         let chosenByWeek = (0..<request.weekCount).map { week -> Set<Int> in
             if let selectedDateKeys {
@@ -1669,6 +1679,9 @@ final class AIProgramService {
                 if !isRunning && !isWalking && !isStrength && !isMixed && kind != .walking { return false }
             }
             let blocks = workout.resolvedWorkoutBlocks
+            // A conservative plan preference is an actual recipe filter,
+            // not merely wording passed to the language model.
+            if request.extraRecovery && ATHLTHUniversalCoachPolicy.isDemanding(blocks) { return false }
             let requested = selectedMuscleGroups.subtracting(["Full body"])
             if composeSingleWorkout && kind == .strength && !requested.isEmpty && !selectedMuscleGroups.contains("Full body") {
                 let coverage = blocks.filter { $0.kind == .exercise }.reduce(into: Set<String>()) { result, block in
@@ -2407,7 +2420,7 @@ final class AIProgramService {
                     workout.workoutBlocks = source.resolvedWorkoutBlocks
                     workout.workoutCategory = source.workoutCategory
                     if composedIDs.contains(source.id), workout.kind == .strength,
-                       phase != .build, var blocks = workout.workoutBlocks {
+                       (phase != .build || request.extraRecovery), var blocks = workout.workoutBlocks {
                         blocks = ATHLTHUniversalCoachPolicy.reducedStrengthBlocks(blocks)
                         let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks).map { Int(ceil($0 / 60)) } ?? workout.durationMinutes
                         let title = workout.title
