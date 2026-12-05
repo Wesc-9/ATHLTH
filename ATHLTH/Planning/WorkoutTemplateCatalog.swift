@@ -8524,9 +8524,34 @@ struct WorkoutTemplateBuilderView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                 Spacer()
-                Text("\(rounds) " + tr("rounds", "runder"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                if kind == .circuit || kind == .superset {
+                    Menu {
+                        ForEach(1...20, id: \.self) { count in
+                            Button {
+                                studioActionSetSupersetRounds(group, count)
+                                persistWorkoutDraft()
+                            } label: {
+                                if count == rounds {
+                                    Label("\(count) " + tr("rounds", "runder"), systemImage: "checkmark")
+                                } else {
+                                    Text("\(count) " + tr("rounds", "runder"))
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("\(rounds) " + tr("rounds", "runder"), systemImage: "chevron.up.chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityLabel(tr("Change number of rounds", "Endre antall runder"))
+                } else {
+                    Text(kind == .amrap
+                         ? tr("Time limit", "Tidsgrense")
+                         : kind == .dropSet ? tr("Stages", "Vekttrinn") : "\(rounds) " + tr("rounds", "runder"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                }
             }
             Text(ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(kind: kind, members: members))
                 .font(.caption)
