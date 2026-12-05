@@ -431,10 +431,10 @@ struct AIProgramBuilderView: View {
             !isGenerating
     }
 
-    // Separate opaque view boundaries keep the compiler from solving the
-    // entire Coach modifier chain and all its sheets in one expression.
+    // Actual type-erasure boundaries cap SwiftUI runtime metadata depth.
+    // Opaque return types alone do not prevent stack-guard crashes.
     private var coachScrollSurface: some View {
-            ScrollView {
+        AnyView(ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     if isStandaloneCoachJourney {
                         standaloneCoachContent
@@ -489,17 +489,17 @@ struct AIProgramBuilderView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if isSingleWorkout && (coachJourneyStage == .intake ||
                     (coachJourneyStage == .preview && preview == nil)) {
-                    compactCoachFooter
+                    AnyView(compactCoachFooter)
                 } else if isStandaloneCoachJourney && !isSingleWorkout &&
                     (coachJourneyStage == .intake || (coachJourneyStage == .preview && preview == nil)) {
-                    planIntakeFooter
+                    AnyView(planIntakeFooter)
                 }
             }
-            .disabled(isGenerating)
+            .disabled(isGenerating))
     }
 
     private var coachObservedSurface: some View {
-        coachScrollSurface
+        AnyView(coachScrollSurface
             // Standalone Coach already watches the intake itself below.
             // Avoid rebuilding its full AI request text on every view update.
             .onChange(of: isStandaloneCoachJourney ? "" : coachContext) { _, _ in
@@ -532,7 +532,11 @@ struct AIProgramBuilderView: View {
                     preview = nil
                     coachJourneyStage = .intake
                 }
-            }
+            })
+    }
+
+    private var coachCheckpointSurface: some View {
+        AnyView(coachObservedSurface
             .onChange(of: endurancePreference) { _, _ in
                 if isSingleWorkout && !restoringSingleCoach && preview != nil {
                     preview = nil
@@ -554,7 +558,11 @@ struct AIProgramBuilderView: View {
             .onChange(of: singleCoachCheckpoint) { _, _ in checkpointSingleCoach() }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active { checkpointSingleCoach() }
-            }
+            })
+    }
+
+    private var coachAccountSurface: some View {
+        AnyView(coachCheckpointSurface
             .onChange(of: session.profile.userID) { old, _ in
                 if isSingleWorkout {
                     Self.singleCoachCheckpoints = Self.singleCoachCheckpoints.filter { !$0.key.contains(old.uuidString) }
@@ -574,11 +582,11 @@ struct AIProgramBuilderView: View {
                     name: "coach",
                     userID: session.profile.userID
                 )
-            }
+            })
     }
 
     private var coachNavigationSurface: some View {
-        coachObservedSurface
+        AnyView(coachAccountSurface
             .navigationTitle("ATHLTH Coach")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -612,11 +620,11 @@ struct AIProgramBuilderView: View {
                 if !Task.isCancelled && coachRetryUntil == until {
                     coachRetryUntil = nil
                 }
-            }
+            })
     }
 
     private var coachAlertSurface: some View {
-        coachNavigationSurface
+        AnyView(coachNavigationSurface
             .alert(
                 "ATHLTH Coach",
                 isPresented: Binding(
@@ -643,7 +651,7 @@ struct AIProgramBuilderView: View {
                 ), role: .cancel) {}
             } message: {
                 Text(errorMessage ?? "")
-            }
+            })
     }
 
     var body: some View {
@@ -719,16 +727,16 @@ struct AIProgramBuilderView: View {
                 }
             }
         case .intake:
-            if isSingleWorkout { compactSingleCoachIntake } else { coachPlanIntake }
+            if isSingleWorkout { AnyView(compactSingleCoachIntake) } else { AnyView(coachPlanIntake) }
         case .generating:
             if isGenerating {
                 ATHLTHCoachPlanGeneratingScreen(singleWorkout: isSingleWorkout)
             } else {
-                if isSingleWorkout { compactSingleCoachIntake } else { coachPlanIntake }
+                if isSingleWorkout { AnyView(compactSingleCoachIntake) } else { AnyView(coachPlanIntake) }
             }
         case .preview:
             if let preview, isSingleWorkout {
-                singleWorkoutPreview(preview)
+                AnyView(singleWorkoutPreview(preview))
             } else if let preview {
                 ATHLTHCoachPlanDraftScreen(
                     draft: preview,
@@ -750,7 +758,7 @@ struct AIProgramBuilderView: View {
                     librarySaveChoice.padding(.horizontal, 20).padding(.vertical, 8)
                 }
             } else {
-                if isSingleWorkout { compactSingleCoachIntake } else { coachPlanIntake }
+                if isSingleWorkout { AnyView(compactSingleCoachIntake) } else { AnyView(coachPlanIntake) }
             }
         case .ready:
             if let coachSavedPlan {
@@ -758,7 +766,7 @@ struct AIProgramBuilderView: View {
                     dismiss()
                 }
             } else {
-                if isSingleWorkout { compactSingleCoachIntake } else { coachPlanIntake }
+                if isSingleWorkout { AnyView(compactSingleCoachIntake) } else { AnyView(coachPlanIntake) }
             }
         }
     }
@@ -787,10 +795,10 @@ struct AIProgramBuilderView: View {
                     Text(draft.summary).font(.subheadline)
                         .foregroundStyle(ATHLTHTrainDesign.secondary)
                 }
-                ATHLTHCoachWorkoutRationale(blocks: workout.resolvedWorkoutBlocks, kind: workout.kind, reason: proposed.coachReason)
-                ATHLTHWorkoutCompactOutlineView(
+                AnyView(ATHLTHCoachWorkoutRationale(blocks: workout.resolvedWorkoutBlocks, kind: workout.kind, reason: proposed.coachReason))
+                AnyView(ATHLTHWorkoutCompactOutlineView(
                     blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
-                    isRunning: workout.kind == .running || workout.kind == .walking)
+                    isRunning: workout.kind == .running || workout.kind == .walking))
                 Button {
                     editingDraftWorkout = ATHLTHPlanDraftWorkoutSelection(
                         weekNumber: week.weekNumber, dayIndex: day.dayIndex, sessionIndex: 0)
@@ -1076,11 +1084,11 @@ struct AIProgramBuilderView: View {
         .accessibilityLabel(ATHLTHLocalization.choose(english: "Activity", norwegian: "Treningsform"))
     }
 
-    private func compactCoachSurface<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 0, content: content)
+    private func compactCoachSurface<Content: View>(@ViewBuilder content: () -> Content) -> AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 0) { AnyView(content()) }
             .padding(.horizontal, 14).padding(.vertical, 4)
             .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 21))
-            .overlay { RoundedRectangle(cornerRadius: 21).strokeBorder(ATHLTHPlanDesign.outline.opacity(0.65), lineWidth: 0.7) }
+            .overlay { RoundedRectangle(cornerRadius: 21).strokeBorder(ATHLTHPlanDesign.outline.opacity(0.65), lineWidth: 0.7) })
     }
 
     private var compactCoachRule: some View {
@@ -1088,9 +1096,9 @@ struct AIProgramBuilderView: View {
     }
 
     private func compactCoachRow<Content: View>(_ section: CompactCoachSection, icon: String, title: String,
-        value: String, missing: Bool = false, @ViewBuilder content: () -> Content) -> some View {
+        value: String, missing: Bool = false, @ViewBuilder content: () -> Content) -> AnyView {
         let expanded = expandedCompactSection == section
-        return VStack(alignment: .leading, spacing: 0) {
+        return AnyView(VStack(alignment: .leading, spacing: 0) {
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     expandedCompactSection = expanded ? nil : section
@@ -1117,7 +1125,7 @@ struct AIProgramBuilderView: View {
             .accessibilityIdentifier("athlth-coach-compact-" + section.rawValue)
             if expanded {
                 VStack(alignment: .leading, spacing: 8) {
-                    content()
+                    AnyView(content())
                     Button {
                         withAnimation(.easeInOut(duration: 0.2)) { expandedCompactSection = nil }
                     } label: {
@@ -1128,7 +1136,7 @@ struct AIProgramBuilderView: View {
                 }
                 .padding(.leading, 4).padding(.bottom, 6)
             }
-        }
+        })
     }
 
     private var compactCoachGoals: some View {
