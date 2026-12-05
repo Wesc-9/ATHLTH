@@ -238,6 +238,7 @@ struct ATHLTHiPadStudioRootView: View {
     @State private var showingPlanSync = false
     @State private var showingPresentation = false
 
+    private let resetNavigationOnLaunch: Bool
     private let canvas = ATHLTHSidebarPalette.canvas
     private let ink = ATHLTHSidebarPalette.ink
     private let gold = ATHLTHSidebarPalette.gold
@@ -246,7 +247,8 @@ struct ATHLTHiPadStudioRootView: View {
         reduceMessagePanelMotion ? nil : .easeInOut(duration: 0.20)
     }
 
-    init() {
+    init(resetNavigationOnLaunch: Bool = false) {
+        self.resetNavigationOnLaunch = resetNavigationOnLaunch
         // Reuse the smoke-test tab argument to inspect actual Studio pages.
         let argument = ProcessInfo.processInfo.arguments.first {
             $0.hasPrefix("--athlth-compatibility-tab=")
@@ -280,10 +282,10 @@ struct ATHLTHiPadStudioRootView: View {
         let plannerPreview = ProcessInfo.processInfo.arguments.contains(
             "--athlth-compatibility-workout-planner"
         )
-        _selection = State(initialValue: plannerPreview ? .overview : initial)
-        _libraryPage = State(initialValue: plannerPreview ? nil : libraryPreview)
-        _sidebarPage = State(initialValue: plannerPreview ? nil : sidebarPreview)
-        _focusedPlanningDate = State(initialValue: plannerPreview
+        _selection = State(initialValue: resetNavigationOnLaunch || plannerPreview ? .overview : initial)
+        _libraryPage = State(initialValue: resetNavigationOnLaunch || plannerPreview ? nil : libraryPreview)
+        _sidebarPage = State(initialValue: resetNavigationOnLaunch || plannerPreview ? nil : sidebarPreview)
+        _focusedPlanningDate = State(initialValue: !resetNavigationOnLaunch && plannerPreview
             ? Calendar.current.startOfDay(for: .now) : nil)
         // Plan Studio and every other destination start with the same menu.
         _sidebarVisibility = State(initialValue: .all)
@@ -549,7 +551,15 @@ struct ATHLTHiPadStudioRootView: View {
                             $0 == "--athlth-compatibility-workout-planner" ||
                             $0 == "--athlth-compatibility-train-today"
                     }
-                if !compatibilityLaunch {
+                if resetNavigationOnLaunch {
+                    // Recovery resets navigation only, never workout/account data.
+                    // Do not replay a stale detail path that may have caused a crash.
+                    clearAccountBoundStudioSelection()
+                    communityTab = .overview
+                    sidebarVisibility = .all
+                    Logger(subsystem: "com.wesc9.athlth", category: "Startup")
+                        .notice("Studio navigation reset after interrupted launches")
+                } else if !compatibilityLaunch {
                     if let restored = ATHLTHStudioDestination(
                         rawValue: savedDestination
                     ) {
