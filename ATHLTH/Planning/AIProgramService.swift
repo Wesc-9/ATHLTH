@@ -2161,9 +2161,9 @@ final class AIProgramService {
         if cardioKinds.contains(.running), excluded.isEmpty {
             let evidence = aerobicEvidence[.running]
             let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: minutes,
-                evidence: evidence, speedFocus: sessionFocus == .speed ||
-                    (composeSingleWorkout && endurancePreference == .intervals),
-                steadyFocus: composeSingleWorkout && endurancePreference == .steady)
+                evidence: evidence, speedFocus: !request.extraRecovery && (sessionFocus == .speed ||
+                    (composeSingleWorkout && endurancePreference == .intervals)),
+                steadyFocus: !request.extraRecovery && composeSingleWorkout && endurancePreference == .steady)
             if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
                 let title = blocks.contains { $0.targetEffortRPE == 6 }
                     ? ATHLTHLocalization.choose(english: "Controlled speed intervals", norwegian: "Kontrollerte fartsintervaller")
