@@ -832,7 +832,13 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
     var body: some View {
         // Exercise the actual iPad Studio shell in iPad smoke tests instead
         // of displaying five enlarged legacy iPhone tabs.
-        if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-challenge-editor") {
+        if athlthCoachRenderingSmoke {
+            AIProgramBuilderView(
+                mode: .generate,
+                singleWorkoutDate: ProcessInfo.processInfo.arguments.contains("--athlth-coach-plan")
+                    ? nil : Calendar.current.startOfDay(for: .now)
+            )
+        } else if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-challenge-editor") {
             ATHLTHChallengeEditorSmokeHost()
         } else if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-workout-sheet-reopen") {
             VStack {
@@ -1030,6 +1036,14 @@ private struct ATHLTHOfflineAccountRecoveryView: View {
 // Simulator-only: exercise the authenticated production view graph using
 // the existing offline preview data, without enabling fake authentication
 // or an alternative launch path in a device/TestFlight build.
+private var athlthCoachRenderingSmoke: Bool {
+    #if targetEnvironment(simulator)
+    return ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("--athlth-coach-stage=") }
+    #else
+    return false
+    #endif
+}
+
 private var athlthIPadProductionRootSmoke: Bool {
     #if targetEnvironment(simulator)
     return ProcessInfo.processInfo.arguments.contains("--athlth-ipad-production-root-smoke")
