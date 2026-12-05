@@ -8354,7 +8354,7 @@ struct WorkoutTemplateBuilderView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// Simple presentation of the same canonical phases and groups.
+    /// Flat Simple cards, with canonical phases retained in the source.
     /// No alternate recipe or automatic switch to Advanced.
     private var basicWorkoutContents: some View {
         let items = ATHLTHBasicRunningExerciseOutline.items(for: blocks)
@@ -8372,18 +8372,6 @@ struct WorkoutTemplateBuilderView: View {
             }
 
             ForEach(Array(items.prefix(visibleCount))) { item in
-                if blocks.indices.contains(item.id) {
-                    let phase = blocks[item.id].resolvedPhase
-                    if item.id == 0 || blocks[item.id - 1].resolvedPhase != phase {
-                        if phase != .recovery {
-                            Label(phase.title, systemImage: phase.symbol)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(ATHLTHPlanDesign.ink)
-                                .padding(.top, 5)
-                                .accessibilityAddTraits(.isHeader)
-                        }
-                    }
-                }
                 if blocks.indices.contains(item.id),
                    let group = blocks[item.id].groupID,
                    let kind = blocks[item.id].groupKind, kind.isStrengthGroup {
