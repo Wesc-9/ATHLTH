@@ -179,6 +179,16 @@ enum ATHLTHPlanDraftValidator {
         }
         for id in Set(blocks.compactMap(\.groupID)) {
             let members = blocks.filter { $0.groupID == id }
+            let indices = blocks.indices.filter { blocks[$0].groupID == id }
+            if let lo = indices.first, let hi = indices.last, hi - lo + 1 != indices.count {
+                issues.append("noncontiguous_group")
+            }
+            if let first = members.first, first.groupKind == .circuit || first.groupKind == .superset {
+                let exercises = members.filter { $0.kind == .exercise }
+                if exercises.count < 2 || exercises.contains(where: {
+                    ($0.repetitions ?? 0) <= 0 && ($0.durationSeconds ?? 0) <= 0
+                }) { issues.append("invalid_round_group_stations") }
+            }
             if let first = members.first, members.contains(where: {
                 $0.groupKind != first.groupKind || $0.groupRounds != first.groupRounds
             }) { issues.append("inconsistent_group_targets") }

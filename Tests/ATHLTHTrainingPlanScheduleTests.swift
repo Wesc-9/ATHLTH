@@ -3,6 +3,21 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHTrainingPlanScheduleTests: XCTestCase {
+    func testExplicitEndDateAndChronologicalWeekdayDates() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 10, day: 15)))
+        let end = try XCTUnwrap(calendar.date(byAdding: .day, value: 2, to: start))
+        let next = try XCTUnwrap(calendar.date(byAdding: .day, value: 3, to: start))
+        XCTAssertEqual(ATHLTHTrainingPlanSchedule.date(forCalendarWeekday: 4, weekNumber: 1, planStart: start, calendar: calendar), start)
+        XCTAssertTrue(ATHLTHTrainingPlanSchedule.contains(end, start: start, end: end, weekCount: 1, calendar: calendar))
+        XCTAssertFalse(ATHLTHTrainingPlanSchedule.contains(next, start: start, end: end, weekCount: 1, calendar: calendar))
+        var value = plan(start: start, weeks: [TrainingPlanWeek(id: UUID(), weekNumber: 1, title: "Week",
+            days: [TrainingPlanDay(id: UUID(), dayIndex: 4, title: "", sessions: [workout("Outside", kind: .running)])])])
+        value.endDate = end
+        XCTAssertTrue(ATHLTHTrainingPlanSchedule.sessions(in: value, on: next, calendar: calendar).isEmpty)
+    }
+
     func testProgramStartingThursdayShowsFirstDayOnThursday() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))

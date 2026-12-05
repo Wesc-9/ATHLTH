@@ -4353,9 +4353,12 @@ struct AIProgramBuilderView: View {
                 singleWorkoutCooldownJog: isSingleWorkout && standaloneIntake.modeWeights[.running] != nil && includeCooldownJog,
                 singleWorkoutStretching: isSingleWorkout && includeStretching,
                 composeSingleWorkout: isSingleWorkout,
-                selectedMuscleGroups: isSingleWorkout ? standaloneIntake.muscleGroups : [],
+                selectedMuscleGroups: isStandaloneCoachJourney ? standaloneIntake.muscleGroups : [],
                 endurancePreference: isSingleWorkout ? endurancePreference : .automatic,
-                singleWorkoutIndoors: isSingleWorkout ? !standaloneIntake.locations.contains(.outdoors) : nil)
+                singleWorkoutIndoors: isStandaloneCoachJourney && !standaloneIntake.locations.isEmpty
+                    ? (standaloneIntake.locations.contains(.outdoors)
+                        ? (standaloneIntake.locations.count == 1 ? false : nil) : true)
+                    : nil)
             try Task.checkCancellation()
             guard session.signedIn, session.profile.userID == requestOwnerID else {
                 throw AIProgramError.sessionExpired
@@ -4470,7 +4473,7 @@ struct AIProgramBuilderView: View {
 
     @MainActor
     private func applyPreview(_ draft: AIProgramDraft) {
-        guard draftValidationIssues(draft).isEmpty else {
+        guard session.signedIn, session.hasPaidAccess, draftValidationIssues(draft).isEmpty else {
             errorMessage = ATHLTHLocalization.choose(
                 english: "Review the draft; it contains an invalid workout. Nothing has been saved.",
                 norwegian: "Kontroller utkastet. En økt er ugyldig. Ingenting er lagret."
@@ -4509,6 +4512,10 @@ struct AIProgramBuilderView: View {
             startDate: startDate,
             exerciseLibrary: exerciseLibrary.allExercises
         )
+
+        if mode == .generate && isStandaloneCoachJourney && planHasTargetDate {
+            generated.endDate = Calendar.current.startOfDay(for: planTargetDate)
+        }
 
         if mode == .generate,
            let preferredTitle =

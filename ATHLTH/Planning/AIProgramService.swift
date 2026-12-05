@@ -1759,7 +1759,9 @@ final class AIProgramService {
             var workout = source
             guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady else { return }
             var blocks = workout.resolvedWorkoutBlocks
-            if composeSingleWorkout, let indoors = singleWorkoutIndoors {
+            if let indoors = singleWorkoutIndoors {
+                // Route-based workouts cannot be converted into treadmill sessions.
+                if indoors && workout.routeID != nil { return }
                 for index in blocks.indices where blocks[index].kind == .run {
                     blocks[index].isIndoor = indoors
                     if !indoors { blocks[index].treadmillInclinePercent = nil }
@@ -2346,6 +2348,17 @@ final class AIProgramService {
             workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise || $0.kind == .run }.map(\.title)
         }
         let candidateMuscles = selected.map { ATHLTHCoachScheduleVariety.muscleKeys($0.resolvedWorkoutBlocks) }
+        // A plan may distribute muscle emphasis across multiple days.
+        // Unlike a single session, not every workout must cover every chosen group.
+        let requestedPlanMuscles = selectedMuscleGroups.subtracting(["Full body"])
+        let muscleFocusBonuses = selected.map { workout -> Int in
+            guard !requestedPlanMuscles.isEmpty, !selectedMuscleGroups.contains("Full body") else { return 0 }
+            let covered = workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise }.reduce(into: Set<String>()) { result, block in
+                let primary = ATHLTHExerciseReferenceResolver.key(block.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
+                result.formUnion(ATHLTHUniversalCoachPolicy.selectedMuscleMatches(primary, groups: requestedPlanMuscles))
+            }
+            return covered.count * 25
+        }
         let secondaryMuscles = selected.enumerated().map { index, workout in
             ATHLTHCoachScheduleVariety.secondaryMuscleKeys(workout.resolvedWorkoutBlocks).subtracting(candidateMuscles[index])
         }
@@ -2408,7 +2421,7 @@ final class AIProgramService {
                             let phasePenalty = phase == .build ? 0 :
                                 (candidateDemand[index] ? 45 : 0) + (composedIDs.contains(workout.id) ? 0 : 12)
                             let initialRecoveryPenalty = recoveryStart && candidateDemand[index] ? 100 : 0
-                            return initialRecoveryPenalty + phasePenalty + index * 2 + runLoadPenalty[index] - goalBonuses[index] - familiarityBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
+                            return initialRecoveryPenalty + phasePenalty + index * 2 + runLoadPenalty[index] - goalBonuses[index] - familiarityBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
@@ -2469,8 +2482,14 @@ final class AIProgramService {
                     // weeks; preserve library intervals and distance targets.
                     if composedIDs.contains(source.id), workout.kind == .running,
                        (recoveryStart || (week + 1).isMultiple(of: 4)) {
-                        let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: minutes,
+                        var blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: minutes,
                             evidence: aerobicEvidence[.running], speedFocus: false, week: week)
+                        if let indoors = singleWorkoutIndoors {
+                            for i in blocks.indices where blocks[i].kind == .run {
+                                blocks[i].isIndoor = indoors
+                                if !indoors { blocks[i].treadmillInclinePercent = nil }
+                            }
+                        }
                         if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
                             let title = ATHLTHLocalization.choose(english: "Easy recovery-week run", norwegian: "Rolig løpeøkt · lettere uke")
                             ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,

@@ -27,6 +27,25 @@ final class ATHLTHPlanDraftValidatorTests: XCTestCase {
         )
     }
 
+    func testRoundGroupsRequireContiguousExecutableStations() {
+        let group = UUID()
+        var first = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: "Squat", exerciseSlug: nil,
+            distanceMeters: nil, repetitions: 8, durationSeconds: nil, targetWeightKilograms: nil,
+            loadNote: nil, notes: nil, phase: .main)
+        first.groupID = group
+        first.groupKind = .circuit
+        first.groupRounds = 3
+        var second = first
+        second.sequence = 3
+        second.title = "Push up"
+        let note = WorkoutTemplateBlock(sequence: 2, kind: .note, title: "Other", exerciseSlug: nil,
+            distanceMeters: nil, repetitions: nil, durationSeconds: 60, targetWeightKilograms: nil,
+            loadNote: nil, notes: nil, phase: .main)
+        XCTAssertTrue(ATHLTHPlanDraftValidator.nativeBlockIssues([first, note, second]).contains("noncontiguous_group"))
+        XCTAssertTrue(ATHLTHPlanDraftValidator.nativeBlockIssues([first]).contains("invalid_round_group_stations"))
+        XCTAssertTrue(ATHLTHPlanDraftValidator.nativeBlockIssues([first, second]).isEmpty)
+    }
+
     func testValidMultiweekDraftIsAcceptedWithoutModification() {
         let draft = AIProgramDraft(
             title: "Balanced training",

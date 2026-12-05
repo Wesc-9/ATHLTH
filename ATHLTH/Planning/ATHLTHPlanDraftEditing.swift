@@ -138,8 +138,10 @@ struct ATHLTHPlanDraftWorkoutEditor: View {
                 )
                 guard !cleanTitle.isEmpty,
                       blocks.contains(where: {
-                          $0.kind == .run || $0.kind == .exercise
+                          let mode = ATHLTHWorkoutSportMode.forBlock($0)
+                          return mode != .instructions && mode != .recovery
                       }),
+                      ATHLTHPlanDraftValidator.nativeBlockIssues(blocks).isEmpty,
                       let duration = minutes ?? original.durationMinutes,
                       (1...240).contains(duration) else {
                     return false
@@ -172,6 +174,8 @@ struct ATHLTHPlanDraftWorkoutEditor: View {
                     notes: edited.notes, exercises: []
                 )
                 updated.authoredWorkout = edited
+                updated.coachReason = ATHLTHLocalization.choose(
+                    english: "Edited by you after the Coach proposal.", norwegian: "Redigert av deg etter Coach-forslaget.")
                 return onSave(updated)
             },
             saveButtonTitle: ATHLTHLocalization.choose(

@@ -26,6 +26,24 @@ enum ATHLTHTrainingPlanSchedule {
         return ((mondayBasedStart + index - 2) % 7) + 1
     }
 
+    /// Calendar-day boundary, including a short final week.
+    static func contains(_ date: Date, start: Date, end: Date?,
+                         weekCount: Int, calendar: Calendar = .current) -> Bool {
+        let first = calendar.startOfDay(for: start)
+        let target = calendar.startOfDay(for: date)
+        guard let offset = calendar.dateComponents([.day], from: first, to: target).day,
+              offset >= 0, offset < weekCount * 7 else { return false }
+        return end.map { target <= calendar.startOfDay(for: $0) } ?? true
+    }
+
+    static func date(forCalendarWeekday weekday: Int, weekNumber: Int, planStart: Date,
+                     calendar: Calendar = .current) -> Date? {
+        guard (1...7).contains(weekday), (1...52).contains(weekNumber) else { return nil }
+        let relative = relativeDayIndex(forCalendarWeekday: weekday, planStart: planStart, calendar: calendar)
+        return calendar.date(byAdding: .day, value: (weekNumber - 1) * 7 + relative - 1,
+                             to: calendar.startOfDay(for: planStart))
+    }
+
     static func sessions(
         in plan: TrainingPlan,
         on date: Date = Date(),
@@ -41,6 +59,7 @@ enum ATHLTHTrainingPlanSchedule {
                 .first(where: { $0.dayIndex == mondayBasedIndex })?.sessions ?? []
         }
 
+        guard contains(date, start: startDate, end: plan.endDate, weekCount: plan.weeks.count, calendar: calendar) else { return [] }
         let first = calendar.startOfDay(for: startDate)
         let target = calendar.startOfDay(for: date)
         guard let dayOffset = calendar.dateComponents([.day], from: first, to: target).day,

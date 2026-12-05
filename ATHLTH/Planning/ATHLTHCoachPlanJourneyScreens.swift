@@ -244,7 +244,10 @@ struct ATHLTHCoachPlanDraftScreen: View {
             if let chosenWeek {
                 weekOverview(chosenWeek)
 
-                ForEach(chosenWeek.days.sorted(by: { $0.dayIndex < $1.dayIndex }), id: \.dayIndex) { day in
+                ForEach(chosenWeek.days.sorted(by: {
+                    ATHLTHTrainingPlanSchedule.relativeDayIndex(forCalendarWeekday: $0.dayIndex, planStart: startDate) <
+                    ATHLTHTrainingPlanSchedule.relativeDayIndex(forCalendarWeekday: $1.dayIndex, planStart: startDate)
+                }), id: \.dayIndex) { day in
                     dayCard(day, week: chosenWeek.weekNumber)
                 }
             }
@@ -333,9 +336,16 @@ struct ATHLTHCoachPlanDraftScreen: View {
     private func dayCard(_ day: AIProgramDraftDay, week: Int) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(day.title)
-                    .font(.system(size: 12, weight: .semibold, design: .serif))
-                    .foregroundStyle(ink)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(day.title)
+                        .font(.system(size: 12, weight: .semibold, design: .serif))
+                        .foregroundStyle(ink)
+                    if let date = ATHLTHTrainingPlanSchedule.date(forCalendarWeekday: day.dayIndex,
+                        weekNumber: week, planStart: startDate) {
+                        Text(date.formatted(.dateTime.day().month(.abbreviated)))
+                            .font(.caption2).foregroundStyle(muted)
+                    }
+                }
                 Spacer()
                 if day.sessions.isEmpty {
                     Text(tr("Rest day", "Hviledag"))
