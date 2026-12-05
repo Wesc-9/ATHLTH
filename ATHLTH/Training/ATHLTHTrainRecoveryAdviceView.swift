@@ -33,21 +33,10 @@ struct ATHLTHTrainRecoveryAdviceView: View {
 
     /// Missing or stale HealthKit input must not imply an accurate score.
     private var freshReadiness: RecoveryReadinessSummary? {
-        guard useHealthSignals,
-              health.recovery.baselineDays >= 5,
-              health.recovery.score != nil,
-              health.recovery.state != .buildingBaseline,
-              let sleepEnd = health.sleep.sleepEnd,
-              let hrvDate = health.heart.hrvDate,
-              let restingDate = health.heart.restingHeartRateDate else {
-            return nil
-        }
-        let now = Date()
-        let recent = [sleepEnd, hrvDate, restingDate].allSatisfy {
-            let age = now.timeIntervalSince($0)
-            return age >= 0 && age <= 48 * 3600
-        }
-        return recent ? health.recovery : nil
+        guard useHealthSignals else { return nil }
+        return ATHLTHTrainRecoveryAdvisor.freshReadiness(health.recovery,
+            sleepEnd: health.sleep.sleepEnd, hrvDate: health.heart.hrvDate,
+            restingDate: health.heart.restingHeartRateDate)
     }
 
     private var selectedEnergy: Int? {
