@@ -131,7 +131,7 @@ struct ATHLTHPlanDraftWorkoutEditor: View {
             initialDurationOverrideMinutes: original.durationMinutes,
             draftContext: "coach-proposal-" + selection.id,
             initialActivity: activity,
-            initialStudioAdvanced: sourceBlocks.contains { $0.groupID != nil },
+            initialStudioAdvanced: false,
             onSaveToPlan: { name, blocks, routeID, minutes, _, extras in
                 let cleanTitle = name.trimmingCharacters(
                     in: .whitespacesAndNewlines
