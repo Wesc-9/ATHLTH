@@ -728,6 +728,30 @@ private struct ATHLTHSceneRootView: View {
 }
 
 
+// Exercise the actual challenge creation sheet, with no create/save action
+// invoked by the smoke test. Each sport gets a fresh presentation identity.
+private struct ATHLTHChallengeEditorSmokeHost: View {
+    private struct Fixture: Identifiable {
+        let id = UUID()
+        let sport: ATHLTHChallengeSport
+    }
+    @State private var fixture: Fixture?
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Button("Open running challenge") { fixture = Fixture(sport: .running) }
+                .accessibilityIdentifier("athlth-ci-challenge-running")
+            Button("Open strength challenge") { fixture = Fixture(sport: .strength) }
+                .accessibilityIdentifier("athlth-ci-challenge-strength")
+            Button("Open walking challenge") { fixture = Fixture(sport: .walking) }
+                .accessibilityIdentifier("athlth-ci-challenge-walking")
+        }
+        .sheet(item: $fixture) { item in
+            ChallengeCreationView(preselectedSport: item.sport)
+        }
+    }
+}
+
 private struct ATHLTHCompatibilityPreviewRootView: View {
     // Preview and smoke launch bypass AppRootView. Give this independent
     // iPad window the same scene-local state so the status card never
@@ -807,7 +831,9 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
     var body: some View {
         // Exercise the actual iPad Studio shell in iPad smoke tests instead
         // of displaying five enlarged legacy iPhone tabs.
-        if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-workout-sheet-reopen") {
+        if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-challenge-editor") {
+            ATHLTHChallengeEditorSmokeHost()
+        } else if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-workout-sheet-reopen") {
             VStack {
                 Button("Open workout fixture") {
                     let recipe = intervalFixture.isEmpty ? Self.intervalPerformanceRecipe() : intervalFixture
