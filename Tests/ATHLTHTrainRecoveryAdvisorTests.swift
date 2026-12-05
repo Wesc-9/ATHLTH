@@ -66,6 +66,15 @@ final class ATHLTHTrainRecoveryAdvisorTests: XCTestCase {
         )
     }
 
+    func testSharedFreshnessGateRejectsMissingStaleAndFutureSamples() {
+        let policy = ATHLTHTrainRecoveryAdvisor.self
+        XCTAssertNotNil(policy.freshReadiness(lowReadiness, sleepEnd: start, hrvDate: start, restingDate: start, now: start))
+        XCTAssertNil(policy.freshReadiness(lowReadiness, sleepEnd: nil, hrvDate: start, restingDate: start, now: start))
+        XCTAssertNil(policy.freshReadiness(lowReadiness, sleepEnd: start.addingTimeInterval(-49 * 3600), hrvDate: start, restingDate: start, now: start))
+        XCTAssertNil(policy.freshReadiness(lowReadiness, sleepEnd: start, hrvDate: start.addingTimeInterval(60), restingDate: start, now: start))
+        XCTAssertNil(policy.freshReadiness(.buildingBaseline, sleepEnd: start, hrvDate: start, restingDate: start, now: start))
+    }
+
     func testNoOptInOrRecentSignalsNeverSuggestsWorkout() {
         let source = plan()
         let proposals = ATHLTHTrainRecoveryAdvisor.proposals(
