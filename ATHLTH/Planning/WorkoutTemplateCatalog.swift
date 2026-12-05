@@ -4921,6 +4921,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var resumeRunningPickerAfterWake = false
     @State private var resumeAuxiliarySheetAfterWake: String?
     @State private var selectedExerciseInfo: WorkoutTemplateBlock?
+    @State private var selectedExerciseReplacement: WorkoutTemplateBlock?
     @State private var selectedPhase: WorkoutPhaseKind = .main
     @State private var expandedBlockIndex: Int?
     @State private var draggingSectionID: UUID?
@@ -7817,6 +7818,11 @@ struct WorkoutTemplateBuilderView: View {
             .sheet(item: $selectedExerciseInfo.keepingPresentedItemWhenInactive(scenePhase)) { block in
                 ATHLTHLinkedExerciseDetailView(block: block)
             }
+            .sheet(item: $selectedExerciseReplacement) { block in
+                StrengthAIExerciseReplacementPicker(choices: compatibleAlternatives(for: block)) { entry in
+                    replaceCompatibleExercise(block, with: entry)
+                }
+            }
             .sheet(isPresented: $showingExercisePicker.keepingPresentedWhenInactive(scenePhase), onDismiss: {
                 if scenePhase == .active || (studioFullscreenEditing && !studioActuallyBackgrounded) {
                     resumeExercisePickerAfterWake = false
@@ -8464,6 +8470,25 @@ struct WorkoutTemplateBuilderView: View {
                     .accessibilityIdentifier("athlth-basic-selected-exercise")
                     .accessibilityHint(tr("Edit workout targets", "Rediger øktmål"))
 
+                    if portion.count == 1, let first = portion.first, supportsCompatibleReplacement(first) {
+                        Menu {
+                            Button {
+                                selectedExerciseInfo = first
+                            } label: {
+                                Label(tr("Exercise details", "Øvelsesdetaljer"), systemImage: "info.circle")
+                            }
+                            Button {
+                                selectedExerciseReplacement = first
+                            } label: {
+                                Label(tr("Find alternatives", "Finn alternativer"), systemImage: "arrow.left.arrow.right")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                .frame(minWidth: 28, minHeight: 44)
+                        }
+                    }
+
                     Button {
                         removeBasicContent(
                             startingAt: item.id,
@@ -8549,6 +8574,16 @@ struct WorkoutTemplateBuilderView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    if supportsCompatibleReplacement(member) {
+                        HStack {
+                            Spacer()
+                            Button(tr("Exercise details", "Øvelsesdetaljer")) { selectedExerciseInfo = member }
+                            Button(tr("Find alternatives", "Finn alternativer")) { selectedExerciseReplacement = member }
+                        }
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .buttonStyle(.plain)
+                    }
                 }
             }
             Button(role: .destructive) {
@@ -8564,6 +8599,51 @@ struct WorkoutTemplateBuilderView: View {
         .padding(12)
         .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65),
                     in: RoundedRectangle(cornerRadius: 17))
+    }
+
+    private func supportsCompatibleReplacement(_ block: WorkoutTemplateBlock) -> Bool {
+        block.kind == .exercise && (block.repetitions ?? 0) > 0 &&
+        block.durationSeconds == nil && block.individualSetTargets?.isEmpty != false &&
+        block.compoundExerciseID == nil && block.sourceLoadAlternativesKilograms?.isEmpty != false &&
+        (block.groupKind == nil || block.groupKind == .circuit || block.groupKind == .superset)
+    }
+
+    /// Conservative library suggestions, not medical or biomechanical
+    /// equivalence. Same equipment, movement category and primary muscle
+    /// overlap; never automatically transfer the previous exercise's weight.
+    private func compatibleAlternatives(for block: WorkoutTemplateBlock) -> [ExerciseLibraryEntry] {
+        guard supportsCompatibleReplacement(block),
+              let source = ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)
+        else { return [] }
+        let muscles = Set(source.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))
+        let gear = Set(source.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key))
+        let movement = ATHLTHUniversalCoachPolicy.movementPattern(source)
+        guard !muscles.isEmpty, !gear.isEmpty, movement != "accessory" else { return [] }
+        return exerciseLibrary.selectableExercises.filter { entry in
+            entry.id != source.id && entry.source == .athlthCatalog &&
+            entry.exercise.snapshot.defaultStrengthTargetKind == .reps &&
+            Set(entry.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key)) == gear &&
+            !muscles.isDisjoint(with: Set(entry.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))) &&
+            ATHLTHUniversalCoachPolicy.movementPattern(entry) == movement
+        }.sorted { $0.canonicalName < $1.canonicalName }
+    }
+
+    private func replaceCompatibleExercise(_ original: WorkoutTemplateBlock, with entry: ExerciseLibraryEntry) {
+        guard let index = blocks.firstIndex(where: { $0.editorDragID == original.editorDragID }),
+              compatibleAlternatives(for: blocks[index]).contains(where: { $0.id == entry.id }) else { return }
+        var replacement = blocks[index]
+        replacement.title = entry.canonicalName
+        replacement.exerciseID = entry.id
+        replacement.exerciseSlug = entry.sourceIdentifier
+        replacement.exerciseSnapshot = entry.exercise.snapshot
+        replacement.targetWeightKilograms = nil
+        replacement.loadNote = nil
+        replacement.notes = nil
+        replacement.targetMovementTempo = nil
+        replacement.targetRepsInReserve = nil
+        replacement.assessmentMethod = ATHLTHAssessmentMethod.normalized(entry.exercise.assessmentMethod, for: replacement)
+        blocks[index] = replacement
+        persistWorkoutDraft()
     }
 
     private func removeBasicContent(
