@@ -501,6 +501,12 @@ enum ATHLTHSimpleWorkoutOutline {
             a.notes == b.notes &&
             a.groupID == b.groupID &&
             a.groupKind == b.groupKind &&
+            a.groupRounds == b.groupRounds &&
+            a.groupClockSeconds == b.groupClockSeconds &&
+            a.routeID == b.routeID &&
+            a.exerciseSlug == b.exerciseSlug &&
+            a.targetRepsInReserve == b.targetRepsInReserve &&
+            a.targetMovementTempo == b.targetMovementTempo &&
             a.executionGroupID == b.executionGroupID &&
             a.executionGroupKind == b.executionGroupKind &&
             a.cardioActivity == b.cardioActivity &&
@@ -906,7 +912,8 @@ struct ATHLTHWorkoutRecipePreview: View {
                     if let first = portion.first, first.groupKind?.isStrengthGroup == true {
                         Divider()
                         ForEach(Array(portion.enumerated()), id: \.offset) { index, block in
-                            if !block.isRestOrActiveRecovery || index != portion.count - 1 || (first.groupRounds ?? 1) > 1 {
+                            if !block.isRestOrActiveRecovery || index != portion.count - 1 || (first.groupRounds ?? 1) > 1 ||
+                               (first.groupKind != .circuit && first.groupKind != .superset) {
                                 let roundRest = block.isRestOrActiveRecovery && index == portion.count - 1 &&
                                     (first.groupKind == .circuit || first.groupKind == .superset)
                                 HStack {
