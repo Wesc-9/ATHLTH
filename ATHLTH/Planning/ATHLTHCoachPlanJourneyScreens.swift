@@ -407,7 +407,10 @@ struct ATHLTHCoachPlanDraftScreen: View {
                             contentRow(block, opensDetails: true)
                         }
                         .buttonStyle(.plain)
-                    } else {
+                    } else if !(block.isRestOrActiveRecovery &&
+                        (block.groupKind == .circuit || block.groupKind == .superset) &&
+                        (block.groupRounds ?? 1) == 1 &&
+                        (index + 1 == blocks.count || blocks[index + 1].groupID != block.groupID)) {
                         contentRow(block, opensDetails: false)
                     }
                 }
