@@ -176,6 +176,8 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 12, recentAerobicSessions: 0), 4)
         XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 20, recentAerobicSessions: 0), 5)
         XCTAssertEqual(policy.automaticWeeklyFrequency(available: 1, recentStrengthDays: 20, recentAerobicSessions: 20), 1)
+        XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 20, recentAerobicSessions: 0, experience: "beginner"), 3)
+        XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 20, recentAerobicSessions: 0, sessionMinutes: 100), 3)
         let spaced = policy.spacedWeekdays(Array(1...7), count: 3).sorted()
         XCTAssertEqual(spaced.count, 3)
         XCTAssertGreaterThanOrEqual(spaced[1] - spaced[0], 2)
