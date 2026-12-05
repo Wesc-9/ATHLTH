@@ -148,6 +148,9 @@ struct AIProgramBuilderView: View {
     @State private var expandedPlanSections: Set<String> = ["figure.mixed.cardio"]
     @State private var confirmsCurrentWeeklySessions = false
     @State private var planExtraRecovery = false
+    @State private var planUsesReadiness = false
+    @State private var planHasTargetDate = false
+    @State private var planTargetDate = Calendar.current.date(byAdding: .day, value: 56, to: Date()) ?? Date()
     @State private var primaryPlanOutcome: ATHLTHAIProgramIntake.Outcome?
     private enum CompactCoachSection: String, Equatable {
         case goal, muscles, format, duration, experience, location, homeEquipment, exclusions, injuries, finish, notes
@@ -387,7 +390,7 @@ struct AIProgramBuilderView: View {
             !intake.injuries.isEmpty || intake.injuryStatus != nil ||
             !intake.injuryNotes.isEmpty || !intake.excludedMovements.isEmpty ||
             !coachFocusNotes.isEmpty || !selectedGoalIDs.isEmpty ||
-            confirmsCurrentWeeklySessions || planExtraRecovery || primaryPlanOutcome != nil ||
+            confirmsCurrentWeeklySessions || planExtraRecovery || planUsesReadiness || planHasTargetDate || primaryPlanOutcome != nil ||
             !intake.targetExerciseName.isEmpty ||
             intake.targetLiftKilograms != nil || currentSessionsPerWeek > 0 ||
             coachDateEdited || preview != nil
@@ -1538,6 +1541,17 @@ struct AIProgramBuilderView: View {
                         icon: "leaf", selected: planExtraRecovery) {
                             planExtraRecovery = true
                         }
+                    Divider()
+                    Toggle(ATHLTHLocalization.choose(
+                        english: "Use recent recovery measurements", norwegian: "Bruk ferske restitusjonsmålinger"),
+                           isOn: $planUsesReadiness)
+                        .tint(ATHLTHTrainDesign.bronze)
+                    if planUsesReadiness {
+                        Text(planFreshReadiness == nil
+                            ? ATHLTHLocalization.choose(english: "Not enough recent measurements. No readiness adjustment will be inferred.", norwegian: "Ikke nok ferske målinger. Coach antar ikke restitusjonsnivå.")
+                            : ATHLTHLocalization.choose(english: "Sleep, HRV and resting pulse are evaluated locally for the start of the plan only.", norwegian: "Søvn, HRV og hvilepuls vurderes lokalt ved oppstart av planen."))
+                            .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
                 }
             }
 
@@ -1556,6 +1570,20 @@ struct AIProgramBuilderView: View {
                            displayedComponents: .date)
                     .tint(ATHLTHTrainDesign.bronze)
 
+                Toggle(ATHLTHLocalization.choose(english: "I have a target date", norwegian: "Jeg har en måldato"),
+                       isOn: $planHasTargetDate)
+                    .tint(ATHLTHTrainDesign.bronze)
+                if planHasTargetDate {
+                    DatePicker(ATHLTHLocalization.choose(english: "Target date", norwegian: "Måldato"),
+                               selection: $planTargetDate,
+                               in: startDate...(Calendar.current.date(byAdding: .day, value: 363, to: startDate) ?? startDate),
+                               displayedComponents: .date)
+                        .tint(ATHLTHTrainDesign.bronze)
+                    Text(ATHLTHLocalization.choose(english: "The plan covers the weeks up to your target. Coach does not promise a specific result by that date.",
+                        norwegian: "Planen dekker ukene frem til målet. Coach kan ikke garantere et bestemt resultat innen datoen."))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
+
                 HStack(alignment: .center, spacing: 9) {
                     Text(ATHLTHLocalization.choose(
                         english: "Plan duration", norwegian: "Planens varighet"))
@@ -1571,6 +1599,13 @@ struct AIProgramBuilderView: View {
                         step: 1
                     )
                 }
+
+                .disabled(planHasTargetDate)
+                .onChange(of: planHasTargetDate) { _, enabled in
+                    if enabled { updateTargetDateDuration() }
+                }
+                .onChange(of: planTargetDate) { _, _ in updateTargetDateDuration() }
+                .onChange(of: startDate) { _, _ in updateTargetDateDuration() }
 
                 HStack {
                     Text(ATHLTHLocalization.choose(
@@ -2019,6 +2054,33 @@ struct AIProgramBuilderView: View {
             }
 
         }
+    }
+
+    private var planFreshReadiness: RecoveryReadinessSummary? {
+        guard planUsesReadiness else { return nil }
+        return ATHLTHTrainRecoveryAdvisor.freshReadiness(health.recovery,
+            sleepEnd: health.sleep.sleepEnd, hrvDate: health.heart.hrvDate,
+            restingDate: health.heart.restingHeartRateDate)
+    }
+
+    private var planStartsWithRecovery: Bool {
+        guard let readiness = planFreshReadiness,
+              readiness.state == .recover || readiness.state == .takeItEasy else { return false }
+        let calendar = Calendar.current
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: Date()),
+            to: calendar.startOfDay(for: startDate)).day ?? 99
+        return (0...2).contains(days)
+    }
+
+    private func updateTargetDateDuration() {
+        guard planHasTargetDate else { return }
+        let calendar = Calendar.current
+        let maxDate = calendar.date(byAdding: .day, value: 363, to: startDate) ?? startDate
+        if planTargetDate < startDate { planTargetDate = startDate }
+        if planTargetDate > maxDate { planTargetDate = maxDate }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: startDate),
+            to: calendar.startOfDay(for: planTargetDate)).day ?? 0
+        standaloneIntake.durationWeeks = max(1, min(52, (days + 7) / 7))
     }
 
     private var planIntakeOverview: some View {
@@ -4192,6 +4254,9 @@ struct AIProgramBuilderView: View {
             trainingExperience: isStandaloneCoachJourney ? standaloneIntake.experience?.rawValue : experience,
             reportedWeeklySessions: isStandaloneCoachJourney && !isSingleWorkout && confirmsCurrentWeeklySessions ? currentSessionsPerWeek : nil,
             extraRecovery: isStandaloneCoachJourney && !isSingleWorkout && planExtraRecovery,
+            initialRecovery: isStandaloneCoachJourney && !isSingleWorkout && planStartsWithRecovery,
+            targetDate: isStandaloneCoachJourney && !isSingleWorkout && planHasTargetDate
+                ? ISO8601DateFormatter().string(from: planTargetDate) : nil,
             userNotes: String(coachContext.prefix(2_200)) +
                 "\nAdditional preferences: " + String(userNotes.prefix(400)) +
                 "\nRecent training context: " + String(historyContext.prefix(400)),
