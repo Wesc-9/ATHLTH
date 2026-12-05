@@ -123,6 +123,10 @@ private struct ATHLTHSceneRootView: View {
                 // could leave an empty first frame while the process
                 // remained alive. Compatibility previews stay separate.
                 OnboardingFlowView()
+                    .onAppear {
+                        Logger(subsystem: "com.wesc9.athlth", category: "Startup")
+                            .notice("ATHLTH signed-out onboarding appeared")
+                    }
                     .environmentObject(appSession)
                     .environmentObject(health)
                     .environmentObject(settings)
