@@ -3,6 +3,22 @@ import Foundation
 /// A local, deterministic and opt-in recovery advisor.
 /// No health information leaves the device; this engine never writes a plan.
 enum ATHLTHTrainRecoveryAdvisor {
+    /// Same freshness gate for plan creation and subsequent recovery review.
+    /// Missing samples, an insufficient baseline or an old reading are not
+    /// evidence of low (or high) readiness.
+    static func freshReadiness(_ readiness: RecoveryReadinessSummary,
+                               sleepEnd: Date?, hrvDate: Date?, restingDate: Date?,
+                               now: Date = Date()) -> RecoveryReadinessSummary? {
+        guard readiness.baselineDays >= 5, readiness.score != nil,
+              readiness.state != .buildingBaseline,
+              let sleepEnd, let hrvDate, let restingDate,
+              [sleepEnd, hrvDate, restingDate].allSatisfy({
+                  let age = now.timeIntervalSince($0)
+                  return age >= 0 && age <= 48 * 3600
+              }) else { return nil }
+        return readiness
+    }
+
     enum Signal: Hashable {
         case lowSelfReportedEnergy
         case lowRecentReadiness
