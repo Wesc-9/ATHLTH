@@ -357,6 +357,23 @@ for FLOW in workout plan; do
   done
 done
 
+# Cover all nine native destinations on each screen size. The marker must
+# come from the selected detail view, not the sidebar or a launch screen.
+for DESTINATION in overview train planner insights history explore community coach settings; do
+  DEST_OUTPUT=$(simctl_bounded "launch iPad Studio $DESTINATION" 65 launch --terminate-running-process "$UDID" com.wesc9.athlth \
+    --athlth-compatibility-preview "--athlth-compatibility-studio-destination=$DESTINATION" 2>&1)
+  echo "$DEST_OUTPUT"
+  DEST_PID=$(echo "$DEST_OUTPUT" | awk -F': ' '/com\.wesc9\.athlth:/ {print $2}')
+  sleep 5
+  test -n "$DEST_PID" && kill -0 "$DEST_PID"
+  validate_screen "studio-$DESTINATION"
+  kill -0 "$DEST_PID"
+  simctl_bounded "verify Studio $DESTINATION" 65 spawn "$UDID" log show --last 3m --style compact \
+    --predicate "processIdentifier == $DEST_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"StudioSmoke\"" > "$RUNNER_TEMP/athlth-ipad-studio-$DESTINATION.log"
+  grep -Fq "Studio destination appeared: $DESTINATION" "$RUNNER_TEMP/athlth-ipad-studio-$DESTINATION.log"
+  simctl_bounded "terminate Studio $DESTINATION" 35 terminate "$UDID" com.wesc9.athlth || true
+done
+
 if [ "$IPAD_SIZE" = "13" ]; then
   # A separate runner with the real 13-inch layout must exercise the
   # Studio destinations most vulnerable to environment and split-view
@@ -458,6 +475,7 @@ for TAB in 0 1 2 3 4; do
   fi
 
   validate_screen "tab-$TAB"
+  kill -0 "$TAB_PID"
   simctl_bounded "terminate iPad preview" 35 terminate "$UDID" com.wesc9.athlth || true
 done
 
@@ -499,6 +517,7 @@ for LIBRARY in overview exercises workouts trainingPlans routes; do
   fi
 
   validate_screen "library-$LIBRARY"
+  kill -0 "$LIBRARY_PID"
   simctl_bounded "terminate iPad preview" 35 terminate "$UDID" com.wesc9.athlth || true
 done
 
