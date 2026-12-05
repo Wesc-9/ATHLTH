@@ -1012,6 +1012,7 @@ struct ChallengeCreationView: View {
                 .scrollDismissesKeyboard(
                     .interactively
                 )
+                .accessibilityIdentifier("athlth-challenge-editor-scroll")
             }
             .athlthStablePresentationBoundary()
             .navigationTitle(
@@ -1046,6 +1047,7 @@ struct ChallengeCreationView: View {
                     .foregroundStyle(
                         clubForest
                     )
+                    .accessibilityIdentifier("athlth-challenge-editor-cancel")
                 }
 
                 ToolbarItem(
