@@ -1,6 +1,6 @@
 # ATHLTH Coach — evidence governance
 
-Runtime registry: `ATHLTHUniversalCoachPolicy.evidenceSources` in `ATHLTH/Planning/AIProgramService.swift`. Version 2026.12.v8, reviewed 2026-12-05. The app uses reviewed principles, not raw literature or remote instructions.
+Runtime registry: `ATHLTHUniversalCoachPolicy.evidenceSources` in `ATHLTH/Planning/AIProgramService.swift`. Version 2026.12.v9, reviewed 2026-12-05. The app uses reviewed principles, not raw literature or remote instructions.
 
 ## Reviewed starting set
 - ACSM position stand (2026), overview of 137 systematic reviews: https://doi.org/10.1249/MSS.0000000000003897 — strength/hypertrophy/power; healthy adults. Progressive goal-specific training, no mandatory failure.
@@ -16,3 +16,11 @@ Runtime registry: `ATHLTHUniversalCoachPolicy.evidenceSources` in `ATHLTH/Planni
 5. No user workout, health or account data is included in research searches. No claims of clinical review unless performed by a qualified reviewer.
 
 A scheduled ChatGPT research watch may surface proposals; this is not a remote app updater. New reviewed rules ship through the normal release process.
+
+## v9 personal plan intake and workload boundaries
+
+- Verified Apple Foundation Models uses the local SystemLanguageModel when available; it ranks enumerated approved candidates and has no browsing tools or authority to set dates, loads, or IDs. Invalid or unavailable rankings use the deterministic candidate order. See https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel.
+- ACSM 2026 (https://pubmed.ncbi.nlm.nih.gov/41843416/) and the 2023 resistance-training network meta-analysis (https://pubmed.ncbi.nlm.nih.gov/37414459/) support goal-specific prescription and individualized adherence, not mandatory daily training. WHO guidance (https://www.who.int/europe/news-room/fact-sheets/item/physical-activity) is a population-level target, not a required starting workload. Concurrent aerobic/strength evidence (https://pubmed.ncbi.nlm.nih.gov/34757594/) supports combining modalities while considering goal and recovery.
+- The 2–5 automatic weekly frequency defaults, 28-day exposure count, long-session and beginner caps, self-reported frequency ceiling and extra-recovery rules are conservative product heuristics, not validated individual risk thresholds. Explicit user frequency is still respected. Extra recovery filters candidates with explicit demanding markers and reduces composed strength effort/volume; it is not medical clearance. Missing history never permits an automatic increase solely on self-reported capacity.
+- Plan intake keeps user-selected activity distribution; primary outcome changes strength intent and is placed first in the model ranking context. New settings are scoped to the current plan draft. Simple/Advanced are presentation modes, not different execution recipes.
+- Remaining validation: independent qualified exercise-professional review, actual load/readiness model (sleep/HRV and uncertainty), mixed-mode workload, date-bound goals, per-muscle weekly volume and individualized progression, end-to-end device tests. No live literature retrieval or automatic rule deployment.
