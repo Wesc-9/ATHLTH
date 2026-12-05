@@ -44,12 +44,16 @@ struct ATHLTHStudioPlannerView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        plannerPresentations
+    }
+
+    private var plannerLayout: AnyView {
+        AnyView(VStack(spacing: 0) {
             switch screen {
             case .home:
-                planStudioHome
+                AnyView(planStudioHome)
             case .editor:
-                VStack(spacing: 0) {
+                AnyView(VStack(spacing: 0) {
                     HStack(spacing: 12) {
                         Button {
                             screen = .myPlans
@@ -97,9 +101,9 @@ struct ATHLTHStudioPlannerView: View {
                         requestedPlanID: openedPlanID
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+                })
             case .myPlans:
-                VStack(spacing: 0) {
+                AnyView(VStack(spacing: 0) {
                     libraryHeading(
                         ATHLTHLocalization.choose(english: "My plans", norwegian: "Mine planer")
                     )
@@ -110,25 +114,29 @@ struct ATHLTHStudioPlannerView: View {
                         },
                         onCreatePlan: { showingNewPlanBuilder = true }
                     )
-                }
+                })
             case .explorePlans:
-                VStack(spacing: 0) {
+                AnyView(VStack(spacing: 0) {
                     libraryHeading(ATHLTHLocalization.choose(
                         english: "Explore plans", norwegian: "Utforsk planer"
                     ))
                     TrainingPlanLibraryView()
-                }
+                })
             case .favoritePlans:
-                VStack(spacing: 0) {
+                AnyView(VStack(spacing: 0) {
                     libraryHeading(ATHLTHLocalization.choose(
                         english: "Favorite plans", norwegian: "Favorittplaner"
                     ))
                     TrainingPlanLibraryView(favoritePlansOnly: true)
-                }
+                })
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(ATHLTHStudioStyle.canvas.ignoresSafeArea())
+        .background(ATHLTHStudioStyle.canvas.ignoresSafeArea()))
+    }
+
+    private var plannerPresentations: AnyView {
+        AnyView(plannerLayout
         .fullScreenCover(isPresented: $showingNewPlanBuilder) {
             // Identical simple/advanced, day-by-day/week-by-week,
             // training-day selection and block editing as iPhone.
@@ -165,7 +173,7 @@ struct ATHLTHStudioPlannerView: View {
         .sheet(isPresented: $showingCoachAdaptation) {
             CoachPlanAdaptationView(planID: openedPlanID ?? session.activePlan?.id)
                 .presentationDetents([.large])
-        }
+        })
     }
 
     private func libraryHeading(_ title: String) -> some View {
