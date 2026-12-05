@@ -160,19 +160,35 @@ struct ATHLTHTournamentCompetitionRulesSection: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Treningsmiljø og sted")
                     .font(.system(size: 21, weight: .regular, design: .serif))
-                Text("Tillatt treningsmiljø")
-                    .font(.subheadline.weight(.semibold))
-                Picker("Hvor er trening tillatt?", selection: $settings.environment) {
-                    ForEach(ATHLTHCompetitionEnvironment.allCases.filter {
-                        $0.supports(activities) || $0 == settings.environment
-                    }) { venue in
-                        Text(venue.title).tag(venue)
+                HStack(spacing: 8) {
+                    Label("Treningsmiljø", systemImage: "location")
+                        .font(.subheadline.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Picker("Hvor er trening tillatt?", selection: $settings.environment) {
+                        ForEach(ATHLTHCompetitionEnvironment.allCases.filter {
+                            $0.supports(activities) || $0 == settings.environment
+                        }) { venue in
+                            Text(venue.title).tag(venue)
+                        }
                     }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
                 }
-                .pickerStyle(.menu)
                 Text(settings.environment.detail)
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                if !settings.exerciseEnvironments.isEmpty {
+                    HStack(spacing: 8) {
+                        Text("\(settings.exerciseEnvironments.count) egne øvelsesregler")
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                        Spacer()
+                        Button("Bruk fellesregelen") {
+                            settings.exerciseEnvironments.removeAll()
+                        }.font(.caption.weight(.medium))
+                    }
+                }
                 if !settings.environment.supports(activities) || !settings.environment.supports(settings.race) {
                     Label("Treningsmiljøet passer ikke med valgte aktiviteter eller GPS-regler.", systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(.orange)
