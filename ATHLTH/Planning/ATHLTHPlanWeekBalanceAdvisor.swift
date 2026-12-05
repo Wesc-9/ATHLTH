@@ -4,6 +4,47 @@ import Foundation
 /// infer recovery, injury risk, heart-rate zones or exercise intensity when
 /// the plan doesn't contain enough data. It never mutates the plan.
 enum ATHLTHPlanWeekBalanceAdvisor {
+    /// Count explicit planned working sets/rounds by primary muscle tag.
+    /// One exercise may target multiple muscles; totals are not additive.
+    /// Timed AMRAP/EMOM, dropsets and unknown prescriptions are excluded
+    /// rather than inventing a conventional set equivalent.
+    struct MuscleVolume {
+        var setsByMuscle: [String: Int] = [:]
+        var unclassifiedExercises = 0
+        var nonComparableExercises = 0
+    }
+
+    static func muscleVolume(workouts: [PlannedSession]) -> MuscleVolume {
+        var report = MuscleVolume()
+        for workout in workouts where !workout.isExplicitRestDay && workout.cancelledAt == nil {
+            for block in workout.resolvedWorkoutBlocks where block.kind == .exercise && block.resolvedPhase == .main {
+                guard block.groupKind == nil || block.groupKind == .circuit || block.groupKind == .superset,
+                      (block.repetitions ?? 0) > 0 else {
+                    report.nonComparableExercises += 1
+                    continue
+                }
+                let sets: Int
+                if block.groupID != nil {
+                    sets = max(1, min(20, block.groupRounds ?? 1))
+                } else if let targets = block.individualSetTargets, !targets.isEmpty {
+                    // Explicit per-set prescriptions may include warm-ups.
+                    // Avoid treating those as working sets if not comparable.
+                    report.nonComparableExercises += 1
+                    continue
+                } else {
+                    sets = max(1, min(20, block.setCount ?? 1))
+                }
+                let muscles = Set((block.exerciseSnapshot?.primaryMuscles ?? [])
+                    .map(ATHLTHExerciseReferenceResolver.key).filter { !$0.isEmpty })
+                if muscles.isEmpty {
+                    report.unclassifiedExercises += 1
+                }
+                for muscle in muscles { report.setsByMuscle[muscle, default: 0] += sets }
+            }
+        }
+        return report
+    }
+
     struct Finding: Identifiable, Equatable {
         enum Kind: String {
             case mixedDay
