@@ -355,6 +355,21 @@ struct AIProgramBuilderView: View {
             requireExecutableWorkouts: true
         )
         if isSingleWorkout && draft.sessionCount != 1 { issues.append("single_workout_count") }
+        if isStandaloneCoachJourney && !isSingleWorkout && planHasTargetDate {
+            let calendar = Calendar.current
+            let start = calendar.startOfDay(for: startDate)
+            let deadline = calendar.startOfDay(for: planTargetDate)
+            let weekday = (calendar.component(.weekday, from: start) + 5) % 7 + 1
+            for week in draft.weeks {
+                for day in week.days where !day.sessions.isEmpty {
+                    let offset = ATHLTHCoachScheduleVariety.position(
+                        key: (week.weekNumber - 1) * 7 + day.dayIndex, startWeekday: weekday)
+                    if let date = calendar.date(byAdding: .day, value: offset, to: start), date > deadline {
+                        issues.append("target_date_exceeded")
+                    }
+                }
+            }
+        }
         if isStandaloneCoachJourney &&
            standaloneIntake.injuryStatus == .considerations {
             issues += ATHLTHAIInjurySafetyValidator.violations(
@@ -2729,6 +2744,7 @@ struct AIProgramBuilderView: View {
     }
 
     private func applyStandaloneIntakeToRequest() {
+        if !isSingleWorkout { updateTargetDateDuration() }
         if isSingleWorkout, let date = singleWorkoutDate {
             startDate = Calendar.current.startOfDay(for: date)
             standaloneIntake.restrictToSingleWorkout(on: date)
