@@ -55,6 +55,9 @@ required = [
 # release evidence and must not replace or invalidate the automatic baseline.
 # Never use this internal-only policy for an external distribution.
 internal_314 = os.environ["GITHUB_REF_NAME"] == "release/v3.1.4"
+strict_315 = os.environ["GITHUB_REF_NAME"] == "release/v3.1.5"
+if strict_315:
+    required.append("ATHLTH Home and Library Scroll Performance")
 if internal_314:
     if os.environ.get("ATHLTH_INTERNAL_314") != "1":
         print("::error::3.1.4 baseline-only acceptance is restricted to internal-only export.")
@@ -69,7 +72,7 @@ for name in required:
         if run["name"] == name and run["head_sha"] == sha
         and run.get("event") in ("push", "workflow_dispatch")
         and run.get("head_branch") == os.environ["GITHUB_REF_NAME"]
-        and (not (internal_314 and name == "ATHLTH Home and Library Scroll Performance")
+        and (not ((internal_314 or strict_315) and name == "ATHLTH Home and Library Scroll Performance")
              or run.get("event") == "push")
     ]
     if not matches:
@@ -96,7 +99,7 @@ if branch["object"]["sha"] != sha:
     print("::error::Release branch advanced during acceptance checks.")
     sys.exit(1)
 
-if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "release/v3.0.9", "release/v3.1.0", "release/v3.1.2", "release/v3.1.3", "release/v3.1.4"):
+if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "release/v3.0.9", "release/v3.1.0", "release/v3.1.2", "release/v3.1.3", "release/v3.1.4", "release/v3.1.5"):
     build_id = selected["Build ATHLTH"]["id"]
 
     def paged(run_id, resource):
@@ -116,7 +119,7 @@ if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "releas
             sys.exit(1)
 
     verify_job(build_id, paged(build_id, "jobs"), "build")
-    if internal_314:
+    if internal_314 or strict_315:
         scroll_id = selected["ATHLTH Home and Library Scroll Performance"]["id"]
         scroll_jobs = paged(scroll_id, "jobs")
         scroll_artifacts = paged(scroll_id, "artifacts")
@@ -137,6 +140,12 @@ if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "releas
     ipad_artifacts = paged(ipad_id, "artifacts")
     for size in (11, 13):
         verify_job(ipad_id, ipad_jobs, f"iPad {size}-inch smoke")
+        if strict_315:
+            verify_job(ipad_id, ipad_jobs, f"iPad {size}-inch Release smoke")
+            release_name = f"athlth-ipad-release-smoke-screenshots-{size}"
+            if len([a for a in ipad_artifacts if a["name"] == release_name and not a["expired"] and a["size_in_bytes"] >= 10_000]) != 1:
+                print(f"::error::Missing verified optimized iPad evidence {release_name}")
+                sys.exit(1)
         name = f"athlth-ipad-smoke-screenshots-{size}"
         matched = [
             artifact for artifact in ipad_artifacts
