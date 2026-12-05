@@ -197,6 +197,8 @@ struct ATHLTHiPadStudioRootView: View {
     // scene backgrounds; never silently rewind to the Studio root on resume.
     @SceneStorage("athlth.studio.detailPath") private var savedDetailPath: Data?
     @SceneStorage("athlth.studio.detailPathAccount") private var savedDetailPathAccount = ""
+    @SceneStorage("athlth.studio.detailPathContext") private var savedDetailPathContext = ""
+    @SceneStorage("athlth.studio.detailPathBuild") private var savedDetailPathBuild = ""
     // Some destination-based links do not round-trip through NavigationPath.
     // Recreating the detail stack when a sidebar item is tapped guarantees
     // that a deep Settings/Widgets page cannot remain above the new destination.
@@ -239,6 +241,7 @@ struct ATHLTHiPadStudioRootView: View {
     @State private var showingPresentation = false
 
     private let resetNavigationOnLaunch: Bool
+    private let onContentReady: () -> Void
     private let canvas = ATHLTHSidebarPalette.canvas
     private let ink = ATHLTHSidebarPalette.ink
     private let gold = ATHLTHSidebarPalette.gold
@@ -247,8 +250,9 @@ struct ATHLTHiPadStudioRootView: View {
         reduceMessagePanelMotion ? nil : .easeInOut(duration: 0.20)
     }
 
-    init(resetNavigationOnLaunch: Bool = false) {
+    init(resetNavigationOnLaunch: Bool = false, onContentReady: @escaping () -> Void = {}) {
         self.resetNavigationOnLaunch = resetNavigationOnLaunch
+        self.onContentReady = onContentReady
         // Reuse the smoke-test tab argument to inspect actual Studio pages.
         let argument = ProcessInfo.processInfo.arguments.first {
             $0.hasPrefix("--athlth-compatibility-tab=")
@@ -578,9 +582,10 @@ struct ATHLTHiPadStudioRootView: View {
                     libraryPage = ATHLTHStudioLibraryPage(
                         rawValue: savedLibraryPage
                     )
-                    sidebarPage = ATHLTHSideMenuDestination(
+                    // The detail column has exactly one owning destination.
+                    sidebarPage = libraryPage == nil ? ATHLTHSideMenuDestination(
                         rawValue: savedSidebarPage
-                    )
+                    ) : nil
                     communityTab = ATHLTHCommunityMainTab(
                         rawValue: savedCommunityTab
                     ) ?? .overview
@@ -853,28 +858,34 @@ struct ATHLTHiPadStudioRootView: View {
 
     @inline(never)
     private func makeStudioDetailRoot() -> AnyView {
+        let ready = onContentReady
         if let libraryPage {
             return AnyView(ATHLTHiPadLibraryWorkspaceView(
                 page: libraryPage,
                 onSelect: openLibrary,
                 onBack: { returnFromSidebarPage() }
             )
-            .frame(maxWidth: .infinity, maxHeight: .infinity))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onAppear(perform: ready))
         } else if let sidebarPage {
             return AnyView(ATHLTHiPadSidebarPageView(
                 destination: sidebarPage,
                 onBack: { returnFromSidebarPage() }
             )
-            .frame(maxWidth: .infinity, maxHeight: .infinity))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onAppear(perform: ready))
         } else {
+            let destination = selection
             // Do not materialize a nested generic sum of every Studio page.
             return AnyView(ATHLTHStudioDeferredNavigationContent(makeContent: { makeStudioPage() })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onAppear {
+                    // Home signals readiness itself after its actual data projection mounts.
+                    if destination != .overview { ready() }
                     #if targetEnvironment(simulator)
                     if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-preview") {
                         Logger(subsystem: "com.wesc9.athlth", category: "StudioSmoke")
-                            .notice("Studio destination appeared: \(selection.rawValue, privacy: .public)")
+                            .notice("Studio destination appeared: \(destination.rawValue, privacy: .public)")
                     }
                     #endif
                 })
@@ -1285,8 +1296,7 @@ struct ATHLTHiPadStudioRootView: View {
         // An empty path does not trigger onChange, so a saved deep path could
         // otherwise be restored on returning from the background after the
         // user deliberately selected a different sidebar destination.
-        savedDetailPath = nil
-        savedDetailPathAccount = ""
+        clearSavedDetailPath()
         detailNavigationPath = NavigationPath()
         detailNavigationIdentity = UUID()
     }
@@ -1416,7 +1426,8 @@ struct ATHLTHiPadStudioRootView: View {
                 },
                 focusedPlanningDate: root.$focusedPlanningDate,
                 selectedDate: root.$selectedHomeWeekDate,
-                scrollToTopRequest: root.homeScrollRequest
+                scrollToTopRequest: root.homeScrollRequest,
+                onContentReady: root.onContentReady
             ))
         }
 
@@ -1515,29 +1526,66 @@ struct ATHLTHiPadStudioRootView: View {
     /// iPad scene restoration is intentionally per-window. A signed-out or
     /// newly authenticated athlete must not inherit the previous athlete's
     /// workout inspector, plan sheet or pending live navigation request.
+    private var detailPathContext: String {
+        if let libraryPage { return "library:" + libraryPage.rawValue }
+        if let sidebarPage { return "sidebar:" + sidebarPage.rawValue }
+        return "studio:" + selection.rawValue
+    }
+
+    private var detailPathBuild: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        return version + "-" + build
+    }
+
+    private func clearSavedDetailPath() {
+        savedDetailPath = nil
+        savedDetailPathAccount = ""
+        savedDetailPathContext = ""
+        savedDetailPathBuild = ""
+    }
+
     private func checkpointDetailPathIfPossible() {
         guard session.signedIn, scenePhase == .active,
               didRestoreStudioScene else { return }
-        savedDetailPathAccount = session.profile.userID.uuidString
-        savedDetailPath = detailNavigationPath.codable.flatMap {
-            try? JSONEncoder().encode($0)
+        guard !detailNavigationPath.isEmpty,
+              let representation = detailNavigationPath.codable,
+              let encoded = try? JSONEncoder().encode(representation),
+              encoded.count <= 65_536 else {
+            clearSavedDetailPath()
+            return
         }
+        savedDetailPathAccount = session.profile.userID.uuidString
+        savedDetailPathContext = detailPathContext
+        savedDetailPathBuild = detailPathBuild
+        savedDetailPath = encoded
     }
 
     private func restoreDetailPathIfNeeded() {
-        guard session.signedIn,
-              detailNavigationPath.isEmpty,
-              savedDetailPathAccount == session.profile.userID.uuidString,
-              let bytes = savedDetailPath,
+        guard session.signedIn, detailNavigationPath.isEmpty,
+              let bytes = savedDetailPath else { return }
+        // Old versions did not bind the path to its navigation root/build.
+        // Restore the root page but never replay an unknown SwiftUI type.
+        guard savedDetailPathAccount == session.profile.userID.uuidString,
+              savedDetailPathContext == detailPathContext,
+              savedDetailPathBuild == detailPathBuild,
+              bytes.count <= 65_536,
               let restored = try? JSONDecoder().decode(
                 NavigationPath.CodableRepresentation.self, from: bytes
-              ) else { return }
-        detailNavigationPath = NavigationPath(restored)
+              ) else {
+            clearSavedDetailPath()
+            return
+        }
+        let path = NavigationPath(restored)
+        guard path.count <= 12 else {
+            clearSavedDetailPath()
+            return
+        }
+        detailNavigationPath = path
     }
 
     private func clearAccountBoundStudioSelection() {
-        savedDetailPath = nil
-        savedDetailPathAccount = ""
+        clearSavedDetailPath()
         showingInspector = false
         showingWorkoutDetail = false
         inspectedWeekDate = nil
