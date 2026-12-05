@@ -176,6 +176,12 @@ struct ATHLTHCoachPlanDraftScreen: View {
     let onRegenerate: () -> Void
     let onApprove: () -> Void
 
+    private struct ExerciseSelection: Identifiable {
+        let id = UUID()
+        let block: WorkoutTemplateBlock
+    }
+    @State private var selectedExercise: ExerciseSelection?
+
     private let ink = ATHLTHTrainDesign.ink
     private let muted = ATHLTHTrainDesign.secondary
     private let bronze = ATHLTHTrainDesign.bronze
@@ -265,6 +271,9 @@ struct ATHLTHCoachPlanDraftScreen: View {
                              systemImage: "arrow.right", action: onApprove)
             }
         }
+        .sheet(item: $selectedExercise) { selection in
+            ATHLTHLinkedExerciseDetailView(block: selection.block)
+        }
     }
 
     private func summary(_ label: String, _ value: String, _ icon: String) -> some View {
@@ -309,7 +318,10 @@ struct ATHLTHCoachPlanDraftScreen: View {
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(ink)
                             Text([
-                                workout.durationMinutes.map { "\($0) min" },
+                                workout.authoredWorkout.flatMap {
+                                    ATHLTHWorkoutDurationEstimator.previewSeconds(for: $0.resolvedWorkoutBlocks,
+                                        defaultActivity: $0.kind == .walking ? .walking : .running)
+                                }.map { "\(Int(ceil($0 / 60))) min" } ?? workout.durationMinutes.map { "\($0) min" },
                                 workout.visibleExerciseCount == 0 ? nil :
                                     "\(workout.visibleExerciseCount) " +
                                     tr("exercises", "øvelser")
@@ -326,6 +338,7 @@ struct ATHLTHCoachPlanDraftScreen: View {
                 }
                 .buttonStyle(.plain)
                 if let authored = workout.authoredWorkout {
+                    workoutContents(authored.resolvedWorkoutBlocks)
                     ATHLTHCoachWorkoutRationale(blocks: authored.resolvedWorkoutBlocks,
                         kind: authored.kind, reason: workout.coachReason)
                         .padding(.horizontal, 5)
@@ -334,6 +347,67 @@ struct ATHLTHCoachPlanDraftScreen: View {
         }
         .padding(11)
         .background(.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func workoutContents(_ blocks: [WorkoutTemplateBlock]) -> some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                    if index == 0 || blocks[index - 1].resolvedPhase != block.resolvedPhase {
+                        Text(block.resolvedPhase == .warmup ? tr("Warm-up", "Oppvarming") :
+                            (block.resolvedPhase == .cooldown ? tr("Cooldown", "Avslutning") : tr("Main session", "Hoveddel")))
+                            .font(.caption.weight(.semibold)).foregroundStyle(muted)
+                            .padding(.top, 5)
+                    }
+                    if let rounds = block.groupRounds, let group = block.groupID,
+                       index == 0 || blocks[index - 1].groupID != group {
+                        Text((block.groupKind?.title ?? tr("Group", "Gruppe")) + " · " +
+                             "\(rounds) " + tr("rounds", "runder"))
+                            .font(.caption.weight(.semibold)).foregroundStyle(bronze)
+                    }
+                    if block.kind == .exercise {
+                        Button {
+                            selectedExercise = ExerciseSelection(block: block)
+                        } label: {
+                            contentRow(block, opensDetails: true)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        contentRow(block, opensDetails: false)
+                    }
+                }
+            }
+            .padding(.top, 8)
+        } label: {
+            Label(tr("View workout and exercises", "Se økten og øvelsene"), systemImage: "list.bullet.rectangle")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(bronze)
+        }
+        .tint(bronze)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 7)
+    }
+
+    private func contentRow(_ block: WorkoutTemplateBlock, opensDetails: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: opensDetails ? "dumbbell" : (block.kind == .rest ? "timer" : "clock"))
+                .foregroundStyle(bronze).frame(width: 23)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(block.title).font(.subheadline.weight(.medium)).foregroundStyle(ink)
+                Text([
+                    block.setCount.map { "\($0) " + tr("sets", "sett") },
+                    block.repetitions.map { "\($0) reps" },
+                    block.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) }
+                ].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(muted)
+            }
+            Spacer(minLength: 0)
+            if opensDetails {
+                Image(systemName: "info.circle").foregroundStyle(bronze)
+            }
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
 }
 
