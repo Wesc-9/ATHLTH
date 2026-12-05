@@ -7845,7 +7845,6 @@ struct WorkoutTemplateBuilderView: View {
                         let formatGroup = configuringStrengthFormat ? exerciseTargetGroupID : nil
                         addExerciseBlock(entry, toGroup: exerciseTargetGroupID)
                         if let formatGroup, blocks.contains(where: { $0.groupID == formatGroup }) {
-                            if isPlannedWorkout { studioAdvanced = true }
                             studioVisiblePhases.insert(selectedPhase)
                         }
                         configuringStrengthFormat = false
@@ -8367,6 +8366,13 @@ struct WorkoutTemplateBuilderView: View {
             }
 
             ForEach(Array(items.prefix(visibleCount))) { item in
+                if blocks.indices.contains(item.id),
+                   let group = blocks[item.id].groupID,
+                   let kind = blocks[item.id].groupKind, kind.isStrengthGroup {
+                    if blocks.firstIndex(where: { $0.groupID == group }) == item.id {
+                        basicStrengthFormatCard(group, kind: kind)
+                    }
+                } else {
                 let portion = Array(blocks.dropFirst(item.id)
                     .prefix(item.representedSteps))
                 let isFourByFour = ATHLTHCompoundExerciseCatalog
@@ -8464,6 +8470,7 @@ struct WorkoutTemplateBuilderView: View {
                 .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65),
                             in: RoundedRectangle(cornerRadius: 17))
                 .accessibilityElement(children: .contain)
+                }
             }
             if items.count > 6 {
                 Button {
@@ -8481,6 +8488,70 @@ struct WorkoutTemplateBuilderView: View {
         .padding(14)
         .athlthPlanCard(radius: 20)
         .accessibilityIdentifier("athlth-basic-workout-contents")
+    }
+
+    private func basicStrengthFormatCard(_ group: UUID, kind: WorkoutBlockGroupKind) -> some View {
+        let members = blocks.filter { $0.groupID == group }
+        let rounds = members.first?.groupRounds ?? 1
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(kind.title, systemImage: "repeat")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Spacer()
+                Text("\(rounds) " + tr("rounds", "runder"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+            }
+            Text(ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(kind: kind, members: members))
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: members) {
+                Label(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds), systemImage: "clock")
+                    .font(.caption.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.bronze)
+            }
+            Divider()
+            ForEach(Array(members.enumerated()), id: \.offset) { index, member in
+                if !member.isRestOrActiveRecovery || rounds > 1 || index != members.count - 1 {
+                    Button {
+                        openStudioStepEditor(blockID: member.editorDragID)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: member.isRestOrActiveRecovery ? "pause.circle" : "dumbbell")
+                                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                .frame(width: 24)
+                            Text(member.isRestOrActiveRecovery && index == members.count - 1 &&
+                                 (kind == .circuit || kind == .superset)
+                                 ? tr("Rest between rounds", "Pause mellom rundene") : member.title)
+                                .font(.subheadline)
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                            Spacer(minLength: 4)
+                            Text(member.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ??
+                                 member.repetitions.map { "\($0) reps" } ?? "")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            Image(systemName: "chevron.right").font(.caption2)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Button(role: .destructive) {
+                blocks.removeAll { $0.groupID == group }
+                resequence()
+                persistWorkoutDraft()
+            } label: {
+                Label(tr("Remove group", "Fjern gruppe"), systemImage: "minus.circle")
+                    .font(.caption)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(12)
+        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65),
+                    in: RoundedRectangle(cornerRadius: 17))
     }
 
     private func removeBasicContent(
