@@ -252,6 +252,21 @@ final class HomeWeeklyProgressCalendarTests: XCTestCase {
     }
 
 
+    func testTodayCalendarKeepsDistinctWorkoutsAtSameTimeWithoutTruncation() {
+        let day = date(2026, 12, 5)
+        let start = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: day)!
+        let workouts = (0..<6).map { index in
+            PlannedSession(id: UUID(), title: "Workout \(index)",
+                kind: index.isMultiple(of: 2) ? .strength : .walking,
+                scheduledStart: start, exercises: [])
+        }
+        let visible = HomeTodayCalendarSchedule.workouts(
+            plan: nil, standalone: workouts, on: day, calendar: calendar)
+        XCTAssertEqual(visible.count, 6)
+        XCTAssertEqual(Set(visible.map(\.id)), Set(workouts.map(\.id)))
+        XCTAssertEqual(visible.map(\.id), workouts.map(\.id).sorted { $0.uuidString < $1.uuidString })
+    }
+
     func testTodayCalendarIncludesStandaloneWithoutAnActivePlan() {
         let today = date(2026, 10, 19)
         let scheduled = PlannedSession(
