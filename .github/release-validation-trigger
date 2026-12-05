@@ -8,3 +8,5 @@ ATHLTH 2.2.6 full release validation after CoreSimulator startup recovery (52a51
 ATHLTH 3.1.2 build 152 — start active development from frozen 3.1.1, carry forward APNs startup fix from 3.1.0. Run ordinary CI validation, no TestFlight upload and no release exceptions.
 
 3.1.5 stability validation — iPad startup, Coach rendering, exact-commit release gates
+
+3.1.5 stability: safe navigation recovery and all nine Studio destination regression checks
