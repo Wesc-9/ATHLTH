@@ -90,6 +90,7 @@ on:
       - .github/ipad-trigger
       - .github/launch-trigger
       - .github/testflight-trigger
+      - .github/release-validation-trigger
 
 concurrency:
   group: athlth-ipad-compatibility-${{ github.ref }}
