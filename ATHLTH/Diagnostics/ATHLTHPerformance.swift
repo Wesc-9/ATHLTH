@@ -66,11 +66,24 @@ enum ATHLTHPerformance {
 
     @MainActor static func recordDuration(_ name: String, since start: TimeInterval) {
         let milliseconds = (ProcessInfo.processInfo.systemUptime - start) * 1_000
-        guard milliseconds.isFinite, milliseconds >= 0 else { return }
-        var samples = timings[name, default: []]
-        samples.append(milliseconds)
-        if samples.count > 32 { samples.removeFirst(samples.count - 32) }
-        timings[name] = samples
+        recordDurations([name: milliseconds])
+    }
+
+    /// Batch related timing measurements into one bounded storage write.
+    static func mergingTimingSamples(_ history: [String: [Double]],
+                                     samples: [String: Double]) -> [String: [Double]] {
+        var result = history
+        for (name, milliseconds) in samples where milliseconds.isFinite && milliseconds >= 0 {
+            var values = result[name, default: []]
+            values.append(milliseconds)
+            result[name] = Array(values.suffix(32))
+        }
+        return result
+    }
+
+    @MainActor static func recordDurations(_ samples: [String: Double]) {
+        guard samples.values.contains(where: { $0.isFinite && $0 >= 0 }) else { return }
+        timings = mergingTimingSamples(timings, samples: samples)
         if let data = try? JSONEncoder().encode(TimingHistory(build: buildIdentity, samples: timings)) {
             UserDefaults.standard.set(data, forKey: timingStorageKey)
         }
@@ -87,7 +100,8 @@ enum ATHLTHPerformance {
         "LifecycleStartup", "StartupAuthentication", "ExerciseLibraryStartup",
         "PhoneWorkoutFinish", "WorkoutReviewPresentation",
         "PhoneFinishToReviewAppearance", "InboxFirstMessageRefresh",
-        "DirectMessageFirstRefresh"
+        "DirectMessageFirstRefresh", "WatchNativeAdmission",
+        "WatchNativeHandoff", "WatchNativeRequest"
     ]
 
     static func reportTimingLines(_ history: [String: [Double]]) -> [String] {

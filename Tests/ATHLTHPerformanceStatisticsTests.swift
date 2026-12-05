@@ -27,7 +27,8 @@ final class ATHLTHPerformanceStatisticsTests: XCTestCase {
             "LifecycleStartup": [10, 20, 30],
             "private-account-or-workout-id": [999]
         ])
-        XCTAssertEqual(lines.count, 8)
+        XCTAssertEqual(lines.count, 11)
+        XCTAssertTrue(lines.contains("WatchNativeRequest: not measured"))
         XCTAssertTrue(lines.contains { $0.hasPrefix("LifecycleStartup:") && $0.contains("n=3") })
         XCTAssertTrue(lines.contains("PhoneWorkoutFinish: not measured"))
         XCTAssertFalse(lines.joined().contains("private-account-or-workout-id"))
@@ -41,6 +42,21 @@ final class ATHLTHPerformanceStatisticsTests: XCTestCase {
         ])
         XCTAssertTrue(lines.contains { $0.hasPrefix("LifecycleStartup:") && $0.contains("n=32") })
         XCTAssertTrue(lines.contains("PhoneWorkoutFinish: not measured"))
+    }
+
+    func testBatchedTimingSamplesRetainBoundedHistoryAndIgnoreInvalidValues() {
+        let result = ATHLTHPerformance.mergingTimingSamples([
+            "WatchNativeAdmission": Array(repeating: 10, count: 32),
+            "WatchNativeHandoff": [20]
+        ], samples: [
+            "WatchNativeAdmission": 30, "WatchNativeHandoff": 40,
+            "WatchNativeRequest": .nan, "invalid": -1
+        ])
+        XCTAssertEqual(result["WatchNativeAdmission"]?.count, 32)
+        XCTAssertEqual(result["WatchNativeAdmission"]?.last, 30)
+        XCTAssertEqual(result["WatchNativeHandoff"], [20, 40])
+        XCTAssertNil(result["WatchNativeRequest"])
+        XCTAssertNil(result["invalid"])
     }
 
     func testNear120HzIntervalsAreCountedSeparatelyFrom60And80Hz() throws {

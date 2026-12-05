@@ -44,6 +44,8 @@ struct ATHLTHUnifiedCard<Content: View>: View {
                 style: .continuous
             )
             .strokeBorder(ATHLTHUnifiedDesign.outline, lineWidth: 0.8)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
         .shadow(
             color: ATHLTHUnifiedDesign.accent.opacity(compact ? 0.025 : 0.045),

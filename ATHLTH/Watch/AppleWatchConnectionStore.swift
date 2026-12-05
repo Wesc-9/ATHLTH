@@ -222,6 +222,11 @@ enum AppleWatchLinkVerificationPolicy {
         }
     }
 
+    static func permitsPendingLaunch(capturedGeneration: UUID, currentGeneration: UUID,
+                                     cancelled: Bool) -> Bool {
+        !cancelled && capturedGeneration == currentGeneration
+    }
+
     static func isFresh(
         lastVerifiedAt: Date?,
         now: Date,
@@ -294,11 +299,15 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
     private var lastWatchWorkoutActivitySentAt:
         TimeInterval = 0
     private var currentATHLTHAccountID: UUID?
+    private var launchAccountGeneration = UUID()
     var strengthExercisePickerHandler: (@MainActor (WatchStrengthExercisePickerRequest) -> WatchStrengthExercisePickerReply)?
     var sharedLobbyRequestHandler: (@MainActor (WatchSharedLobbyRequest) async -> WatchSharedLobbyReply)?
 
     func setCurrentAccount(_ userID: UUID?) {
-        currentATHLTHAccountID = userID
+        if currentATHLTHAccountID != userID {
+            launchAccountGeneration = UUID()
+            currentATHLTHAccountID = userID
+        }
         // Reattach the canonical account's Watch activity observer after
         // temporary inspection/test stores have been deallocated.
         ATHLTHWorkoutRecordingArbiter.watchConnection = self
@@ -714,7 +723,20 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         workoutLaunchInProgress = true
         workoutLaunchError = nil
         let launchMeasurementStart = ProcessInfo.processInfo.systemUptime
+        let launchGeneration = launchAccountGeneration
         defer { workoutLaunchInProgress = false }
+
+        func requireCurrentLaunch() throws {
+            guard AppleWatchLinkVerificationPolicy.permitsPendingLaunch(
+                capturedGeneration: launchGeneration,
+                currentGeneration: launchAccountGeneration,
+                cancelled: Task.isCancelled
+            ) else { throw CancellationError() }
+            guard !hasActiveIPhoneWorkout else {
+                throw AppleWatchWorkoutLaunchError.workoutAlreadyActive
+            }
+        }
+        try requireCurrentLaunch()
 
         if relayRequestID == nil {
             guard await awaitNativeWorkoutLaunchReadiness() else {
@@ -724,11 +746,11 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
             // iPad relay still needs its original synchronous identity handshake.
             guard isReady else { throw AppleWatchWorkoutLaunchError.watchUnavailable }
         }
+        try requireCurrentLaunch()
         try await requireNoActiveWatchWorkout(forNativeWatchLaunch: relayRequestID == nil)
-        NSLog("ATHLTH iPhone Watch start: admission ready %.2fs", ProcessInfo.processInfo.systemUptime - launchMeasurementStart)
-        guard !hasActiveIPhoneWorkout else {
-            throw AppleWatchWorkoutLaunchError.workoutAlreadyActive
-        }
+        try requireCurrentLaunch()
+        let admissionSeconds = ProcessInfo.processInfo.systemUptime - launchMeasurementStart
+        NSLog("ATHLTH iPhone Watch start: admission ready %.2fs", admissionSeconds)
 
         let configuration = HKWorkoutConfiguration()
 
@@ -784,10 +806,24 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
             )
         }
 
+        // The relay acknowledgement above can suspend across an account
+        // switch or cancellation. Revalidate immediately before HealthKit.
+        try requireCurrentLaunch()
         do {
             let healthKitRequestStart = ProcessInfo.processInfo.systemUptime
             try await healthStore.startWatchApp(toHandle: configuration)
-            NSLog("ATHLTH iPhone Watch start: HealthKit handoff %.2fs", ProcessInfo.processInfo.systemUptime - healthKitRequestStart)
+            let finishedAt = ProcessInfo.processInfo.systemUptime
+            NSLog("ATHLTH iPhone Watch start: HealthKit handoff %.2fs", finishedAt - healthKitRequestStart)
+            // A returned request is not proof that a Watch recording began.
+            // Keep native and relay measurements separate; persist native
+            // successful handoffs once, outside the preflight critical path.
+            if relayRequestID == nil {
+                ATHLTHPerformance.recordDurations([
+                    "WatchNativeAdmission": admissionSeconds * 1_000,
+                    "WatchNativeHandoff": (finishedAt - healthKitRequestStart) * 1_000,
+                    "WatchNativeRequest": (finishedAt - launchMeasurementStart) * 1_000
+                ])
+            }
         } catch {
             let resolvedError =
                 Self.friendlyWorkoutLaunchError(

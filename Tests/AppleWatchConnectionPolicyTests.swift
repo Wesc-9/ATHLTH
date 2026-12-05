@@ -3,6 +3,16 @@ import XCTest
 @testable import ATHLTH
 
 final class AppleWatchConnectionPolicyTests: XCTestCase {
+    func testPendingLaunchRejectsCancellationAndAccountGenerationChange() {
+        let original = UUID(), replacement = UUID()
+        XCTAssertTrue(AppleWatchLinkVerificationPolicy.permitsPendingLaunch(
+            capturedGeneration: original, currentGeneration: original, cancelled: false))
+        XCTAssertFalse(AppleWatchLinkVerificationPolicy.permitsPendingLaunch(
+            capturedGeneration: original, currentGeneration: original, cancelled: true))
+        XCTAssertFalse(AppleWatchLinkVerificationPolicy.permitsPendingLaunch(
+            capturedGeneration: original, currentGeneration: replacement, cancelled: false))
+    }
+
     func testNativeWatchLaunchDoesNotRequireRecentConnectivityProbe() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         XCTAssertFalse(AppleWatchLinkVerificationPolicy.isFresh(lastVerifiedAt: nil, now: now))

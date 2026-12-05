@@ -70,13 +70,15 @@ enum ATHLTHTrainDesign {
 struct ATHLTHTrainPageTitle: View {
     let title: String
     @ScaledMetric(relativeTo: .largeTitle) private var headingSize: CGFloat = ATHLTHTrainDesign.pageTitleSize
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Text(title)
             .font(ATHLTHTrainDesign.pageTitle(size: headingSize))
             .foregroundStyle(ATHLTHTrainDesign.ink)
-            .minimumScaleFactor(0.8)
-            .lineLimit(1)
+            .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.8)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+            .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
             .accessibilityAddTraits(.isHeader)
     }
 }
