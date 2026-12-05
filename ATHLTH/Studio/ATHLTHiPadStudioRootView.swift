@@ -1339,47 +1339,54 @@ struct ATHLTHiPadStudioRootView: View {
 
     @inline(never)
     private func makeOverviewPage() -> AnyView {
-        return AnyView(ATHLTHStudioEditorialDashboardView(
-            onInspect: inspect,
-            onOpenPlanner: { openStudio(.planner) },
-            onOpenPlanSync: { showingPlanSync = true },
-            onOpenInsights: { openStudio(.insights) },
-            onOpenSettings: { openStudio(.settings) },
-            onOpenCommunity: { tab in
-                openCommunity(tab)
-            },
-            onOpenClubs: { openSidebarPage(.clubs) },
-            onOpenCompetition: { openSidebarPage(.arena) },
-            onOpenTrainTogether: {
-                openSidebarPage(.trainTogether)
-            },
-            onOpenWorkoutLibrary: { openPersonalLibrary(.workouts) },
-            onOpenCoach: { openStudio(.coach) },
-            onOpenNotifications: {
-                openSidebarPage(.notifications)
-            },
-            onOpenWorkout: { entry in
-                if entry.planID != nil { selectedCalendarPlanOverview = entry }
-                else { selectedStandaloneWorkout = entry.workout }
-            },
-            onStartWorkout: { entry in
-                openStudioWorkoutStart(entry)
-            },
-            onSendToWatch: { entry in
-                relayStudioWorkout(entry, device: .appleWatch)
-            },
-            onStartAfter: { entry, seconds in
-                guard let planID = entry.planID else { return }
-                trainRequest = .startPlannedWorkoutAfter(
-                    planID: planID, workoutID: entry.workout.id,
-                    seconds: seconds
-                )
-                showingTrain = true
-            },
-            focusedPlanningDate: $focusedPlanningDate,
-            selectedDate: $selectedHomeWeekDate,
-            scrollToTopRequest: homeScrollRequest
-        ))
+        // Capture the large Studio view value once in a heap-owned relay.
+        // Capturing it independently in every dashboard callback can create
+        // an enormous optimized ARM64 stack frame (build 154's crash).
+        StudioOverviewActions(root: self).makePage()
+    }
+
+    @MainActor
+    private final class StudioOverviewActions {
+        private let root: ATHLTHiPadStudioRootView
+
+        init(root: ATHLTHiPadStudioRootView) {
+            self.root = root
+        }
+
+        @inline(never)
+        func makePage() -> AnyView {
+            AnyView(ATHLTHStudioEditorialDashboardView(
+                onInspect: { self.root.inspect($0) },
+                onOpenPlanner: { self.root.openStudio(.planner) },
+                onOpenPlanSync: { self.root.showingPlanSync = true },
+                onOpenInsights: { self.root.openStudio(.insights) },
+                onOpenSettings: { self.root.openStudio(.settings) },
+                onOpenCommunity: { self.root.openCommunity($0) },
+                onOpenClubs: { self.root.openSidebarPage(.clubs) },
+                onOpenCompetition: { self.root.openSidebarPage(.arena) },
+                onOpenTrainTogether: { self.root.openSidebarPage(.trainTogether) },
+                onOpenWorkoutLibrary: { self.root.openPersonalLibrary(.workouts) },
+                onOpenCoach: { self.root.openStudio(.coach) },
+                onOpenNotifications: { self.root.openSidebarPage(.notifications) },
+                onOpenWorkout: { entry in
+                    if entry.planID != nil { self.root.selectedCalendarPlanOverview = entry }
+                    else { self.root.selectedStandaloneWorkout = entry.workout }
+                },
+                onStartWorkout: { self.root.openStudioWorkoutStart($0) },
+                onSendToWatch: { self.root.relayStudioWorkout($0, device: .appleWatch) },
+                onStartAfter: { entry, seconds in
+                    guard let planID = entry.planID else { return }
+                    self.root.trainRequest = .startPlannedWorkoutAfter(
+                        planID: planID, workoutID: entry.workout.id,
+                        seconds: seconds
+                    )
+                    self.root.showingTrain = true
+                },
+                focusedPlanningDate: root.$focusedPlanningDate,
+                selectedDate: root.$selectedHomeWeekDate,
+                scrollToTopRequest: root.homeScrollRequest
+            ))
+        }
     }
 
     @inline(never)
