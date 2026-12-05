@@ -127,7 +127,12 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
                        stations.compactMap(\.exerciseID) + stations.compactMap(\.exerciseID))
         XCTAssertEqual(group.filter { $0.kind == .rest }.map(\.durationSeconds), [75])
         XCTAssertEqual(group.filter { $0.kind == .rest }.map(\.executionRound), [1])
+        XCTAssertEqual(playback.first?.resolvedPhase, .warmup)
+        XCTAssertEqual(playback.last?.resolvedPhase, .cooldown)
+        XCTAssertEqual(playback.filter { $0.resolvedPhase == .warmup }.map(\.durationSeconds), [180])
+        XCTAssertEqual(playback.filter { $0.resolvedPhase == .cooldown }.map(\.durationSeconds), [120])
         XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks), 705)
+        XCTAssertEqual(draft.workout.durationMinutes, 12)
 
         // Three rounds must include exactly two between-round pauses.
         let threeRound = ATHLTHUniversalCoachPolicy.groupedStrength(stations, method: .circuit,
@@ -136,6 +141,11 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(threeRoundPlayback.filter { $0.kind == .exercise }.count, 9)
         XCTAssertEqual(threeRoundPlayback.filter { $0.kind == .rest }.map(\.executionRound), [1, 2])
         XCTAssertEqual(threeRoundPlayback.filter { $0.kind == .rest }.map(\.durationSeconds), [75, 75])
+        // Studio retains the shared policy's default five-minute warm-up
+        // and three-minute cooldown, once per workout rather than per round.
+        XCTAssertEqual(threeRoundPlayback.filter { $0.resolvedPhase == .warmup }.map(\.durationSeconds), [300])
+        XCTAssertEqual(threeRoundPlayback.filter { $0.resolvedPhase == .cooldown }.map(\.durationSeconds), [180])
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: threeRound), 1125)
 
         // The same station rule applies to supersets, not conventional strength.
         intake.method = .superset
@@ -145,6 +155,10 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         let pairedPlayback = pairedBlocks.expandedForExecution().filter { $0.executionGroupKind == .superset }
         XCTAssertEqual(pairedPlayback.map(\.kind), [.exercise, .exercise, .rest, .exercise, .exercise])
         XCTAssertEqual(pairedPlayback.filter { $0.kind == .rest }.map(\.durationSeconds), [75])
+        let pairedTimeline = pairedBlocks.expandedForExecution()
+        XCTAssertEqual(pairedTimeline.filter { $0.resolvedPhase == .warmup }.map(\.durationSeconds), [180])
+        XCTAssertEqual(pairedTimeline.filter { $0.resolvedPhase == .cooldown }.map(\.durationSeconds), [120])
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: pairedBlocks), 595)
 
         intake.method = .traditional
         let traditional = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).first)

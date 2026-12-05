@@ -461,12 +461,19 @@ enum ATHLTHUniversalCoachPolicy {
 
     /// Grouped strength work remains a native editable workout. The group
     /// owns rounds, so independent sets must not multiply the actual dose.
+    /// This returns the COMPLETE recipe, including exactly one warm-up and
+    /// cooldown. Callers may specify phase durations but must not wrap it
+    /// in another pair of phases.
     static func groupedStrength(_ source: [WorkoutTemplateBlock],
                                 method: WorkoutBlockGroupKind,
-                                rounds: Int, restSeconds: Int) -> [WorkoutTemplateBlock] {
+                                rounds: Int, restSeconds: Int,
+                                warmupSeconds: Int = 300,
+                                cooldownSeconds: Int = 180) -> [WorkoutTemplateBlock] {
         guard method == .circuit || method == .superset,
               source.count >= method.minimumStrengthExercises,
               (1...4).contains(rounds), (30...180).contains(restSeconds),
+              (1...14_400).contains(warmupSeconds),
+              (1...14_400).contains(cooldownSeconds),
               source.allSatisfy({ $0.kind == .exercise && ($0.repetitions ?? 0) > 0 }) else { return [] }
         let id = UUID()
         var members = source.enumerated().map { index, item -> WorkoutTemplateBlock in
@@ -500,11 +507,11 @@ enum ATHLTHUniversalCoachPolicy {
         // group so they run once, not once per round.
         let warmup = WorkoutTemplateBlock(sequence: 1, kind: .note,
             title: ATHLTHLocalization.choose(english: "Easy movement and practice repetitions", norwegian: "Rolig oppvarming og øving på bevegelsene"),
-            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 300,
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: Double(warmupSeconds),
             targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
         let cooldown = WorkoutTemplateBlock(sequence: members.count + 2, kind: .note,
             title: ATHLTHLocalization.choose(english: "Easy cooldown", norwegian: "Rolig avslutning"),
-            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 180,
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: Double(cooldownSeconds),
             targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .cooldown)
         return ([warmup] + members + [cooldown]).enumerated().map {
             ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)

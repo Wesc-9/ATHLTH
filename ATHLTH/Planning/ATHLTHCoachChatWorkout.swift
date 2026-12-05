@@ -289,20 +289,12 @@ enum ATHLTHCoachChatWorkoutFactory {
                 case .circuit, .superset:
                     let kind: WorkoutBlockGroupKind = method == .circuit ? .circuit : .superset
                     let rounds = experienced && intake.minutes >= 25 ? 3 : 2
-                    let grouped = ATHLTHUniversalCoachPolicy.groupedStrength(
-                        stations, method: kind, rounds: rounds, restSeconds: 75)
-                    guard !grouped.isEmpty else { return [] }
-                    let warmup = WorkoutTemplateBlock(sequence: 1, kind: .note,
-                        title: ATHLTHLocalization.choose(english: "Easy warm-up and practice", norwegian: "Rolig oppvarming og øving"),
-                        exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 180,
-                        targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
-                    let cooldown = WorkoutTemplateBlock(sequence: grouped.count + 2, kind: .note,
-                        title: ATHLTHLocalization.choose(english: "Easy cooldown", norwegian: "Rolig avslutning"),
-                        exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 120,
-                        targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .cooldown)
-                    blocks = ([warmup] + grouped + [cooldown]).enumerated().map {
-                        ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
-                    }
+                    // The shared policy owns the entire chronological recipe.
+                    // Keep the chat's shorter phase budget without adding
+                    // another warm-up/cooldown around the returned workout.
+                    blocks = ATHLTHUniversalCoachPolicy.groupedStrength(
+                        stations, method: kind, rounds: rounds, restSeconds: 75,
+                        warmupSeconds: 180, cooldownSeconds: 120)
                 case .emom, .amrap:
                     blocks = ATHLTHUniversalCoachPolicy.timedStrength(stations,
                         method: method == .emom ? .emom : .amrap,
