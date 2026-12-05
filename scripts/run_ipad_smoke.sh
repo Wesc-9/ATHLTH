@@ -281,6 +281,25 @@ PY
   return 1
 }
 
+# Verify real signed-out startup on both 11- and 13-inch iPads.
+LAUNCH_OUTPUT=$(simctl_bounded "launch iPad onboarding" 65 launch "$UDID" com.wesc9.athlth)
+echo "$LAUNCH_OUTPUT"
+LAUNCH_PID=$(echo "$LAUNCH_OUTPUT" | awk -F': ' '/com\.wesc9\.athlth:/ {print $2}')
+sleep 5
+if [ -z "$LAUNCH_PID" ] || ! kill -0 "$LAUNCH_PID" 2>/dev/null; then
+  echo "::error::ATHLTH iPad onboarding exited before rendering."
+  exit 1
+fi
+validate_screen "onboarding"
+if ! kill -0 "$LAUNCH_PID" 2>/dev/null; then
+  echo "::error::ATHLTH iPad onboarding exited after rendering."
+  exit 1
+fi
+simctl_bounded "verify signed-out first screen" 65 spawn "$UDID" log show --last 3m --style compact \
+  --predicate "processIdentifier == $LAUNCH_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"Startup\"" > "$RUNNER_TEMP/athlth-ipad-onboarding.log"
+grep -Fq "ATHLTH signed-out onboarding appeared" "$RUNNER_TEMP/athlth-ipad-onboarding.log"
+simctl_bounded "terminate iPad onboarding" 35 terminate "$UDID" com.wesc9.athlth || true
+
 # Exercise the production AppRootView and its real lifecycle modifier graph
 # with offline preview data before the isolated tab smoke checks. This
 # catches startup failures hidden by the compatibility-only root.
@@ -420,20 +439,6 @@ if [ "$IPAD_SIZE" = "13" ]; then
   exit 0
 fi
 
-LAUNCH_OUTPUT=$(simctl_bounded "launch iPad onboarding" 65 launch "$UDID" com.wesc9.athlth)
-echo "$LAUNCH_OUTPUT"
-LAUNCH_PID=$(echo "$LAUNCH_OUTPUT" | awk -F': ' '/com\.wesc9\.athlth:/ {print $2}')
-sleep 5
-if [ -z "$LAUNCH_PID" ] || ! kill -0 "$LAUNCH_PID" 2>/dev/null; then
-  echo "::error::ATHLTH iPad onboarding exited before rendering."
-  exit 1
-fi
-validate_screen "onboarding"
-if ! kill -0 "$LAUNCH_PID" 2>/dev/null; then
-  echo "::error::ATHLTH iPad onboarding exited after rendering."
-  exit 1
-fi
-simctl_bounded "terminate iPad preview" 35 terminate "$UDID" com.wesc9.athlth || true
 
 for TAB in 0 1 2 3 4; do
   echo "Rendering ATHLTH iPad tab $TAB"
