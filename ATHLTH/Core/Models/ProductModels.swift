@@ -1308,6 +1308,12 @@ struct PlannedSession: Identifiable, Codable, Hashable {
     // workouts saved by previous versions continue decoding unchanged.
     var recoveryOriginalExercises: [PlannedExercise]? = nil
     var recoveryAdjustedExercises: [PlannedExercise]? = nil
+    // Native recipes need their own exact undo snapshot. No migration is
+    // needed for old sessions; these fields are absent until approved.
+    var recoveryOriginalBlocks: [WorkoutTemplateBlock]? = nil
+    var recoveryAdjustedBlocks: [WorkoutTemplateBlock]? = nil
+    var recoveryOriginalDurationMinutes: Int? = nil
+    var recoveryAdjustedDurationMinutes: Int? = nil
     var recoveryAdjustedAt: Date? = nil
     /// The entire planned workout before an athlete-approved one-day swap.
     /// Optional, so historic plans keep decoding without migration.
@@ -1538,6 +1544,25 @@ enum TrainingPlanGoalType: String, Codable, Hashable, CaseIterable, Identifiable
     }
 }
 
+/// Non-medical preferences explicitly selected for this plan. No raw
+/// HealthKit metrics, injury notes or inferred readiness are persisted here.
+struct ATHLTHSavedCoachPlanPreferences: Codable, Hashable {
+    var outcomes: [String]
+    var primaryOutcome: String?
+    var activityWeights: [String: Int]
+    var experience: String?
+    var automaticFrequency: Bool
+    var automaticDuration: Bool
+    var requestedSessionMinutes: Int?
+    var varyWeeks: Bool
+    var locations: [String]
+    var outdoorSharePercent: Int?
+    var equipment: [String]
+    var unavailableEquipment: [String]
+    var extraRecovery: Bool
+    var reportedWeeklySessions: Int?
+}
+
 struct TrainingPlanBuilderProfile: Codable, Hashable {
     var mode: TrainingPlanBuilderMode
     var primaryFocus: TrainingPlanFocus?
@@ -1552,6 +1577,7 @@ struct TrainingPlanBuilderProfile: Codable, Hashable {
     var priorityMuscles: [String] = []
     var equipmentContext: String? = nil
     var weeklyTimeBudgetMinutes: Int? = nil
+    var coachPreferences: ATHLTHSavedCoachPlanPreferences? = nil
 
     // Simple plans alternate these activities across all weeks, even if
     // there are fewer training days than selected activities. Old plans

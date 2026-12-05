@@ -85,7 +85,7 @@ struct ATHLTHTrainRecoveryAdviceView: View {
                     to: Calendar.current.startOfDay(for: start)
                 ), date >= today else { return [] }
                 return day.sessions.filter {
-                    $0.recoveryOriginalExercises != nil &&
+                    ($0.recoveryOriginalExercises != nil || $0.recoveryOriginalBlocks != nil) &&
                     !completedIDs.contains($0.id) &&
                     !skippedIDs.contains($0.id)
                 }
@@ -417,7 +417,7 @@ struct ATHLTHTrainRecoveryAdviceView: View {
             workoutID: workoutID,
             expectedVersion: pendingVersion,
             energy: pendingEnergy,
-            readiness: pendingReadiness,
+            readiness: freshReadiness,
             healthWorkouts: health.workouts,
             strengthHistory: strength.workoutHistory
         )

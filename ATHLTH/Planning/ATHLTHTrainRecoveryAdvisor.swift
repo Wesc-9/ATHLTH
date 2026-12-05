@@ -90,7 +90,11 @@ enum ATHLTHTrainRecoveryAdvisor {
                 for workout in day.sessions where workout.kind == .strength {
                     guard !completedIDs.contains(workout.id),
                           !skippedIDs.contains(workout.id),
-                          workout.recoveryAdjustedAt == nil else { continue }
+                          workout.recoveryAdjustedAt == nil, workout.cancelledAt == nil,
+                          !workout.isExplicitRestDay, workout.trainTogetherMode == nil,
+                          workout.scheduledStart.map({ calendar.startOfDay(for: $0) >= today }) ?? true,
+                          ATHLTHTrainingPlanSchedule.contains(date, start: start, end: plan.endDate,
+                              weekCount: plan.weeks.count, calendar: calendar) else { continue }
                     guard let adapted = lighterStrengthSession(workout) else { continue }
                     let beforeSets = workingSets(in: workout)
                     let afterSets = workingSets(in: adapted)
@@ -117,8 +121,27 @@ enum ATHLTHTrainRecoveryAdvisor {
     /// claim. Reduce working sets ~25%, preserving at least one, and reduce
     /// positive prescribed working loads by 10% (rounded to nearest 0.5 kg).
     static func lighterStrengthSession(_ original: PlannedSession) -> PlannedSession? {
-        guard original.kind == .strength,
+        guard original.kind == .strength, original.cancelledAt == nil,
+              !original.isExplicitRestDay, original.trainTogetherMode == nil,
               original.recoveryAdjustedAt == nil else { return nil }
+        if let source = original.workoutBlocks, !source.isEmpty {
+            // Preserve exact recipe and metadata; use the existing shared
+            // native progression rule, not a second set/round calculator.
+            guard original.exercises.isEmpty,
+                  let result = TrainingBlockProgressionEngine.adjustedRecipe(original, weekOffset: 0,
+                      rule: TrainingBlockProgressionRule(kind: .recovery,
+                          recoveryVolumeFactor: 0.75, recoveryWeightFactor: 0.9)),
+                  let adjusted = result.workout.workoutBlocks else { return nil }
+            var proposed = original
+            proposed.workoutBlocks = adjusted
+            proposed.durationMinutes = result.workout.durationMinutes
+            proposed.recoveryOriginalBlocks = source
+            proposed.recoveryAdjustedBlocks = adjusted
+            proposed.recoveryOriginalDurationMinutes = original.durationMinutes
+            proposed.recoveryAdjustedDurationMinutes = proposed.durationMinutes
+            proposed.recoveryAdjustedAt = Date()
+            return proposed
+        }
         var proposed = original
         for index in proposed.exercises.indices {
             var exercise = proposed.exercises[index]
@@ -170,8 +193,46 @@ enum ATHLTHTrainRecoveryAdvisor {
         return proposed
     }
 
+    /// Exact reversal, only while the approved prescription remains unchanged.
+    static func restoringOriginal(_ workout: PlannedSession) -> PlannedSession? {
+        guard workout.recoveryAdjustedAt != nil, workout.cancelledAt == nil,
+              workout.trainTogetherMode == nil else { return nil }
+        var restored = workout
+        if let original = workout.recoveryOriginalBlocks, let adjusted = workout.recoveryAdjustedBlocks {
+            guard workout.workoutBlocks == adjusted,
+                  workout.durationMinutes == workout.recoveryAdjustedDurationMinutes,
+                  workout.exercises.isEmpty else { return nil }
+            restored.workoutBlocks = original
+            restored.durationMinutes = workout.recoveryOriginalDurationMinutes
+        } else {
+            guard workout.workoutBlocks?.isEmpty != false,
+                  let original = workout.recoveryOriginalExercises,
+                  let adjusted = workout.recoveryAdjustedExercises,
+                  workout.exercises == adjusted else { return nil }
+            restored.exercises = original
+        }
+        restored.recoveryOriginalBlocks = nil
+        restored.recoveryAdjustedBlocks = nil
+        restored.recoveryOriginalDurationMinutes = nil
+        restored.recoveryAdjustedDurationMinutes = nil
+        restored.recoveryOriginalExercises = nil
+        restored.recoveryAdjustedExercises = nil
+        restored.recoveryAdjustedAt = nil
+        return restored
+    }
+
     static func workingSets(in session: PlannedSession) -> Int {
-        session.exercises.reduce(0) { partial, exercise in
+        if let blocks = session.workoutBlocks, !blocks.isEmpty {
+            return blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }.reduce(0) { total, block in
+                if block.groupKind == .circuit || block.groupKind == .superset {
+                    return total + max(0, block.groupRounds ?? 1)
+                }
+                guard block.groupKind == nil, block.individualSetTargets?.isEmpty != false,
+                      (block.repetitions ?? 0) > 0 else { return total }
+                return total + max(0, block.setCount ?? 1)
+            }
+        }
+        return session.exercises.reduce(0) { partial, exercise in
             partial + (exercise.hasIndividualSetTargets
                 ? exercise.resolvedSetTargets.filter {
                     $0.isWarmUp != true && $0.setType != .warmUp
@@ -181,6 +242,10 @@ enum ATHLTHTrainRecoveryAdvisor {
     }
 
     static func peakWorkingLoad(in session: PlannedSession) -> Double? {
+        if let blocks = session.workoutBlocks, !blocks.isEmpty {
+            return blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
+                .compactMap(\.targetWeightKilograms).filter { $0.isFinite && $0 > 0 }.max()
+        }
         let loads = session.exercises.flatMap { exercise -> [Double] in
             guard exercise.resolvedLoadKind == .weightKilograms else { return [] }
             if exercise.hasIndividualSetTargets {

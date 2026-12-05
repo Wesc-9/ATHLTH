@@ -4513,8 +4513,36 @@ struct AIProgramBuilderView: View {
             exerciseLibrary: exerciseLibrary.allExercises
         )
 
-        if mode == .generate && isStandaloneCoachJourney && planHasTargetDate {
-            generated.endDate = Calendar.current.startOfDay(for: planTargetDate)
+        if mode == .generate && isStandaloneCoachJourney {
+            if planHasTargetDate { generated.endDate = Calendar.current.startOfDay(for: planTargetDate) }
+            let weights = standaloneIntake.sharedModeWeights
+            let priority = primaryPlanOutcome ?? (standaloneIntake.outcomes.count == 1 ? standaloneIntake.outcomes.first : nil)
+            let goal: TrainingPlanGoalType? = priority == .stronger ? .getStronger :
+                priority == .buildMuscle ? .buildMuscle :
+                priority == nil ? nil : .improveFitness
+            let kinds = Set(generated.weeks.flatMap(\.days).flatMap(\.sessions).map(\.kind))
+            let focus: TrainingPlanFocus = kinds == [.strength] ? (goal == .buildMuscle ? .hypertrophy : .strength) :
+                kinds == [.running] ? .running : kinds.contains(.strength) && kinds.contains(.running) ? .hybrid : .generalFitness
+            let sessions = generated.weeks.map { $0.days.flatMap(\.sessions).count }.max() ?? 0
+            var profile = TrainingPlanBuilderProfile(mode: .basic, primaryFocus: focus,
+                goal: goal, sessionsPerWeek: sessions, preferredDayIndexes: availableDays.sorted(),
+                priorityMuscles: standaloneIntake.muscleGroups.sorted())
+            profile.coachPreferences = ATHLTHSavedCoachPlanPreferences(
+                outcomes: standaloneIntake.outcomes.map(\.rawValue).sorted(),
+                primaryOutcome: primaryPlanOutcome?.rawValue,
+                activityWeights: Dictionary(uniqueKeysWithValues: weights.map { ($0.key.rawValue, $0.value) }),
+                experience: standaloneIntake.experience?.rawValue,
+                automaticFrequency: standaloneIntake.coachChoosesFrequency,
+                automaticDuration: standaloneIntake.coachChoosesDuration,
+                requestedSessionMinutes: standaloneIntake.coachChoosesDuration ? nil : standaloneIntake.sessionDurationMinutes,
+                varyWeeks: standaloneIntake.varyWeeks,
+                locations: standaloneIntake.locations.map(\.rawValue).sorted(),
+                outdoorSharePercent: standaloneIntake.outdoorSharePercent,
+                equipment: standaloneIntake.equipment.sorted(),
+                unavailableEquipment: standaloneIntake.unavailableEquipment.sorted(),
+                extraRecovery: planExtraRecovery,
+                reportedWeeklySessions: confirmsCurrentWeeklySessions ? currentSessionsPerWeek : nil)
+            generated.builderProfile = profile
         }
 
         if mode == .generate,
@@ -4531,7 +4559,9 @@ struct AIProgramBuilderView: View {
         if mode == .generate, let seed {
             // Keep all setup details from the first wizard, including
             // Advanced mode, per-day commitments and selected visibility.
+            let coachPreferences = generated.builderProfile?.coachPreferences
             seed.applyWizardMetadata(to: &generated)
+            if let coachPreferences { generated.builderProfile?.coachPreferences = coachPreferences }
             ATHLTHPlanStructuredWorkoutBlueprint.apply(
                 seed.builderProfile?.mode == .advanced
                     ? seed.structuredWorkoutsByDay : [:],

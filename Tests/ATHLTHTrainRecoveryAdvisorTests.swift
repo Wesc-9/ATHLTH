@@ -85,6 +85,30 @@ final class ATHLTHTrainRecoveryAdvisorTests: XCTestCase {
         XCTAssertTrue(proposals.isEmpty)
     }
 
+    func testNativeRecoveryUsesCanonicalRecipeAndExactUndo() throws {
+        var workout = makeSession()
+        workout.exercises = []
+        let warmup = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Warmup",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 300,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
+        var block = WorkoutTemplateBlock(sequence: 2, kind: .exercise, title: "Squat",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 8, durationSeconds: nil,
+            targetWeightKilograms: 80, loadNote: nil, notes: nil, phase: .main)
+        block.setCount = 4
+        block.restBetweenSetsSeconds = 120
+        workout.workoutBlocks = [warmup, block]
+        let lighter = try XCTUnwrap(ATHLTHTrainRecoveryAdvisor.lighterStrengthSession(workout))
+        XCTAssertEqual(lighter.workoutBlocks?.first, warmup)
+        XCTAssertEqual(lighter.workoutBlocks?[1].targetWeightKilograms, 72)
+        XCTAssertEqual(ATHLTHTrainRecoveryAdvisor.workingSets(in: lighter), 3)
+        XCTAssertEqual(ATHLTHTrainRecoveryAdvisor.restoringOriginal(lighter), workout)
+        var manual = lighter
+        manual.workoutBlocks?[1].repetitions = 9
+        XCTAssertNil(ATHLTHTrainRecoveryAdvisor.restoringOriginal(manual))
+        let decoded = try JSONDecoder().decode(PlannedSession.self, from: JSONEncoder().encode(lighter))
+        XCTAssertEqual(ATHLTHTrainRecoveryAdvisor.restoringOriginal(decoded), workout)
+    }
+
     func testManualLowEnergySuggestsFutureStrengthWorkout() throws {
         let source = plan()
         let result = ATHLTHTrainRecoveryAdvisor.proposals(

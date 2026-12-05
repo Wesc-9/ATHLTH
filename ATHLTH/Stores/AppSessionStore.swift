@@ -3931,14 +3931,7 @@ final class AppSessionStore: ObservableObject {
                     value: weekIndex * 7 + day.dayIndex - 1,
                     to: Calendar.current.startOfDay(for: start)
                 ), scheduled >= today else { continue }
-                var workout = day.sessions[workoutIndex]
-                guard let original = workout.recoveryOriginalExercises,
-                      let adjusted = workout.recoveryAdjustedExercises,
-                      workout.exercises == adjusted else { return false }
-                workout.exercises = original
-                workout.recoveryOriginalExercises = nil
-                workout.recoveryAdjustedExercises = nil
-                workout.recoveryAdjustedAt = nil
+                guard let workout = ATHLTHTrainRecoveryAdvisor.restoringOriginal(day.sessions[workoutIndex]) else { return false }
                 plan.weeks[weekIndex].days[dayIndex]
                     .sessions[workoutIndex] = workout
                 plan.version += 1
