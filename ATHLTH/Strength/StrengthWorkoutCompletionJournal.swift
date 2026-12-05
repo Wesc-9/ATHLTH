@@ -16,9 +16,15 @@ enum StrengthWorkoutCompletionJournal {
         )
     }
 
+    private static func isValidCompletion(_ workout: StrengthWorkoutLog) -> Bool {
+        guard let endedAt = workout.endedAt else { return false }
+        return workout.startedAt.timeIntervalSinceReferenceDate.isFinite &&
+            endedAt.timeIntervalSinceReferenceDate.isFinite &&
+            endedAt >= workout.startedAt
+    }
+
     static func save(_ workout: StrengthWorkoutLog, userID: UUID) throws {
-        guard let endedAt = workout.endedAt,
-              endedAt >= workout.startedAt else {
+        guard isValidCompletion(workout), let endedAt = workout.endedAt else {
             throw CocoaError(.fileWriteInvalidFileName)
         }
         // Preserve the newest completed workout when async finish callbacks
@@ -45,8 +51,7 @@ enum StrengthWorkoutCompletionJournal {
               let workout = try? JSONDecoder().decode(
                   StrengthWorkoutLog.self, from: data
               ),
-              let endedAt = workout.endedAt,
-              endedAt >= workout.startedAt else { return nil }
+              isValidCompletion(workout) else { return nil }
         return workout
     }
 

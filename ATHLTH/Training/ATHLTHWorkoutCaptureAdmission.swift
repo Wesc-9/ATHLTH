@@ -188,7 +188,8 @@ enum ATHLTHWorkoutCaptureAdmission {
     /// support for a mixed scripted Watch session.
     static func watchKind(for workout: PlannedSession) -> WatchWorkoutKind? {
         let category = ATHLTHUnifiedActivityProfile.executionCategory(for: workout)
-        guard category != "hybrid",
+        guard !workout.isExplicitRestDay,
+              category != "hybrid",
               !workout.resolvedWorkoutBlocks.contains(where: {
                   $0.kind == .note
               }) else { return nil }
@@ -275,6 +276,9 @@ enum ATHLTHWorkoutCaptureAdmission {
     static func requireSupportedStrengthCapture(
         for workout: PlannedSession
     ) throws {
+        guard !workout.isExplicitRestDay else {
+            throw Rejection.requiresDedicatedActivityCapture
+        }
         let blocks = workout.resolvedWorkoutBlocks
         let hasOtherActivity = blocks.contains {
             ATHLTHWorkoutActivityTagPolicy.activity(for: $0) != nil

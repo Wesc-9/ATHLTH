@@ -79,6 +79,12 @@ enum ATHLTHPlanDraftValidator {
                         issues.append("invalid_pace")
                     }
                     if requireExecutableWorkouts {
+                        // Native user-edited recipes are authoritative; the
+                        // compact AI copy may be stale. Validate raw generated
+                        // steps before conversion can drop malformed targets.
+                        if workout.authoredWorkout == nil {
+                            issues.append(contentsOf: generatedStepIssues(workout))
+                        }
                         let authored = workout.authoredWorkout?.resolvedWorkoutBlocks ?? []
                         issues.append(contentsOf: nativeBlockIssues(authored))
                         let isStrength = workout.kind == "strength"
@@ -156,6 +162,43 @@ enum ATHLTHPlanDraftValidator {
             }
         }
 
+        return Array(Set(issues)).sorted()
+    }
+
+    /// The compact model response is not a trusted execution recipe.
+    /// Match the conversion limits so approval cannot silently lose steps
+    /// or turn malformed prescriptions into open-ended activities.
+    static func generatedStepIssues(_ workout: AIProgramDraftSession) -> [String] {
+        let steps = workout.blocks ?? []
+        var issues: [String] = []
+        if steps.count > 100 { issues.append("too_many_ai_blocks") }
+        let cardio = workout.kind == "running" || workout.kind == "walking"
+        for step in steps {
+            guard let kind = WorkoutTemplateBlockKind(rawValue: step.kind),
+                  WorkoutPhaseKind(rawValue: step.phase) != nil,
+                  !step.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                issues.append("invalid_ai_step")
+                continue
+            }
+            if cardio && kind != .run && kind != .rest && kind != .note {
+                issues.append("incompatible_ai_step")
+            }
+            if step.durationSeconds.map({ !$0.isFinite || $0 <= 0 || $0 > 21600 }) == true ||
+                step.distanceMeters.map({ !$0.isFinite || $0 <= 0 }) == true ||
+                step.repetitions.map({ !(1...100).contains($0) }) == true ||
+                step.targetPaceSecondsPerKilometer.map({ !$0.isFinite || !(120...1200).contains($0) }) == true ||
+                step.treadmillInclinePercent.map({ !$0.isFinite || !(0...20).contains($0) }) == true ||
+                step.targetHeartRateZone.map({ !(1...5).contains($0) }) == true ||
+                step.targetEffortRPE.map({ !(1...10).contains($0) }) == true {
+                issues.append("invalid_ai_step_target")
+            }
+            if kind == .run && step.durationSeconds == nil && step.distanceMeters == nil {
+                issues.append("ai_run_missing_target")
+            }
+            if kind == .exercise && (step.repetitions ?? 0) <= 0 && (step.durationSeconds ?? 0) <= 0 {
+                issues.append("ai_exercise_missing_target")
+            }
+        }
         return Array(Set(issues)).sorted()
     }
 

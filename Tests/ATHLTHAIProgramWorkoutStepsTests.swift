@@ -68,6 +68,31 @@ final class ATHLTHAIProgramWorkoutStepsTests: XCTestCase {
         XCTAssertEqual(runBlocks.first?.targetPaceSecondsPerKilometer, 360)
     }
 
+    func testStrictApprovalRejectsMalformedStepsBeforeLossyConversion() {
+        let invalid = session(blocks: [
+            step("Impossible", kind: "run", phase: "main", seconds: -40, pace: 0, incline: 99),
+            step("Unknown phase", kind: "run", phase: "invented", seconds: 240),
+            step("Strength", kind: "exercise", phase: "main", seconds: 120)
+        ])
+        let draft = AIProgramDraft(title: "Coach", summary: "", weeks: [
+            AIProgramDraftWeek(weekNumber: 1, title: "Week 1", days: [
+                AIProgramDraftDay(dayIndex: 1, title: "Monday", sessions: [invalid])
+            ])
+        ])
+        let issues = ATHLTHPlanDraftValidator.issues(in: draft, requireExecutableWorkouts: true)
+        XCTAssertTrue(issues.contains("invalid_ai_step_target"))
+        XCTAssertTrue(issues.contains("invalid_ai_step"))
+        XCTAssertTrue(issues.contains("incompatible_ai_step"))
+    }
+
+    func testValidChronologicalStepsPassAndOversizedRecipesAreRejected() {
+        let valid = step("Interval", kind: "run", phase: "main", seconds: 240, pace: 270)
+        XCTAssertTrue(ATHLTHPlanDraftValidator.generatedStepIssues(session(blocks: [valid])).isEmpty)
+        XCTAssertTrue(ATHLTHPlanDraftValidator.generatedStepIssues(
+            session(blocks: Array(repeating: valid, count: 101))
+        ).contains("too_many_ai_blocks"))
+    }
+
     func testInvalidAIStepDoesNotBecomeWorkoutExecutionTarget() {
         let invalid = step("Impossible", kind: "run", phase: "main",
                            seconds: -40, pace: 0, incline: 99)

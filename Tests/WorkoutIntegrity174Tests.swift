@@ -109,6 +109,25 @@ final class WorkoutIntegrity174Tests: XCTestCase {
         XCTAssertEqual(PhoneWorkoutCompletionJournal.read(userID: owner)?.id, completed.id)
     }
 
+    func testInvalidElapsedTimeCannotReplaceDurablePhoneCompletion() throws {
+        let owner = UUID()
+        defer { PhoneWorkoutCompletionJournal.remove(userID: owner) }
+        var original = treadmill()
+        original.end = start.addingTimeInterval(60)
+        original.accumulatedSeconds = 60
+        original.resumedAt = nil
+        try PhoneWorkoutCompletionJournal.save(original, userID: owner)
+        var malformed = original
+        malformed.id = UUID()
+        malformed.end = start.addingTimeInterval(120)
+        malformed.accumulatedSeconds = -10
+        XCTAssertThrowsError(try PhoneWorkoutCompletionJournal.save(malformed, userID: owner))
+        XCTAssertEqual(PhoneWorkoutCompletionJournal.read(userID: owner)?.id, original.id)
+        malformed.accumulatedSeconds = .infinity
+        XCTAssertThrowsError(try PhoneWorkoutCompletionJournal.save(malformed, userID: owner))
+        XCTAssertEqual(PhoneWorkoutCompletionJournal.read(userID: owner)?.id, original.id)
+    }
+
     @MainActor
     func testCompletionSummariesAreIsolatedAcrossAccountsLogoutAndDeletion() {
         let suite = "workout-completion-test-" + UUID().uuidString

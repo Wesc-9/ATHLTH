@@ -12,9 +12,17 @@ enum PhoneWorkoutCompletionJournal {
         return directory.appendingPathComponent(userID.uuidString.lowercased() + ".json")
     }
 
+    private static func isValidCompletion(_ workout: PhoneWorkout) -> Bool {
+        guard let endedAt = workout.end else { return false }
+        return workout.start.timeIntervalSinceReferenceDate.isFinite &&
+            endedAt.timeIntervalSinceReferenceDate.isFinite &&
+            endedAt >= workout.start &&
+            workout.distanceMeters.isFinite && workout.distanceMeters >= 0 &&
+            workout.accumulatedSeconds.isFinite && workout.accumulatedSeconds >= 0
+    }
+
     static func save(_ workout: PhoneWorkout, userID: UUID) throws {
-        guard let endedAt = workout.end, endedAt >= workout.start,
-              workout.distanceMeters.isFinite, workout.distanceMeters >= 0 else {
+        guard isValidCompletion(workout), let endedAt = workout.end else {
             throw CocoaError(.fileWriteInapplicableStringEncoding)
         }
         // Late completion callbacks must not replace a newer durable receipt.
@@ -34,8 +42,7 @@ enum PhoneWorkoutCompletionJournal {
         guard let target = try? url(userID: userID),
               let data = try? Data(contentsOf: target),
               let workout = try? JSONDecoder().decode(PhoneWorkout.self, from: data),
-              let endedAt = workout.end,
-              endedAt >= workout.start else { return nil }
+              isValidCompletion(workout) else { return nil }
         return workout
     }
 
