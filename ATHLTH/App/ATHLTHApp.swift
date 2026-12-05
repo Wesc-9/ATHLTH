@@ -175,58 +175,7 @@ private struct ATHLTHSceneRootView: View {
                 // Keep the compatibility tab UI separate from the full
                 // production AppRootView. The smoke suite must render
                 // the real tab views, not the launch lifecycle graph.
-                Group {
-                    if appSession.previewModeEnabled && !athlthIPadProductionRootSmoke {
-                        ATHLTHCompatibilityPreviewRootView()
-                    } else {
-                        AppRootView()
-                    }
-                }
-                .environmentObject(health)
-                .environmentObject(exerciseLibrary)
-                .environmentObject(runningWorkoutLibrary)
-                .environmentObject(appSession)
-                .environmentObject(settings)
-                .environmentObject(strengthWorkout)
-                .environmentObject(goals)
-                .environmentObject(goalAccountSync)
-                .environmentObject(trainingBackups)
-                .environmentObject(studioPlanSync)
-                .environmentObject(audioCoachAccountSync)
-                .environmentObject(strengthAccountSync)
-                .environmentObject(phoneWorkout)
-                .environmentObject(profileGear)
-                .environmentObject(pets)
-                .environmentObject(notifications)
-                .environmentObject(workoutCompletion)
-                .environmentObject(calendarSync)
-                .environmentObject(tournamentCalendar)
-                .environmentObject(challengeStore)
-                .environmentObject(social)
-                .environmentObject(realtimeSocial)
-                .environmentObject(messaging)
-                .environmentObject(communityEvents)
-                .environmentObject(officialWeeklyChallenges)
-                .environmentObject(communityGroups)
-                .environmentObject(routeDiscovery)
-                .environmentObject(publicTrailDiscovery)
-                .environmentObject(workoutPlaceCheckIns)
-                .environmentObject(libraryFavorites)
-                .environmentObject(libraryRecents)
-                .environmentObject(trophies)
-                .environmentObject(profileRecords)
-                .environmentObject(spotifyPlayback)
-                .environmentObject(homeAssistant)
-                .environmentObject(watchConnection)
-                .environmentObject(workoutMirroring)
-                .environmentObject(ghostRace)
-                .environmentObject(subscriptionStore)
-                .environmentObject(subscriptionBackend)
-                .environmentObject(accountService)
-                .environmentObject(deviceRelay)
-                // Also inject into the iPad compatibility and smoke-test
-                // roots, not only the signed-in AppRoot lifecycle.
-                .environmentObject(ATHLTHCrossDeviceWorkoutStore.shared)
+                signedInSceneContent
                 .environment(
                     \.locale,
                     settings.interfaceLocale
@@ -275,8 +224,94 @@ private struct ATHLTHSceneRootView: View {
         }
     }
 
-    private var sceneLifecycle: some View {
-        sceneContent
+    // Bound the generic environment graph at fixed intervals; opaque
+    // return types alone do not cap runtime metadata instantiation.
+    @inline(never)
+    private var signedInSceneContent: AnyView {
+        let root: AnyView
+        if appSession.previewModeEnabled && !athlthProductionRootSmoke {
+            root = AnyView(ATHLTHCompatibilityPreviewRootView())
+        } else {
+            root = AnyView(AppRootView())
+        }
+        return sceneEnvironment6(sceneEnvironment5(sceneEnvironment4(sceneEnvironment3(sceneEnvironment2(sceneEnvironment1(root))))))
+    }
+
+    @inline(never)
+    private func sceneEnvironment1(_ content: AnyView) -> AnyView {
+        AnyView(content
+            .environmentObject(health)
+            .environmentObject(exerciseLibrary)
+            .environmentObject(runningWorkoutLibrary)
+            .environmentObject(appSession)
+            .environmentObject(settings)
+            .environmentObject(strengthWorkout)
+            .environmentObject(goals)
+            .environmentObject(goalAccountSync))
+    }
+
+    @inline(never)
+    private func sceneEnvironment2(_ content: AnyView) -> AnyView {
+        AnyView(content
+            .environmentObject(trainingBackups)
+            .environmentObject(studioPlanSync)
+            .environmentObject(audioCoachAccountSync)
+            .environmentObject(strengthAccountSync)
+            .environmentObject(phoneWorkout)
+            .environmentObject(profileGear)
+            .environmentObject(pets)
+            .environmentObject(notifications))
+    }
+
+    @inline(never)
+    private func sceneEnvironment3(_ content: AnyView) -> AnyView {
+        AnyView(content
+            .environmentObject(workoutCompletion)
+            .environmentObject(calendarSync)
+            .environmentObject(tournamentCalendar)
+            .environmentObject(challengeStore)
+            .environmentObject(social)
+            .environmentObject(realtimeSocial)
+            .environmentObject(messaging)
+            .environmentObject(communityEvents))
+    }
+
+    @inline(never)
+    private func sceneEnvironment4(_ content: AnyView) -> AnyView {
+        AnyView(content
+            .environmentObject(officialWeeklyChallenges)
+            .environmentObject(communityGroups)
+            .environmentObject(routeDiscovery)
+            .environmentObject(publicTrailDiscovery)
+            .environmentObject(workoutPlaceCheckIns)
+            .environmentObject(libraryFavorites)
+            .environmentObject(libraryRecents)
+            .environmentObject(trophies))
+    }
+
+    @inline(never)
+    private func sceneEnvironment5(_ content: AnyView) -> AnyView {
+        AnyView(content
+            .environmentObject(profileRecords)
+            .environmentObject(spotifyPlayback)
+            .environmentObject(homeAssistant)
+            .environmentObject(watchConnection)
+            .environmentObject(workoutMirroring)
+            .environmentObject(ghostRace)
+            .environmentObject(subscriptionStore)
+            .environmentObject(subscriptionBackend))
+    }
+
+    @inline(never)
+    private func sceneEnvironment6(_ content: AnyView) -> AnyView {
+        AnyView(content
+            .environmentObject(accountService)
+            .environmentObject(deviceRelay)
+            .environmentObject(ATHLTHCrossDeviceWorkoutStore.shared))
+    }
+
+    private var sceneLifecycle: AnyView {
+        AnyView(sceneContent
         .background {
             ATHLTHAppLockBridge(
                 owner: appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil,
@@ -355,11 +390,11 @@ private struct ATHLTHSceneRootView: View {
                 notifications.scheduleAccountSync()
                 Task { await messaging.refreshPreferences() }
             }
-        }
+        })
     }
 
-    private var scenePreferences: some View {
-        sceneLifecycle
+    private var scenePreferences: AnyView {
+        AnyView(sceneLifecycle
         .onChange(of: settings.workoutSetupPreference) { _, _ in
             guard appSession.signedIn, !appSession.previewModeEnabled else { return }
             watchConnection.sendAccountIdentity(appSession.profile.userID, workoutSetupMode: settings.workoutSetupPreference.rawValue)
@@ -395,11 +430,11 @@ private struct ATHLTHSceneRootView: View {
                     watchConnection.sendPetCatalog(catalog)
                 }
             }
-        }
+        })
     }
 
-    private var sceneAccount: some View {
-        scenePreferences
+    private var sceneAccount: AnyView {
+        AnyView(scenePreferences
         .onChange(of: appSession.signedIn) { _, signedIn in
             if signedIn, !appSession.previewModeEnabled {
                 settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID, preserveLegacy: appSession.onboardingCompleted)
@@ -455,11 +490,11 @@ private struct ATHLTHSceneRootView: View {
                     )
                 }
             }
-        }
+        })
     }
 
-    private var sceneSync: some View {
-        sceneAccount
+    private var sceneSync: AnyView {
+        AnyView(sceneAccount
         .task(id: "\(appSession.profile.userID)-\(appSession.signedIn)-\(scenePhase == .active)") {
             guard appSession.signedIn, scenePhase == .active else { return }
             while !Task.isCancelled {
@@ -490,11 +525,11 @@ private struct ATHLTHSceneRootView: View {
                 session: appSession, strength: strengthWorkout
             )
             scheduleProfileRecordSummaryPublish()
-        }
+        })
     }
 
-    private var sceneConnectivity: some View {
-        sceneSync
+    private var sceneConnectivity: AnyView {
+        AnyView(sceneSync
         .onChange(of: appSession.profile.userID) { _, _ in
             if appSession.signedIn, !appSession.previewModeEnabled {
                 settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID, preserveLegacy: appSession.onboardingCompleted)
@@ -543,7 +578,7 @@ private struct ATHLTHSceneRootView: View {
             Task {
                 await trainingBackups.backUp(userID: accountID)
             }
-        }
+        })
     }
 
     /// Store editable training data locally (AppSessionStore) and prepare
@@ -1044,9 +1079,10 @@ private var athlthCoachRenderingSmoke: Bool {
     #endif
 }
 
-private var athlthIPadProductionRootSmoke: Bool {
+private var athlthProductionRootSmoke: Bool {
     #if targetEnvironment(simulator)
-    return ProcessInfo.processInfo.arguments.contains("--athlth-ipad-production-root-smoke")
+    return ProcessInfo.processInfo.arguments.contains("--athlth-ipad-production-root-smoke") ||
+        ProcessInfo.processInfo.arguments.contains("--athlth-iphone-production-root-smoke")
     #else
     return false
     #endif
@@ -1130,7 +1166,7 @@ private struct ATHLTHStudioStartupHost: View {
             case .studio:
                 ATHLTHiPadStudioRootView(resetNavigationOnLaunch: resetNavigationOnLaunch)
                     .onAppear {
-                        if athlthIPadProductionRootSmoke {
+                        if athlthProductionRootSmoke {
                             Logger(subsystem: "com.wesc9.athlth", category: "iPadSmoke")
                                 .notice("ATHLTH production iPad Studio root appeared")
                         }
@@ -2043,9 +2079,17 @@ struct AppRootView: View {
     private var lifecycleRootContent: AnyView {
         AnyView(
                 Group {
-            if appSession.previewModeEnabled && athlthIPadProductionRootSmoke {
+            if appSession.previewModeEnabled && athlthProductionRootSmoke {
                 if startupAuthenticationResolved {
-                    AnyView(ATHLTHStudioStartupHost().environmentObject(ipadLiveScene))
+                    if ATHLTHDeviceRole.isIPad {
+                        AnyView(ATHLTHStudioStartupHost().environmentObject(ipadLiveScene))
+                    } else {
+                        AnyView(ProductRootTabView()
+                            .onAppear {
+                                Logger(subsystem: "com.wesc9.athlth", category: "iPhoneSmoke")
+                                    .notice("ATHLTH production iPhone root appeared")
+                            })
+                    }
                 } else {
                     ATHLTHLaunchGateView()
                 }
@@ -3437,7 +3481,7 @@ struct AppRootView: View {
 
     @ViewBuilder
     private var lifecycleContent: some View {
-        if appSession.previewModeEnabled && athlthIPadProductionRootSmoke {
+        if appSession.previewModeEnabled && athlthProductionRootSmoke {
             lifecycleAccountContent
         } else if appSession.previewModeEnabled {
             // CI compatibility renders should exercise the requested product
@@ -3462,7 +3506,7 @@ struct AppRootView: View {
 
     @ViewBuilder
     var body: some View {
-        if appSession.previewModeEnabled && !athlthIPadProductionRootSmoke {
+        if appSession.previewModeEnabled && !athlthProductionRootSmoke {
             // Keep compatibility previews isolated from the production
             // lifecycle's sheets, tasks, observers and overlays. Those
             // modifiers can starve the first tab frame on compact iPhones.
@@ -3472,8 +3516,8 @@ struct AppRootView: View {
         }
     }
 
-    private var productionRootContent: some View {
-        lifecycleContent
+    private var productionRootContent: AnyView {
+        AnyView(lifecycleContent
         // Reconcile account entitlements after foregrounding iPhone or iPad.
         // A manual ATHLTH+ grant/revocation must not require a reinstall,
         // logout, purchase, or a user-initiated sync.
@@ -3692,7 +3736,7 @@ struct AppRootView: View {
             }
         } message: {
             Text(authCallbackError ?? "Authentication could not be completed.")
-        }
+        })
     }
 
 
@@ -3783,13 +3827,12 @@ struct AppRootView: View {
         let ready = appSession.restoreOfflineAccount(
             persistedAuthUserID: keychainUserID
         )
-        startupAuthenticationResolved = true
-
         // Older installs can have a local sign-in marker without a verified
         // profile cache. Show a recoverable prompt rather than loading
         // account-scoped content under a random ID.
         guard ready else {
             offlineAccountRecoveryNeeded = appSession.signedIn
+            startupAuthenticationResolved = true
             if appSession.signedIn {
                 Task { @MainActor in
                     do {
@@ -3806,6 +3849,7 @@ struct AppRootView: View {
         }
 
         offlineAccountRecoveryNeeded = false
+        startupAuthenticationResolved = true
         let expectedUserID = appSession.profile.userID
         // Online reconciliation is deliberately detached from the launch
         // gate. A timeout, airplane mode or transient server error must
