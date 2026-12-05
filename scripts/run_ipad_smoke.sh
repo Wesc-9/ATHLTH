@@ -284,36 +284,44 @@ PY
 # Exercise the production AppRootView and its real lifecycle modifier graph
 # with offline preview data before the isolated tab smoke checks. This
 # catches startup failures hidden by the compatibility-only root.
-PRODUCTION_OUTPUT=$(simctl_bounded "launch iPad production root" 65 launch "$UDID" com.wesc9.athlth \
-  --athlth-compatibility-preview --athlth-ipad-production-root-smoke --athlth-compatibility-tab=0 2>&1)
-echo "$PRODUCTION_OUTPUT"
-PRODUCTION_PID=$(echo "$PRODUCTION_OUTPUT" | awk -F': ' '/com\.wesc9\.athlth:/ {print $2}')
-sleep 8
-if [ -z "$PRODUCTION_PID" ] || ! kill -0 "$PRODUCTION_PID" 2>/dev/null; then
-  echo "::error::ATHLTH iPad production root exited before rendering."
-  exit 1
-fi
-validate_screen "production-root"
-if ! kill -0 "$PRODUCTION_PID" 2>/dev/null; then
-  echo "::error::ATHLTH iPad production root crashed after rendering."
-  exit 1
-fi
-# A screenshot of the launch gate or onboarding is not proof of Studio.
-PRODUCTION_LOG="$RUNNER_TEMP/athlth-ipad-production-root.log"
-simctl_bounded "verify production Studio appearance" 65 spawn "$UDID" log show --last 3m --style compact \
-  --predicate "processIdentifier == $PRODUCTION_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"iPadSmoke\"" > "$PRODUCTION_LOG" 2>&1
-if ! grep -Fq "ATHLTH production iPad Studio root appeared" "$PRODUCTION_LOG"; then
-  cat "$PRODUCTION_LOG"
-  echo "::error::The production iPad Studio root did not appear."
-  exit 1
-fi
-simctl_bounded "terminate iPad production root" 35 terminate "$UDID" com.wesc9.athlth || true
+DATA_CONTAINER=$(simctl_bounded "locate iPad data container" 35 get_app_container "$UDID" com.wesc9.athlth data)
+JOURNAL="$DATA_CONTAINER/Library/Application Support/athlth-studio-startup-journal.json"
+LAST_PRODUCTION_PID=0
+for ATTEMPT in 1 2 3; do
+  PRODUCTION_OUTPUT=$(simctl_bounded "launch iPad production root $ATTEMPT" 65 launch --terminate-running-process "$UDID" com.wesc9.athlth \
+    --athlth-compatibility-preview --athlth-ipad-production-root-smoke --athlth-compatibility-tab=0 2>&1)
+  echo "$PRODUCTION_OUTPUT"
+  PRODUCTION_PID=$(echo "$PRODUCTION_OUTPUT" | awk -F': ' '/com\.wesc9\.athlth:/ {print $2}')
+  test -n "$PRODUCTION_PID" && test "$PRODUCTION_PID" != "$LAST_PRODUCTION_PID"
+  LAST_PRODUCTION_PID="$PRODUCTION_PID"
+  sleep 12
+  if ! kill -0 "$PRODUCTION_PID" 2>/dev/null; then
+    echo "::error::ATHLTH iPad production root exited before rendering on attempt $ATTEMPT."
+    exit 1
+  fi
+  if [ "$ATTEMPT" = 1 ]; then
+    validate_screen "production-root"
+  else
+    validate_screen "production-root-$ATTEMPT"
+  fi
+  PRODUCTION_LOG="$RUNNER_TEMP/athlth-ipad-production-root-$ATTEMPT.log"
+  simctl_bounded "verify production Studio appearance" 65 spawn "$UDID" log show --last 3m --style compact \
+    --predicate "processIdentifier == $PRODUCTION_PID AND subsystem == \"com.wesc9.athlth\" AND (category == \"iPadSmoke\" OR category == \"StudioSmoke\")" > "$PRODUCTION_LOG" 2>&1
+  grep -Fq "ATHLTH production iPad Studio root appeared" "$PRODUCTION_LOG"
+  grep -Fq "Studio destination appeared: overview" "$PRODUCTION_LOG"
+  # The journal must be cleared by the actual stable-mount timer.
+  python3 - "$JOURNAL" <<'PY'
+import json, pathlib, sys
+journal = pathlib.Path(sys.argv[1])
+assert json.loads(journal.read_text())["incompleteLaunches"] == 0, "Studio did not reach the healthy launch checkpoint"
+PY
+  kill -0 "$PRODUCTION_PID"
+  simctl_bounded "terminate iPad production root" 35 terminate "$UDID" com.wesc9.athlth || true
+done
 
 # Verify the actual on-disk journal (not a flag that bypasses recovery).
 # Simulate two prior interrupted mounts without intentionally crashing or
 # touching a real user's account, and assert that the next launch recovers.
-DATA_CONTAINER=$(simctl_bounded "locate iPad data container" 35 get_app_container "$UDID" com.wesc9.athlth data)
-JOURNAL="$DATA_CONTAINER/Library/Application Support/athlth-studio-startup-journal.json"
 python3 - "$APP/Info.plist" "$JOURNAL" <<'PY'
 import json, pathlib, plistlib, sys
 with open(sys.argv[1], "rb") as f:
