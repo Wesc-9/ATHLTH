@@ -68,12 +68,14 @@ enum TrainingBlockProgressionEngine {
 
                 for workoutIndex in day.sessions.indices {
                     let old = day.sessions[workoutIndex]
-                    guard old.kind == .strength else { continue }
+                    guard old.kind == .strength,
+                          !old.isExplicitRestDay, old.cancelledAt == nil,
+                          old.trainTogetherMode == nil else { continue }
                     if protectedSessionIDs.contains(old.id) {
                         summary.protectedCompleted += 1
                         continue
                     }
-                    if date < today {
+                    if date < today || old.scheduledStart.map({ calendar.startOfDay(for: $0) < today }) == true {
                         summary.protectedPast += 1
                         continue
                     }
@@ -84,6 +86,14 @@ enum TrainingBlockProgressionEngine {
 
                     var workout = old
                     var exerciseChanges = 0
+                    if let recipe = old.workoutBlocks, !recipe.isEmpty {
+                        // The native timeline is authoritative. Never update
+                        // a parallel legacy array while leaving execution unchanged.
+                        if let edited = adjustedRecipe(old, weekOffset: relativeWeek, rule: rule) {
+                            workout = edited.workout
+                            exerciseChanges = edited.changed
+                        }
+                    } else {
                     for index in workout.exercises.indices {
                         let oldExercise = workout.exercises[index]
                         var updatedExercise = oldExercise
@@ -96,6 +106,8 @@ enum TrainingBlockProgressionEngine {
                             workout.exercises[index] = updatedExercise
                             exerciseChanges += 1
                         }
+                    }
+
                     }
 
                     guard exerciseChanges > 0 else {
@@ -121,6 +133,78 @@ enum TrainingBlockProgressionEngine {
                 Array(already.union(newIDs)).sorted { $0.uuidString < $1.uuidString }
         }
         return (result, summary)
+    }
+
+    /// Explicit athlete-selected block progression. Does not infer fitness.
+    /// Only ungrouped repetition prescriptions are increased; group formats
+    /// retain their protocol. Recovery may reduce an entire circuit round.
+    static func adjustedRecipe(_ original: PlannedSession, weekOffset: Int,
+                               rule: TrainingBlockProgressionRule) -> (workout: PlannedSession, changed: Int)? {
+        guard let source = original.workoutBlocks, !source.isEmpty,
+              original.kind == .strength, !original.isExplicitRestDay,
+              original.cancelledAt == nil, original.trainTogetherMode == nil,
+              original.recoveryAdjustedAt == nil,
+              original.routeID == nil, original.ghostTargetDurationSeconds == nil,
+              (0...51).contains(weekOffset),
+              rule.weightIncrementKilograms.isFinite, (0.01...20).contains(rule.weightIncrementKilograms),
+              (1...10).contains(rule.repetitionIncrement),
+              rule.recoveryVolumeFactor.isFinite, (0.25...1).contains(rule.recoveryVolumeFactor),
+              rule.recoveryWeightFactor.isFinite, (0.5...1).contains(rule.recoveryWeightFactor)
+        else { return nil }
+        var blocks = source
+        if rule.kind == .recovery {
+            let groups = Dictionary(grouping: source.filter { $0.groupID != nil }, by: \.groupID)
+            for (id, members) in groups {
+                guard let id, let first = members.first,
+                      first.groupKind == .circuit || first.groupKind == .superset,
+                      let rounds = first.groupRounds, (2...20).contains(rounds),
+                      members.allSatisfy({ $0.groupRounds == rounds && $0.groupKind == first.groupKind })
+                else { continue }
+                let reduced = max(2, Int((Double(rounds) * rule.recoveryVolumeFactor).rounded()))
+                for i in blocks.indices where blocks[i].groupID == id {
+                    blocks[i].groupRounds = min(rounds, reduced)
+                }
+            }
+        }
+        for i in blocks.indices {
+            let block = blocks[i]
+            guard block.kind == .exercise, block.resolvedPhase == .main,
+                  block.groupID == nil, block.groupKind == nil,
+                  block.individualSetTargets?.isEmpty != false,
+                  block.durationSeconds == nil,
+                  let reps = block.repetitions, (1...100).contains(reps),
+                  block.sourceLoadAlternativesKilograms?.isEmpty != false,
+                  block.compoundExerciseID == nil else { continue }
+            switch rule.kind {
+            case .weight:
+                guard weekOffset > 0, let weight = block.targetWeightKilograms,
+                      weight.isFinite, weight > 0 else { continue }
+                blocks[i].targetWeightKilograms = roundedWeight(weight + Double(weekOffset) * rule.weightIncrementKilograms)
+            case .repetitions:
+                guard weekOffset > 0 else { continue }
+                blocks[i].repetitions = min(100, reps + weekOffset * rule.repetitionIncrement)
+                // Preserve a declared rep range, rather than silently
+                // creating a target outside the athlete's chosen range.
+                if let maximum = block.targetRepetitionsMaximum {
+                    blocks[i].repetitions = min(maximum, blocks[i].repetitions ?? reps)
+                }
+            case .recovery:
+                if let count = block.setCount, (1...20).contains(count) {
+                    blocks[i].setCount = max(1, Int((Double(count) * rule.recoveryVolumeFactor).rounded()))
+                }
+                if let weight = block.targetWeightKilograms, weight.isFinite, weight > 0 {
+                    blocks[i].targetWeightKilograms = roundedWeight(weight * rule.recoveryWeightFactor)
+                }
+            }
+        }
+        let changed = zip(source, blocks).filter { $0.0.kind == .exercise && $0.0 != $0.1 }.count
+        guard changed > 0, ATHLTHPlanDraftValidator.nativeBlockIssues(blocks).isEmpty,
+              let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) else { return nil }
+        var edited = original
+        ATHLTHUnifiedWorkout.apply(blocks: blocks, title: original.title,
+            routeID: original.routeID, estimatedMinutes: Int(ceil(seconds / 60)), to: &edited)
+        guard edited.kind == original.kind else { return nil }
+        return (edited, changed)
     }
 
     private static func adjust(
@@ -212,7 +296,17 @@ enum TrainingBlockProgressionEngine {
     }
 
     private static func displayPrescription(_ workout: PlannedSession) -> String {
-        workout.exercises.map { exercise in
+        if let blocks = workout.workoutBlocks, !blocks.isEmpty {
+            return blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }.map { block in
+                let count = block.groupRounds ?? block.setCount ?? 1
+                let prefix = "\(block.title): \(count) " +
+                    (block.groupID == nil ? "sett" : "runder")
+                let reps = block.repetitions.map { "\($0) reps" }
+                let weight = block.targetWeightKilograms.map { "\($0.formatted()) kg" }
+                return prefix + [reps, weight].compactMap { $0 }.map { " · " + $0 }.joined()
+            }.joined(separator: " | ")
+        }
+        return workout.exercises.map { exercise in
             let prefix = "\(exercise.embeddedExercise.displayName): "
             if let targets = exercise.setTargets, !targets.isEmpty {
                 let details = targets.map { target -> String in
