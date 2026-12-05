@@ -211,6 +211,7 @@ jobs:
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testHomeLaunchPerformance \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testWorkoutStudioScrollingPerformance \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testWorkoutStudioRepeatedModalPresentation \
+            -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testChallengeEditorRepeatedPresentation \
             -only-testing:ATHLTHTests/ATHLTHStudioAdaptiveWorkspaceTests \
             test CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES
 
