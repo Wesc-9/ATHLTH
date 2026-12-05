@@ -366,7 +366,21 @@ enum ATHLTHSimpleWorkoutOutline {
         var cursor = 0
         while cursor < steps.count {
             let work = steps[cursor]
+            // A native strength format is one display item, never a series
+            // of unrelated exercises with a round pause attached to the last.
+            if let group = work.block.groupID, let kind = work.block.groupKind,
+               kind.isStrengthGroup {
+                let members = Array(steps.dropFirst(cursor).prefix { $0.block.groupID == group })
+                let recipe = members.map(\.block)
+                let rounds = max(1, work.block.groupRounds ?? 1)
+                result.append(Item(id: work.index, title: kind.title,
+                    detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(kind: kind, members: recipe),
+                    symbol: "repeat", repetitions: rounds, representedSteps: members.count))
+                cursor += members.count
+                continue
+            }
             let recovery = cursor + 1 < steps.count &&
+                steps[cursor + 1].block.groupID == work.block.groupID &&
                 isRecovery(steps[cursor + 1].block)
                 ? steps[cursor + 1] : nil
             let pairSize = recovery == nil ? 1 : 2
@@ -500,9 +514,11 @@ enum ATHLTHSimpleWorkoutOutline {
 /// not turn a single exercise into several Basic cards.
 enum ATHLTHBasicRunningExerciseOutline {
     static func items(
-        for blocks: [WorkoutTemplateBlock]
+        for blocks: [WorkoutTemplateBlock], workoutTitle: String? = nil,
+        maximumBPM: Double? = nil, includePace: Bool = false
     ) -> [ATHLTHSimpleWorkoutOutline.Item] {
-        let original = ATHLTHSimpleWorkoutOutline.stages(for: blocks)
+        let original = ATHLTHSimpleWorkoutOutline.stages(for: blocks,
+            workoutTitle: workoutTitle, maximumBPM: maximumBPM, includePace: includePace)
             .flatMap(\.items)
         let byStart = Dictionary(uniqueKeysWithValues: original.map { ($0.id, $0) })
         var result: [ATHLTHSimpleWorkoutOutline.Item] = []
@@ -511,7 +527,8 @@ enum ATHLTHBasicRunningExerciseOutline {
             var grouped = false
             for count in [8, 7] where cursor + count <= blocks.count {
                 let candidate = Array(blocks[cursor..<(cursor + count)])
-                guard candidate.enumerated().allSatisfy({ offset, block in
+                guard !candidate.contains(where: { $0.groupKind?.isStrengthGroup == true }),
+                      candidate.enumerated().allSatisfy({ offset, block in
                     offset.isMultiple(of: 2)
                         ? (block.kind == .run && !block.isRestOrActiveRecovery)
                         : block.isRestOrActiveRecovery
@@ -852,96 +869,76 @@ struct ATHLTHWorkoutRecipePreview: View {
     /// A quick understanding of WHAT to do, not 26 individual settings.
     /// Changing to Advanced shows the unchanged original step-by-step recipe.
     private var simpleOutline: some View {
-        let stages = ATHLTHSimpleWorkoutOutline.stages(for: normalizedBlocks, workoutTitle: configuredMaximumOnly ? title : nil, maximumBPM: configuredMaximumOnly ? maximumHeartRateBPM : nil)
-        return VStack(alignment: .leading, spacing: 11) {
-            if !stages.isEmpty {
+        let items = ATHLTHBasicRunningExerciseOutline.items(for: normalizedBlocks,
+            workoutTitle: configuredMaximumOnly ? title : nil,
+            maximumBPM: configuredMaximumOnly ? maximumHeartRateBPM : nil,
+            includePace: configuredMaximumOnly)
+        return VStack(alignment: .leading, spacing: 10) {
+            if !items.isEmpty {
                 Text(tr("This is your workout", "Dette skal du gjøre"))
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
             }
-
-            ForEach(stages) { stage in
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 9) {
-                        Image(systemName: stage.phase.symbol)
-                            .font(.system(size: 15, weight: .semibold))
+            ForEach(items) { item in
+                let portion = Array(normalizedBlocks.dropFirst(item.id).prefix(item.representedSteps))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 11) {
+                        Image(systemName: item.symbol)
+                            .font(.system(size: 17, weight: .medium))
                             .foregroundStyle(recipeTint)
-                            .frame(width: 34, height: 34)
-                            .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
-                        Text(stage.phase.title)
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            .frame(width: 38, height: 38)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 11))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(item.title).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                            if !item.detail.isEmpty {
+                                Text(item.detail).font(.caption)
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            }
+                        }
                         Spacer(minLength: 4)
-                        if let seconds = stage.plannedSeconds {
+                        if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: portion,
+                            defaultActivity: category == "walking" ? .walking : .running) {
                             Text(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds))
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                .monospacedDigit()
+                                .font(.caption.monospacedDigit()).foregroundStyle(recipeTint)
                         }
                     }
-
-                    ForEach(Array(stage.items.prefix(3))) { item in
-                        HStack(spacing: 9) {
-                            Image(systemName: item.symbol)
-                                .font(.system(size: 14))
-                                .foregroundStyle(recipeTint)
-                                .frame(width: 22)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(item.title)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                                if !item.detail.isEmpty {
-                                    Text(item.detail)
-                                        .font(.caption)
-                                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                }
-                                if configuredMaximumOnly, normalizedBlocks.indices.contains(item.id) {
-                                    let step = normalizedBlocks[item.id]
-                                    if let pace = step.targetPaceSecondsPerKilometer, pace.isFinite, (1...3600).contains(pace) {
-                                        let treadmill = step.isIndoor == true && step.treadmillInclinePercent != nil
-                                        let seconds = Int(pace.rounded())
-                                        Text(treadmill
-                                            ? tr("Speed", "Fart") + " · " + String(format: "%.1f km/t", 3600 / pace)
-                                            : tr("Pace", "Tempo") + " · " + String(format: "%d:%02d/km", seconds / 60, seconds % 60))
-                                            .font(.caption)
-                                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    if let first = portion.first, first.groupKind?.isStrengthGroup == true {
+                        Divider()
+                        ForEach(Array(portion.enumerated()), id: \.offset) { index, block in
+                            if !block.isRestOrActiveRecovery || index != portion.count - 1 || (first.groupRounds ?? 1) > 1 {
+                                let roundRest = block.isRestOrActiveRecovery && index == portion.count - 1 &&
+                                    (first.groupKind == .circuit || first.groupKind == .superset)
+                                HStack {
+                                    Image(systemName: block.isRestOrActiveRecovery ? "pause.circle" : block.kind.systemImage)
+                                        .foregroundStyle(recipeTint)
+                                    Text(roundRest ? tr("Rest between rounds", "Pause mellom rundene") : block.title)
+                                        .font(.caption.weight(.medium))
+                                    Spacer()
+                                    Text(block.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ??
+                                         block.repetitions.map { "\($0) reps" } ?? "")
+                                        .font(.caption.monospacedDigit())
+                                    if block.kind == .exercise {
+                                        Button { selectedExercise = block } label: {
+                                            Image(systemName: "info.circle").foregroundStyle(recipeTint)
+                                        }.buttonStyle(.plain)
                                     }
                                 }
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
                             }
-                            Spacer(minLength: 0)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityElement(children: .combine)
-                    }
-
-                    if stage.items.count > 3 {
-                        Text(tr(
-                            "\(stage.items.count - 3) more variations in Advanced",
-                            "\(stage.items.count - 3) flere varianter i Avansert"
-                        ))
-                        .font(.caption)
-                        .foregroundStyle(recipeTint)
+                    } else if let first = portion.first, first.kind == .exercise {
+                        Button(tr("Exercise details", "Øvelsesdetaljer")) { selectedExercise = first }
+                            .font(.caption.weight(.medium)).foregroundStyle(recipeTint)
+                            .buttonStyle(.plain)
                     }
                 }
-                .padding(15)
-                .athlthPlanCard(radius: 19)
-            }
-
-            if onUpdateBlock != nil && !stages.isEmpty {
-                Text(tr(
-                    "Need to change pace, rests or individual steps? Choose Advanced above.",
-                    "Vil du endre tempo, pauser eller enkeltdrag? Velg Avansert over."
-                ))
-                .font(.caption)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .padding(12)
+                .athlthPlanCard(radius: 17)
             }
         }
-        .accessibilityIdentifier("athlth-simple-workout-outline")
     }
 
-    /// Existing library recipes stay in their original warm-up/main/cool-down
-    /// phases. A phase opens to a compact exercise list, and each exercise can
-    /// open again to reveal rests and the editing action.
     private var expandableOutline: some View {
         let sections = ATHLTHWorkoutPhaseOutline.sections(for: normalizedBlocks)
         return LazyVStack(alignment: .leading, spacing: 12) {
