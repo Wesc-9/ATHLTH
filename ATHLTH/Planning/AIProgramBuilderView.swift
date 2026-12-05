@@ -436,38 +436,27 @@ struct AIProgramBuilderView: View {
     private var coachScrollSurface: some View {
         AnyView(ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
+                    // Do not expose the generic types of inactive journey
+                    // branches to the Swift runtime's tuple metadata.
                     if isStandaloneCoachJourney {
-                        standaloneCoachContent
+                        makeStandaloneCoachContent()
                     } else {
-                        coachHero
-                    }
-
-                    if !isStandaloneCoachJourney && seed != nil && mode == .generate {
-                        // The upstream wizard already collected duration,
-                        // goals, sessions and days. Never ask them twice.
-                        seededPlanSummary
-                        if preview == nil {
-                            seededCoachFineTuning
-                        }
-                        if let preview {
-                            previewSection(preview)
+                        AnyView(coachHero)
+                        if seed != nil && mode == .generate {
+                            AnyView(seededPlanSummary)
+                            if preview == nil {
+                                AnyView(seededCoachFineTuning)
+                            }
+                            makeCoachPreviewOrGenerate()
+                        } else if showingQuestions {
+                            AnyView(coachQuestions)
                         } else {
-                            generateCard
-                        }
-                    } else if !isStandaloneCoachJourney && showingQuestions {
-                        coachQuestions
-                    } else if !isStandaloneCoachJourney {
-                        coachSummary
-                        goalsSection
-                        timelineSection
-                            .disabled(mode == .complete)
-                        availabilitySection
-                        preferencesSection
-
-                        if let preview {
-                            previewSection(preview)
-                        } else {
-                            generateCard
+                            AnyView(coachSummary)
+                            AnyView(goalsSection)
+                            AnyView(timelineSection.disabled(mode == .complete))
+                            AnyView(availabilitySection)
+                            AnyView(preferencesSection)
+                            makeCoachPreviewOrGenerate()
                         }
                     }
                 }
@@ -717,28 +706,39 @@ struct AIProgramBuilderView: View {
 
     // The standalone Coach journey uses real AIProgramService drafts.
     // The legacy completion flow and seeded Wizard Coach stay untouched.
-    @ViewBuilder
-    private var standaloneCoachContent: some View {
+    @inline(never)
+    private func makeCoachPreviewOrGenerate() -> AnyView {
+        if let preview { return AnyView(previewSection(preview)) }
+        return AnyView(generateCard)
+    }
+
+    @inline(never)
+    private func makeCoachIntake() -> AnyView {
+        if isSingleWorkout { return AnyView(compactSingleCoachIntake) }
+        return AnyView(coachPlanIntake)
+    }
+
+    @inline(never)
+    private func makeStandaloneCoachContent() -> AnyView {
         switch coachJourneyStage {
         case .welcome:
-            ATHLTHCoachPlanWelcomeScreen(singleWorkout: isSingleWorkout) {
+            return AnyView(ATHLTHCoachPlanWelcomeScreen(singleWorkout: isSingleWorkout) {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     coachJourneyStage = .intake
                 }
-            }
+            })
         case .intake:
-            if isSingleWorkout { AnyView(compactSingleCoachIntake) } else { AnyView(coachPlanIntake) }
+            return makeCoachIntake()
         case .generating:
             if isGenerating {
-                ATHLTHCoachPlanGeneratingScreen(singleWorkout: isSingleWorkout)
-            } else {
-                if isSingleWorkout { AnyView(compactSingleCoachIntake) } else { AnyView(coachPlanIntake) }
+                return AnyView(ATHLTHCoachPlanGeneratingScreen(singleWorkout: isSingleWorkout))
             }
+            return makeCoachIntake()
         case .preview:
             if let preview, isSingleWorkout {
-                AnyView(singleWorkoutPreview(preview))
+                return AnyView(singleWorkoutPreview(preview))
             } else if let preview {
-                ATHLTHCoachPlanDraftScreen(
+                return AnyView(ATHLTHCoachPlanDraftScreen(
                     draft: preview,
                     startDate: startDate,
                     selectedWeek: $coachPreviewWeek,
@@ -755,19 +755,17 @@ struct AIProgramBuilderView: View {
                     }
                 )
                 .safeAreaInset(edge: .top) {
-                    librarySaveChoice.padding(.horizontal, 20).padding(.vertical, 8)
-                }
-            } else {
-                if isSingleWorkout { AnyView(compactSingleCoachIntake) } else { AnyView(coachPlanIntake) }
+                    AnyView(librarySaveChoice.padding(.horizontal, 20).padding(.vertical, 8))
+                })
             }
+            return makeCoachIntake()
         case .ready:
             if let coachSavedPlan {
-                ATHLTHCoachPlanReadyScreen(plan: coachSavedPlan) {
+                return AnyView(ATHLTHCoachPlanReadyScreen(plan: coachSavedPlan) {
                     dismiss()
-                }
-            } else {
-                if isSingleWorkout { AnyView(compactSingleCoachIntake) } else { AnyView(coachPlanIntake) }
+                })
             }
+            return makeCoachIntake()
         }
     }
 
