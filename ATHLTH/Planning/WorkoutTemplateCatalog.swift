@@ -708,7 +708,7 @@ extension Array where Element == WorkoutTemplateBlock {
                         // between-round break, not a mandatory final pause.
                         if round == rounds && position == members.count - 1
                             && member.isRestOrActiveRecovery &&
-                            (rounds > 1 || current.groupKind == .circuit) {
+                            (rounds > 1 || current.groupKind == .circuit || current.groupKind == .superset) {
                             // A circuit's pause is between rounds only,
                             // including when the athlete selects one round.
                             continue
@@ -8562,7 +8562,8 @@ struct WorkoutTemplateBuilderView: View {
             }
             Divider()
             ForEach(Array(members.enumerated()), id: \.offset) { index, member in
-                if !member.isRestOrActiveRecovery || rounds > 1 || index != members.count - 1 {
+                if !member.isRestOrActiveRecovery || rounds > 1 || index != members.count - 1 ||
+                   (kind != .circuit && kind != .superset) {
                     Button {
                         openStudioStepEditor(blockID: member.editorDragID)
                     } label: {
