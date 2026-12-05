@@ -169,6 +169,21 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertTrue(ATHLTHPlanDraftValidator.nativeBlockIssues([block]).contains("invalid_native_target"))
     }
 
+    func testAutomaticFrequencyUsesEvidenceNotAllAvailableDays() {
+        let policy = ATHLTHUniversalCoachPolicy.self
+        XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 0, recentAerobicSessions: 0), 2)
+        XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 8, recentAerobicSessions: 0), 3)
+        XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 12, recentAerobicSessions: 0), 4)
+        XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 20, recentAerobicSessions: 0), 5)
+        XCTAssertEqual(policy.automaticWeeklyFrequency(available: 1, recentStrengthDays: 20, recentAerobicSessions: 20), 1)
+        let spaced = policy.spacedWeekdays(Array(1...7), count: 3).sorted()
+        XCTAssertEqual(spaced.count, 3)
+        XCTAssertGreaterThanOrEqual(spaced[1] - spaced[0], 2)
+        XCTAssertGreaterThanOrEqual(spaced[2] - spaced[1], 2)
+        XCTAssertGreaterThanOrEqual(spaced[0] + 7 - spaced[2], 2)
+        XCTAssertEqual(policy.spacedWeekdays([2, 4], count: 3), Set([2, 4]))
+    }
+
     func testCoachNativeCircuitUsesRoundsInsteadOfMultiplyingSets() {
         let stations = (1...3).map { i -> WorkoutTemplateBlock in
             var block = WorkoutTemplateBlock(sequence: i, kind: .exercise, title: "Station \(i)",
@@ -178,9 +193,17 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
             return block
         }
         let grouped = ATHLTHUniversalCoachPolicy.groupedStrength(stations, method: .circuit, rounds: 2, restSeconds: 75)
-        XCTAssertEqual(grouped.count, 4)
+        XCTAssertEqual(grouped.count, 6)
+        XCTAssertEqual(grouped.first?.resolvedPhase, .warmup)
+        XCTAssertEqual(grouped.last?.resolvedPhase, .cooldown)
         XCTAssertEqual(Set(grouped.compactMap(\.groupID)).count, 1)
-        XCTAssertTrue(grouped.allSatisfy { $0.groupRounds == 2 && $0.setCount == nil })
+        XCTAssertTrue(grouped.filter { $0.groupID != nil }.allSatisfy { $0.groupRounds == 2 && $0.setCount == nil })
+        // Six ten-rep stations (55 seconds each), 75 seconds between
+        // rounds, five minutes warm-up and three minutes cooldown.
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: grouped), 885)
+        let lighter = ATHLTHUniversalCoachPolicy.reducedStrengthBlocks(grouped)
+        XCTAssertEqual(lighter.expandedForExecution().filter { $0.kind == .exercise }.count, 6)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: lighter), 885)
         XCTAssertEqual(grouped.expandedForExecution().filter { $0.kind == .exercise }.count, 6)
         XCTAssertEqual(grouped.expandedForExecution().filter { $0.kind == .rest }.count, 1)
         XCTAssertEqual(ATHLTHCoachMode.classify(blocks: grouped, kind: .strength), .circuit)
