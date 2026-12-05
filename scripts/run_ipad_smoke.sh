@@ -328,7 +328,10 @@ for ATTEMPT in 1 2 3; do
     --predicate "processIdentifier == $PRODUCTION_PID AND subsystem == \"com.wesc9.athlth\" AND (category == \"iPadSmoke\" OR category == \"StudioSmoke\")" > "$PRODUCTION_LOG" 2>&1
   grep -Fq "ATHLTH production iPad Studio root appeared" "$PRODUCTION_LOG"
   grep -Fq "Studio destination appeared: overview" "$PRODUCTION_LOG"
-  # The journal must be cleared by the actual stable-mount timer.
+  # The journal must be cleared by actual content readiness and stable foreground time.
+  simctl_bounded "verify stable Studio content" 65 spawn "$UDID" log show --last 3m --style compact \
+    --predicate "processIdentifier == $PRODUCTION_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"Startup\"" > "$RUNNER_TEMP/athlth-ipad-healthy-$ATTEMPT.log"
+  grep -Fq "Studio content reached healthy foreground checkpoint" "$RUNNER_TEMP/athlth-ipad-healthy-$ATTEMPT.log"
   python3 - "$JOURNAL" <<'PY'
 import json, pathlib, sys
 journal = pathlib.Path(sys.argv[1])
@@ -363,6 +366,37 @@ simctl_bounded "verify recovery appearance" 65 spawn "$UDID" log show --last 3m 
 grep -Fq "Studio recovery appeared" "$RUNNER_TEMP/athlth-ipad-recovery.log"
 simctl_bounded "terminate iPad recovery" 35 terminate "$UDID" com.wesc9.athlth || true
 rm -f "$JOURNAL"
+
+# Verify the earlier recovery gate before the production store graph exists.
+SCENE_JOURNAL="$DATA_CONTAINER/Library/Application Support/athlth-scene-startup-journal.json"
+python3 - "$APP/Info.plist" "$SCENE_JOURNAL" <<'PY'
+import json, pathlib, plistlib, sys
+with open(sys.argv[1], "rb") as f:
+    info = plistlib.load(f)
+journal = pathlib.Path(sys.argv[2])
+journal.parent.mkdir(parents=True, exist_ok=True)
+journal.write_text(json.dumps({
+    "build": f"{info['CFBundleShortVersionString']}-{info['CFBundleVersion']}",
+    "incompleteLaunches": 2
+}))
+PY
+EARLY_OUTPUT=$(simctl_bounded "launch early iPad recovery" 65 launch --terminate-running-process "$UDID" com.wesc9.athlth \
+  --athlth-ipad-early-recovery-smoke 2>&1)
+echo "$EARLY_OUTPUT"
+EARLY_PID=$(echo "$EARLY_OUTPUT" | awk -F': ' '/com\.wesc9\.athlth:/ {print $2}')
+sleep 8
+test -n "$EARLY_PID" && kill -0 "$EARLY_PID"
+validate_screen "early-recovery"
+simctl_bounded "verify early recovery" 65 spawn "$UDID" log show --last 3m --style compact \
+  --predicate "processIdentifier == $EARLY_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"Startup\"" > "$RUNNER_TEMP/athlth-ipad-early-recovery.log"
+grep -Fq "iPad early recovery appeared" "$RUNNER_TEMP/athlth-ipad-early-recovery.log"
+if grep -Fq "iPad scene graph mounted" "$RUNNER_TEMP/athlth-ipad-early-recovery.log"; then
+  echo "::error::Recovery unexpectedly mounted the production scene."
+  exit 1
+fi
+kill -0 "$EARLY_PID"
+simctl_bounded "terminate early recovery" 35 terminate "$UDID" com.wesc9.athlth || true
+rm -f "$SCENE_JOURNAL"
 
 
 # Test real Coach surfaces using local deterministic fixtures, without an AI
