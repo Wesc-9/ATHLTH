@@ -695,7 +695,7 @@ struct HomeHealthMetricStrip: View {
                     style: .continuous
                 )
                 .stroke(
-                    ATHLTHTrainDesign.rule.opacity(0.34),
+                    Color.primary.opacity(0.055),
                     lineWidth: 0.7
                 )
             }
@@ -2028,11 +2028,11 @@ struct HomeWeeklyProgressStrip:
         )
         .overlay {
             RoundedRectangle(
-                cornerRadius: 19,
+                cornerRadius: 22,
                 style: .continuous
             )
             .stroke(
-                ATHLTHTrainDesign.rule.opacity(0.40),
+                Color.primary.opacity(0.055),
                 lineWidth: 0.7
             )
         }
@@ -5989,7 +5989,7 @@ struct ATHLTHHomeQuickStartCard: View {
         .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.34), lineWidth: 0.8)
+                .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.8)
                 .allowsHitTesting(false)
         }
         .opacity(occupied ? 0.65 : 1)
@@ -6093,7 +6093,7 @@ struct ATHLTHHomeQuickStartCard: View {
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.28), lineWidth: 0.7)
+                .strokeBorder(Color.primary.opacity(0.045), lineWidth: 0.7)
                 .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
