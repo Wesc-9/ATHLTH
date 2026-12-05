@@ -172,17 +172,58 @@ enum ATHLTHPlanWeeklyFollowThrough {
 
     /// Recorded exposure in the actual calendar week, including exercise
     /// outside the plan. This is not a physiological load or readiness score.
+    struct SessionEffort: Codable, Equatable {
+        let value: Int
+        let ratedAt: Date
+    }
+
+    /// Session-RPE is self-reported internal load, not a sensor reading.
+    /// The rating concerns the entire completed workout, never a planned
+    /// target or an individual set. Store it locally by account + recording ID.
+    private static func sessionEffortKey(userID: UUID) -> String {
+        "athlth.coach.sessionEffort." + userID.uuidString
+    }
+
+    static func sessionEfforts(userID: UUID, defaults: UserDefaults = .standard) -> [UUID: SessionEffort] {
+        guard let data = defaults.data(forKey: sessionEffortKey(userID: userID)),
+              let values = try? JSONDecoder().decode([UUID: SessionEffort].self, from: data)
+        else { return [:] }
+        return values.filter { (0...10).contains($0.value.value) }
+    }
+
+    @discardableResult
+    static func saveSessionEffort(_ value: Int?, for workout: WorkoutSummary, userID: UUID,
+                                  now: Date = Date(), defaults: UserDefaults = .standard) -> Bool {
+        var values = sessionEfforts(userID: userID, defaults: defaults)
+        if let value {
+            let age = now.timeIntervalSince(workout.endDate)
+            guard (0...10).contains(value), age >= 0, age <= 24 * 3600,
+                  workout.duration.isFinite, workout.duration > 0 else { return false }
+            values[workout.id] = SessionEffort(value: value, ratedAt: now)
+        } else {
+            values.removeValue(forKey: workout.id)
+        }
+        guard let data = try? JSONEncoder().encode(values) else { return false }
+        defaults.set(data, forKey: sessionEffortKey(userID: userID))
+        return true
+    }
+
     struct RecordedWeek {
         var secondsByActivity: [WorkoutActivity: Double] = [:]
         var recordedCount = 0
         var recordedDays = 0
         var linkedPlanCount = 0
+        var recordingIDs: Set<UUID> = []
+        var ratedCount = 0
+        var sessionRPELoad: Double = 0
+        var ratedSeconds: Double = 0
         var seconds: Double { secondsByActivity.values.reduce(0, +) }
     }
 
     static func recordedWeek(workouts: [WorkoutSummary], linkedIDs: Set<UUID>,
                              start: Date, endExclusive: Date, now: Date = Date(),
-                             calendar: Calendar = .current) -> RecordedWeek {
+                             calendar: Calendar = .current,
+                             ratings: [UUID: SessionEffort] = [:]) -> RecordedWeek {
         var report = RecordedWeek()
         var seen = Set<UUID>()
         var days = Set<Date>()
@@ -193,6 +234,14 @@ enum ATHLTHPlanWeeklyFollowThrough {
                   workout.duration.isFinite, (1...86400).contains(workout.duration),
                   seen.insert(workout.id).inserted else { continue }
             report.recordedCount += 1
+            report.recordingIDs.insert(workout.id)
+            if let rating = ratings[workout.id], (0...10).contains(rating.value),
+               rating.ratedAt >= workout.endDate, rating.ratedAt <= now,
+               rating.ratedAt.timeIntervalSince(workout.endDate) <= 24 * 3600 {
+                report.ratedCount += 1
+                report.ratedSeconds += workout.duration
+                report.sessionRPELoad += workout.duration / 60 * Double(rating.value)
+            }
             if linkedIDs.contains(workout.id) { report.linkedPlanCount += 1 }
             report.secondsByActivity[workout.activity, default: 0] += workout.duration
             days.insert(calendar.startOfDay(for: workout.startDate))
@@ -205,7 +254,8 @@ enum ATHLTHPlanWeeklyFollowThrough {
     /// unplanned sessions, not on manually marked completion or plan targets.
     static func recordedWeek(plan: TrainingPlan, weekIndex: Int, store: AppSessionStore,
                              healthWorkouts: [WorkoutSummary], now: Date = Date(),
-                             calendar: Calendar = .current) -> RecordedWeek? {
+                             calendar: Calendar = .current,
+                             ratings: [UUID: SessionEffort] = [:]) -> RecordedWeek? {
         guard plan.weeks.indices.contains(weekIndex), let start = plan.startDate,
               let weekStart = calendar.date(byAdding: .day, value: weekIndex * 7, to: calendar.startOfDay(for: start)),
               let fullEnd = calendar.date(byAdding: .day, value: 7, to: weekStart)
@@ -216,7 +266,7 @@ enum ATHLTHPlanWeeklyFollowThrough {
             store.linkedHealthWorkoutID(planID: plan.id, sessionID: $0.id)
         })
         return recordedWeek(workouts: healthWorkouts, linkedIDs: linked, start: weekStart,
-                            endExclusive: end, now: now, calendar: calendar)
+                            endExclusive: end, now: now, calendar: calendar, ratings: ratings)
     }
 
     struct PlannedLoadSummary {

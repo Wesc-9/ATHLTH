@@ -35,7 +35,8 @@ final class ATHLTHPlanWeeklyFollowThroughTests: XCTestCase {
         func record(_ type: HKWorkoutActivityType, _ offset: Double, _ duration: Double) -> WorkoutSummary {
             let began = start.addingTimeInterval(offset)
             return WorkoutSummary(workout: HKWorkout(activityType: type, start: began,
-                end: began.addingTimeInterval(duration)))
+                end: began.addingTimeInterval(duration), duration: duration, totalEnergyBurned: nil,
+                totalDistance: nil, metadata: nil))
         }
         let run = record(.running, 3600, 1800)
         let strength = record(.traditionalStrengthTraining, 86400 + 3600, 2700)
@@ -49,6 +50,28 @@ final class ATHLTHPlanWeeklyFollowThroughTests: XCTestCase {
         XCTAssertEqual(report.seconds, 4500)
         XCTAssertEqual(report.secondsByActivity[.running], 1800)
         XCTAssertEqual(report.secondsByActivity[.strength], 2700)
+        let rating = ATHLTHPlanWeeklyFollowThrough.SessionEffort(value: 6, ratedAt: run.endDate.addingTimeInterval(1800))
+        let rated = ATHLTHPlanWeeklyFollowThrough.recordedWeek(
+            workouts: [run, run, strength], linkedIDs: [run.id], start: start,
+            endExclusive: end, now: end, ratings: [run.id: rating])
+        XCTAssertEqual(rated.ratedCount, 1)
+        XCTAssertEqual(rated.sessionRPELoad, 180)
+        XCTAssertEqual(rated.ratedSeconds, 1800)
+        let suite = "ATHLTHSessionEffort.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let owner = UUID()
+        XCTAssertTrue(ATHLTHPlanWeeklyFollowThrough.saveSessionEffort(6, for: run, userID: owner,
+            now: rating.ratedAt, defaults: defaults))
+        XCTAssertEqual(ATHLTHPlanWeeklyFollowThrough.sessionEfforts(userID: owner, defaults: defaults)[run.id], rating)
+        XCTAssertTrue(ATHLTHPlanWeeklyFollowThrough.sessionEfforts(userID: UUID(), defaults: defaults).isEmpty)
+        XCTAssertFalse(ATHLTHPlanWeeklyFollowThrough.saveSessionEffort(11, for: run, userID: owner,
+            now: rating.ratedAt, defaults: defaults))
+        XCTAssertFalse(ATHLTHPlanWeeklyFollowThrough.saveSessionEffort(6, for: run, userID: owner,
+            now: end, defaults: defaults))
+        XCTAssertTrue(ATHLTHPlanWeeklyFollowThrough.saveSessionEffort(nil, for: run, userID: owner,
+            now: end, defaults: defaults))
+        XCTAssertTrue(ATHLTHPlanWeeklyFollowThrough.sessionEfforts(userID: owner, defaults: defaults).isEmpty)
     }
 
     @MainActor

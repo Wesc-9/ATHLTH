@@ -18,6 +18,7 @@ struct ATHLTHPlanWeeklyFollowThroughView: View {
     @State private var previewEfforts: [UUID: ATHLTHPlanWeeklyFollowThrough.PlannedEffort] = [:]
     @State private var showsIntensityPreview = false
     @State private var showsTrainingDetails = false
+    @State private var effortRevision = 0
 
     /// One source for the status icon and label shown in weekly workout rows.
     private enum WorkoutRowStatus {
@@ -195,6 +196,10 @@ struct ATHLTHPlanWeeklyFollowThroughView: View {
         // Always use the persisted plan rather than a possibly stale
         // value captured when the parent first presented this screen.
         let currentPlan = session.trainingPlan(withID: plan.id) ?? plan
+        // Re-read account-scoped ratings after a local change; no stale
+        // ratings are retained across account changes.
+        let ratings = effortRevision >= 0 && CoachHistoryPermission.isEnabled(userID: session.profile.userID)
+            ? ATHLTHPlanWeeklyFollowThrough.sessionEfforts(userID: session.profile.userID) : [:]
         let isAdvanced = currentPlan.builderProfile?.mode != .basic
         let report = ATHLTHPlanWeeklyFollowThrough.inspect(
             plan: currentPlan,
@@ -268,7 +273,7 @@ struct ATHLTHPlanWeeklyFollowThroughView: View {
                 let activityVolume = ATHLTHPlanWeeklyFollowThrough.activityVolume(workouts: workouts)
                 if CoachHistoryPermission.isEnabled(userID: session.profile.userID),
                    let actual = ATHLTHPlanWeeklyFollowThrough.recordedWeek(plan: currentPlan, weekIndex: currentWeekIndex,
-                       store: session, healthWorkouts: health.workouts) {
+                       store: session, healthWorkouts: health.workouts, ratings: ratings) {
                     VStack(alignment: .leading, spacing: 9) {
                         Label(ATHLTHLocalization.choose(english: "Your actual training this week", norwegian: "Din faktiske trening denne uken"), systemImage: "waveform.path.ecg")
                             .font(.subheadline.weight(.semibold))
@@ -303,7 +308,56 @@ struct ATHLTHPlanWeeklyFollowThroughView: View {
                             Text(ATHLTHLocalization.choose(english: "No completed recordings available in this period. This does not prove that you rested.", norwegian: "Ingen tilgjengelige fullførte registreringer i perioden. Det betyr ikke nødvendigvis at du har hvilt."))
                                 .font(.caption)
                         }
-                        Text(ATHLTHLocalization.choose(english: "Recorded duration is not a measure of physiological strain.", norwegian: "Registrert varighet er ikke et mål på fysiologisk belastning."))
+                        if actual.recordedCount > 0 {
+                            Divider()
+                            DisclosureGroup {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    if actual.ratedCount > 0 {
+                                        Text("\(Int(actual.sessionRPELoad.rounded())) " + ATHLTHLocalization.choose(english: "load units", norwegian: "belastningsenheter"))
+                                            .font(.title3.weight(.semibold))
+                                    }
+                                    Text(ATHLTHLocalization.choose(english: "\(actual.ratedCount) of \(actual.recordedCount) workouts rated. Unrated workouts are excluded, not counted as zero.",
+                                        norwegian: "\(actual.ratedCount) av \(actual.recordedCount) økter vurdert. Økter uten vurdering er utelatt, ikke regnet som null."))
+                                        .font(.caption)
+                                    Text(ATHLTHLocalization.choose(english: "How hard did the entire workout feel? 0 = rest, 10 = maximal effort. Rate within 24 hours; retrospective ratings may be less reliable.",
+                                        norwegian: "Hvor krevende føltes hele økten? 0 = hvile, 10 = maksimal innsats. Vurder innen 24 timer; vurderinger i ettertid kan være mindre pålitelige."))
+                                        .font(.caption2)
+                                    ForEach(recentEffortWorkouts(ids: actual.recordingIDs, ratings: ratings)) { workout in
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(workout.activity.rawValue).font(.caption.weight(.medium))
+                                                Text(workout.startDate.formatted(date: .abbreviated, time: .shortened)).font(.caption2)
+                                            }
+                                            Spacer()
+                                            Menu {
+                                                if Date().timeIntervalSince(workout.endDate) <= 24 * 3600 {
+                                                    ForEach(0...10, id: \.self) { value in
+                                                        Button("\(value)") { setSessionEffort(value, workout: workout) }
+                                                    }
+                                                }
+                                                if ratings[workout.id] != nil {
+                                                    Button(ATHLTHLocalization.choose(english: "Remove rating", norwegian: "Fjern vurdering"), role: .destructive) {
+                                                        setSessionEffort(nil, workout: workout)
+                                                    }
+                                                }
+                                            } label: {
+                                                Text(ratings[workout.id].map { "\($0.value)/10" } ??
+                                                    ATHLTHLocalization.choose(english: "Rate", norwegian: "Vurder"))
+                                                    .font(.caption.weight(.semibold))
+                                                    .padding(8)
+                                            }
+                                        }
+                                    }
+                                    Text(ATHLTHLocalization.choose(english: "Session RPE × recorded minutes. A subjective internal-load indicator, not an injury-risk or readiness score. Stored on this device only.",
+                                        norwegian: "Økt-RPE × registrerte minutter. Et subjektivt mål på indre belastning, ikke en skade- eller restitusjonsscore. Lagres bare på denne enheten."))
+                                        .font(.caption2)
+                                }.padding(.top, 6)
+                            } label: {
+                                Label(ATHLTHLocalization.choose(english: "Perceived training load", norwegian: "Opplevd treningsbelastning"), systemImage: "gauge.with.dots.needle.50percent")
+                                    .font(.subheadline.weight(.medium))
+                            }.tint(ATHLTHPlanDesign.accent)
+                        }
+                        Text(ATHLTHLocalization.choose(english: "Recorded duration alone is not a measure of physiological strain.", norwegian: "Registrert varighet alene er ikke et mål på fysiologisk belastning."))
                             .font(.caption2)
                     }
                     .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -1215,6 +1269,22 @@ struct ATHLTHPlanWeeklyFollowThroughView: View {
         }
         .accessibilityElement(children: .combine)
     }
+    private func recentEffortWorkouts(ids: Set<UUID>, ratings: [UUID: ATHLTHPlanWeeklyFollowThrough.SessionEffort]) -> [WorkoutSummary] {
+        let now = Date()
+        var seen = Set<UUID>()
+        return health.workouts.filter {
+            ids.contains($0.id) && seen.insert($0.id).inserted &&
+            (ratings[$0.id] != nil || (0...86400).contains(now.timeIntervalSince($0.endDate)))
+        }.sorted { $0.endDate > $1.endDate }
+    }
+
+    private func setSessionEffort(_ value: Int?, workout: WorkoutSummary) {
+        guard CoachHistoryPermission.isEnabled(userID: session.profile.userID) else { return }
+        if ATHLTHPlanWeeklyFollowThrough.saveSessionEffort(value, for: workout, userID: session.profile.userID) {
+            effortRevision = effortRevision == Int.max ? 0 : effortRevision + 1
+        }
+    }
+
     private func updateEffort(
         _ effort: ATHLTHPlanWeeklyFollowThrough.PlannedEffort?,
         for sessionID: UUID, plan: TrainingPlan
