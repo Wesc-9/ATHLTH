@@ -259,6 +259,37 @@ struct ATHLTHPlanWeeklyFollowThroughView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
 
+            if let currentWeekIndex, currentPlan.weeks.indices.contains(currentWeekIndex) {
+                let week = currentPlan.weeks[currentWeekIndex]
+                let volume = ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: week.days.flatMap(\.sessions))
+                if !volume.setsByMuscle.isEmpty {
+                    DisclosureGroup {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(volume.setsByMuscle.keys.sorted(), id: \.self) { muscle in
+                                HStack {
+                                    Text(muscle.capitalized)
+                                    Spacer()
+                                    Text("\(volume.setsByMuscle[muscle, default: 0])").monospacedDigit()
+                                }.font(.caption)
+                            }
+                            Text(ATHLTHLocalization.choose(
+                                english: "Planned sets by primary muscle, not measured exertion. A set can target more than one muscle.",
+                                norwegian: "Planlagte sett per primærmuskel, ikke målt belastning. Ett sett kan telle for flere muskler."))
+                                .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            if volume.unclassifiedExercises + volume.nonComparableExercises > 0 {
+                                Text(ATHLTHLocalization.choose(english: "Some targets are not comparable as sets.", norwegian: "Noen øvelsesmål kan ikke sammenlignes som sett."))
+                                    .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            }
+                        }.padding(.top, 7)
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "This week's planned muscle volume", norwegian: "Ukens planlagte muskelvolum"),
+                              systemImage: "chart.bar")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .tint(ATHLTHPlanDesign.accent)
+                }
+            }
+
             if isAdvanced {
             VStack(alignment: .leading, spacing: 9) {
                 Button {
