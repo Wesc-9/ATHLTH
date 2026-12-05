@@ -1,5 +1,16 @@
 import SwiftUI
 
+/// A small, non-generic navigation child. SwiftUI evaluates the factory in
+/// its own body update, rather than synchronously inside split/stack init.
+/// Keep the factory out of the native navigation initializer's stack frame.
+@MainActor
+private struct ATHLTHStudioDeferredNavigationContent: View {
+    let makeContent: @MainActor () -> AnyView
+
+    @inline(never)
+    var body: some View { makeContent() }
+}
+
 /// Separate iPad presentation over the same stores used by iPhone.
 /// The sidebar is permanent in regular-width landscape windows; the system
 /// collapses columns naturally when Stage Manager provides a narrow window.
@@ -711,7 +722,7 @@ struct ATHLTHiPadStudioRootView: View {
     @inline(never)
     private func makeStudioSplitView() -> AnyView {
         AnyView(NavigationSplitView(columnVisibility: $sidebarVisibility) {
-            makeStudioSidebar()
+            ATHLTHStudioDeferredNavigationContent(makeContent: { makeStudioSidebar() })
                 // One system-owned sidebar toggle; no duplicate custom icon.
                 .navigationSplitViewColumnWidth(
                     min: ATHLTHStudioSidebarLayoutPolicy.fixedWidth,
@@ -719,7 +730,7 @@ struct ATHLTHiPadStudioRootView: View {
                     max: ATHLTHStudioSidebarLayoutPolicy.fixedWidth
                 )
         } detail: {
-            makeStudioDetailStack()
+            ATHLTHStudioDeferredNavigationContent(makeContent: { makeStudioDetailStack() })
         })
     }
 
@@ -731,7 +742,7 @@ struct ATHLTHiPadStudioRootView: View {
     @inline(never)
     private func makeStudioDetailStack() -> AnyView {
         AnyView(NavigationStack(path: $detailNavigationPath) {
-                makeStudioDetailRoot()
+                ATHLTHStudioDeferredNavigationContent(makeContent: { makeStudioDetailRoot() })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(canvas.ignoresSafeArea())
                     // Overview owns its compact title/metrics inside the
@@ -833,7 +844,7 @@ struct ATHLTHiPadStudioRootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity))
         } else {
             // Do not materialize a nested generic sum of every Studio page.
-            return AnyView(makeStudioPage()
+            return AnyView(ATHLTHStudioDeferredNavigationContent(makeContent: { makeStudioPage() })
                 .frame(maxWidth: .infinity, maxHeight: .infinity))
         }
     }
