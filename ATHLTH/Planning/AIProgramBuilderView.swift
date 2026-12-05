@@ -413,7 +413,7 @@ struct AIProgramBuilderView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     if isStandaloneCoachJourney {
-                        standaloneCoachContent
+                        ATHLTHTrainDeferredContent(makeContent: { AnyView(standaloneCoachContent) })
                     } else {
                         coachHero
                     }
@@ -465,6 +465,7 @@ struct AIProgramBuilderView: View {
                 }
             }
             .disabled(isGenerating)
+            .athlthStablePresentationBoundary()
             // Standalone Coach already watches the intake itself below.
             // Avoid rebuilding its full AI request text on every view update.
             .onChange(of: isStandaloneCoachJourney ? "" : coachContext) { _, _ in
@@ -495,6 +496,7 @@ struct AIProgramBuilderView: View {
                     coachJourneyStage = .intake
                 }
             }
+            .athlthStablePresentationBoundary()
             .onChange(of: endurancePreference) { _, _ in
                 if isSingleWorkout && !restoringSingleCoach && preview != nil {
                     preview = nil
@@ -537,6 +539,7 @@ struct AIProgramBuilderView: View {
                     userID: session.profile.userID
                 )
             }
+            .athlthStablePresentationBoundary()
             .navigationTitle("ATHLTH Coach")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -571,6 +574,7 @@ struct AIProgramBuilderView: View {
                     coachRetryUntil = nil
                 }
             }
+            .athlthStablePresentationBoundary()
             .alert(
                 "ATHLTH Coach",
                 isPresented: Binding(
@@ -624,6 +628,7 @@ struct AIProgramBuilderView: View {
                 norwegian: isSingleWorkout ? "Valgene for økten går tapt hvis du lukker." : "Valgene du har gjort i planen går tapt hvis du lukker."
             ))
         }
+        .athlthStablePresentationBoundary()
         .sheet(isPresented: $showingCoachGoalCreator, onDismiss: {
             if let created = goalStore.activeGoals.first(where: {
                 !coachGoalIDsBeforeCreation.contains($0.id) && $0.status == .active
@@ -668,7 +673,11 @@ struct AIProgramBuilderView: View {
                 }
             }
         case .intake:
-            if isSingleWorkout { compactSingleCoachIntake } else { coachPlanIntake }
+            if isSingleWorkout {
+                ATHLTHTrainDeferredContent(makeContent: { AnyView(compactSingleCoachIntake) })
+            } else {
+                ATHLTHTrainDeferredContent(makeContent: { AnyView(coachPlanIntake) })
+            }
         case .generating:
             ATHLTHCoachPlanGeneratingScreen(singleWorkout: isSingleWorkout)
         case .preview:
@@ -695,7 +704,11 @@ struct AIProgramBuilderView: View {
                     librarySaveChoice.padding(.horizontal, 20).padding(.vertical, 8)
                 }
             } else {
-                if isSingleWorkout { compactSingleCoachIntake } else { coachPlanIntake }
+                if isSingleWorkout {
+                ATHLTHTrainDeferredContent(makeContent: { AnyView(compactSingleCoachIntake) })
+            } else {
+                ATHLTHTrainDeferredContent(makeContent: { AnyView(coachPlanIntake) })
+            }
             }
         case .ready:
             if let coachSavedPlan {
