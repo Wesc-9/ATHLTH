@@ -99,8 +99,9 @@ enum ATHLTHTrainProgressionCoach {
                     guard !completedSessionIDs.contains(workout.id),
                           !skippedSessionIDs.contains(workout.id),
                           workout.cancelledAt == nil, !workout.isExplicitRestDay,
-                          workout.trainTogetherMode == nil else { continue }
-                    for exercise in workout.exercises {
+                          workout.trainTogetherMode == nil, workout.recoveryAdjustedAt == nil,
+                          workout.scheduledStart.map({ calendar.startOfDay(for: $0) >= today }) ?? true else { continue }
+                    for exercise in progressionExercises(workout) {
                         let name = exercise.embeddedExercise.displayName
                         guard let identityKey = ATHLTHCoachStrengthComparableHistory
                             .identityKey(for: exercise.embeddedExercise),
@@ -278,8 +279,9 @@ enum ATHLTHTrainProgressionCoach {
                     guard !completedSessionIDs.contains(workout.id),
                           !skippedSessionIDs.contains(workout.id),
                           workout.cancelledAt == nil, !workout.isExplicitRestDay,
-                          workout.trainTogetherMode == nil else { continue }
-                    for planned in workout.exercises {
+                          workout.trainTogetherMode == nil, workout.recoveryAdjustedAt == nil,
+                          workout.scheduledStart.map({ calendar.startOfDay(for: $0) >= today }) ?? true else { continue }
+                    for planned in progressionExercises(workout) {
                         guard planned.resolvedTargetKind == .reps,
                               planned.resolvedLoadKind == .weightKilograms,
                               let prescription = uniformRepetitionPrescription(planned),
@@ -382,6 +384,68 @@ enum ATHLTHTrainProgressionCoach {
             }
         }
         return (result, volumeReviews)
+    }
+
+    /// The native timeline is authoritative. Project only unambiguous
+    /// ordinary main-section prescriptions into the existing evidence policy.
+    /// A library ID may identify only one occurrence within this workout;
+    /// group protocols, timed stations and explicit mixed sets stay untouched.
+    private static func nativeTargets(_ workout: PlannedSession) -> [(index: Int, exercise: PlannedExercise)] {
+        guard let blocks = workout.workoutBlocks, !blocks.isEmpty,
+              workout.recoveryAdjustedAt == nil else { return [] }
+        let counts = Dictionary(grouping: blocks.filter { $0.kind == .exercise }.compactMap(\.exerciseID), by: { $0 })
+        return blocks.enumerated().compactMap { index, block in
+            guard block.kind == .exercise, block.resolvedPhase == .main,
+                  block.groupID == nil, block.groupKind == nil,
+                  block.individualSetTargets?.isEmpty != false,
+                  block.compoundExerciseID == nil,
+                  block.sourceLoadAlternativesKilograms?.isEmpty != false,
+                  block.durationSeconds == nil,
+                  let id = block.exerciseID, counts[id]?.count == 1,
+                  let snapshot = block.exerciseSnapshot,
+                  let sets = block.setCount, (2...20).contains(sets),
+                  let reps = block.repetitions, (1...100).contains(reps),
+                  let load = block.targetWeightKilograms, load.isFinite, load > 0
+            else { return nil }
+            let rest = block.restBetweenSetsSeconds ?? 0
+            guard rest.isFinite, (0...3600).contains(rest) else { return nil }
+            let exercise = PlannedExercise(id: id, exerciseID: id, embeddedExercise: snapshot,
+                sets: sets, reps: reps, targetWeightKilograms: load,
+                targetRPE: block.targetEffortRPE.map(Double.init), restSeconds: Int(rest.rounded()), notes: block.notes)
+            guard exercise.resolvedTargetKind == .reps, exercise.resolvedLoadKind == .weightKilograms else { return nil }
+            return (index, exercise)
+        }
+    }
+
+    static func progressionExercises(_ workout: PlannedSession) -> [PlannedExercise] {
+        if workout.workoutBlocks?.isEmpty == false { return nativeTargets(workout).map { $0.exercise } }
+        return workout.exercises
+    }
+
+    /// Re-use the same approved-change policy, then write back the one
+    /// addressed native block. Never regenerate the entire source recipe.
+    static func updatingWorkout(_ original: PlannedSession, exerciseID: UUID,
+                               transform: (PlannedExercise) -> PlannedExercise?) -> PlannedSession? {
+        var workout = original
+        if var blocks = original.workoutBlocks, !blocks.isEmpty {
+            guard let target = nativeTargets(original).first(where: { $0.exercise.id == exerciseID }),
+                  let updated = transform(target.exercise),
+                  updated.id == target.exercise.id else { return nil }
+            if let maximum = blocks[target.index].targetRepetitionsMaximum,
+               let reps = updated.reps, reps > maximum { return nil }
+            blocks[target.index].repetitions = updated.reps
+            blocks[target.index].targetWeightKilograms = updated.targetWeightKilograms
+            guard ATHLTHPlanDraftValidator.nativeBlockIssues(blocks).isEmpty,
+                  let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) else { return nil }
+            workout.workoutBlocks = blocks
+            workout.exercises = []
+            workout.durationMinutes = Int(ceil(seconds / 60))
+        } else {
+            guard let index = workout.exercises.firstIndex(where: { $0.id == exerciseID }),
+                  let updated = transform(workout.exercises[index]) else { return nil }
+            workout.exercises[index] = updated
+        }
+        return workout == original ? nil : workout
     }
 
     /// Reject mixed working prescriptions instead of changing unrelated sets.

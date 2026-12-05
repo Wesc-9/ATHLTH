@@ -101,6 +101,46 @@ final class ATHLTHTrainProgressionCoachTests: XCTestCase {
         )!
     }
 
+    func testNativeProgressionReadsHistoryAndWritesOnlyTheMatchingSourceBlock() throws {
+        var plan = makePlan(weeks: 3)
+        let first = plan.weeks[0].days[0].sessions[0]
+        let second = plan.weeks[1].days[0].sessions[0]
+        var target = plan.weeks[2].days[0].sessions[0]
+        let exercise = try XCTUnwrap(target.exercises.first)
+        let id = UUID()
+        let warmup = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Warmup",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 300,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
+        var block = WorkoutTemplateBlock(sequence: 2, kind: .exercise, title: "Dumbbell Curl",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 10, durationSeconds: nil,
+            targetWeightKilograms: 14, loadNote: nil, notes: nil, phase: .main)
+        block.exerciseID = id
+        block.exerciseSnapshot = exercise.embeddedExercise
+        block.setCount = 2
+        block.restBetweenSetsSeconds = 90
+        target.workoutBlocks = [warmup, block]
+        target.exercises = []
+        plan.weeks[2].days[0].sessions[0] = target
+        let history = [logged(first.id, offset: 0), logged(second.id, offset: 1)]
+        let suggestions = ATHLTHTrainProgressionCoach.suggestions(plan: plan,
+            strengthHistory: history, completedSessionIDs: [first.id, second.id],
+            skippedSessionIDs: [], increaseKg: 1, now: date(week: 3))
+        let suggestion = try XCTUnwrap(suggestions.first)
+        XCTAssertEqual(suggestion.workoutID, target.id)
+        XCTAssertEqual(suggestion.exerciseID, id)
+        let adjusted = try XCTUnwrap(ATHLTHTrainProgressionCoach.updatingWorkout(target, exerciseID: id) {
+            ATHLTHTrainProgressionCoach.adjustedExercise($0, increaseKg: 1)
+        })
+        XCTAssertEqual(adjusted.workoutBlocks?.first, warmup)
+        XCTAssertEqual(adjusted.workoutBlocks?[1].targetWeightKilograms, 15)
+        XCTAssertEqual(adjusted.workoutBlocks?[1].restBetweenSetsSeconds, 90)
+        XCTAssertEqual(adjusted.id, target.id)
+        XCTAssertTrue(adjusted.exercises.isEmpty)
+        XCTAssertEqual(target.workoutBlocks?[1].targetWeightKilograms, 14)
+        target.workoutBlocks?.append(block)
+        XCTAssertTrue(ATHLTHTrainProgressionCoach.progressionExercises(target).isEmpty)
+    }
+
     func testSuggestOnlyAfterTwoSeparateSuccessfulSessions() throws {
         let plan = makePlan(weeks: 3)
         let first = plan.weeks[0].days[0].sessions[0]

@@ -4003,19 +4003,11 @@ final class AppSessionStore: ObservableObject {
         else { return false }
 
         let (weekIndex, dayIndex, workoutIndex) = location
-        guard let exerciseIndex = plan.weeks[weekIndex].days[dayIndex]
-            .sessions[workoutIndex].exercises.firstIndex(where: {
-                $0.id == exerciseID
-            }) else { return false }
-
-        let original = plan.weeks[weekIndex].days[dayIndex]
-            .sessions[workoutIndex].exercises[exerciseIndex]
-        guard let adjusted = ATHLTHTrainProgressionCoach.adjustedExercise(
-            original, increaseKg: approvedIncreaseKg
-        ) else { return false }
-
-        plan.weeks[weekIndex].days[dayIndex]
-            .sessions[workoutIndex].exercises[exerciseIndex] = adjusted
+        let original = plan.weeks[weekIndex].days[dayIndex].sessions[workoutIndex]
+        guard let adjusted = ATHLTHTrainProgressionCoach.updatingWorkout(original, exerciseID: exerciseID, transform: {
+            ATHLTHTrainProgressionCoach.adjustedExercise($0, increaseKg: approvedIncreaseKg)
+        }) else { return false }
+        plan.weeks[weekIndex].days[dayIndex].sessions[workoutIndex] = adjusted
         plan.version += 1
         plan.updatedAt = Date()
         replaceTrainingPlan(plan)
@@ -4072,22 +4064,12 @@ final class AppSessionStore: ObservableObject {
                 guard let workoutIndex = plan.weeks[weekIndex].days[dayIndex]
                     .sessions.firstIndex(where: { $0.id == workoutID })
                 else { continue }
-                guard let exerciseIndex = plan.weeks[weekIndex].days[dayIndex]
-                    .sessions[workoutIndex].exercises.firstIndex(where: {
-                        $0.id == exerciseID
-                    }) else { return false }
-
-                let original = plan.weeks[weekIndex].days[dayIndex]
-                    .sessions[workoutIndex].exercises[exerciseIndex]
-                guard let updated = ATHLTHTrainProgressionCoach
-                    .adjustedExerciseRepetitions(
-                        original,
-                        expectedReps: expectedBeforeReps,
-                        approvedReps: approvedReps,
-                        range: approvedRange
-                    ) else { return false }
-                plan.weeks[weekIndex].days[dayIndex]
-                    .sessions[workoutIndex].exercises[exerciseIndex] = updated
+                let original = plan.weeks[weekIndex].days[dayIndex].sessions[workoutIndex]
+                guard let updated = ATHLTHTrainProgressionCoach.updatingWorkout(original, exerciseID: exerciseID, transform: {
+                    ATHLTHTrainProgressionCoach.adjustedExerciseRepetitions($0,
+                        expectedReps: expectedBeforeReps, approvedReps: approvedReps, range: approvedRange)
+                }) else { return false }
+                plan.weeks[weekIndex].days[dayIndex].sessions[workoutIndex] = updated
                 plan.version += 1
                 plan.updatedAt = Date()
                 replaceTrainingPlan(plan)
