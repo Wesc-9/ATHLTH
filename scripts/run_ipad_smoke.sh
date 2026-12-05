@@ -301,13 +301,42 @@ fi
 # A screenshot of the launch gate or onboarding is not proof of Studio.
 PRODUCTION_LOG="$RUNNER_TEMP/athlth-ipad-production-root.log"
 simctl_bounded "verify production Studio appearance" 65 spawn "$UDID" log show --last 3m --style compact \
-  --predicate 'subsystem == "com.wesc9.athlth" AND category == "iPadSmoke"' > "$PRODUCTION_LOG" 2>&1
+  --predicate "processIdentifier == $PRODUCTION_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"iPadSmoke\"" > "$PRODUCTION_LOG" 2>&1
 if ! grep -Fq "ATHLTH production iPad Studio root appeared" "$PRODUCTION_LOG"; then
   cat "$PRODUCTION_LOG"
   echo "::error::The production iPad Studio root did not appear."
   exit 1
 fi
 simctl_bounded "terminate iPad production root" 35 terminate "$UDID" com.wesc9.athlth || true
+
+# Verify the actual on-disk journal (not a flag that bypasses recovery).
+# Simulate two prior interrupted mounts without intentionally crashing or
+# touching a real user's account, and assert that the next launch recovers.
+DATA_CONTAINER=$(simctl_bounded "locate iPad data container" 35 get_app_container "$UDID" com.wesc9.athlth data)
+JOURNAL="$DATA_CONTAINER/Library/Application Support/athlth-studio-startup-journal.json"
+python3 - "$APP/Info.plist" "$JOURNAL" <<'PY'
+import json, pathlib, plistlib, sys
+with open(sys.argv[1], "rb") as f:
+    info = plistlib.load(f)
+journal = pathlib.Path(sys.argv[2])
+journal.parent.mkdir(parents=True, exist_ok=True)
+build = f"{info['CFBundleShortVersionString']}-{info['CFBundleVersion']}"
+journal.write_text(json.dumps({"build": build, "incompleteLaunches": 2}))
+PY
+RECOVERY_OUTPUT=$(simctl_bounded "launch iPad crash-loop recovery" 65 launch --terminate-running-process "$UDID" com.wesc9.athlth \
+  --athlth-compatibility-preview --athlth-ipad-production-root-smoke --athlth-compatibility-tab=0 2>&1)
+echo "$RECOVERY_OUTPUT"
+RECOVERY_PID=$(echo "$RECOVERY_OUTPUT" | awk -F': ' '/com\.wesc9\.athlth:/ {print $2}')
+sleep 8
+test -n "$RECOVERY_PID" && kill -0 "$RECOVERY_PID"
+validate_screen "safe-startup"
+kill -0 "$RECOVERY_PID"
+simctl_bounded "verify recovery appearance" 65 spawn "$UDID" log show --last 3m --style compact \
+  --predicate "processIdentifier == $RECOVERY_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"Startup\"" > "$RUNNER_TEMP/athlth-ipad-recovery.log"
+grep -Fq "Studio recovery appeared" "$RUNNER_TEMP/athlth-ipad-recovery.log"
+simctl_bounded "terminate iPad recovery" 35 terminate "$UDID" com.wesc9.athlth || true
+rm -f "$JOURNAL"
+
 
 # Test real Coach surfaces using local deterministic fixtures, without an AI
 # request or any changes to real training data.
