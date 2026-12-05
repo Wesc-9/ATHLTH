@@ -660,6 +660,11 @@ jobs:
               validate_nonblank_screen "$UDID" "$SCREENSHOT" "$DEVICE_NAME onboarding" final "$PID"
             fi
 
+            simctl_bounded "verify signed-out onboarding" 65 spawn "$UDID" log show --last 3m --style compact \
+              --predicate "processIdentifier == $PID AND subsystem == \"com.wesc9.athlth\" AND category == \"Startup\"" > "$RUNNER_TEMP/athlth-$CLASS-onboarding.log"
+            grep -Fq "ATHLTH signed-out onboarding appeared" "$RUNNER_TEMP/athlth-$CLASS-onboarding.log"
+            require_live_process "$PID" "$DEVICE_NAME after onboarding verification"
+
             echo "ATHLTH remained alive and rendered non-blank onboarding UI on $DEVICE_NAME (PID $PID)."
 
             simctl_bounded "terminate ATHLTH $DEVICE_NAME" 35 terminate "$UDID" com.wesc9.athlth || true
