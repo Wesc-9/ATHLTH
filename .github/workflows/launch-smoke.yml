@@ -229,7 +229,7 @@ jobs:
     name: iPhone smoke (${{ matrix.size }})
     needs: build-smoke-app
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       # Separate jobs, with bounded concurrency on the Xcode runner pool.
@@ -663,6 +663,26 @@ jobs:
             echo "ATHLTH remained alive and rendered non-blank onboarding UI on $DEVICE_NAME (PID $PID)."
 
             simctl_bounded "terminate ATHLTH $DEVICE_NAME" 35 terminate "$UDID" com.wesc9.athlth || true
+
+            # Test the full production lifecycle, not only the compatibility
+            # root. Repeat on the same installed data container; a fresh PID
+            # and the actual Home mount marker are required on every launch.
+            for ATTEMPT in 1 2 3; do
+              PROD_OUTPUT=$(simctl_bounded "launch production iPhone $ATTEMPT" 75 launch --terminate-running-process "$UDID" com.wesc9.athlth \
+                --athlth-compatibility-preview --athlth-iphone-production-root-smoke --athlth-compatibility-tab=0 2>&1)
+              echo "$PROD_OUTPUT"
+              PROD_PID=$(echo "$PROD_OUTPUT" | awk -F': ' '/com\.wesc9\.athlth:/ {print $2}')
+              verify_fresh_process "$PROD_PID" "$DEVICE_NAME production root $ATTEMPT"
+              sleep 12
+              require_live_process "$PROD_PID" "$DEVICE_NAME production root $ATTEMPT"
+              validate_nonblank_screen "$UDID" "$RUNNER_TEMP/athlth-$CLASS-production-$ATTEMPT.png" "$DEVICE_NAME production root $ATTEMPT" final "$PROD_PID"
+              simctl_bounded "verify production iPhone root" 65 spawn "$UDID" log show --last 3m --style compact \
+                --predicate "processIdentifier == $PROD_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"iPhoneSmoke\"" > "$RUNNER_TEMP/athlth-$CLASS-production-$ATTEMPT.log"
+              grep -Fq "ATHLTH production iPhone root appeared" "$RUNNER_TEMP/athlth-$CLASS-production-$ATTEMPT.log"
+              test -s "$APP_DATA_CONTAINER/tmp/athlth-train-$PROD_PID-native-home-appeared"
+              require_live_process "$PROD_PID" "$DEVICE_NAME production root after screenshot"
+              simctl_bounded "terminate production iPhone" 35 terminate "$UDID" com.wesc9.athlth || true
+            done
 
             # Build 135 crashed only while moving between two already-mounted
             # native tabs. A cold-start screenshot of tab 1 cannot detect it.
