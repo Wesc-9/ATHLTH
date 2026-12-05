@@ -145,6 +145,10 @@ struct AIProgramBuilderView: View {
     @State private var useProfileInterests = true
     @State private var standaloneIntake = ATHLTHAIProgramIntake()
     @State private var standaloneShowsAllModes = false
+    @State private var expandedPlanSections: Set<String> = ["figure.mixed.cardio"]
+    @State private var confirmsCurrentWeeklySessions = false
+    @State private var planExtraRecovery = false
+    @State private var primaryPlanOutcome: ATHLTHAIProgramIntake.Outcome?
     private enum CompactCoachSection: String, Equatable {
         case goal, muscles, format, duration, experience, location, homeEquipment, exclusions, injuries, finish, notes
     }
@@ -383,6 +387,7 @@ struct AIProgramBuilderView: View {
             !intake.injuries.isEmpty || intake.injuryStatus != nil ||
             !intake.injuryNotes.isEmpty || !intake.excludedMovements.isEmpty ||
             !coachFocusNotes.isEmpty || !selectedGoalIDs.isEmpty ||
+            confirmsCurrentWeeklySessions || planExtraRecovery || primaryPlanOutcome != nil ||
             !intake.targetExerciseName.isEmpty ||
             intake.targetLiftKilograms != nil || currentSessionsPerWeek > 0 ||
             coachDateEdited || preview != nil
@@ -466,6 +471,9 @@ struct AIProgramBuilderView: View {
                 if isSingleWorkout && (coachJourneyStage == .intake ||
                     (coachJourneyStage == .preview && preview == nil)) {
                     compactCoachFooter
+                } else if isStandaloneCoachJourney && !isSingleWorkout &&
+                    (coachJourneyStage == .intake || (coachJourneyStage == .preview && preview == nil)) {
+                    planIntakeFooter
                 }
             }
             .disabled(isGenerating)
@@ -490,6 +498,9 @@ struct AIProgramBuilderView: View {
                 if didLoadDefaults && !isSingleWorkout { coachDateEdited = true }
             }
             .onChange(of: standaloneIntake) { _, _ in
+                if let primaryPlanOutcome, !standaloneIntake.outcomes.contains(primaryPlanOutcome) {
+                    self.primaryPlanOutcome = nil
+                }
                 // The consented injury details are intentionally NOT in
                 // coachContext. Invalidate an old AI draft whenever the
                 // athlete changes injury notes, forbidden movements, or
@@ -1218,10 +1229,12 @@ struct AIProgramBuilderView: View {
                 .foregroundStyle(ATHLTHTrainDesign.ink)
 
             Text(ATHLTHLocalization.choose(
-                english: "Choose your focus. Coach combines your goals, time, equipment and available training history.",
-                norwegian: "Velg fokus. Coach kombinerer mål, tid, utstyr og tilgjengelig treningshistorikk."))
+                english: "A plan that fits your life, not just your calendar.",
+                norwegian: "En plan som passer livet ditt, ikke bare kalenderen."))
                 .font(.subheadline)
                 .foregroundStyle(ATHLTHTrainDesign.secondary)
+
+            if !isSingleWorkout { planIntakeOverview }
 
             if isSingleWorkout {
                 singleCoachEvidenceHeader
@@ -1285,6 +1298,21 @@ struct AIProgramBuilderView: View {
                     }
                 }
 
+                }
+
+                if !isSingleWorkout && standaloneIntake.outcomes.count > 1 {
+                    Divider()
+                    Picker(ATHLTHLocalization.choose(english: "Main priority", norwegian: "Viktigste mål"),
+                           selection: $primaryPlanOutcome) {
+                        Text(ATHLTHLocalization.choose(english: "Equal priority", norwegian: "Like viktige"))
+                            .tag(ATHLTHAIProgramIntake.Outcome?.none)
+                        ForEach(ATHLTHAIProgramIntake.Outcome.allCases.filter {
+                            standaloneIntake.outcomes.contains($0)
+                        }) { outcome in
+                            Text(outcome.title).tag(Optional(outcome))
+                        }
+                    }
+                    .tint(ATHLTHTrainDesign.bronze)
                 }
 
                 if standaloneIntake.outcomes.contains(.stronger) {
@@ -1481,10 +1509,35 @@ struct AIProgramBuilderView: View {
                 }
                 }
                 if !isSingleWorkout {
-                    Stepper(ATHLTHLocalization.choose(
-                        english: "Currently \(currentSessionsPerWeek) sessions per week",
-                        norwegian: "Trener nå \(currentSessionsPerWeek) økter per uke"),
-                            value: $currentSessionsPerWeek, in: 0...14)
+                    Divider()
+                    Toggle(ATHLTHLocalization.choose(
+                        english: "Specify my current training frequency",
+                        norwegian: "Oppgi hvor ofte jeg trener i dag"),
+                           isOn: $confirmsCurrentWeeklySessions)
+                        .tint(ATHLTHTrainDesign.bronze)
+                    if confirmsCurrentWeeklySessions {
+                        Stepper(ATHLTHLocalization.choose(
+                            english: "\(currentSessionsPerWeek) sessions per week",
+                            norwegian: "\(currentSessionsPerWeek) økter per uke"),
+                                value: $currentSessionsPerWeek, in: 0...14)
+                    }
+                    Text(ATHLTHLocalization.choose(
+                        english: "Include training outside ATHLTH. This helps Coach avoid a sudden increase.",
+                        norwegian: "Ta med trening utenfor ATHLTH. Coach bruker dette til å unngå en brå økning."))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    Divider()
+                    coachEditorialRow(
+                        ATHLTHLocalization.choose(english: "Balanced progression", norwegian: "Balansert progresjon"),
+                        detail: ATHLTHLocalization.choose(english: "Adapt to my history and goals.", norwegian: "Tilpass til historikken og målene mine."),
+                        icon: "chart.line.uptrend.xyaxis", selected: !planExtraRecovery) {
+                            planExtraRecovery = false
+                        }
+                    coachEditorialRow(
+                        ATHLTHLocalization.choose(english: "Extra room for recovery", norwegian: "Ekstra rom for restitusjon"),
+                        detail: ATHLTHLocalization.choose(english: "Lower load for a return to training or a busy period.", norwegian: "Lavere belastning ved oppstart etter opphold eller en travel periode."),
+                        icon: "leaf", selected: planExtraRecovery) {
+                            planExtraRecovery = true
+                        }
                 }
             }
 
@@ -1590,6 +1643,14 @@ struct AIProgramBuilderView: View {
                         standaloneIntake.coachChoosesFrequency ? .isSelected : []
                     )
                     .accessibilityIdentifier("athlth-coach-weekly-auto")
+                }
+
+                if standaloneIntake.coachChoosesFrequency {
+                    Text(ATHLTHLocalization.choose(
+                        english: "Available days are options, not required workouts. Coach schedules recovery days.",
+                        norwegian: "Tilgjengelige dager er muligheter, ikke krav om trening. Coach setter av hviledager."))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHTrainDesign.secondary)
                 }
 
                 // Keep all seven choices on one row, like the training-day selector.
@@ -1957,24 +2018,71 @@ struct AIProgramBuilderView: View {
             .accessibilityIdentifier("athlth-coach-vary-weeks")
             }
 
+        }
+    }
+
+    private var planIntakeOverview: some View {
+        let missing = standaloneIntake.validationIssues.count
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                ATHLTHMarkShape(strokeScale: 0.74)
+                    .fill(ATHLTHTrainDesign.bronze)
+                    .frame(width: 40, height: 28)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ATHLTHLocalization.choose(english: "Your personal foundation", norwegian: "Ditt personlige treningsgrunnlag"))
+                        .font(.headline)
+                    Text(ATHLTHLocalization.choose(english: "Goals · Capacity · Everyday life", norwegian: "Mål · Kapasitet · Hverdag"))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            Divider()
+            HStack(spacing: 8) {
+                planIntakeMetric(standaloneIntake.durationWeeks.map { "\($0)" } ?? "–",
+                    label: ATHLTHLocalization.choose(english: "Weeks", norwegian: "Uker"))
+                planIntakeMetric(standaloneIntake.coachChoosesFrequency ? "Auto" : standaloneIntake.sessionsPerWeek.map { "\($0)" } ?? "–",
+                    label: ATHLTHLocalization.choose(english: "Sessions/week", norwegian: "Økter/uke"))
+                planIntakeMetric(standaloneIntake.coachChoosesDuration ? "Auto" : standaloneIntake.sessionDurationMinutes.map { "\($0)" } ?? "–",
+                    label: ATHLTHLocalization.choose(english: "Minutes", norwegian: "Minutter"))
+            }
+            Text(missing == 0
+                ? ATHLTHLocalization.choose(english: "Ready to create your proposal", norwegian: "Klar til å lage planforslag")
+                : ATHLTHLocalization.choose(english: "\(missing) choices remaining", norwegian: "\(missing) valg gjenstår"))
+                .font(.caption.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.bronze)
+        }
+        .padding(16)
+        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    private func planIntakeMetric(_ value: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).font(.title2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(ATHLTHTrainDesign.ink)
+            Text(label).font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var planIntakeFooter: some View {
+        VStack(spacing: 6) {
             Button {
                 applyStandaloneIntakeToRequest()
                 Task { await generatePreview() }
             } label: {
-                Label(ATHLTHLocalization.choose(
-                    english: isSingleWorkout ? "Plan a workout with ATHLTH Coach" : "Build my plan with ATHLTH Coach",
-                    norwegian: isSingleWorkout ? "La ATHLTH Coach planlegge en økt" : "Lag planen min med ATHLTH Coach"),
+                Label(ATHLTHLocalization.choose(english: "Create my training plan", norwegian: "Lag treningsplanen min"),
                       systemImage: "sparkles")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(ATHLTHTrainDesign.bronze.gradient,
-                                in: RoundedRectangle(cornerRadius: 17))
+                    .font(.headline).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(ATHLTHTrainDesign.bronze, in: RoundedRectangle(cornerRadius: 16))
             }
             .buttonStyle(.plain)
             .disabled(!canGenerate)
             .opacity(canGenerate ? 1 : 0.5)
+            Text(ATHLTHLocalization.choose(english: "Review every workout before saving.", norwegian: "Se gjennom alle øktene før du godkjenner."))
+                .font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
         }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(.regularMaterial)
     }
 
     private var coachInjuryContent: some View {
@@ -3223,6 +3331,9 @@ struct AIProgramBuilderView: View {
             )
             return (isSingleWorkout ? "Generate exactly ONE standalone executable workout, on the only allowed weekday. Return the normal one-week response envelope with all other days empty. Do not create additional workouts or rest-day sessions.\n" : "") +
                 standaloneIntake.coachContext +
+                (primaryPlanOutcome.map { "\nPrimary goal: " + $0.title } ?? "") +
+                (planExtraRecovery ? "\nPrefer low-fatigue work and extra recovery." : "") +
+                (confirmsCurrentWeeklySessions ? "\nSelf-reported sessions per week: \(currentSessionsPerWeek)." : "") +
                 "\nAthlete's optional request: " +
                 (additionalRequest.isEmpty
                     ? "None"
@@ -4002,6 +4113,8 @@ struct AIProgramBuilderView: View {
                 standaloneIntake.coachChoosesDuration,
             varyWeeks: isStandaloneCoachJourney && standaloneIntake.varyWeeks,
             trainingExperience: isStandaloneCoachJourney ? standaloneIntake.experience?.rawValue : experience,
+            reportedWeeklySessions: isStandaloneCoachJourney && !isSingleWorkout && confirmsCurrentWeeklySessions ? currentSessionsPerWeek : nil,
+            extraRecovery: isStandaloneCoachJourney && !isSingleWorkout && planExtraRecovery,
             userNotes: String(coachContext.prefix(2_200)) +
                 "\nAdditional preferences: " + String(userNotes.prefix(400)) +
                 "\nRecent training context: " + String(historyContext.prefix(400)),
@@ -4053,9 +4166,10 @@ struct AIProgramBuilderView: View {
             let dated = ATHLTHUniversalCoachPolicy.datedStrengthEvidence(history: history, anchor: startDate)
             let selectedModes = isStandaloneCoachJourney ? standaloneIntake.sharedModeWeights : [:]
             let selectedFocus = isStandaloneCoachJourney ? standaloneIntake.sharedSessionFocus : .automatic
+            let priorityOutcomes = primaryPlanOutcome.map { Set([$0]) } ?? standaloneIntake.outcomes
             let explicitGoal = isStandaloneCoachJourney
-                ? standaloneIntake.outcomes.map(\.rawValue).sorted().joined(separator: " ") + " " +
-                    standaloneIntake.outcomes.map(\.title).sorted().joined(separator: " ") : ""
+                ? priorityOutcomes.map(\.rawValue).sorted().joined(separator: " ") + " " +
+                    priorityOutcomes.map(\.title).sorted().joined(separator: " ") : ""
             let method = isStandaloneCoachJourney ? standaloneIntake.method?.rawValue ?? "" : ""
             let sessionGoal = isStandaloneCoachJourney
                 ? [standaloneIntake.targetExerciseName, standaloneIntake.muscleGroups.sorted().joined(separator: " "), method, coachFocusNotes, userNotes].joined(separator: " ")
@@ -4071,8 +4185,8 @@ struct AIProgramBuilderView: View {
                 recentCompletedSessions: dated.sessions,
                 recentCompletedMuscles: dated.muscles,
                 modeWeights: selectedModes,
-                trainingGoal: explicitGoal + (isStandaloneCoachJourney && standaloneIntake.outcomes.contains(.stronger) ? " maximal strength" : "") +
-                    (isStandaloneCoachJourney && standaloneIntake.outcomes.contains(.buildMuscle) ? " hypertrophy" : ""),
+                trainingGoal: explicitGoal + (isStandaloneCoachJourney && priorityOutcomes.contains(.stronger) ? " maximal strength" : "") +
+                    (isStandaloneCoachJourney && priorityOutcomes.contains(.buildMuscle) ? " hypertrophy" : ""),
                 recentLongestByMode: evidence.mapValues(\.longestMinutes),
                 verifiedDropSetLoads: ATHLTHUniversalCoachPolicy.dropSetEvidence(history: history),
                 aerobicEvidence: evidence,
