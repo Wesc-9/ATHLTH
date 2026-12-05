@@ -958,22 +958,51 @@ struct ChallengeCreationView: View {
 
     var body: some View {
         NavigationStack {
-            challengeEditorWithSheets
+            ATHLTHTrainDeferredContent(makeContent: { makeChallengeEditor() })
         }
     }
 
-    // Split view and modifier inference across separate properties while
-    // preserving the exact presentation, lifecycle, and alert behaviors.
+    // Build 153 crashed in the Swift runtime while resolving the concrete
+    // generic type of the four combined sections in this ScrollView.
+    // Opaque properties alone do not form a runtime metadata boundary.
+    // Defer each section to its own body with a concrete AnyView result.
+    @inline(never)
+    private func makeChallengeEditor() -> AnyView {
+        AnyView(challengeEditorWithSheets)
+    }
+
+    @inline(never)
+    private func makeCreationHero() -> AnyView { AnyView(creationHero) }
+
+    @inline(never)
+    private func makeCreationChallenge() -> AnyView { AnyView(creationChallengeSection) }
+
+    @inline(never)
+    private func makeCreationRules() -> AnyView { AnyView(creationRulesSection) }
+
+    @inline(never)
+    private func makeCreationParticipants() -> AnyView { AnyView(creationParticipantsSection) }
+
+    @inline(never)
+    private func makeSportRules() -> AnyView {
+        switch sport {
+        case .running: return AnyView(creationRunningRules)
+        case .walking: return AnyView(creationWalkingRules)
+        case .strength: return AnyView(creationStrengthRules)
+        case .heartRate: return AnyView(creationHeartRateRules)
+        }
+    }
+
     private var challengeEditorCore: some View {
             ZStack {
                 ChallengePlanTheme.canvas.ignoresSafeArea()
 
                 ScrollView {
                     VStack(spacing: 16) {
-                        creationHero
-                        creationChallengeSection
-                        creationRulesSection
-                        creationParticipantsSection
+                        ATHLTHTrainDeferredContent(makeContent: { makeCreationHero() })
+                        ATHLTHTrainDeferredContent(makeContent: { makeCreationChallenge() })
+                        ATHLTHTrainDeferredContent(makeContent: { makeCreationRules() })
+                        ATHLTHTrainDeferredContent(makeContent: { makeCreationParticipants() })
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
@@ -984,6 +1013,7 @@ struct ChallengeCreationView: View {
                     .interactively
                 )
             }
+            .athlthStablePresentationBoundary()
             .navigationTitle(
                 changeProposalFor != nil
                     ? ATHLTHLocalization.choose(
@@ -1053,6 +1083,7 @@ struct ChallengeCreationView: View {
                     )
                 }
             }
+            .athlthStablePresentationBoundary()
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 0) {
                     Divider()
@@ -1113,6 +1144,7 @@ struct ChallengeCreationView: View {
                 }
                 .background(.ultraThinMaterial)
             }
+            .athlthStablePresentationBoundary()
     }
 
     private var challengeEditorWithLifecycle: some View {
@@ -1174,6 +1206,7 @@ struct ChallengeCreationView: View {
                 scoring = comparison == .fastestWork
                     ? .fastestDistance : .farthestInTime
             }
+            .athlthStablePresentationBoundary()
             .onChange(of: sport) { _, newSport in
                 if recoveredDraftSport == newSport {
                     recoveredDraftSport = nil
@@ -1271,6 +1304,7 @@ struct ChallengeCreationView: View {
                     }
                 }
             }
+            .athlthStablePresentationBoundary()
             .sensoryFeedback(
                 .selection,
                 trigger: sport
@@ -1375,6 +1409,7 @@ struct ChallengeCreationView: View {
 
     private var challengeEditorWithSheets: some View {
         challengeEditorWithLifecycle
+            .athlthStablePresentationBoundary()
             .sheet(
                 isPresented:
                     $showingInvitePicker
@@ -1387,6 +1422,7 @@ struct ChallengeCreationView: View {
             .sheet(isPresented: $showingRunningTemplatePicker) {
                 creationRunningTemplatePicker
             }
+            .athlthStablePresentationBoundary()
             .sheet(isPresented: $showingCustomRunningBuilder) {
                 RunningWorkoutBuilderView()
                     .environmentObject(runningLibrary)
@@ -1497,10 +1533,10 @@ struct ChallengeCreationView: View {
     /// picker second, activity and rule chips next. No redundant hero card.
     private var creationHero: some View {
         VStack(alignment: .leading, spacing: 13) {
-            creationLivePreview
+            ATHLTHTrainDeferredContent(makeContent: { AnyView(creationLivePreview) })
 
             DisclosureGroup(isExpanded: $challengeImageExpanded) {
-                creationArtworkPicker
+                ATHLTHTrainDeferredContent(makeContent: { AnyView(creationArtworkPicker) })
                     .padding(.top, 10)
             } label: {
                 HStack(spacing: 10) {
@@ -2285,16 +2321,7 @@ struct ChallengeCreationView: View {
                 ),
             icon: "gearshape.fill"
         ) {
-            switch sport {
-            case .running:
-                creationRunningRules
-            case .walking:
-                creationWalkingRules
-            case .strength:
-                creationStrengthRules
-            case .heartRate:
-                creationHeartRateRules
-            }
+            ATHLTHTrainDeferredContent(makeContent: { makeSportRules() })
 
             creationDivider
 
@@ -2384,7 +2411,7 @@ struct ChallengeCreationView: View {
                 isExpanded:
                     $advancedRules
             ) {
-                creationAdvancedRules
+                ATHLTHTrainDeferredContent(makeContent: { AnyView(creationAdvancedRules) })
                     .padding(.top, 12)
             } label: {
                 Label(
