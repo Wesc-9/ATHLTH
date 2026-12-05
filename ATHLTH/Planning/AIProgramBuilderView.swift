@@ -2049,6 +2049,16 @@ struct AIProgramBuilderView: View {
                 ? ATHLTHLocalization.choose(english: "Ready to create your proposal", norwegian: "Klar til å lage planforslag")
                 : ATHLTHLocalization.choose(english: "\(missing) choices remaining", norwegian: "\(missing) valg gjenstår"))
                 .font(.caption.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.bronze)
+            Divider()
+            Label(ATHLTHIntelligenceEngine.isLocalAvailable
+                ? ATHLTHLocalization.choose(english: "Apple Intelligence + ATHLTH Coach", norwegian: "Apple Intelligence + ATHLTH Coach")
+                : ATHLTHLocalization.choose(english: "ATHLTH planning engine · local", norwegian: "ATHLTH planmotor · lokalt"),
+                systemImage: "checkmark.shield")
+                .font(.caption.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.ink)
+            Text(ATHLTHLocalization.choose(
+                english: "Reviewed training principles and permitted history. Coach validates the proposal locally even when Apple Intelligence is unavailable.",
+                norwegian: "Gjennomgåtte treningsprinsipper og historikk med samtykke. Coach kontrollerer forslaget lokalt også når Apple Intelligence ikke er tilgjengelig."))
+                .font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
         }
         .padding(16)
         .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 22))
@@ -2863,15 +2873,17 @@ struct AIProgramBuilderView: View {
             let names = standaloneIntake.sharedModeWeights.keys.map(\.title).sorted()
             return names.isEmpty ? choose : names.joined(separator: " · ")
         case "chart.bar.fill":
-            return [standaloneIntake.experience?.title,
+            let summary = [standaloneIntake.experience?.title,
                     planExtraRecovery ? ATHLTHLocalization.choose(english: "Extra recovery", norwegian: "Ekstra restitusjon") : nil,
                     confirmsCurrentWeeklySessions ? "\(currentSessionsPerWeek) " + ATHLTHLocalization.choose(english: "sessions/week", norwegian: "økter/uke") : nil]
                 .compactMap { $0 }.joined(separator: " · ")
+            return summary.isEmpty ? choose : summary
         case "calendar":
-            return [standaloneIntake.durationWeeks.map { "\($0) " + ATHLTHLocalization.choose(english: "weeks", norwegian: "uker") },
+            let summary = [standaloneIntake.durationWeeks.map { "\($0) " + ATHLTHLocalization.choose(english: "weeks", norwegian: "uker") },
                     standaloneIntake.coachChoosesFrequency ? ATHLTHLocalization.choose(english: "Coach chooses frequency", norwegian: "Coach velger frekvens") :
                         standaloneIntake.sessionsPerWeek.map { "\($0) " + ATHLTHLocalization.choose(english: "sessions/week", norwegian: "økter/uke") }]
                 .compactMap { $0 }.joined(separator: " · ")
+            return summary.isEmpty ? choose : summary
         case "location.fill":
             let names = standaloneIntake.locations.map(\.title).sorted()
             return names.isEmpty ? choose : names.joined(separator: " · ")
