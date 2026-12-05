@@ -264,7 +264,9 @@ enum ATHLTHUniversalCoachPolicy {
     /// conservative product defaults, not a medical readiness assessment.
     /// Only verified recent training permits a higher automatic frequency.
     static func automaticWeeklyFrequency(available: Int, recentStrengthDays: Int,
-                                         recentAerobicSessions: Int) -> Int {
+                                         recentAerobicSessions: Int,
+                                         experience: String? = nil,
+                                         sessionMinutes: Int = 60) -> Int {
         let strengthDays = max(0, min(28, recentStrengthDays))
         let aerobicSessions = max(0, min(28, recentAerobicSessions))
         let observed = max(strengthDays, aerobicSessions)
@@ -274,7 +276,11 @@ enum ATHLTHUniversalCoachPolicy {
         let target = observed >= 16 ? 5 :
             (observed >= 12 || (observed >= 8 && combined >= 16) ? 4 :
                 (observed >= 8 ? 3 : 2))
-        return min(max(0, available), target)
+        // Long sessions and beginners need additional room for recovery.
+        // Self-reported experience alone never increases the history-based dose.
+        let experienceLimit = experience == "beginner" ? 3 : 5
+        let durationLimit = sessionMinutes >= 90 ? 3 : 5
+        return min(max(0, available), min(target, min(experienceLimit, durationLimit)))
     }
 
     /// Choose the most evenly spaced permitted weekdays across the repeating
@@ -1079,6 +1085,8 @@ struct AIProgramRequest: Encodable {
     var aiChoosesDuration: Bool = false
     /// If true, Coach varies the weekly workout mix and progression.
     var varyWeeks: Bool = false
+    /// Self-reported experience is a ceiling for automatic frequency only.
+    var trainingExperience: String? = nil
     /// Only the language code is sent; no locale-specific personal data.
     var language: String = Locale.current.language.languageCode?.identifier ?? "no"
     let userNotes: String
@@ -1592,11 +1600,20 @@ final class AIProgramService {
             ($0.weekNumber - 1) * 7 + $0.dayIndex
         })
         let automaticFrequency = request.aiChoosesFrequency && request.mode == "generate" && selectedDateKeys == nil
+        // Running or walking history is not proof of tolerance for frequent
+        // strength sessions (or vice versa). Use evidence from selected modes.
+        let strengthRequested = distributed.isEmpty ? (isStrength || isMixed) :
+            distributed[.strength] != nil || distributed[.circuit] != nil
+        let relevantAerobic = aerobicEvidence.filter { mode, _ in
+            distributed.isEmpty ? (isMixed || (isRunning && mode == .running) ||
+                (isWalking && mode == .walking)) : distributed[mode] != nil
+        }
         let weeklyTarget = automaticFrequency
             ? ATHLTHUniversalCoachPolicy.automaticWeeklyFrequency(
                 available: min(allowedDays.count, request.sessionsPerWeek),
-                recentStrengthDays: Set(recentCompletedSessions.map(\.position)).count,
-                recentAerobicSessions: aerobicEvidence.values.reduce(0) { $0 + $1.completed })
+                recentStrengthDays: strengthRequested ? Set(recentCompletedSessions.map(\.position)).count : 0,
+                recentAerobicSessions: relevantAerobic.values.reduce(0) { $0 + $1.completed },
+                experience: request.trainingExperience, sessionMinutes: minutes)
             : request.sessionsPerWeek
         let chosenByWeek = (0..<request.weekCount).map { week -> Set<Int> in
             if let selectedDateKeys {
@@ -1606,8 +1623,9 @@ final class AIProgramService {
             let already = request.mode == "complete" ? (1...7).filter { locked.contains(week * 7 + $0) }.count : 0
             let count = min(available.count, max(0, weeklyTarget - already))
             if automaticFrequency {
-                return ATHLTHUniversalCoachPolicy.spacedWeekdays(available, count: count,
-                    rotation: request.varyWeeks ? week : 0)
+                // Keep the weekday pattern stable across weeks. Variation
+                // belongs in the workout and load, not in lost recovery days.
+                return ATHLTHUniversalCoachPolicy.spacedWeekdays(available, count: count)
             }
             let rotated = request.varyWeeks && !available.isEmpty
                 ? Array(available.dropFirst(week % available.count)) + Array(available.prefix(week % available.count))
