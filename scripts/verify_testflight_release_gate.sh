@@ -50,8 +50,15 @@ required = [
     "ATHLTH iPhone Compatibility Smoke Test",
     "ATHLTH iPad Compatibility Smoke Test",
 ]
-# 3.1.4 beta hardening explicitly requires measured scroll acceptance.
-if os.environ["GITHUB_REF_NAME"] == "release/v3.1.4":
+# Internal 3.1.4 still requires same-commit optimized baseline measurements
+# on both simulators. A manual Instruments run (including Debug) is not
+# release evidence and must not replace or invalidate the automatic baseline.
+# Never use this internal-only policy for an external distribution.
+internal_314 = os.environ["GITHUB_REF_NAME"] == "release/v3.1.4"
+if internal_314:
+    if os.environ.get("ATHLTH_INTERNAL_314") != "1":
+        print("::error::3.1.4 baseline-only acceptance is restricted to internal-only export.")
+        sys.exit(1)
     required.append("ATHLTH Home and Library Scroll Performance")
 selected = {}
 pending = False
@@ -62,6 +69,8 @@ for name in required:
         if run["name"] == name and run["head_sha"] == sha
         and run.get("event") in ("push", "workflow_dispatch")
         and run.get("head_branch") == os.environ["GITHUB_REF_NAME"]
+        and (not (internal_314 and name == "ATHLTH Home and Library Scroll Performance")
+             or run.get("event") == "push")
     ]
     if not matches:
         print(f"Waiting for {name}: workflow missing on this commit")
@@ -107,6 +116,22 @@ if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "releas
             sys.exit(1)
 
     verify_job(build_id, paged(build_id, "jobs"), "build")
+    if internal_314:
+        scroll_id = selected["ATHLTH Home and Library Scroll Performance"]["id"]
+        scroll_jobs = paged(scroll_id, "jobs")
+        scroll_artifacts = paged(scroll_id, "artifacts")
+        for family in ("iphone", "ipad"):
+            verify_job(scroll_id, scroll_jobs, f"home-scroll ({family})")
+            for name in (f"home-library-scroll-{family}-xcresult",
+                         f"performance-report-{family}"):
+                matched = [
+                    item for item in scroll_artifacts
+                    if item["name"] == name and not item["expired"]
+                    and item["size_in_bytes"] > 0
+                ]
+                if len(matched) != 1:
+                    print(f"::error::Missing or ambiguous baseline artifact {name} in {scroll_id}")
+                    sys.exit(1)
     ipad_id = selected["ATHLTH iPad Compatibility Smoke Test"]["id"]
     ipad_jobs = paged(ipad_id, "jobs")
     ipad_artifacts = paged(ipad_id, "artifacts")
@@ -164,7 +189,7 @@ else:
             print(f"::error::Missing verified iPad {size}-inch screenshot artifact")
             sys.exit(1)
 
-print(f"All five workflows and branch-specific build jobs verified for {sha}.")
+print(f"All {len(required)} required workflows and branch-specific build jobs verified for {sha}.")
 sys.exit(0)
 PY
   then

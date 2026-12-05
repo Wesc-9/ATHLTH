@@ -423,3 +423,4 @@ ATHLTH 3.1.3 build 153 — user-authorized TestFlight upload 2026-12-04. Source 
 ATHLTH 3.1.4 build 154 authorized internal TestFlight — compiler hotfix and strict same-commit checks, 2026-12-05
 ATHLTH 3.1.4 build 154 authorized internal TestFlight retry — XCTest run() overload fix, 2026-12-05
 ATHLTH 3.1.4 build 154 authorized internal TestFlight retry — remove duplicate Coach circuit phases, 2026-12-05
+ATHLTH 3.1.4 build 154 authorized internal TestFlight retry — mandatory scroll baseline separated from manual Instruments tracing, 2026-12-05
