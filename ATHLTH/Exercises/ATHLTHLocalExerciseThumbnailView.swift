@@ -112,17 +112,20 @@ actor ATHLTHLocalExerciseThumbnailLoader {
         let cachedFile = persisted.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
         let signpost = ATHLTHPerformance.begin("ExerciseThumbnailDecode")
         defer { ATHLTHPerformance.end("ExerciseThumbnailDecode", id: signpost) }
-        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: pixels,
-            kCGImageSourceShouldCacheImmediately: true
-        ]
+        // Construct the non-Sendable CoreFoundation option dictionaries
+        // inside each synchronous decode instead of capturing them across
+        // the actor's local closure boundary.
         func decode(_ file: URL) -> CGImage? {
+            let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
             guard !Task.isCancelled,
                   let source = CGImageSourceCreateWithURL(file as CFURL, sourceOptions)
             else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: pixels,
+                kCGImageSourceShouldCacheImmediately: true
+            ]
             return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         }
         // Distinguish a corrupt disk entry from a successful source fallback.

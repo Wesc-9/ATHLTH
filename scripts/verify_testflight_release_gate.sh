@@ -50,6 +50,9 @@ required = [
     "ATHLTH iPhone Compatibility Smoke Test",
     "ATHLTH iPad Compatibility Smoke Test",
 ]
+# 3.1.4 beta hardening explicitly requires measured scroll acceptance.
+if os.environ["GITHUB_REF_NAME"] == "release/v3.1.4":
+    required.append("ATHLTH Home and Library Scroll Performance")
 selected = {}
 pending = False
 
@@ -84,7 +87,7 @@ if branch["object"]["sha"] != sha:
     print("::error::Release branch advanced during acceptance checks.")
     sys.exit(1)
 
-if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "release/v3.0.9", "release/v3.1.0", "release/v3.1.2", "release/v3.1.3"):
+if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "release/v3.0.9", "release/v3.1.0", "release/v3.1.2", "release/v3.1.3", "release/v3.1.4"):
     build_id = selected["Build ATHLTH"]["id"]
 
     def paged(run_id, resource):

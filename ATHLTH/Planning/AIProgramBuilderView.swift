@@ -431,8 +431,9 @@ struct AIProgramBuilderView: View {
             !isGenerating
     }
 
-    var body: some View {
-        NavigationStack {
+    // Separate opaque view boundaries keep the compiler from solving the
+    // entire Coach modifier chain and all its sheets in one expression.
+    private var coachScrollSurface: some View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     if isStandaloneCoachJourney {
@@ -495,6 +496,10 @@ struct AIProgramBuilderView: View {
                 }
             }
             .disabled(isGenerating)
+    }
+
+    private var coachObservedSurface: some View {
+        coachScrollSurface
             // Standalone Coach already watches the intake itself below.
             // Avoid rebuilding its full AI request text on every view update.
             .onChange(of: isStandaloneCoachJourney ? "" : coachContext) { _, _ in
@@ -570,6 +575,10 @@ struct AIProgramBuilderView: View {
                     userID: session.profile.userID
                 )
             }
+    }
+
+    private var coachNavigationSurface: some View {
+        coachObservedSurface
             .navigationTitle("ATHLTH Coach")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -604,6 +613,10 @@ struct AIProgramBuilderView: View {
                     coachRetryUntil = nil
                 }
             }
+    }
+
+    private var coachAlertSurface: some View {
+        coachNavigationSurface
             .alert(
                 "ATHLTH Coach",
                 isPresented: Binding(
@@ -631,6 +644,11 @@ struct AIProgramBuilderView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
+    }
+
+    var body: some View {
+        NavigationStack {
+            coachAlertSurface
         }
         .interactiveDismissDisabled(isSingleWorkout || (isStandaloneCoachJourney &&
                                     hasCoachIntakeChanges))
