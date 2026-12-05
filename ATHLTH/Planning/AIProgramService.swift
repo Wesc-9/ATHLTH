@@ -1096,6 +1096,10 @@ struct AIProgramRequest: Encodable {
     var trainingExperience: String? = nil
     var reportedWeeklySessions: Int? = nil
     var extraRecovery: Bool = false
+    /// Local derived signal; applies only to the opening week, never
+    /// predicts a future readiness measurement.
+    var initialRecovery: Bool = false
+    var targetDate: String? = nil
     /// Only the language code is sent; no locale-specific personal data.
     var language: String = Locale.current.language.languageCode?.identifier ?? "no"
     let userNotes: String
@@ -1625,11 +1629,29 @@ final class AIProgramService {
                 experience: request.trainingExperience, sessionMinutes: minutes,
                 reportedWeeklySessions: request.reportedWeeklySessions, extraRecovery: request.extraRecovery)
             : request.sessionsPerWeek
+        let start = ISO8601DateFormatter().date(from: request.startDate) ?? Date()
+        let calendar = Calendar.current
+        let startWeekday = (calendar.component(.weekday, from: start) + 5) % 7 + 1
+        let targetOffset = request.targetDate.flatMap { ISO8601DateFormatter().date(from: $0) }.flatMap {
+            calendar.dateComponents([.day], from: calendar.startOfDay(for: start),
+                to: calendar.startOfDay(for: $0)).day
+        }
+        if request.targetDate != nil {
+            guard let targetOffset, (0..<request.weekCount * 7).contains(targetOffset) else {
+                throw AIProgramError.invalidRequest
+            }
+        }
         let chosenByWeek = (0..<request.weekCount).map { week -> Set<Int> in
             if let selectedDateKeys {
                 return Set((1...7).filter { selectedDateKeys.contains(week * 7 + $0) })
             }
-            let available = allowedDays.sorted().filter { request.mode != "complete" || !locked.contains(week * 7 + $0) }
+            let available = allowedDays.sorted().filter { day in
+                let key = week * 7 + day
+                let beforeTarget = targetOffset.map {
+                    ATHLTHCoachScheduleVariety.position(key: key, startWeekday: startWeekday) <= $0
+                } ?? true
+                return beforeTarget && (request.mode != "complete" || !locked.contains(key))
+            }
             let already = request.mode == "complete" ? (1...7).filter { locked.contains(week * 7 + $0) }.count : 0
             let count = min(available.count, max(0, weeklyTarget - already))
             if automaticFrequency {
@@ -2306,8 +2328,6 @@ final class AIProgramService {
         let rankedOrder = (ranked ?? []).filter { candidates.indices.contains($0) && seenRank.insert($0).inserted }
         let order = rankedOrder + candidates.indices.filter { !rankedOrder.contains($0) }
         let selected = order.map { candidates[$0] }
-        let start = ISO8601DateFormatter().date(from: request.startDate) ?? Date()
-        let startWeekday = (Calendar.current.component(.weekday, from: start) + 5) % 7 + 1
         func position(_ key: Int) -> Int {
             ATHLTHCoachScheduleVariety.position(key: key, startWeekday: startWeekday)
         }
@@ -2369,7 +2389,9 @@ final class AIProgramService {
         for week in 0..<request.weekCount {
             try await Task.sleep(nanoseconds: 1_000_000)
             let chosen = chosenByWeek[week]
-            let phase = ATHLTHUniversalCoachPolicy.phase(week: week, totalWeeks: request.weekCount)
+            let recoveryStart = request.initialRecovery && week == 0
+            let phase = recoveryStart ? ATHLTHUniversalCoachPolicy.PlanWeekPhase.foundation :
+                ATHLTHUniversalCoachPolicy.phase(week: week, totalWeeks: request.weekCount)
             let chronologicalDays = (1...7).sorted {
                 position(week * 7 + $0) < position(week * 7 + $1)
             }
@@ -2385,7 +2407,8 @@ final class AIProgramService {
                             let workout = selected[index]
                             let phasePenalty = phase == .build ? 0 :
                                 (candidateDemand[index] ? 45 : 0) + (composedIDs.contains(workout.id) ? 0 : 12)
-                            return phasePenalty + index * 2 + runLoadPenalty[index] - goalBonuses[index] - familiarityBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
+                            let initialRecoveryPenalty = recoveryStart && candidateDemand[index] ? 100 : 0
+                            return initialRecoveryPenalty + phasePenalty + index * 2 + runLoadPenalty[index] - goalBonuses[index] - familiarityBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
@@ -2424,6 +2447,11 @@ final class AIProgramService {
                     if composedIDs.contains(source.id), workout.kind == .strength,
                        (phase != .build || request.extraRecovery), var blocks = workout.workoutBlocks {
                         blocks = ATHLTHUniversalCoachPolicy.reducedStrengthBlocks(blocks)
+                        if recoveryStart {
+                            for i in blocks.indices where blocks[i].kind == .exercise {
+                                if let effort = blocks[i].targetEffortRPE { blocks[i].targetEffortRPE = min(6, effort) }
+                            }
+                        }
                         let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks).map { Int(ceil($0 / 60)) } ?? workout.durationMinutes
                         let title = workout.title
                         let route = workout.routeID
@@ -2440,7 +2468,7 @@ final class AIProgramService {
                     // time. Rebuild only Coach's own running recipe on lighter
                     // weeks; preserve library intervals and distance targets.
                     if composedIDs.contains(source.id), workout.kind == .running,
-                       (week + 1).isMultiple(of: 4) {
+                       (recoveryStart || (week + 1).isMultiple(of: 4)) {
                         let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: minutes,
                             evidence: aerobicEvidence[.running], speedFocus: false, week: week)
                         if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
@@ -2470,6 +2498,9 @@ final class AIProgramService {
                     }
                     if goalBonuses[index] > 0 {
                         reasons.append(ATHLTHLocalization.choose(english: "Matches terms in your stated training focus.", norwegian: "Samsvarer med ord i treningsfokuset ditt."))
+                    }
+                    if recoveryStart {
+                        reasons.append(ATHLTHLocalization.choose(english: "Recent recovery measurements favour a controlled start; reassess before training.", norwegian: "Ferske restitusjonsmålinger taler for en kontrollert oppstart. Vurder dagsformen før økten."))
                     }
                     if phase != .build && composedIDs.contains(source.id) && workout.kind == .strength {
                         reasons.append(ATHLTHLocalization.choose(english: "Working-set volume is reviewed for this plan phase.", norwegian: "Arbeidssettene vurderes for denne fasen av planen."))
