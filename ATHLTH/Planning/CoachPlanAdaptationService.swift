@@ -53,19 +53,37 @@ private struct CoachPlanAdaptationDraftChange: Decodable {
 /// Shared deterministic adaptation policy. A missing recording is not proof
 /// of a missed session. Never add an unrequested catch-up workout.
 enum ATHLTHCoachAdaptationPolicy {
-    /// Reduce only explicitly structured traditional working sets. Keep
-    /// exercises, load, rest, warm-up and cooldown; don't truncate groups.
+    /// Reduce explicit traditional working sets or whole circuit rounds.
+    /// Preserve exercise identity, rest, warm-up and cooldown. Never
+    /// shorten a clocked or drop-set protocol by removing a station.
     static func reducedStrength(_ workout: PlannedSession) -> PlannedSession? {
         guard workout.kind == .strength, !workout.isExplicitRestDay,
               workout.cancelledAt == nil, workout.trainTogetherMode == nil,
               workout.routeID == nil, workout.ghostTargetDurationSeconds == nil,
               let blocks = workout.workoutBlocks, !blocks.isEmpty,
-              blocks.allSatisfy({ $0.groupKind == nil && $0.groupID == nil }),
+              blocks.allSatisfy({
+                  ($0.groupKind == nil && $0.groupID == nil) ||
+                  ($0.groupID != nil && ($0.groupKind == .circuit || $0.groupKind == .superset))
+              }),
               let previous = workout.durationMinutes, previous >= 10,
               let oldSeconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) else { return nil }
         var reduced = blocks
         var didReduce = false
-        for index in reduced.indices where reduced[index].kind == .exercise && reduced[index].resolvedPhase == .main {
+        // All members of a group must change together, including its
+        // between-round recovery. No one-round circuits are manufactured.
+        let groups = Dictionary(grouping: blocks.filter { $0.groupID != nil }, by: \.groupID)
+        for (id, members) in groups {
+            guard let id, let rounds = members.first?.groupRounds,
+                  members.allSatisfy({ $0.groupRounds == rounds && $0.groupKind == members.first?.groupKind }),
+                  (1...20).contains(rounds) else { return nil }
+            if rounds >= 3 {
+                for i in reduced.indices where reduced[i].groupID == id {
+                    reduced[i].groupRounds = rounds - 1
+                }
+                didReduce = true
+            }
+        }
+        for index in reduced.indices where reduced[index].kind == .exercise && reduced[index].resolvedPhase == .main && reduced[index].groupID == nil {
             guard reduced[index].individualSetTargets?.isEmpty != false,
                   let sets = reduced[index].setCount, (1...30).contains(sets) else { return nil }
             if sets >= 3 {
@@ -151,9 +169,9 @@ enum ATHLTHCoachAdaptationPolicy {
                    let reduced = reducedStrength(workout), let shortened = reduced.durationMinutes {
                     results.append(CoachPlanChange(kind: .adjustDuration, sessionID: workout.id,
                         sourceDate: day.date, title: workout.title,
-                        summary: tr("Fewer working sets · \(duration) → \(shortened) min", "Færre arbeidssett · \(duration) → \(shortened) min"),
-                        reason: tr("Remove one working set from main exercises with three or more sets. Keep exercise choices, load and rest unchanged.",
-                                   "Fjern ett arbeidssett fra hovedøvelser med tre eller flere sett. Behold øvelser, vekt og pauser."),
+                        summary: tr("Lower training volume · \(duration) → \(shortened) min", "Lavere treningsvolum · \(duration) → \(shortened) min"),
+                        reason: tr("Reduce a working set or a complete round when at least three are planned. Keep exercise choices, load and between-round rest unchanged.",
+                                   "Reduser ett arbeidssett eller en hel runde når minst tre er planlagt. Behold øvelser, vekt og rundepauser."),
                         durationMinutes: shortened))
                 } else if lighter && !rest, let duration = workout.durationMinutes,
                    let shortened = ATHLTHUniversalCoachPolicy.shorterReviewDuration(duration),
