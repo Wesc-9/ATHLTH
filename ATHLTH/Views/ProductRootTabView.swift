@@ -2428,7 +2428,7 @@ struct ATHLTHHomeView: View {
 
                     if invitations > 0 && !active.isEmpty {
                         Rectangle()
-                            .fill(ATHLTHTrainDesign.rule.opacity(0.4))
+                            .fill(Color.primary.opacity(0.055))
                             .frame(width: 1, height: 33)
                     }
 
@@ -2466,7 +2466,7 @@ struct ATHLTHHomeView: View {
                 )
                 .overlay {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.34), lineWidth: 0.8)
+                        .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.8)
                 }
                 .accessibilityIdentifier("athlth-home-social-status")
             }
@@ -2712,7 +2712,7 @@ struct ATHLTHHomeView: View {
                     in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.34), lineWidth: 0.8)
+                .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.8)
                 .allowsHitTesting(false)
         }
     }
