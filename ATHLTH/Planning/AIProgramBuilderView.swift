@@ -602,6 +602,10 @@ struct AIProgramBuilderView: View {
 
     private var coachAccountSurface: some View {
         AnyView(coachCheckpointSurface
+            .onChange(of: coachJourneyStage) { _, stage in
+                Logger(subsystem: "com.wesc9.athlth", category: "Navigation")
+                    .notice("Coach stage: \(String(describing: stage), privacy: .public)")
+            }
             .onChange(of: session.profile.userID) { old, _ in
                 if isSingleWorkout {
                     Self.singleCoachCheckpoints = Self.singleCoachCheckpoints.filter { !$0.key.contains(old.uuidString) }
