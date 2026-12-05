@@ -64,6 +64,7 @@ on:
       - release/v3.1.2
       - release/v3.1.3
       - release/v3.1.4
+      - release/v3.1.5
       # Run an independent iPad smoke check on v2.2.5 as well as the
       # 11/13-inch checks that follow the complete XCTest build. This
       # detects iPad compile/launch regressions without waiting for the
@@ -84,6 +85,7 @@ on:
       - scripts/optimize_hero_assets.sh
       - .github/workflows/ipad-smoke.yml
       - scripts/resolve_ipad_smoke_artifact.py
+      - scripts/run_ipad_smoke.sh
       - scripts/test_resolve_ipad_smoke_artifact.py
       - .github/ipad-trigger
       - .github/launch-trigger
@@ -335,6 +337,7 @@ jobs:
           test -n "${ATHLTH_IPAD_SMOKE_APP:-}"
           test "$ATHLTH_IPAD_SMOKE_APP" = "$RUNNER_TEMP/ReleaseDerivedData/Build/Products/Release-iphonesimulator/ATHLTH.app"
           bash scripts/run_ipad_smoke.sh
+          test -s "$RUNNER_TEMP/athlth-ipad-production-root.png"
           if [ "$ATHLTH_IPAD_SMOKE_SIZE" = "11" ]; then
             test -s "$RUNNER_TEMP/athlth-ipad-onboarding.png"
             test -s "$RUNNER_TEMP/athlth-ipad-tab-0.png"
