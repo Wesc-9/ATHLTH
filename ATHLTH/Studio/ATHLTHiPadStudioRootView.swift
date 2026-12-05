@@ -1342,11 +1342,11 @@ struct ATHLTHiPadStudioRootView: View {
         // Capture the large Studio view value once in a heap-owned relay.
         // Capturing it independently in every dashboard callback can create
         // an enormous optimized ARM64 stack frame (build 154's crash).
-        StudioOverviewActions(root: self).makePage()
+        StudioPageActions(root: self).makePage()
     }
 
     @MainActor
-    private final class StudioOverviewActions {
+    private final class StudioPageActions {
         private let root: ATHLTHiPadStudioRootView
 
         init(root: ATHLTHiPadStudioRootView) {
@@ -1387,58 +1387,72 @@ struct ATHLTHiPadStudioRootView: View {
                 scrollToTopRequest: root.homeScrollRequest
             ))
         }
+
+        @inline(never)
+        func makeTrainPage() -> AnyView {
+            AnyView(ATHLTHTrainView(
+                navigationRequest: .constant(nil),
+                isActive: true,
+                deferInitialDashboard: true,
+                studioLanding: true,
+                onStudioPlanWorkout: {
+                    self.root.openStudio(.overview)
+                    self.root.planFromWeekDay(.now)
+                },
+                onStudioTrainTogether: { self.root.openSidebarPage(.trainTogether) }
+            )
+            .environment(\.athlthStudioFullscreenEditing, true)
+            .athlthStablePresentationBoundary())
+        }
+
+        @inline(never)
+        func makePlannerPage() -> AnyView {
+            AnyView(ATHLTHStudioPlannerView(
+                onStartWorkout: { planID, workoutID in
+                    self.root.trainRequest = .startPlannedWorkout(planID: planID, workoutID: workoutID)
+                    self.root.showingTrain = true
+                },
+                onSendToWatch: { planID, workoutID in
+                    self.root.trainRequest = .sendPlannedWorkoutToWatch(planID: planID, workoutID: workoutID)
+                    self.root.showingTrain = true
+                },
+                onStartAfter: { planID, workoutID, seconds in
+                    self.root.trainRequest = .startPlannedWorkoutAfter(planID: planID, workoutID: workoutID, seconds: seconds)
+                    self.root.showingTrain = true
+                },
+                onOpenCoach: { self.root.openStudio(.coach) }
+            ))
+        }
+
+        @inline(never)
+        func makeInsightsPage() -> AnyView {
+            AnyView(ATHLTHStudioInsightsView(onOpenCoach: { self.root.openStudio(.coach) }))
+        }
+
+        @inline(never)
+        func makeHistoryPage() -> AnyView {
+            AnyView(ATHLTHStudioHistoryView(onInspect: { self.root.inspect($0) }))
+        }
     }
 
     @inline(never)
     private func makeTrainPage() -> AnyView {
-        return AnyView(ATHLTHTrainView(
-            navigationRequest: .constant(nil),
-            isActive: true,
-            deferInitialDashboard: true,
-            studioLanding: true,
-            onStudioPlanWorkout: {
-                openStudio(.overview)
-                planFromWeekDay(.now)
-            },
-            onStudioTrainTogether: { openSidebarPage(.trainTogether) }
-        )
-        .environment(\.athlthStudioFullscreenEditing, true)
-        .athlthStablePresentationBoundary())
+        StudioPageActions(root: self).makeTrainPage()
     }
 
     @inline(never)
     private func makePlannerPage() -> AnyView {
-        return AnyView(ATHLTHStudioPlannerView(
-            onStartWorkout: { planID, workoutID in
-                trainRequest = .startPlannedWorkout(
-                    planID: planID, workoutID: workoutID
-                )
-                showingTrain = true
-            },
-            onSendToWatch: { planID, workoutID in
-                trainRequest = .sendPlannedWorkoutToWatch(
-                    planID: planID, workoutID: workoutID
-                )
-                showingTrain = true
-            },
-            onStartAfter: { planID, workoutID, seconds in
-                trainRequest = .startPlannedWorkoutAfter(
-                    planID: planID, workoutID: workoutID, seconds: seconds
-                )
-                showingTrain = true
-            },
-            onOpenCoach: { openStudio(.coach) }
-        ))
+        StudioPageActions(root: self).makePlannerPage()
     }
 
     @inline(never)
     private func makeInsightsPage() -> AnyView {
-        return AnyView(ATHLTHStudioInsightsView(onOpenCoach: { openStudio(.coach) }))
+        StudioPageActions(root: self).makeInsightsPage()
     }
 
     @inline(never)
     private func makeHistoryPage() -> AnyView {
-        return AnyView(ATHLTHStudioHistoryView(onInspect: inspect))
+        StudioPageActions(root: self).makeHistoryPage()
     }
 
     @inline(never)
