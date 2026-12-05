@@ -81,6 +81,31 @@ enum ATHLTHPerformance {
         return String(format: "%.0f / %.0f ms (n=%d)", stats.median, stats.p95, samples.count)
     }
 
+    // Explicit allowlist: no arbitrary timing names, identifiers, error
+    // strings, account details, or health values are included in an export.
+    private static let reportTimingNames = [
+        "LifecycleStartup", "StartupAuthentication", "ExerciseLibraryStartup",
+        "PhoneWorkoutFinish", "WorkoutReviewPresentation",
+        "PhoneFinishToReviewAppearance", "InboxFirstMessageRefresh",
+        "DirectMessageFirstRefresh"
+    ]
+
+    static func reportTimingLines(_ history: [String: [Double]]) -> [String] {
+        reportTimingNames.map { name in
+            let samples = Array((history[name] ?? [])
+                .filter { $0.isFinite && $0 >= 0 }.suffix(32))
+            guard let stats = statistics(samples) else {
+                return "\(name): not measured"
+            }
+            let values = String(format: "%.0f / %.0f ms (n=%d)", stats.median, stats.p95, samples.count)
+            return "\(name): \(values)"
+        }
+    }
+
+    @MainActor static func diagnosticTimingReport() -> [String] {
+        reportTimingLines(timings)
+    }
+
     static func event(
         _ name: StaticString
     ) {

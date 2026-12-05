@@ -22,6 +22,27 @@ final class ATHLTHPerformanceStatisticsTests: XCTestCase {
         XCTAssertEqual(stats.p95, 12)
     }
 
+    func testReportIncludesOnlyKnownTimingNames() {
+        let lines = ATHLTHPerformance.reportTimingLines([
+            "LifecycleStartup": [10, 20, 30],
+            "private-account-or-workout-id": [999]
+        ])
+        XCTAssertEqual(lines.count, 8)
+        XCTAssertTrue(lines.contains { $0.hasPrefix("LifecycleStartup:") && $0.contains("n=3") })
+        XCTAssertTrue(lines.contains("PhoneWorkoutFinish: not measured"))
+        XCTAssertFalse(lines.joined().contains("private-account-or-workout-id"))
+        XCTAssertFalse(lines.joined().contains("999"))
+    }
+
+    func testReportRejectsInvalidSamplesAndBoundsHistory() {
+        let lines = ATHLTHPerformance.reportTimingLines([
+            "LifecycleStartup": Array(repeating: 10, count: 40) + [.nan, .infinity, -1],
+            "PhoneWorkoutFinish": [.nan, -1]
+        ])
+        XCTAssertTrue(lines.contains { $0.hasPrefix("LifecycleStartup:") && $0.contains("n=32") })
+        XCTAssertTrue(lines.contains("PhoneWorkoutFinish: not measured"))
+    }
+
     func testNear120HzIntervalsAreCountedSeparatelyFrom60And80Hz() throws {
         let intervals = [1.0 / 120, 1.0 / 120, 1.0 / 80, 1.0 / 60, 0.025]
         let percent = try XCTUnwrap(ATHLTHRefreshCadenceStatistics.near120Percent(intervals))

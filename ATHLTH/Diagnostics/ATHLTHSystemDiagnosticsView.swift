@@ -15,6 +15,7 @@ struct ATHLTHSystemDiagnosticsView: View {
     @State private var testArea: ATHLTHPerformanceArea = .library
     @State private var requestHighCadence = true
     @State private var currentMemory: Double?
+    @State private var didCopyReport = false
 
     @ObservedObject private var push = APNsPushManager.shared
 
@@ -259,6 +260,15 @@ struct ATHLTHSystemDiagnosticsView: View {
 
             Section {
                 Button {
+                    UIPasteboard.general.setItems(
+                        [["public.utf8-plain-text": diagnosticReport()]],
+                        options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(600)]
+                    )
+                    didCopyReport = true
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Copy technical report", norwegian: "Kopier teknisk rapport"), systemImage: "doc.on.doc")
+                }
+                Button {
                     currentMemory = ATHLTHScrollProbe.memoryMiB()
                     watchConnection.refreshStatus()
                     Task {
@@ -287,6 +297,11 @@ struct ATHLTHSystemDiagnosticsView: View {
         }
         .navigationTitle(ATHLTHLocalization.choose(english: "System Diagnostics", norwegian: "Systemdiagnostikk"))
         .navigationBarTitleDisplayMode(.inline)
+        .alert(ATHLTHLocalization.choose(english: "Technical report copied", norwegian: "Teknisk rapport kopiert"), isPresented: $didCopyReport) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(ATHLTHLocalization.choose(english: "Paste the report into your feedback. It contains technical measurements, not account details, health readings or raw errors. The clipboard copy is local and expires after ten minutes.", norwegian: "Lim inn rapporten i tilbakemeldingen din. Den inneholder tekniske målinger, ikke kontodetaljer, helseverdier eller rå feilmeldinger. Utklippstavlen er lokal og kopien utløper etter ti minutter."))
+        }
         .onChange(of: scrollProbe.running) { _, running in
             if !running { currentMemory = ATHLTHScrollProbe.memoryMiB() }
         }
@@ -295,6 +310,36 @@ struct ATHLTHSystemDiagnosticsView: View {
             watchConnection.refreshStatus()
             await notifications.refreshAuthorizationStatus()
         }
+    }
+
+    // Construct only on explicit request. Never serialize the visible
+    // diagnostic rows: those may contain account details or raw errors.
+    private func diagnosticReport() -> String {
+        let memory = ATHLTHScrollProbe.memoryMiB().map { String(format: "%.1f MiB", $0) } ?? "not measured"
+        let screen = ATHLTHScrollProbe.screenMaximum.map { "\($0) Hz" } ?? "unknown"
+        var lines = [
+            "ATHLTH technical report (schema 1)",
+            "App: \(appVersion) (\(buildNumber))",
+            "OS: \(CapabilityProbe.osDescription)",
+            "Simulator: \(CapabilityProbe.runningOnSimulator)",
+            "Screen maximum: \(screen)",
+            "Process footprint: \(memory)",
+            "Low power mode: \(ProcessInfo.processInfo.isLowPowerModeEnabled)",
+            "",
+            "Local build-scoped timings (median / p95):"
+        ]
+        lines += ATHLTHPerformance.diagnosticTimingReport()
+        if ATHLTHMetricDeliveryObserver.lastDiagnosticDate != nil {
+            lines += [
+                "",
+                "MetricKit last delivery (may include older builds):",
+                "Crashes: \(ATHLTHMetricDeliveryObserver.lastCrashCount)",
+                "Hangs: \(ATHLTHMetricDeliveryObserver.lastHangCount)"
+            ]
+        } else {
+            lines.append("MetricKit diagnostic delivery: not received")
+        }
+        return lines.joined(separator: "\n")
     }
 
     private var appVersion: String {
