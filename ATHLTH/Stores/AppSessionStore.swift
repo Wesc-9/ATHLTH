@@ -221,11 +221,12 @@ final class AppSessionStore: ObservableObject {
         // not include this argument, so normal authentication remains
         // unchanged. CI uses it to render signed-out product surfaces across
         // the supported iPhone size classes without needing test credentials.
-        let compatibilityPreview =
-            ProcessInfo.processInfo.arguments
-                .contains(
-                    "--athlth-compatibility-preview"
-                )
+        #if targetEnvironment(simulator)
+        let compatibilityPreview = ProcessInfo.processInfo.arguments
+            .contains("--athlth-compatibility-preview")
+        #else
+        let compatibilityPreview = false
+        #endif
         self.previewModeEnabled =
             previewModeEnabled ||
             compatibilityPreview
