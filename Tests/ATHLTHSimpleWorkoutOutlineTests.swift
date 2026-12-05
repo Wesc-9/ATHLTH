@@ -119,6 +119,16 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         XCTAssertEqual(recipe, original)
         XCTAssertEqual(recipe.expandedForExecution().filter { $0.kind == .rest }.count, 2)
         XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: circuit), 690)
+        for kind in [WorkoutBlockGroupKind.circuit, .superset] {
+            let oneRound = circuit.map { source -> WorkoutTemplateBlock in
+                var member = source
+                member.groupKind = kind
+                member.groupRounds = 1
+                return member
+            }
+            XCTAssertEqual(oneRound.expandedForExecution().filter { $0.kind == .rest }.count, 0)
+            XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: oneRound), 180)
+        }
         let removed = ATHLTHBasicWorkoutContentsPolicy.removing(from: recipe,
             startingAt: items[2].id, representedSteps: items[2].representedSteps)
         XCTAssertEqual(removed.map(\.resolvedPhase), [.warmup, .main, .cooldown])
