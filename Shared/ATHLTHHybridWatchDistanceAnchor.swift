@@ -30,7 +30,8 @@ struct ATHLTHHybridWatchDistanceAnchor: Codable, Hashable {
               snapshot.setCount > 0, snapshot.exerciseCount > 0,
               snapshot.setIndex < snapshot.setCount,
               snapshot.exerciseIndex < snapshot.exerciseCount,
-              !snapshot.isResting, !snapshot.currentExerciseComplete
+              !snapshot.isResting, !snapshot.currentExerciseComplete,
+              !snapshot.allExercisesComplete
         else { return nil }
         return Self(
             workoutID: snapshot.workoutID,
@@ -55,6 +56,10 @@ struct ATHLTHHybridWatchDistanceAnchor: Codable, Hashable {
     func matches(_ snapshot: WatchStrengthSessionSnapshot) -> Bool {
         isValidCheckpoint &&
             snapshot.isEmbeddedRunningInterval == true &&
+            !snapshot.isResting && !snapshot.currentExerciseComplete &&
+            !snapshot.allExercisesComplete &&
+            snapshot.exerciseIndex < snapshot.exerciseCount &&
+            snapshot.setIndex < snapshot.setCount &&
             workoutID == snapshot.workoutID &&
             exerciseIndex == snapshot.exerciseIndex &&
             setIndex == snapshot.setIndex &&

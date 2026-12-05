@@ -113,22 +113,26 @@ actor ATHLTHLocalExerciseThumbnailLoader {
         let signpost = ATHLTHPerformance.begin("ExerciseThumbnailDecode")
         defer { ATHLTHPerformance.end("ExerciseThumbnailDecode", id: signpost) }
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
-        guard let source = CGImageSourceCreateWithURL((cachedFile ?? url) as CFURL, sourceOptions)
-            ?? CGImageSourceCreateWithURL(url as CFURL, sourceOptions) else { return nil }
-        guard !Task.isCancelled else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: pixels,
             kCGImageSourceShouldCacheImmediately: true
         ]
-        let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-        let fallback = decoded == nil && cachedFile != nil
-            ? CGImageSourceCreateWithURL(url as CFURL, sourceOptions).flatMap {
-                CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary)
-            } : nil
-        guard let thumbnail = decoded ?? fallback else { return nil }
-        if decoded == nil, let cachedFile { try? FileManager.default.removeItem(at: cachedFile) }
+        func decode(_ file: URL) -> CGImage? {
+            guard !Task.isCancelled,
+                  let source = CGImageSourceCreateWithURL(file as CFURL, sourceOptions)
+            else { return nil }
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        }
+        // Distinguish a corrupt disk entry from a successful source fallback.
+        // Otherwise a broken cache file is reopened on every memory-cache miss.
+        let diskThumbnail = cachedFile.flatMap { decode($0) }
+        guard !Task.isCancelled else { return nil }
+        if diskThumbnail == nil, let cachedFile {
+            try? FileManager.default.removeItem(at: cachedFile)
+        }
+        guard let thumbnail = diskThumbnail ?? decode(url) else { return nil }
 
         guard !Task.isCancelled else { return nil }
         // Cache the already decoded display-size bitmap; do not encode
@@ -138,7 +142,8 @@ actor ATHLTHLocalExerciseThumbnailLoader {
         thumbnails.setObject(image, forKey: key, cost: cost)
         // Do not encode and write on the visible-cell decode path.
         // Disk caching is best-effort and bounded to one pending write.
-        if let persisted, (cachedFile == nil || decoded == nil), !Task.isCancelled,
+        if let persisted, diskThumbnail == nil, !Task.isCancelled,
+           ATHLTHSystemResourcePolicy.current.allowsOptionalPreparation,
            !diskWritePending {
             diskWritePending = true
             let prepared = ATHLTHPreparedExerciseThumbnail(image: image)

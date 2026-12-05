@@ -18,7 +18,8 @@ enum ATHLTHRouteDirectionGeometry {
     static func turnaroundIndex(
         _ coordinates: [CLLocationCoordinate2D]
     ) -> Int? {
-        guard coordinates.count >= 6 else { return nil }
+        guard coordinates.count >= 6,
+              coordinates.allSatisfy({ CLLocationCoordinate2DIsValid($0) }) else { return nil }
         let locations = coordinates.map {
             CLLocation(latitude: $0.latitude, longitude: $0.longitude)
         }
@@ -55,8 +56,15 @@ enum ATHLTHRouteDirectionGeometry {
     static func arrows(
         for coordinates: [CLLocationCoordinate2D]
     ) -> [Arrow] {
+        guard coordinates.count >= 3,
+              coordinates.allSatisfy({ CLLocationCoordinate2DIsValid($0) }) else { return [] }
+        return arrows(for: coordinates, knownTurnaround: turnaroundIndex(coordinates))
+    }
+
+    fileprivate static func arrows(
+        for coordinates: [CLLocationCoordinate2D], knownTurnaround turn: Int?
+    ) -> [Arrow] {
         guard coordinates.count >= 3 else { return [] }
-        let turn = turnaroundIndex(coordinates)
         let indices: [(Int, Bool)] = {
             if let turn {
                 // Space the markers along different legs so two overlapping
@@ -182,11 +190,17 @@ enum RouteMapSnapshotCache {
         images.object(forKey: requestID as NSString)
     }
 
+    private static func validPreviewSize(_ size: CGSize) -> Bool {
+        size.width.isFinite && size.height.isFinite &&
+            size.width > 0 && size.height > 0
+    }
+
     static func image(
         for route: TrainingRoute,
         size: CGSize,
         requestID: String
     ) async -> UIImage? {
+        guard validPreviewSize(size), !Task.isCancelled else { return nil }
         if let cached = cachedImage(requestID: requestID) { return cached }
         guard scrollingOwners.isEmpty else { return nil }
         if let running = pending[requestID] { return await running.task.value }
@@ -222,7 +236,8 @@ enum RouteMapSnapshotCache {
         let requestedGeneration = generation
         let coordinates = route.coordinates.sorted { $0.sequence < $1.sequence }
             .map(\.coordinate)
-        guard coordinates.count >= 2 else { return nil }
+        guard coordinates.count >= 2,
+              coordinates.allSatisfy({ CLLocationCoordinate2DIsValid($0) }) else { return nil }
 
         let options = MKMapSnapshotter.Options()
         options.region = region(for: coordinates)
@@ -249,9 +264,11 @@ enum RouteMapSnapshotCache {
         size: CGSize,
         requestID: String
     ) async -> UIImage? {
+        guard validPreviewSize(size), !Task.isCancelled else { return nil }
         let key = requestID as NSString
         if let cached = images.object(forKey: key) { return cached }
-        guard coordinates.count >= 2, scrollingOwners.isEmpty else { return nil }
+        guard coordinates.count >= 2, scrollingOwners.isEmpty,
+              coordinates.allSatisfy({ CLLocationCoordinate2DIsValid($0) }) else { return nil }
         if let running = pending[requestID] { return await running.task.value }
         let token = UUID()
         let task = Task { await renderCoordinates(coordinates, size: size, requestID: requestID) }
@@ -485,7 +502,8 @@ enum RouteMapSnapshotCache {
             context.strokePath()
 
             let turn = ATHLTHRouteDirectionGeometry.turnaroundIndex(coordinates)
-            for arrow in ATHLTHRouteDirectionGeometry.arrows(for: coordinates) {
+            // Reuse the turnaround calculation for marker placement and arrows.
+            for arrow in ATHLTHRouteDirectionGeometry.arrows(for: coordinates, knownTurnaround: turn) {
                 let location = snapshot.point(for: arrow.coordinate)
                 guard location.x.isFinite, location.y.isFinite else { continue }
                 context.saveGState()

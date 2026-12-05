@@ -147,10 +147,24 @@ final class ATHLTHHybridWatchDistanceAnchorTests: XCTestCase {
         ))
         snap.isEmbeddedRunningInterval = true
         snap.isResting = true
+        XCTAssertFalse(anchor?.matches(snap) ?? true)
         XCTAssertNil(ATHLTHHybridWatchDistanceAnchor.make(
             snapshot: snap, measuredTotalMeters: 10, activeElapsedSeconds: 50
         ))
         snap.isResting = false
+        snap.currentExerciseComplete = true
+        XCTAssertFalse(anchor?.matches(snap) ?? true)
+        XCTAssertNil(ATHLTHHybridWatchDistanceAnchor.make(
+            snapshot: snap, measuredTotalMeters: 10, activeElapsedSeconds: 50
+        ))
+        snap.currentExerciseComplete = false
+        snap.allExercisesComplete = true
+        XCTAssertFalse(anchor?.matches(snap) ?? true)
+        XCTAssertNil(ATHLTHHybridWatchDistanceAnchor.make(
+            snapshot: snap, measuredTotalMeters: 10, activeElapsedSeconds: 50
+        ))
+        snap.allExercisesComplete = false
+        XCTAssertTrue(anchor?.matches(snap) ?? false)
         snap.exerciseIndex = 1
         XCTAssertNil(ATHLTHHybridWatchDistanceAnchor.make(
             snapshot: snap, measuredTotalMeters: 10, activeElapsedSeconds: 50

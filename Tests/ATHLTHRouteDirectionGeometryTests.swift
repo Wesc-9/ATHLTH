@@ -41,6 +41,22 @@ final class ATHLTHRouteDirectionGeometryTests: XCTestCase {
         XCTAssertTrue(arrows.allSatisfy { !$0.returning })
     }
 
+    func testInvalidCoordinatesNeverGenerateDirectionMarkers() {
+        let route = (0..<6).map { index in
+            CLLocationCoordinate2D(latitude: 63.43 + Double(index) * 0.001, longitude: 10.4)
+        }
+        for invalid in [
+            CLLocationCoordinate2D(latitude: .nan, longitude: 10.4),
+            CLLocationCoordinate2D(latitude: 95, longitude: 10.4),
+            CLLocationCoordinate2D(latitude: 63.4, longitude: 181)
+        ] {
+            var malformed = route
+            malformed[2] = invalid
+            XCTAssertNil(ATHLTHRouteDirectionGeometry.turnaroundIndex(malformed))
+            XCTAssertTrue(ATHLTHRouteDirectionGeometry.arrows(for: malformed).isEmpty)
+        }
+    }
+
     func testTooShortRouteDoesNotShowMisleadingDirectionMarkers() {
         let route = [
             CLLocationCoordinate2D(latitude: 63.43, longitude: 10.40),
