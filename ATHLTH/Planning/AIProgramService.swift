@@ -260,6 +260,47 @@ enum ATHLTHUniversalCoachPolicy {
         var hasRegularExposure: Bool { completed >= 4 && longestMinutes >= 20 }
     }
 
+    /// Availability is a ceiling, not a training prescription. These are
+    /// conservative product defaults, not a medical readiness assessment.
+    /// Only verified recent training permits a higher automatic frequency.
+    static func automaticWeeklyFrequency(available: Int, recentStrengthDays: Int,
+                                         recentAerobicSessions: Int) -> Int {
+        let strengthDays = max(0, min(28, recentStrengthDays))
+        let aerobicSessions = max(0, min(28, recentAerobicSessions))
+        let observed = max(strengthDays, aerobicSessions)
+        let combined = min(28, strengthDays + aerobicSessions)
+        // The modalities can overlap on a day, so use the larger count
+        // as the reliable lower bound; mixed history is only supporting evidence.
+        let target = observed >= 16 ? 5 :
+            (observed >= 12 || (observed >= 8 && combined >= 16) ? 4 :
+                (observed >= 8 ? 3 : 2))
+        return min(max(0, available), target)
+    }
+
+    /// Choose the most evenly spaced permitted weekdays across the repeating
+    /// seven-day cycle. At most 127 subsets; no randomness or extra sessions.
+    static func spacedWeekdays(_ days: [Int], count: Int, rotation: Int = 0) -> Set<Int> {
+        let values = Array(Set(days.filter { (1...7).contains($0) })).sorted()
+        let n = min(max(0, count), values.count)
+        guard n > 0 else { return [] }
+        if n == values.count { return Set(values) }
+        let preferred = Array(values.dropFirst(rotation % values.count)) +
+            Array(values.prefix(rotation % values.count))
+        var best: [Int] = []
+        var bestCost = Int.max
+        for mask in 1..<(1 << values.count) where mask.nonzeroBitCount == n {
+            let picked = values.indices.filter { mask & (1 << $0) != 0 }.map { values[$0] }
+            let gaps = picked.indices.map { i in
+                i + 1 < picked.count ? picked[i + 1] - picked[i] : picked[0] + 7 - picked[i]
+            }
+            let spacing = gaps.reduce(0) { $0 + (7 - $1 * n) * (7 - $1 * n) }
+            let tie = picked.reduce(0) { $0 + (preferred.firstIndex(of: $1) ?? 0) }
+            let cost = spacing * 100 + tie
+            if cost < bestCost { best = picked; bestCost = cost }
+        }
+        return Set(best)
+    }
+
     enum PlanWeekPhase: Equatable { case foundation, build, lighter }
     static func phase(week: Int, totalWeeks: Int) -> PlanWeekPhase {
         guard totalWeeks >= 4 else { return .build }
@@ -276,7 +317,7 @@ enum ATHLTHUniversalCoachPolicy {
             if let rounds = result[index].groupRounds,
                let kind = result[index].groupKind,
                [WorkoutBlockGroupKind.circuit, .superset, .emom].contains(kind) {
-                result[index].groupRounds = max(1, rounds - 1)
+                result[index].groupRounds = max(kind == .circuit && rounds >= 2 ? 2 : 1, rounds - 1)
             } else if result[index].groupKind == .amrap,
                       let clock = result[index].groupClockSeconds, clock >= 180 {
                 result[index].groupClockSeconds = max(180, clock - 60)
@@ -413,7 +454,19 @@ enum ATHLTHUniversalCoachPolicy {
             pause.groupRounds = rounds
             members.append(pause)
         }
-        return members
+        // Real, executable warm-up/cooldown phases. These are outside the
+        // group so they run once, not once per round.
+        let warmup = WorkoutTemplateBlock(sequence: 1, kind: .note,
+            title: ATHLTHLocalization.choose(english: "Easy movement and practice repetitions", norwegian: "Rolig oppvarming og øving på bevegelsene"),
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 300,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
+        let cooldown = WorkoutTemplateBlock(sequence: members.count + 2, kind: .note,
+            title: ATHLTHLocalization.choose(english: "Easy cooldown", norwegian: "Rolig avslutning"),
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 180,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .cooldown)
+        return ([warmup] + members + [cooldown]).enumerated().map {
+            ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
+        }
     }
 
     /// Native timed stations: EMOM clock per station, AMRAP clock per group.
@@ -1538,13 +1591,24 @@ final class AIProgramService {
         let locked = Set(request.existingDays.filter { !$0.existingSessions.isEmpty }.map {
             ($0.weekNumber - 1) * 7 + $0.dayIndex
         })
+        let automaticFrequency = request.aiChoosesFrequency && request.mode == "generate" && selectedDateKeys == nil
+        let weeklyTarget = automaticFrequency
+            ? ATHLTHUniversalCoachPolicy.automaticWeeklyFrequency(
+                available: min(allowedDays.count, request.sessionsPerWeek),
+                recentStrengthDays: Set(recentCompletedSessions.map(\.position)).count,
+                recentAerobicSessions: aerobicEvidence.values.reduce(0) { $0 + $1.completed })
+            : request.sessionsPerWeek
         let chosenByWeek = (0..<request.weekCount).map { week -> Set<Int> in
             if let selectedDateKeys {
                 return Set((1...7).filter { selectedDateKeys.contains(week * 7 + $0) })
             }
             let available = allowedDays.sorted().filter { request.mode != "complete" || !locked.contains(week * 7 + $0) }
             let already = request.mode == "complete" ? (1...7).filter { locked.contains(week * 7 + $0) }.count : 0
-            let count = min(available.count, max(0, request.sessionsPerWeek - already))
+            let count = min(available.count, max(0, weeklyTarget - already))
+            if automaticFrequency {
+                return ATHLTHUniversalCoachPolicy.spacedWeekdays(available, count: count,
+                    rotation: request.varyWeeks ? week : 0)
+            }
             let rotated = request.varyWeeks && !available.isEmpty
                 ? Array(available.dropFirst(week % available.count)) + Array(available.prefix(week % available.count))
                 : available
@@ -1972,7 +2036,7 @@ final class AIProgramService {
                     let simple = ordered.filter { entry in
                         let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
                         return ["squat", "push up", "pushup", "row", "glute bridge", "step up", "dead bug", "bird dog", "lunge", "chest press", "pulldown", "leg press"].contains { name.contains($0) }
-                            && !["jump", "pistol", "single leg squat", "overhead squat", "explosive", "clap", "sprint"].contains { name.contains($0) }
+                            && !["jump", "pistol", "single leg squat", "overhead squat", "explosive", "clap", "sprint", "archer", "balance dome", "bosu", "unstable"].contains { name.contains($0) }
                     }
                     let stationPatterns = profile == .upperBody ? ["push", "pull"] : ["knee", "push", "pull", "hip"]
                     var stations: [ExerciseLibraryEntry] = []
@@ -1999,8 +2063,8 @@ final class AIProgramService {
                         let members = ATHLTHUniversalCoachPolicy.groupedStrength(
                             Array(groupedPool.prefix(stationCount)), method: .circuit,
                             rounds: rounds, restSeconds: 75)
-                        if !members.isEmpty {
-                            let estimate = Int(ceil(Double(rounds * stationCount * 65 + (rounds - 1) * 75 + 240) / 60))
+                        if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: members) {
+                            let estimate = Int(ceil(seconds / 60))
                             if estimate <= minutes {
                                 let title = ATHLTHLocalization.choose(english: "Controlled full-body circuit", norwegian: "Kontrollert fullkroppssirkel") + (variant == 0 ? " · A" : " · B")
                                 var circuit = PlannedSession(id: UUID(), title: title,
@@ -2040,13 +2104,14 @@ final class AIProgramService {
                     if profile == .upperBody && minutes >= 15 && strengthIntent != .maximalStrength && groupedPool.count >= 2 {
                         let members = ATHLTHUniversalCoachPolicy.groupedStrength(
                             Array(groupedPool.prefix(2)), method: .superset, rounds: 2, restSeconds: 120)
-                        if !members.isEmpty {
+                        if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: members),
+                           seconds <= Double(minutes * 60) {
                             let title = ATHLTHLocalization.choose(english: "Upper-body paired sets", norwegian: "Overkropp · supersett") + (variant == 0 ? " A" : " B")
                             var paired = PlannedSession(id: UUID(), title: title,
-                                kind: .strength, scheduledStart: nil, durationMinutes: min(minutes, 15),
+                                kind: .strength, scheduledStart: nil, durationMinutes: Int(ceil(seconds / 60)),
                                 targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
                                 routeID: nil, exercises: [], notes: nil)
-                            ATHLTHUnifiedWorkout.apply(blocks: members, title: title, routeID: nil, estimatedMinutes: min(minutes, 15), to: &paired)
+                            ATHLTHUnifiedWorkout.apply(blocks: members, title: title, routeID: nil, estimatedMinutes: Int(ceil(seconds / 60)), to: &paired)
                             append(paired, composed: true)
                         }
                     }
@@ -2355,6 +2420,12 @@ final class AIProgramService {
                         blocks[0].durationSeconds = Double(minutes * 60)
                         workout.workoutBlocks = blocks
                         workout.durationMinutes = minutes
+                    }
+                    // Use the actual expanded recipe, including rounds, rest
+                    // and timed warm-up/cooldown, for the proposal summary.
+                    if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: workout.resolvedWorkoutBlocks,
+                        defaultActivity: workout.kind == .walking ? .walking : .running) {
+                        workout.durationMinutes = Int(ceil(seconds / 60))
                     }
                     var reasons = [composedIDs.contains(source.id)
                         ? ATHLTHLocalization.choose(english: "Composed from eligible library exercises or activities.", norwegian: "Satt sammen av aktuelle øvelser eller aktiviteter fra biblioteket.")
