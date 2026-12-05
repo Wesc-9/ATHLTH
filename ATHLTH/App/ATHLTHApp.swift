@@ -175,7 +175,7 @@ private struct ATHLTHSceneRootView: View {
                 // production AppRootView. The smoke suite must render
                 // the real tab views, not the launch lifecycle graph.
                 Group {
-                    if appSession.previewModeEnabled {
+                    if appSession.previewModeEnabled && !athlthIPadProductionRootSmoke {
                         ATHLTHCompatibilityPreviewRootView()
                     } else {
                         AppRootView()
@@ -1024,6 +1024,17 @@ private struct ATHLTHOfflineAccountRecoveryView: View {
             .padding(28)
         }
     }
+}
+
+// Simulator-only: exercise the authenticated production view graph using
+// the existing offline preview data, without enabling fake authentication
+// or an alternative launch path in a device/TestFlight build.
+private var athlthIPadProductionRootSmoke: Bool {
+    #if targetEnvironment(simulator)
+    return ProcessInfo.processInfo.arguments.contains("--athlth-ipad-production-root-smoke")
+    #else
+    return false
+    #endif
 }
 
 struct AppRootView: View {
@@ -1875,7 +1886,13 @@ struct AppRootView: View {
     private var lifecycleRootContent: AnyView {
         AnyView(
                 Group {
-            if appSession.previewModeEnabled {
+            if appSession.previewModeEnabled && athlthIPadProductionRootSmoke {
+                if startupAuthenticationResolved {
+                    AnyView(ATHLTHiPadStudioRootView().environmentObject(ipadLiveScene))
+                } else {
+                    ATHLTHLaunchGateView()
+                }
+            } else if appSession.previewModeEnabled {
                 AnyView(ProductRootTabView())
             } else if appSession.signedIn && !startupAuthenticationResolved {
                 ATHLTHLaunchGateView()
@@ -3263,7 +3280,9 @@ struct AppRootView: View {
 
     @ViewBuilder
     private var lifecycleContent: some View {
-        if appSession.previewModeEnabled {
+        if appSession.previewModeEnabled && athlthIPadProductionRootSmoke {
+            lifecycleAccountContent
+        } else if appSession.previewModeEnabled {
             // CI compatibility renders should exercise the requested product
             // surface without starting the production lifecycle graph. The
             // full graph now owns enough network, backup, notification and
@@ -3286,7 +3305,7 @@ struct AppRootView: View {
 
     @ViewBuilder
     var body: some View {
-        if appSession.previewModeEnabled {
+        if appSession.previewModeEnabled && !athlthIPadProductionRootSmoke {
             // Keep compatibility previews isolated from the production
             // lifecycle's sheets, tasks, observers and overlays. Those
             // modifiers can starve the first tab frame on compact iPhones.
