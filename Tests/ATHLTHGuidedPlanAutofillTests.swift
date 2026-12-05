@@ -60,6 +60,30 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertFalse(noComparison.fartherThanPrevious)
     }
 
+    func testRunningBaselineSeparatesEnvironmentAndRejectsMissingOrDuplicateEvidence() throws {
+        let now = Date(timeIntervalSince1970: 2_050_000_000)
+        typealias Sample = ATHLTHCoachRunningIntelligence.Exposure
+        func run(_ days: Int, _ seconds: Double, _ distance: Double?, _ indoor: Bool?) -> Sample {
+            let end = now.addingTimeInterval(-Double(days) * 86_400)
+            return Sample(id: UUID(), start: end.addingTimeInterval(-seconds), end: end,
+                duration: seconds, distanceMeters: distance, indoor: indoor)
+        }
+        let first = run(3, 1800, 5000, false)
+        let second = run(7, 2400, 6000, false)
+        let history = [first, first, second, run(1, 3600, 8000, true),
+            run(2, 1200, nil, nil), run(40, 7200, 10000, false), run(-1, 1200, 3000, false)]
+        let baseline = try XCTUnwrap(ATHLTHCoachRunningIntelligence.environmentBaseline(history: history, indoor: false, now: now))
+        XCTAssertEqual(baseline.recordedRuns, 2)
+        XCTAssertEqual(baseline.medianMinutes, 35)
+        XCTAssertEqual(baseline.medianDistanceMeters, 5500)
+        XCTAssertEqual(baseline.medianObservedPace, 380)
+        XCTAssertNil(ATHLTHCoachRunningIntelligence.environmentBaseline(history: history, indoor: true, now: now))
+        let missing = try XCTUnwrap(ATHLTHCoachRunningIntelligence.environmentBaseline(
+            history: [first, run(5, 1200, nil, false)], indoor: false, now: now))
+        XCTAssertNil(missing.medianDistanceMeters)
+        XCTAssertNil(missing.medianObservedPace)
+    }
+
     func testCoachFillsOnlyMissingSessionsAndRespectsWeeklyTarget() {
         XCTAssertEqual(ATHLTHGuidedPlanAutofill.remainingTrainingKeys(target: 3, existing: 1, orderedEmptyKeys: [3, 5, 6]), [3, 5])
         XCTAssertEqual(ATHLTHGuidedPlanAutofill.remainingTrainingKeys(target: 3, existing: 3, orderedEmptyKeys: [2, 4]), [])
