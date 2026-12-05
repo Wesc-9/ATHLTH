@@ -1,4 +1,5 @@
 import SwiftUI
+import OSLog
 
 private enum AIProgramTimelineMode: String, CaseIterable, Identifiable {
     case weeks
@@ -207,6 +208,46 @@ struct AIProgramBuilderView: View {
         case welcome, intake, generating, preview, ready
     }
     @State private var coachJourneyStage: CoachJourneyStage = .welcome
+    // Deterministic simulator rendering fixtures, never enabled on devices.
+    private var simulatorCoachStage: String? {
+        #if targetEnvironment(simulator)
+        guard session.previewModeEnabled else { return nil }
+        return ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("--athlth-coach-stage=") })
+            .map { String($0.dropFirst("--athlth-coach-stage=".count)) }
+        #else
+        return nil
+        #endif
+    }
+
+    private func installSimulatorCoachStage(_ stage: String) {
+        didLoadDefaults = true
+        switch stage {
+        case "generating":
+            isGenerating = true
+            coachJourneyStage = .generating
+        case "preview":
+            let step = AIProgramDraftStep(
+                title: "Easy run", kind: "run", phase: "main",
+                durationSeconds: 1800, distanceMeters: nil, repetitions: nil,
+                targetPaceSecondsPerKilometer: nil, treadmillInclinePercent: nil,
+                targetHeartRateZone: nil, targetEffortRPE: nil, notes: nil
+            )
+            let workout = AIProgramDraftSession(
+                title: "Coach smoke workout", kind: "running", durationMinutes: 30,
+                targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                notes: nil, exercises: [], blocks: [step]
+            )
+            preview = AIProgramDraft(title: "Coach smoke draft", summary: "Local rendering fixture", weeks: [
+                AIProgramDraftWeek(weekNumber: 1, title: "Week 1", days: [
+                    AIProgramDraftDay(dayIndex: 1, title: "Day 1", sessions: [workout])
+                ])
+            ])
+            coachJourneyStage = .preview
+        default:
+            coachJourneyStage = .intake
+        }
+    }
+
     @State private var coachPreviewWeek = 1
     @State private var coachSavedPlan: TrainingPlan?
     @State private var showingCoachGoalCreator = false
@@ -440,6 +481,15 @@ struct AIProgramBuilderView: View {
                     // branches to the Swift runtime's tuple metadata.
                     if isStandaloneCoachJourney {
                         makeStandaloneCoachContent()
+                            .onAppear {
+                                if let stage = simulatorCoachStage,
+                                   (stage == "intake" && coachJourneyStage == .intake) ||
+                                   (stage == "generating" && coachJourneyStage == .generating) ||
+                                   (stage == "preview" && coachJourneyStage == .preview) {
+                                    Logger(subsystem: "com.wesc9.athlth", category: "CoachSmoke")
+                                        .notice("Coach stage appeared: \(stage, privacy: .public)")
+                                }
+                            }
                     } else {
                         AnyView(coachHero)
                         if seed != nil && mode == .generate {
@@ -588,6 +638,10 @@ struct AIProgramBuilderView: View {
                 }
             }
             .task {
+                if let stage = simulatorCoachStage {
+                    if !didLoadDefaults { installSimulatorCoachStage(stage) }
+                    return
+                }
                 let firstLoad = !didLoadDefaults
                 loadDefaultsIfNeeded()
                 if firstLoad && isSingleWorkout {
