@@ -119,6 +119,33 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         }
     }
 
+    // Exact build 153 symbolication identified ChallengeCreationView.
+    // Exercise the actual editor repeatedly, including sport-specific rules.
+    @MainActor
+    func testChallengeEditorRepeatedPresentation() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-challenge-editor"]
+        app.launch()
+        for sport in ["running", "strength", "walking", "running", "strength", "walking"] {
+            let open = app.buttons["athlth-ci-challenge-" + sport]
+            XCTAssertTrue(open.waitForExistence(timeout: 60))
+            XCTAssertTrue(open.isHittable)
+            open.tap()
+            let scroll = app.scrollViews["athlth-challenge-editor-scroll"]
+            XCTAssertTrue(scroll.waitForExistence(timeout: 30), "Editor failed for " + sport)
+            scroll.swipeUp()
+            scroll.swipeDown()
+            XCTAssertEqual(app.state, .runningForeground)
+            let cancel = app.buttons["athlth-challenge-editor-cancel"].firstMatch
+            XCTAssertTrue(cancel.waitForExistence(timeout: 15))
+            XCTAssertTrue(cancel.isHittable)
+            cancel.tap()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 15))
+            XCTAssertEqual(app.state, .runningForeground)
+        }
+    }
+
     @MainActor
     func testExploreMapPanAndZoomPerformance() {
         continueAfterFailure = false
