@@ -79,4 +79,84 @@ final class ATHLTHStartupAccountRecoveryTests: XCTestCase {
             XCTAssertEqual(defaults.data(forKey: key), original)
         }
     }
+
+    // The AccountTrainingContent schema on the frozen 3.1.4 SHA
+    // 80e928c65ff37b50877e2ec79110d39f07b86f3d matches this schema.
+    // Seed its persisted wire format directly, not via the 3.1.5 save path.
+    func testBuild154TrainingSnapshotPreservesStandaloneWorkoutAcrossLaunches() throws {
+        try withDefaults { defaults in
+            let owner = try cacheVerifiedAccount(defaults)
+            let workout = PlannedSession(
+                id: UUID(), title: "Build 154 interval", kind: .running,
+                scheduledStart: .now, durationMinutes: 42,
+                targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                routeID: nil, exercises: [], notes: "Upgrade fixture"
+            )
+            let key = AccountLocalStorage.key("training", userID: owner)
+            // Omit newer optional fields to exercise older snapshots too.
+            let raw: [String: Any] = [
+                "scheduledPlans": [],
+                "planTemplates": [],
+                "savedWorkoutTemplates": [],
+                "standalonePlannedSessions": [
+                    try JSONSerialization.jsonObject(with: JSONEncoder().encode(workout))
+                ],
+                "manuallyCompletedPlanSessions": [],
+                "savedRoutes": []
+            ]
+            let bytes = try JSONSerialization.data(withJSONObject: raw)
+            defaults.set(bytes, forKey: key)
+
+            for _ in 0..<3 {
+                let restored = AppSessionStore(defaults: defaults)
+                XCTAssertTrue(restored.restoreOfflineAccount(persistedAuthUserID: owner))
+                XCTAssertFalse(restored.trainingStorageRequiresRecovery)
+                XCTAssertEqual(restored.standalonePlannedSessions.map(\.id), [workout.id])
+                XCTAssertEqual(restored.standalonePlannedSessions.first?.durationMinutes, 42)
+                XCTAssertEqual(restored.standalonePlannedSessions.first?.notes, "Upgrade fixture")
+                XCTAssertTrue(restored.checkpointTrainingContent())
+            }
+        }
+    }
+
+    func testColdOfflineRestoreRetainsPausedManualWorkoutAndBlocksSecondRecorder() throws {
+        try withDefaults { defaults in
+            defer { ATHLTHManualTimedCapture.switchAccount(nil, defaults: defaults) }
+            let owner = try cacheVerifiedAccount(defaults)
+            let first = AppSessionStore(defaults: defaults)
+            XCTAssertTrue(first.restoreOfflineAccount(persistedAuthUserID: owner))
+            let config = CustomQuickWorkoutConfiguration(
+                activity: .cycling, method: .intervals,
+                durationMinutes: 30, workSeconds: 95, restSeconds: 35, rounds: 12
+            )
+            let started = try ATHLTHManualTimedCapture.beginOrResume(
+                configuration: config, userID: owner, defaults: defaults
+            )
+            XCTAssertTrue(ATHLTHManualTimedCapture.update(
+                id: started.id, userID: owner, accumulatedSeconds: 205,
+                resumedAt: nil, approvedTimeLimit: 18_000, defaults: defaults
+            ))
+            XCTAssertTrue(first.checkpointTrainingContent())
+            ATHLTHManualTimedCapture.switchAccount(nil, defaults: defaults)
+
+            let second = AppSessionStore(defaults: defaults)
+            XCTAssertTrue(second.restoreOfflineAccount(persistedAuthUserID: nil))
+            XCTAssertTrue(ATHLTHManualTimedCapture.hasActiveCapture)
+            let recovered = try XCTUnwrap(
+                ATHLTHManualTimedCapture.switchAccount(owner, defaults: defaults)
+            )
+            XCTAssertEqual(recovered.id, started.id)
+            XCTAssertEqual(recovered.accumulatedSeconds, 205)
+            XCTAssertNil(recovered.resumedAt)
+            XCTAssertEqual(recovered.recoveryConfiguration.rounds, 12)
+            XCTAssertEqual(recovered.recoveryConfiguration.workSeconds, 95)
+            XCTAssertEqual(recovered.recoveryConfiguration.restSeconds, 35)
+            XCTAssertFalse(ATHLTHWorkoutRecordingArbiter.mayStartStrength())
+            XCTAssertFalse(ATHLTHWorkoutRecordingArbiter.mayStartRunning())
+            XCTAssertTrue(ATHLTHManualTimedCapture.discard(
+                id: started.id, userID: owner, defaults: defaults
+            ))
+        }
+    }
+
 }
