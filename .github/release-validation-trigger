@@ -10,3 +10,5 @@ ATHLTH 3.1.2 build 152 — start active development from frozen 3.1.1, carry for
 3.1.5 stability validation — iPad startup, Coach rendering, exact-commit release gates
 
 3.1.5 stability: safe navigation recovery and all nine Studio destination regression checks
+
+3.1.5 startup acceptance — three cold launches per device, full production scene, verified onboarding and offline account recovery
