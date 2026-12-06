@@ -83,6 +83,7 @@ struct ATHLTHSettingsView: View {
     @ObservedObject private var garminConnectionStore = GarminPersonalLocalStore.shared
     #endif
 
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.original.rawValue
     @State private var showingMembership = false
     @State private var membershipRestoreMessage: String?
     @State private var healthRequestInProgress = false
@@ -90,6 +91,23 @@ struct ATHLTHSettingsView: View {
     @State private var settingsSearchText = ""
     @State private var airPodsRoute = ATHLTHAirPodsRoute.current()
     @AppStorage("athlth.airpods.recognizedAudioRoute") private var recognizedAirPodsRoute = ""
+
+    private var appearanceThemeCard: some View {
+        ATHLTHCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(ATHLTHLocalization.choose(english: "Appearance", norwegian: "Utseende"))
+                    .font(.headline)
+                Picker("Tema", selection: $appearanceTheme) {
+                    Text("ATHLTH Original").tag(ATHLTHAppearance.original.rawValue)
+                    Text("ATHLTH Champagne").tag(ATHLTHAppearance.champagne.rawValue)
+                }
+                .pickerStyle(.segmented)
+                Text(ATHLTHLocalization.choose(english: "Experimental theme. Reopen the app to refresh all supported surfaces.", norwegian: "Testtema. Åpne appen på nytt for å oppdatere alle støttede flater."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -103,6 +121,7 @@ struct ATHLTHSettingsView: View {
 
                     if settingsSearchText.isEmpty {
                         quickAccessSection
+                        appearanceThemeCard
                     }
 
                     if filteredSettingsCategories.isEmpty &&

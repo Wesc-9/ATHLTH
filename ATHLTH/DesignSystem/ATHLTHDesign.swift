@@ -16,7 +16,20 @@ enum ATHLTHCoverSafeArea {
     }
 }
 
+enum ATHLTHAppearance: String, CaseIterable {
+    case original, champagne
+    static let storageKey = "athlth.appearance.theme"
+    static var current: Self {
+        Self(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .original
+    }
+}
+
 enum ATHLTHTheme {
+    private static func paletteColor(_ rgb: UInt32) -> Color {
+        Color(red: Double((rgb >> 16) & 255) / 255,
+              green: Double((rgb >> 8) & 255) / 255,
+              blue: Double(rgb & 255) / 255)
+    }
     static let cornerRadius: CGFloat = 24
     static let smallCornerRadius: CGFloat = 16
     static let contentSpacing: CGFloat = 16
@@ -24,16 +37,16 @@ enum ATHLTHTheme {
     // ATHLTH brand palette.
     // Slate is the primary interactive accent across iPhone and Apple Watch.
     // Champagne is reserved for ATHLTH+ / premium moments.
-    static let accent = Color(red: 0.29, green: 0.34, blue: 0.43)
-    static let accentDeep = Color(red: 0.20, green: 0.24, blue: 0.31)
-    static let accentSoft = accent.opacity(0.10)
+    static var accent: Color { ATHLTHAppearance.current == .champagne ? paletteColor(0x292B2D) : Color(red: 0.29, green: 0.34, blue: 0.43) }
+    static var accentDeep: Color { ATHLTHAppearance.current == .champagne ? paletteColor(0x202224) : Color(red: 0.20, green: 0.24, blue: 0.31) }
+    static var accentSoft: Color { accent.opacity(0.10) }
     // Canonical training-plan gold and companion colors.
-    static let premiumGold = Color(red: 197.0 / 255, green: 160.0 / 255, blue: 91.0 / 255)
-    static let planPaleGold = Color(red: 245.0 / 255, green: 231.0 / 255, blue: 203.0 / 255)
-    static let planGoldRule = Color(red: 228.0 / 255, green: 214.0 / 255, blue: 184.0 / 255)
+    static var premiumGold: Color { ATHLTHAppearance.current == .champagne ? paletteColor(0xC3AA7B) : Color(red: 197.0 / 255, green: 160.0 / 255, blue: 91.0 / 255) }
+    static var planPaleGold: Color { ATHLTHAppearance.current == .champagne ? paletteColor(0xE9DFCC) : Color(red: 245.0 / 255, green: 231.0 / 255, blue: 203.0 / 255) }
+    static var planGoldRule: Color { ATHLTHAppearance.current == .champagne ? paletteColor(0xDFD0BD) : Color(red: 228.0 / 255, green: 214.0 / 255, blue: 184.0 / 255) }
     // Readable foreground for small text and controls on light surfaces.
-    static let planGoldInk = Color(red: 128.0 / 255, green: 96.0 / 255, blue: 43.0 / 255)
-    static let premiumGoldSoft = premiumGold.opacity(0.14)
+    static var planGoldInk: Color { ATHLTHAppearance.current == .champagne ? paletteColor(0x795A38) : Color(red: 128.0 / 255, green: 96.0 / 255, blue: 43.0 / 255) }
+    static var premiumGoldSoft: Color { premiumGold.opacity(0.14) }
     static let champagne = Color(red: 0.93, green: 0.87, blue: 0.76)
     static let champagneSoft = champagne.opacity(0.18)
     static let vitality = Color(red: 0.24, green: 0.47, blue: 0.38)
@@ -50,7 +63,7 @@ enum ATHLTHTheme {
     static let cardWarm = Color(red: 0.975, green: 0.956, blue: 0.922)
     static let surfaceStone = Color(red: 0.967, green: 0.956, blue: 0.937)
     static let surfaceSage = Color(red: 0.925, green: 0.950, blue: 0.934)
-    static let primaryText = Color(red: 0.07, green: 0.08, blue: 0.10)
+    static var primaryText: Color { ATHLTHAppearance.current == .champagne ? paletteColor(0x292B2D) : Color(red: 0.07, green: 0.08, blue: 0.10) }
     static let mutedText = Color(red: 0.43, green: 0.46, blue: 0.53)
     static let border = Color.black.opacity(0.055)
     static let divider = Color.black.opacity(0.065)
