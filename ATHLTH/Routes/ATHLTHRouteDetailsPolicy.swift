@@ -128,74 +128,9 @@ enum ATHLTHRouteDetailsPolicy {
 /// Reused on the route creation screen and the owner's route detail page.
 /// All fields remain optional; unselected surface means "unknown".
 struct ATHLTHRouteMetadataForm: View {
-    @Binding var tags: [String]
     @Binding var surfacePercentages: [String: Int]
-    @State private var pendingTag = ""
-
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 9) {
-                Text(ATHLTHLocalization.choose(english: "Tags", norwegian: "Emneknagger"))
-                    .font(.headline)
-                HStack(spacing: 8) {
-                    TextField(
-                        ATHLTHLocalization.choose(
-                            english: "e.g. Intervals, Scenic",
-                            norwegian: "F.eks. Intervall, Utsikt"
-                        ),
-                        text: $pendingTag
-                    )
-                    .textInputAutocapitalization(.words)
-                    .submitLabel(.done)
-                    .onSubmit(addTag)
-                    .padding(11)
-                    .background(
-                        ATHLTHPlanDesign.selectedSurface,
-                        in: RoundedRectangle(cornerRadius: 12)
-                    )
-                    Button(action: addTag) {
-                        Image(systemName: "plus")
-                            .frame(width: 42, height: 42)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(pendingTag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                if !tags.isEmpty {
-                    LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 100), spacing: 8)],
-                        alignment: .leading,
-                        spacing: 8
-                    ) {
-                        ForEach(tags, id: \.self) { tag in
-                            Button {
-                                tags.removeAll { $0 == tag }
-                            } label: {
-                                Label(tag, systemImage: "xmark")
-                                    .font(.caption.weight(.semibold))
-                                    .padding(9)
-                                    .background(
-                                        ATHLTHPlanDesign.selectedSurface, in: Capsule()
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(
-                                ATHLTHLocalization.choose(
-                                    english: "Remove \(tag)", norwegian: "Fjern \(tag)"
-                                )
-                            )
-                        }
-                    }
-                }
-                Text(ATHLTHLocalization.choose(
-                    english: "Up to eight tags. Visible to people who can view this route.",
-                    norwegian: "Inntil åtte emneknagger. Vises for dem som har tilgang til ruten."
-                ))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-
-            Divider()
-
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text(ATHLTHLocalization.choose(english: "Surface", norwegian: "Underlag"))
@@ -284,9 +219,4 @@ struct ATHLTHRouteMetadataForm: View {
         .padding(16)
     }
 
-    private func addTag() {
-        let cleaned = ATHLTHRouteDetailsPolicy.cleanedTags(tags + [pendingTag])
-        if cleaned.count > tags.count { tags = cleaned }
-        pendingTag = ""
-    }
 }
