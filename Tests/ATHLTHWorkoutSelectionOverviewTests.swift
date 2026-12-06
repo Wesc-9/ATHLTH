@@ -141,6 +141,35 @@ final class ATHLTHWorkoutSelectionOverviewTests: XCTestCase {
         XCTAssertNil(metrics.totalSeconds)
     }
 
+    func testSimpleCircuitItemDrillsIntoActualRoundsAndRestRows() throws {
+        let id = UUID()
+        var recipe = ["Squat", "Row", "Push-up"].map { title -> WorkoutTemplateBlock in
+            var step = strength(title, slug: title, sets: 1, rest: nil)
+            step.groupID = id
+            step.groupKind = .circuit
+            step.groupRounds = 3
+            return step
+        }
+        var rest = pause("Pause", seconds: 90)
+        rest.phase = .main
+        rest.groupID = id
+        rest.groupKind = .circuit
+        rest.groupRounds = 3
+        recipe.append(rest)
+        let items = ATHLTHBasicRunningExerciseOutline.items(for: recipe)
+        XCTAssertEqual(items.count, 1)
+        let item = try XCTUnwrap(items.first)
+        XCTAssertEqual(item.title, WorkoutBlockGroupKind.circuit.title)
+        XCTAssertEqual(item.representedSteps, 4)
+        let detail = Array(recipe.dropFirst(item.id).prefix(item.representedSteps))
+        let rows = ATHLTHWorkoutSelectionOverview.rows(for: detail)
+        XCTAssertEqual(rows.count, 11)
+        XCTAssertEqual(rows.enumerated().compactMap { $0.element.isPause ? $0.offset : nil }, [3, 7])
+        XCTAssertEqual(rows.filter(\.isPause).compactMap { $0.first.durationSeconds }, [90, 90])
+        XCTAssertFalse(try XCTUnwrap(rows.last).isPause)
+        XCTAssertEqual(recipe.count, 4)
+    }
+
     func testWorkoutGroupRoundsAreNeverCollapsedIntoStandaloneSets() {
         let groupID = UUID()
         var member = strength(sets: 1)
