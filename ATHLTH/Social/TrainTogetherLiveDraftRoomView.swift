@@ -1177,9 +1177,10 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     private func meetingMapURL(_ workout: PlannedSession) -> URL? {
-        guard let point = workout.meetingPoint, let latitude = point.latitude,
-              let longitude = point.longitude, (-90...90).contains(latitude),
-              (-180...180).contains(longitude) else { return nil }
+        guard let point = workout.meetingPoint else { return nil }
+        let latitude = point.latitude
+        let longitude = point.longitude
+        guard (-90...90).contains(latitude), (-180...180).contains(longitude) else { return nil }
         return URL(string: "https://maps.apple.com/?ll=\(latitude),\(longitude)")
     }
 
@@ -1272,7 +1273,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             let client = SupabaseEnvironment.client
             let updatedPresence: [RoomPresence] = try await client.from("social_workout_room_presence").select()
                 .eq("source_workout_id", value: sourceWorkoutID).execute().value
-            let updatedHistory: [RoomRevision]? 
+            let updatedHistory: [RoomRevision]?
             if selectedTab == .history {
                 updatedHistory = try await client.from("social_workout_room_history").select()
                     .eq("source_workout_id", value: sourceWorkoutID).order("revision", ascending: false).limit(100).execute().value
