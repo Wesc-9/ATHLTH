@@ -431,6 +431,7 @@ struct ExerciseLibraryView: View {
 
     let source: ExerciseLibrarySection?
     let selectionTitle: String?
+    let selectionActionTitle: String?
     let selectedExerciseCounts: [UUID: Int]
     let onSelect: ((ExerciseLibraryEntry) -> Void)?
     let allowsEquipmentScan: Bool
@@ -511,6 +512,7 @@ struct ExerciseLibraryView: View {
         initialBodyPart: String = "All",
         selectionTitle: String? = nil,
         selectedExerciseCounts: [UUID: Int] = [:],
+        selectionActionTitle: String? = nil,
         allowsEquipmentScan: Bool = false,
         onInspect: ((ExerciseLibraryEntry) -> Void)? = nil,
         onSelect: ((ExerciseLibraryEntry) -> Void)? = nil
@@ -518,6 +520,7 @@ struct ExerciseLibraryView: View {
         self.source = source
         _selectedSection = State(initialValue: source ?? .library)
         self.selectionTitle = selectionTitle
+        self.selectionActionTitle = selectionActionTitle
         self.selectedExerciseCounts = selectedExerciseCounts
         self.onSelect = onSelect
         self.allowsEquipmentScan = allowsEquipmentScan
@@ -2039,7 +2042,7 @@ struct ExerciseLibraryView: View {
                 .buttonStyle(.plain)
         } else {
             NavigationLink {
-                ExerciseDetailView(entry: entry, selectionTitle: selectionTitle, onSelect: onSelect)
+                ExerciseDetailView(entry: entry, selectionTitle: selectionActionTitle ?? selectionTitle, onSelect: onSelect)
                     .onAppear { lastOpenedExerciseID = entry.id.uuidString }
             } label: { exerciseBrowseLabel(entry) }
                 .buttonStyle(.plain)
@@ -2081,7 +2084,7 @@ struct ExerciseLibraryView: View {
             NavigationLink {
                 ExerciseDetailView(
                     entry: entry,
-                    selectionTitle: selectionTitle,
+                    selectionTitle: selectionActionTitle ?? selectionTitle,
                     onSelect: onSelect
                 )
                 .onAppear { lastOpenedExerciseID = entry.id.uuidString }
