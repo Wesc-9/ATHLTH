@@ -108,6 +108,44 @@ final class WorkoutTemplateTimelineTests: XCTestCase {
         )
     }
 
+    func testCircuitDefaultRestIsInsertedOnceAndOnlyBetweenRounds() {
+        let group = UUID()
+        let original = ["Squat", "Row", "Push-up"].map { title -> WorkoutTemplateBlock in
+            var block = exercise(title)
+            block.groupID = group
+            block.groupKind = .circuit
+            block.groupRounds = 3
+            block.restBetweenSetsSeconds = 15
+            return block
+        }
+        let normalized = ATHLTHCircuitRoundRestPolicy.normalized(original)
+        XCTAssertEqual(normalized.count, 4)
+        XCTAssertEqual(normalized.last?.kind, .rest)
+        XCTAssertEqual(normalized.last?.durationSeconds, 60)
+        XCTAssertEqual(normalized.last?.groupID, group)
+        XCTAssertEqual(normalized.last?.groupRounds, 3)
+        XCTAssertTrue(normalized.dropLast().allSatisfy { $0.restBetweenSetsSeconds == nil })
+        XCTAssertEqual(ATHLTHCircuitRoundRestPolicy.normalized(normalized), normalized)
+        let steps = normalized.expandedForExecution()
+        XCTAssertEqual(steps.map(\.kind), [
+            .exercise, .exercise, .exercise, .rest,
+            .exercise, .exercise, .exercise, .rest,
+            .exercise, .exercise, .exercise
+        ])
+        XCTAssertEqual(steps.filter { $0.kind == .rest }.compactMap(\.durationSeconds), [60, 60])
+        var customized = normalized
+        customized[3].durationSeconds = 90
+        XCTAssertEqual(ATHLTHCircuitRoundRestPolicy.normalized(customized).last?.durationSeconds, 90)
+        customized[3].durationSeconds = 0
+        XCTAssertEqual(ATHLTHCircuitRoundRestPolicy.normalized(customized).last?.durationSeconds, 60)
+        let singleRound = normalized.map { member -> WorkoutTemplateBlock in
+            var copy = member
+            copy.groupRounds = 1
+            return copy
+        }
+        XCTAssertEqual(singleRound.expandedForExecution().filter { $0.kind == .rest }.count, 0)
+    }
+
     func testCircuitThreeStationsKeepOrderAndSkipLastRoundPause() throws {
         let id = UUID()
         let squat = exercise("Squat")
