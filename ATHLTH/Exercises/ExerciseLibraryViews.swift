@@ -4355,44 +4355,6 @@ struct CustomExerciseEditorView: View {
         }
     }
 
-    @MainActor
-    private func generateAIDraft() async {
-        let description = aiPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard description.count >= 12, !isGeneratingAIDraft else { return }
-        isGeneratingAIDraft = true
-        aiErrorMessage = nil
-        defer { isGeneratingAIDraft = false }
-        do {
-            let suggestion = try await aiDraftService.generate(description: description)
-            let primary = Set(ExerciseMuscleGroup.allCases.filter {
-                suggestion.primaryMuscles.contains($0.rawValue)
-            })
-            guard !primary.isEmpty,
-                  !suggestion.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  suggestion.instructions.count >= 2 else {
-                throw ATHLTHAIDraftValidationError.incompleteDraft
-            }
-            let secondary = Set(ExerciseMuscleGroup.allCases.filter {
-                suggestion.secondaryMuscles.contains($0.rawValue) && !primary.contains($0)
-            })
-            name = String(suggestion.name.prefix(
-                ATHLTHLibraryName.maximumCustomExerciseCharacters
-            ))
-            primaryMuscles = primary
-            secondaryMuscles = secondary
-            selectedEquipment = suggestion.equipment
-            equipmentQuery = ""
-            instructions = suggestion.instructions.joined(separator: "\n")
-            aiVideoBrief = suggestion.videoBrief
-            hasAIDraft = true
-        } catch {
-            aiErrorMessage = ATHLTHLocalization.choose(
-                english: "ATHLTH AI could not prepare this exercise. Check your ATHLTH+ access and try again. ",
-                norwegian: "ATHLTH AI klarte ikke å lage øvelsen. Kontroller ATHLTH+-tilgangen og prøv igjen. "
-            ) + error.localizedDescription
-        }
-    }
-
     private func togglePrimary(
         _ group: ExerciseMuscleGroup
     ) {
@@ -4455,14 +4417,6 @@ struct CustomExerciseEditorView: View {
               url.scheme?.lowercased() == "https",
               url.host != nil else { return nil }
         return url
-    }
-
-    private func splitCSV(_ value: String) -> [String] {
-        value
-            .split(separator: ",")
-            .map(String.init)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
     }
 
     private func splitLines(_ value: String) -> [String] {

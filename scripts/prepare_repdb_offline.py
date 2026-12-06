@@ -50,18 +50,31 @@ def _safe_image_path(value: object) -> str | None:
     return path
 
 
-def _has_original_pair(source_id: str, root: pathlib.Path) -> bool:
+# Must agree with ExerciseLibraryStore.originalArtworkPair. Only reviewed
+# byte-identical sequences share files; never merge exercise identifiers.
+ORIGINAL_ARTWORK_ALIASES = {"machine-calf-raise": "standing-calf-raise"}
+
+
+def _original_pair_id(source_id: str, root: pathlib.Path) -> str | None:
     if not isinstance(source_id, str) or not re.fullmatch(r"[a-z0-9-]+", source_id):
-        return False
-    for position in ("start", "peak"):
-        path = root / f"{source_id}-{position}.webp"
-        if not path.is_file():
-            return False
-        data = path.read_bytes()
-        if not (20 <= len(data) <= 100_000 and data[:4] == b"RIFF" and
-                data[8:12] == b"WEBP" and int.from_bytes(data[4:8], "little") + 8 == len(data)):
-            raise ValueError(f"invalid original WebP: {path.name}")
-    return True
+        return None
+    for artwork_id in (source_id, ORIGINAL_ARTWORK_ALIASES.get(source_id)):
+        if artwork_id is None:
+            continue
+        paths = [root / f"{artwork_id}-{position}.webp" for position in ("start", "peak")]
+        if not all(path.is_file() for path in paths):
+            continue
+        for path in paths:
+            data = path.read_bytes()
+            if not (20 <= len(data) <= 100_000 and data[:4] == b"RIFF" and
+                    data[8:12] == b"WEBP" and int.from_bytes(data[4:8], "little") + 8 == len(data)):
+                raise ValueError(f"invalid original WebP: {path.name}")
+        return artwork_id
+    return None
+
+
+def _has_original_pair(source_id: str, root: pathlib.Path) -> bool:
+    return _original_pair_id(source_id, root) is not None
 
 
 def _prepare_archive(data: bytes, originals: pathlib.Path = ORIGINALS) -> tuple[bytes, dict[str, bytes], int]:

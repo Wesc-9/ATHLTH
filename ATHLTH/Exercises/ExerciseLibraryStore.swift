@@ -1269,19 +1269,6 @@ final class ExerciseLibraryStore: ObservableObject {
     static let referencedFallbackExerciseSlugs: Set<String> =
         Set(fallbackATHLTHExercises.compactMap(\.sourceIdentifier))
 
-    /// A verified public duplicate must have precisely the same canonical
-    /// English name AND equipment. Similar names and alternative movements
-    /// never suppress a library entry or silently change its identity.
-    private static func exactPublicExerciseKey(
-        _ entry: ExerciseLibraryEntry
-    ) -> String {
-        let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
-        let equipment = Set(entry.exercise.equipment.map {
-            ATHLTHExerciseReferenceResolver.key($0)
-        }).sorted().joined(separator: "|")
-        return name + "#" + equipment
-    }
-
     /// A native movement used by an existing workout must be findable in
     /// Exercises. Prefer the real visible RepDB record only when it is an
     /// unambiguous exact equivalent; otherwise expose the original native
@@ -1769,10 +1756,21 @@ final class ExerciseLibraryStore: ObservableObject {
     ) -> (start: URL, middle: URL?, peak: URL)? {
         guard !sourceID.isEmpty, sourceID.utf8.allSatisfy({
             (97...122).contains($0) || (48...57).contains($0) || $0 == 45
-        }), let start = index[sourceID + "-start.webp"],
-           let peak = index[sourceID + "-peak.webp"], start != peak else { return nil }
-        let middle = index[sourceID + "-mid.webp"]
-        return (start, middle == start || middle == peak ? nil : middle, peak)
+        }) else { return nil }
+
+        // Preserve exercise identity and use dedicated artwork whenever a
+        // complete pair exists. The removed machine calf-raise files were
+        // byte-for-byte identical to the standing calf-raise sequence.
+        func pair(_ artworkID: String) -> (start: URL, middle: URL?, peak: URL)? {
+            guard let start = index[artworkID + "-start.webp"],
+                  let peak = index[artworkID + "-peak.webp"],
+                  start != peak else { return nil }
+            let middle = index[artworkID + "-mid.webp"]
+            return (start, middle == start || middle == peak ? nil : middle, peak)
+        }
+        if let exact = pair(sourceID) { return exact }
+        if sourceID == "machine-calf-raise" { return pair("standing-calf-raise") }
+        return nil
     }
 
     // Some canonical RepDB records have the same movement in the built-in catalog.

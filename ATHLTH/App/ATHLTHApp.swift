@@ -5140,29 +5140,6 @@ struct AppRootView: View {
         await syncActualTrainingPresence(force: true)
     }
 
-    private func refreshSocialCore(
-        deliverSystemAlertsForImportedInbox: Bool = true
-    ) async {
-        await social.refresh(
-            challengeStore: challengeStore,
-            notificationStore: notifications,
-            deliverSystemAlertsForImportedInbox:
-                deliverSystemAlertsForImportedInbox
-        )
-
-        // Supabase social privacy is authoritative once the account is loaded.
-        // Mirror the backend values into local settings instead of overwriting
-        // server privacy from stale device defaults on every refresh.
-        if let privacy = social.privacy {
-            if let visibility = ProfileVisibility(rawValue: privacy.profileVisibility) {
-                settings.profileVisibility = visibility
-            }
-            settings.shareTrainingPresence = privacy.shareTrainingPresence
-        }
-
-        await syncActualTrainingPresence(force: true)
-    }
-
     private func syncSocialOwnedData() async {
         guard appSession.signedIn,
               let privacy = social.privacy

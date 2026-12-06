@@ -1624,14 +1624,6 @@ struct WorkoutTemplateLibraryView: View {
         "hamstrings", "calves"
     ]
 
-    private func toggleWorkoutCard(_ identifier: String) {
-        withAnimation(.easeInOut(duration: 0.2)) {
-            expandedWorkoutCardID = ATHLTHWorkoutLibraryExpansion.toggled(
-                current: expandedWorkoutCardID, selecting: identifier
-            )
-        }
-    }
-
     private func toggleStrengthMuscle(_ muscle: String) {
         if selectedStrengthMuscles.contains(muscle) {
             selectedStrengthMuscles.remove(muscle)
@@ -6694,35 +6686,6 @@ struct WorkoutTemplateBuilderView: View {
         }
     }
 
-    /// Sending a draft invitation does not finish the workout or close the
-    /// editor. The owner can continue adding exercises and save later.
-    private func sendCollaborationInvite() {
-        guard let onInviteToBuild,
-              !collaborationInviteSent,
-              !collaborationInviteSending else { return }
-        guard !hasIncompleteStrengthGroup && !hasInvalidDropSetWeights else {
-            actionNotice = tr(
-                "Finish the incomplete exercise group before inviting.",
-                "Fullfør den uferdige øvelsesgruppen før du inviterer."
-            )
-            return
-        }
-        collaborationInviteSending = true
-        let snapshot = workoutSnapshot()
-        Task { @MainActor in
-            let error = await onInviteToBuild(snapshot)
-            collaborationInviteSending = false
-            if let error {
-                actionNotice = error
-            } else {
-                actionNotice = tr(
-                    "Invitation sent. You can keep building this workout.",
-                    "Invitasjon sendt. Du kan fortsette å bygge økten."
-                )
-            }
-        }
-    }
-
     // The editor previously passed the full nested ViewThatFits / planned
     // workout tree into the enclosing ScrollView's generic type. On iPad
     // (build 130) that made Swift type metadata resolution recurse until the
@@ -9887,56 +9850,6 @@ struct WorkoutTemplateBuilderView: View {
         blocks.append(contentsOf: additions)
         resequence()
         studioBasicWorkoutTitle = recipe.title
-    }
-
-    private var studioBasicGoalEditor: some View {
-        ATHLTHPlanSurface(density: .compact) {
-            VStack(alignment: .leading, spacing: 10) {
-                Label(tr("Running goal", "Løpemål"), systemImage: "target")
-                    .font(.headline)
-                Picker(tr("Goal", "Mål"), selection: $studioBasicGoalKind) {
-                    ForEach(ATHLTHBasicRunGoalKind.allCases) { kind in
-                        Text(kind.title).tag(kind)
-                    }
-                }
-                .pickerStyle(.menu)
-                .tint(studioAccent)
-                switch studioBasicGoalKind {
-                case .distance:
-                    Stepper("\(studioBasicGoalDistance) km",
-                            value: $studioBasicGoalDistance, in: 1...42)
-                case .time:
-                    Stepper("\(studioBasicGoalMinutes) min",
-                            value: $studioBasicGoalMinutes, in: 5...240, step: 5)
-                case .pace:
-                    Stepper(
-                        String(format: "%d:%02d min/km",
-                            studioBasicGoalPace / 60, studioBasicGoalPace % 60),
-                        value: $studioBasicGoalPace, in: 180...900, step: 5
-                    )
-                case .heartRateZone:
-                    Stepper(tr("Heart rate zone", "Pulssone") +
-                        " \(studioBasicGoalZone)",
-                        value: $studioBasicGoalZone, in: 1...5)
-                }
-            }
-        }
-    }
-
-    private var studioBasicGhostEditor: some View {
-        ATHLTHPlanSurface(density: .compact) {
-            VStack(alignment: .leading, spacing: 10) {
-                Label("Ghost Race", systemImage: "figure.run.circle")
-                    .font(.headline)
-                Text(activeRoute?.title ?? tr("Select a route", "Velg en rute"))
-                    .font(.subheadline)
-                Stepper(
-                    tr("Target finish", "Måltid") +
-                        ": \(studioBasicGhostMinutes) min",
-                    value: $studioBasicGhostMinutes, in: 5...360, step: 5
-                )
-            }
-        }
     }
 
     private func removeBasicOwnedBlocks() {

@@ -64,3 +64,26 @@ class ArchiveArtworkTests(unittest.TestCase):
         (self.original / "exercise-0-peak.webp").write_bytes(b"invalid")
         with self.assertRaisesRegex(ValueError, "invalid original WebP"):
             verify(self.app, self.source)
+
+    def test_duplicate_artwork_pair_uses_one_offline_sequence(self):
+        self.exercises[0]["id"] = "machine-calf-raise"
+        self.write_catalog()
+        for root in (self.source, self.original):
+            for position in ("start", "mid", "peak"):
+                (root / f"standing-calf-raise-{position}.webp").write_bytes(webp(position.encode()))
+        self.assertEqual(verify(self.app, self.source), (400, 1, 1))
+        (self.original / "standing-calf-raise-mid.webp").unlink()
+        with self.assertRaisesRegex(ValueError, "Missing archived original artwork frame"):
+            verify(self.app, self.source)
+
+    def test_dedicated_machine_pair_takes_precedence(self):
+        self.exercises[0]["id"] = "machine-calf-raise"
+        self.write_catalog()
+        for root in (self.source, self.original):
+            for exercise in ("standing-calf-raise", "machine-calf-raise"):
+                for position in ("start", "peak"):
+                    (root / f"{exercise}-{position}.webp").write_bytes(webp(exercise.encode()))
+        self.assertEqual(verify(self.app, self.source), (400, 1, 1))
+        (self.original / "machine-calf-raise-peak.webp").unlink()
+        with self.assertRaisesRegex(ValueError, "Missing archived original artwork pair"):
+            verify(self.app, self.source)

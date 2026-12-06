@@ -6,7 +6,7 @@ import json
 import pathlib
 import sys
 
-from prepare_repdb_offline import ORIGINALS, _has_original_pair, _safe_image_path
+from prepare_repdb_offline import ORIGINALS, _original_pair_id, _safe_image_path
 
 
 def verify(app: pathlib.Path, source: pathlib.Path = ORIGINALS) -> tuple[int, int, int]:
@@ -23,12 +23,16 @@ def verify(app: pathlib.Path, source: pathlib.Path = ORIGINALS) -> tuple[int, in
     required = set()
     for ex in exercises:
         source_id = ex["id"]
-        has_original = _has_original_pair(source_id, source)
-        if has_original:
-            if not _has_original_pair(source_id, original_root):
+        artwork_id = _original_pair_id(source_id, source)
+        if artwork_id:
+            if _original_pair_id(source_id, original_root) != artwork_id:
                 raise ValueError(f"Missing archived original artwork pair: {source_id}")
-            for position in ("start", "peak"):
-                name = f"{source_id}-{position}.webp"
+            for position in ("start", "mid", "peak"):
+                name = f"{artwork_id}-{position}.webp"
+                if position == "mid" and not (source / name).is_file():
+                    continue
+                if not (original_root / name).is_file():
+                    raise ValueError(f"Missing archived original artwork frame: {name}")
                 if (source / name).read_bytes() != (original_root / name).read_bytes():
                     raise ValueError(f"Archived original artwork differs from source: {name}")
             covered.add(source_id)

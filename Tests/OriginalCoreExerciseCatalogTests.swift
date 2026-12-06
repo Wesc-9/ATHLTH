@@ -163,6 +163,29 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
     }
 
     @MainActor
+    func testIdenticalCalfRaiseArtworkSharesFilesWithoutChangingExerciseIDs() {
+        let standingStart = URL(fileURLWithPath: "/standing-calf-raise-start.webp")
+        let standingMiddle = URL(fileURLWithPath: "/standing-calf-raise-mid.webp")
+        let standingPeak = URL(fileURLWithPath: "/standing-calf-raise-peak.webp")
+        let index = [
+            standingStart.lastPathComponent: standingStart,
+            standingMiddle.lastPathComponent: standingMiddle,
+            standingPeak.lastPathComponent: standingPeak
+        ]
+        let shared = ExerciseLibraryStore.originalArtworkPair(for: "machine-calf-raise", in: index)
+        XCTAssertEqual(shared?.start, standingStart)
+        XCTAssertEqual(shared?.middle, standingMiddle)
+        XCTAssertEqual(shared?.peak, standingPeak)
+        let dedicatedStart = URL(fileURLWithPath: "/machine-calf-raise-start.webp")
+        let dedicatedPeak = URL(fileURLWithPath: "/machine-calf-raise-peak.webp")
+        var dedicated = index
+        dedicated[dedicatedStart.lastPathComponent] = dedicatedStart
+        dedicated[dedicatedPeak.lastPathComponent] = dedicatedPeak
+        XCTAssertEqual(ExerciseLibraryStore.originalArtworkPair(for: "machine-calf-raise", in: dedicated)?.start, dedicatedStart)
+        XCTAssertNil(ExerciseLibraryStore.originalArtworkPair(for: "machine-calf-raise", in: [:]))
+    }
+
+    @MainActor
     func testInternalTestSquatIsNotSelectableButHistoricalIDRemains() throws {
         let library = ExerciseLibraryStore()
         let prototype = try XCTUnwrap(library.athlthCatalogExercises.first {
