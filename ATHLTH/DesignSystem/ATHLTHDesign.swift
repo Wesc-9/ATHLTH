@@ -172,7 +172,10 @@ struct ATHLTHCard<Content: View>: View {
 
     @ViewBuilder var content: Content
 
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+
     var body: some View {
+        let _ = appearanceTheme
         // Always render the card's ViewBuilder output inside one concrete
         // container before applying the card chrome. Without this wrapper,
         // multiple top-level children can each receive the background,

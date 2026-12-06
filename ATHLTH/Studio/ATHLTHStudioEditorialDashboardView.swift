@@ -366,7 +366,10 @@ struct ATHLTHStudioEditorialDashboardView: View {
         }
     }
 
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+
     var body: some View {
+        let _ = appearanceTheme
         GeometryReader { geometry in
             if let focusedPlanningDate {
                 ATHLTHStudioFocusedWeekPlannerView(

@@ -61,6 +61,7 @@ struct ATHLTHApp: App {
 /// App.body, the crash site observed in iOS 27 / ATHLTH 1.7.6 build 83.
 private struct ATHLTHSceneRootView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     @AppStorage(ATHLTHAppLock.preferenceKey) private var appLockOwner = ""
     @StateObject private var health = HealthKitManager.shared
     @StateObject private var exerciseLibrary = ExerciseLibraryStore()
@@ -112,7 +113,10 @@ private struct ATHLTHSceneRootView: View {
     @State private var lastAppliedResourcePolicy: ATHLTHSystemResourcePolicy?
     @State private var profileRecordPublishTask: Task<Void, Never>?
 
-    var body: some View { sceneConnectivity }
+    var body: some View {
+        let _ = appearanceTheme
+        return sceneConnectivity.tint(ATHLTHPlanDesign.accentInk)
+    }
 
     private var sceneContent: some View {
         Group {
