@@ -122,6 +122,12 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
     }
 
     private func plannedDurationText(_ metrics: Metrics) -> String {
+        if ATHLTHWorkoutDurationEstimator.hasOpenWalking(in: blocks) {
+            guard let known = ATHLTHWorkoutDurationEstimator.knownPreviewSeconds(
+                for: blocks, defaultActivity: defaultCardioActivity
+            ) else { return "–" }
+            return "~ \(Int(ceil(known / 60))) min +"
+        }
         if let uncertainty = metrics.durationRange {
             let lower = Int((uncertainty.lowerBound / 60).rounded())
             let upper = Int((uncertainty.upperBound / 60).rounded())
