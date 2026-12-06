@@ -715,6 +715,19 @@ struct TrainTogetherLiveDraftRoomView: View {
                     Button(tr("Close", "Lukk")) { dismiss() }
                 }
             }
+            if let workout = live.workout, !live.isWithdrawn(sourceWorkoutID),
+               matchingSession?.resolvedWorkoutPhase != .completed {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        social.minimizePlannedLobby(sourceID: sourceWorkoutID, title: workout.title)
+                        dismiss()
+                    } label: {
+                        Image(systemName: "chevron.down")
+                    }
+                    .accessibilityLabel(tr("Minimize lobby", "Minimer lobby"))
+                    .disabled(cancellingLobby || convertingToSolo || openingReady)
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 if isOwner, live.draft != nil,
                    matchingSession?.coordinatedStartAt == nil,
@@ -758,6 +771,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             sharedEditor(selection)
         }
         .task(id: sourceWorkoutID) {
+            social.clearMinimizedPlannedLobby(sourceID: sourceWorkoutID)
             if initiallyShowsChat { selectedTab = .chat }
             else if initiallyShowsApprovals { selectedTab = .approvals }
             await live.watch(sourceWorkoutID)

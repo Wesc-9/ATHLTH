@@ -47,6 +47,13 @@ final class SocialStore: ObservableObject {
     @Published private(set) var activeWorkoutParticipants: [SocialWorkoutParticipantRecord] = []
     @Published private(set) var coordinatedLobbySessionID: UUID?
     @Published private(set) var isCoordinatedLobbyMinimized = false
+    struct PlannedLobbyReturn: Identifiable, Equatable {
+        let id: UUID
+        let ownerID: UUID
+        let title: String
+    }
+    @Published private(set) var minimizedPlannedLobby: PlannedLobbyReturn?
+    @Published private(set) var presentedPlannedLobby: PlannedLobbyReturn?
     @Published private(set) var currentJoinedWorkoutSessionID: UUID?
     struct SharedRoomLaunch: Identifiable {
         let id = UUID()
@@ -1693,6 +1700,26 @@ final class SocialStore: ObservableObject {
             }
             return result(.waiting)
         } catch { return .unavailable(request) }
+    }
+
+    func minimizePlannedLobby(sourceID: UUID, title: String) {
+        guard let owner = currentUserID else { return }
+        minimizedPlannedLobby = .init(id: sourceID, ownerID: owner, title: title)
+        presentedPlannedLobby = nil
+    }
+
+    func presentMinimizedPlannedLobby() {
+        guard let room = minimizedPlannedLobby, room.ownerID == currentUserID else { return }
+        minimizedPlannedLobby = nil
+        presentedPlannedLobby = room
+    }
+
+    func clearMinimizedPlannedLobby(sourceID: UUID) {
+        if minimizedPlannedLobby?.id == sourceID { minimizedPlannedLobby = nil }
+    }
+
+    func dismissPresentedPlannedLobby() {
+        presentedPlannedLobby = nil
     }
 
     func minimizeCoordinatedLobby() {
@@ -4140,6 +4167,8 @@ final class SocialStore: ObservableObject {
         coordinatedLobbySessionID = nil
         isCoordinatedLobbyMinimized = false
         currentJoinedWorkoutSessionID = nil
+        minimizedPlannedLobby = nil
+        presentedPlannedLobby = nil
         privacy = nil
         workoutMedia = []
         lastWorkoutMediaRefreshAt = nil

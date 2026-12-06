@@ -908,6 +908,14 @@ private struct ATHLTHRootLobbyPresentation: ViewModifier {
 
     func body(content: Content) -> some View {
         content.modifier(ATHLTHCoordinatedLobbyPresentation(social: social))
+            .sheet(item: Binding(get: { social.presentedPlannedLobby },
+                                 set: { if $0 == nil { social.dismissPresentedPlannedLobby() } })) { room in
+                NavigationStack {
+                    TrainTogetherLiveDraftRoomView(sourceWorkoutID: room.id, showsClose: true)
+                }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+            }
     }
 }
 
@@ -1044,6 +1052,17 @@ private struct ATHLTHRootLiveWorkoutPills: View {
                             .opacity
                     )
             )
+        }
+
+        if let room = social.minimizedPlannedLobby,
+           room.ownerID == social.currentUserID,
+           social.coordinatedLobbySessionID == nil {
+            ATHLTHMinimizedWorkoutReturnPill(
+                title: ATHLTHLocalization.choose(english: "Return to shared workout", norwegian: "Tilbake til fellesøkten"),
+                systemImage: "person.2.fill",
+                detail: room.title
+            ) { social.presentMinimizedPlannedLobby() }
+            .transition(.move(edge: .top).combined(with: .opacity))
         }
 
         if let workout = strengthWorkout.activeWorkout {
