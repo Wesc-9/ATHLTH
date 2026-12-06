@@ -617,6 +617,27 @@ struct WorkoutHistoryDetailView: View {
                     Text(ATHLTHLocalization.choose(english: "No verified kilometer splits", norwegian: "Ingen registrerte kilometertider"))
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
+                    if kilometerSplits.count > 1 {
+                        Chart(kilometerSplits) { split in
+                            BarMark(
+                                x: .value("Kilometer", split.kilometer),
+                                y: .value("Seconds per kilometer", split.durationSeconds)
+                            )
+                            .foregroundStyle(ATHLTHTheme.accent)
+                        }
+                        .chartYAxis {
+                            AxisMarks { value in
+                                AxisGridLine()
+                                AxisValueLabel {
+                                    if let seconds = value.as(Double.self) {
+                                        Text(durationText(seconds))
+                                    }
+                                }
+                            }
+                        }
+                        .frame(height: 140)
+                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Pace per kilometer", norwegian: "Tempo per kilometer"))
+                    }
                     LazyVStack(spacing: 8) {
                         ForEach(kilometerSplits) { split in
                             HStack {
@@ -651,7 +672,7 @@ struct WorkoutHistoryDetailView: View {
                 splits = ATHLTHRunningResultInsights.kilometerSplits(from: recorded?.minutes ?? [], reportedDistanceMeters: workout.distanceMeters)
             }
             guard !Task.isCancelled else { return }
-            kilometerSplits = splits
+            kilometerSplits = splits.filter { $0.durationSeconds.isFinite && $0.durationSeconds > 0 }
             splitsLoaded = true
         }
     }
