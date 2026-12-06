@@ -1673,6 +1673,17 @@ struct AroundYouExploreView: View {
             publicTrailDiscovery.$trails.dropFirst().map { _ in () }
         ).receive(on: RunLoop.main)) { _ in
             routeCatalogRevision &+= 1
+            routeCardMemo.clear()
+            // Metadata-only changes must not refocus the map or rerun
+            // geometry preparation when returning from RouteDetailView.
+            if var selected = selectedRoute,
+               let owned = session.savedRoutes.first(where: {
+                   $0.id == selected.id && $0.ownerID == session.profile.userID &&
+                       $0.sharedSourceRouteID == nil
+               }), selected.surfacePercentages != owned.surfacePercentages {
+                selected.surfacePercentages = owned.surfacePercentages
+                selectedRoute = selected
+            }
         }
         .onChange(of: session.profile.userID) { _, _ in
             routePresentationCache.clear()
@@ -2681,8 +2692,24 @@ struct AroundYouExploreView: View {
 
     private func routePreviewSurface(for route: TrainingRoute) -> String {
         let published = publicTrailDiscovery.trails.first { $0.id == route.id || $0.id == route.sharedSourceRouteID }
+        // The selected map route is a geometry snapshot. Its owner's
+        // current saved metadata is authoritative, including an explicit
+        // empty selection. Never substitute a stale copy for a saved edit.
+        let owned = session.savedRoutes.first {
+            $0.id == route.id && $0.ownerID == session.profile.userID &&
+                $0.sharedSourceRouteID == nil
+        }
+        let community = routeDiscovery.localRoutes.first { $0.id == route.id }
+        let percentages: [String: Int]?
+        if let owned {
+            percentages = owned.surfacePercentages
+        } else if let community, let current = community.surfacePercentages {
+            percentages = current
+        } else {
+            percentages = route.surfacePercentages
+        }
         return ATHLTHExploreRouteMapPolicy.surfaceLabel(
-            percentages: route.surfacePercentages,
+            percentages: percentages,
             publishedSummary: published?.surfaceSummary
         )
     }
@@ -2732,7 +2759,7 @@ struct AroundYouExploreView: View {
                 : measured
             return ExploreRouteCardMetrics(shape: ATHLTHRouteDetailsPolicy.shape(route),
                 elevation: elevation,
-                surface: ATHLTHExploreRouteMapPolicy.surfaceLabel(percentages: route.surfacePercentages, publishedSummary: published?.surfaceSummary),
+                surface: routePreviewSurface(for: route),
                 estimates: ATHLTHExploreRouteMapPolicy.estimatedTimes(distanceKilometers: route.distanceKilometers,
                     publicWalkSeconds: published?.estimatedWalkSeconds, publicRunSeconds: published?.estimatedRunSeconds))
         }
