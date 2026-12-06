@@ -67,6 +67,15 @@ enum NorwegianExerciseText {
     // Prefer the names athletes actually use: "Tredemølle", but "Hack squat".
     // Only display titles change; equipment IDs remain canonical English.
     private static let equipmentNames: [String: String] = [
+        "belt squat machine": "Belteknebøyapparat",
+        "pendulum squat machine": "Pendulum-knebøyapparat",
+        "safety squat bar": "Sikkerhetsstang",
+        "reverse hyper machine": "Omvendt rygghevapparat",
+        "hurdle": "Hekk",
+        "strap": "Stropp",
+        "wall": "Vegg",
+        "rack": "Rack",
+        "box": "Kasse",
         "ab crunch machine": "Magemaskin",
         "ab wheel": "Magehjul",
         "air bike": "Airbike",

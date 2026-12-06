@@ -467,22 +467,6 @@
       ]
     }
   },
-  "athlth-native-countermovement-jump": {
-    "summary": "Gjør en rask svikt i hofter og knær og hopp rett opp. Land mykt og nullstill før neste hopp.",
-    "instructions": [
-      "Gjør en rask svikt i hofter og knær og hopp rett opp.",
-      "Land mykt og nullstill før neste hopp."
-    ],
-    "tips": [],
-    "english": {
-      "summary": "Quickly dip at the hips and knees, then jump vertically. Land with soft knees and reset.",
-      "instructions": [
-        "Quickly dip at the hips and knees, then jump vertically.",
-        "Land with soft knees and reset."
-      ],
-      "tips": []
-    }
-  },
   "athlth-native-deadlift": {
     "summary": "Vanlig markløft med stang fra gulvet der bein og hofter gjør løftet.",
     "instructions": [
@@ -812,24 +796,6 @@
       "tips": [
         "Keep your head and upper back on the bench as you press."
       ]
-    }
-  },
-  "athlth-native-jefferson-split-squat": {
-    "summary": "Stå med forskjøvede føtter og bakre hæl løftet. Senk deg kontrollert i splittknebøy med fremre kne fremover og reis deg. Bruk et behagelig utslag.",
-    "instructions": [
-      "Stå med forskjøvede føtter og bakre hæl løftet.",
-      "Senk deg kontrollert i splittknebøy med fremre kne fremover og reis deg.",
-      "Bruk et behagelig utslag."
-    ],
-    "tips": [],
-    "english": {
-      "summary": "Take a staggered stance with the rear heel raised. Lower in a controlled split squat with the front knee allowed forward, then return. Use a comfortable range.",
-      "instructions": [
-        "Take a staggered stance with the rear heel raised.",
-        "Lower in a controlled split squat with the front knee allowed forward, then return.",
-        "Use a comfortable range."
-      ],
-      "tips": []
     }
   },
   "athlth-native-kettlebell-swing": {

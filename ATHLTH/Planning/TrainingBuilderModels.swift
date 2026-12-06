@@ -514,6 +514,8 @@ struct ExerciseLibraryEntry: Identifiable, Hashable {
     let bodyPart: String?
     let imageStartURL: URL?
     let imagePeakURL: URL?
+    // Optional source-provided training-purpose metadata; never an efficacy rating.
+    var catalogTrainingUses: [String] = []
 
     var name: String { exercise.displayName }
     var canonicalName: String { exercise.name }

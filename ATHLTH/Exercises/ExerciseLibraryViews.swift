@@ -267,6 +267,7 @@ struct ATHLTHExerciseBrowseFilters: Equatable {
     var bodyPart = "All"
     var equipment = "All"
     var runningCategory: ATHLTHCompoundExercise.Category?
+    var trainingUse: String? = nil
 
     func showsEquipmentFilter(isSelectingExercise: Bool) -> Bool {
         isSelectingExercise || activity == .strength
@@ -517,7 +518,8 @@ struct ExerciseLibraryView: View {
             let activityMatches = onSelect != nil || browseActivity == nil ||
                 ATHLTHExerciseBrowseActivity.single(name: entry.name, category: entry.category,
                     bodyPart: entry.bodyPart) == browseActivity
-            return sourceMatches && isExercise && activityMatches
+            let useMatches = browseFilters.trainingUse.map { ExerciseLibraryStore.exerciseUseCases(entry).contains($0) } ?? true
+            return sourceMatches && isExercise && activityMatches && useMatches
         }
     }
 
@@ -569,7 +571,7 @@ struct ExerciseLibraryView: View {
     private func browseRows() -> [ATHLTHExerciseBrowseRow] {
         let single = displayedResults.map { ATHLTHExerciseBrowseRow.single($0, library.localizedExerciseName($0)) }
         guard onSelect == nil, !scannerResultsActive, selectedSection != .marketplace,
-              selectedBodyPart == "All", selectedEquipment == "All" else { return single }
+              selectedBodyPart == "All", selectedEquipment == "All", browseFilters.trainingUse == nil else { return single }
         let clean = ATHLTHWorkoutLibraryExerciseIndex.normalize(query)
         let compound = compoundRecords.filter { item in
             let activity = ATHLTHExerciseBrowseActivity.compound(item)
@@ -737,7 +739,7 @@ struct ExerciseLibraryView: View {
     private var pageFilterKey: String {
         [query, selectedBodyPart, selectedEquipment, selectedSection.rawValue,
          String(standaloneFavorites), String(scannerResultsActive), browseActivity?.rawValue ?? "all",
-         runningCategory?.rawValue ?? "all", String(compoundRevision)].joined(separator: "|")
+         runningCategory?.rawValue ?? "all", browseFilters.trainingUse ?? "all", String(compoundRevision)].joined(separator: "|")
     }
 
     var body: some View {
@@ -829,6 +831,25 @@ struct ExerciseLibraryView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 Spacer()
+                Menu {
+                    Button(ATHLTHLocalization.choose(english: "All uses", norwegian: "Alle bruksområder")) {
+                        browseFilters.trainingUse = nil
+                    }
+                    ForEach(["strength", "hypertrophy", "power", "running", "balance", "coordination", "stability", "mobility", "endurance", "eccentric", "foot", "core"], id: \.self) { use in
+                        Button {
+                            browseFilters.trainingUse = browseFilters.trainingUse == use ? nil : use
+                        } label: {
+                            if browseFilters.trainingUse == use {
+                                Label(ExerciseLibraryStore.localizedExerciseUseCase(use), systemImage: "checkmark")
+                            } else {
+                                Text(ExerciseLibraryStore.localizedExerciseUseCase(use))
+                            }
+                        }
+                    }
+                } label: {
+                    filterChip(browseFilters.trainingUse.map(ExerciseLibraryStore.localizedExerciseUseCase) ?? ATHLTHLocalization.choose(english: "Goal", norwegian: "Mål"), active: browseFilters.trainingUse != nil)
+                }
+                .accessibilityIdentifier("exercise-training-use-filter")
                 Button { searchExpanded.toggle() } label: {
                     Image(systemName: "magnifyingglass")
                         .frame(width: 44, height: 44)

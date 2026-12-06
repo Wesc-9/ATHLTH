@@ -1023,7 +1023,6 @@ final class ExerciseLibraryStore: ObservableObject {
     // (running economy), PMID 30808663 (Nordic-inclusive prevention programmes).
     private static let expandedExerciseMetadata: [String: (category: String, difficulty: String, uses: [String])] = [
         "pogo-jumps": (category: "plyometric", difficulty: "Intermediate", uses: ["power","running"]),
-        "countermovement-jump": (category: "plyometric", difficulty: "Intermediate", uses: ["power"]),
         "drop-jump": (category: "plyometric", difficulty: "Advanced", uses: ["power"]),
         "standing-broad-jump": (category: "plyometric", difficulty: "Intermediate", uses: ["power"]),
         "skater-jumps": (category: "plyometric", difficulty: "Intermediate", uses: ["power","balance"]),
@@ -1040,7 +1039,6 @@ final class ExerciseLibraryStore: ObservableObject {
         "seal-row": (category: "strength", difficulty: "Intermediate", uses: ["strength","hypertrophy"]),
         "meadows-row": (category: "strength", difficulty: "Intermediate", uses: ["strength","hypertrophy"]),
         "b-stance-barbell-deadlift": (category: "strength", difficulty: "Intermediate", uses: ["strength","hypertrophy"]),
-        "jefferson-split-squat": (category: "strength", difficulty: "Advanced", uses: ["strength","hypertrophy"]),
         "backward-sled-drag": (category: "functional", difficulty: "Intermediate", uses: ["strength","endurance"]),
         "bent-knee-calf-raise": (category: "strength", difficulty: "Beginner", uses: ["strength","running"]),
         "wall-tibialis-raise": (category: "strength", difficulty: "Beginner", uses: ["strength","running"]),
@@ -1089,7 +1087,10 @@ final class ExerciseLibraryStore: ObservableObject {
         guard entry.source != .custom, let identifier = entry.sourceIdentifier else { return [] }
         let slug = identifier.hasPrefix("athlth-native-")
             ? String(identifier.dropFirst("athlth-native-".count)) : identifier
-        return expandedExerciseMetadata[slug]?.uses ?? reviewedExerciseUses[slug] ?? []
+        let preferred = expandedExerciseMetadata[slug]?.uses ?? reviewedExerciseUses[slug] ?? []
+        let allowed = Set(["strength", "hypertrophy", "power", "running", "balance", "coordination", "stability", "mobility", "endurance", "eccentric", "foot", "core"])
+        var seen = Set<String>()
+        return (preferred + entry.catalogTrainingUses).filter { allowed.contains($0) && seen.insert($0).inserted }
     }
 
     static func localizedExerciseUseCase(_ value: String) -> String {
@@ -1104,7 +1105,8 @@ final class ExerciseLibraryStore: ObservableObject {
             "mobility": ("Mobility", "Mobilitet"),
             "endurance": ("Muscular endurance", "Muskelutholdenhet"),
             "eccentric": ("Eccentric strength", "Eksentrisk styrke"),
-            "foot": ("Foot control", "Fotkontroll")
+            "foot": ("Foot control", "Fotkontroll"),
+            "core": ("Core strength", "Kjernestyrke")
         ]
         guard let label = labels[value] else { return value }
         return ATHLTHLocalization.choose(english: label.0, norwegian: label.1)
@@ -1807,7 +1809,8 @@ final class ExerciseLibraryStore: ObservableObject {
                 ?? startURL ?? mainURL,
             imagePeakURL:
                 originalArt?.peak ?? bundledRepDBImageURL(source.images?.flat?.peak)
-                ?? peakURL
+                ?? peakURL,
+            catalogTrainingUses: source.goals ?? []
         )
     }
 
@@ -2147,9 +2150,6 @@ final class ExerciseLibraryStore: ObservableObject {
             .init(slug: "pogo-jumps", name: "Pogo Jumps", norwegianName: "Ankelhopp",
                   primary: "Calves", secondary: ["Quads"], equipment: ["Bodyweight"],
                   englishInstruction: "Stand tall with soft knees; make small repeated ankle-driven jumps. Land quietly and keep contact brief.", norwegianInstruction: "Stå oppreist med myke knær. Gjør små gjentatte hopp fra anklene. Land mykt og hold bakkekontakten kort."),
-            .init(slug: "countermovement-jump", name: "Countermovement Jump", norwegianName: "Svikthopp",
-                  primary: "Quads", secondary: ["Glutes","Calves"], equipment: ["Bodyweight"],
-                  englishInstruction: "Quickly dip at the hips and knees, then jump vertically. Land with soft knees and reset.", norwegianInstruction: "Gjør en rask svikt i hofter og knær og hopp rett opp. Land mykt og nullstill før neste hopp."),
             .init(slug: "drop-jump", name: "Drop Jump", norwegianName: "Fallhopp",
                   primary: "Calves", secondary: ["Quads","Glutes"], equipment: ["Box"],
                   englishInstruction: "Step off a low stable box without jumping up. On landing rebound vertically, keeping alignment. Reset between repetitions.", norwegianInstruction: "Gå ned fra en lav stabil kasse uten å hoppe opp. Hopp rett opp ved landing med god kne- og fotkontroll. Nullstill mellom hoppene."),
@@ -2198,9 +2198,6 @@ final class ExerciseLibraryStore: ObservableObject {
             .init(slug: "b-stance-barbell-deadlift", name: "B-Stance Barbell Deadlift", norwegianName: "Markløft med forskjøvet fotstilling og stang",
                   primary: "Hamstrings", secondary: ["Glutes","Back"], equipment: ["Barbell"],
                   englishInstruction: "Set one foot slightly behind as a kickstand. Hinge with most weight on the front foot; keep the bar close and switch sides.", norwegianInstruction: "Sett én fot litt bak som støtte. Bøy i hofta med mest vekt på fremre fot, hold stangen nær kroppen og bytt side."),
-            .init(slug: "jefferson-split-squat", name: "Jefferson Split Squat", norwegianName: "Jefferson splittknebøy",
-                  primary: "Quads", secondary: ["Glutes","Adductors"], equipment: ["Dumbbells"],
-                  englishInstruction: "Take a staggered stance with the rear heel raised. Lower in a controlled split squat with the front knee allowed forward, then return. Use a comfortable range.", norwegianInstruction: "Stå med forskjøvede føtter og bakre hæl løftet. Senk deg kontrollert i splittknebøy med fremre kne fremover og reis deg. Bruk et behagelig utslag."),
             .init(slug: "backward-sled-drag", name: "Backward Sled Drag", norwegianName: "Baklengs sledetrekk",
                   primary: "Quads", secondary: ["Calves","Glutes"], equipment: ["Sled","Strap"],
                   englishInstruction: "Attach a suitable strap to the sled. Walk backward with short controlled steps along a clear path, keeping the torso steady.", norwegianInstruction: "Fest en egnet stropp i sleden. Gå baklengs med korte kontrollerte steg langs en fri bane og hold overkroppen stabil."),
@@ -2847,6 +2844,7 @@ private struct RepDBExercise: Decodable, Sendable {
     let bodyPart: String?
     let primaryMuscles: [String]?
     let secondaryMuscles: [String]?
+    let goals: [String]?
     let images: RepDBImages?
 
     enum CodingKeys: String, CodingKey {
@@ -2861,6 +2859,7 @@ private struct RepDBExercise: Decodable, Sendable {
         case bodyPart = "body_part"
         case primaryMuscles = "primary_muscles"
         case secondaryMuscles = "secondary_muscles"
+        case goals
         case images
     }
 }

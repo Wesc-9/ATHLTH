@@ -496,7 +496,6 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
         let library = ExerciseLibraryStore()
         let slugs = [
             "athlth-native-pogo-jumps",
-            "athlth-native-countermovement-jump",
             "athlth-native-drop-jump",
             "athlth-native-standing-broad-jump",
             "athlth-native-skater-jumps",
@@ -513,7 +512,6 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
             "athlth-native-seal-row",
             "athlth-native-meadows-row",
             "athlth-native-b-stance-barbell-deadlift",
-            "athlth-native-jefferson-split-squat",
             "athlth-native-backward-sled-drag",
             "athlth-native-bent-knee-calf-raise",
             "athlth-native-wall-tibialis-raise",
@@ -546,5 +544,10 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
             XCTAssertEqual(library.selectableExercises.filter { $0.id == entry.id }.count, 1, slug)
         }
         XCTAssertFalse(slugs.contains("athlth-native-jump-squat"))
+        XCTAssertFalse(slugs.contains("athlth-native-countermovement-jump"))
+        XCTAssertFalse(slugs.contains("athlth-native-jefferson-split-squat"))
+        if let nordic = library.repDBExercises.first(where: { $0.sourceIdentifier == "nordic-hamstring-curl" }) {
+            XCTAssertTrue(ExerciseLibraryStore.exerciseUseCases(nordic).contains("eccentric"))
+        }
     }
 }
