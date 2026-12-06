@@ -3,9 +3,12 @@ import SwiftUI
 /// One precise, always-visible H:M:S editor for all timed workout steps.
 struct ATHLTHPlannedDurationEditor: View {
     @Binding var durationSeconds: TimeInterval?
+    var minutesOnly = false
 
     private var total: Int {
-        min(max(Int((durationSeconds ?? 60).rounded()), 1), 86_399)
+        let seconds = durationSeconds ?? 60
+        guard seconds.isFinite else { return 60 }
+        return Int(min(max(seconds.rounded(), 1), 86_399))
     }
 
     private func component(_ part: Int) -> Binding<Int> {
@@ -41,6 +44,12 @@ struct ATHLTHPlannedDurationEditor: View {
             .font(.caption.weight(.semibold))
             .foregroundStyle(ATHLTHTrainDesign.bronze)
 
+            if minutesOnly {
+                timeCell(ATHLTHLocalization.choose(english: "Minutes", norwegian: "Minutter"), value: Binding(
+                    get: { max(1, Int(ceil(Double(total) / 60))) },
+                    set: { durationSeconds = Double(min(max($0, 1), 240) * 60) }
+                ))
+            } else {
             HStack(spacing: 9) {
                 timeCell(
                     ATHLTHLocalization.choose(english: "Hours", norwegian: "Timer"),
@@ -58,6 +67,7 @@ struct ATHLTHPlannedDurationEditor: View {
                 )
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 
