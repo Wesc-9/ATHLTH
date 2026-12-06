@@ -35,6 +35,13 @@ enum ATHLTHCoachSensorFreshness {
         )
     }
 
+    /// Display can tolerate the normal gap between Watch sensor batches.
+    /// Coach alerts continue to require the original 12-second freshness.
+    static func validDisplayHeartRate(_ value: Double, sampledAt: Date?, now: Date = Date()) -> Bool {
+        value.isFinite && (30...240).contains(value) &&
+            isFresh(sampledAt: sampledAt, maximumAge: 45, now: now)
+    }
+
     static func validCadence(_ value: Double, sampledAt: Date?, now: Date = Date()) -> Bool {
         value.isFinite && (30...260).contains(value) &&
             isFresh(sampledAt: sampledAt, maximumAge: maximumCadenceAge, now: now)

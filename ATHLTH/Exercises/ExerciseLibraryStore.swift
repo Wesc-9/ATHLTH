@@ -1196,6 +1196,7 @@ final class ExerciseLibraryStore: ObservableObject {
     }
 
     static let featuredNativeExerciseSlugs: Set<String> = Set([
+        "athlth-native-treadmill-walking",
         "athlth-native-v-ups",
         "athlth-native-weighted-v-ups",
         "athlth-native-90-degree-crunch",
@@ -1806,6 +1807,8 @@ final class ExerciseLibraryStore: ObservableObject {
             return artwork
         }
         switch sourceID {
+        case "athlth-native-treadmill-walking":
+            return originalArtworkPair(for: "incline-treadmill-walk", in: index)
         case "athlth-native-v-ups":
             return originalArtworkPair(for: "v-ups", in: index)
         case "athlth-native-test-bodyweight-squat":
@@ -2229,6 +2232,10 @@ final class ExerciseLibraryStore: ObservableObject {
     ]
 
     private static let nativeSeeds: [NativeExerciseSeed] = [
+            .init(slug: "treadmill-walking", name: "Treadmill Walking", norwegianName: "Gåing på tredemølle",
+                  primary: "Full Body", secondary: [], equipment: ["Treadmill"],
+                  englishInstruction: "Walk at a comfortable pace with an upright posture. Adjust speed and incline as desired.",
+                  norwegianInstruction: "Gå i ønsket tempo med oppreist holdning. Tilpass fart og stigning etter behov."),
             .init(slug: "pogo-jumps", name: "Pogo Jumps", norwegianName: "Ankelhopp",
                   primary: "Calves", secondary: ["Quads"], equipment: ["Bodyweight"],
                   englishInstruction: "Stand tall with soft knees; make small repeated ankle-driven jumps. Land quietly and keep contact brief.", norwegianInstruction: "Stå oppreist med myke knær. Gjør små gjentatte hopp fra anklene. Land mykt og hold bakkekontakten kort."),
@@ -2717,7 +2724,7 @@ final class ExerciseLibraryStore: ObservableObject {
                 sourceIdentifier: sourceID,
                 summary: seed.englishInstruction,
                 tips: coreCollectionTips[seed.slug].map { [$0.english] } ?? [],
-                category: expandedExerciseMetadata[seed.slug]?.category ?? ((isWeightedPlank || coreCollectionDifficulty[seed.slug] != nil) ? "core" : "strength"),
+                category: seed.slug == "treadmill-walking" ? "cardio" : expandedExerciseMetadata[seed.slug]?.category ?? ((isWeightedPlank || coreCollectionDifficulty[seed.slug] != nil) ? "core" : "strength"),
                 difficulty: expandedExerciseMetadata[seed.slug]?.difficulty ?? coreCollectionDifficulty[seed.slug] ?? (isWeightedPlank ? "Intermediate" : "All levels"),
                 bodyPart: seed.primary,
                 imageStartURL: front,

@@ -39,7 +39,7 @@ enum ATHLTHRunningLibraryExerciseAdapter {
         let isRunning = [
             "running", "run", "løping", "løp", "jogging", "jogg"
         ].contains(normalized)
-        let walkingTreadmill = ["walking on a treadmill", "treadmill walking", "gå på tredemølle", "gåing på tredemølle", "gange på tredemølle", "gåing på tredemølle med stigning", "incline treadmill walk"].contains(normalized) || ["incline-treadmill-walk", "treadmill-walking"].contains(source.exerciseSlug ?? "")
+        let walkingTreadmill = ["walking on a treadmill", "treadmill walking", "gå på tredemølle", "gåing på tredemølle", "gange på tredemølle", "gåing på tredemølle med stigning", "incline treadmill walk"].contains(normalized) || ["incline-treadmill-walk", "treadmill-walking", "athlth-native-treadmill-walking"].contains(source.exerciseSlug ?? "")
         let isWalking = ["walking", "walk", "gå", "gåing", "gange"].contains(normalized) || walkingTreadmill
         guard isRunning || isTreadmill || isWalking else { return source }
 

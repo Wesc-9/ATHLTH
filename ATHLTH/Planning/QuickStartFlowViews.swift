@@ -4355,6 +4355,7 @@ struct RunQuickStartSheet: View {
 }
 
 struct WalkQuickStartSheet: View {
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @EnvironmentObject private var favorites: LibraryFavoritesStore
     @EnvironmentObject private var liveSharing: ATHLTHCrossDeviceWorkoutStore
     @Environment(\.dismiss) private var dismiss
@@ -4461,8 +4462,19 @@ struct WalkQuickStartSheet: View {
                     walkTypeSelector
                     if plannedSession == nil {
                         ATHLTHQuickCardioChoice(walking: true) { treadmill in
-                            var block = ATHLTHRunningExercisePreset.freeCardio(walking: true, treadmill: treadmill)
-                            if !treadmill { block.isIndoor = walkEnvironment != .outdoor }
+                            var block: WorkoutTemplateBlock
+                            if treadmill {
+                                guard let entry = exerciseLibrary.selectableExercises.first(where: {
+                                    $0.source != .custom && ["athlth-native-treadmill-walking", "treadmill-walking"].contains($0.sourceIdentifier ?? "")
+                                }) else {
+                                    showingWalkingExercises = true
+                                    return
+                                }
+                                block = ATHLTHRunningLibraryExerciseAdapter.block(for: entry, phase: .main)
+                            } else {
+                                block = ATHLTHRunningExercisePreset.freeCardio(walking: true, treadmill: false)
+                                block.isIndoor = walkEnvironment != .outdoor
+                            }
                             walkExerciseDraft = ATHLTHQuickCardioDraft(block: block)
                         }
                     }

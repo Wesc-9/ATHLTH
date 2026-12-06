@@ -346,7 +346,7 @@ struct MirroredWorkoutLiveView: View {
             let pace = ATHLTHCoachSensorFreshness.validPace(
                 snapshot.currentPaceSecondsPerKilometer, sampledAt: snapshot.coachPaceSampleAt, now: now
             ) ? snapshot.currentPaceSecondsPerKilometer : nil
-            let pulse = ATHLTHCoachSensorFreshness.validHeartRate(
+            let pulse = ATHLTHCoachSensorFreshness.validDisplayHeartRate(
                 snapshot.heartRate, sampledAt: snapshot.coachHeartRateSampleAt, now: now
             ) ? snapshot.heartRate : nil
             let elapsed = displayedElapsedTime(snapshot: snapshot, now: now)
@@ -551,7 +551,7 @@ struct MirroredWorkoutLiveView: View {
                                     title:
                                         ATHLTHLocalization.choose(english: "Heart rate", norwegian: "Puls"),
                                     value:
-                                        ATHLTHCoachSensorFreshness.validHeartRate(
+                                        ATHLTHCoachSensorFreshness.validDisplayHeartRate(
                                             snapshot.heartRate,
                                             sampledAt: snapshot.coachHeartRateSampleAt
                                         )
@@ -594,9 +594,6 @@ struct MirroredWorkoutLiveView: View {
                             }
                         }
 
-                        if mirroring.mirroredIPhoneCoachAvailable {
-                            mirroredAudioCoachCard
-                        }
 
                         if let liveSession =
                             realtime.currentSession,
@@ -941,81 +938,6 @@ struct MirroredWorkoutLiveView: View {
             treadmillInclineDraft = incline
             showingTreadmillInclineEditor = true
         case .returnRoute: _ = mirroring.requestRunBackToStart()
-        }
-    }
-
-    private var mirroredAudioCoachCard: some View {
-        ATHLTHUnifiedCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    Image(systemName: "waveform.circle.fill")
-                        .foregroundStyle(ATHLTHTheme.accentDeep)
-                        .font(.title2)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Audio Coach")
-                            .font(.subheadline.weight(.semibold))
-                        Text(
-                            mirroring.isIPhoneCoachVoiceOwner
-                                ? ATHLTHLocalization.choose(
-                                    english: "Voice on iPhone",
-                                    norwegian: "Tale på iPhone"
-                                )
-                                : ATHLTHLocalization.choose(
-                                    english: "Voice on Apple Watch",
-                                    norwegian: "Tale på Apple Watch"
-                                )
-                        )
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHTheme.mutedText)
-                    }
-                    Spacer(minLength: 4)
-
-
-                }
-
-                if mirroring.isIPhoneCoachVoiceOwner {
-                    HStack(spacing: 6) {
-                        Image(systemName: "speaker.wave.2")
-                        Text(coachOutputName ??
-                            ATHLTHLocalization.choose(
-                                english: "System audio output",
-                                norwegian: "Systemets lydutgang"
-                            )
-                        )
-                        .lineLimit(1)
-                    }
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-                }
-
-                Text(mirroring.lastCoachMessage ??
-                    ATHLTHLocalization.choose(
-                        english: "No iPhone coach message yet",
-                        norwegian: "Ingen coachbeskjed på iPhone ennå"
-                    )
-                )
-                .font(.caption)
-                .foregroundStyle(ATHLTHTheme.mutedText)
-                .lineLimit(2)
-
-                TimelineView(.periodic(from: .now, by: 5)) { _ in
-                    Button {
-                        mirroring.replayMirroredCoachMessage()
-                    } label: {
-                        Label(
-                            ATHLTHLocalization.choose(
-                                english: "Listen again on iPhone",
-                                norwegian: "Hør igjen på iPhone"
-                            ),
-                            systemImage: "arrow.counterclockwise"
-                        )
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(!mirroring.canReplayMirroredCoachMessage)
-                }
-            }
         }
     }
 
@@ -1510,7 +1432,11 @@ struct MirroredWorkoutLiveView: View {
             english: currentFreeExercise(snapshot) == nil ? "Workout average" : "Exercise average",
             norwegian: currentFreeExercise(snapshot) == nil ? "Snittempo økten" : "Snittempo øvelsen"
         ) + " · " + (averagePace == "—" ? averagePace : averagePace + " /km")
-        let hasIntervalHero = snapshot.runningStepTitle != nil && snapshot.runningStepCount != nil
+        let hasIntervalHero = snapshot.runningStepTitle != nil &&
+            ((snapshot.runningStepCount ?? 0) > 1 ||
+             snapshot.runningStepRemainingSeconds != nil ||
+             snapshot.runningStepRemainingMeters != nil ||
+             snapshot.runningAwaitingMainStart == true)
         // Never substitute whole-workout average for "current pace".
         let paceLabel = ATHLTHLocalization.choose(
             english: "CURRENT PACE", norwegian: "TEMPO NÅ")
@@ -1594,7 +1520,7 @@ struct MirroredWorkoutLiveView: View {
                             Spacer(minLength: 0)
                             if let index = snapshot.runningStepIndex,
                                let count = snapshot.runningStepCount,
-                               count > 0 {
+                               count > 1 {
                                 Text("\(min(max(index + 1, 1), count))/\(count)")
                                     .monospacedDigit()
                             }
@@ -1623,7 +1549,8 @@ struct MirroredWorkoutLiveView: View {
                             }
                         }
 
-                        if let progress = snapshot.runningStepProgress,
+                        if (snapshot.runningStepRemainingSeconds != nil || snapshot.runningStepRemainingMeters != nil),
+                           let progress = snapshot.runningStepProgress,
                            progress.isFinite {
                             Text(ATHLTHLocalization.choose(
                                 english: "CURRENT PHASE", norwegian: "AKTIV DEL"
@@ -1633,7 +1560,8 @@ struct MirroredWorkoutLiveView: View {
                             ProgressView(value: min(max(progress, 0), 1))
                                 .tint(ATHLTHTheme.accent)
                         }
-                        if let overall = snapshot.runningOverallProgress,
+                        if (snapshot.runningStepCount ?? 0) > 1,
+                           let overall = snapshot.runningOverallProgress,
                            overall.isFinite {
                             Text(ATHLTHLocalization.choose(
                                 english: "FULL WORKOUT", norwegian: "HELE ØKTEN"
@@ -1886,7 +1814,7 @@ struct MirroredWorkoutLiveView: View {
             // The zone gauge already shows the current measured pulse.
             // Do not duplicate it in a separate metric card.
             ATHLTHRunningPulseZoneGauge(
-                heartRateBPM: ATHLTHCoachSensorFreshness.validHeartRate(
+                heartRateBPM: ATHLTHCoachSensorFreshness.validDisplayHeartRate(
                     snapshot.heartRate,
                     sampledAt: snapshot.coachHeartRateSampleAt
                 ) ? snapshot.heartRate : nil,
@@ -1908,6 +1836,7 @@ struct MirroredWorkoutLiveView: View {
 
             if snapshot.runningManualAdvanceRequired == true,
                snapshot.state == .running,
+               snapshot.runningNextStepTitle?.isEmpty == false || snapshot.runningAwaitingMainStart == true || snapshot.runningRouteWarmup == true,
                let stepIndex = snapshot.runningStepIndex {
                 Button {
                     mirroring.advanceRunningStep(
@@ -2439,6 +2368,22 @@ struct MirroredWorkoutLiveView: View {
         } else if snapshot.supportsLiveExerciseTransition == true && snapshot.state == .running {
             Button {
                 _ = mirroring.beginLiveExerciseTransition()
+            } label: {
+                Label(ATHLTHLocalization.choose(english: "Go to summary", norwegian: "Gå til sammendrag"),
+                      systemImage: "arrow.right")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(ATHLTHTheme.premiumGoldSoft, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-mirrored-go-to-summary")
+        } else if (snapshot.kind == .running || snapshot.kind == .walking),
+                  snapshot.state == .running || snapshot.state == .paused {
+            // Planned or otherwise non-editable sessions cannot enter the
+            // open transition. Use the existing finish-review sheet instead.
+            Button {
+                beginLiveAction(.finish, snapshot: snapshot)
             } label: {
                 Label(ATHLTHLocalization.choose(english: "Go to summary", norwegian: "Gå til sammendrag"),
                       systemImage: "arrow.right")

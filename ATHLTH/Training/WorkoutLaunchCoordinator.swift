@@ -1632,6 +1632,12 @@ enum WorkoutLaunchCoordinator {
             routeAlerts: settings.routeAlertConfiguration,
             autoPauseEnabled: configuration.autoPauseEnabled
         )
+        if walkingRecipe != nil, plannedWalkingWorkout == nil, selectedWalkingRoute == nil,
+           watchWorkout.steps.count == 1, watchWorkout.steps.first?.measure == .open,
+           watchWorkout.steps.first?.phase == "work" {
+            watchWorkout.steps[0].phase = "free"
+            watchWorkout.sourceWorkoutID = nil
+        }
         watchWorkout.heartRateZoneMaximumBPM =
             ATHLTHHeartRateZones.resolvedMaximumBPM(
                 configured: session?.onboardingProfile?.maximumHeartRateBPM,

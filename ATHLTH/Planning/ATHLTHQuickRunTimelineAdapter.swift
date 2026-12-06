@@ -274,10 +274,13 @@ enum ATHLTHQuickRunTimelineAdapter {
                 manuallyAdvance: block.manuallyAdvance
             )
         }
+        var liveSteps = steps
+        let openSingle = liveSteps.count == 1 && liveSteps.first?.measure == .open && liveSteps.first?.phase == "work"
+        if openSingle { liveSteps[0].phase = "free" }
         var result = WatchRunningWorkoutTransfer(
             title: title,
-            steps: steps,
-            sourceWorkoutID: workout.id,
+            steps: liveSteps,
+            sourceWorkoutID: openSingle ? nil : workout.id,
             routeAlerts: routeAlerts,
             autoPauseEnabled: autoPauseEnabled
         )
