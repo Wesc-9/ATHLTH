@@ -4553,10 +4553,14 @@ struct AroundYouExploreView: View {
             facilityPins = []
             return
         }
-        async let gyms = ExploreFacilityPin.search("Treningssenter", gym: true, region: region)
-        async let sports = ExploreFacilityPin.search("Idrettsanlegg", gym: false, region: region)
-        async let tracks = ExploreFacilityPin.search("Friidrettsbane", gym: false, region: region)
-        let found = await gyms + sports + tracks
+        // MKMapItem-backed pins must remain on the main actor; async let
+        // would transfer their non-Sendable results across isolation.
+        let gyms = await ExploreFacilityPin.search("Treningssenter", gym: true, region: region)
+        guard !Task.isCancelled, generation == facilitySearchGeneration, showFacilityPins else { return }
+        let sports = await ExploreFacilityPin.search("Idrettsanlegg", gym: false, region: region)
+        guard !Task.isCancelled, generation == facilitySearchGeneration, showFacilityPins else { return }
+        let tracks = await ExploreFacilityPin.search("Friidrettsbane", gym: false, region: region)
+        let found = gyms + sports + tracks
         guard !Task.isCancelled, generation == facilitySearchGeneration, showFacilityPins else { return }
         var seen = Set<String>()
         facilityPins = Array(found.sorted {
