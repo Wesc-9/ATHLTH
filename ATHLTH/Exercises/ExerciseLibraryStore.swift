@@ -1411,6 +1411,7 @@ final class ExerciseLibraryStore: ObservableObject {
                         entry.exercise.secondaryMuscles.joined(separator: " "),
                         entry.exercise.equipment.joined(separator: " "),
                         ATHLTHExerciseNameLocalization.norwegianName(for: entry.name),
+                        entry.source == .custom ? "" : (NorwegianExerciseText.name(for: entry.sourceIdentifier) ?? ""),
                         entry.exercise.equipment
                             .map(NorwegianExerciseText.equipment)
                             .joined(separator: " "),
