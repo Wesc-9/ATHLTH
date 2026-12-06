@@ -121,8 +121,8 @@ struct ATHLTHCompoundExerciseLibraryView: View {
                     ),
                     systemImage: "figure.run",
                     description: Text(ATHLTHLocalization.choose(
-                        english: "Try another category, or explicitly save a main exercise from its detail page.",
-                        norwegian: "Prøv en annen kategori, eller velg å lagre en hovedøvelse fra detaljsiden."
+                        english: "Try another category or search term.",
+                        norwegian: "Prøv en annen kategori eller et annet søkeord."
                     ))
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -221,7 +221,6 @@ struct ATHLTHCompoundExerciseDetailView: View {
     var insertionPhase: WorkoutPhaseKind = .main
     var onSelect: (([WorkoutTemplateBlock]) -> Void)? = nil
 
-    @State private var savedPersonalCopy = false
     @State private var intervalDraft: [WorkoutTemplateBlock]? = nil
     @State private var editInterval: UUID? = nil
     @State private var editRecoveryFirst = false
@@ -250,9 +249,6 @@ struct ATHLTHCompoundExerciseDetailView: View {
     @State private var fourByFourResults: [ATHLTHFourByFourRecords.Result] = []
 
     private func reloadHistory() {
-        savedPersonalCopy = ATHLTHWorkoutMainSectionLibrary.explicitExercises(
-            userID: session.profile.userID
-        ).contains { $0.originCompoundExerciseID == exercise.id }
         guard exercise.isRunning else {
             measuredIntervalResults = []
             fourByFourResults = []
@@ -295,18 +291,10 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 ATHLTHWorkoutDetailsCard(
                     activityTitle: exercise.title,
                     symbol: exercise.isRunning ? "figure.run" : "dumbbell",
+                    headerMetadata: compactHeaderMetadata,
                     showsTimingLabel: false
                 ) {
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 12) {
-                            Label(exercise.category.title,
-                                  systemImage: "square.stack.3d.up")
-                            if let exerciseZoneText {
-                                Label(exerciseZoneText, systemImage: "heart")
-                            }
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHAdvancedWorkoutPalette.accentInk)
                         Text(exercise.detail)
                             .font(.subheadline)
                             .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
@@ -467,30 +455,19 @@ struct ATHLTHCompoundExerciseDetailView: View {
                     .padding(16)
                     .athlthPlanCard(radius: 19)
                 }
-                if session.signedIn, onSelect == nil,
-                   (!exercise.isPersonal || hasIntervalChanges) {
+                if session.signedIn, onSelect == nil, hasIntervalChanges, let draft = intervalDraft {
                     Button {
-                        if hasIntervalChanges, let draft = intervalDraft {
-                            savedPersonalCopy = ATHLTHWorkoutMainSectionLibrary.saveEditedExerciseCopy(
-                                exercise, blocks: draft, userID: session.profile.userID
-                            )
-                            if savedPersonalCopy { hasIntervalChanges = false }
-                        } else {
-                            savedPersonalCopy = ATHLTHWorkoutMainSectionLibrary.saveExerciseCopy(
-                                exercise, userID: session.profile.userID
-                            )
+                        if ATHLTHWorkoutMainSectionLibrary.saveEditedExerciseCopy(
+                            exercise, blocks: draft, userID: session.profile.userID
+                        ) {
+                            hasIntervalChanges = false
                         }
                     } label: {
-                        Label(hasIntervalChanges
-                            ? ATHLTHLocalization.choose(english: "Save edited copy", norwegian: "Lagre tilpasset kopi")
-                            : savedPersonalCopy
-                                ? ATHLTHLocalization.choose(english: "Saved to Mine", norwegian: "Lagret i Mine")
-                                : ATHLTHLocalization.choose(english: "Save as my exercise", norwegian: "Lagre som min øvelse"),
-                            systemImage: savedPersonalCopy ? "checkmark.circle" : "plus.circle")
+                        Label(ATHLTHLocalization.choose(english: "Save edited copy", norwegian: "Lagre tilpasset kopi"),
+                              systemImage: "checkmark.circle")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(savedPersonalCopy && !hasIntervalChanges)
                 }
                 if exercise.isPersonal {
                     Label(
@@ -559,7 +536,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 } label: {
                     Label(
                         ATHLTHLocalization.choose(
-                            english: "Add main exercise", norwegian: "Legg til hovedøvelse"
+                            english: "Add exercise", norwegian: "Legg til øvelse"
                         ),
                         systemImage: "plus"
                     )
@@ -569,8 +546,10 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(ATHLTHAdvancedWorkoutPalette.ink)
                 .background(ATHLTHTheme.premiumGold, in: Capsule())
-                .padding(12)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
                 .background(.regularMaterial)
+                .accessibilityIdentifier("athlth-compound-exercise-select")
             }
         }
         .environment(\.athlthAdvancedWorkoutColors, true)
@@ -660,14 +639,6 @@ struct ATHLTHCompoundExerciseDetailView: View {
     private var runningGuidanceCard: some View {
         let guidance = runningGuidance
         return VStack(alignment: .leading, spacing: 12) {
-            Text(ATHLTHLocalization.choose(english: "Training effect", norwegian: "Treningseffekt"))
-                .font(.headline)
-            Text(guidance.effect)
-            guidanceMetric(guidance.intensity, symbol: "gauge.with.dots.needle.50percent")
-            guidanceMetric(runningDifficulty, symbol: "chart.bar.xaxis")
-            guidanceMetric(exerciseZoneText ?? ATHLTHLocalization.choose(
-                english: "Suggested: " + guidance.zone, norwegian: "Anbefalt: " + guidance.zone
-            ), symbol: "heart")
             if let paceSeconds = ATHLTHCompoundExerciseProgress.latestMeasuredPace(measuredIntervalResults) {
                 Label(
                     ATHLTHLocalization.choose(
@@ -731,17 +702,29 @@ struct ATHLTHCompoundExerciseDetailView: View {
         .accessibilityIdentifier("athlth-running-exercise-instructions")
     }
 
+    private var compactHeaderMetadata: String {
+        var labels = [exercise.category.title]
+        if let exerciseZoneText { labels.append(exerciseZoneText) }
+        if exercise.isRunning {
+            let rpe = runningGuidance.intensity.components(separatedBy: " · ")
+                .first { $0.hasPrefix("RPE ") }
+            if let rpe { labels.append(rpe) }
+            labels.append(runningDifficulty)
+        }
+        return labels.joined(separator: " · ")
+    }
+
     private var runningDifficulty: String {
         let no = ATHLTHLocalization.isNorwegian
         let name = exercise.title.lowercased()
         let hard = exercise.familyID == "athlth:running:interval:4x4" ||
             exercise.category == .hills || name.contains("hill") ||
             name.contains("motbakke") || name.contains("sprint")
-        if hard { return no ? "Veiledende nivå: krevende" : "Suggested level: challenging" }
+        if hard { return no ? "Krevende" : "Challenging" }
         if exercise.category == .running {
-            return no ? "Nivå: avhenger av fart og varighet" : "Level: depends on pace and duration"
+            return no ? "Variabelt nivå" : "Variable level"
         }
-        return no ? "Veiledende nivå: middels til krevende" : "Suggested level: intermediate to challenging"
+        return no ? "Middels–krevende" : "Intermediate–challenging"
     }
 
     private var runningPrescription: String {
