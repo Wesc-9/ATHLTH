@@ -235,6 +235,13 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertEqual(phase(2, 2, 2), .ready)
     }
 
+    func testInvitationAcceptanceDoesNotRequireWorkoutRevisionApproval() {
+        XCTAssertTrue(ATHLTHLobbyAcceptancePolicy.accepted(decision: .accepted, approved: false))
+        XCTAssertFalse(ATHLTHLobbyAcceptancePolicy.accepted(decision: nil, approved: false))
+        XCTAssertTrue(ATHLTHLobbyAcceptancePolicy.accepted(decision: nil, approved: true))
+        XCTAssertFalse(ATHLTHLobbyAcceptancePolicy.accepted(decision: .declined, approved: true))
+    }
+
     func testLobbyPhaseDoesNotMistakeCountdownForTraining() {
         XCTAssertEqual(ATHLTHLobbyPhase.resolve(total: 2, accepted: 2, approved: 2, ready: 2,
                                                started: true, training: false, completed: false, cancelled: false), .waitingExecution)

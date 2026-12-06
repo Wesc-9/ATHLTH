@@ -210,15 +210,15 @@ struct TrainTogetherCreatorLobbyView: View {
         }
         .confirmationDialog(
             ATHLTHLocalization.choose(
-                english: "Start without the others?",
-                norwegian: "Starte uten de andre?"
+                english: "Start now and keep the invitation open?",
+                norwegian: "Starte nå og la invitasjonen være åpen?"
             ),
             isPresented: $confirmingIndependentStart,
             titleVisibility: .visible
         ) {
             Button(ATHLTHLocalization.choose(
-                english: "Start alone", norwegian: "Start alene"
-            ), role: .destructive) {
+                english: "Start now", norwegian: "Start nå"
+            )) {
                 startAloneAfterConfirmation()
             }
             Button(ATHLTHLocalization.choose(
@@ -226,8 +226,8 @@ struct TrainTogetherCreatorLobbyView: View {
             ), role: .cancel) {}
         } message: {
             Text(ATHLTHLocalization.choose(
-                english: "Other participants will remain invited. You won't have a shared 3–2–1 start.",
-                norwegian: "De andre beholder invitasjonen, men dere får ikke felles 3–2–1-start."
+                english: "Other participants keep their invitations and must choose to start their own recording. This is not a synchronized countdown.",
+                norwegian: "De andre beholder invitasjonen og må selv velge å starte sitt treningsopptak. Dere får ikke felles nedtelling."
             ))
         }
         .confirmationDialog(
@@ -658,8 +658,8 @@ struct TrainTogetherCreatorLobbyView: View {
                     } label: {
                         Label(
                             ATHLTHLocalization.choose(
-                                english: "Start alone",
-                                norwegian: "Start alene"
+                                english: "Start now · keep invitation",
+                                norwegian: "Start nå · behold invitasjon"
                             ),
                             systemImage: "figure.run"
                         )

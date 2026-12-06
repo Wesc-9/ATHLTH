@@ -327,6 +327,14 @@ struct ATHLTHLobbyParticipantTile: View {
 }
 
 
+/// Invitation acceptance and approval of the current workout revision are separate.
+enum ATHLTHLobbyAcceptancePolicy {
+    static func accepted(decision: PlannedWorkoutInviteDecision?, approved: Bool) -> Bool {
+        if decision == .declined { return false }
+        return decision == .accepted || approved
+    }
+}
+
 /// Shared presentation state; the feature-specific backend remains authoritative.
 enum ATHLTHLobbyPhase: Equatable {
     case waitingAcceptance, waitingApproval, waitingReady, ready, waitingExecution, training, completed, cancelled

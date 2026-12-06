@@ -553,12 +553,18 @@ struct TrainTogetherLiveDraftRoomView: View {
 
     private var canTrainSolo: Bool {
         isOwner && live.draft?.cancelledAt == nil && !live.isWithdrawn(sourceWorkoutID) &&
-        matchingSession == nil && social.coordinatedLobbySessionID == nil &&
-        social.currentJoinedWorkoutSessionID == nil &&
+        live.errorMessage == nil && matchingSession == nil && social.coordinatedLobbySessionID == nil &&
+        social.currentJoinedWorkoutSessionID == nil && social.recordingWorkoutSessionID == nil &&
         session.recordedTimes(for: sourceWorkoutID) == nil &&
         session.standalonePlannedSessions.contains {
             $0.id == sourceWorkoutID && $0.cancelledAt == nil && $0.trainTogetherMode != nil
         }
+    }
+
+    private func partnerAccepted(_ draft: TrainTogetherLiveDraft) -> Bool {
+        let decision = PlannedWorkoutWithdrawalPolicy.latestDecision(in: messaging.recentMessages,
+            sourceID: sourceWorkoutID, organizerID: draft.ownerID, recipientID: draft.partnerID)
+        return ATHLTHLobbyAcceptancePolicy.accepted(decision: decision, approved: draft.partnerApproved)
     }
 
     var body: some View {
@@ -614,14 +620,30 @@ struct TrainTogetherLiveDraftRoomView: View {
                                 Label(tr("View workout", "Se økten"), systemImage: "list.bullet.rectangle")
                                     .frame(maxWidth: .infinity, minHeight: 44)
                             }.buttonStyle(.bordered).tint(accent)
-                            if draft.bothApproved {
+                            if draft.bothApproved && draft.proposedStart == nil && paceGate.permitsCoordinatedStart {
+                                if isOwner {
+                                    Button {
+                                        if let onOpenReady { onOpenReady() }
+                                        else { Task { await openOwnerReady() } }
+                                    } label: {
+                                        Label(tr("Open start lobby", "Gå til oppstart"), systemImage: "play.circle.fill")
+                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                    }.buttonStyle(.borderedProminent).tint(accent)
+                                    .disabled(openingReady || convertingToSolo || cancellingLobby)
+                                } else if matchingInvite != nil {
+                                    Button { showingGuestLobby = true } label: {
+                                        Label(tr("Join start lobby", "Gå til oppstart"), systemImage: "person.2.fill")
+                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                    }.buttonStyle(.borderedProminent).tint(accent)
+                                }
+                            } else if needsApprovalAction {
                                 Button {
                                     selectedTab = .approvals
                                     proxy.scrollTo("shared-lobby-navigation", anchor: .top)
                                 } label: {
-                                    Label(tr("Continue to Ready", "Gå videre til Klar"), systemImage: "checkmark.circle")
+                                    Label(tr("Review workout", "Se hva som må godkjennes"), systemImage: "checkmark.seal")
                                         .frame(maxWidth: .infinity, minHeight: 44)
-                                }.buttonStyle(.borderedProminent).tint(accent)
+                                }.buttonStyle(.bordered).tint(accent)
                             }
                         }
                         }
@@ -893,13 +915,17 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent).tint(accent)
-            .disabled(convertingToSolo || cancellingLobby)
+            .disabled(convertingToSolo || cancellingLobby || openingReady)
             if convertingToSolo { ProgressView().controlSize(.small) }
         }
     }
 
     @MainActor private func convertAndLaunchSolo() async {
-        guard canTrainSolo, !convertingToSolo, !cancellingLobby else { return }
+        guard canTrainSolo, !convertingToSolo, !cancellingLobby, !openingReady else { return }
+        if soloDevice == .appleWatch && !watchConnection.isVerifiedForLiveLaunch {
+            roomDataError = tr("Apple Watch is not ready.", "Apple Watch er ikke klar.")
+            return
+        }
         let owner = session.profile.userID
         convertingToSolo = true
         defer { convertingToSolo = false }
@@ -1217,7 +1243,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             current.flatMap { match in records.first { $0.sessionID == match.id && $0.userID == id } }
         }
         let approvals = (draft.ownerApproved ? 1 : 0) + (draft.partnerApproved ? 1 : 0)
-        let accepted = current == nil ? 1 + (draft.partnerApproved ? 1 : 0)
+        let accepted = current == nil ? 1 + (partnerAccepted(draft) ? 1 : 0)
             : people.filter { $0.state == .accepted || $0.state == .creator }.count
         let ready = people.filter(\.isReady).count
         let effectiveApprovals = draft.proposedStart == nil && paceGate.permitsCoordinatedStart
@@ -1236,7 +1262,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 return .workout(person: person, profile: social.profile(for: id), state: state, targetKilometers: target)
             }
             return .init(id: id, name: name(id), profile: social.profile(for: id),
-                         accepted: id == draft.ownerID || draft.partnerApproved, fraction: 0)
+                         accepted: id == draft.ownerID || partnerAccepted(draft), fraction: 0)
         }
         return ATHLTHLobbyStatusCard(phase: phase, total: 2, accepted: accepted, approved: effectiveApprovals, ready: ready,
                                      detail: phase == .waitingApproval ? paceGate.detail : nil,
@@ -1251,9 +1277,11 @@ struct TrainTogetherLiveDraftRoomView: View {
                 return .workout(person: person, profile: social.profile(for: id), state: lobbyCompanion.liveStates.first { $0.sessionID == activeID && $0.userID == id }, targetKilometers: live.workout?.targetDistanceKilometers)
             }
             let approved = id == draft.ownerID ? draft.ownerApproved : draft.partnerApproved
+            let accepted = id == draft.ownerID || partnerAccepted(draft)
             return .init(id: id, name: name(id), profile: social.profile(for: id),
-                         accepted: id == draft.ownerID || draft.partnerApproved, fraction: 0,
-                         status: approved ? tr("Approved", "Godkjent") : tr("Awaiting approval", "Venter på godkjenning"))
+                         accepted: accepted, fraction: 0,
+                         status: approved && accepted ? tr("Approved", "Godkjent") :
+                            accepted ? tr("Awaiting approval", "Venter på godkjenning") : tr("Awaiting acceptance", "Venter på aksept"))
         }
     }
 
@@ -1747,7 +1775,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     @MainActor private func openOwnerReady() async {
-        guard !openingReady, isOwner else { return }
+        guard !openingReady, !convertingToSolo, !cancellingLobby, isOwner else { return }
         if let current = social.coordinatedLobbySessionID {
             if current == matchingSession?.id { social.presentCoordinatedLobby() }
             else { roomDataError = tr("Another workout lobby is active.", "En annen øktlobby er aktiv.") }
@@ -1761,7 +1789,8 @@ struct TrainTogetherLiveDraftRoomView: View {
             roomDataError = paceGate.detail
             return
         }
-        guard let draft = live.draft, draft.bothApproved, isOwner,
+        guard let draft = live.draft, draft.bothApproved, draft.cancelledAt == nil,
+              draft.proposedStart == nil, live.errorMessage == nil, isOwner,
               var approved = live.workout,
               let local = session.standalonePlannedSessions.first(where: {
                   $0.id == sourceWorkoutID && $0.cancelledAt == nil && !$0.isExplicitRestDay
