@@ -581,7 +581,7 @@ enum RunEnvironment: String, CaseIterable, Identifiable, Codable, Hashable {
     /// A persisted planned session selects its own recording environment.
     /// Treadmill never implicitly inherits an outdoor route or GPS session.
     static func forPlannedSession(_ workout: PlannedSession?) -> RunEnvironment {
-        guard let workout, workout.kind == .running else { return .outdoor }
+        guard let workout, workout.kind == .running || workout.kind == .walking else { return .outdoor }
         if workout.workoutCategory == "treadmill" { return .treadmill }
         if workout.workoutCategory == "indoor" { return .indoor }
         // Category is authoritative. Older recipes without a category
@@ -1795,6 +1795,8 @@ struct RunQuickStartSheet: View {
     @State private var showingRoutes = false
     @State private var showingRunningLibrary = false
     @State private var showingRunningExercises = false
+    @State private var cardioExerciseDraft: ATHLTHQuickCardioDraft?
+    @State private var pendingCardioExerciseDraft: ATHLTHQuickCardioDraft?
     @State private var selectedExerciseSource = false
     @State private var builtOwnWorkout = false
     @State private var showingAllRunTypes = false
@@ -1896,13 +1898,17 @@ struct RunQuickStartSheet: View {
                             plannedContext: plannedSession
                         )
                     }
-                    if environment == .treadmill {
-                        treadmillQuickSpeedCard
-                    }
                     if !isAdvancedSetup && plannedSession == nil && mode == .free {
                         simpleRunFavorites
                     }
                     quickStartTypePicker
+                    if plannedSession == nil {
+                        ATHLTHQuickCardioChoice(walking: false) { treadmill in
+                            var block = ATHLTHRunningExercisePreset.freeCardio(walking: false, treadmill: treadmill)
+                            if !treadmill { block.isIndoor = environment != .outdoor }
+                            cardioExerciseDraft = ATHLTHQuickCardioDraft(block: block)
+                        }
+                    }
                     if !isAdvancedSetup && plannedSession == nil {
                         simpleRunGoalActions
                     }
@@ -2062,12 +2068,29 @@ struct RunQuickStartSheet: View {
                     }
                 }
             }
-            .sheet(isPresented: $showingRunningExercises) {
+            .sheet(item: $cardioExerciseDraft) { draft in
+                ATHLTHQuickCardioExerciseSheet(block: draft.block) { block in
+                    selectRunningExercise([block])
+                }
+                .presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showingRunningExercises, onDismiss: {
+                if let pendingCardioExerciseDraft {
+                    cardioExerciseDraft = pendingCardioExerciseDraft
+                    self.pendingCardioExerciseDraft = nil
+                }
+            }) {
                 NavigationStack {
                     ATHLTHRunningExercisePickerView(
                         userID: session.profile.userID, phase: .main
                     ) { blocks in
-                        selectRunningExercise(blocks)
+                        if !isAdvancedSetup, blocks.count == 1, let block = blocks.first,
+                           block.kind == .run, block.groupID == nil,
+                           (block.treadmillInclinePercent != nil || block.durationSeconds == nil && block.distanceMeters == nil) {
+                            pendingCardioExerciseDraft = ATHLTHQuickCardioDraft(block: block)
+                        } else {
+                            selectRunningExercise(blocks)
+                        }
                         showingRunningExercises = false
                     }
                     .toolbar {
@@ -2232,7 +2255,7 @@ struct RunQuickStartSheet: View {
             // Routes, templates and planned/competition sessions retain their own configuration.
             if plannedSession == nil && mode == .free && selectedRoute == nil &&
                 selectedWorkout == nil && advancedWorkout == nil {
-                environment = settings.defaultFreeRunEnvironment
+                environment = settings.defaultFreeRunEnvironment == .treadmill ? .indoor : settings.defaultFreeRunEnvironment
             }
 
         }
@@ -2369,7 +2392,6 @@ struct RunQuickStartSheet: View {
                         english: "Show workout on iPad", norwegian: "Vis økten på iPad"
                     ), isOn: $shareThisWorkoutOnIPad)
                 }
-                treadmillQuickSpeedCard
             }
             .padding()
         }
@@ -2505,20 +2527,7 @@ struct RunQuickStartSheet: View {
             symbol: "figure.run",
             name: $quickWorkoutName
         ) {
-            ATHLTHRunEnvironmentDetailRow(environment: $environment)
-            if environment == .treadmill,
-               let prior = phoneWorkout.lastTreadmillSpeedReference {
-                Label(
-                    ATHLTHLocalization.format(
-                        english: "Last treadmill speed: %.1f km/h (reference only)",
-                        norwegian: "Siste møllehastighet: %.1f km/t (kun referanse)",
-                        prior.speed
-                    ),
-                    systemImage: "clock.arrow.circlepath"
-                )
-                .font(.caption)
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-            }
+            ATHLTHQuickCardioEnvironmentRow(environment: $environment)
         }
     }
 
@@ -2587,6 +2596,7 @@ struct RunQuickStartSheet: View {
                     selectedRoute = nil
                     selectedWorkout = nil
                     advancedWorkout = nil
+                    if environment == .treadmill { environment = .indoor }
                     selectedExerciseSource = false
                     builtOwnWorkout = false
                     basicGoalSelected = false
@@ -2790,6 +2800,7 @@ struct RunQuickStartSheet: View {
         selectedRoute = nil
         selectedWorkout = nil
         advancedWorkout = workout
+        environment = ATHLTHQuickRunTimelineAdapter.environment(for: workout)
         quickWorkoutName = workout.title
         launchFailure = nil
         mode = .structured
@@ -2903,9 +2914,14 @@ struct RunQuickStartSheet: View {
                     .tint(ATHLTHTrainDesign.bronze)
                 }
                 Button {
-                    showingDetailedWorkoutBuilder = true
+                    if selectedExerciseSource, let blocks = advancedWorkout?.resolvedWorkoutBlocks,
+                       blocks.count == 1, let block = blocks.first, block.kind == .run, block.groupID == nil {
+                        cardioExerciseDraft = ATHLTHQuickCardioDraft(block: block)
+                    } else {
+                        showingDetailedWorkoutBuilder = true
+                    }
                 } label: {
-                    Label(ATHLTHLocalization.choose(english: "Customize every phase", norwegian: "Tilpass hver enkelt del"), systemImage: "slider.horizontal.3")
+                    Label(ATHLTHLocalization.choose(english: "Customize every phase", norwegian: "Tilpass økten"), systemImage: "slider.horizontal.3")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
@@ -3867,7 +3883,7 @@ struct RunQuickStartSheet: View {
         configuration.routeWarmup = mode == .route ? routeWarmup : .disabled
         configuration.ghostPacingStrategy = ghostDraft.pacingStrategy
         configuration.treadmillInitialSpeedKilometersPerHour =
-            runEnvironment == .treadmill ? treadmillInitialSpeed : nil
+            runEnvironment == .treadmill ? launchAdvancedWorkout?.resolvedWorkoutBlocks.first(where: { $0.kind == .run })?.targetPaceSecondsPerKilometer.flatMap { ATHLTHTreadmillSpeedPolicy.kilometersPerHour(forPace: $0) } : nil
         configuration.watchCompetitionStart = watchCompetitionStart
         let savedSpeeds = (UserDefaults.standard.string(
             forKey: "athlth.treadmill.presetSpeeds"
@@ -4416,6 +4432,10 @@ struct WalkQuickStartSheet: View {
     @State private var showingWalkBuilder = false
     @State private var openWalkBuilderWithCoach = false
     @State private var customWalk: PlannedSession?
+    @State private var walkEnvironment: RunEnvironment = .outdoor
+    @State private var walkExerciseDraft: ATHLTHQuickCardioDraft?
+    @State private var showingWalkingExercises = false
+    @State private var pendingWalkExerciseDraft: ATHLTHQuickCardioDraft?
     @State private var walkRoutePhase: WorkoutPhaseKind?
     @State private var walkDraftID = UUID()
     @State private var autoPausePreference:
@@ -4443,6 +4463,7 @@ struct WalkQuickStartSheet: View {
         // Preserve the route in the very first rendered frame, before .task
         // loads optional preferences or starts asynchronous catalog work.
         _selectedWalkingRoute = State(initialValue: initialRoute)
+        _walkEnvironment = State(initialValue: RunEnvironment.forPlannedSession(plannedSession))
     }
 
     var body: some View {
@@ -4457,14 +4478,7 @@ struct WalkQuickStartSheet: View {
                             ),
                             symbol: "figure.walk"
                         ) {
-                            Label(
-                                ATHLTHLocalization.choose(
-                                    english: "Walk outdoors",
-                                    norwegian: "Gåtur utendørs"
-                                ),
-                                systemImage: "location"
-                            )
-                            .font(.subheadline)
+                            ATHLTHQuickCardioEnvironmentRow(environment: $walkEnvironment, walking: true)
                         }
                     } else {
                         ATHLTHQuickStartSimpleDetailsCard(
@@ -4474,6 +4488,7 @@ struct WalkQuickStartSheet: View {
                                     english: "Ready for a free walk",
                                     norwegian: "Klar for fri gåing"
                                 ),
+                            environment: $walkEnvironment,
                             plannedContext: plannedSession
                         )
                     }
@@ -4482,6 +4497,13 @@ struct WalkQuickStartSheet: View {
                         simpleWalkFavorites
                     }
                     walkTypeSelector
+                    if plannedSession == nil {
+                        ATHLTHQuickCardioChoice(walking: true) { treadmill in
+                            var block = ATHLTHRunningExercisePreset.freeCardio(walking: true, treadmill: treadmill)
+                            if !treadmill { block.isIndoor = walkEnvironment != .outdoor }
+                            walkExerciseDraft = ATHLTHQuickCardioDraft(block: block)
+                        }
+                    }
                     if plannedSession == nil, selectedWalkingRoute == nil, customWalk == nil {
                         ATHLTHQuickStartBuildButton(title: ATHLTHLocalization.choose(english: "Build your own workout", norwegian: "Bygg egen økt")) {
                             showingWalkBuilder = true
@@ -4495,7 +4517,10 @@ struct WalkQuickStartSheet: View {
                     if let customWalk {
                         ATHLTHRunQuickStartPlanPreview(workout: nil, plannedSession: customWalk, compactBasic: !isAdvancedSetup)
                         ATHLTHQuickStartBuildButton(title: ATHLTHLocalization.choose(english: "Edit workout", norwegian: "Rediger økt")) {
-                            showingWalkBuilder = true
+                            if !isAdvancedSetup, customWalk.resolvedWorkoutBlocks.count == 1,
+                               let block = customWalk.resolvedWorkoutBlocks.first, block.kind == .run, block.groupID == nil {
+                                walkExerciseDraft = ATHLTHQuickCardioDraft(block: block)
+                            } else { showingWalkBuilder = true }
                         }
                     }
 
@@ -4615,6 +4640,48 @@ struct WalkQuickStartSheet: View {
                     }
                 }
             }
+            .onChange(of: walkEnvironment) { _, environment in
+                if environment != .outdoor { selectedWalkingRoute = nil; walkingRouteChoiceTouched = true }
+                if let customWalk, RunEnvironment.forPlannedSession(customWalk) != environment {
+                    var updated = customWalk
+                    updated.workoutBlocks = customWalk.resolvedWorkoutBlocks.map { original in
+                        var block = original
+                        if block.kind == .run {
+                            block.isIndoor = environment != .outdoor
+                            if environment != .treadmill { block.treadmillInclinePercent = nil }
+                        }
+                        if environment != .outdoor { block.routeID = nil }
+                        return block
+                    }
+                    if environment != .outdoor { updated.routeID = nil }
+                    self.customWalk = updated
+                }
+            }
+            .sheet(item: $walkExerciseDraft) { draft in
+                ATHLTHQuickCardioExerciseSheet(block: draft.block) { block in
+                    selectWalkingExercise(block)
+                }.presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showingWalkingExercises, onDismiss: {
+                if let pendingWalkExerciseDraft {
+                    walkExerciseDraft = pendingWalkExerciseDraft
+                    self.pendingWalkExerciseDraft = nil
+                }
+            }) {
+                NavigationStack {
+                    ATHLTHCompoundExerciseLibraryView(walkingOnly: true, insertionPhase: .main, onSelect: { blocks in
+                        if blocks.count == 1, let block = blocks.first {
+                            pendingWalkExerciseDraft = ATHLTHQuickCardioDraft(block: block)
+                        } else {
+                            let workout = makeWalkingRecipe(blocks)
+                            if validQuickWalk(workout) { selectWalkingWorkout(workout) }
+                        }
+                        showingWalkingExercises = false
+                    })
+                    .navigationTitle("Gåøvelser")
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { showingWalkingExercises = false } } }
+                }
+            }
             .sheet(isPresented: $showingWalkingRoutes) {
                 NavigationStack {
                     SavedRoutesView(
@@ -4622,6 +4689,7 @@ struct WalkQuickStartSheet: View {
                             english: "Choose walking route", norwegian: "Velg gårute"
                         )
                     ) { route in
+                        walkEnvironment = .outdoor
                         selectedWalkingRoute = route
                         customWalk = nil
                         showingAllWalkTypes = false
@@ -4795,7 +4863,23 @@ struct WalkQuickStartSheet: View {
         return []
     }
 
+    private func makeWalkingRecipe(_ blocks: [WorkoutTemplateBlock]) -> PlannedSession {
+        var workout = PlannedSession(id: UUID(), title: blocks.first?.title ?? "Gåing", kind: .walking,
+            scheduledStart: nil, durationMinutes: ATHLTHWorkoutDurationEstimator.minutes(for: blocks),
+            targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
+        workout.workoutBlocks = blocks
+        return workout
+    }
+
+    private func selectWalkingExercise(_ original: WorkoutTemplateBlock) {
+        var block = original
+        if block.treadmillInclinePercent == nil { block.isIndoor = walkEnvironment != .outdoor }
+        let workout = makeWalkingRecipe([block])
+        if validQuickWalk(workout) { selectWalkingWorkout(workout) }
+    }
+
     private func selectWalkingWorkout(_ workout: PlannedSession) {
+        walkEnvironment = RunEnvironment.forPlannedSession(workout)
         customWalk = workout
         selectedWalkingRoute = nil
         walkingRouteChoiceTouched = true
@@ -4813,7 +4897,8 @@ struct WalkQuickStartSheet: View {
         let walks = blocks.filter { $0.kind == .run }
         return workout.kind == .walking && !walks.isEmpty &&
             blocks.allSatisfy { $0.kind == .run || $0.kind == .rest } &&
-            walks.allSatisfy { $0.cardioActivity == .walking && $0.isIndoor != true } &&
+            walks.allSatisfy { $0.cardioActivity == .walking } &&
+            Set(walks.map { $0.isIndoor == true }).count == 1 &&
             blocks.expandedForExecution().count <= 1000
     }
 
@@ -4833,16 +4918,19 @@ struct WalkQuickStartSheet: View {
                     if selectedWalkingRoute != nil { return .route }
                     if customWalk != nil { return .workout }
                     return .free
-                }, set: { _ in })
+                }, set: { _ in }),
+                routeAllowed: walkEnvironment == .outdoor
             ) { chosen in
                 switch chosen {
                 case .free:
                     selectedWalkingRoute = nil
                     customWalk = nil
+                    if walkEnvironment == .treadmill { walkEnvironment = .indoor }
                     walkingRouteChoiceTouched = true
                     showingAllWalkTypes = false
                 case .route: showingWalkingRoutes = true
-                case .competition, .workout, .exercises: break
+                case .exercises: showingWalkingExercises = true
+                case .competition, .workout: break
                 }
             }
             if isAdvancedSetup && (selectedWalkingRoute != nil || customWalk != nil) {
@@ -4967,7 +5055,7 @@ struct WalkQuickStartSheet: View {
                         ? audioCoachDraft.configuration()
                         : .disabled,
                 autoPauseEnabled:
-                    settings.autoPauseOutdoorWorkouts,
+                    walkEnvironment == .outdoor && settings.autoPauseOutdoorWorkouts,
                 spotifyPlaylist:
                     (isAdvancedSetup || (device == .iPhone && spotify.isConnected)) &&
                     spotifyAutoplay
@@ -4985,10 +5073,15 @@ struct WalkQuickStartSheet: View {
             )
         configuration.petIDs = selectedPetIDs
         configuration.simplePresentation = !isAdvancedSetup
-        configuration.advancedWorkout = customWalk
-        configuration.route = selectedWalkingRoute ?? customWalk?.routeID.flatMap { id in
-            session.savedRoutes.first { $0.id == id }
+        if let customWalk { configuration.advancedWorkout = customWalk }
+        else if walkEnvironment != .outdoor && plannedSession == nil {
+            var block = ATHLTHRunningExercisePreset.freeCardio(walking: true, treadmill: false)
+            block.isIndoor = true
+            configuration.advancedWorkout = makeWalkingRecipe([block])
         }
+        configuration.route = walkEnvironment == .outdoor ? (selectedWalkingRoute ?? customWalk?.routeID.flatMap { id in
+            session.savedRoutes.first { $0.id == id }
+        }) : nil
         configuration.suppressPlannedRoute =
             walkingRouteChoiceTouched && configuration.route == nil && customWalk == nil
         liveSharing.prepareOneWorkoutSharing(shareThisWorkoutOnIPad)

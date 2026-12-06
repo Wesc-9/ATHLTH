@@ -33,7 +33,12 @@ struct ATHLTHCompoundExercise: Identifiable {
     let familyID: String
     let protocolID: String
 
-    var isRunning: Bool { [.intervals, .threshold, .hills, .fartlek, .running].contains(category) }
+    var isWalking: Bool {
+        let efforts = blocks.filter { $0.kind == .run && !$0.isActiveRecovery }
+        return !efforts.isEmpty && efforts.allSatisfy { $0.cardioActivity == .walking }
+    }
+
+    var isRunning: Bool { !isWalking && [.intervals, .threshold, .hills, .fartlek, .running].contains(category) }
 
     var detail: String {
         let main = blocks.filter { $0.kind == .run && !$0.isActiveRecovery }
@@ -259,6 +264,13 @@ enum ATHLTHCompoundExerciseCatalog {
             if let item = make(sourceID: sourceID, title: preset.title,
                                source: preset.blocks(in: .main),
                                isPersonal: false, preferredCategory: category) {
+                found.append(item)
+            }
+        }
+        for treadmill in [false, true] {
+            let step = ATHLTHRunningExercisePreset.freeCardio(walking: true, treadmill: treadmill)
+            let id = UUID(uuidString: treadmill ? "B4100000-0000-0000-0000-000000000102" : "B4100000-0000-0000-0000-000000000101")!
+            if let item = make(sourceID: id, title: step.title, source: [step], isPersonal: false) {
                 found.append(item)
             }
         }

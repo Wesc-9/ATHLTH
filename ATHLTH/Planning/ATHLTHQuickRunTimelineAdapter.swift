@@ -102,7 +102,9 @@ enum ATHLTHQuickRunTimelineAdapter {
             routeID: nil, exercises: [], notes: nil
         )
         workout.workoutBlocks = blocks
-        return withEnvironment(workout, environment: environment)
+        let resolved: RunEnvironment = blocks.contains { $0.kind == .run && $0.treadmillInclinePercent != nil }
+            ? .treadmill : environment == .treadmill ? .indoor : environment
+        return withEnvironment(workout, environment: resolved)
     }
 
     /// A library run is projected only to seed the shared studio; its
@@ -198,10 +200,15 @@ enum ATHLTHQuickRunTimelineAdapter {
     ) -> PlannedSession {
         var copy = workout
         var recipe = ATHLTHUniversalWorkoutExecutionRecipe(workout: workout).blocks
+        let explicitlyUsesTreadmill = recipe.contains { $0.kind == .run && $0.treadmillInclinePercent != nil }
         for index in recipe.indices where recipe[index].kind == .run {
             recipe[index].isIndoor = environment != .outdoor
-            recipe[index].treadmillInclinePercent = environment == .treadmill
-                ? (recipe[index].treadmillInclinePercent ?? 0) : nil
+            if environment != .treadmill {
+                recipe[index].treadmillInclinePercent = nil
+            } else if !explicitlyUsesTreadmill {
+                // Compatibility for older saved treadmill workouts.
+                recipe[index].treadmillInclinePercent = 0
+            }
             if environment != .outdoor {
                 recipe[index].routeID = nil
             }

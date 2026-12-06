@@ -26,7 +26,7 @@ enum ATHLTHQuickStartActivity: Hashable, Identifiable {
     var types: [ATHLTHQuickStartType] {
         switch self {
         case .running: return [.free, .route, .workout, .exercises]
-        case .walking: return [.free, .route]
+        case .walking: return [.free, .route, .exercises]
         case .strength: return [.free, .workout, .exercises]
         }
     }
@@ -160,34 +160,30 @@ struct ATHLTHQuickStartTypeSelector: View {
                 .font(.headline)
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 240 : 105), spacing: 8)], spacing: 8) {
-                ForEach(activity.simpleContentTypes.filter { $0 != .route || routeAllowed }) { type in
-                    Button {
-                        selection = type
-                        onChoose(type)
-                    } label: {
-                        VStack(spacing: 8) {
-                            Image(systemName: type.symbol)
-                                .font(.title2)
-                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                .accessibilityHidden(true)
-                            Text(type.title(for: activity))
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(ATHLTHPlanDesign.ink)
-                                .multilineTextAlignment(.center)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(12)
-                        .frame(maxWidth: .infinity, minHeight: 80)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 16)
-                                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
-                        }
+            ForEach(activity.simpleContentTypes.filter { $0 != .route || routeAllowed }) { type in
+                Button {
+                    selection = type
+                    onChoose(type)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: type.symbol)
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(width: 29, height: 29)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 8))
+                        Text(type.title(for: activity))
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("athlth-quick-type-\(type.rawValue)")
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .padding(.horizontal, 11)
+                    .frame(minHeight: 46)
+                    .athlthTrainPaper()
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("athlth-quick-type-\(type.rawValue)")
             }
             if selection != .free {
                 Button(role: .destructive) {
@@ -407,7 +403,7 @@ struct ATHLTHSimpleWorkoutIdentityCard: View {
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
             if let environment {
-                ATHLTHRunEnvironmentDetailRow(environment: environment)
+                ATHLTHQuickCardioEnvironmentRow(environment: environment, walking: activity == .walking)
             }
         }
         .padding(20)
@@ -676,4 +672,156 @@ struct ATHLTHQuickStartToolsRow<Detail: View>: View {
         .accessibilityAddTraits(selected == tool ? .isSelected : [])
     }
 
+}
+
+
+/// Only location is chosen here. A treadmill is selected on an exercise.
+struct ATHLTHQuickCardioEnvironmentRow: View {
+    @Binding var environment: RunEnvironment
+    var walking = false
+
+    var body: some View {
+        HStack {
+            Label(walking ? "Treningsmiljø" : "Løpemiljø", systemImage: walking ? "figure.walk" : "figure.run")
+                .font(.subheadline.weight(.medium))
+            Spacer()
+            Menu {
+                Button {
+                    environment = .outdoor
+                } label: {
+                    Label("Ute", systemImage: environment == .outdoor ? "checkmark" : "figure.walk")
+                }.disabled(environment == .treadmill)
+                Button {
+                    if environment != .treadmill { environment = .indoor }
+                } label: {
+                    Label("Innendørs", systemImage: environment != .outdoor ? "checkmark" : "building.2")
+                }
+            } label: {
+                Label(environment == .outdoor ? "Ute" : "Innendørs", systemImage: environment == .outdoor ? "figure.walk" : "building.2")
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2).foregroundStyle(ATHLTHPlanDesign.accentInk)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+}
+
+struct ATHLTHQuickCardioDraft: Identifiable {
+    let id = UUID()
+    let block: WorkoutTemplateBlock
+}
+
+struct ATHLTHQuickCardioExerciseSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var block: WorkoutTemplateBlock
+    @State private var goal: String
+    @State private var minutes: String
+    @State private var distance: String
+    @State private var speed: String
+    @State private var incline: String
+    let onSave: (WorkoutTemplateBlock) -> Void
+
+    init(block: WorkoutTemplateBlock, onSave: @escaping (WorkoutTemplateBlock) -> Void) {
+        _block = State(initialValue: block)
+        _goal = State(initialValue: block.distanceMeters != nil ? "distance" : block.durationSeconds != nil ? "time" : "open")
+        _minutes = State(initialValue: block.durationSeconds.map { String(format: "%g", $0 / 60) } ?? "")
+        _distance = State(initialValue: block.distanceMeters.map { String(format: "%g", $0 / 1000) } ?? "")
+        _speed = State(initialValue: block.targetPaceSecondsPerKilometer.flatMap { $0 > 0 ? String(format: "%.1f", 3600 / $0) : nil } ?? "")
+        _incline = State(initialValue: block.treadmillInclinePercent.map { String(format: "%g", $0) } ?? "")
+        self.onSave = onSave
+    }
+
+    private var treadmill: Bool { block.treadmillInclinePercent != nil }
+    private func value(_ text: String) -> Double? {
+        guard let number = Double(text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")), number.isFinite else { return nil }
+        return number
+    }
+    private var valid: Bool {
+        (goal != "time" || value(minutes).map { $0 > 0 && $0 <= 1440 } == true) &&
+        (goal != "distance" || value(distance).map { $0 > 0 && $0 <= 500 } == true) &&
+        (!treadmill || ((speed.isEmpty || value(speed).map { (0.1...30).contains($0) } == true) &&
+                       (incline.isEmpty || value(incline).map { (0...20).contains($0) } == true)))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Mål") {
+                    Picker("Mål", selection: $goal) {
+                        Text("Ingenting").tag("open")
+                        Text("Tid").tag("time")
+                        Text("Distanse").tag("distance")
+                    }.pickerStyle(.segmented)
+                    if goal == "time" { field("Varighet", text: $minutes, unit: "min") }
+                    if goal == "distance" { field("Distanse", text: $distance, unit: "km") }
+                }
+                if treadmill {
+                    Section("Tredemølle") {
+                        field("Fart", text: $speed, unit: "km/t")
+                        field("Stigning", text: $incline, unit: "%")
+                    }
+                }
+            }
+            .navigationTitle(block.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Bruk øvelse") {
+                        var copy = block
+                        copy.durationSeconds = goal == "time" ? value(minutes).map { $0 * 60 } : nil
+                        copy.distanceMeters = goal == "distance" ? value(distance).map { $0 * 1000 } : nil
+                        if treadmill {
+                            copy.targetPaceSecondsPerKilometer = value(speed).map { 3600 / $0 }
+                            copy.targetPaceMaxSecondsPerKilometer = nil
+                            copy.treadmillInclinePercent = value(incline) ?? 0
+                            copy.isIndoor = true
+                        }
+                        onSave(copy)
+                        dismiss()
+                    }.disabled(!valid)
+                }
+            }
+        }
+    }
+
+    private func field(_ title: String, text: Binding<String>, unit: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            TextField(" ", text: text).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+            Text(unit).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct ATHLTHQuickCardioChoice: View {
+    let walking: Bool
+    let onChoose: (Bool) -> Void
+    var body: some View {
+        Menu {
+            Button { onChoose(false) } label: {
+                Label(walking ? "Gåing" : "Løping", systemImage: walking ? "figure.walk" : "figure.run")
+            }
+            Button { onChoose(true) } label: {
+                Label(walking ? "Gåing på tredemølle" : "Løping på tredemølle", systemImage: "figure.run.treadmill")
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: walking ? "figure.walk" : "figure.run")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(width: 29, height: 29)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 8))
+                Text(walking ? "Gåing" : "Løping").font(.subheadline.weight(.semibold))
+                Spacer()
+                Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .foregroundStyle(ATHLTHPlanDesign.ink)
+            .padding(.horizontal, 11)
+            .frame(minHeight: 46)
+            .athlthTrainPaper()
+        }
+    }
 }

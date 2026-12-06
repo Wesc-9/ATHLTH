@@ -10,20 +10,21 @@ struct ATHLTHCompoundExerciseLibraryView: View {
     @ObservedObject private var catalog = WorkoutTemplateCatalogStore.shared
 
     var runningOnly = false
+    var walkingOnly = false
     var insertionPhase: WorkoutPhaseKind = .main
     var onSelect: (([WorkoutTemplateBlock]) -> Void)? = nil
 
     @State private var records: [ATHLTHCompoundExercise] = []
     @State private var savedSectionIDs: Set<UUID> = []
     @State private var query = ""
-    @State private var selectedCategory: ATHLTHCompoundExercise.Category? = .intervals
+    @State private var selectedCategory: ATHLTHCompoundExercise.Category? = nil
     @State private var selection = 0
 
     private var displayed: [ATHLTHCompoundExercise] {
         let favoriteIDs = Set(favorites.favorites.lazy
             .filter { $0.itemType == .exercise }.map(\.itemID))
         return records.filter { entry in
-            (!runningOnly || entry.isRunning) &&
+            (!runningOnly || entry.isRunning) && (!walkingOnly || entry.isWalking) &&
             (selectedCategory == nil || entry.category == selectedCategory) &&
             (selection == 0 && !entry.isPersonal ||
              selection == 1 && entry.isPersonal ||
@@ -39,6 +40,7 @@ struct ATHLTHCompoundExerciseLibraryView: View {
         if runningOnly {
             return [.intervals, .threshold, .hills, .fartlek, .running]
         }
+        if walkingOnly { return [.running] }
         return ATHLTHCompoundExercise.Category.allCases.filter { $0 != .strength && $0 != .hybrid && $0 != .other }
     }
 

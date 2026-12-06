@@ -42,8 +42,8 @@ enum ATHLTHRunningExercisePreset: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .running: return tr("20 min · adjust time or distance", "20 min · juster tid eller distanse")
-        case .treadmill: return tr("20 min · indoor, adjustable speed and incline", "20 min · innendørs, juster fart og stigning")
+        case .running: return tr("Free, time or distance", "Uten mål, tid eller distanse")
+        case .treadmill: return tr("Free, time or distance · optional speed and incline", "Uten mål, tid eller distanse · valgfri fart og stigning")
         case .progressive: return tr(
             "15 min · 3 progressively faster, editable pace steps",
             "15 min · 3 deløkter med økende, justerbart tempo"
@@ -75,13 +75,9 @@ enum ATHLTHRunningExercisePreset: String, CaseIterable, Identifiable {
     func blocks(in phase: WorkoutPhaseKind) -> [WorkoutTemplateBlock] {
         switch self {
         case .running:
-            return [Self.run(title: title, seconds: 1_200, effort: 4, phase: phase)]
+            return [Self.freeCardio(walking: false, treadmill: false, phase: phase)]
         case .treadmill:
-            var block = Self.run(title: title, seconds: 1_200, effort: 4, phase: phase)
-            block.isIndoor = true
-            block.treadmillInclinePercent = 0
-            block.targetPaceSecondsPerKilometer = 360
-            return [block]
+            return [Self.freeCardio(walking: false, treadmill: true, phase: phase)]
         case .progressive:
             // Each step has a real, editable pace target. Do not show
             // "progressive" for one flat effort with no speed progression.
@@ -196,6 +192,18 @@ enum ATHLTHRunningExercisePreset: String, CaseIterable, Identifiable {
         case .cooldown:
             return [Self.run(title: title, seconds: 600, effort: 2, phase: phase)]
         }
+    }
+
+    static func freeCardio(walking: Bool, treadmill: Bool, phase: WorkoutPhaseKind = .main) -> WorkoutTemplateBlock {
+        let title = walking
+            ? (treadmill ? tr("Treadmill walking", "Gåing på tredemølle") : tr("Walking", "Gåing"))
+            : (treadmill ? tr("Treadmill running", "Løping på tredemølle") : tr("Running", "Løping"))
+        var block = Self.run(title: title, seconds: 0, effort: 0, phase: phase)
+        block.durationSeconds = nil
+        block.cardioActivity = walking ? .walking : .running
+        block.isIndoor = treadmill
+        block.treadmillInclinePercent = treadmill ? 0 : nil
+        return block
     }
 
     private static func run(

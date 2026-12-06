@@ -1458,6 +1458,7 @@ enum WorkoutLaunchCoordinator {
         }
         let plannedWalkingWorkout = verifiedSharedWorkout ?? savedWalkingWorkout
         let walkingRecipe = plannedWalkingWorkout ?? configuration.advancedWorkout
+        let walkEnvironment = RunEnvironment.forPlannedSession(walkingRecipe)
         if let walkingRecipe {
             try ATHLTHWorkoutCaptureAdmission.requireSupportedEnduranceCapture(
                 for: walkingRecipe, expectedKind: .walking, device: configuration.captureDevice)
@@ -1527,7 +1528,7 @@ enum WorkoutLaunchCoordinator {
 
         // A planned walk can carry its route independently of Quick Train.
         // A manually picked route always takes precedence over the plan.
-        let selectedWalkingRoute: TrainingRoute? = configuration.suppressPlannedRoute
+        let selectedWalkingRoute: TrainingRoute? = walkEnvironment != .outdoor || configuration.suppressPlannedRoute
             ? nil
             : (configuration.route ?? walkingRecipe.flatMap { workout in
                 session?.savedRoutes.first { $0.id == workout.routeID }
@@ -1553,6 +1554,9 @@ enum WorkoutLaunchCoordinator {
                 route: selectedWalkingRoute,
                 title: walkingRecipe?.title ?? selectedWalkingRoute?.title ??
                     ATHLTHLocalization.choose(english: "Walk", norwegian: "Gåtur"),
+                environment: walkEnvironment,
+                treadmillInclinePercent: walkingRecipe?.resolvedWorkoutBlocks.first(where: { $0.kind == .run })?.treadmillInclinePercent,
+                treadmillSpeedKilometersPerHour: walkEnvironment == .treadmill ? walkingRecipe?.resolvedWorkoutBlocks.first(where: { $0.kind == .run })?.targetPaceSecondsPerKilometer.flatMap { ATHLTHTreadmillSpeedPolicy.kilometersPerHour(forPace: $0) } : nil,
                 audioCoach: walkingAudioCoach,
                 structuredWorkout: walkingRecipe.map {
                     PlannedWorkoutWatchBuilder.runningTransfer(
@@ -1680,7 +1684,7 @@ enum WorkoutLaunchCoordinator {
             routeID: selectedWalkingRoute?.id,
             runningWorkout: watchWorkout,
             audioCoach: watchAudioCoach,
-            indoor: false,
+            indoor: walkEnvironment != .outdoor,
             startMode: .immediate,
             updatedAt: Date()
         )
