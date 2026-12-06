@@ -432,6 +432,7 @@ struct ExerciseLibraryView: View {
     let source: ExerciseLibrarySection?
     let selectionTitle: String?
     let selectionActionTitle: String?
+    let selectionEnabled: Bool
     let selectedExerciseCounts: [UUID: Int]
     let onSelect: ((ExerciseLibraryEntry) -> Void)?
     let allowsEquipmentScan: Bool
@@ -513,6 +514,7 @@ struct ExerciseLibraryView: View {
         selectionTitle: String? = nil,
         selectedExerciseCounts: [UUID: Int] = [:],
         selectionActionTitle: String? = nil,
+        selectionEnabled: Bool = true,
         allowsEquipmentScan: Bool = false,
         onInspect: ((ExerciseLibraryEntry) -> Void)? = nil,
         onSelect: ((ExerciseLibraryEntry) -> Void)? = nil
@@ -521,6 +523,7 @@ struct ExerciseLibraryView: View {
         _selectedSection = State(initialValue: source ?? .library)
         self.selectionTitle = selectionTitle
         self.selectionActionTitle = selectionActionTitle
+        self.selectionEnabled = selectionEnabled
         self.selectedExerciseCounts = selectedExerciseCounts
         self.onSelect = onSelect
         self.allowsEquipmentScan = allowsEquipmentScan
@@ -1146,6 +1149,8 @@ struct ExerciseLibraryView: View {
                                                     }
                                                 }
                                                 .buttonStyle(.plain)
+                                                .disabled(!selectionEnabled)
+                                                .opacity(selectionEnabled ? 1 : 0.4)
                                                 .accessibilityLabel(
                                                     ATHLTHLocalization.choose(
                                                         english: "Add " + library.libraryRowName(entry) + " to workout",
@@ -2042,7 +2047,7 @@ struct ExerciseLibraryView: View {
                 .buttonStyle(.plain)
         } else {
             NavigationLink {
-                ExerciseDetailView(entry: entry, selectionTitle: selectionActionTitle ?? selectionTitle, onSelect: onSelect)
+                ExerciseDetailView(entry: entry, selectionTitle: selectionActionTitle ?? selectionTitle, onSelect: onSelect, selectionDisabled: !selectionEnabled)
                     .onAppear { lastOpenedExerciseID = entry.id.uuidString }
             } label: { exerciseBrowseLabel(entry) }
                 .buttonStyle(.plain)
@@ -2085,7 +2090,8 @@ struct ExerciseLibraryView: View {
                 ExerciseDetailView(
                     entry: entry,
                     selectionTitle: selectionActionTitle ?? selectionTitle,
-                    onSelect: onSelect
+                    onSelect: onSelect,
+                    selectionDisabled: !selectionEnabled
                 )
                 .onAppear { lastOpenedExerciseID = entry.id.uuidString }
             } label: {
@@ -2137,6 +2143,8 @@ struct ExerciseLibraryView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(!selectionEnabled)
+            .opacity(selectionEnabled ? 1 : 0.4)
             .background(ATHLTHTheme.cardWarm.opacity(0.5))
             .accessibilityLabel(
                 ATHLTHLocalization.choose(
