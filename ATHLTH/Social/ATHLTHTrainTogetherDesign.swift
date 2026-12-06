@@ -182,22 +182,26 @@ struct ATHLTHLobbyScheduleCard: View {
     var environment: String? = nil
     var goals: [ATHLTHLobbyGoalLine] = []
     var informationTitle: String? = nil
+    var mapURL: URL? = nil
+    var meetingInstructions: String? = nil
 
     var body: some View {
-        ATHLTHTrainTogetherSurface(spacing: 12) {
-            if let workoutTitle {
+        ATHLTHTrainTogetherSurface(spacing: 10) {
+            if workoutTitle != nil || informationTitle != nil {
                 Text(informationTitle ?? ATHLTHLocalization.choose(english: "Workout information", norwegian: "Øktinformasjon")).font(.headline)
-                Text(workoutTitle).font(.title3.weight(.semibold))
-                Divider()
+                if let workoutTitle {
+                    Text(workoutTitle).font(.subheadline.weight(.semibold))
+                }
             }
             HStack(alignment: .top, spacing: 12) {
                 symbol("calendar")
                 VStack(alignment: .leading, spacing: 4) {
                     eyebrow("WHEN", "NÅR")
                     if let date {
-                        Text(date.formatted(date: .abbreviated, time: .omitted)).font(.headline)
-                        Text(date.formatted(date: .omitted, time: .shortened))
-                            .font(.title2.weight(.semibold).monospacedDigit())
+                        Text(ATHLTHLocalization.choose(english: "", norwegian: "Kl. ") + date.formatted(date: .omitted, time: .shortened))
+                            .font(.headline.monospacedDigit())
+                        Text(date.formatted(date: .abbreviated, time: .omitted))
+                            .font(.subheadline).foregroundStyle(.secondary)
                     } else {
                         Text(unscheduledText).font(.headline)
                     }
@@ -215,6 +219,23 @@ struct ATHLTHLobbyScheduleCard: View {
                     }
                 }
                 Spacer(minLength: 0)
+                if let mapURL {
+                    Link(destination: mapURL) {
+                        VStack(spacing: 4) {
+                            Image(systemName: "map").font(.title3.weight(.medium))
+                            Text(ATHLTHLocalization.choose(english: "Maps", norwegian: "Kart"))
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                        .frame(width: 62, height: 58)
+                        .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Directions in Maps", norwegian: "Veibeskrivelse i Kart"))
+                }
+            }
+            if let meetingInstructions, !meetingInstructions.isEmpty {
+                Label(meetingInstructions, systemImage: "info.circle")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             if let environment {
                 Divider()
@@ -434,7 +455,10 @@ struct ATHLTHLobbyStatusCard: View {
                 GeometryReader { geometry in
                     let inset: CGFloat = 19
                     let width = max(0, geometry.size.width - 2 * inset)
-                    let trackY = CGFloat(max(1, positioned.count)) * 38 + 5
+                    let compact = positioned.count == 2 &&
+                        positioned.allSatisfy { $0.metric == nil } &&
+                        abs((positioned[0].position ?? 0) - (positioned[1].position ?? 0)) >= 0.20
+                    let trackY = CGFloat(compact ? 1 : max(1, positioned.count)) * 34 + 2
                     let invitation = total > 0 ? min(1, max(0, Double(accepted) / Double(total))) * 0.25 : 0
                     let fill = max(invitation, positioned.compactMap(\.position).max() ?? 0)
                     ZStack(alignment: .topLeading) {
@@ -446,7 +470,7 @@ struct ATHLTHLobbyStatusCard: View {
                             .offset(x: inset + width * 0.25, y: trackY - 2)
                         ForEach(Array(positioned.enumerated()), id: \.element.id) { index, marker in
                             let x = inset + width * CGFloat(marker.position ?? 0)
-                            let y = CGFloat(index) * 38
+                            let y = CGFloat(compact ? 0 : index) * 34
                             Rectangle().fill(ATHLTHTrainTogetherDesign.accent.opacity(0.35))
                                 .frame(width: 1, height: max(1, trackY - y - 30))
                                 .offset(x: x, y: y + 30)
@@ -462,7 +486,10 @@ struct ATHLTHLobbyStatusCard: View {
                         }
                     }
                 }
-                .frame(height: CGFloat(max(1, positioned.count)) * 38 + 12)
+                .frame(height: CGFloat(positioned.count == 2 &&
+                    positioned.allSatisfy { $0.metric == nil } &&
+                    abs((positioned[0].position ?? 0) - (positioned[1].position ?? 0)) >= 0.20
+                    ? 1 : max(1, positioned.count)) * 34 + 10)
                 GeometryReader { geometry in
                     let width = max(0, geometry.size.width - 38)
                     ZStack(alignment: .leading) {
@@ -544,7 +571,7 @@ struct ATHLTHLobbyPeopleCard: View {
             }
             if markers.count <= 2 {
                 HStack(spacing: 18) {
-                    ForEach(markers) { person in tile(person, size: 76) }
+                    ForEach(markers) { person in tile(person, size: 58) }
                 }
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 78), spacing: 8)], spacing: 14) {
@@ -671,6 +698,9 @@ struct ATHLTHLobbyApprovalAction: View {
             HStack(spacing: 12) {
                 Image(systemName: "checkmark.seal")
                     .font(.title3.weight(.medium))
+                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                    .frame(width: 40, height: 40)
+                    .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.subheadline.weight(.semibold))
                     Text(subtitle).font(.caption).opacity(0.85)
@@ -678,10 +708,10 @@ struct ATHLTHLobbyApprovalAction: View {
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold))
             }
-            .foregroundStyle(.white)
-            .padding(13)
+            .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+            .padding(10)
             .frame(maxWidth: 720, minHeight: 54, alignment: .leading)
-            .background(ATHLTHTrainTogetherDesign.ink, in: RoundedRectangle(cornerRadius: 17))
+            .athlthTrainTogetherCard(radius: 18, subtle: true)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 16).padding(.vertical, 8)
         }
@@ -713,15 +743,34 @@ struct ATHLTHLobbyTabs<Tab: Hashable>: View {
                     }
                     .foregroundStyle(selection == tab ? ATHLTHTrainTogetherDesign.ink : ATHLTHTrainTogetherDesign.secondary)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(selection == tab ? ATHLTHTrainTogetherDesign.surface : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 12))
+                    .background {
+                        if selection == tab {
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(LinearGradient(colors: [ATHLTHTrainTogetherDesign.surface,
+                                    ATHLTHTrainTogetherDesign.stone.opacity(0.35)],
+                                    startPoint: .top, endPoint: .bottom))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .strokeBorder(ATHLTHTrainTogetherDesign.outline.opacity(0.65), lineWidth: 0.7)
+                                }
+                                .shadow(color: ATHLTHTrainTogetherDesign.ink.opacity(0.08), radius: 3, y: 2)
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selection == tab ? .isSelected : [])
             }
         }
         .padding(4)
-        .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 15))
+        .background {
+            RoundedRectangle(cornerRadius: 15)
+                .fill(LinearGradient(colors: [ATHLTHTrainTogetherDesign.surface,
+                    ATHLTHTrainTogetherDesign.accentSoft], startPoint: .top, endPoint: .bottom))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 15)
+                        .strokeBorder(ATHLTHTrainTogetherDesign.outline.opacity(0.7), lineWidth: 0.8)
+                }
+        }
         .accessibilityIdentifier("athlth-lobby-tabs")
     }
 }

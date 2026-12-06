@@ -547,9 +547,6 @@ struct TrainTogetherLiveDraftRoomView: View {
         ATHLTHLobbyPage {
                 if let draft = live.draft, let workout = live.workout {
                     lobbyStatus(draft)
-                    lobbyOverview(workout, draft: draft)
-                    ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
-                    if canEdit && selectedTab == .workout { presenceStrip(draft) }
                     Group {
                         if showsLobbyRail {
                             Color.clear.frame(height: 1).accessibilityHidden(true)
@@ -559,6 +556,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                     }
                     .id("shared-lobby-navigation")
                     if selectedTab == .overview {
+                        lobbyOverview(workout, draft: draft)
+                        ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
                         ATHLTHTrainTogetherSurface {
                             HStack {
                                 Text(tr("Overview", "Oversikt")).font(.headline)
@@ -583,7 +582,6 @@ struct TrainTogetherLiveDraftRoomView: View {
                                 }.buttonStyle(.borderedProminent).tint(accent)
                             }
                         }
-                        if draft.isPhysical, workout.meetingPoint != nil { meetingCard(workout) }
                     } else if selectedTab == .approvals {
                         let count = approvalSummary(draft, workout: workout)
                         ATHLTHLobbyApprovalCard(resolved: count.resolved, total: count.total) {
@@ -612,8 +610,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                             }
                         }
                     } else if selectedTab == .workout {
+                        if canEdit { presenceStrip(draft) }
                         workoutContent(workout, draft: draft)
-                        if draft.isPhysical, workout.meetingPoint != nil { meetingCard(workout) }
                     } else if selectedTab == .history {
                         historyCard
                     } else if selectedTab == .recap {
@@ -719,6 +717,9 @@ struct TrainTogetherLiveDraftRoomView: View {
                 do { try await Task.sleep(for: .seconds(12)) } catch { break }
             }
         }
+        .task(id: selectedTab) {
+            if selectedTab == .history { await refreshRoomData() }
+        }
         .onChange(of: editor?.id) { _, value in
             Task { await updateRoomPresence(value == nil ? "viewing" : "editing") }
         }
@@ -810,15 +811,17 @@ struct TrainTogetherLiveDraftRoomView: View {
                 placeDetail: draft.isPhysical ? workout.meetingPoint?.address : nil,
                 placeIcon: draft.isPhysical ? "mappin.and.ellipse" : "network",
                 pendingDate: draft.proposedDate,
-                workoutTitle: workout.title,
                 environment: workout.trainTogetherIndoor.map { $0 ? tr("Indoors", "Innendørs") : tr("Outdoors", "Utendørs") } ?? tr("Not specified", "Ikke oppgitt"),
-                goals: paceMode == "none" ? [] : paceLines(workout, draft: draft)
+                goals: paceMode == "none" ? [] : paceLines(workout, draft: draft),
+                informationTitle: tr("Workout information", "Øktinformasjon"),
+                mapURL: draft.isPhysical ? meetingMapURL(workout) : nil,
+                meetingInstructions: draft.isPhysical ? workout.meetingPoint?.instructions : nil
             )
-            if draft.isPhysical && workout.meetingPoint == nil && isOwner && canEdit {
+            if draft.isPhysical && isOwner && canEdit {
                 Button {
                     meetingEdit = MeetingEdit(workout: workout, revision: draft.revision)
                 } label: {
-                    Label(tr("Choose meeting point", "Velg møtested"), systemImage: "mappin.circle")
+                    Label(workout.meetingPoint == nil ? tr("Choose meeting point", "Velg møtested") : tr("Change meeting point", "Endre møtested"), systemImage: "mappin.circle")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.bordered).tint(accent)
@@ -1173,26 +1176,11 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
     }
 
-    private func meetingCard(_ workout: PlannedSession) -> some View {
-        VStack(spacing: 8) {
-            if let meeting = workout.meetingPoint {
-                ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
-                if let instructions = meeting.instructions, !instructions.isEmpty {
-                    Label(instructions, systemImage: "info.circle")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            if isOwner && canEdit, let draft = live.draft {
-                Button {
-                    meetingEdit = MeetingEdit(workout: workout, revision: draft.revision)
-                } label: {
-                    Label(tr("Change meeting point", "Endre møtested"), systemImage: "mappin.circle")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }.buttonStyle(.bordered).tint(accent)
-            }
-        }
+    private func meetingMapURL(_ workout: PlannedSession) -> URL? {
+        guard let point = workout.meetingPoint, let latitude = point.latitude,
+              let longitude = point.longitude, (-90...90).contains(latitude),
+              (-180...180).contains(longitude) else { return nil }
+        return URL(string: "https://maps.apple.com/?ll=\(latitude),\(longitude)")
     }
 
     private func recapCard(_ draft: TrainTogetherLiveDraft) -> some View {
@@ -1284,14 +1272,19 @@ struct TrainTogetherLiveDraftRoomView: View {
             let client = SupabaseEnvironment.client
             let updatedPresence: [RoomPresence] = try await client.from("social_workout_room_presence").select()
                 .eq("source_workout_id", value: sourceWorkoutID).execute().value
-            let updatedHistory: [RoomRevision] = try await client.from("social_workout_room_history").select()
-                .eq("source_workout_id", value: sourceWorkoutID).order("revision", ascending: false).limit(100).execute().value
+            let updatedHistory: [RoomRevision]? 
+            if selectedTab == .history {
+                updatedHistory = try await client.from("social_workout_room_history").select()
+                    .eq("source_workout_id", value: sourceWorkoutID).order("revision", ascending: false).limit(100).execute().value
+            } else {
+                updatedHistory = nil
+            }
             guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
                   client.auth.currentUser?.id == owner else { return }
             // Freshness timestamps remain part of the equality check.
             let orderedPresence = updatedPresence.sorted { $0.userID.uuidString < $1.userID.uuidString }
             if presence != orderedPresence { presence = orderedPresence }
-            if history != updatedHistory { history = updatedHistory }
+            if let updatedHistory, history != updatedHistory { history = updatedHistory }
             if roomDataError != nil { roomDataError = nil }
             if let sessionID = matchingSession?.id {
                 try await social.refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
@@ -1333,13 +1326,25 @@ struct TrainTogetherLiveDraftRoomView: View {
                     editor = EditorSelection(workout: workout, revision: draft.revision,
                                              partnerName: name(otherID(draft)))
                 } label: {
-                    Label(draft.bothApproved ? tr("Revise approved workout", "Endre godkjent økt")
-                          : tr("Add or edit exercises", "Legg til eller endre øvelser"),
-                          systemImage: "square.and.pencil")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(accent)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 13))
+                    HStack(spacing: 12) {
+                        Image(systemName: "square.and.pencil")
+                            .font(.title3.weight(.medium))
+                            .frame(width: 38, height: 38)
+                            .background(ATHLTHTrainTogetherDesign.surface, in: RoundedRectangle(cornerRadius: 11))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(draft.bothApproved ? tr("Revise approved workout", "Endre godkjent økt")
+                                 : tr("Add or edit exercises", "Legg til eller endre øvelser"))
+                                .font(.subheadline.weight(.semibold))
+                            Text(tr("Exercises, order and workout details", "Øvelser, rekkefølge og øktdetaljer"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(accent)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 13))
                 }
                 .buttonStyle(.plain)
                 .disabled(live.isWorking)
