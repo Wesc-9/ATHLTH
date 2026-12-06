@@ -1278,6 +1278,8 @@ struct WorkoutTemplateLibraryView: View {
     // Prepared once on selection, never rebuilt during sheet layout.
     @State private var pendingTargetSteps: [WorkoutTemplateBlock] = []
     @State private var previewedWorkoutSource: SelectedWorkoutSource?
+    @State private var detailedWorkoutSource: SelectedWorkoutSource?
+    @State private var detailAddAfterDismiss: SelectedWorkoutSource?
     // Complete the choice only once the unified target sheet is dismissed.
     @State private var previewGoalAfterDismiss: (
         source: SelectedWorkoutSource, decision: ATHLTHWorkoutGoalSheetDecision
@@ -2120,10 +2122,9 @@ struct WorkoutTemplateLibraryView: View {
                         VStack(alignment: .leading, spacing: 0) {
                         ZStack(alignment: .topTrailing) {
                             Group {
-                                if let onSelectPlanned {
+                                if onSelectPlanned != nil {
                                 Button {
-                                    // Resolve targets only for the selected recipe.
-                                    chooseCatalogForPlan(entry)
+                                    detailedWorkoutSource = .catalog(entry)
                                 } label: {
                                     catalogTile(entry)
                                 }
@@ -2163,7 +2164,12 @@ struct WorkoutTemplateLibraryView: View {
                             )
                             .padding(12)
                         }
-                                            }
+                        .modifier(PickerWorkoutAddAction(
+                            enabled: onSelectPlanned != nil,
+                            compact: displayMode == .grid,
+                            action: { chooseWorkoutForPlan(.catalog(entry)) }
+                        ))
+                        }
                         .id(entry.id)
                     }
 
@@ -2171,9 +2177,9 @@ struct WorkoutTemplateLibraryView: View {
                         VStack(alignment: .leading, spacing: 0) {
                         ZStack(alignment: .topTrailing) {
                             Group {
-                                if let onSelectPlanned {
+                                if onSelectPlanned != nil {
                                 Button {
-                                    chooseRunningForPlan(workout)
+                                    detailedWorkoutSource = .running(workout)
                                 } label: {
                                     runningTile(workout)
                                 }
@@ -2213,7 +2219,12 @@ struct WorkoutTemplateLibraryView: View {
                             )
                             .padding(12)
                         }
-                                            }
+                        .modifier(PickerWorkoutAddAction(
+                            enabled: onSelectPlanned != nil,
+                            compact: displayMode == .grid,
+                            action: { chooseWorkoutForPlan(.running(workout)) }
+                        ))
+                        }
                         .id(workout.id)
                     }
                     }
@@ -2338,6 +2349,16 @@ struct WorkoutTemplateLibraryView: View {
                 exerciseNames: availableExerciseNames
             )
             .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $detailedWorkoutSource.keepingPresentedItemWhenInactive(scenePhase), onDismiss: {
+            guard detailedWorkoutSource == nil else { return }
+            if let source = detailAddAfterDismiss {
+                detailAddAfterDismiss = nil
+                chooseWorkoutForPlan(source)
+            }
+        }) { source in
+            pickerWorkoutDetail(source)
+                .presentationDetents([.large])
         }
         .sheet(item: $previewedWorkoutSource.keepingPresentedItemWhenInactive(scenePhase), onDismiss: {
             guard previewedWorkoutSource == nil else { return }
@@ -3036,6 +3057,92 @@ struct WorkoutTemplateLibraryView: View {
         )
     }
 
+    /// Both the row plus and the fixed detail footer use the existing selection
+    /// pipeline, including first-use goals and preservation of source identity.
+    private func chooseWorkoutForPlan(_ source: SelectedWorkoutSource) {
+        switch source {
+        case .catalog(let entry):
+            chooseCatalogForPlan(entry)
+        case .running(let workout):
+            chooseRunningForPlan(workout)
+        case .saved(let workout):
+            if initialCategory != nil {
+                previewedWorkoutSource = .saved(workout)
+            } else {
+                onSelectPlanned?(workout)
+            }
+        }
+    }
+
+    private func pickerWorkoutDetail(_ source: SelectedWorkoutSource) -> some View {
+        let planned = source.workout
+        let entry: WorkoutTemplateCatalogEntry
+        let blocks: [WorkoutTemplateBlock]
+        switch source {
+        case .catalog(let recipe):
+            entry = recipe
+            blocks = personalCatalogBlocks(recipe)
+        case .running(let workout):
+            entry = ownedWorkoutPresentation(planned)
+            let personal = personalRunningTemplate(workout).plannedSession()
+            let base = ATHLTHUnifiedWorkout.editorBlocks(from: personal)
+            blocks = workout.isBuiltIn
+                ? (ATHLTHWorkoutUserTargetsStore.load(
+                    userID: session.profile.userID.uuidString,
+                    workoutID: workout.id, original: base
+                  ) ?? base)
+                : base
+        case .saved(let workout):
+            entry = ownedWorkoutPresentation(workout)
+            blocks = entry.blocks
+        }
+        return NavigationStack {
+            ScrollView {
+                ATHLTHWorkoutRecipePreview(
+                    title: entry.title, summary: entry.summary,
+                    category: entry.category, symbol: entry.systemImage,
+                    difficulty: entry.difficulty,
+                    durationMinutes: entry.estimatedDurationMinutes,
+                    blocks: blocks
+                )
+                .padding(18)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+            }
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .navigationTitle(ATHLTHLocalization.choose(
+                english: "Workout", norwegian: "Treningsøkt"
+            ))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(ATHLTHLocalization.choose(english: "Back", norwegian: "Tilbake")) {
+                        detailedWorkoutSource = nil
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button {
+                    guard detailAddAfterDismiss == nil else { return }
+                    detailAddAfterDismiss = source
+                    detailedWorkoutSource = nil
+                } label: {
+                    Label(ATHLTHLocalization.choose(
+                        english: "Add workout", norwegian: "Legg til treningsøkt"
+                    ), systemImage: "plus")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(ATHLTHTheme.accentDeep)
+                .accessibilityIdentifier("workout-picker-detail-add")
+                .padding(.horizontal, 18)
+                .padding(.vertical, 11)
+                .background(ATHLTHPlanDesign.canvas)
+            }
+        }
+    }
+
     /// A saved recipe in the picker is a metadata-only card. Resolving its
     /// workout blocks/targets happens only after tapping the actual recipe.
     private func pickerSavedTile(_ workout: PlannedSession) -> some View {
@@ -3048,11 +3155,7 @@ struct WorkoutTemplateLibraryView: View {
         )
         return ZStack(alignment: .topTrailing) {
             Button {
-                if initialCategory != nil {
-                    previewedWorkoutSource = .saved(workout)
-                } else {
-                    onSelectPlanned?(workout)
-                }
+                detailedWorkoutSource = .saved(workout)
             } label: {
                 ATHLTHWorkoutCatalogTile(
                     entry: entry, catalogRevision: catalog.contentRevision,
@@ -3065,6 +3168,11 @@ struct WorkoutTemplateLibraryView: View {
                 title: workout.title, subtitle: workout.kind.title, icon: workout.kind.systemImage)
                 .padding(12)
         }
+        .modifier(PickerWorkoutAddAction(
+            enabled: true,
+            compact: displayMode == .grid,
+            action: { chooseWorkoutForPlan(.saved(workout)) }
+        ))
     }
 
     private func ownedWorkoutTile(_ workout: PlannedSession) -> some View {
@@ -3280,6 +3388,47 @@ struct WorkoutTemplateLibraryView: View {
             Text(title)
         }
         .athlthLibraryFilterChrome(selected: selected)
+    }
+}
+
+/// Picker-only action. The grid reserves a footer so the add button never
+/// covers metadata; the list keeps it underneath the independent favorite.
+private struct PickerWorkoutAddAction: ViewModifier {
+    let enabled: Bool
+    let compact: Bool
+    let action: () -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .frame(minHeight: compact ? nil : 120, alignment: .top)
+                .padding(.bottom, compact ? 48 : 0)
+                .background(
+                    Color.white.opacity(0.86),
+                    in: RoundedRectangle(cornerRadius: compact ? 20 : 22)
+                )
+                .overlay(alignment: .bottomTrailing) {
+                    Button(action: action) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(width: 36, height: 36)
+                            .background(ATHLTHTheme.accentSoft, in: Circle())
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(ATHLTHLocalization.choose(
+                        english: "Add workout", norwegian: "Legg til treningsøkt"
+                    ))
+                    .accessibilityIdentifier("workout-picker-row-add")
+                    .padding(.trailing, 10)
+                    .padding(.bottom, 8)
+                }
+        } else {
+            content
+        }
     }
 }
 
