@@ -156,14 +156,14 @@ enum ATHLTHWorkoutCompactOutline {
 }
 
 /// Shared read-only workout overview. The stored exercise names and targets
-/// are visible immediately; only whole sections may be collapsed.
+/// are visible in Simple form; a tap opens the executable details.
 struct ATHLTHWorkoutCompactOutlineView: View {
     let blocks: [WorkoutTemplateBlock]
     let isRunning: Bool
     var showsExerciseArtwork = false
     var previewRoutes: [TrainingRoute] = []
 
-    @State private var collapsedSections: Set<Int> = []
+    @State private var inspectedItem: ATHLTHSimpleWorkoutOutline.Item?
 
     private var ink: Color { ATHLTHPlanDesign.ink }
     private var muted: Color { ATHLTHPlanDesign.secondaryInk }
@@ -174,98 +174,174 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     }
 
     var body: some View {
-        let sections = ATHLTHWorkoutSelectionOverview.sections(for: blocks)
+        let items = ATHLTHBasicRunningExerciseOutline.items(for: blocks)
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(tr("WORKOUT OVERVIEW", "ØKTOVERSIKT"))
-                    .font(.caption2.weight(.semibold))
-                    .tracking(1.1)
-                    .foregroundStyle(muted)
-                Spacer(minLength: 8)
-                if !sections.isEmpty {
-                    Text(isRunning ? tr("Target", "Mål") : tr("Sets / reps", "Sett / reps"))
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(muted)
-                }
-            }
+            Text(tr("WORKOUT OVERVIEW", "ØKTOVERSIKT"))
+                .font(.caption2.weight(.semibold))
+                .tracking(1.1)
+                .foregroundStyle(muted)
 
-            if sections.isEmpty {
+            if items.isEmpty {
                 Text(tr("No detailed workout steps are available.",
                         "Ingen detaljerte øktdeler er tilgjengelige."))
                     .font(.subheadline)
                     .foregroundStyle(muted)
             } else {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(sections) { section in
-                        sectionView(section)
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(items) { item in
+                        compactItem(item)
                     }
                 }
             }
         }
-        .padding(16)
+        .padding(12)
         .background(Color.white.opacity(0.95),
                     in: RoundedRectangle(cornerRadius: 21))
         .accessibilityIdentifier("athlth-compact-workout-outline")
-    }
-
-    private func sectionSymbol(_ phase: WorkoutPhaseKind) -> String {
-        switch phase {
-        case .warmup: return "flame"
-        case .main: return isRunning ? "figure.run" : "dumbbell"
-        case .recovery: return "pause"
-        case .cooldown: return "wind"
+        .sheet(item: $inspectedItem) { item in
+            detailSheet(item)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
     }
 
-    private func sectionView(_ section: ATHLTHWorkoutSelectionOverview.Section) -> some View {
-        let expanded = !collapsedSections.contains(section.id)
-        return VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.16)) {
-                    if expanded { collapsedSections.insert(section.id) }
-                    else { collapsedSections.remove(section.id) }
-                }
-            } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: sectionSymbol(section.phase))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(tint)
-                        .frame(width: 24)
-                    Text(section.phase == .cooldown ? tr("Cool-down", "Avslutning") : section.phase.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ink)
-                    Spacer(minLength: 4)
-                    Text("\(section.rows.count)")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(muted)
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(muted)
-                }
-                .padding(11)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(ATHLTHPlanDesign.selectedSurface.opacity(0.8),
-                            in: RoundedRectangle(cornerRadius: 11))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityValue(expanded ? tr("Expanded", "Åpen") : tr("Collapsed", "Lukket"))
-            .accessibilityIdentifier(section.phase == .main
-                ? "athlth-workout-outline-main-heading"
-                : "athlth-workout-outline-section-\(section.id)")
+    private func portion(_ item: ATHLTHSimpleWorkoutOutline.Item) -> [WorkoutTemplateBlock] {
+        Array(blocks.dropFirst(item.id).prefix(item.representedSteps))
+    }
 
-            if expanded {
-                ForEach(section.rows) { row in
-                    exerciseRow(row)
-                    if row.id != section.rows.last?.id {
-                        Divider()
-                            .overlay(ATHLTHPlanDesign.outline.opacity(0.35))
-                            .padding(.leading, 35)
+    /// The same source-range projection used in the Simple recipe preview.
+    /// Expand only the selected item after an explicit tap.
+    private func compactItem(_ item: ATHLTHSimpleWorkoutOutline.Item) -> some View {
+        let members = portion(item)
+        let strengthFormat = members.first?.groupKind?.isStrengthGroup == true
+        return Button {
+            inspectedItem = item
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 9) {
+                    if showsExerciseArtwork, !strengthFormat,
+                       let first = members.first, !first.isRestOrActiveRecovery {
+                        ATHLTHCompactOutlineArtwork(block: first, routes: previewRoutes)
+                            .accessibilityHidden(true)
+                    } else {
+                        Image(systemName: item.symbol)
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(tint)
+                            .frame(width: 38, height: 38)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 11))
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !item.detail.isEmpty {
+                            Text(item.detail)
+                                .font(.caption)
+                                .foregroundStyle(muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(tint)
+                }
+                if strengthFormat, let first = members.first {
+                    ForEach(Array(members.enumerated()), id: \.offset) { index, step in
+                        let roundRest = index == members.count - 1 &&
+                            step.isRestOrActiveRecovery &&
+                            first.groupKind?.canInsertRoundPause == true
+                        if !roundRest || (first.groupRounds ?? 1) > 1 {
+                            HStack(spacing: 7) {
+                                Image(systemName: step.isRestOrActiveRecovery ? "pause.circle" : step.kind.systemImage)
+                                    .font(.caption)
+                                    .foregroundStyle(tint)
+                                    .frame(width: 20)
+                                Text(roundRest ? tr("Rest between rounds", "Pause mellom rundene") : displayTitle(step))
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(step.isRestOrActiveRecovery ? muted : ink)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 6)
+                                Text(step.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ??
+                                     step.repetitions.map { "\($0) reps" } ?? "")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(tint)
+                            }
+                        }
                     }
                 }
             }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ATHLTHPlanDesign.selectedSurface.opacity(0.35),
+                        in: RoundedRectangle(cornerRadius: 14))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityHint(tr("Show detailed workout timeline", "Vis detaljert tidslinje"))
+        .accessibilityIdentifier("athlth-workout-outline-item-\(item.id)")
+    }
+
+    private func detailSheet(_ item: ATHLTHSimpleWorkoutOutline.Item) -> some View {
+        let rows = ATHLTHWorkoutSelectionOverview.rows(for: portion(item))
+        return NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    Text(item.detail)
+                        .font(.subheadline)
+                        .foregroundStyle(muted)
+                        .padding(.bottom, 10)
+                    ForEach(rows) { row in
+                        if row.isPause {
+                            detailedPauseRow(row)
+                        } else {
+                            exerciseRow(row)
+                        }
+                        if row.id != rows.last?.id {
+                            Divider()
+                                .overlay(ATHLTHPlanDesign.outline.opacity(0.35))
+                                .padding(.leading, 35)
+                        }
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+            }
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .navigationTitle(item.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Done", "Ferdig")) { inspectedItem = nil }
+                }
+            }
+        }
+    }
+
+    private func detailedPauseRow(_ row: ATHLTHWorkoutSelectionOverview.Row) -> some View {
+        let roundRest = row.first.executionGroupKind?.canInsertRoundPause == true
+        return HStack(spacing: 8) {
+            Image(systemName: row.first.isActiveRecovery ? "figure.walk" : "pause.circle")
+                .foregroundStyle(tint)
+            Text(roundRest ? tr("Rest between rounds", "Pause mellom rundene") :
+                 row.first.isActiveRecovery ? tr("Active recovery", "Aktiv pause") : tr("Rest", "Pause"))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(muted)
+            Spacer(minLength: 6)
+            Text(row.first.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ?? row.prescription)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(tint)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("athlth-workout-outline-pause-\(row.id)")
+    }
+
+    private func displayTitle(_ block: WorkoutTemplateBlock) -> String {
+        ATHLTHWorkoutSelectionOverview.baseExerciseTitle(block)
     }
 
     private func setPauseDetail(_ row: ATHLTHWorkoutSelectionOverview.Row) -> String {
@@ -324,11 +400,10 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                 .foregroundStyle(row.isPause ? muted : tint)
                 .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 150, alignment: .trailing)
-                .layoutPriority(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 5)
-        .padding(.vertical, 9)
+        .padding(.vertical, 7)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("athlth-workout-outline-row-\(row.id)")
     }
