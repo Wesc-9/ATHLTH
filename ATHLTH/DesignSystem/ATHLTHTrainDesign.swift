@@ -434,11 +434,11 @@ struct ATHLTHTrainPrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, 16)
             .padding(.vertical, 4)
             .background(LinearGradient(
-                colors: [ATHLTHTrainDesign.ink, ATHLTHTrainDesign.inkLift],
+                colors: ATHLTHTheme.usesFlatSurfaces ? [ATHLTHTheme.primaryAction, ATHLTHTheme.primaryAction] : [ATHLTHTrainDesign.ink, ATHLTHTrainDesign.inkLift],
                 startPoint: .topLeading, endPoint: .bottomTrailing),
                 in: RoundedRectangle(cornerRadius: 17))
             .overlay(alignment: .bottom) {
-                Capsule().fill(ATHLTHTrainDesign.gold.opacity(0.8))
+                Capsule().fill(ATHLTHTrainDesign.gold.opacity(ATHLTHTheme.usesFlatSurfaces ? 0 : 0.8))
                     .frame(width: 42, height: 2).padding(.bottom, 7)
             }
             .opacity(isEnabled ? 1 : 0.5)

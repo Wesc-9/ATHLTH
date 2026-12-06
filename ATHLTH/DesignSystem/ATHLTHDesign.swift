@@ -20,7 +20,12 @@ enum ATHLTHAppearance: String, CaseIterable {
     case original, champagne, midnightNavy
     static let storageKey = "athlth.appearance.theme"
     static var current: Self {
-        Self(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .champagne
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: "session.signedIn"),
+              let rawRole = defaults.string(forKey: "session.accountRole"),
+              let role = AccountRole(rawValue: rawRole),
+              role.canAccessControlCenter else { return .champagne }
+        return Self(rawValue: defaults.string(forKey: storageKey) ?? "") ?? .champagne
     }
 }
 
@@ -30,6 +35,8 @@ enum ATHLTHTheme {
               green: Double((rgb >> 8) & 255) / 255,
               blue: Double(rgb & 255) / 255)
     }
+    static var primaryAction: Color { accent }
+    static var usesFlatSurfaces: Bool { ATHLTHAppearance.current != .original }
     static let cornerRadius: CGFloat = 24
     static let smallCornerRadius: CGFloat = 16
     static let contentSpacing: CGFloat = 16
@@ -141,7 +148,7 @@ struct ATHLTHCard<Content: View>: View {
                 LinearGradient(
                     colors: [
                         ATHLTHTheme.card,
-                        ATHLTHTheme.cardWarm.opacity(0.62)
+                        ATHLTHTheme.usesFlatSurfaces ? ATHLTHTheme.card : ATHLTHTheme.cardWarm.opacity(0.62)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing

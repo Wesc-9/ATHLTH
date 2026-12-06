@@ -32,7 +32,7 @@ struct ATHLTHUnifiedCard<Content: View>: View {
             .fill(LinearGradient(
                 colors: [
                     ATHLTHUnifiedDesign.surface,
-                    ATHLTHTheme.cardWarm.opacity(compact ? 0.19 : 0.36)
+                    ATHLTHTheme.usesFlatSurfaces ? ATHLTHUnifiedDesign.surface : ATHLTHTheme.cardWarm.opacity(compact ? 0.19 : 0.36)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
@@ -84,7 +84,7 @@ extension View {
                 .fill(LinearGradient(
                     colors: [
                         ATHLTHTheme.card,
-                        ATHLTHTheme.cardWarm.opacity(0.56)
+                        ATHLTHTheme.usesFlatSurfaces ? ATHLTHTheme.card : ATHLTHTheme.cardWarm.opacity(0.56)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing

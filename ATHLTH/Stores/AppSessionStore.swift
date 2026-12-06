@@ -840,6 +840,7 @@ final class AppSessionStore: ObservableObject {
         pendingCoachPlanProposal = nil
         coachPlanAdaptationHistory = []
         loadingAccountContent = false
+        UserDefaults.standard.removeObject(forKey: ATHLTHAppearance.storageKey)
         signedIn = false
         onboardingCompleted = false
         signInMethod = nil
