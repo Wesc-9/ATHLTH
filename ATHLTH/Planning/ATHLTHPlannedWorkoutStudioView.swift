@@ -1152,7 +1152,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                                         onReorderMove: { point in
                                             liveReorder(item.id, finger: point)
                                         },
-                                        onReorderEnd: endLiveReorder
+                                        onReorderEnd: endLiveReorder,
+                                        position: item.position + 1
                                     )
                                     .onGeometryChange(for: CGRect.self) { geometry in
                                         geometry.frame(in: .named("athlthWorkoutStudio"))
