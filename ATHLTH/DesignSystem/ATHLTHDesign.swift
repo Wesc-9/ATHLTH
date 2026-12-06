@@ -35,6 +35,49 @@ enum ATHLTHTheme {
               green: Double((rgb >> 8) & 255) / 255,
               blue: Double(rgb & 255) / 255)
     }
+    private struct Palette {
+        let accent: Color
+        let accentDeep: Color
+        let premiumGold: Color
+        let planPaleGold: Color
+        let planGoldRule: Color
+        let planGoldInk: Color
+        let primaryText: Color
+    }
+    private static let originalPalette = Palette(
+            accent: Color(red: 0.29, green: 0.34, blue: 0.43),
+            accentDeep: Color(red: 0.20, green: 0.24, blue: 0.31),
+            premiumGold: Color(red: 197.0 / 255, green: 160.0 / 255, blue: 91.0 / 255),
+            planPaleGold: Color(red: 245.0 / 255, green: 231.0 / 255, blue: 203.0 / 255),
+            planGoldRule: Color(red: 228.0 / 255, green: 214.0 / 255, blue: 184.0 / 255),
+            planGoldInk: Color(red: 128.0 / 255, green: 96.0 / 255, blue: 43.0 / 255),
+            primaryText: Color(red: 0.07, green: 0.08, blue: 0.10)
+    )
+    private static let champagnePalette = Palette(
+            accent: paletteColor(0x292B2D),
+            accentDeep: paletteColor(0x202224),
+            premiumGold: paletteColor(0xC3AA7B),
+            planPaleGold: paletteColor(0xE9DFCC),
+            planGoldRule: paletteColor(0xDFD0BD),
+            planGoldInk: paletteColor(0x795A38),
+            primaryText: paletteColor(0x292B2D)
+    )
+    private static let midnightNavyPalette = Palette(
+            accent: paletteColor(0x26374A),
+            accentDeep: paletteColor(0x171E28),
+            premiumGold: paletteColor(0x26374A),
+            planPaleGold: paletteColor(0xDCE2E8),
+            planGoldRule: paletteColor(0xC9D2DC),
+            planGoldInk: paletteColor(0x26374A),
+            primaryText: paletteColor(0x171E28)
+    )
+    private static var palette: Palette {
+        switch ATHLTHAppearance.current {
+        case .original: originalPalette
+        case .champagne: champagnePalette
+        case .midnightNavy: midnightNavyPalette
+        }
+    }
     static var primaryAction: Color { accent }
     static var usesFlatSurfaces: Bool { ATHLTHAppearance.current != .original }
     static let cornerRadius: CGFloat = 24
@@ -44,15 +87,15 @@ enum ATHLTHTheme {
     // ATHLTH brand palette.
     // Slate is the primary interactive accent across iPhone and Apple Watch.
     // Champagne is reserved for ATHLTH+ / premium moments.
-    static var accent: Color { ATHLTHAppearance.current == .midnightNavy ? paletteColor(0x26374A) : ATHLTHAppearance.current == .champagne ? paletteColor(0x292B2D) : Color(red: 0.29, green: 0.34, blue: 0.43) }
-    static var accentDeep: Color { ATHLTHAppearance.current == .midnightNavy ? paletteColor(0x171E28) : ATHLTHAppearance.current == .champagne ? paletteColor(0x202224) : Color(red: 0.20, green: 0.24, blue: 0.31) }
+    static var accent: Color { palette.accent }
+    static var accentDeep: Color { palette.accentDeep }
     static var accentSoft: Color { accent.opacity(0.10) }
     // Canonical training-plan gold and companion colors.
-    static var premiumGold: Color { ATHLTHAppearance.current == .midnightNavy ? paletteColor(0x26374A) : ATHLTHAppearance.current == .champagne ? paletteColor(0xC3AA7B) : Color(red: 197.0 / 255, green: 160.0 / 255, blue: 91.0 / 255) }
-    static var planPaleGold: Color { ATHLTHAppearance.current == .midnightNavy ? paletteColor(0xDCE2E8) : ATHLTHAppearance.current == .champagne ? paletteColor(0xE9DFCC) : Color(red: 245.0 / 255, green: 231.0 / 255, blue: 203.0 / 255) }
-    static var planGoldRule: Color { ATHLTHAppearance.current == .midnightNavy ? paletteColor(0xC9D2DC) : ATHLTHAppearance.current == .champagne ? paletteColor(0xDFD0BD) : Color(red: 228.0 / 255, green: 214.0 / 255, blue: 184.0 / 255) }
+    static var premiumGold: Color { palette.premiumGold }
+    static var planPaleGold: Color { palette.planPaleGold }
+    static var planGoldRule: Color { palette.planGoldRule }
     // Readable foreground for small text and controls on light surfaces.
-    static var planGoldInk: Color { ATHLTHAppearance.current == .midnightNavy ? paletteColor(0x26374A) : ATHLTHAppearance.current == .champagne ? paletteColor(0x795A38) : Color(red: 128.0 / 255, green: 96.0 / 255, blue: 43.0 / 255) }
+    static var planGoldInk: Color { palette.planGoldInk }
     static var premiumGoldSoft: Color { premiumGold.opacity(0.14) }
     static let champagne = Color(red: 0.93, green: 0.87, blue: 0.76)
     static let champagneSoft = champagne.opacity(0.18)
@@ -70,7 +113,7 @@ enum ATHLTHTheme {
     static let cardWarm = Color(red: 0.975, green: 0.956, blue: 0.922)
     static let surfaceStone = Color(red: 0.967, green: 0.956, blue: 0.937)
     static let surfaceSage = Color(red: 0.925, green: 0.950, blue: 0.934)
-    static var primaryText: Color { ATHLTHAppearance.current == .midnightNavy ? paletteColor(0x171E28) : ATHLTHAppearance.current == .champagne ? paletteColor(0x292B2D) : Color(red: 0.07, green: 0.08, blue: 0.10) }
+    static var primaryText: Color { palette.primaryText }
     static let mutedText = Color(red: 0.43, green: 0.46, blue: 0.53)
     static let border = Color.black.opacity(0.055)
     static let divider = Color.black.opacity(0.065)
