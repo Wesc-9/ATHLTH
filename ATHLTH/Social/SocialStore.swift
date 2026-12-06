@@ -51,7 +51,7 @@ final class SocialStore: ObservableObject {
     struct SharedRoomLaunch: Identifiable {
         let id = UUID()
         let workoutID: UUID
-        let sessionID: UUID
+        let sessionID: UUID?
         let accountID: UUID
         let device: WorkoutCaptureDevice
     }
@@ -1386,11 +1386,19 @@ final class SocialStore: ObservableObject {
             accountID: accountID, device: device)
     }
 
+    func requestSoloRoomLaunch(workoutID: UUID, device: WorkoutCaptureDevice) {
+        guard let accountID = currentUserID, coordinatedLobbySessionID == nil,
+              currentJoinedWorkoutSessionID == nil else { return }
+        pendingSharedRoomLaunch = SharedRoomLaunch(workoutID: workoutID, sessionID: nil,
+            accountID: accountID, device: device)
+    }
+
     func takeSharedRoomLaunch() -> SharedRoomLaunch? {
         let request = pendingSharedRoomLaunch
         pendingSharedRoomLaunch = nil
         guard let request, request.accountID == currentUserID,
-              request.sessionID == currentJoinedWorkoutSessionID else { return nil }
+              request.sessionID == currentJoinedWorkoutSessionID,
+              request.sessionID != nil || coordinatedLobbySessionID == nil else { return nil }
         return request
     }
 

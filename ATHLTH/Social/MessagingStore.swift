@@ -879,7 +879,8 @@ final class MessagingStore: ObservableObject {
     /// Shared by Messages, Calendar, Train and the planned lobby.
     /// Never remove the organizer's entry until all invitations are notified.
     func withdrawPlannedWorkout(
-        sourceID: UUID, session: AppSessionStore, social: SocialStore
+        sourceID: UUID, session: AppSessionStore, social: SocialStore,
+        keepAsSolo: Bool = false
     ) async throws {
         func failure(_ english: String, _ norwegian: String) -> NSError {
             NSError(domain: "ATHLTH.WorkoutWithdrawal", code: 1,
@@ -890,6 +891,19 @@ final class MessagingStore: ObservableObject {
               organizerID == session.profile.userID,
               session.recordedTimes(for: sourceID) == nil else {
             throw failure("This workout cannot be withdrawn.", "Denne økten kan ikke trekkes tilbake.")
+        }
+        let soloWorkout: PlannedSession?
+        if keepAsSolo {
+            guard let planned = session.standalonePlannedSessions.first(where: {
+                $0.id == sourceID && $0.cancelledAt == nil && !$0.isExplicitRestDay
+            }), PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(planned),
+               planned.permitsTrainTogetherSolo, social.coordinatedLobbySessionID == nil,
+               social.currentJoinedWorkoutSessionID == nil else {
+                throw failure("Independent training is unavailable.", "Alenetrening er ikke tilgjengelig.")
+            }
+            soloWorkout = planned.detachedTrainTogetherWorkout()
+        } else {
+            soloWorkout = nil
         }
         guard withdrawalsInFlight.insert(sourceID).inserted else {
             throw failure("Withdrawal is already in progress.", "Tilbaketrekking pågår allerede.")
@@ -949,6 +963,13 @@ final class MessagingStore: ObservableObject {
         }
         guard currentUserID == organizerID, session.profile.userID == organizerID else { return }
         let latest = try await service.loadPlannedWorkoutInvitationMessages(sourceWorkoutID: sourceID)
+        if let soloWorkout {
+            guard currentUserID == organizerID, session.profile.userID == organizerID,
+                  session.recordedTimes(for: sourceID) == nil else {
+                throw failure("The workout can no longer be changed.", "Økten kan ikke lenger endres.")
+            }
+            session.updateStandalonePlannedSession(soloWorkout)
+        }
         session.syncSharedWorkoutLifecycles(from: latest)
     }
 

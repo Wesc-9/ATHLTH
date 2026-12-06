@@ -4237,6 +4237,7 @@ struct SessionEditorView: View {
     @State private var partnerPlanningExpanded = false
     @State private var showingAllTrainingPartners = false
     @State private var allowInviteeExercises = false
+    @State private var allowsSoloWorkout = true
     @State private var directPartnerID: UUID?
     @State private var directSetupName = ""
     @State private var directSetupIndoor = false
@@ -4455,6 +4456,7 @@ struct SessionEditorView: View {
         _meetingPoint = State(initialValue: workout.meetingPoint)
         _physicalMeetup = State(initialValue: workout.trainTogetherMode != .sameWorkout)
         _allowInviteeExercises = State(initialValue: workout.allowInviteeExercises == true)
+        _allowsSoloWorkout = State(initialValue: workout.permitsTrainTogetherSolo)
         _reminderMinutesBefore = State(initialValue: workout.reminderMinutesBefore ?? 0)
         _plannedExercises = State(initialValue: workout.exercises)
         _selectedRunningWorkouts = State(
@@ -5323,6 +5325,7 @@ struct SessionEditorView: View {
         workout.trainTogetherMode = physicalMeetup ? .physical : .sameWorkout
         workout.invitedPartnerID = partnerID
         workout.allowInviteeExercises = allowInviteeExercises
+        workout.trainTogetherAllowsSolo = allowsSoloWorkout
         workout.trainTogetherIndoor = directPartnerID != nil ? directSetupIndoor : nil
         workout.meetingPoint = physicalMeetup ? meetingPoint : nil
         workout.reminderMinutesBefore = reminderMinutesBefore > 0 ? reminderMinutesBefore : nil
@@ -5884,6 +5887,7 @@ struct SessionEditorView: View {
             directSetupName: $directSetupName,
             scheduledTime: $scheduledTime,
             allowInviteeExercises: $allowInviteeExercises,
+            allowsSoloWorkout: $allowsSoloWorkout,
             physicalMeetup: $physicalMeetup,
             directSetupIndoor: $directSetupIndoor,
             meetingPoint: $meetingPoint,
@@ -5912,6 +5916,7 @@ struct SessionEditorView: View {
         @Binding var directSetupName: String
         @Binding var scheduledTime: Date
         @Binding var allowInviteeExercises: Bool
+        @Binding var allowsSoloWorkout: Bool
         @Binding var physicalMeetup: Bool
         @Binding var directSetupIndoor: Bool
         @Binding var meetingPoint: PlannedWorkoutMeetingPoint?
@@ -5978,6 +5983,17 @@ struct SessionEditorView: View {
                             choiceRow("Hver for dere", subtitle: "Samme økt, hvert deres sted.",
                                       icon: "network", selected: !physicalMeetup) {
                                 physicalMeetup = false
+                            }
+                            Divider().padding(.vertical, 2)
+                            Text("Hvis den andre ikke deltar")
+                                .font(.subheadline.weight(.semibold))
+                            choiceRow("Tren alene", subtitle: "Behold økten og start på egen hånd.",
+                                      icon: "figure.run", selected: allowsSoloWorkout) {
+                                allowsSoloWorkout = true
+                            }
+                            choiceRow("Kun sammen", subtitle: "Ikke start økten alene.",
+                                      icon: "person.2", selected: !allowsSoloWorkout) {
+                                allowsSoloWorkout = false
                             }
                             Divider().padding(.vertical, 2)
                             Text("Treningsmiljø")
@@ -8391,6 +8407,12 @@ struct SessionEditorView: View {
 
     private var plannedWorkoutLogisticsSection: some View {
         Section {
+            if selectedPartnerID != nil && onPreparedWorkout == nil {
+                Picker(ATHLTHLocalization.choose(english: "If partner cannot join", norwegian: "Hvis den andre ikke deltar"), selection: $allowsSoloWorkout) {
+                    Text(ATHLTHLocalization.choose(english: "Train alone", norwegian: "Tren alene")).tag(true)
+                    Text(ATHLTHLocalization.choose(english: "Together only", norwegian: "Kun sammen")).tag(false)
+                }
+            }
             if selectedPartnerID != nil && physicalMeetup {
                 Button {
                     showingMeetingPointPicker = true
@@ -10037,6 +10059,7 @@ struct SessionEditorView: View {
         meetingPoint = workout.meetingPoint
         physicalMeetup = workout.trainTogetherMode != .sameWorkout
         allowInviteeExercises = workout.allowInviteeExercises == true
+        allowsSoloWorkout = workout.permitsTrainTogetherSolo
         reminderMinutesBefore = workout.reminderMinutesBefore ?? 0
 
         // Copy the structure from an existing workout, not its calendar
@@ -10161,6 +10184,7 @@ struct SessionEditorView: View {
         )
         prepared.spotifyIntervalTrack = selectedSpotifyIntervalTrack
         prepared.trainTogetherIndoor = onPreparedWorkout != nil ? initialSourceWorkout?.trainTogetherIndoor : (directPartnerID != nil ? directSetupIndoor : nil)
+        prepared.trainTogetherAllowsSolo = onPreparedWorkout != nil ? initialSourceWorkout?.trainTogetherAllowsSolo : (selectedPartnerID == nil ? nil : allowsSoloWorkout)
         return prepared
     }
 
@@ -10500,6 +10524,7 @@ struct SessionEditorView: View {
         let time: Date
         let partnerID: UUID?
         let collaborative: Bool
+        var allowsSolo: Bool? = nil
         let physical: Bool
         let indoor: Bool
         let meeting: PlannedWorkoutMeetingPoint?
@@ -10516,7 +10541,7 @@ struct SessionEditorView: View {
             !partnerScratchReadyForInvite && selectedScratchWorkoutType != nil &&
             (showingUnifiedWorkoutComposer || restoreScratchComposerOnWake)
         let checkpoint = DirectSetupCheckpoint(name: directSetupName, time: scheduledTime,
-            partnerID: selectedPartnerID, collaborative: allowInviteeExercises,
+            partnerID: selectedPartnerID, collaborative: allowInviteeExercises, allowsSolo: allowsSoloWorkout,
             physical: physicalMeetup, indoor: directSetupIndoor,
             meeting: physicalMeetup ? meetingPoint : nil, reminder: reminderMinutesBefore,
             openScratchID: keepOpenComposer ? scratchTimelineDraftID : nil,
@@ -10537,6 +10562,7 @@ struct SessionEditorView: View {
         scheduledTime = checkpoint.time
         selectedPartnerID = checkpoint.partnerID ?? directPartnerID
         allowInviteeExercises = checkpoint.collaborative
+        allowsSoloWorkout = checkpoint.allowsSolo ?? true
         physicalMeetup = checkpoint.physical
         directSetupIndoor = checkpoint.indoor
         meetingPoint = checkpoint.meeting

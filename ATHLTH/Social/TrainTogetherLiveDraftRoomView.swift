@@ -420,6 +420,10 @@ struct TrainTogetherLiveDraftRoomView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingLobbyCancellation = false
     @State private var cancellingLobby = false
+    @State private var soloDevice: WorkoutCaptureDevice = .iPhone
+    @State private var confirmingSolo = false
+    @State private var convertingToSolo = false
+    @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     @StateObject private var live = TrainTogetherLiveDraftStore()
     @StateObject private var lobbyCompanion = SocialWorkoutCompanionStore()
     @State private var editor: EditorSelection?
@@ -473,8 +477,8 @@ struct TrainTogetherLiveDraftRoomView: View {
         var id: Int { revision }
     }
 
-    private let ink = ATHLTHTrainTogetherDesign.ink
-    private let accent = ATHLTHTrainTogetherDesign.accent
+    private var ink: Color { ATHLTHTrainTogetherDesign.ink }
+    private var accent: Color { ATHLTHTrainTogetherDesign.accent }
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
@@ -542,6 +546,16 @@ struct TrainTogetherLiveDraftRoomView: View {
             (paceLoaded && !paceGate.permitsCoordinatedStart && (paceProposal?.needsResponse(from: session.profile.userID) == true || paceMode == "hidden"))
     }
 
+    private var canTrainSolo: Bool {
+        isOwner && live.draft?.cancelledAt == nil && !live.isWithdrawn(sourceWorkoutID) &&
+        matchingSession == nil && social.coordinatedLobbySessionID == nil &&
+        social.currentJoinedWorkoutSessionID == nil &&
+        session.recordedTimes(for: sourceWorkoutID) == nil &&
+        session.standalonePlannedSessions.contains {
+            $0.id == sourceWorkoutID && $0.cancelledAt == nil && $0.permitsTrainTogetherSolo
+        }
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
         ATHLTHLobbyPage {
@@ -558,6 +572,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                     if selectedTab == .overview {
                         lobbyOverview(workout, draft: draft)
                         ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
+                        if canTrainSolo { soloAction }
                         ATHLTHTrainTogetherSurface {
                             HStack {
                                 Text(tr("Overview", "Oversikt")).font(.headline)
@@ -698,6 +713,14 @@ struct TrainTogetherLiveDraftRoomView: View {
             }
             Button(tr("Keep workout", "Behold økten"), role: .cancel) {}
         }
+        .confirmationDialog(tr("Train on your own?", "Trene alene?"), isPresented: $confirmingSolo, titleVisibility: .visible) {
+            Button(tr("Start alone", "Start alene")) {
+                Task { await convertAndLaunchSolo() }
+            }
+            Button(tr("Keep shared workout", "Behold fellesøkten"), role: .cancel) {}
+        } message: {
+            Text(tr("Your partner will be notified. Your workout and calendar entry will be kept.", "Den andre får beskjed om at fellesøkten avlyses. Du beholder økten og kalenderoppføringen."))
+        }
         .sheet(item: $editor) { selection in
             sharedEditor(selection)
         }
@@ -789,6 +812,48 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
     }
 
+    private var soloAction: some View {
+        ATHLTHTrainTogetherSurface(spacing: 8) {
+            HStack(spacing: 12) {
+                Image(systemName: "figure.run.circle").font(.title.weight(.medium)).foregroundStyle(accent)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("Your workout, your pace", "Din økt, ditt tempo")).font(.headline)
+                    Text(tr("Train even if your partner cannot join.", "Tren selv om den andre ikke kan delta."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            Menu {
+                Button("iPhone", systemImage: "iphone") { soloDevice = .iPhone; confirmingSolo = true }
+                Button("Apple Watch", systemImage: "applewatch") { soloDevice = .appleWatch; confirmingSolo = true }
+                    .disabled(!watchConnection.isVerifiedForLiveLaunch)
+            } label: {
+                Label(tr("Start alone", "Start alene"), systemImage: "play.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent).tint(accent)
+            .disabled(convertingToSolo || cancellingLobby)
+            if convertingToSolo { ProgressView().controlSize(.small) }
+        }
+    }
+
+    @MainActor private func convertAndLaunchSolo() async {
+        guard canTrainSolo, !convertingToSolo, !cancellingLobby else { return }
+        let owner = session.profile.userID
+        convertingToSolo = true
+        defer { convertingToSolo = false }
+        do {
+            try await messaging.withdrawPlannedWorkout(sourceID: sourceWorkoutID, session: session, social: social, keepAsSolo: true)
+            guard session.profile.userID == owner,
+                  session.standalonePlannedSessions.contains(where: {
+                      $0.id == sourceWorkoutID && $0.trainTogetherMode == nil && $0.cancelledAt == nil
+                  }) else { return }
+            dismiss()
+            social.requestSoloRoomLaunch(workoutID: sourceWorkoutID, device: soloDevice)
+        } catch { roomDataError = error.localizedDescription }
+    }
+
     private func lobbyOverview(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -800,10 +865,29 @@ struct TrainTogetherLiveDraftRoomView: View {
                         .font(.caption.weight(.medium)).foregroundStyle(accent)
                 }
             }
-            Text(workout.title)
-                .font(.system(.largeTitle, design: .serif, weight: .semibold))
-                .foregroundStyle(ink)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .center, spacing: 14) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(workout.title)
+                        .font(.system(.title, design: .serif, weight: .semibold))
+                        .foregroundStyle(ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let minutes = workout.durationMinutes {
+                        Label("\(minutes) min", systemImage: "clock")
+                            .font(.caption.weight(.medium).monospacedDigit())
+                            .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: workout.kind.systemImage)
+                    .font(.system(size: 29, weight: .light))
+                    .foregroundStyle(accent)
+                    .frame(width: 64, height: 64)
+                    .background(LinearGradient(colors: [ATHLTHTrainTogetherDesign.surface,
+                        ATHLTHTrainTogetherDesign.accentSoft], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 20))
+            }
+            .padding(14)
+            .athlthTrainTogetherCard(radius: 22, subtle: true)
             ATHLTHLobbyScheduleCard(
                 date: workout.scheduledStart,
                 unscheduledText: tr("Not scheduled", "Ikke avtalt"),

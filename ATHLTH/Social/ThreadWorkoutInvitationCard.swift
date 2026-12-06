@@ -612,6 +612,9 @@ struct PlannedWorkoutLobbyView: View {
     @State private var hasLoaded = false
     @State private var loadError: String?
     @State private var openingReadyLobby = false
+    @State private var confirmingSolo = false
+    @State private var soloDevice: WorkoutCaptureDevice = .iPhone
+    @State private var convertingSolo = false
     @State private var launchError: String?
     @State private var lifecycleError: String?
     @State private var isPublishingLifecycle = false
@@ -687,6 +690,12 @@ struct PlannedWorkoutLobbyView: View {
         onStartWorkout != nil && !calendarCancelled && !calendarCompleted
     }
 
+    private var canStartSolo: Bool {
+        isOrganizer && canLaunchWorkout && persistedWorkout?.permitsTrainTogetherSolo == true &&
+        lobbySession == nil && social.coordinatedLobbySessionID == nil &&
+        social.currentJoinedWorkoutSessionID == nil && !convertingSolo
+    }
+
     private var canEnterReadyLobby: Bool {
         // Existing invitations (before the live-draft migration) keep their
         // old behavior. New invitations require both approvals of one revision.
@@ -748,6 +757,12 @@ struct PlannedWorkoutLobbyView: View {
     }
 
     private var displayedWorkout: PlannedSession { sharedDraft.workout ?? persistedWorkout ?? workout }
+
+    private var meetingMapURL: URL? {
+        guard let point = displayedWorkout.meetingPoint,
+              (-90...90).contains(point.latitude), (-180...180).contains(point.longitude) else { return nil }
+        return URL(string: "https://maps.apple.com/?ll=\(point.latitude),\(point.longitude)")
+    }
 
     private var lobbySession: SocialWorkoutSessionRecord? {
         if let active = social.activeWorkoutSession,
@@ -854,7 +869,9 @@ struct PlannedWorkoutLobbyView: View {
                     ATHLTHLocalization.choose(english: "Train wherever you like", norwegian: "Tren hvor du vil"),
                 placeDetail: displayedWorkout.trainTogetherMode == .physical ? displayedWorkout.meetingPoint?.address : nil,
                 workoutTitle: displayedWorkout.title,
-                environment: displayedWorkout.trainTogetherIndoor.map { $0 ? ATHLTHLocalization.choose(english: "Indoors", norwegian: "Innendørs") : ATHLTHLocalization.choose(english: "Outdoors", norwegian: "Utendørs") }
+                environment: displayedWorkout.trainTogetherIndoor.map { $0 ? ATHLTHLocalization.choose(english: "Indoors", norwegian: "Innendørs") : ATHLTHLocalization.choose(english: "Outdoors", norwegian: "Utendørs") },
+                mapURL: displayedWorkout.trainTogetherMode == .physical ? meetingMapURL : nil,
+                meetingInstructions: displayedWorkout.trainTogetherMode == .physical ? displayedWorkout.meetingPoint?.instructions : nil
             )
             if compactCalendar && (hasLoaded && loadError == nil || calendarCancelled || calendarCompleted) { lobbyStatus }
             if hasLoaded || compactCalendar { ATHLTHLobbyPeopleCard(markers: lobbyMarkers) }
@@ -865,9 +882,6 @@ struct PlannedWorkoutLobbyView: View {
                     } label: {
                         Label("Øvelser og deløkter", systemImage: "list.bullet.rectangle").font(.headline)
                     }.tint(ATHLTHTrainTogetherDesign.accent)
-                }
-                if let meeting = displayedWorkout.meetingPoint {
-                    ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
                 }
             } else {
             if sharedDraft.draft != nil { sharedPlanningCard }
@@ -883,13 +897,9 @@ struct PlannedWorkoutLobbyView: View {
                 startOptionsCard
                 if isOrganizer { organizerActions }
             }
-            if displayedWorkout.trainTogetherMode == .physical, let meeting = displayedWorkout.meetingPoint {
-                ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
-            }
-            Text(ATHLTHLocalization.choose(
-                english: "Your workout is in your calendar whether friends accept, decline or do not respond. You can train on your own.",
-                norwegian: "Økten ligger i kalenderen din uansett om venner godtar, avslår eller ikke svarer. Du kan gjennomføre økten alene."
-            ))
+            Text(displayedWorkout.permitsTrainTogetherSolo
+                 ? ATHLTHLocalization.choose(english: "You can keep the workout and train alone if your partner cannot join.", norwegian: "Du kan beholde økten og trene alene hvis den andre ikke deltar.")
+                 : ATHLTHLocalization.choose(english: "This workout is planned for shared participation only.", norwegian: "Denne økten er planlagt for felles gjennomføring."))
             .font(.caption).foregroundStyle(ATHLTHTheme.mutedText).padding(.horizontal, 5)
             }
         }
@@ -924,6 +934,11 @@ struct PlannedWorkoutLobbyView: View {
                                     Button("Start på Watch", systemImage: "applewatch") { startIndependently(using: .appleWatch) }
                                         .disabled(!canOpenCoordinatedLobby || persistedWorkout == nil || !watchConnection.isVerifiedForLiveLaunch || social.coordinatedLobbySessionID != nil)
                                 }
+                                if canStartSolo {
+                                    Button("Start alene på iPhone", systemImage: "iphone") { chooseSolo(.iPhone) }
+                                    Button("Start alene på Watch", systemImage: "applewatch") { chooseSolo(.appleWatch) }
+                                        .disabled(!watchConnection.isVerifiedForLiveLaunch)
+                                }
                                 if needsSharedApproval { Button("Til godkjenning", systemImage: "checkmark.shield") { showingApprovalRoom = true } }
                             } label: {
                                 Label(matchingReadyLobbyID != nil ? "Fortsett til lobby" : "Start økt", systemImage: "play.fill")
@@ -938,6 +953,12 @@ struct PlannedWorkoutLobbyView: View {
                     showingApprovalRoom = true
                 }
             }
+        }
+        .confirmationDialog("Trene alene?", isPresented: $confirmingSolo, titleVisibility: .visible) {
+            Button("Start alene") { Task { await convertAndLaunchSolo() } }
+            Button("Behold fellesøkten", role: .cancel) {}
+        } message: {
+            Text("Den andre får beskjed om at fellesøkten avlyses. Du beholder økten i kalenderen.")
         }
         .navigationDestination(isPresented: $showingApprovalRoom) {
             TrainTogetherLiveDraftRoomView(
@@ -1375,6 +1396,18 @@ struct PlannedWorkoutLobbyView: View {
                     }
                 }
 
+                if canStartSolo {
+                    Menu {
+                        Button("iPhone", systemImage: "iphone") { chooseSolo(.iPhone) }
+                        Button("Apple Watch", systemImage: "applewatch") { chooseSolo(.appleWatch) }
+                            .disabled(!watchConnection.isVerifiedForLiveLaunch)
+                    } label: {
+                        Label("Start alene", systemImage: "play.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }.buttonStyle(.bordered).tint(ATHLTHTrainTogetherDesign.accent)
+                }
+                if convertingSolo { ProgressView().controlSize(.small) }
                 if openingReadyLobby {
                     ProgressView(ATHLTHLocalization.choose(
                         english: "Opening lobby…",
@@ -1388,6 +1421,26 @@ struct PlannedWorkoutLobbyView: View {
                 }
             }
         }
+    }
+
+    private func chooseSolo(_ device: WorkoutCaptureDevice) {
+        soloDevice = device
+        confirmingSolo = true
+    }
+
+    @MainActor private func convertAndLaunchSolo() async {
+        guard canStartSolo else { return }
+        let owner = session.profile.userID
+        convertingSolo = true
+        defer { convertingSolo = false }
+        do {
+            try await messaging.withdrawPlannedWorkout(sourceID: sourceWorkoutID, session: session, social: social, keepAsSolo: true)
+            guard session.profile.userID == owner,
+                  let local = session.standalonePlannedSessions.first(where: {
+                      $0.id == sourceWorkoutID && $0.trainTogetherMode == nil && $0.cancelledAt == nil
+                  }) else { return }
+            onStartWorkout?(local, soloDevice)
+        } catch { launchError = error.localizedDescription }
     }
 
     private func startIndependently(using device: WorkoutCaptureDevice) {

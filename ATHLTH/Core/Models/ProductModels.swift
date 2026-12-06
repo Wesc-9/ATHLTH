@@ -1300,6 +1300,21 @@ struct PlannedSession: Identifiable, Codable, Hashable {
     var allowInviteeExercises: Bool? = nil
     /// Shared planning environment, independent of the chosen exercise recipe.
     var trainTogetherIndoor: Bool? = nil
+    /// Optional for historical snapshots. Legacy workouts permit solo training.
+    var trainTogetherAllowsSolo: Bool? = nil
+    var permitsTrainTogetherSolo: Bool { trainTogetherAllowsSolo != false }
+
+    func detachedTrainTogetherWorkout() -> PlannedSession {
+        var copy = self
+        copy.trainTogetherMode = nil
+        copy.invitedPartnerID = nil
+        copy.allowInviteeExercises = nil
+        copy.trainTogetherAllowsSolo = nil
+        copy.trainTogetherIndoor = nil
+        copy.sharedSourceOwnerID = nil
+        copy.sharedSourceSessionID = nil
+        return copy
+    }
 
 
     var sharedSourceOwnerID: UUID? = nil

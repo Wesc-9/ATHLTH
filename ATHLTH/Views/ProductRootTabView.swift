@@ -1268,7 +1268,7 @@ private struct HomeCalendarMessageObserver: View {
             messages: messaging.currentUserID == owner
                 ? messaging.recentMessages.filter {
                     $0.deletedAt == nil && $0.attachmentKind == .workout &&
-                    ($0.shareVersion == 3 || $0.shareVersion == 6) &&
+                    ($0.shareVersion == 2 || $0.shareVersion == 3 || $0.shareVersion == 6) &&
                     ($0.senderID == owner || $0.recipientID == owner)
                 } : []
         )
@@ -2728,7 +2728,7 @@ struct ATHLTHHomeView: View {
                         title: workout.title, icon: ended == nil ? workout.kind.systemImage : "checkmark.circle.fill",
                         isTrainTogether: workout.trainTogetherMode != nil,
                         trainingPartner: homeTrainTogetherPartner(for: workout),
-                        cancelled: cancelled)
+                        cancelled: cancelled, tentative: !cancelled && ended == nil && homeInvitationPending(workout))
                 } else {
                     homeCalendarPlanRow(workout)
                 }
@@ -2822,6 +2822,24 @@ struct ATHLTHHomeView: View {
             : profile.usernameLabel
     }
 
+    private func homeInvitationPending(_ workout: PlannedSession) -> Bool {
+        guard workout.trainTogetherMode != nil, workout.sharedSourceOwnerID == nil,
+              let partner = workout.invitedPartnerID,
+              calendarMessageSnapshot.owner == session.profile.userID else { return false }
+        let owner = session.profile.userID
+        let source = workout.sharedSourceSessionID ?? workout.id
+        let messages = calendarMessageSnapshot.messages
+        guard PlannedWorkoutWithdrawalPolicy.invitations(in: messages, sourceID: source, organizerID: owner)
+            .contains(where: { $0.recipientID == partner }) else { return false }
+        let response = messages.filter {
+            $0.deletedAt == nil && $0.attachmentKind == .workout && $0.shareVersion == 3 &&
+            $0.sourceObjectID == source && $0.senderID == partner && $0.recipientID == owner
+        }.sorted { $0.createdAt > $1.createdAt }.compactMap {
+            $0.decodeSnapshot(PlannedWorkoutInviteResponse.self)
+        }.first { $0.sourceWorkoutID == source }
+        return response == nil && (workout.scheduledStart.map { $0 > Date() } ?? true)
+    }
+
     private func homeCalendarIsCancelled(_ workout: PlannedSession) -> Bool {
         if workout.cancelledAt != nil { return true }
         guard workout.trainTogetherMode != nil else { return false }
@@ -2840,7 +2858,7 @@ struct ATHLTHHomeView: View {
         }.sorted { $0.createdAt > $1.createdAt }.compactMap {
             $0.decodeSnapshot(PlannedWorkoutInviteResponse.self)
         }.first { $0.sourceWorkoutID == source }
-        return response?.decision == .declined
+        return response?.decision == .declined && !workout.permitsTrainTogetherSolo
     }
 
     private func homeCompactCalendarRow(
@@ -2850,7 +2868,8 @@ struct ATHLTHHomeView: View {
         icon: String,
         isTrainTogether: Bool = false,
         trainingPartner: String? = nil,
-        cancelled: Bool = false
+        cancelled: Bool = false,
+        tentative: Bool = false
     ) -> some View {
         let accessible = homeDynamicTypeSize.isAccessibilitySize
         return HStack(alignment: .center, spacing: 5) {
@@ -2870,6 +2889,7 @@ struct ATHLTHHomeView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(cancelled ? ATHLTHTrainDesign.secondary : ATHLTHTrainDesign.ink)
                     .strikethrough(cancelled)
+                    .italic(tentative)
                     .lineLimit(accessible ? 2 : 1)
                     .multilineTextAlignment(.leading)
                     .accessibilityLabel(title)
@@ -2882,6 +2902,11 @@ struct ATHLTHHomeView: View {
                     Text(ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført"))
                         .font(.system(size: 9))
                         .foregroundStyle(ATHLTHTrainDesign.secondary)
+                } else if tentative {
+                    Text(ATHLTHLocalization.choose(english: "Awaiting acceptance", norwegian: "Venter på aksept"))
+                        .font(.system(size: 9).italic())
+                        .foregroundStyle(ATHLTHTrainDesign.secondary)
+                        .lineLimit(1)
                 } else if isTrainTogether {
                     Label(
                         ATHLTHLocalization.choose(english: "Train together", norwegian: "Tren sammen")
