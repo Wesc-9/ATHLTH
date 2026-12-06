@@ -444,7 +444,8 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var roomDataError: String?
     @State private var refreshingRoomData = false
     @State private var refreshingPace = false
-    @State private var showingGuestLobby = false
+    @State private var guestLobbyInvite: SocialWorkoutInviteDisplay?
+    @State private var joiningGuestLobby = false
     @State private var openingReady = false
     @State private var meetingEdit: MeetingEdit?
     @State private var dateProposalRevision: Int?
@@ -479,7 +480,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         let revision: Int
         var id: Int { revision }
     }
-    private enum RoomTab: String, CaseIterable { case overview, approvals, workout, chat, history, recap }
+    private enum RoomTab: String, CaseIterable { case overview, approvals, workout, participants, chat, history, recap }
     private struct EditorSelection: Identifiable {
         let workout: PlannedSession
         let revision: Int
@@ -531,6 +532,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         case .overview: return tr("Overview", "Oversikt")
         case .approvals: return tr("Approval", "Godkjenning")
         case .workout: return tr("Workout", "Økten")
+        case .participants: return tr("Participants", "Deltakere")
         case .chat: return tr("Chat", "Chat")
         case .history: return tr("History", "Historikk")
         case .recap: return tr("Results", "Resultater")
@@ -541,6 +543,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         case .overview: return "square.grid.2x2"
         case .approvals: return "checkmark.seal"
         case .workout: return "list.bullet.rectangle"
+        case .participants: return "person.2"
         case .chat: return "bubble.left.and.bubble.right"
         case .history: return "clock.arrow.circlepath"
         case .recap: return "chart.bar"
@@ -655,7 +658,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                     }.buttonStyle(.borderedProminent).tint(accent)
                                     .disabled(openingReady || convertingToSolo || cancellingLobby)
                                 } else if matchingInvite != nil {
-                                    Button { showingGuestLobby = true } label: {
+                                    Button { Task { await openGuestLobby() } } label: {
                                         Label(tr("Join workout", "Bli med på økten"), systemImage: "person.2.fill")
                                             .frame(maxWidth: .infinity, minHeight: 44)
                                     }.buttonStyle(.borderedProminent).tint(accent)
@@ -701,6 +704,13 @@ struct TrainTogetherLiveDraftRoomView: View {
                     } else if selectedTab == .workout {
                         if canEdit { presenceStrip(draft) }
                         workoutContent(workout, draft: draft)
+                    } else if selectedTab == .participants {
+                        ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
+                        if let active = matchingSession, active.coordinatedStartAt != nil || active.resolvedWorkoutPhase == .completed {
+                            liveOverview(draft, active: active)
+                        } else {
+                            approvalCard(draft)
+                        }
                     } else if selectedTab == .history {
                         historyCard
                     } else if selectedTab == .recap {
@@ -741,7 +751,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         .safeAreaInset(edge: .leading, spacing: 0) {
             if showsLobbyRail && live.draft != nil && live.workout != nil {
                 ATHLTHLobbyNavigationRail(
-                    tabs: [.overview, .workout, .approvals, .chat, .history, .recap],
+                    tabs: [.overview, .workout, .participants, .chat, .approvals, .history, .recap],
                     selection: $selectedTab, title: tabTitle, icon: tabIcon,
                     onNavigate: { proxy.scrollTo("shared-lobby-navigation", anchor: .top) }
                 )
@@ -869,10 +879,10 @@ struct TrainTogetherLiveDraftRoomView: View {
                     ? nil : (live.errorMessage ?? tr("Could not save meeting point.", "Kunne ikke lagre møtested."))
             })
         }
-        .sheet(isPresented: $showingGuestLobby) {
-            if let invite = matchingInvite {
-                WorkoutInviteLaunchSheet(invite: invite)
-            }
+        .sheet(item: $guestLobbyInvite) { invite in
+            WorkoutInviteLaunchSheet(invite: invite)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
         .task(id: sourceWorkoutID) {
             await social.refresh()
@@ -1417,11 +1427,11 @@ struct TrainTogetherLiveDraftRoomView: View {
                 }.buttonStyle(.borderedProminent).tint(accent)
             } else if !isOwner, let invite = matchingInvite,
                       !people.contains(where: { $0.sessionID == active.id && $0.userID == session.profile.userID && ($0.workoutStartedAt != nil || $0.workoutFinishedAt != nil) }) {
-                Button { showingGuestLobby = true } label: {
+                Button { Task { await openGuestLobby() } } label: {
                     Label(tr("Open training lobby", "Åpne treningslobby"), systemImage: "person.2.fill")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }.buttonStyle(.borderedProminent).tint(accent)
-                .disabled(invite.participant.state == .declined)
+                .disabled(joiningGuestLobby || invite.participant.state == .declined || !partnerAccepted(draft))
             }
         }
     }
@@ -1562,13 +1572,14 @@ struct TrainTogetherLiveDraftRoomView: View {
 
     private var tabBar: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            ATHLTHLobbyTabs(tabs: [RoomTab.overview, .workout, .approvals, .chat], selection: $selectedTab,
+            ATHLTHLobbyTabs(tabs: [RoomTab.overview, .workout, .participants, .chat], selection: $selectedTab,
                             title: tabTitle, icon: { tabIcon($0) })
             Menu {
+                Button(tabTitle(.approvals), systemImage: tabIcon(.approvals)) { selectedTab = .approvals }
                 Button(tabTitle(.history), systemImage: tabIcon(.history)) { selectedTab = .history }
                 Button(tabTitle(.recap), systemImage: tabIcon(.recap)) { selectedTab = .recap }
             } label: {
-                Label(selectedTab == .history || selectedTab == .recap ? tabTitle(selectedTab) : tr("More", "Mer"),
+                Label(selectedTab == .history || selectedTab == .recap || selectedTab == .approvals ? tabTitle(selectedTab) : tr("More", "Mer"),
                       systemImage: "ellipsis.circle")
                     .font(.caption.weight(.medium)).foregroundStyle(accent)
                     .frame(minHeight: 44)
@@ -1776,7 +1787,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .buttonStyle(.borderedProminent).tint(accent)
                     .disabled(live.isWorking || openingReady || matchingSession?.coordinatedStartAt != nil || matchingSession?.resolvedWorkoutPhase == .completed)
                 } else if !isOwner, matchingInvite != nil {
-                    Button { showingGuestLobby = true } label: {
+                    Button { Task { await openGuestLobby() } } label: {
                         Label(tr("Join Ready lobby", "Gå til Klar-lobby"), systemImage: "person.2.fill")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
@@ -1802,6 +1813,31 @@ struct TrainTogetherLiveDraftRoomView: View {
             Text(tr("Editing resets both approvals.", "Endringer nullstiller begge godkjenningene."))
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    @MainActor private func openGuestLobby() async {
+        guard !joiningGuestLobby, !isOwner, let draft = live.draft,
+              draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID),
+              session.profile.userID == draft.partnerID,
+              partnerAccepted(draft), let invite = matchingInvite,
+              invite.participant.state != .declined else { return }
+        joiningGuestLobby = true
+        defer { joiningGuestLobby = false }
+        let user = session.profile.userID
+        if invite.participant.state == .invited {
+            guard await social.acceptWorkoutInvite(invite) else {
+                roomDataError = social.errorMessage ?? tr("Could not join the workout.", "Kunne ikke bli med på økten.")
+                return
+            }
+        }
+        guard !Task.isCancelled, session.signedIn, session.profile.userID == user,
+              let accepted = social.workoutInvites.first(where: {
+                  $0.id == invite.id && $0.participant.state == .accepted
+              }) else {
+            roomDataError = tr("The start room is unavailable. Refresh and try again.", "Oppstarten er ikke tilgjengelig. Oppdater og prøv igjen.")
+            return
+        }
+        guestLobbyInvite = accepted
     }
 
     @MainActor private func openOwnerReady() async {
@@ -1936,6 +1972,7 @@ struct TrainTogetherRoomChat: View {
     @State private var input = ""
     @State private var sending = false
     @State private var loading = false
+    @State private var pendingRefresh = false
     @State private var error: String?
     @State private var limit = 50
     private let client = SupabaseEnvironment.client
@@ -2005,6 +2042,22 @@ struct TrainTogetherRoomChat: View {
             if let error {
                 Text(error).font(.caption).foregroundStyle(.red)
             }
+            if canSend {
+                Menu {
+                    Button(tr("I'm on my way", "Jeg er på vei")) { input = tr("I'm on my way.", "Jeg er på vei.") }
+                    ForEach([5, 10, 15, 20], id: \.self) { minutes in
+                        Button(tr("\(minutes) min late", "\(minutes) min forsinket")) {
+                            input = tr("I'll be about \(minutes) minutes late.", "Jeg blir ca. \(minutes) minutter forsinket.")
+                        }
+                    }
+                    Button(tr("I'm at the meeting point", "Jeg er på møtestedet")) {
+                        input = tr("I'm at the meeting point.", "Jeg er på møtestedet.")
+                    }
+                } label: {
+                    Label(tr("Quick message", "Hurtigmelding"), systemImage: "bolt.bubble")
+                        .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                }.disabled(sending)
+            }
             HStack(alignment: .bottom, spacing: 9) {
                 TextField(tr("Write a message…", "Skriv en melding…"), text: $input, axis: .vertical)
                     .lineLimit(1...4)
@@ -2026,16 +2079,41 @@ struct TrainTogetherRoomChat: View {
         .task(id: sourceID) {
             await refresh()
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(5)) } catch { break }
+                do { try await Task.sleep(for: .seconds(30)) } catch { break }
                 if scenePhase == .active { await refresh() }
             }
+        }
+        .task(id: sourceID) {
+            guard client.auth.currentUser?.id == userID else { return }
+            let channel = await client.channel("train-together-chat-\(sourceID.uuidString.lowercased())")
+            let changes = await channel.postgresChange(AnyAction.self,
+                schema: "public", table: "social_workout_room_messages")
+            await channel.subscribe()
+            await refresh()
+            for await _ in changes {
+                guard !Task.isCancelled, client.auth.currentUser?.id == userID else { break }
+                if scenePhase == .active { await refresh() }
+            }
+            await channel.unsubscribe()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await refresh() } }
         }
     }
 
     @MainActor private func refresh() async {
-        guard !loading, client.auth.currentUser?.id == userID else { return }
+        guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
+        if loading { pendingRefresh = true; return }
         loading = true
-        defer { loading = false }
+        defer {
+            loading = false
+            if pendingRefresh {
+                pendingRefresh = false
+                if !Task.isCancelled, client.auth.currentUser?.id == userID {
+                    Task { await refresh() }
+                }
+            }
+        }
         do {
             let rows: [TrainTogetherRoomMessage] = try await client
                 .from("social_workout_room_messages").select()

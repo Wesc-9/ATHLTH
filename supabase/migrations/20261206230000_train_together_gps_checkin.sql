@@ -91,3 +91,16 @@ for insert to authenticated with check (
   )
 );
 comment on table public.social_workout_room_checkins is 'Opt-in device-verified presence; not continuous tracking or tamper-proof GPS attestation.';
+
+
+-- Existing RLS restricts reads to the room's members.
+-- Realtime is a refresh hint, not authoritative state.
+do $$
+begin
+  if exists(select 1 from pg_publication where pubname='supabase_realtime')
+     and not exists(select 1 from pg_publication_tables
+                    where pubname='supabase_realtime' and schemaname='public'
+                      and tablename='social_workout_room_messages') then
+    alter publication supabase_realtime add table public.social_workout_room_messages;
+  end if;
+end $$;
