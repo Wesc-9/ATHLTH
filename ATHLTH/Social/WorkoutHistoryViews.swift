@@ -372,6 +372,9 @@ struct WorkoutHistoryDetailView: View {
     @State private var healthDetail = WorkoutDetail()
     @State private var healthDetailLoaded = false
     @State private var replayContext: WorkoutAIInsightContext?
+    @State private var pulseExpanded = false
+    @State private var pulseLoaded = false
+    @State private var pulseZones: [Double] = []
     @State private var replayRequested = false
     @State private var replayLoaded = false
     @State private var showingReview = false
@@ -391,6 +394,7 @@ struct WorkoutHistoryDetailView: View {
             LazyVStack(spacing: 14) {
                 hero
                 metricGrid
+                pulseZoneCard
 
                 // A single location rule across History, Run and Strength:
                 // venue check-in for indoor; a real saved map for outdoor GPS.
@@ -562,6 +566,51 @@ struct WorkoutHistoryDetailView: View {
                 workout: workout,
                 wasAutoPublished: activity != nil
             )
+        }
+    }
+
+    private var pulseZoneCard: some View {
+        ATHLTHUnifiedCard {
+            DisclosureGroup(isExpanded: $pulseExpanded) {
+                if !pulseLoaded {
+                    ProgressView().frame(maxWidth: .infinity).padding()
+                } else if pulseZones.isEmpty {
+                    Text(ATHLTHLocalization.choose(english: "No recorded heart rate timeline", norwegian: "Ingen registrert pulstidslinje"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    let total = pulseZones.reduce(0, +)
+                    ForEach(pulseZones.indices, id: \.self) { index in
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(ATHLTHLocalization.choose(english: "Zone", norwegian: "Sone") + " \(index + 1)")
+                                Spacer()
+                                Text(durationText(pulseZones[index])).monospacedDigit()
+                            }
+                            .font(.caption.weight(.semibold))
+                            ProgressView(value: pulseZones[index], total: total)
+                                .tint(ATHLTHTheme.accent)
+                        }
+                        .padding(.vertical, 3)
+                    }
+                }
+            } label: {
+                Label(ATHLTHLocalization.choose(english: "Heart rate zones", norwegian: "Pulssoner"), systemImage: "heart.fill")
+                    .font(.headline)
+            }
+        }
+        .task(id: pulseExpanded) {
+            guard pulseExpanded, !pulseLoaded else { return }
+            let points = await health.runningHeartRateTimeline(for: workout.id)
+            guard !Task.isCancelled else { return }
+            let maximum = ATHLTHHeartRateZones.resolvedMaximumBPM(
+                configured: session.onboardingProfile?.maximumHeartRateBPM,
+                dateOfBirth: session.onboardingProfile?.dateOfBirth
+            )
+            let seconds = ATHLTHRunningHeartRateAnalysis.zoneDurations(points, maximumBPM: maximum).map(\.seconds)
+            guard !Task.isCancelled else { return }
+            pulseZones = seconds.reduce(0, +) > 0 ? seconds : []
+            pulseLoaded = true
         }
     }
 
