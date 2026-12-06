@@ -5759,8 +5759,6 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var canSave: Bool {
-        // Planned walking needs a real time/distance prescription, even at free pace.
-        if isPlannedWorkout && blocks.contains(where: ATHLTHPlannedRunStepEditor.requiresWalkingDuration) { return false }
         let routeDistanceGoal = selectedRouteID != nil &&
             blocks.contains { $0.kind == .run &&
                 ($0.distanceMeters ?? 0) > 0 &&
@@ -5910,7 +5908,7 @@ struct WorkoutTemplateBuilderView: View {
             let signpost = ATHLTHPerformance.begin("WorkoutDurationProjection")
             defer { ATHLTHPerformance.end("WorkoutDurationProjection", id: signpost) }
             if key.planned {
-                return ATHLTHWorkoutDurationEstimator.previewMinutes(
+                return ATHLTHWorkoutDurationEstimator.knownPreviewMinutes(
                     for: key.blocks, defaultActivity: key.walking ? .walking : .running)
             }
             return ATHLTHWorkoutDurationEstimator.minutes(for: key.blocks)
@@ -7097,7 +7095,7 @@ struct WorkoutTemplateBuilderView: View {
                 let rows = zip(blocks, presented).compactMap { pair in
                     pair.1 == phase ? pair.0 : nil
                 }
-                let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(
+                let seconds = ATHLTHWorkoutDurationEstimator.knownPreviewSeconds(
                     for: rows, defaultActivity: initialActivity == .walking ? .walking : .running
                 )
                 HStack(spacing: 9) {
@@ -7111,7 +7109,7 @@ struct WorkoutTemplateBuilderView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(studioInk)
                         Text(rows.isEmpty ? tr("Empty", "Tom") :
-                            seconds.map(ATHLTHWorkoutDurationEstimator.conciseDuration) ?? tr("Open duration", "Åpen varighet"))
+                            seconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) + (ATHLTHWorkoutDurationEstimator.hasOpenWalking(in: rows) ? "+" : "") } ?? tr("Open duration", "Åpen varighet"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -7646,15 +7644,13 @@ struct WorkoutTemplateBuilderView: View {
                 case .heartRateAndPace:
                     ATHLTHWorkoutTargetsQuickSheet(
                         blocks: $blocks, advanced: studioAdvanced,
-                        includedBlockIDs: selectedBasicTargetBlockIDs,
-                        requiresPlannedWalkingDuration: isPlannedWorkout
+                        includedBlockIDs: selectedBasicTargetBlockIDs
                     )
                 case .basicExercise:
                     ATHLTHWorkoutTargetsQuickSheet(
                         blocks: $blocks, advanced: false,
                         includedBlockIDs: selectedBasicTargetBlockIDs ?? [],
                         exerciseTitle: selectedBasicExerciseTitle,
-                        requiresPlannedWalkingDuration: isPlannedWorkout,
                         routeLockedBlockIDs: Set(blocks.indices.compactMap { index in
                             routeForRunBlock(index) != nil ? blocks[index].editorDragID : nil
                         })
@@ -8138,7 +8134,7 @@ struct WorkoutTemplateBuilderView: View {
                 if initialActivity == .running || initialActivity == .walking {
                     basicAddAction(
                         title: tr("Free walking", "Fri gå"),
-                        detail: isPlannedWorkout ? tr("Walk at your own pace for a chosen duration.", "Gå i eget tempo med valgt varighet.") : tr("Add walking without a fixed time or distance.", "Legg til gåing uten fast tid eller distanse."),
+                        detail: tr("Add walking without a fixed time or distance.", "Legg til gåing uten fast tid eller distanse."),
                         symbol: "figure.walk",
                         emphasized: true
                     ) {
@@ -10500,8 +10496,7 @@ struct WorkoutTemplateBuilderView: View {
                     routeDistanceMeters: routeForRunBlock(index).flatMap { route in
                         route.distanceKilometers.isFinite && route.distanceKilometers > 0
                             ? route.distanceKilometers * 1_000 : nil
-                    },
-                    requiresPlannedWalkingDuration: isPlannedWorkout
+                    }
                 )
                 if !isPlannedWorkout && blocks[index].isIndoor != true {
                     routeSection
@@ -11426,9 +11421,6 @@ struct WorkoutTemplateBuilderView: View {
         block.title = tr("Walking", "Gå")
         block.cardioActivity = .walking
         block.phase = phase
-        if isPlannedWorkout {
-            block = ATHLTHPlannedRunStepEditor.plannedFreeWalking(block)
-        }
         insertBlock(block, toGroup: nil)
         synchronizeRunningEnvironment()
     }
@@ -11691,7 +11683,7 @@ struct WorkoutTemplateBuilderView: View {
             title: cleanTitle,
             kind: basicFreeRunningKind,
             scheduledStart: nil,
-            durationMinutes: resolvedDurationMinutes ?? (containsOpenCardio ? 30 : nil),
+            durationMinutes: resolvedDurationMinutes ?? (containsOpenCardio && !ATHLTHWorkoutDurationEstimator.hasOpenWalking(in: blocks) ? 30 : nil),
             targetDistanceKilometers: nil,
             targetPaceSecondsPerKilometer: nil,
             routeID: hasOutdoorCardio ? activeRouteID : nil,
@@ -11775,7 +11767,7 @@ struct WorkoutTemplateBuilderView: View {
         // must not be injected into its open-ended running step.
         let planningMinutes = ATHLTHBasicFreeRunPolicy.scheduledMinutes(
             blocks: workout.workoutBlocks ?? blocks,
-            requestedMinutes: resolvedDurationMinutes ?? (containsOpenCardio ? 30 : nil),
+            requestedMinutes: resolvedDurationMinutes ?? (containsOpenCardio && !ATHLTHWorkoutDurationEstimator.hasOpenWalking(in: blocks) ? 30 : nil),
             basicFreeRunning: isPlannedWorkout && !studioAdvanced &&
                 initialActivity == .running && studioBasicRunMode == .free
         )
