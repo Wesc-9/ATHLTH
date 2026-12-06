@@ -428,6 +428,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var soloDevice: WorkoutCaptureDevice = .iPhone
     @State private var confirmingSolo = false
     @State private var confirmingEarlySharedStart = false
+    @State private var earlySharedStartRevision: Int?
     @State private var showingRepeatWorkout = false
     @State private var repeatStart = Date().addingTimeInterval(86400)
     @State private var repeatWeeks = 1
@@ -830,7 +831,9 @@ struct TrainTogetherLiveDraftRoomView: View {
         .confirmationDialog(tr("Start now and keep the invitation?", "Starte nå og beholde invitasjonen?"),
             isPresented: $confirmingEarlySharedStart, titleVisibility: .visible) {
             Button(tr("Open start", "Gå til start")) {
-                Task { await openOwnerReady(allowPendingPartner: true) }
+                if let revision = earlySharedStartRevision {
+                    Task { await openOwnerReady(allowPendingPartner: true, confirmedRevision: revision) }
+                }
             }
             Button(tr("Cancel", "Avbryt"), role: .cancel) {}
         } message: {
@@ -971,6 +974,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             if let draft = live.draft, !draft.bothApproved, draft.proposedStart == nil,
                paceLoaded, paceGate.permitsCoordinatedStart {
                 Button {
+                    earlySharedStartRevision = draft.revision
                     confirmingEarlySharedStart = true
                 } label: {
                     Label(tr("Start now · keep invitation", "Start nå · behold invitasjon"), systemImage: "person.2.fill")
@@ -2036,7 +2040,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         guestLobbyInvite = accepted
     }
 
-    @MainActor private func openOwnerReady(allowPendingPartner: Bool = false) async {
+    @MainActor private func openOwnerReady(allowPendingPartner: Bool = false, confirmedRevision: Int? = nil) async {
         guard !openingReady, !convertingToSolo, !cancellingLobby, isOwner else { return }
         if let current = social.coordinatedLobbySessionID {
             if current == matchingSession?.id { social.presentCoordinatedLobby() }
@@ -2051,8 +2055,16 @@ struct TrainTogetherLiveDraftRoomView: View {
             roomDataError = paceGate.detail
             return
         }
-        if allowPendingPartner, let current = live.draft, !current.ownerApproved {
-            await live.approve(basedOn: current.revision)
+        if allowPendingPartner {
+            guard let current = live.draft, current.revision == confirmedRevision else {
+                roomDataError = tr("The workout changed. Review it before starting.", "Økten er endret. Se over den før du starter.")
+                return
+            }
+            if !current.ownerApproved { await live.approve(basedOn: current.revision) }
+            guard live.draft?.revision == confirmedRevision else {
+                roomDataError = tr("The workout changed. Review it before starting.", "Økten er endret. Se over den før du starter.")
+                return
+            }
         }
         guard let draft = live.draft, draft.ownerApproved,
               (draft.bothApproved || allowPendingPartner), draft.cancelledAt == nil,

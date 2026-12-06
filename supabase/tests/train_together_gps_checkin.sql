@@ -44,12 +44,10 @@ insert into public.profile_follows(follower_id,following_id) values
 set local role authenticated;
 set local request.jwt.claim.sub='30040000-0000-0000-0000-000000000001';
 select public.approve_social_workout_draft('30040000-0000-0000-0000-000000000012',1);
-set local request.jwt.claim.sub='30040000-0000-0000-0000-000000000002';
-select public.approve_social_workout_draft('30040000-0000-0000-0000-000000000012',1);
-set local request.jwt.claim.sub='30040000-0000-0000-0000-000000000001';
+-- The guest has not yet accepted or approved the original invitation.
 select public.open_approved_shared_workout_lobby(
  '30040000-0000-0000-0000-000000000012',
- '{"workout":{"id":"30040000-0000-0000-0000-000000000012"},"participationMode":"remote"}',
+ '{"workout":{"id":"30040000-0000-0000-0000-000000000012"},"participationMode":"remote","startIndependently":true}',
  'Host',null,'30040000-0000-0000-0000-000000000002','Guest',null);
 do $test$
 declare sid uuid;
@@ -64,9 +62,6 @@ begin
  exception when raise_exception then
    if SQLERRM like 'TEST FAILED:%' then raise; end if;
  end;
- update public.social_workout_sessions
- set invite_payload=jsonb_set(invite_payload,'{startIndependently}','true'::jsonb,true)
- where id=sid;
  perform public.schedule_social_workout_independent_start(sid);
  if not exists(select 1 from public.social_workout_sessions where id=sid and coordinated_start_at is not null)
  or not exists(select 1 from public.social_workout_participants where session_id=sid
@@ -76,6 +71,22 @@ begin
  end if;
 end
 $test$;
+-- Accepting the technical room alone never authorizes guest recording.
+set local request.jwt.claim.sub='30040000-0000-0000-0000-000000000002';
+do $guesttest$
+declare sid uuid;
+begin
+ select id into strict sid from public.social_workout_sessions
+ where lower(invite_payload #>> '{workout,id}')='30040000-0000-0000-0000-000000000012';
+ update public.social_workout_participants set state='accepted'
+ where session_id=sid and user_id=auth.uid();
+ begin
+   update public.social_workout_participants set ready_at=now(),capture_device='iphone'
+   where session_id=sid and user_id=auth.uid();
+   raise exception 'TEST FAILED: guest ready before accepting and approving recipe';
+ exception when insufficient_privilege then null; end;
+end
+$guesttest$;
 reset role;
 rollback;
 select 'Private physical check-in and independent start guards passed' as result;
