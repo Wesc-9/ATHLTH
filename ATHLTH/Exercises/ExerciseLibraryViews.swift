@@ -351,6 +351,7 @@ enum ATHLTHExerciseBrowseActivity: String, CaseIterable, Identifiable {
         return activities
     }
 
+    @MainActor
     static func matchesLibraryFilter(_ filter: Self, entry: ExerciseLibraryEntry) -> Bool {
         libraryActivities(name: entry.name, category: entry.category, bodyPart: entry.bodyPart,
                           sourceIdentifier: entry.source == .custom ? nil : entry.sourceIdentifier,
