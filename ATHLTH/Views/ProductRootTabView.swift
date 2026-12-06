@@ -2858,7 +2858,7 @@ struct ATHLTHHomeView: View {
         }.sorted { $0.createdAt > $1.createdAt }.compactMap {
             $0.decodeSnapshot(PlannedWorkoutInviteResponse.self)
         }.first { $0.sourceWorkoutID == source }
-        return response?.decision == .declined && !workout.permitsTrainTogetherSolo
+        return false // A declined invitation does not cancel the organizer's own planned workout.
     }
 
     private func homeCompactCalendarRow(

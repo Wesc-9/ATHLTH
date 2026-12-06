@@ -5334,6 +5334,10 @@ struct SessionEditorView: View {
             )
         }
 
+        do {
+            try await SupabaseMessagingService().assertCanSendPlannedWorkoutInvitation(to: partnerID, sourceID: bound.id)
+        } catch { return error.localizedDescription }
+
         // Proposal approval looks up the author's planned session by this
         // stable ID. Persist exactly once, even when a failed send is retried.
         let alreadyExists = session.standalonePlannedSessions.contains {
@@ -10213,17 +10217,15 @@ struct SessionEditorView: View {
             return
         }
 
-        // The author's calendar is independent of the recipient's answer
-        // and of temporary Messages/network failures. A retry reuses the
-        // SAME session ID, rather than creating duplicate calendar entries.
-        if pendingInvitationWorkout == nil {
-            guard persistSession(workout) else { return }
-            pendingInvitationWorkout = workout
-        }
-
         isSaving = true
         Task {
             do {
+                try await SupabaseMessagingService().assertCanSendPlannedWorkoutInvitation(to: partnerID, sourceID: workout.id)
+                // Save only after the recipient's pending slot is checked.
+                if pendingInvitationWorkout == nil {
+                    guard persistSession(workout) else { isSaving = false; return }
+                    pendingInvitationWorkout = workout
+                }
                 let liveDraft = TrainTogetherLiveDraftStore()
                 try await liveDraft.create(
                     workout: workout,

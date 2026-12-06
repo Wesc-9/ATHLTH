@@ -1436,6 +1436,38 @@ final class SupabaseSocialService: Sendable {
         }
 
         if challenge.creatorID == currentUserID {
+            // Only pending invitations reserve a slot. Existing participants
+            // and accepted competitions may coexist with another competition.
+            let recipients = Array(Set(challenge.participants.compactMap { participant -> UUID? in
+                guard participant.state == .invited, let id = participant.userID,
+                      id != currentUserID else { return nil }
+                return id
+            }))
+            if !recipients.isEmpty && challenge.status != .cancelled && challenge.status != .completed {
+                let pending: [BackendChallengeParticipant] = try await client
+                    .from("social_challenge_participants")
+                    .select()
+                    .eq("invited_by", value: currentUserID)
+                    .eq("state", value: "invited")
+                    .in("user_id", values: recipients)
+                    .limit(500)
+                    .execute().value
+                let otherIDs = Array(Set(pending.map(\.challengeID).filter { $0 != challenge.id }))
+                if !otherIDs.isEmpty {
+                    let others: [BackendSocialChallenge] = try await client
+                        .from("social_challenges")
+                        .select()
+                        .in("id", values: otherIDs)
+                        .execute().value
+                    if others.contains(where: { $0.creatorID == currentUserID &&
+                        ["invited", "upcoming", "active"].contains($0.status) }) {
+                        throw NSError(domain: "ATHLTH.InvitationLimit", code: 2,
+                            userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(
+                                english: "This athlete already has an unanswered competition invitation from you.",
+                                norwegian: "Denne brukeren har allerede en ubesvart konkurranseinvitasjon fra deg.")])
+                    }
+                }
+            }
             let challengeWrite = ChallengeWrite(
                 id: challenge.id,
                 creatorID: challenge.creatorID,
