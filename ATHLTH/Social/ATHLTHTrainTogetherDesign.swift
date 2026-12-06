@@ -828,6 +828,61 @@ struct ATHLTHLobbyNavigationRail<Tab: Hashable>: View {
 
 /// One workout-content card for planning and coordinated start. Additional
 /// actions belong to the feature adapter, not to the presentation layer.
+/// Presentation-only live row, shared by planned and live workout rooms.
+struct ATHLTHLobbyLiveAthleteRow: View {
+    let name: String
+    let participant: SocialWorkoutParticipantRecord?
+    let sample: SocialWorkoutLiveStateRecord?
+
+    private var progress: SocialWorkoutProgress? {
+        sample?.payload.progress ?? sample?.payload.exercises.flatMap(SocialWorkoutProgress.strength)
+    }
+
+    private var status: String {
+        if participant?.workoutFinishedAt != nil { return ATHLTHLocalization.choose(english: "Finished", norwegian: "Ferdig") }
+        if participant?.workoutStartedAt != nil { return ATHLTHLocalization.choose(english: "Training", norwegian: "Trener") }
+        if participant?.state == .declined { return ATHLTHLocalization.choose(english: "Declined", norwegian: "Avslått") }
+        if participant?.isReady == true { return ATHLTHLocalization.choose(english: "Ready", norwegian: "Klar") }
+        return ATHLTHLocalization.choose(english: "Not started", norwegian: "Ikke startet")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(status).font(.caption.weight(.medium))
+                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+            }
+            if let title = sample?.payload.currentTitle, participant?.workoutFinishedAt == nil {
+                Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            if let progress, progress.total > 0 {
+                ProgressView(value: progress.fraction)
+                    .tint(ATHLTHTrainTogetherDesign.accent)
+                Text("\(min(max(0, progress.completed), progress.total))/\(progress.total)")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            if let sample {
+                HStack(spacing: 12) {
+                    if let distance = sample.payload.distanceMeters, distance.isFinite, distance >= 0 {
+                        Label((distance / 1000).formatted(.number.precision(.fractionLength(0...2))) + " km", systemImage: "location")
+                    }
+                    if let elapsed = sample.payload.elapsedSeconds, elapsed.isFinite, elapsed >= 0, elapsed <= 86400 {
+                        Label("\(Int(elapsed / 60)) min", systemImage: "clock")
+                    }
+                    Spacer(minLength: 0)
+                    Text(sample.updatedAt, style: .relative)
+                }.font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ATHLTHTrainTogetherDesign.accentSoft.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct ATHLTHLobbyExerciseCard<Actions: View>: View {
     let workout: PlannedSession
     let routes: [TrainingRoute]

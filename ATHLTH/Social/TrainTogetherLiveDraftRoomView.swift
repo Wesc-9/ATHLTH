@@ -576,7 +576,11 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .id("shared-lobby-navigation")
                     if selectedTab == .overview {
                         lobbyOverview(workout, draft: draft)
-                        ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
+                        if let active = matchingSession, active.coordinatedStartAt != nil || active.resolvedWorkoutPhase == .completed {
+                            liveOverview(draft, active: active)
+                        } else {
+                            ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
+                        }
                         if let invitationResponse {
                             ATHLTHTrainTogetherSurface(spacing: 8) {
                                 Button(action: invitationResponse) {
@@ -595,6 +599,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                     .frame(maxWidth: .infinity, minHeight: 44)
                             }.buttonStyle(.borderedProminent).tint(accent)
                         } else if canTrainSolo { soloAction }
+                        if matchingSession?.coordinatedStartAt == nil && matchingSession?.resolvedWorkoutPhase != .completed {
                         ATHLTHTrainTogetherSurface {
                             HStack {
                                 Text(tr("Overview", "Oversikt")).font(.headline)
@@ -618,6 +623,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                 }.buttonStyle(.borderedProminent).tint(accent)
                             }
+                        }
                         }
                     } else if selectedTab == .approvals {
                         let count = approvalSummary(draft, workout: workout)
@@ -762,13 +768,26 @@ struct TrainTogetherLiveDraftRoomView: View {
                 if scenePhase == .active {
                     await updateRoomPresence(editor == nil ? "viewing" : "editing")
                     await refreshRoomData()
-                    await refreshPace()
+                    if matchingSession?.coordinatedStartAt == nil || selectedTab == .recap {
+                        await refreshPace()
+                    }
                 }
                 do { try await Task.sleep(for: .seconds(12)) } catch { break }
             }
         }
         .task(id: selectedTab) {
             if selectedTab == .history { await refreshRoomData() }
+            if selectedTab == .approvals || selectedTab == .recap { await refreshPace() }
+        }
+        .task(id: matchingSession?.id) {
+            guard let id = matchingSession?.id else { return }
+            while !Task.isCancelled {
+                if scenePhase == .active,
+                   selectedTab == .overview || selectedTab == .recap {
+                    await lobbyCompanion.refresh(sessionID: id, includeChat: false)
+                }
+                do { try await Task.sleep(for: .seconds(4)) } catch { break }
+            }
         }
         .onChange(of: editor?.id) { _, value in
             Task { await updateRoomPresence(value == nil ? "viewing" : "editing") }
@@ -1138,8 +1157,8 @@ struct TrainTogetherLiveDraftRoomView: View {
             // unchanged goal rows and status values at the polling cadence.
             let orderedGoals = rows.sorted { $0.userID.uuidString < $1.userID.uuidString }
             if paceGoals != orderedGoals { paceGoals = orderedGoals }
-            paceGate = gate
-            paceProposal = proposals.first
+            if paceGate != gate { paceGate = gate }
+            if paceProposal != proposals.first { paceProposal = proposals.first }
             if paceMode != mode { paceMode = mode }
             if !paceLoaded { paceLoaded = true }
             if paceError != nil { paceError = nil }
@@ -1300,6 +1319,43 @@ struct TrainTogetherLiveDraftRoomView: View {
         return URL(string: "https://maps.apple.com/?ll=\(latitude),\(longitude)")
     }
 
+    private func liveOverview(_ draft: TrainTogetherLiveDraft, active: SocialWorkoutSessionRecord) -> some View {
+        let people = social.activeWorkoutParticipants + social.workoutParticipants
+        let completed = active.resolvedWorkoutPhase == .completed
+        return ATHLTHTrainTogetherSurface(spacing: 12) {
+            HStack {
+                Label(completed ? tr("Workout completed", "Økten er fullført") : tr("Live progress", "Direkte fremdrift"),
+                      systemImage: completed ? "checkmark.circle.fill" : "waveform.path.ecg")
+                    .font(.headline).foregroundStyle(accent)
+                Spacer()
+                if !completed {
+                    Circle().fill(accent).frame(width: 7, height: 7)
+                }
+            }
+            ForEach([draft.ownerID, draft.partnerID], id: \.self) { id in
+                let person = people.first { $0.sessionID == active.id && $0.userID == id }
+                let state = lobbyCompanion.liveStates.first { $0.sessionID == active.id && $0.userID == id }
+                let validSample = lobbyCompanion.errorMessage == nil && state.map { sample in
+                    person?.workoutStartedAt.map { sample.updatedAt >= $0 } ?? false
+                } == true ? state : nil
+                ATHLTHLobbyLiveAthleteRow(name: name(id), participant: person, sample: validSample)
+            }
+            if completed {
+                Button { selectedTab = .recap } label: {
+                    Label(tr("View recap", "Se treningssammendrag"), systemImage: "chart.bar")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }.buttonStyle(.borderedProminent).tint(accent)
+            } else if !isOwner, let invite = matchingInvite,
+                      !people.contains(where: { $0.sessionID == active.id && $0.userID == session.profile.userID && ($0.workoutStartedAt != nil || $0.workoutFinishedAt != nil) }) {
+                Button { showingGuestLobby = true } label: {
+                    Label(tr("Open training lobby", "Åpne treningslobby"), systemImage: "person.2.fill")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }.buttonStyle(.borderedProminent).tint(accent)
+                .disabled(invite.participant.state == .declined)
+            }
+        }
+    }
+
     private func recapCard(_ draft: TrainTogetherLiveDraft) -> some View {
         let active = matchingSession
         let people = social.activeWorkoutParticipants + social.workoutParticipants
@@ -1333,6 +1389,16 @@ struct TrainTogetherLiveDraftRoomView: View {
                     if let progress = sample?.progress ?? sample?.exercises.flatMap(SocialWorkoutProgress.strength), progress.total > 0 {
                         Text(tr("Last reported exercises: ", "Sist rapporterte øvelser: ") + "\(min(max(0, progress.completed), progress.total))/\(progress.total)")
                             .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let sample {
+                        if let distance = sample.distanceMeters, distance.isFinite, distance >= 0 {
+                            Label((distance / 1000).formatted(.number.precision(.fractionLength(0...2))) + " km", systemImage: "location")
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        if let seconds = sample.elapsedSeconds, seconds.isFinite, seconds >= 0, seconds <= 86400 {
+                            Label("\(Int(seconds / 60)) min", systemImage: "clock")
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
                     }
                     if isRun {
                         ATHLTHLobbyPaceComparisonRow(
@@ -1405,7 +1471,9 @@ struct TrainTogetherLiveDraftRoomView: View {
             if roomDataError != nil { roomDataError = nil }
             if let sessionID = matchingSession?.id {
                 try await social.refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
-                await lobbyCompanion.refresh(sessionID: sessionID)
+                if selectedTab == .overview || selectedTab == .recap {
+                    await lobbyCompanion.refresh(sessionID: sessionID, includeChat: false)
+                }
             } else {
                 await social.refresh()
             }

@@ -145,7 +145,7 @@ struct TrainTogetherStatusStrip: View {
                 while !Task.isCancelled {
                     if scenePhase == .active {
                         try? await social.refreshWorkoutLobby(sessionID: sessionID)
-                        await companion.refresh(sessionID: sessionID)
+                        await companion.refresh(sessionID: sessionID, includeChat: false)
                         if !chatLookupComplete,
                            let active = social.workoutSessions.first(where: { $0.id == sessionID }) {
                             if let source = active.invitePayload?.workout.id {
@@ -165,17 +165,22 @@ struct TrainTogetherStatusStrip: View {
                 }
             }
             .sheet(isPresented: $showingCompanion) {
-                SocialWorkoutCompanionSheet(sessionID: sessionID, progressOnly: true)
-                    .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+                if let source = sharedSourceID {
+                    NavigationStack {
+                        TrainTogetherLiveDraftRoomView(sourceWorkoutID: source, showsClose: true)
+                    }
+                    .presentationDetents([.large]).presentationDragIndicator(.visible)
+                } else {
+                    SocialWorkoutCompanionSheet(sessionID: sessionID, progressOnly: true)
+                        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+                }
             }
             .sheet(isPresented: $showingChat) {
-                if let source = sharedSourceID, let userID = social.currentUserID {
-                    ScrollView {
-                        TrainTogetherRoomChat(sourceID: source, userID: userID,
-                            partnerName: partner.displayNameSnapshot, canSend: true)
-                            .padding(16)
+                if let source = sharedSourceID {
+                    NavigationStack {
+                        TrainTogetherLiveDraftRoomView(sourceWorkoutID: source, initiallyShowsChat: true, showsClose: true)
                     }
-                    .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+                    .presentationDetents([.large]).presentationDragIndicator(.visible)
                 } else if !chatLookupComplete || sharedRoomWithdrawn {
                     VStack(spacing: 12) {
                         if !chatLookupComplete { ProgressView() }
@@ -440,7 +445,7 @@ final class SocialWorkoutCompanionStore:
         SupabaseEnvironment.client
 
     func refresh(
-        sessionID: UUID
+        sessionID: UUID, includeChat: Bool = true
     ) async {
         guard !isRefreshing else {
             return
@@ -473,9 +478,21 @@ final class SocialWorkoutCompanionStore:
                     .execute()
                     .value
 
-            async let chat:
-                [SocialWorkoutMessageRecord] =
-                client
+            async let chat: [SocialWorkoutMessageRecord]? = includeChat ? loadChat(sessionID: sessionID) : nil
+
+            let loaded = try await (states, chat)
+            guard !Task.isCancelled, client.auth.currentUser?.id == owner else { return }
+            if liveStates != loaded.0 { liveStates = loaded.0 }
+            if let chat = loaded.1, messages != chat { messages = chat }
+            if errorMessage != nil { errorMessage = nil }
+        } catch {
+            guard !Task.isCancelled, client.auth.currentUser?.id == owner else { return }
+            if errorMessage != error.localizedDescription { errorMessage = error.localizedDescription }
+        }
+    }
+
+    private func loadChat(sessionID: UUID) async throws -> [SocialWorkoutMessageRecord] {
+        try await client
                     .from(
                         "social_workout_messages"
                     )
@@ -492,16 +509,6 @@ final class SocialWorkoutCompanionStore:
                     .limit(100)
                     .execute()
                     .value
-
-            let loaded = try await (states, chat)
-            guard !Task.isCancelled, client.auth.currentUser?.id == owner else { return }
-            if liveStates != loaded.0 { liveStates = loaded.0 }
-            if messages != loaded.1 { messages = loaded.1 }
-            if errorMessage != nil { errorMessage = nil }
-        } catch {
-            guard !Task.isCancelled, client.auth.currentUser?.id == owner else { return }
-            if errorMessage != error.localizedDescription { errorMessage = error.localizedDescription }
-        }
     }
 
     func publishStrength(
