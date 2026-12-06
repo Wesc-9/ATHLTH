@@ -373,6 +373,9 @@ struct WorkoutHistoryDetailView: View {
     @State private var healthDetail = WorkoutDetail()
     @State private var healthDetailLoaded = false
     @State private var replayContext: WorkoutAIInsightContext?
+    @State private var splitsExpanded = false
+    @State private var splitsLoaded = false
+    @State private var kilometerSplits: [ATHLTHRunningResultInsights.KilometerSplit] = []
     @State private var pulseExpanded = false
     @State private var pulseLoaded = false
     @State private var pulseZones: [Double] = []
@@ -397,6 +400,9 @@ struct WorkoutHistoryDetailView: View {
                 hero
                 metricGrid
                 pulseZoneCard
+                if workout.activity == .running || workout.activity == .walking {
+                    splitsCard
+                }
 
                 // A single location rule across History, Run and Strength:
                 // venue check-in for indoor; a real saved map for outdoor GPS.
@@ -568,6 +574,54 @@ struct WorkoutHistoryDetailView: View {
                 workout: workout,
                 wasAutoPublished: activity != nil
             )
+        }
+    }
+
+    private var splitsCard: some View {
+        ATHLTHUnifiedCard {
+            DisclosureGroup(isExpanded: $splitsExpanded) {
+                if !splitsLoaded {
+                    ProgressView().frame(maxWidth: .infinity).padding()
+                } else if kilometerSplits.isEmpty {
+                    Text(ATHLTHLocalization.choose(english: "No verified kilometer splits", norwegian: "Ingen registrerte kilometertider"))
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    LazyVStack(spacing: 8) {
+                        ForEach(kilometerSplits) { split in
+                            HStack {
+                                Text("\(split.kilometer) km")
+                                Spacer()
+                                Text(durationText(split.durationSeconds) + " /km").monospacedDigit()
+                            }
+                            .font(.subheadline)
+                        }
+                    }
+                    .padding(.top, 8)
+                }
+            } label: {
+                Label(ATHLTHLocalization.choose(english: "Kilometer splits", norwegian: "Kilometertider"), systemImage: "speedometer")
+                    .font(.headline)
+            }
+        }
+        .task(id: splitsExpanded) {
+            guard splitsExpanded, !splitsLoaded else { return }
+            var splits: [ATHLTHRunningResultInsights.KilometerSplit] = []
+            if workout.isIndoor != true {
+                splits = await health.runningDistanceKilometerSplits(for: workout.id)
+                if splits.isEmpty {
+                    let detail = healthDetailLoaded ? healthDetail : await health.workoutDetail(for: workout.id)
+                    splits = ATHLTHRunningResultInsights.kilometerSplits(from: detail.route, reportedDistanceMeters: workout.distanceMeters)
+                }
+            }
+            guard !Task.isCancelled else { return }
+            if splits.isEmpty {
+                let history = ATHLTHRunningPerformanceHistory.load(userID: session.profile.userID)
+                let recorded = ATHLTHRunningPerformanceHistory.match(workoutID: workout.id, endDate: workout.endDate, duration: workout.duration, candidates: history)
+                splits = ATHLTHRunningResultInsights.kilometerSplits(from: recorded?.minutes ?? [], reportedDistanceMeters: workout.distanceMeters)
+            }
+            guard !Task.isCancelled else { return }
+            kilometerSplits = splits
+            splitsLoaded = true
         }
     }
 
@@ -932,6 +986,14 @@ struct WorkoutHistoryDetailView: View {
                 label: ATHLTHLocalization.choose(english: "Avg HR", norwegian: "Snittpuls"),
                 value: String(format: "%.0f bpm", Double(pulse))
             ))
+        }
+        if workout.activity == .strength {
+            if let count = workout.strengthExerciseCount, count > 0 {
+                metrics.append(ATHLTHWorkoutDisplayMetric(icon: "dumbbell.fill", label: ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"), value: "\(count)"))
+            }
+            if let volume = workout.strengthTotalVolumeKilograms, volume.isFinite, volume > 0 {
+                metrics.append(ATHLTHWorkoutDisplayMetric(icon: "scalemass", label: ATHLTHLocalization.choose(english: "Volume", norwegian: "Volum"), value: String(format: "%.0f kg", volume)))
+            }
         }
         return metrics
     }
