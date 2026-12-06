@@ -125,7 +125,6 @@ struct RouteDetailView: View {
     @State private var pendingRouteVisibility: ProfileVisibility?
     @State private var pendingHideSharedStart = false
     @State private var pendingHideSharedEnd = false
-    @State private var draftTags: [String] = []
     @State private var draftSurfaces: [String: Int] = [:]
     @State private var resolvedOriginalStartAddress: String?
     @State private var resolvedOriginalFinishAddress: String?
@@ -425,7 +424,7 @@ struct RouteDetailView: View {
                 AnyView(mapCard)
                 AnyView(startDirectionsCard)
                 AnyView(elevationCard)
-                AnyView(tagsAndSurfacesCard)
+                AnyView(routeSurfacesCard)
 
                 if isPublicTrail {
                     AnyView(trailIntelligenceCard)
@@ -532,8 +531,8 @@ struct RouteDetailView: View {
                         } label: {
                             Label(
                                 ATHLTHLocalization.choose(
-                                    english: "Edit tags and surface",
-                                    norwegian: "Rediger tags og underlag"
+                                    english: "Edit surface",
+                                    norwegian: "Rediger underlag"
                                 ),
                                 systemImage: "tag"
                             )
@@ -647,7 +646,6 @@ struct RouteDetailView: View {
             NavigationStack {
                 ScrollView {
                     ATHLTHRouteMetadataForm(
-                        tags: $draftTags,
                         surfacePercentages: $draftSurfaces
                     )
                 }
@@ -981,7 +979,6 @@ struct RouteDetailView: View {
     private func beginMetadataEdit() {
         guard isOwner, !isPublicTrail,
               currentRoute.sharedSourceRouteID == nil else { return }
-        draftTags = currentRoute.tags ?? []
         draftSurfaces = currentRoute.surfacePercentages ?? [:]
         showingMetadataEditor = true
     }
@@ -991,7 +988,7 @@ struct RouteDetailView: View {
               currentRoute.sharedSourceRouteID == nil else { return }
         session.updateSavedRouteMetadata(
             currentRoute.id,
-            tags: draftTags,
+            tags: currentRoute.tags ?? [],
             surfacePercentages: draftSurfaces
         )
         showingMetadataEditor = false
@@ -1331,16 +1328,16 @@ struct RouteDetailView: View {
         }
     }
 
-    private var tagsAndSurfacesCard: some View {
+    private var routeSurfacesCard: some View {
         ATHLTHCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Label(
                         ATHLTHLocalization.choose(
-                            english: "Surface and tags",
-                            norwegian: "Underlag og emneknagger"
+                            english: "Surface",
+                            norwegian: "Underlag"
                         ),
-                        systemImage: "tag"
+                        systemImage: "road.lanes"
                     )
                     .font(.headline)
                     Spacer(minLength: 4)
@@ -1435,30 +1432,7 @@ struct RouteDetailView: View {
                     .foregroundStyle(.secondary)
                 }
 
-                let tags = ATHLTHRouteDetailsPolicy.cleanedTags(currentRoute.tags ?? [])
-                if !tags.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 7) {
-                            ForEach(tags, id: \.self) { tag in
-                                Text(tag)
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(
-                                        ATHLTHTheme.accentSoft,
-                                        in: Capsule()
-                                    )
-                            }
-                        }
-                    }
-                } else if isOwner && !isPublicTrail {
-                    Text(ATHLTHLocalization.choose(
-                        english: "No tags yet. Edit the route to add them.",
-                        norwegian: "Ingen emneknagger. Rediger ruten for å legge til."
-                    ))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
+
             }
         }
     }
