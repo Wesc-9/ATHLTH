@@ -299,6 +299,11 @@ jobs:
           restore-keys: |
             swiftpm-repos-xcode27-${{ runner.os }}-${{ runner.arch }}-
 
+      - name: Audit source size and cleanup candidates
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_audit_app_size.py' -v
+          python3 scripts/audit_app_size.py --source . --output "$RUNNER_TEMP/athlth-source-size.json"
+
       - name: Generate Xcode project
         run: xcodegen generate
       # Keep the full iPhone and Watch build, but boot a compatible
@@ -367,6 +372,28 @@ jobs:
       # Upload a tarball to preserve executable permissions and framework
       # symlinks. iPad launch runs on a FRESH macOS runner, not the XCTest
       # runner that has already exercised thousands of tests and simulators.
+      - name: Measure compiled simulator app
+        if: always()
+        shell: bash
+        run: |
+          APP=$(find "$RUNNER_TEMP/ATHLTHDerivedData/Build/Products" -type d -name ATHLTH.app -path '*-iphonesimulator/ATHLTH.app' -print -quit 2>/dev/null || true)
+          if [ -n "$APP" ]; then
+            python3 scripts/audit_app_size.py --app "$APP" --output "$RUNNER_TEMP/athlth-simulator-size.json"
+          else
+            echo "::notice::No compiled simulator app available for measurement."
+          fi
+
+      - name: Preserve size and cleanup report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: athlth-size-audit
+          path: |
+            ${{ runner.temp }}/athlth-source-size.json
+            ${{ runner.temp }}/athlth-simulator-size.json
+          if-no-files-found: ignore
+          retention-days: 30
+
       - name: Summarize failed XCTest cases for phase 4–8 triage
         if: failure()
         shell: bash

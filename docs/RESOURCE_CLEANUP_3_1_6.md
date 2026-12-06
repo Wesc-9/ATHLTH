@@ -17,3 +17,7 @@ Removed private unreferenced, non-annotated helpers after checking each enclosin
 - ATHLTH/Planning/AIProgramBuilderView.swift: 4 members, 51 lines
 - Excluded the icon generator's master PNG from the application target; the generated iPhone, Watch and appearance icons remain unchanged.
 - No TestFlight trigger. Routine checks must verify the result before claiming runtime equivalence.
+
+## Automated measurement
+
+Build ATHLTH now reports exact source duplicates, private single-reference review candidates, asset names without a literal Swift reference, and import counts. These are advisory, not deletion criteria. The simulator bundle is measured separately. TestFlight reports the optimized archive categories and signed IPA size as downloadable JSON artifacts, with no signing or release-gate changes. Device-specific App Store thinning and documents/cache sizes are not inferred. Tests cover byte identity, target category separation, symlink exclusion and report-only behavior.

@@ -379,6 +379,9 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_verify_repdb_offline_archive.py' -v
           python3 scripts/verify_repdb_offline_archive.py "$RUNNER_TEMP/ATHLTH.xcarchive/Products/Applications/ATHLTH.app"
 
+      - name: Measure optimized release archive
+        run: python3 scripts/audit_app_size.py --app "$RUNNER_TEMP/ATHLTH.xcarchive/Products/Applications/ATHLTH.app" --output "$RUNNER_TEMP/athlth-release-size.json"
+
       - name: Verify archived bundle versions
         shell: bash
         run: |
@@ -618,6 +621,23 @@ jobs:
           test "$IOS_BUILD" = "$WATCH_BUILD"
           test "$IOS_VERSION" = "$WATCH_VERSION"
           test "$IOS_BUILD" -gt 1
+
+      - name: Measure signed validation IPA
+        shell: bash
+        run: |
+          IPA=$(find "$RUNNER_TEMP/validation-export" -maxdepth 1 -name '*.ipa' -print -quit)
+          test -n "$IPA"
+          python3 scripts/audit_app_size.py --ipa "$IPA" --output "$RUNNER_TEMP/athlth-ipa-size.json"
+
+      - name: Preserve release size report
+        uses: actions/upload-artifact@v4
+        with:
+          name: athlth-release-size-report
+          path: |
+            ${{ runner.temp }}/athlth-release-size.json
+            ${{ runner.temp }}/athlth-ipa-size.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Verify release capabilities and companion metadata
         shell: bash
