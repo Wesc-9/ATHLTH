@@ -1736,22 +1736,6 @@ struct ATHLTHStudioEditorialDashboardView: View {
                 )
             }
 
-            Button {
-                if hasHealth || dailyFormAssessment.hasCheckIn {
-                    showingReadinessExplanation = true
-                } else {
-                    onOpenSettings()
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(tr("Understand today's form", "Forstå dagens form"))
-                    Image(systemName: "arrow.up.right")
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(bronze)
-                .frame(minHeight: 34)
-            }
-            .buttonStyle(.plain)
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
