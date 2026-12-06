@@ -385,6 +385,7 @@ struct ExerciseLibraryView: View {
     let onSelect: ((ExerciseLibraryEntry) -> Void)?
     let onSelectCompound: (([WorkoutTemplateBlock]) -> Void)?
     let compoundInsertionPhase: WorkoutPhaseKind
+    let allowsStandaloneActivities: Bool
     let allowsEquipmentScan: Bool
     // Optional Studio presentation hook; the existing picker and phone
     // continue to use the normal detail navigation.
@@ -463,6 +464,7 @@ struct ExerciseLibraryView: View {
         allowsEquipmentScan: Bool = false,
         onInspect: ((ExerciseLibraryEntry) -> Void)? = nil,
         compoundInsertionPhase: WorkoutPhaseKind = .main,
+        allowsStandaloneActivities: Bool = true,
         onSelectCompound: (([WorkoutTemplateBlock]) -> Void)? = nil,
         onSelect: ((ExerciseLibraryEntry) -> Void)? = nil
     ) {
@@ -473,6 +475,7 @@ struct ExerciseLibraryView: View {
         self.onSelect = onSelect
         self.onSelectCompound = onSelectCompound
         self.compoundInsertionPhase = compoundInsertionPhase
+        self.allowsStandaloneActivities = allowsStandaloneActivities
         self.allowsEquipmentScan = allowsEquipmentScan
         self.onInspect = onInspect
         // Callers may still pass legacy detailed muscle names. Keep the
@@ -501,6 +504,11 @@ struct ExerciseLibraryView: View {
             equipment: selectedEquipment
         )
         .filter { entry in
+            let standaloneCardio = ATHLTHRunningLibraryExerciseAdapter.activity(named: entry.canonicalName) != nil
+            let freeStrength = entry.sourceIdentifier == "athlth-native-free-strength-training"
+            if !allowsStandaloneActivities && (standaloneCardio || freeStrength) { return false }
+            // The legacy live strength picker cannot execute cardio as a set.
+            if allowsEquipmentScan && standaloneCardio { return false }
             let sourceMatches: Bool
             switch selectedSection {
             case .library:
