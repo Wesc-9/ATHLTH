@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import SwiftUI
 import Supabase
@@ -582,6 +583,21 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .id("shared-lobby-navigation")
                     if selectedTab == .overview {
                         lobbyOverview(workout, draft: draft)
+                        if draft.isPhysical, draft.cancelledAt == nil,
+                           !live.isWithdrawn(sourceWorkoutID),
+                           matchingSession?.resolvedWorkoutPhase != .completed,
+                           matchingSession?.coordinatedStartAt == nil,
+                           let meeting = workout.meetingPoint,
+                           ATHLTHMeetingCheckInPolicy.validPoint(meeting),
+                           session.signedIn,
+                           isOwner || (invitationResponse == nil && partnerAccepted(draft)) {
+                            ATHLTHSharedWorkoutCheckInCard(
+                                sourceID: sourceWorkoutID, revision: draft.revision,
+                                meeting: meeting, userID: session.profile.userID,
+                                participants: [draft.ownerID, draft.partnerID].map { ($0, name($0)) }
+                            )
+                            .id("\(sourceWorkoutID.uuidString)-\(draft.revision)-\(session.profile.userID.uuidString)")
+                        }
                         if let active = matchingSession, active.coordinatedStartAt != nil || active.resolvedWorkoutPhase == .completed {
                             liveOverview(draft, active: active)
                         } else {
@@ -2122,5 +2138,272 @@ extension ATHLTHLobbyPaceGate {
     @MainActor static func load(_ sourceWorkoutID: UUID) async throws -> Self {
         try await SupabaseEnvironment.client.rpc("social_workout_pace_gate",
             params: Parameters(p_source_id: sourceWorkoutID)).execute().value
+    }
+}
+
+
+// Presence is optional and independent of readiness or workout recording.
+// The device coordinate never leaves Core Location / this process.
+enum ATHLTHMeetingCheckInPolicy {
+    static let radius: CLLocationDistance = 150
+    static let maximumAccuracy: CLLocationAccuracy = 65
+    static let maximumAge: TimeInterval = 30
+
+    enum Outcome: Equatable {
+        case confirmed, outside, inaccurate
+    }
+
+    static func validPoint(_ point: PlannedWorkoutMeetingPoint) -> Bool {
+        CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(
+            latitude: point.latitude, longitude: point.longitude))
+    }
+
+    static func evaluate(_ location: CLLocation, meeting: PlannedWorkoutMeetingPoint,
+                         now: Date = Date()) -> Outcome {
+        let age = now.timeIntervalSince(location.timestamp)
+        guard validPoint(meeting), CLLocationCoordinate2DIsValid(location.coordinate),
+              location.horizontalAccuracy.isFinite,
+              location.horizontalAccuracy >= 0, location.horizontalAccuracy <= maximumAccuracy,
+              age >= -5, age <= maximumAge else { return .inaccurate }
+        let distance = location.distance(from: CLLocation(latitude: meeting.latitude, longitude: meeting.longitude))
+        guard distance.isFinite else { return .inaccurate }
+        if distance + location.horizontalAccuracy <= radius { return .confirmed }
+        if distance - location.horizontalAccuracy > radius { return .outside }
+        return .inaccurate
+    }
+
+    static func message(_ outcome: Outcome) -> String {
+        switch outcome {
+        case .confirmed:
+            return ATHLTHLocalization.choose(english: "Checked in", norwegian: "Sjekket inn")
+        case .outside:
+            return ATHLTHLocalization.choose(english: "You are not close enough to the meeting point.",
+                norwegian: "Du er ikke nær nok det avtalte møtestedet.")
+        case .inaccurate:
+            return ATHLTHLocalization.choose(english: "Your location is too old or inaccurate. Enable precise location and try again.",
+                norwegian: "Posisjonen er for gammel eller unøyaktig. Tillat nøyaktig posisjon og prøv igjen.")
+        }
+    }
+}
+
+@MainActor
+final class ATHLTHMeetingLocationRequest: NSObject, ObservableObject, CLLocationManagerDelegate, @unchecked Sendable {
+    private let manager = CLLocationManager()
+    private var continuation: CheckedContinuation<CLLocation, Error>?
+    private var timeout: Task<Void, Never>?
+    private var requested = false
+
+    enum Failure: LocalizedError {
+        case denied, unavailable
+        var errorDescription: String? {
+            switch self {
+            case .denied: return ATHLTHLocalization.choose(
+                english: "Allow location while using ATHLTH in Settings to check in.",
+                norwegian: "Tillat posisjon ved bruk av ATHLTH i Innstillinger for å sjekke inn.")
+            case .unavailable: return ATHLTHLocalization.choose(
+                english: "Could not get a fresh position. Please try again.",
+                norwegian: "Kunne ikke hente en fersk posisjon. Prøv igjen.")
+            }
+        }
+    }
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+    }
+
+    func locate() async throws -> CLLocation {
+        guard continuation == nil else { throw Failure.unavailable }
+        try Task.checkCancellation()
+        return try await withCheckedThrowingContinuation { pending in
+            continuation = pending
+            requested = false
+            timeout = Task { @MainActor [weak self] in
+                do { try await Task.sleep(for: .seconds(45)) } catch { return }
+                self?.finish(.failure(Failure.unavailable))
+            }
+            advance()
+        }
+    }
+
+    func cancel() { finish(.failure(CancellationError())) }
+
+    private func advance() {
+        guard continuation != nil else { return }
+        switch manager.authorizationStatus {
+        case .notDetermined:
+            manager.requestWhenInUseAuthorization()
+        case .authorizedAlways, .authorizedWhenInUse:
+            guard !requested else { return }
+            requested = true
+            manager.requestLocation()
+        default:
+            finish(.failure(Failure.denied))
+        }
+    }
+
+    private func finish(_ result: Result<CLLocation, Error>) {
+        guard let pending = continuation else { return }
+        continuation = nil
+        requested = false
+        timeout?.cancel()
+        timeout = nil
+        manager.stopUpdatingLocation()
+        pending.resume(with: result)
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor [weak self] in self?.advance() }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        let newest = locations.max { $0.timestamp < $1.timestamp }
+        Task { @MainActor [weak self] in
+            guard let newest else { self?.finish(.failure(Failure.unavailable)); return }
+            self?.finish(.success(newest))
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor [weak self] in self?.finish(.failure(Failure.unavailable)) }
+    }
+}
+
+private struct ATHLTHSharedWorkoutCheckInRow: Decodable {
+    let userID: UUID
+    enum CodingKeys: String, CodingKey { case userID = "user_id" }
+}
+
+private struct ATHLTHSharedWorkoutCheckInWrite: Encodable {
+    let sourceWorkoutID: UUID
+    let userID: UUID
+    let revision: Int
+    enum CodingKeys: String, CodingKey {
+        case sourceWorkoutID = "source_workout_id"
+        case userID = "user_id"
+        case revision
+    }
+}
+
+struct ATHLTHSharedWorkoutCheckInCard: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var locator = ATHLTHMeetingLocationRequest()
+    @State private var checkedIn: Set<UUID> = []
+    @State private var loaded = false
+    @State private var working = false
+    @State private var message: String?
+    @State private var action: Task<Void, Never>?
+
+    let sourceID: UUID
+    let revision: Int
+    let meeting: PlannedWorkoutMeetingPoint
+    let userID: UUID
+    let participants: [(UUID, String)]
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private var authenticated: Bool {
+        SupabaseEnvironment.client.auth.currentUser?.id == userID
+    }
+
+    var body: some View {
+        ATHLTHTrainTogetherSurface(spacing: 10) {
+            HStack {
+                Label(tr("Check-in", "Innsjekking"), systemImage: "location.circle")
+                    .font(.headline).foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+                Spacer()
+                if loaded {
+                    Text("\(checkedIn.count)/\(participants.count)")
+                        .font(.caption.monospacedDigit()).foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
+                }
+            }
+            Text(tr("Check in when you arrive at the agreed meeting point.",
+                    "Sjekk inn når du er på det avtalte møtestedet."))
+                .font(.caption).foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
+            if loaded {
+                ForEach(participants.map { $0.0 }, id: \.self) { id in
+                    HStack {
+                        Text(participants.first { $0.0 == id }?.1 ?? "").font(.subheadline)
+                        Spacer()
+                        Label(checkedIn.contains(id) ? tr("Checked in", "Sjekket inn") : tr("Not checked in", "Ikke sjekket inn"),
+                              systemImage: checkedIn.contains(id) ? "checkmark.circle.fill" : "circle")
+                            .font(.caption)
+                            .foregroundStyle(checkedIn.contains(id) ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.secondary)
+                    }
+                }
+            }
+            Button {
+                guard !working, !checkedIn.contains(userID) else { return }
+                action = Task { await checkIn() }
+            } label: {
+                HStack {
+                    if working { ProgressView().tint(.white) }
+                    Label(working ? tr("Checking position…", "Kontrollerer posisjon…") :
+                          checkedIn.contains(userID) ? tr("Checked in", "Sjekket inn") : tr("Check in", "Sjekk inn"),
+                          systemImage: checkedIn.contains(userID) ? "checkmark.circle.fill" : "location.fill")
+                }.frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
+            .disabled(working || checkedIn.contains(userID) || !authenticated || !loaded)
+            if let message {
+                Text(message).font(.caption).foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
+            }
+            Text(tr("GPS is checked once. Only your check-in status is shared.",
+                    "GPS kontrolleres én gang. Kun innsjekkingsstatusen deles."))
+                .font(.caption2).foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
+        }
+        .task {
+            while !Task.isCancelled {
+                if scenePhase == .active { await refresh() }
+                do { try await Task.sleep(for: .seconds(10)) } catch { break }
+            }
+        }
+        .onDisappear { action?.cancel(); locator.cancel() }
+    }
+
+    @MainActor private func refresh() async {
+        guard authenticated else { checkedIn = []; loaded = false; return }
+        do {
+            let rows: [ATHLTHSharedWorkoutCheckInRow] = try await SupabaseEnvironment.client
+                .from("social_workout_room_checkins").select("user_id")
+                .eq("source_workout_id", value: sourceID).eq("revision", value: revision).execute().value
+            guard !Task.isCancelled, authenticated else { return }
+            checkedIn = Set(rows.map(\.userID))
+            loaded = true
+        } catch {
+            guard !Task.isCancelled, authenticated else { return }
+            if !loaded { message = tr("Check-in is temporarily unavailable.", "Innsjekking er midlertidig utilgjengelig.") }
+        }
+    }
+
+    @MainActor private func checkIn() async {
+        guard authenticated, !working, loaded, !checkedIn.contains(userID) else { return }
+        working = true
+        message = nil
+        defer { working = false }
+        do {
+            let position = try await locator.locate()
+            try Task.checkCancellation()
+            guard authenticated else { return }
+            let outcome = ATHLTHMeetingCheckInPolicy.evaluate(position, meeting: meeting)
+            guard outcome == .confirmed else { message = ATHLTHMeetingCheckInPolicy.message(outcome); return }
+            try await SupabaseEnvironment.client.from("social_workout_room_checkins")
+                .insert(ATHLTHSharedWorkoutCheckInWrite(sourceWorkoutID: sourceID, userID: userID, revision: revision))
+                .execute()
+            guard !Task.isCancelled, authenticated else { return }
+            checkedIn.insert(userID)
+            await refresh()
+        } catch is CancellationError {
+            return
+        } catch {
+            await refresh()
+            guard !Task.isCancelled, authenticated, !checkedIn.contains(userID) else { return }
+            message = (error as? ATHLTHMeetingLocationRequest.Failure)?.localizedDescription
+                ?? tr("Could not check in. Verify the invitation and try again.",
+                      "Kunne ikke sjekke inn. Kontroller invitasjonen og prøv igjen.")
+        }
     }
 }

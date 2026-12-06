@@ -1,0 +1,64 @@
+-- Voluntary GPS-confirmed check-in in a private physical Train Together room.
+-- Only the status and server timestamp are stored, never the device coordinates.
+-- Bind to the current revision so edited meeting points cannot reuse an old check-in.
+create table public.social_workout_room_checkins (
+  source_workout_id uuid not null references public.social_workout_draft_lobbies(source_workout_id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  revision integer not null check (revision > 0),
+  checked_in_at timestamptz not null default now(),
+  primary key (source_workout_id, user_id, revision)
+);
+alter table public.social_workout_room_checkins enable row level security;
+revoke all on public.social_workout_room_checkins from public, anon, authenticated;
+grant select on public.social_workout_room_checkins to authenticated;
+grant insert (source_workout_id, user_id, revision) on public.social_workout_room_checkins to authenticated;
+
+-- No guest may write or see check-ins before explicitly accepting the
+-- invitation. Use the same immutable version-3 response as the app.
+create policy room_checkins_members_read on public.social_workout_room_checkins
+for select to authenticated using (
+  exists (select 1 from public.social_workout_draft_lobbies d
+    where d.source_workout_id = social_workout_room_checkins.source_workout_id
+      and d.revision = social_workout_room_checkins.revision
+      and d.cancelled_at is null and d.participation_mode = 'physical'
+      and not private.is_blocked(case when (select auth.uid()) = d.owner_id then d.partner_id else d.owner_id end)
+      and ((select auth.uid()) = d.owner_id or (
+        (select auth.uid()) = d.partner_id and (
+          select case when pg_input_is_valid(m.attachment_payload, 'jsonb')
+            then m.attachment_payload::jsonb ->> 'decision' end
+          from public.direct_messages m
+          where m.attachment_kind = 'workout' and m.share_version = 3
+            and m.source_object_id = d.source_workout_id and m.source_owner_id = d.owner_id
+            and m.sender_id = d.partner_id and m.recipient_id = d.owner_id and m.deleted_at is null
+          order by m.created_at desc, m.id desc limit 1
+        ) = 'accepted'
+      ))
+  )
+);
+create policy room_checkins_self_insert on public.social_workout_room_checkins
+for insert to authenticated with check (
+  user_id = (select auth.uid()) and
+  exists (select 1 from public.social_workout_draft_lobbies d
+    where d.source_workout_id = social_workout_room_checkins.source_workout_id
+      and d.revision = social_workout_room_checkins.revision
+      and d.cancelled_at is null and d.participation_mode = 'physical'
+      and jsonb_typeof(d.workout_snapshot::jsonb -> 'meetingPoint' -> 'latitude') = 'number'
+      and jsonb_typeof(d.workout_snapshot::jsonb -> 'meetingPoint' -> 'longitude') = 'number'
+      and not private.is_blocked(case when (select auth.uid()) = d.owner_id then d.partner_id else d.owner_id end)
+      and ((select auth.uid()) = d.owner_id or (
+        (select auth.uid()) = d.partner_id and (
+          select case when pg_input_is_valid(m.attachment_payload, 'jsonb')
+            then m.attachment_payload::jsonb ->> 'decision' end
+          from public.direct_messages m
+          where m.attachment_kind = 'workout' and m.share_version = 3
+            and m.source_object_id = d.source_workout_id and m.source_owner_id = d.owner_id
+            and m.sender_id = d.partner_id and m.recipient_id = d.owner_id and m.deleted_at is null
+          order by m.created_at desc, m.id desc limit 1
+        ) = 'accepted'
+      ))
+      and not exists (select 1 from public.social_workout_sessions s
+        where s.creator_id = d.owner_id and lower(s.invite_payload #>> '{workout,id}') = d.source_workout_id::text
+          and (s.coordinated_start_at is not null or s.status in ('completed','cancelled')))
+  )
+);
+comment on table public.social_workout_room_checkins is 'Opt-in device-verified presence; not continuous tracking or tamper-proof GPS attestation.';

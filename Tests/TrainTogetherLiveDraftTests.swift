@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import XCTest
 @testable import ATHLTH
@@ -73,6 +74,22 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         let oldJSON = #"{"name":"Gym","address":"Testgata 1","latitude":63.4,"longitude":10.4}"#
         let legacy = try JSONDecoder().decode(PlannedWorkoutMeetingPoint.self, from: Data(oldJSON.utf8))
         XCTAssertNil(legacy.instructions)
+    }
+
+    func testMeetingCheckInRequiresFreshAccurateNearbyPosition() {
+        let now = Date()
+        let meeting = PlannedWorkoutMeetingPoint(name: "Gym", address: "Testgata 1", latitude: 63.4, longitude: 10.4)
+        func fix(_ latitude: Double, accuracy: Double, age: Double = 0) -> CLLocation {
+            CLLocation(coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: 10.4),
+                       altitude: 0, horizontalAccuracy: accuracy, verticalAccuracy: 10,
+                       timestamp: now.addingTimeInterval(-age))
+        }
+        XCTAssertEqual(ATHLTHMeetingCheckInPolicy.evaluate(fix(63.4, accuracy: 10), meeting: meeting, now: now), .confirmed)
+        XCTAssertEqual(ATHLTHMeetingCheckInPolicy.evaluate(fix(63.41, accuracy: 10), meeting: meeting, now: now), .outside)
+        XCTAssertEqual(ATHLTHMeetingCheckInPolicy.evaluate(fix(63.4, accuracy: 100), meeting: meeting, now: now), .inaccurate)
+        XCTAssertEqual(ATHLTHMeetingCheckInPolicy.evaluate(fix(63.4, accuracy: 10, age: 60), meeting: meeting, now: now), .inaccurate)
+        XCTAssertEqual(ATHLTHMeetingCheckInPolicy.evaluate(fix(63.4, accuracy: -1), meeting: meeting, now: now), .inaccurate)
+        XCTAssertEqual(ATHLTHMeetingCheckInPolicy.evaluate(fix(63.4012, accuracy: 30), meeting: meeting, now: now), .inaccurate)
     }
 
     func testBothMustApproveTheSameRevisionBeforeReady() throws {

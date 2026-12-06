@@ -14,6 +14,7 @@ struct TrainTogetherCreatorLobbyView: View {
     @State private var didLoadCaptureDevice = false
     @State private var startError: String?
     @State private var isChangingArrival = false
+    @StateObject private var arrivalLocator = ATHLTHMeetingLocationRequest()
     @State private var confirmingIndependentStart = false
     @State private var confirmingCancellation = false
     @State private var reminderInFlight: Set<UUID> = []
@@ -736,6 +737,22 @@ struct TrainTogetherCreatorLobbyView: View {
                         Task {
                             let newStatus: SocialWorkoutArrivalStatus? =
                                 selected ? nil : status
+                            if newStatus == .here,
+                               let meeting = session?.invitePayload?.workout.meetingPoint {
+                                do {
+                                    let position = try await arrivalLocator.locate()
+                                    let outcome = ATHLTHMeetingCheckInPolicy.evaluate(position, meeting: meeting)
+                                    guard outcome == .confirmed else {
+                                        startError = ATHLTHMeetingCheckInPolicy.message(outcome)
+                                        isChangingArrival = false
+                                        return
+                                    }
+                                } catch {
+                                    startError = error.localizedDescription
+                                    isChangingArrival = false
+                                    return
+                                }
+                            }
                             let didUpdate = await social.setCurrentWorkoutArrival(
                                 sessionID: sessionID, status: newStatus
                             )
@@ -749,7 +766,9 @@ struct TrainTogetherCreatorLobbyView: View {
                             isChangingArrival = false
                         }
                     } label: {
-                        Label(status.label, systemImage: status.symbol)
+                        Label(status == .here && session?.invitePayload?.workout.meetingPoint != nil
+                              ? ATHLTHLocalization.choose(english: "Check in", norwegian: "Sjekk inn")
+                              : status.label, systemImage: status.symbol)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(
                                 selected
