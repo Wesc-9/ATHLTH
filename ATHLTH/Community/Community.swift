@@ -10737,9 +10737,6 @@ struct CommunityEventCreateView: View {
         }
     }
 
-    private var eventArtworkName: String {
-        selectedCoverArtworkName
-    }
 
     private var eventActivityLabel: String {
         ATHLTHLocalization.format(

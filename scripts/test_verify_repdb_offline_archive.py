@@ -1,7 +1,11 @@
+import io
 import json
 import pathlib
 import tempfile
 import unittest
+import zipfile
+
+from prepare_repdb_offline import _prepare_archive, ORIGINAL_ARTWORK_ALIASES
 
 from verify_repdb_offline_archive import verify
 
@@ -87,3 +91,47 @@ class ArchiveArtworkTests(unittest.TestCase):
         (self.original / "machine-calf-raise-peak.webp").unlink()
         with self.assertRaisesRegex(ValueError, "Missing archived original artwork pair"):
             verify(self.app, self.source)
+
+    def test_reviewed_native_aliases_are_verified_in_final_archive(self):
+        aliases = {key: value for key, value in ORIGINAL_ARTWORK_ALIASES.items()
+                   if key != "machine-calf-raise"}
+        self.assertEqual(len(aliases), 8)
+        for i, (source_id, artwork_id) in enumerate(aliases.items()):
+            self.exercises[i]["id"] = source_id
+            for root in (self.source, self.original):
+                for position in ("start", "mid", "peak"):
+                    (root / f"{artwork_id}-{position}.webp").write_bytes(webp(position.encode()))
+        self.write_catalog()
+        self.assertEqual(verify(self.app, self.source), (400, 1, 8))
+        (self.original / "athlth-skierg-mid.webp").unlink()
+        with self.assertRaisesRegex(ValueError, "Missing archived original artwork frame"):
+            verify(self.app, self.source)
+
+    def test_builder_omits_only_covered_alias_images_and_preserves_shared_paths(self):
+        # A realistic-sized fixture with unique paths keeps the coverage guard
+        # meaningful. The snapshot JSON and exercise identity remain unchanged.
+        exercises = [
+            {"id": f"fixture-{i}", "images": {"flat": {
+                "main": f"images/flat/fixture-{i}.webp"}}}
+            for i in range(400)
+        ]
+        exercises[0]["id"] = "ski-erg"
+        exercises[1]["id"] = "sled-push"
+        exercises[2]["images"]["flat"]["main"] = exercises[1]["images"]["flat"]["main"]
+        for artwork_id in ("athlth-skierg", "athlth-sled-push"):
+            for position in ("start", "peak"):
+                (self.source / f"{artwork_id}-{position}.webp").write_bytes(webp(position.encode()))
+        payload = json.dumps({"exercises": exercises}).encode()
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("exercises.json", payload)
+            for path in {e["images"]["flat"]["main"] for e in exercises}:
+                z.writestr(path, webp())
+        raw, assets, count = _prepare_archive(archive.getvalue(), self.source)
+        self.assertEqual(raw, payload)
+        self.assertEqual(count, 400)
+        self.assertNotIn("images/flat/fixture-0.webp", assets)
+        self.assertIn("images/flat/fixture-1.webp", assets)
+        (self.source / "athlth-skierg-peak.webp").unlink()
+        _, assets, _ = _prepare_archive(archive.getvalue(), self.source)
+        self.assertIn("images/flat/fixture-0.webp", assets)

@@ -5131,22 +5131,6 @@ struct MyTrainingPlansLibraryView: View {
         )
     }
 
-    private func progressLabel(
-        _ plan: TrainingPlan,
-        progress: TrainingPlanProgressSnapshot,
-        status: TrainingPlanTimingStatus
-    ) -> String {
-        switch status {
-        case .active:
-            return "Week \(max(progress.currentWeek, 1)) of \(max(progress.totalWeeks, 1)) · \(progress.completedSessions)/\(progress.totalSessions) sessions"
-        case .completed:
-            return "\(progress.completedSessions)/\(progress.totalSessions) sessions completed"
-        case .upcoming:
-            return scheduledDateText(plan)
-        case .unscheduled:
-            return "\(progress.completedSessions)/\(progress.totalSessions) sessions"
-        }
-    }
 
     private func planSectionHeader(
         _ title: String,
@@ -5168,38 +5152,8 @@ struct MyTrainingPlansLibraryView: View {
     }
 
 
-    private func statusTitle(
-        _ status: TrainingPlanTimingStatus
-    ) -> String {
-        switch status {
-        case .active: return "ACTIVE"
-        case .upcoming: return "UPCOMING"
-        case .completed: return "COMPLETED"
-        case .unscheduled: return "UNSCHEDULED"
-        }
-    }
 
-    private func statusIcon(
-        _ status: TrainingPlanTimingStatus
-    ) -> String {
-        switch status {
-        case .active: return "play.fill"
-        case .upcoming: return "calendar.badge.clock"
-        case .completed: return "checkmark"
-        case .unscheduled: return "calendar"
-        }
-    }
 
-    private func statusTint(
-        _ status: TrainingPlanTimingStatus
-    ) -> Color {
-        switch status {
-        case .active: return ATHLTHTheme.vitality
-        case .upcoming: return ATHLTHTheme.accent
-        case .completed: return ATHLTHTheme.mutedText
-        case .unscheduled: return Color.orange
-        }
-    }
 
     private func scheduledDateText(
         _ plan: TrainingPlan

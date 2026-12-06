@@ -50,9 +50,21 @@ def _safe_image_path(value: object) -> str | None:
     return path
 
 
-# Must agree with ExerciseLibraryStore.originalArtworkPair. Only reviewed
-# byte-identical sequences share files; never merge exercise identifiers.
-ORIGINAL_ARTWORK_ALIASES = {"machine-calf-raise": "standing-calf-raise"}
+# Keep these aliases aligned with ExerciseLibraryStore.originalArtworkPair
+# and repDBArtworkPair/nativeArtworkPair. The eight native aliases are
+# already preferred at runtime, so their unused RepDB images need not
+# be embedded when the complete local pair exists. IDs never change.
+ORIGINAL_ARTWORK_ALIASES = {
+    "machine-calf-raise": "standing-calf-raise",
+    "ski-erg": "athlth-skierg",
+    "sled-push": "athlth-sled-push",
+    "rowing-machine": "athlth-rowing",
+    "wall-ball": "athlth-wall-ball",
+    "cable-curl": "athlth-native-cable-curl",
+    "chin-ups": "athlth-native-chin-up",
+    "skull-crusher": "athlth-native-skullcrusher",
+    "leg-curl": "athlth-native-leg-curl",
+}
 
 
 def _original_pair_id(source_id: str, root: pathlib.Path) -> str | None:

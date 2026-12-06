@@ -33,3 +33,12 @@ Removed only private helpers with one occurrence in their enclosing Swift source
 - ATHLTH/Studio/ATHLTHStudioPlannerView.swift: 1 private members, 100 lines
 
 Removed the remaining unreachable legacy iPad plan overview subtree (including its private duplicate drag/drop and scenario views/state; live ATHLTHStudioPlanCanvasView continues to own the active editor), retired dashboard header computations and unused Watch presentation state. Additional net source lines removed: 396. Existing public entry points, callbacks and active plan creation sheets remain identical.
+
+## Profile, competitions and offline artwork pass
+
+- ATHLTH/Challenges/ChallengeViews.swift: 13 unreferenced private members, 1046 lines removed.
+- ATHLTH/Community/Community.swift: 1 unreferenced private members, 3 lines removed.
+- ATHLTH/Profile/ProfilePerformanceViews.swift: 18 unreferenced private members, 1199 lines removed.
+- ATHLTH/Planning/TrainingLibraryHomeView.swift: 4 unreferenced private members, 46 lines removed.
+- ATHLTH/Home/HomePersonalRecentActivity.swift: 1 unreferenced private members, 138 lines removed.
+- Build-time RepDB artwork coverage now recognizes eight reviewed aliases already used by the runtime resolver. All eight have complete native WebP sequences in this snapshot. Preserve original dataset JSON, IDs, shared image paths and fallback files when the native pair is missing. Archive validation checks the chosen pair and middle frame; added tests for alias coverage and shared fallback paths. No exercises or displayable images removed. Actual exported byte savings await archive measurement.
