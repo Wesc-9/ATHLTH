@@ -290,14 +290,20 @@ enum ATHLTHMuscleRecoveryPresentation {
                          "Core", "Glutes", "Adductors", "Hip Flexors",
                          "Quads", "Hamstrings", "Calves", "Shins"]
 
+    static let readyPercent = MuscleRecoveryStatus.readyPercent
+
+    static func isReady(_ status: MuscleRecoveryStatus) -> Bool {
+        percent(status) >= readyPercent
+    }
+
     static func percent(_ status: MuscleRecoveryStatus) -> Int {
         Int((status.readinessScore * 100).rounded())
     }
 
     static func tint(_ percent: Int) -> Color {
         switch percent {
-        case 90...: return Color(red: 0.68, green: 0.53, blue: 0.34)
-        case 70..<90: return Color(red: 0.78, green: 0.64, blue: 0.40)
+        case readyPercent...: return Color(red: 0.68, green: 0.53, blue: 0.34)
+        case 70..<readyPercent: return Color(red: 0.78, green: 0.64, blue: 0.40)
         case 40..<70: return Color(red: 0.86, green: 0.52, blue: 0.22)
         default: return Color(red: 0.79, green: 0.29, blue: 0.26)
         }
@@ -333,8 +339,8 @@ struct ATHLTHInsightsMuscleCard: View {
             let rhs = ATHLTHMuscleRecoveryPresentation.percent($1)
             return lhs == rhs ? $0.muscleGroup < $1.muscleGroup : lhs > rhs
         }
-        let ready = Array(ranked.filter { ATHLTHMuscleRecoveryPresentation.percent($0) >= 90 }.prefix(2))
-        let rest = Array(ranked.reversed().filter { ATHLTHMuscleRecoveryPresentation.percent($0) < 90 }.prefix(2))
+        let ready = Array(ranked.filter { ATHLTHMuscleRecoveryPresentation.isReady($0) }.prefix(2))
+        let rest = Array(ranked.reversed().filter { !ATHLTHMuscleRecoveryPresentation.isReady($0) }.prefix(2))
         let byGroup = Dictionary(statuses.map { ($0.muscleGroup, $0) }, uniquingKeysWith: { first, _ in first })
         var tints: [StrengthMuscleRegion: Color] = [:]
         for status in ranked {
@@ -390,8 +396,8 @@ struct ATHLTHInsightsMuscleCard: View {
             .background(ATHLTHInsightsStyle.canvas, in: RoundedRectangle(cornerRadius: 15))
 
             Text(ATHLTHLocalization.choose(
-                english: "Estimated recovery from the last 14 days of recorded training and check-ins. 100% means no remaining estimated load, not a guarantee that training is safe. Unknown groups remain neutral.",
-                norwegian: "Estimert restitusjon fra de siste 14 dagenes registrerte trening og innsjekk. 100 % betyr ingen gjenværende estimert belastning, ikke en garanti for at trening er trygg. Ukjente grupper er nøytrale."
+                english: "Estimated recovery from the last 14 days of recorded training and check-ins. 100% means no remaining estimated load, not a guarantee that training is safe. A dash means missing muscle-specific evidence, not zero recovery.",
+                norwegian: "Estimert restitusjon fra de siste 14 dagenes registrerte trening og innsjekk. 100 % betyr ingen gjenværende estimert belastning, ikke en garanti for at trening er trygg. En strek betyr manglende muskelspesifikke data, ikke null restitusjon."
             ))
             .font(.caption2).foregroundStyle(ATHLTHInsightsStyle.muted)
             .fixedSize(horizontal: false, vertical: true)
@@ -433,7 +439,7 @@ struct ATHLTHInsightsMuscleCard: View {
     }
 
     @ViewBuilder private var legend: some View {
-        legendItem(90, ATHLTHLocalization.choose(english: "Ready", norwegian: "Klar"))
+        legendItem(ATHLTHMuscleRecoveryPresentation.readyPercent, ATHLTHLocalization.choose(english: "Ready", norwegian: "Klar"))
         legendItem(70, ATHLTHLocalization.choose(english: "Light", norwegian: "Lett"))
         legendItem(40, ATHLTHLocalization.choose(english: "Moderate", norwegian: "Moderat"))
         legendItem(0, ATHLTHLocalization.choose(english: "High load", norwegian: "Høy belastning"))

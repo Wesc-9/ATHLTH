@@ -225,6 +225,42 @@ final class MuscleRecoveryMinuteWeightingTests: XCTestCase {
         XCTAssertTrue(statuses.contains { $0.muscleGroup == "Calves" && $0.runningMinutes == 45 })
     }
 
+    func testOldRunDoesNotBecomeNewLoadAfterShortWalk() {
+        let now = Date()
+        let oldRun = RecoveryMovementSession(endedAt: now.addingTimeInterval(-5 * 86400),
+                                             runningMinutes: 180, walkingMinutes: 0)
+        let shortWalk = RecoveryMovementSession(endedAt: now, runningMinutes: 0, walkingMinutes: 10)
+        let summary = RecoveryTrainingLoadSummary(acuteMinutes: 190, chronicWeeklyAverageMinutes: 120,
+                                                 muscleMovementSessions: [oldRun, shortWalk])
+        let calves = MuscleRecoveryEngine.statuses(history: [], sorenessRatings: [:], activityLoad: summary)
+            .first { $0.muscleGroup == "Calves" }
+        XCTAssertEqual(calves?.runningMinutes, 180)
+        XCTAssertEqual(calves?.readinessScore ?? 0, 1, accuracy: 0.001)
+    }
+
+    func testIndependentDosesDecayAndOverlap() {
+        let now = Date()
+        let doses = [
+            MuscleRecoveryDose(endedAt: now.addingTimeInterval(-48 * 3600), load: 0.9, recoveryHours: 24),
+            MuscleRecoveryDose(endedAt: now.addingTimeInterval(-12 * 3600), load: 0.6, recoveryHours: 24),
+            MuscleRecoveryDose(endedAt: now, load: 0.2, recoveryHours: 8)
+        ]
+        let status = MuscleRecoveryStatus(muscleGroup: "Quads", lastTrainedAt: now,
+                                          completedSets: 10, estimatedRecoveryHours: 24,
+                                          soreness: .none, recoveryDoses: doses)
+        XCTAssertEqual(status.currentLoadScore(at: now), 0.44, accuracy: 0.001)
+        XCTAssertEqual(status.currentLoadScore(at: now.addingTimeInterval(24 * 3600)), 0, accuracy: 0.001)
+    }
+
+    func testEightyNinePercentIsReadyInInsights() {
+        let now = Date()
+        let status = MuscleRecoveryStatus(muscleGroup: "Core", lastTrainedAt: now, completedSets: 0,
+                                          estimatedRecoveryHours: 24, soreness: .none,
+                                          recoveryDoses: [MuscleRecoveryDose(endedAt: now, load: 0.11, recoveryHours: 24)])
+        XCTAssertEqual(ATHLTHMuscleRecoveryPresentation.percent(status), 89)
+        XCTAssertTrue(ATHLTHMuscleRecoveryPresentation.isReady(status))
+    }
+
     func testNoTrainingOrSorenessDoesNotInventReadiness() {
         XCTAssertTrue(MuscleRecoveryEngine.statuses(history: [], sorenessRatings: [:]).isEmpty)
     }

@@ -49,6 +49,12 @@ struct RecoveryTrendDay: Identifiable, Equatable {
     let trainingMinutes: Double
 }
 
+struct RecoveryMovementSession: Equatable, Hashable, Sendable {
+    let endedAt: Date
+    let runningMinutes: Double
+    let walkingMinutes: Double
+}
+
 struct RecoveryTrainingLoadSummary: Equatable, Hashable, Sendable {
     let acuteMinutes: Double
     let chronicWeeklyAverageMinutes: Double?
@@ -63,6 +69,7 @@ struct RecoveryTrainingLoadSummary: Equatable, Hashable, Sendable {
     let muscleWalkingMinutes: Double?
     let muscleLatestRunningAt: Date?
     let muscleLatestWalkingAt: Date?
+    let muscleMovementSessions: [RecoveryMovementSession]?
 
     init(
         acuteMinutes: Double,
@@ -77,7 +84,8 @@ struct RecoveryTrainingLoadSummary: Equatable, Hashable, Sendable {
         muscleRunningMinutes: Double? = nil,
         muscleWalkingMinutes: Double? = nil,
         muscleLatestRunningAt: Date? = nil,
-        muscleLatestWalkingAt: Date? = nil
+        muscleLatestWalkingAt: Date? = nil,
+        muscleMovementSessions: [RecoveryMovementSession]? = nil
     ) {
         self.acuteMinutes = acuteMinutes
         self.chronicWeeklyAverageMinutes = chronicWeeklyAverageMinutes
@@ -92,6 +100,7 @@ struct RecoveryTrainingLoadSummary: Equatable, Hashable, Sendable {
         self.muscleWalkingMinutes = muscleWalkingMinutes
         self.muscleLatestRunningAt = muscleLatestRunningAt
         self.muscleLatestWalkingAt = muscleLatestWalkingAt
+        self.muscleMovementSessions = muscleMovementSessions
     }
 
     var ratio: Double? {
@@ -435,7 +444,21 @@ final class RecoverySorenessStore: ObservableObject {
     }
 }
 
+/// A dated estimate of remaining load, not a physiological measurement.
+struct MuscleRecoveryDose: Equatable {
+    let endedAt: Date
+    let load: Double
+    let recoveryHours: Double
+
+    func remainingLoad(at now: Date) -> Double {
+        let elapsed = max(now.timeIntervalSince(endedAt) / 3600, 0)
+        return min(max(load, 0), 1) * max(1 - elapsed / max(recoveryHours, 1), 0)
+    }
+}
+
 struct MuscleRecoveryStatus: Identifiable, Equatable {
+    static let readyPercent = 80
+    let recoveryDoses: [MuscleRecoveryDose]?
     var id: String { muscleGroup }
 
     let muscleGroup: String
@@ -463,7 +486,8 @@ struct MuscleRecoveryStatus: Identifiable, Equatable {
         baselineWeeklyStrengthSets: Double? = nil,
         baselineWeeklyStrengthMinutes: Double? = nil,
         chronicWeeklyTrainingMinutes: Double? = nil,
-        acuteToChronicRatio: Double? = nil
+        acuteToChronicRatio: Double? = nil,
+        recoveryDoses: [MuscleRecoveryDose]? = nil
     ) {
         self.muscleGroup = muscleGroup
         self.lastTrainedAt = lastTrainedAt
@@ -477,6 +501,7 @@ struct MuscleRecoveryStatus: Identifiable, Equatable {
         self.baselineWeeklyStrengthMinutes = baselineWeeklyStrengthMinutes
         self.chronicWeeklyTrainingMinutes = chronicWeeklyTrainingMinutes
         self.acuteToChronicRatio = acuteToChronicRatio
+        self.recoveryDoses = recoveryDoses
     }
 
     var progress: Double {
@@ -599,14 +624,22 @@ struct MuscleRecoveryStatus: Identifiable, Equatable {
     /// can still keep an area elevated, but normal low-volume training stays
     /// green or neutral.
     var currentLoadScore: Double {
-        let remainingLoad =
-            max(
-                1 - progress,
-                0
-            )
-        var score =
-            loadScore *
-            remainingLoad
+        currentLoadScore(at: Date())
+    }
+
+    func currentLoadScore(at now: Date) -> Double {
+        var score: Double
+        if let recoveryDoses {
+            // New workouts never reset older workouts' clocks.
+            score = 1 - recoveryDoses.reduce(1.0) {
+                $0 * (1 - $1.remainingLoad(at: now))
+            }
+        } else {
+            let remaining = lastTrainedAt.map {
+                max(1 - max(now.timeIntervalSince($0) / 3600, 0) / max(estimatedRecoveryHours, 1), 0)
+            } ?? 0
+            score = loadScore * remaining
+        }
 
         let sorenessFloor: Double
         switch soreness {
@@ -885,6 +918,40 @@ enum MuscleRecoveryEngine {
             var strengthMinutes: Double = 0
             var runningMinutes: Double = 0
             var walkingMinutes: Double = 0
+            var doses: [MuscleRecoveryDose] = []
+        }
+
+        func dose(group: String, date: Date, sets: Int = 0,
+                  strength: Double = 0, run: Double = 0, walk: Double = 0) -> MuscleRecoveryDose {
+            let strengthHours: Double
+            switch max(strength, Double(sets) * 3.5) {
+            case 0: strengthHours = 0
+            case ..<10: strengthHours = 8
+            case ..<30: strengthHours = 18
+            case ..<60: strengthHours = 30
+            case ..<90: strengthHours = 42
+            default: strengthHours = 54
+            }
+            let movementHours: Double
+            switch run + walk * 0.5 {
+            case 0: movementHours = 0
+            case ..<15: movementHours = 8
+            case ..<35: movementHours = 16
+            case ..<75: movementHours = 28
+            case ..<140: movementHours = 40
+            default: movementHours = 52
+            }
+            let hours = max(max(strengthHours, movementHours), 1)
+            let estimate = MuscleRecoveryStatus(
+                muscleGroup: group, lastTrainedAt: date, completedSets: sets,
+                strengthMinutes: strength, runningMinutes: run, walkingMinutes: walk * 0.5,
+                estimatedRecoveryHours: hours, soreness: .none,
+                baselineWeeklyStrengthSets: baselineWeeklyStrengthSets[group],
+                baselineWeeklyStrengthMinutes: baselineWeeklyStrengthMinutes[group],
+                chronicWeeklyTrainingMinutes: activityLoad.chronicWeeklyAverageMinutes,
+                acuteToChronicRatio: activityLoad.ratio
+            )
+            return MuscleRecoveryDose(endedAt: date, load: estimate.loadScore, recoveryHours: hours)
         }
 
         var values: [String: Accumulator] = [:]
@@ -897,26 +964,18 @@ enum MuscleRecoveryEngine {
                 workout.endedAt ??
                 workout.startedAt
 
-            for contribution in
-                contributions(for: workout) {
-                var item =
-                    values[contribution.group] ??
-                    Accumulator()
-
-                item.completedSets +=
-                    contribution.completedSets
-                item.strengthMinutes +=
-                    contribution.minutes
-
-                if item.lastTrainedAt.map({
-                    workoutDate > $0
-                }) ?? true {
-                    item.lastTrainedAt =
-                        workoutDate
+            let grouped = Dictionary(grouping: contributions(for: workout), by: \.group)
+            for (group, contributions) in grouped {
+                let sets = contributions.reduce(0) { $0 + $1.completedSets }
+                let minutes = contributions.reduce(0.0) { $0 + $1.minutes }
+                var item = values[group] ?? Accumulator()
+                item.completedSets += sets
+                item.strengthMinutes += minutes
+                item.doses.append(dose(group: group, date: workoutDate, sets: sets, strength: minutes))
+                if item.lastTrainedAt.map({ workoutDate > $0 }) ?? true {
+                    item.lastTrainedAt = workoutDate
                 }
-
-                values[contribution.group] =
-                    item
+                values[group] = item
             }
         }
 
@@ -940,68 +999,46 @@ enum MuscleRecoveryEngine {
             item.walkingMinutes +=
                 walkingMinutes
 
-            if let date,
-               item.lastTrainedAt.map({
-                   date > $0
-               }) ?? true {
-                item.lastTrainedAt =
-                    date
+            if let date, date <= now, date >= cutoff {
+                item.doses.append(dose(group: group, date: date, run: runningMinutes, walk: walkingMinutes))
+                if item.lastTrainedAt.map({ date > $0 }) ?? true {
+                    item.lastTrainedAt = date
+                }
             }
-
-            values[group] =
-                item
+            values[group] = item
         }
 
-        let run =
-            (activityLoad.muscleRunningMinutes ?? activityLoad.runningMinutes)
-        let walk =
-            (activityLoad.muscleWalkingMinutes ?? activityLoad.walkingMinutes)
-
-        addMovement(
-            group: "Quads",
-            runningMinutes: run,
-            walkingMinutes: walk * 0.48,
-            date: maxDate(
-                (activityLoad.muscleLatestRunningAt ?? activityLoad.latestRunningAt),
-                (activityLoad.muscleLatestWalkingAt ?? activityLoad.latestWalkingAt)
-            )
-        )
-        addMovement(
-            group: "Calves",
-            runningMinutes: run,
-            walkingMinutes: walk * 0.58,
-            date: maxDate(
-                (activityLoad.muscleLatestRunningAt ?? activityLoad.latestRunningAt),
-                (activityLoad.muscleLatestWalkingAt ?? activityLoad.latestWalkingAt)
-            )
-        )
-        addMovement(
-            group: "Hamstrings",
-            runningMinutes: run * 0.82,
-            walkingMinutes: walk * 0.28,
-            date: maxDate(
-                (activityLoad.muscleLatestRunningAt ?? activityLoad.latestRunningAt),
-                (activityLoad.muscleLatestWalkingAt ?? activityLoad.latestWalkingAt)
-            )
-        )
-        addMovement(
-            group: "Glutes",
-            runningMinutes: run * 0.88,
-            walkingMinutes: walk * 0.42,
-            date: maxDate(
-                (activityLoad.muscleLatestRunningAt ?? activityLoad.latestRunningAt),
-                (activityLoad.muscleLatestWalkingAt ?? activityLoad.latestWalkingAt)
-            )
-        )
-        addMovement(
-            group: "Core",
-            runningMinutes: run * 0.34,
-            walkingMinutes: walk * 0.16,
-            date: maxDate(
-                (activityLoad.muscleLatestRunningAt ?? activityLoad.latestRunningAt),
-                (activityLoad.muscleLatestWalkingAt ?? activityLoad.latestWalkingAt)
-            )
-        )
+        // HealthKit workouts are independently dated. Legacy aggregate inputs
+        // retain separate clocks for running and walking when dates exist.
+        let movementSessions: [RecoveryMovementSession]
+        if let sessions = activityLoad.muscleMovementSessions {
+            movementSessions = sessions
+        } else {
+            var fallback: [RecoveryMovementSession] = []
+            if let date = activityLoad.muscleLatestRunningAt ?? activityLoad.latestRunningAt {
+                fallback.append(RecoveryMovementSession(
+                    endedAt: date, runningMinutes: activityLoad.muscleRunningMinutes ?? activityLoad.runningMinutes,
+                    walkingMinutes: 0))
+            }
+            if let date = activityLoad.muscleLatestWalkingAt ?? activityLoad.latestWalkingAt {
+                fallback.append(RecoveryMovementSession(
+                    endedAt: date, runningMinutes: 0,
+                    walkingMinutes: activityLoad.muscleWalkingMinutes ?? activityLoad.walkingMinutes))
+            }
+            movementSessions = fallback
+        }
+        for session in movementSessions where session.endedAt >= cutoff && session.endedAt <= now {
+            let run = max(session.runningMinutes, 0)
+            let walk = max(session.walkingMinutes, 0)
+            for (group, runWeight, walkWeight) in [
+                ("Quads", 1.0, 0.48), ("Calves", 1.0, 0.58),
+                ("Hamstrings", 0.82, 0.28), ("Glutes", 0.88, 0.42),
+                ("Core", 0.34, 0.16)
+            ] {
+                addMovement(group: group, runningMinutes: run * runWeight,
+                            walkingMinutes: walk * walkWeight, date: session.endedAt)
+            }
+        }
 
         let allGroups =
             Set(values.keys)
@@ -1017,59 +1054,7 @@ enum MuscleRecoveryEngine {
                 let sorenessLevel =
                     sorenessRatings[group] ?? .none
 
-                let strengthDoseMinutes =
-                    max(
-                        item.strengthMinutes,
-                        Double(item.completedSets) *
-                            3.5
-                    )
-                let strengthRecoveryHours:
-                    Double
-                switch strengthDoseMinutes {
-                case 0:
-                    strengthRecoveryHours = 0
-                case 0..<10:
-                    strengthRecoveryHours = 8
-                case 10..<30:
-                    strengthRecoveryHours = 18
-                case 30..<60:
-                    strengthRecoveryHours = 30
-                case 60..<90:
-                    strengthRecoveryHours = 42
-                default:
-                    strengthRecoveryHours = 54
-                }
-
-                let movementMinutes =
-                    item.runningMinutes +
-                    item.walkingMinutes
-                let movementRecoveryHours:
-                    Double
-                switch movementMinutes {
-                case 0:
-                    movementRecoveryHours = 0
-                case 0..<15:
-                    movementRecoveryHours = 8
-                case 15..<35:
-                    movementRecoveryHours = 16
-                case 35..<75:
-                    movementRecoveryHours = 28
-                case 75..<140:
-                    movementRecoveryHours = 40
-                default:
-                    movementRecoveryHours = 52
-                }
-
-                var baseRecoveryHours =
-                    max(
-                        strengthRecoveryHours,
-                        movementRecoveryHours
-                    )
-
-                if baseRecoveryHours == 0 &&
-                    sorenessLevel != .none {
-                    baseRecoveryHours = 12
-                }
+                let baseRecoveryHours = item.doses.map(\.recoveryHours).max() ?? (sorenessLevel == .none ? 0 : 12)
 
                 let sorenessAdjustment:
                     Double
@@ -1116,7 +1101,8 @@ enum MuscleRecoveryEngine {
                         activityLoad
                             .chronicWeeklyAverageMinutes,
                     acuteToChronicRatio:
-                        activityLoad.ratio
+                        activityLoad.ratio,
+                    recoveryDoses: item.doses
                 )
             }
             .sorted { lhs, rhs in

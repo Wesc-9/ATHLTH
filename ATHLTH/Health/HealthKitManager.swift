@@ -2792,7 +2792,14 @@ final class HealthKitManager: ObservableObject {
                 muscleRunningMinutes: muscleRuns.reduce(0) { $0 + max($1.duration / 60, 0) },
                 muscleWalkingMinutes: muscleWalks.reduce(0) { $0 + max($1.duration / 60, 0) },
                 muscleLatestRunningAt: muscleRuns.map(\.endDate).max(),
-                muscleLatestWalkingAt: muscleWalks.map(\.endDate).max()
+                muscleLatestWalkingAt: muscleWalks.map(\.endDate).max(),
+                muscleMovementSessions: muscleRuns.map {
+                    RecoveryMovementSession(endedAt: $0.endDate,
+                        runningMinutes: max($0.duration / 60, 0), walkingMinutes: 0)
+                } + muscleWalks.map {
+                    RecoveryMovementSession(endedAt: $0.endDate,
+                        runningMinutes: 0, walkingMinutes: max($0.duration / 60, 0))
+                }
             )
         )
 
