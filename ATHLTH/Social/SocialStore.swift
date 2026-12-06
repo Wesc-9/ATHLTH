@@ -1561,12 +1561,6 @@ final class SocialStore: ObservableObject {
             guard currentUserID == request.ownerID, !Task.isCancelled, draftStore.errorMessage == nil,
                   !draftStore.isWithdrawn(request.sourceWorkoutID) else { return .unavailable(request) }
             let draft = draftStore.draft
-            if let draft {
-                guard draft.bothApproved,
-                      (try? await ATHLTHLobbyPaceGate.load(request.sourceWorkoutID)) == .ready else {
-                    return .unavailable(request, phase: .needsApproval)
-                }
-            }
             guard currentUserID == request.ownerID, !Task.isCancelled else { return .unavailable(request) }
             var match = workoutSessions.filter {
                 $0.status == .active && $0.invitePayload?.workout.id == request.sourceWorkoutID
@@ -1578,6 +1572,18 @@ final class SocialStore: ObservableObject {
                 }.max(by: { $0.createdAt < $1.createdAt })
             }
             guard currentUserID == request.ownerID, !Task.isCancelled else { return .unavailable(request) }
+            if let draft {
+                // Only an explicit existing independent room can relax the
+                // partner-approval requirement for the organizer. Watch must
+                // not silently open such a room from a Ready tap.
+                let earlyHost = draft.ownerID == request.ownerID && draft.ownerApproved &&
+                    draft.cancelledAt == nil && draft.proposedStart == nil &&
+                    match?.creatorID == request.ownerID && match?.invitePayload?.startIndependently == true
+                guard (draft.bothApproved || earlyHost),
+                      (try? await ATHLTHLobbyPaceGate.load(request.sourceWorkoutID)) == .ready else {
+                    return .unavailable(request, phase: .needsApproval)
+                }
+            }
             if match == nil {
                 guard let draft, let approved = draft.workout,
                       draft.ownerID == request.ownerID || draft.partnerID == request.ownerID else {
@@ -2212,12 +2218,22 @@ final class SocialStore: ObservableObject {
 
         let store = TrainTogetherLiveDraftStore()
         await store.refresh(sourceID)
+        // Refresh the exact room before relaxing the approval rule for
+        // an independently starting organizer on another device.
+        if let lobbyID { try await refreshWorkoutLobby(sessionID: lobbyID, promoteToActive: false) }
         guard currentUserID == ownerID, !Task.isCancelled, store.errorMessage == nil,
               !store.isWithdrawn(sourceID), let draft = store.draft,
               draft.ownerID == ownerID || draft.partnerID == ownerID,
-              draft.bothApproved, let approved = store.workout,
+              let approved = store.workout,
               approved.kind == workout.kind,
               try await ATHLTHLobbyPaceGate.load(sourceID) == .ready else { throw rejection() }
+        let earlyHost = draft.ownerID == ownerID && draft.ownerApproved &&
+            draft.cancelledAt == nil && draft.proposedStart == nil &&
+            lobbyID.flatMap { id in workoutSessions.first(where: {
+                $0.id == id && $0.creatorID == ownerID && $0.status == .active &&
+                $0.invitePayload?.workout.id == sourceID && $0.invitePayload?.startIndependently == true
+            }) } != nil
+        guard draft.bothApproved || earlyHost else { throw rejection() }
 
         // Use the approved recipe, with this device's original local session
         // ID and private settings. Personal pace is resolved only on this phone.

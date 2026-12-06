@@ -4011,6 +4011,10 @@ struct WorkoutInviteLaunchSheet: View {
                             copiedWorkout
                         )
                         devicePicker
+                        Label(ATHLTHLocalization.choose(
+                            english: "Recorded duration, distance and exercise count are shared only with accepted workout participants.",
+                            norwegian: "Registrert tid, distanse og antall øvelser deles kun med godkjente deltakere."),
+                            systemImage: "lock.shield").font(.caption).foregroundStyle(.secondary)
 
                         if let draft = sharedDraft.draft, draft.isPhysical, draft.cancelledAt == nil,
                            ownParticipant?.state == .accepted, ownParticipant?.workoutStartedAt == nil,

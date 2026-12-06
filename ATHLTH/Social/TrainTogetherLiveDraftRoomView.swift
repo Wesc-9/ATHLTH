@@ -601,6 +601,12 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .id("shared-lobby-navigation")
                     if selectedTab == .overview {
                         lobbyOverview(workout, draft: draft)
+                        if matchingSession?.resolvedWorkoutPhase != .completed {
+                            Label(tr("Only recorded duration, distance and exercise count are shared with accepted participants in the recap. Heart rate and routes are not included in the result.",
+                                     "Kun registrert tid, distanse og antall øvelser deles med godkjente deltakere i sammendraget. Puls og GPS-spor inngår ikke i sluttresultatet."),
+                                  systemImage: "lock.shield")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         if draft.isPhysical, draft.cancelledAt == nil,
                            !live.isWithdrawn(sourceWorkoutID),
                            matchingSession?.resolvedWorkoutPhase != .completed,
@@ -929,6 +935,11 @@ struct TrainTogetherLiveDraftRoomView: View {
                 }
             } else {
                 Task { await updateRoomPresence("away") }
+            }
+        }
+        .onChange(of: matchingSession?.resolvedWorkoutPhase) { _, phase in
+            if phase == .completed && selectedTab == .overview {
+                selectedTab = .recap
             }
         }
         .onChange(of: session.profile.userID) { _, _ in dismiss() }

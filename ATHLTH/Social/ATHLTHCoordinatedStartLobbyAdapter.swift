@@ -698,6 +698,11 @@ struct TrainTogetherCreatorLobbyView: View {
                         .foregroundStyle(.red)
                 }
 
+                Label(ATHLTHLocalization.choose(
+                    english: "Completed duration, distance and exercise count are visible only to accepted participants.",
+                    norwegian: "Registrert tid, distanse og antall øvelser er bare synlig for godkjente deltakere."),
+                    systemImage: "lock.shield").font(.caption).foregroundStyle(.secondary)
+
                 Text(ATHLTHLocalization.choose(
                     english: "Nothing starts while you wait. Close the lobby whenever you want and train something else normally. This invitation stays planned.",
                     norwegian: "Ingenting starter mens du venter. Du kan lukke lobbyen og trene noe annet som vanlig. Invitasjonen forblir planlagt."
