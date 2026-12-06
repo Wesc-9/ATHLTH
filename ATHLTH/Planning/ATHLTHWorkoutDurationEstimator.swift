@@ -33,6 +33,40 @@ enum ATHLTHWorkoutDurationEstimator {
         return max(Int(ceil(seconds / 300)) * 5, 5)
     }
 
+    /// Free walking is an executable step, but it has no planned duration.
+    /// Only exclude ordinary open walking, never a timed group or recovery.
+    static func isOpenWalking(_ block: WorkoutTemplateBlock) -> Bool {
+        block.kind == .run && block.cardioActivity == .walking &&
+            !block.isRestOrActiveRecovery &&
+            block.groupID == nil && block.executionGroupID == nil &&
+            block.durationSeconds == nil && block.distanceMeters == nil
+    }
+
+    static func hasOpenWalking(in blocks: [WorkoutTemplateBlock]) -> Bool {
+        blocks.contains(where: isOpenWalking)
+    }
+
+    /// Known subtotal for the planner, not a prediction of the whole session.
+    /// A free-walking-only recipe still returns nil rather than zero minutes.
+    static func knownPreviewSeconds(
+        for blocks: [WorkoutTemplateBlock],
+        defaultActivity: WorkoutCardioActivity = .running
+    ) -> TimeInterval? {
+        previewSeconds(for: blocks.filter { !isOpenWalking($0) },
+                       defaultActivity: defaultActivity)
+    }
+
+    static func knownPreviewMinutes(
+        for blocks: [WorkoutTemplateBlock],
+        defaultActivity: WorkoutCardioActivity = .running
+    ) -> Int? {
+        guard hasOpenWalking(in: blocks) else {
+            return previewMinutes(for: blocks, defaultActivity: defaultActivity)
+        }
+        return knownPreviewSeconds(for: blocks, defaultActivity: defaultActivity)
+            .map { max(1, Int(ceil($0 / 60))) }
+    }
+
     /// Precise seconds for the editor. Scheduling may still round to five
     /// minutes, but a 28:30 workout must never be presented as 30:00.
     static func previewSeconds(
