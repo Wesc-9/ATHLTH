@@ -2,7 +2,6 @@ import SwiftUI
 
 /// One exercise on the main timeline, with optional directly editable sets.
 struct ATHLTHStrengthGroupRow: View {
-    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     @Binding var block: WorkoutTemplateBlock
     let canMoveUp: Bool
     let canMoveDown: Bool
@@ -12,20 +11,7 @@ struct ATHLTHStrengthGroupRow: View {
     let onMoveToPhase: (WorkoutPhaseKind) -> Void
     let onReorderMove: (CGPoint) -> Void
     let onReorderEnd: () -> Void
-
-    private var reorderGesture: some Gesture {
-        LongPressGesture(minimumDuration: 0.28)
-            .sequenced(before: DragGesture(
-                minimumDistance: 0,
-                coordinateSpace: .named("athlthWorkoutStudio")
-            ))
-            .onChanged { phase in
-                if case .second(true, let drag?) = phase {
-                    onReorderMove(drag.location)
-                }
-            }
-            .onEnded { _ in onReorderEnd() }
-    }
+    var position = 1
 
     @State private var expanded = false
     @State private var editingSet: SetSelection?
@@ -33,8 +19,6 @@ struct ATHLTHStrengthGroupRow: View {
     private struct SetSelection: Identifiable {
         let id: Int
     }
-    private var ink: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink }
-    private var bronze: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze }
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -107,7 +91,8 @@ struct ATHLTHStrengthGroupRow: View {
             onReorderMove: { _ in }, onReorderEnd: {},
             allowsStructuralEditing: false,
             titleOverride: ATHLTHWorkoutNameSuggestion.displayStepTitle(block) + " · \(index + 1)/\(setCount)",
-            targetSummaryOverride: setSummary(at: index)
+            targetSummaryOverride: setSummary(at: index),
+            showsExerciseArtwork: false
         )
     }
 
@@ -159,113 +144,24 @@ struct ATHLTHStrengthGroupRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 7) {
-                Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(ink.opacity(0.31))
-                    .frame(width: 21, height: 44)
-                    .contentShape(Rectangle())
-                    .gesture(reorderGesture)
-                    .accessibilityLabel(tr(
-                        "Drag to move exercise",
-                        "Dra for å flytte øvelsen"
-                    ))
-                    .accessibilityAction(
-                        named: Text(tr("Move up", "Flytt opp"))
-                    ) {
-                        if canMoveUp { onMoveBy(-1) }
-                    }
-                    .accessibilityAction(
-                        named: Text(tr("Move down", "Flytt ned"))
-                    ) {
-                        if canMoveDown { onMoveBy(1) }
-                    }
-
-                Image(systemName: "dumbbell.fill")
-                    .font(.system(size: 15))
-                    .foregroundStyle(bronze)
-                    .frame(width: 35, height: 35)
-                    .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface), in: Circle())
-
-                Button(action: onEdit) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(ATHLTHWorkoutNameSuggestion.displayStepTitle(block))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(ink)
-                            .lineLimit(1)
-                        Text("\(setCount) " + tr("sets", "sett") +
-                             (block.restBetweenSetsSeconds.map {
-                                " · \(Int($0)) " + tr("sec rest", "sek pause")
-                             } ?? ""))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint(tr(
-                    "Edit all exercise targets", "Rediger mål for hele øvelsen"
-                ))
-
-                Button {
+        VStack(alignment: .leading, spacing: 3) {
+            ATHLTHPlannedWorkoutStepRow(
+                block: block,
+                position: position,
+                canMoveUp: canMoveUp,
+                canMoveDown: canMoveDown,
+                onEdit: onEdit,
+                onDelete: onDelete,
+                onMoveBy: onMoveBy,
+                onMoveToPhase: onMoveToPhase,
+                onReorderMove: onReorderMove,
+                onReorderEnd: onReorderEnd,
+                targetSummaryOverride: "\(setCount) " + tr("sets", "sett"),
+                setsExpanded: expanded,
+                onToggleSets: {
                     withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
-                } label: {
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ink)
-                        .frame(width: 38, height: 44)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(expanded
-                    ? tr("Hide sets", "Skjul sett")
-                    : tr("Show sets", "Vis sett"))
-
-                Menu {
-                    Button(action: onEdit) {
-                        Label(tr("Edit whole exercise", "Rediger hele øvelsen"),
-                              systemImage: "pencil")
-                    }
-                    if canMoveUp {
-                        Button {
-                            onMoveBy(-1)
-                        } label: {
-                            Label(tr("Move up", "Flytt opp"), systemImage: "arrow.up")
-                        }
-                    }
-                    if canMoveDown {
-                        Button {
-                            onMoveBy(1)
-                        } label: {
-                            Label(tr("Move down", "Flytt ned"), systemImage: "arrow.down")
-                        }
-                    }
-                    Menu {
-                        ForEach(WorkoutPhaseKind.allCases.filter { $0 != .recovery }) { phase in
-                            Button {
-                                onMoveToPhase(phase)
-                            } label: {
-                                Label(phase.title, systemImage: phase.symbol)
-                            }
-                        }
-                    } label: {
-                        Label(tr("Move to workout section", "Flytt til øktdel"),
-                              systemImage: "arrow.up.arrow.down")
-                    }
-                    Divider()
-                    Button(role: .destructive, action: onDelete) {
-                        Label(tr("Delete exercise", "Slett øvelse"), systemImage: "trash")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(ink)
-                        .frame(width: 35, height: 44)
-                }
-                .accessibilityLabel(tr("Exercise options", "Øvelsesvalg"))
-            }
-            .frame(minHeight: 50)
+            )
 
             if expanded {
                 LazyVStack(spacing: 3) {
@@ -276,14 +172,9 @@ struct ATHLTHStrengthGroupRow: View {
                         }
                     }
                 }
+                .padding(.leading, 12)
+                .padding(.bottom, 4)
             }
-        }
-        .padding(10)
-        .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas),
-                    in: RoundedRectangle(cornerRadius: 16))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(bronze.opacity(0.23), lineWidth: 0.8)
         }
         .sheet(item: $editingSet) { selection in
             setEditor(selection.id)
