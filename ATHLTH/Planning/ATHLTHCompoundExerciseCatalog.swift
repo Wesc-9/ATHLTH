@@ -297,9 +297,7 @@ enum ATHLTHCompoundExerciseCatalog {
             if !item.isPersonal, item.blocks.count == 1,
                let block = item.blocks.first, block.kind == .run,
                block.groupID == nil, !item.isWalking,
-               ["løping på tredemølle", "løp på tredemølle", "treadmill running",
-                "treadmill run", "running on a treadmill", "running (treadmill)", "tredemølle", "treadmill"].contains(
-                    item.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
+               ATHLTHRunningLibraryExerciseAdapter.isBasicTreadmillRunTitle(item.title) {
                 continue
             }
             if let existing = index[item.id] {

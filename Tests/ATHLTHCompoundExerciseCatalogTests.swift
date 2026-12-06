@@ -17,6 +17,11 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
             let main = ATHLTHCompoundExerciseCatalog.mainBlocks(original)
             guard !main.isEmpty else { continue }
             let matches = indexed.filter { $0.sourceIDs.contains(source.id) }
+            if main.count == 1, main.first?.groupID == nil,
+               ATHLTHRunningLibraryExerciseAdapter.isBasicTreadmillRunTitle(source.title) {
+                XCTAssertTrue(matches.isEmpty)
+                continue
+            }
             XCTAssertEqual(matches.count, 1, "Main missing for \(source.title)")
             guard let match = matches.first else { continue }
             XCTAssertFalse(match.blocks.isEmpty)
@@ -34,7 +39,8 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         for template in templates {
             let main = ATHLTHCompoundExerciseCatalog.mainBlocks(template.blocks)
             let eligible = main.contains { $0.kind == .run && !$0.isActiveRecovery } &&
-                !main.contains { $0.kind == .exercise }
+                !main.contains { $0.kind == .exercise } &&
+                !(main.count == 1 && main.first?.groupID == nil && ATHLTHRunningLibraryExerciseAdapter.isBasicTreadmillRunTitle(template.title))
             XCTAssertEqual(indexed.filter {
                 $0.sourceIDs.contains(template.id)
             }.count, eligible ? 1 : 0,
@@ -229,5 +235,10 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         })
         XCTAssertTrue(merged.sourceIDs.contains(publicCopy.id))
         XCTAssertEqual(entries.filter { $0.id == merged.id }.count, 1)
+    }
+
+    func testPublicBasicTreadmillDoesNotDuplicateIllustratedExercise() {
+        let entries = ATHLTHCompoundExerciseCatalog.build(running: [], workoutCatalog: [], saved: [])
+        XCTAssertFalse(entries.contains { !$0.isPersonal && ATHLTHRunningLibraryExerciseAdapter.isBasicTreadmillRunTitle($0.title) })
     }
 }

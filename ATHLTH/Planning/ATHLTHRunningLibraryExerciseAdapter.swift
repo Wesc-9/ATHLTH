@@ -4,6 +4,12 @@ import Foundation
 /// editor and execution model as 'Add running exercise'. This also upgrades
 /// an older Running row when the athlete explicitly opens it for editing.
 enum ATHLTHRunningLibraryExerciseAdapter {
+    static func isBasicTreadmillRunTitle(_ title: String) -> Bool {
+        ["løping på tredemølle", "løp på tredemølle", "treadmill running",
+         "treadmill run", "running on a treadmill", "running (treadmill)", "tredemølle", "treadmill"]
+            .contains(title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
     @MainActor
     static func block(for entry: ExerciseLibraryEntry, phase: WorkoutPhaseKind) -> WorkoutTemplateBlock {
         let hold = ATHLTHPlankDefaults.duration(name: entry.name, slug: entry.sourceIdentifier)
