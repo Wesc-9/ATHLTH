@@ -302,7 +302,10 @@ struct ATHLTHiPadStudioRootView: View {
         _sidebarVisibility = State(initialValue: .all)
     }
 
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+
     var body: some View {
+        let _ = appearanceTheme
         studioNavigationContent
         .athlthStablePresentationBoundary()
         #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)

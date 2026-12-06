@@ -18,7 +18,7 @@ enum ATHLTHPlanDesign {
     static let warmSurface = Color(red: 0.964, green: 0.951, blue: 0.929)
     static var warmDivider: Color { ATHLTHTheme.planGoldRule }
     // Outgoing messages need white-text contrast; plain champagne is too light.
-    static let outgoingMessage = Color(red: 0.38, green: 0.29, blue: 0.21)
+    static var outgoingMessage: Color { ATHLTHTheme.usesFlatSurfaces ? ATHLTHTheme.primaryAction : Color(red: 0.38, green: 0.29, blue: 0.21) }
     static let cardRadius: CGFloat = 20
     static let fieldRadius: CGFloat = 14
     static let minTapHeight: CGFloat = 48
