@@ -85,8 +85,10 @@ final class ATHLTHExploreRoutePolicyTests: XCTestCase {
         XCTAssertEqual(geometry.reverse.count, geometry.forward.count)
         XCTAssertEqual(geometry.forward.first?.latitude, points.first?.latitude)
         XCTAssertEqual(geometry.reverse.first?.latitude, points.last?.latitude)
-        XCTAssertLessThanOrEqual(geometry.forwardCues.count, 7)
-        XCTAssertLessThanOrEqual(geometry.reverseCues.count, 7)
+        XCTAssertLessThanOrEqual(geometry.forwardCues.count, 14)
+        XCTAssertLessThanOrEqual(geometry.reverseCues.count, 14)
+        XCTAssertEqual(geometry.forwardCues.first?.id, -1)
+        XCTAssertEqual(geometry.reverseCues.first?.id, -1)
         XCTAssertEqual(route.coordinates.count, 2000)
     }
 

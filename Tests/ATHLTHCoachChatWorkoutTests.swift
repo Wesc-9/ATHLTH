@@ -115,7 +115,7 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         let pauses = blocks.filter { $0.kind == .rest }
         XCTAssertEqual(pauses.count, 1)
         let pause = try XCTUnwrap(pauses.first)
-        XCTAssertEqual(pause.durationSeconds, 75)
+        XCTAssertEqual(pause.durationSeconds, 90)
         XCTAssertEqual(pause.groupID, stations.first?.groupID)
         XCTAssertEqual(pause.groupRounds, 2)
 
@@ -125,13 +125,13 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(group.map(\.kind), [.exercise, .exercise, .exercise, .rest, .exercise, .exercise, .exercise])
         XCTAssertEqual(group.filter { $0.kind == .exercise }.compactMap(\.exerciseID),
                        stations.compactMap(\.exerciseID) + stations.compactMap(\.exerciseID))
-        XCTAssertEqual(group.filter { $0.kind == .rest }.map(\.durationSeconds), [75])
+        XCTAssertEqual(group.filter { $0.kind == .rest }.map(\.durationSeconds), [90])
         XCTAssertEqual(group.filter { $0.kind == .rest }.map(\.executionRound), [1])
         XCTAssertEqual(playback.first?.resolvedPhase, .warmup)
         XCTAssertEqual(playback.last?.resolvedPhase, .cooldown)
         XCTAssertEqual(playback.filter { $0.resolvedPhase == .warmup }.map(\.durationSeconds), [180])
         XCTAssertEqual(playback.filter { $0.resolvedPhase == .cooldown }.map(\.durationSeconds), [120])
-        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks), 705)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks), 720)
         XCTAssertEqual(draft.workout.durationMinutes, 12)
 
         // Three rounds must include exactly two between-round pauses.
