@@ -6,6 +6,7 @@ import SwiftUI
 struct ATHLTHPlannedWorkoutStepRow: View {
     @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     @Environment(\.locale) private var locale
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @AppStorage("settings.measurement") private var measurementRaw = "metric"
     let block: WorkoutTemplateBlock
     let position: Int
@@ -24,6 +25,9 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     var targetSummaryOverride: String? = nil
     var onDuplicate: (() -> Void)? = nil
     var stepAccessibilityID: String? = nil
+    var showsExerciseArtwork = true
+    var setsExpanded = false
+    var onToggleSets: (() -> Void)? = nil
 
     @State private var horizontalDrag: CGFloat = 0
     @State private var measuredRowWidth: CGFloat = 320
@@ -205,6 +209,40 @@ struct ATHLTHPlannedWorkoutStepRow: View {
             }
     }
 
+    private var stepSymbol: String {
+        if isActivePause { return "figure.walk" }
+        if isPause { return "pause.fill" }
+        if block.kind == .run && block.treadmillInclinePercent != nil {
+            return "figure.run.treadmill"
+        }
+        return block.cardioActivity == .walking ? "figure.walk" : block.kind.systemImage
+    }
+
+    @ViewBuilder
+    private var stepArtwork: some View {
+        if showsExerciseArtwork && !isPause {
+            if let entry = ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.allExercises),
+               entry.imageStartURL != nil || (entry.sourceIdentifier?.hasPrefix("athlth-core-") == true) {
+                ExerciseArtwork(entry: entry, size: 40).equatable()
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: stepSymbol)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze)
+                    .frame(width: 40, height: 40)
+                    .background(advancedColors ? ATHLTHAdvancedWorkoutPalette.neutralSurface : ATHLTHPlanDesign.selectedSurface,
+                                in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityHidden(true)
+            }
+        } else {
+            Image(systemName: stepSymbol)
+                .font(.system(size: isPause ? 13 : 17))
+                .foregroundStyle(isPause ? .secondary : (advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
+                .frame(width: 23)
+                .accessibilityHidden(true)
+        }
+    }
+
     var body: some View {
         HStack(spacing: 4) {
             if allowsStructuralEditing {
@@ -241,17 +279,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                                     isPause ? .secondary : (advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze)
                                 )
                                 .frame(width: 21)
-                            Image(systemName: isActivePause
-                                  ? "figure.walk"
-                                  : isPause ? "pause.fill"
-                                  : block.kind == .run &&
-                                    block.treadmillInclinePercent != nil
-                                        ? "figure.run.treadmill" : block.cardioActivity == .walking ? "figure.walk" : block.kind.systemImage)
-                                .font(.system(size: isPause ? 13 : 17))
-                                .foregroundStyle(
-                                    isPause ? .secondary : (advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink)
-                                )
-                                .frame(width: 23)
+                            stepArtwork
                             if block.kind == .run && !isPause {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(displayedStepTitle)
@@ -312,6 +340,21 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                         norwegian: allowsStructuralEditing ? "Rediger deløkten. Sveip helt til venstre for å slette, eller bruk menyen." : "Rediger deløkten."
                     ))
 
+                    if let onToggleSets {
+                        Button(action: onToggleSets) {
+                            Image(systemName: setsExpanded ? "chevron.up" : "chevron.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink)
+                                .frame(width: 30, height: rowHeight)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(ATHLTHLocalization.choose(
+                            english: setsExpanded ? "Hide sets" : "Show sets",
+                            norwegian: setsExpanded ? "Skjul sett" : "Vis sett"
+                        ))
+                    }
+
                     Menu {
                         Button(action: onEdit) {
                             Label(ATHLTHLocalization.choose(
@@ -319,6 +362,16 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                             ), systemImage: "pencil")
                         }
                         if allowsStructuralEditing {
+                        if canMoveUp {
+                            Button { onMoveBy(-1) } label: {
+                                Label(ATHLTHLocalization.choose(english: "Move up", norwegian: "Flytt opp"), systemImage: "arrow.up")
+                            }
+                        }
+                        if canMoveDown {
+                            Button { onMoveBy(1) } label: {
+                                Label(ATHLTHLocalization.choose(english: "Move down", norwegian: "Flytt ned"), systemImage: "arrow.down")
+                            }
+                        }
                         if let onDuplicate {
                             Button(action: onDuplicate) {
                                 Label(ATHLTHLocalization.choose(english: "Duplicate step", norwegian: "Kopier deløkt"), systemImage: "plus.square.on.square")
