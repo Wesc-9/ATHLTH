@@ -1381,9 +1381,12 @@ final class AppSessionStore: ObservableObject {
               savedRoutes[index].ownerID == profile.userID,
               savedRoutes[index].sharedSourceRouteID == nil
         else { return }
-        savedRoutes[index].tags = ATHLTHRouteDetailsPolicy.cleanedTags(tags)
-        savedRoutes[index].surfacePercentages =
+        // Publish and persist both metadata fields in one route mutation.
+        var updated = savedRoutes[index]
+        updated.tags = ATHLTHRouteDetailsPolicy.cleanedTags(tags)
+        updated.surfacePercentages =
             ATHLTHRouteDetailsPolicy.cleanedSurfaces(surfacePercentages)
+        savedRoutes[index] = updated
     }
 
     func deleteSavedRoute(_ routeID: UUID) {
