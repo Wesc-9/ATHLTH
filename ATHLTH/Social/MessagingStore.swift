@@ -962,14 +962,17 @@ final class MessagingStore: ObservableObject {
             await refreshConversation(invitation.conversationID)
         }
         guard currentUserID == organizerID, session.profile.userID == organizerID else { return }
-        let latest = try await service.loadPlannedWorkoutInvitationMessages(sourceWorkoutID: sourceID)
         if let soloWorkout {
             guard currentUserID == organizerID, session.profile.userID == organizerID,
                   session.recordedTimes(for: sourceID) == nil else {
                 throw failure("The workout can no longer be changed.", "Økten kan ikke lenger endres.")
             }
+            // All withdrawal writes succeeded. Do not depend on a further
+            // network read to retain the independent calendar occurrence.
             session.updateStandalonePlannedSession(soloWorkout)
+            return
         }
+        let latest = try await service.loadPlannedWorkoutInvitationMessages(sourceWorkoutID: sourceID)
         session.syncSharedWorkoutLifecycles(from: latest)
     }
 

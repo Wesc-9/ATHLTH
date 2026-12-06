@@ -18,6 +18,45 @@ final class PlannedWorkoutInviteTests: XCTestCase {
         )
     }
 
+    func testSoloPolicyRoundTripAndLegacyDefault() throws {
+        var workout = makeWorkout()
+        XCTAssertTrue(workout.permitsTrainTogetherSolo)
+        workout.trainTogetherAllowsSolo = false
+        let restored = try JSONDecoder().decode(PlannedSession.self, from: JSONEncoder().encode(workout))
+        XCTAssertFalse(restored.permitsTrainTogetherSolo)
+        workout.trainTogetherAllowsSolo = true
+        let allowed = try JSONDecoder().decode(PlannedSession.self, from: JSONEncoder().encode(workout))
+        XCTAssertTrue(allowed.permitsTrainTogetherSolo)
+    }
+
+    func testSoloConversionRetainsIdentityAndPrivateRecipe() {
+        var workout = makeWorkout()
+        workout.trainTogetherMode = .physical
+        workout.invitedPartnerID = UUID()
+        workout.allowInviteeExercises = true
+        workout.trainTogetherAllowsSolo = true
+        workout.durationMinutes = 35
+        workout.targetPaceSecondsPerKilometer = 320
+        workout.routeID = UUID()
+        workout.gearIDs = [UUID()]
+        workout.reminderMinutesBefore = 15
+        let solo = workout.detachedTrainTogetherWorkout()
+        XCTAssertEqual(solo.id, workout.id)
+        XCTAssertEqual(solo.scheduledStart, workout.scheduledStart)
+        XCTAssertEqual(solo.durationMinutes, workout.durationMinutes)
+        XCTAssertEqual(solo.targetPaceSecondsPerKilometer, workout.targetPaceSecondsPerKilometer)
+        XCTAssertEqual(solo.routeID, workout.routeID)
+        XCTAssertEqual(solo.gearIDs, workout.gearIDs)
+        XCTAssertEqual(solo.reminderMinutesBefore, workout.reminderMinutesBefore)
+        XCTAssertNil(solo.trainTogetherMode)
+        XCTAssertNil(solo.invitedPartnerID)
+        XCTAssertNil(solo.allowInviteeExercises)
+        XCTAssertNil(solo.trainTogetherAllowsSolo)
+        XCTAssertNil(solo.sharedSourceOwnerID)
+        XCTAssertNil(solo.sharedSourceSessionID)
+        XCTAssertFalse(PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(solo))
+    }
+
     func testTrainTogetherModeIsPreservedAcrossInvitations() throws {
         var session = makeWorkout()
         session.trainTogetherMode = .sameWorkout

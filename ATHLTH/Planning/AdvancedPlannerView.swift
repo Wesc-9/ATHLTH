@@ -6623,6 +6623,7 @@ struct SessionEditorView: View {
                                 prepared.invitedPartnerID = source.invitedPartnerID
                                 prepared.allowInviteeExercises = source.allowInviteeExercises
                                 prepared.trainTogetherIndoor = source.trainTogetherIndoor
+                                prepared.trainTogetherAllowsSolo = source.trainTogetherAllowsSolo
                             }
                             guard let bound = libraryBoundWorkout(prepared) else {
                                 return false

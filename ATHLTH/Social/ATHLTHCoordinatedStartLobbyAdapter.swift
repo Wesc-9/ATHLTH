@@ -652,7 +652,7 @@ struct TrainTogetherCreatorLobbyView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(ATHLTHTrainTogetherDesign.accent)
                     .disabled(!creatorReady || isStarting || isMarkingReady)
-                } else {
+                } else if session?.invitePayload?.workout.permitsTrainTogetherSolo == true {
                     Button {
                         confirmingIndependentStart = true
                     } label: {
@@ -828,7 +828,7 @@ struct TrainTogetherCreatorLobbyView: View {
     }
 
     private func startAloneAfterConfirmation() {
-        guard !isStarting else { return }
+        guard !isStarting, session?.invitePayload?.workout.permitsTrainTogetherSolo == true else { return }
         isStarting = true
         startError = nil
         Task {

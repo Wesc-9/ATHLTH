@@ -427,6 +427,7 @@ struct ATHLTHLobbyTrackMarker: Identifiable {
 }
 
 struct ATHLTHLobbyStatusCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let phase: ATHLTHLobbyPhase
     let total: Int
     let accepted: Int
@@ -464,9 +465,11 @@ struct ATHLTHLobbyStatusCard: View {
                     ZStack(alignment: .topLeading) {
                         Capsule().fill(Color.secondary.opacity(0.19))
                             .frame(width: width, height: 5).offset(x: inset, y: trackY)
-                        Capsule().fill(ATHLTHTrainTogetherDesign.accent)
+                        Capsule().fill(LinearGradient(colors: [ATHLTHTrainTogetherDesign.accent.opacity(0.65),
+                            ATHLTHTrainTogetherDesign.accent], startPoint: .leading, endPoint: .trailing))
                             .frame(width: width * CGFloat(fill), height: 5).offset(x: inset, y: trackY)
-                        Rectangle().fill(Color.white).frame(width: 2, height: 9)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: fill)
+                        Rectangle().fill(ATHLTHTrainTogetherDesign.surface).frame(width: 2, height: 9)
                             .offset(x: inset + width * 0.25, y: trackY - 2)
                         ForEach(Array(positioned.enumerated()), id: \.element.id) { index, marker in
                             let x = inset + width * CGFloat(marker.position ?? 0)
@@ -475,6 +478,7 @@ struct ATHLTHLobbyStatusCard: View {
                                 .frame(width: 1, height: max(1, trackY - y - 30))
                                 .offset(x: x, y: y + 30)
                             avatar(marker).offset(x: x - 15, y: y)
+                                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: marker.position)
                             if let metric = marker.metric, !metric.isEmpty {
                                 let labelWidth = min(CGFloat(104), max(0, geometry.size.width - 38))
                                 Text(metric).font(.caption2.monospacedDigit())
@@ -723,6 +727,8 @@ struct ATHLTHLobbyApprovalAction: View {
 
 /// Navigation shared by workout, competition, and event adapters.
 struct ATHLTHLobbyTabs<Tab: Hashable>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var selectedTabHighlight
     let tabs: [Tab]
     @Binding var selection: Tab
     let title: (Tab) -> String
@@ -754,6 +760,8 @@ struct ATHLTHLobbyTabs<Tab: Hashable>: View {
                                         .strokeBorder(ATHLTHTrainTogetherDesign.outline.opacity(0.65), lineWidth: 0.7)
                                 }
                                 .shadow(color: ATHLTHTrainTogetherDesign.ink.opacity(0.08), radius: 3, y: 2)
+                                .matchedGeometryEffect(id: "active-lobby-tab", in: selectedTabHighlight)
+                                .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: selection)
                         }
                     }
                 }
@@ -771,6 +779,7 @@ struct ATHLTHLobbyTabs<Tab: Hashable>: View {
                         .strokeBorder(ATHLTHTrainTogetherDesign.outline.opacity(0.7), lineWidth: 0.8)
                 }
         }
+        .sensoryFeedback(.selection, trigger: selection)
         .accessibilityIdentifier("athlth-lobby-tabs")
     }
 }
