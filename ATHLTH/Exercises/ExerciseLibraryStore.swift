@@ -1038,6 +1038,9 @@ final class ExerciseLibraryStore: ObservableObject {
         "athlth-native-weighted-decline-crunch",
         "athlth-native-tabletop-sit-up",
         "athlth-native-free-strength-training",
+        "athlth-native-running",
+        "athlth-native-walking",
+        "athlth-native-treadmill-running",
         // Exact catalog references missing from the standard RepDB roster
         // must remain discoverable in Exercises even with RepDB installed.
         "athlth-native-cable-curl",
@@ -1175,6 +1178,15 @@ final class ExerciseLibraryStore: ObservableObject {
                     return true
                 }
                 guard let slug = entry.sourceIdentifier else { return false }
+                // These are offline fallbacks, not duplicates of existing
+                // canonical cardio exercises in the loaded public catalog.
+                if ["athlth-native-running", "athlth-native-walking", "athlth-native-treadmill-running"].contains(slug),
+                   let activity = ATHLTHRunningLibraryExerciseAdapter.activity(named: entry.canonicalName),
+                   repDBExercises.contains(where: {
+                       ATHLTHRunningLibraryExerciseAdapter.activity(named: $0.canonicalName) == activity
+                   }) {
+                    return false
+                }
                 if Self.featuredNativeExerciseSlugs.contains(slug) {
                     return equivalent(entry).id == entry.id
                 }
@@ -2271,6 +2283,18 @@ final class ExerciseLibraryStore: ObservableObject {
                   primary: "Core", secondary: ["Hip Flexors"], equipment: ["Bodyweight"],
                   englishInstruction: "Keep the lower back lightly pressed toward the mat with shoulders and legs raised; hold steadily for time.",
                   norwegianInstruction: "Hold korsryggen lett mot gulvet mens skuldre og bein er hevet. Hold stabilt på tid."),
+            .init(slug: "running", name: "Running", norwegianName: "Løping",
+                  primary: "Legs", secondary: [], equipment: ["Bodyweight"],
+                  englishInstruction: "Run at your chosen pace and set a time or distance goal if desired.",
+                  norwegianInstruction: "Løp i ønsket tempo. Velg tid, distanse eller uten mål."),
+            .init(slug: "walking", name: "Walking", norwegianName: "Gå",
+                  primary: "Legs", secondary: [], equipment: ["Bodyweight"],
+                  englishInstruction: "Walk at your chosen pace, with or without an end goal.",
+                  norwegianInstruction: "Gå i ønsket tempo, med eller uten sluttmål."),
+            .init(slug: "treadmill-running", name: "Treadmill running", norwegianName: "Løping på tredemølle",
+                  primary: "Legs", secondary: [], equipment: ["Treadmill"],
+                  englishInstruction: "Run on a treadmill and adjust speed and incline as needed.",
+                  norwegianInstruction: "Løp på tredemølle og tilpass hastighet og stigning."),
             .init(slug: "free-strength-training", name: "Free Strength Training", norwegianName: "Fri styrketrening",
                   primary: "Core", secondary: [], equipment: ["Free Training"],
                   englishInstruction: "Track an uninterrupted block of strength activity without entering individual exercises. Start and stop the effort timer; this is activity, not a rest.",
@@ -2426,7 +2450,7 @@ final class ExerciseLibraryStore: ObservableObject {
                 sourceIdentifier: sourceID,
                 summary: seed.englishInstruction,
                 tips: coreCollectionTips[seed.slug].map { [$0.english] } ?? [],
-                category: (isWeightedPlank || coreCollectionDifficulty[seed.slug] != nil) ? "core" : "strength",
+                category: ["running", "walking", "treadmill-running"].contains(seed.slug) ? "cardio" : (isWeightedPlank || coreCollectionDifficulty[seed.slug] != nil) ? "core" : "strength",
                 difficulty: coreCollectionDifficulty[seed.slug] ?? (isWeightedPlank ? "Intermediate" : "All levels"),
                 bodyPart: seed.primary,
                 imageStartURL: front,
