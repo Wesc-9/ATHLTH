@@ -292,8 +292,13 @@ enum ATHLTHCoachChatWorkoutFactory {
                     // The shared policy owns the entire chronological recipe.
                     // Keep the chat's shorter phase budget without adding
                     // another warm-up/cooldown around the returned workout.
+                    let restSeconds = kind == .circuit
+                        ? ATHLTHUniversalCoachPolicy.circuitRoundRestSeconds(
+                            hasRecordedExperience: experienced, targetRPE: 6,
+                            stationCount: stations.count)
+                        : 75
                     blocks = ATHLTHUniversalCoachPolicy.groupedStrength(
-                        stations, method: kind, rounds: rounds, restSeconds: 75,
+                        stations, method: kind, rounds: rounds, restSeconds: restSeconds,
                         warmupSeconds: 180, cooldownSeconds: 120)
                 case .emom, .amrap:
                     blocks = ATHLTHUniversalCoachPolicy.timedStrength(stations,
