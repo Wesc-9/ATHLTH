@@ -84,15 +84,15 @@ enum ATHLTHExerciseMuscleFilterPresentation {
     }
 }
 
-// Free strength starts a timing session, rather than describing an exercise.
-// The normal catalog must never duplicate its single add-exercise shortcut.
+// Free strength is a normal selectable library activity. Keep the old
+// shortcut policy disabled so the same activity cannot appear twice.
 enum ATHLTHFreeStrengthLibraryPresentation {
     static func showsShortcut(isSelectingExercise: Bool) -> Bool {
-        isSelectingExercise
+        false
     }
 
     static func includesInExerciseResults(sourceIdentifier: String?) -> Bool {
-        sourceIdentifier != "athlth-native-free-strength-training"
+        true
     }
 }
 
@@ -302,7 +302,7 @@ enum ATHLTHExerciseBrowseActivity: String, CaseIterable, Identifiable {
         if ["running", "run", "jogging", "jogg", "løping", "løp", "treadmill",
             "treadmill running", "treadmill run", "running on a treadmill",
             "running (treadmill)", "løping på tredemølle", "løp på tredemølle", "tredemølle"].contains(title) { return .running }
-        if ["walking", "walk", "gå", "gange", "walking on a treadmill",
+        if ["walking", "walk", "gå", "gåing", "gange", "walking on a treadmill",
             "treadmill walking", "gå på tredemølle"].contains(title) { return .walking }
         if [category, bodyPart].compactMap({ $0?.lowercased() }).contains("cardio") { return .other }
         return .strength
@@ -513,9 +513,7 @@ struct ExerciseLibraryView: View {
                 sourceMatches = false
             }
 
-            // Free strength is a workout-start option, not a standalone
-            // exercise for browsing, favoriting or opening in the library.
-            // Keep it selectable only from an add-exercise flow.
+            // Free strength and cardio are real library activities.
             let isExercise = ATHLTHFreeStrengthLibraryPresentation
                 .includesInExerciseResults(
                     sourceIdentifier: entry.sourceIdentifier
@@ -4385,14 +4383,17 @@ struct ExerciseArtwork: View, Equatable {
     }
 
     private var fallback: some View {
-        ExerciseMuscleGalleryTile.skyBlue
+        let activity = ATHLTHRunningLibraryExerciseAdapter.activity(named: entry.canonicalName)
+        let symbol: String = activity == .treadmill ? "figure.run.treadmill" :
+            activity == .walking ? "figure.walk" :
+            activity == .running ? "figure.run" :
+            entry.source == .custom ? "person.crop.circle.badge.plus" : "dumbbell.fill"
+        return ExerciseMuscleGalleryTile.skyBlue
             .overlay {
                 Image(
-                    systemName: entry.source == .custom
-                        ? "person.crop.circle.badge.plus"
-                        : "dumbbell.fill"
+                    systemName: symbol
                 )
-                .font(.system(size: size * 0.28))
+                .font(.system(size: size * 0.38))
                 .foregroundStyle(ATHLTHTheme.accent)
             }
     }
