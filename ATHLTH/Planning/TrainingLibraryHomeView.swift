@@ -106,14 +106,10 @@ struct ATHLTHUnifiedWorkoutsLibraryView: View {
                 .padding(.top, 12)
                 .accessibilityIdentifier("workouts-source-filter")
 
-            switch scope {
-            case .athlth:
-                WorkoutTemplateLibraryView(onStartRunning: onStartRunning, publicOnly: true)
-            case .mine:
-                MyWorkoutTemplatesView(onStartRunning: onStartRunning, showsFavoritesFilter: false)
-            case .favorites:
-                LibraryFavoritesView(onStartRunning: onStartRunning, initialKind: .workout)
-            }
+            WorkoutTemplateLibraryView(
+                onStartRunning: onStartRunning,
+                unifiedScope: scope
+            )
         }
         .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
         .navigationTitle(ATHLTHLocalization.choose(
