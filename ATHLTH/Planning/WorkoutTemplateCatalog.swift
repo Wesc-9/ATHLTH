@@ -7939,7 +7939,8 @@ struct WorkoutTemplateBuilderView: View {
         return ExerciseLibraryView(
             source: nil,
             selectionTitle: WorkoutBlockGroupKind.circuit.title,
-            selectedExerciseCounts: counts
+            selectedExerciseCounts: counts,
+            selectionActionTitle: tr("Add to circuit", "Legg til i sirkeltreningen")
         ) { entry in
             pendingNewGroupKind = .circuit
             addExerciseBlock(entry, toGroup: groupID)
