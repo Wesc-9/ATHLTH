@@ -358,9 +358,18 @@ enum ExploreVisibleRegionSearchPolicy {
 private enum AroundYouFilter: String, CaseIterable, Identifiable {
     case all = "All"
     case routes = "Routes"
+    case places = "Places"
     case events = "Events"
 
     var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: return ATHLTHLocalization.choose(english: "All", norwegian: "Alle")
+        case .routes: return ATHLTHLocalization.choose(english: "Routes", norwegian: "Ruter")
+        case .places: return ATHLTHLocalization.choose(english: "Places", norwegian: "Steder")
+        case .events: return ATHLTHLocalization.choose(english: "Events", norwegian: "Eventer")
+        }
+    }
 }
 
 private enum ExploreRouteLengthFilter:
@@ -1085,6 +1094,12 @@ struct AroundYouExploreView: View {
     @State private var facilityPins: [ExploreFacilityPin] = []
     @State private var selectedFacility: ExploreFacilityPin?
     @State private var facilitySearchGeneration = UUID()
+    @State private var facilityCachedRegion: MKCoordinateRegion?
+    @State private var facilityCachedAt: Date?
+    @State private var facilityCachedCategories = ""
+    @AppStorage("explore.facilityCategories") private var facilityCategories = "gym,sport,track,outdoor,swimming,cycling"
+    @AppStorage("explore.facilityFavorites") private var facilityFavorites = ""
+    @AppStorage("explore.facilityFavoritesOnly") private var facilityFavoritesOnly = false
     @State private var showPersonalMap = false
     @State private var showHeatmap = false
     @State private var routeFocusRequest = UUID()
@@ -1405,35 +1420,18 @@ struct AroundYouExploreView: View {
 
                     publicWorkoutMapAnnotations
 
-                    if showFacilityPins && filter != .events,
-                       selectedRoute == nil, !shouldClusterMapRoutes {
-                        ForEach(facilityPins) { facility in
-                            Annotation(facility.name, coordinate: facility.item.placemark.coordinate, anchor: .bottom) {
-                                Button {
-                                    selectedFacility = facility
-                                } label: {
-                                    VStack(spacing: 2) {
-                                        Image(systemName: facility.symbol)
-                                            .font(.system(size: 14, weight: .semibold))
-                                            .foregroundStyle(.white)
-                                            .frame(width: 30, height: 30)
-                                            .background(facility.isGym ? ATHLTHTheme.accentDeep : Color(red: 0.20, green: 0.29, blue: 0.37), in: Circle())
-                                            .overlay { Circle().stroke(.white, lineWidth: 1.5) }
-                                        Text(facility.name)
-                                            .font(.system(size: 9, weight: .semibold))
-                                            .lineLimit(1)
-                                            .foregroundStyle(ATHLTHTheme.primaryText)
-                                            .padding(.horizontal, 5)
-                                            .padding(.vertical, 2)
-                                            .background(.regularMaterial, in: Capsule())
-                                    }
-                                    .shadow(color: .black.opacity(0.16), radius: 2, y: 1)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(facility.name)
-                            }
-                            .annotationTitles(.hidden)
+                    ForEach(visibleFacilityPins) { facility in
+                        Annotation("", coordinate: facility.item.placemark.coordinate, anchor: .center) {
+                            Image(systemName: facility.symbol)
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(ATHLTHTheme.primaryText)
+                                .frame(width: 17, height: 17)
+                                .background(Color.white, in: Circle())
+                                .overlay { Circle().stroke(Color.black.opacity(0.12), lineWidth: 0.5) }
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
                         }
+                        .annotationTitles(.hidden)
                     }
 
                 }
@@ -1488,6 +1486,19 @@ struct AroundYouExploreView: View {
                           ) else {
                         return
                     }
+
+                    // Select passive place symbols using a single map tap, not
+                    // individual buttons that compete with pan and pinch.
+                    let nearestFacility = visibleFacilityPins.compactMap { facility -> (ExploreFacilityPin, CGFloat)? in
+                        guard let screen = proxy.convert(facility.item.placemark.coordinate, to: .local) else { return nil }
+                        let distance = hypot(screen.x - point.x, screen.y - point.y)
+                        return distance <= 18 ? (facility, distance) : nil
+                    }.min { $0.1 < $1.1 }
+                    if let nearestFacility {
+                        selectedFacility = nearestFacility.0
+                        return
+                    }
+                    guard filter == .all || filter == .routes else { return }
 
                     // Convert 16 screen points to actual map meters at
                     // this zoom level. Never use the old fixed 240 m radius.
@@ -1754,7 +1765,7 @@ struct AroundYouExploreView: View {
             selectedGeometryTask?.cancel()
         }
         .task(id: geometryPreparationKey) {
-            guard isActive, !shouldClusterMapRoutes, filter != .events else { return }
+            guard isActive, !shouldClusterMapRoutes, (filter == .all || filter == .routes) else { return }
             let candidates = mapVisibleRoutes.filter { $0.id != selectedRoute?.id && routePresentationCache.needsPreparation($0) }
             let account = session.profile.userID
             var completed = 0
@@ -1781,7 +1792,14 @@ struct AroundYouExploreView: View {
                 centerOnUser()
             }
         }
+        .task(id: facilitySearchKey) {
+            guard facilitySearchKey != "inactive", let region = visibleRegion else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            await refreshFacilityPins(in: region)
+        }
         .onChange(of: filter) { _, nextFilter in
+            selectedFacility = nil
             if nextFilter == .routes, let route = pendingCreatedRoute {
                 pendingCreatedRoute = nil
                 focusExploreRoute(route)
@@ -1841,41 +1859,14 @@ struct AroundYouExploreView: View {
             ExploreTrainingPlacesView(region: visibleRegion)
         }
         .sheet(item: $selectedFacility) { facility in
-            NavigationStack {
-                VStack(alignment: .leading, spacing: 16) {
-                    Label(facility.name, systemImage: facility.symbol)
-                        .font(.title2.weight(.semibold))
-                    if let address = facility.item.placemark.title {
-                        Text(address).foregroundStyle(.secondary)
-                    }
-                    Button {
-                        facility.item.openInMaps(launchOptions: nil)
-                    } label: {
-                        Label("Vis i Kart", systemImage: "map")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(ATHLTHTheme.accentDeep)
-                    Spacer()
-                }
-                .padding(20)
-                .navigationTitle(facility.isGym ? "Treningssenter" : "Idrettsanlegg")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Lukk") { selectedFacility = nil }
-                    }
-                }
-            }
-            .presentationDetents([.medium, .large])
-        }
-        .onChange(of: showFacilityPins) { _, enabled in
-            if enabled, let region = visibleRegion, isActive {
-                Task { await refreshFacilityPins(in: region) }
-            } else {
-                facilitySearchGeneration = UUID()
-                facilityPins = []
-            }
+            ExploreFacilityDetailView(
+                facility: facility,
+                location: locationStore.location,
+                isFavorite: isFavoriteFacility(facility),
+                toggleFavorite: { toggleFavoriteFacility(facility) }
+            )
+            .presentationDetents([.height(340), .large])
+            .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showPersonalMap) {
             ExplorePersonalWorkoutMap(workouts: exploreOwnHistory)
@@ -2018,7 +2009,7 @@ struct AroundYouExploreView: View {
                     ForEach(
                         AroundYouFilter.allCases
                     ) { option in
-                        Text(option.rawValue)
+                        Text(option.title)
                             .tag(option)
                     }
                 }
@@ -2044,33 +2035,7 @@ struct AroundYouExploreView: View {
                     y: 4
                 )
 
-                Menu {
-                    Button { showAdvancedFilters = true } label: {
-                        Label(ATHLTHLocalization.choose(english: "Route filters", norwegian: "Rutefiltre"), systemImage: "slider.horizontal.3")
-                    }
-                    Picker(ATHLTHLocalization.choose(english: "Map layer", norwegian: "Kartlag"), selection: $mapLayer) {
-                        ForEach(ExploreMapLayer.allCases) { Text($0.title).tag($0) }
-                    }
-                    Button { creationMode = .discover } label: {
-                        Label(ATHLTHLocalization.choose(english: "Discover a route", norwegian: "Oppdag rute"), systemImage: "sparkles")
-                    }
-                    Button { showDiscoveryList = true } label: {
-                        Label(ATHLTHLocalization.choose(english: "Browse routes", norwegian: "Se eksisterende ruter"), systemImage: "map")
-                    }
-                    Toggle("Vis treningssteder på kart", isOn: $showFacilityPins)
-                    Button { showFacilities = true } label: {
-                        Label("Treningssteder", systemImage: "figure.strengthtraining.traditional")
-                    }
-                    Button { showPersonalMap = true } label: {
-                        Label("Mitt aktivitetskart", systemImage: "map.circle")
-                    }
-                    Button { showHeatmap = true } label: {
-                        Label("ATHLTH Heatmap", systemImage: "flame")
-                    }
-                    Button { resetExploreFilters() } label: {
-                        Label(ATHLTHLocalization.choose(english: "Reset filters", norwegian: "Nullstill filtre"), systemImage: "arrow.counterclockwise")
-                    }
-                } label: {
+                Button { showAdvancedFilters = true                } label: {
                     Image(
                         systemName:
                             !hasExploreFilters
@@ -2123,7 +2088,7 @@ struct AroundYouExploreView: View {
                     )
                 }
                 .accessibilityLabel(
-                    "Filter and sort routes"
+                    ATHLTHLocalization.choose(english: "Map filters", norwegian: "Kartfiltre")
                 )
             }
 
@@ -2175,7 +2140,7 @@ struct AroundYouExploreView: View {
                 .disabled(isSearchingVisibleArea)
             }
 
-            if filter != .events && selectedRoute == nil && selectedEvent == nil && selectedPublicWorkout == nil {
+            if (filter == .all || filter == .routes) && selectedRoute == nil && selectedEvent == nil && selectedPublicWorkout == nil {
                 Button { creationMode = .discover } label: {
                     Label(ATHLTHLocalization.choose(english: "Discover a route", norwegian: "Oppdag rute"), systemImage: "sparkles")
                         .font(.caption.weight(.semibold))
@@ -3798,7 +3763,8 @@ struct AroundYouExploreView: View {
         routeLengthFilter != .any || routeSort != .nearest || showOwnedRoutesOnly ||
         surfaceFilter != "any" || shapeFilter != "any" || visibilityFilter != "any" ||
         climbFilter != "any" || durationFilter != "any" || historyFilter != "any" ||
-        customMinimum > 0 || customMaximum < 100
+        customMinimum > 0 || customMaximum < 100 || !showFacilityPins ||
+        facilityCategories != ExploreFacilityCategory.defaultSelection || facilityFavoritesOnly
     }
 
     private func resetExploreFilters() {
@@ -3806,6 +3772,9 @@ struct AroundYouExploreView: View {
         surfaceFilter = "any"; shapeFilter = "any"; visibilityFilter = "any"
         climbFilter = "any"; durationFilter = "any"; historyFilter = "any"
         customMinimum = 0; customMaximum = 100
+        showFacilityPins = true
+        facilityCategories = ExploreFacilityCategory.defaultSelection
+        facilityFavoritesOnly = false
     }
 
     private func matchesExploreFilters(_ item: AroundYouRouteItem, trail: PublicTrailRecord?, linkedIDs: Set<UUID>) -> Bool {
@@ -3861,6 +3830,39 @@ struct AroundYouExploreView: View {
 
     private var exploreAdvancedFilters: some View {
         Form {
+            Section("Kart") {
+                Picker("Vis på kartet", selection: $filter) {
+                    ForEach(AroundYouFilter.allCases) { Text($0.title).tag($0) }
+                }
+                Picker("Kartlag", selection: $mapLayer) {
+                    ForEach(ExploreMapLayer.allCases) { Text($0.title).tag($0) }
+                }
+            }
+            Section("Treningssteder") {
+                Toggle("Vis treningssteder", isOn: $showFacilityPins)
+                ForEach(ExploreFacilityCategory.allCases) { category in
+                    Toggle(isOn: Binding(
+                        get: { enabledFacilityCategories.contains(category) },
+                        set: { enabled in
+                            var categories = enabledFacilityCategories
+                            if enabled { categories.insert(category) } else { categories.remove(category) }
+                            facilityCategories = ExploreFacilityCategory.selectionString(categories)
+                        }
+                    )) { Label(category.title, systemImage: category.symbol) }
+                    .disabled(!showFacilityPins)
+                }
+                Toggle("Kun favoritter", isOn: $facilityFavoritesOnly)
+                    .disabled(!showFacilityPins)
+                Text("Steder vises først når du zoomer inn på kartet.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Utforsk") {
+                Button("Finn treningssteder") { showAdvancedFilters = false; showFacilities = true }
+                Button("Se eksisterende ruter") { showAdvancedFilters = false; showDiscoveryList = true }
+                Button("Mitt aktivitetskart") { showAdvancedFilters = false; showPersonalMap = true }
+                Button("ATHLTH Heatmap") { showAdvancedFilters = false; showHeatmap = true }
+                Button("Oppdag rute") { showAdvancedFilters = false; creationMode = .discover }
+            }
             Section(ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse")) {
                 HStack {
                     Text("Min. \(customMinimum, specifier: "%.0f") km")
@@ -3908,7 +3910,7 @@ struct AroundYouExploreView: View {
             }
             Button("Nullstill filtre", action: resetExploreFilters)
         }
-        .navigationTitle("Rutefiltre")
+        .navigationTitle("Kartfiltre")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -4120,7 +4122,7 @@ struct AroundYouExploreView: View {
     }
 
     private var geometryPreparationKey: String {
-        guard isActive, filter != .events, !shouldClusterMapRoutes else { return "inactive" }
+        guard isActive, (filter == .all || filter == .routes), !shouldClusterMapRoutes else { return "inactive" }
         return "\(session.profile.userID)-\(routeCatalogRevision)-" + mapVisibleRoutes.map(\.id.uuidString).joined(separator: ",")
     }
 
@@ -4530,8 +4532,7 @@ struct AroundYouExploreView: View {
         async let routes: Void = routeDiscovery.refreshVisibleRegion(
             requestedRegion
         )
-        async let facilities: Void = refreshFacilityPins(in: requestedRegion)
-        _ = await (trails, routes, facilities)
+        _ = await (trails, routes)
 
         guard !Task.isCancelled else { return }
         lastSearchedRegion = requestedRegion
@@ -4543,31 +4544,70 @@ struct AroundYouExploreView: View {
         } ?? false
     }
 
+    private var enabledFacilityCategories: Set<ExploreFacilityCategory> {
+        Set(facilityCategories.split(separator: ",").compactMap { ExploreFacilityCategory(rawValue: String($0)) })
+    }
+
+    private var facilitySearchKey: String {
+        guard isActive, showFacilityPins, (filter == .all || filter == .places),
+              selectedRoute == nil, let region = visibleRegion,
+              ExploreFacilityPin.shouldShow(in: region), !enabledFacilityCategories.isEmpty else { return "inactive" }
+        return facilityCategories + String(format: "|%.3f|%.3f|%.3f|%.3f",
+            region.center.latitude, region.center.longitude, region.span.latitudeDelta, region.span.longitudeDelta)
+    }
+
+    private var visibleFacilityPins: [ExploreFacilityPin] {
+        guard facilitySearchKey != "inactive", let region = visibleRegion else { return [] }
+        let categories = enabledFacilityCategories
+        return facilityPins.filter {
+            categories.contains($0.category) && ExploreFacilityPin.contains($0.item.placemark.coordinate, in: region)
+                && (!facilityFavoritesOnly || isFavoriteFacility($0))
+        }
+    }
+
+    private func favoriteFacilityKey(_ facility: ExploreFacilityPin) -> String {
+        session.profile.userID.uuidString + ":" + facility.id
+    }
+
+    private func isFavoriteFacility(_ facility: ExploreFacilityPin) -> Bool {
+        facilityFavorites.split(separator: "\n").contains { String($0) == favoriteFacilityKey(facility) }
+    }
+
+    private func toggleFavoriteFacility(_ facility: ExploreFacilityPin) {
+        var values = Set(facilityFavorites.split(separator: "\n").map(String.init))
+        let key = favoriteFacilityKey(facility)
+        if values.contains(key) { values.remove(key) } else { values.insert(key) }
+        facilityFavorites = values.sorted().joined(separator: "\n")
+    }
+
     @MainActor
     private func refreshFacilityPins(in region: MKCoordinateRegion) async {
+        guard facilitySearchKey != "inactive" else { return }
+        let categories = facilityCategories
+        if let cached = facilityCachedRegion, let date = facilityCachedAt,
+           facilityCachedCategories == categories, Date().timeIntervalSince(date) < 180,
+           ExploreFacilityPin.covers(cached, region) { return }
         let generation = UUID()
         facilitySearchGeneration = generation
-        guard showFacilityPins, isActive,
-              region.span.latitudeDelta > 0, region.span.longitudeDelta > 0,
-              region.span.latitudeDelta <= 0.15, region.span.longitudeDelta <= 0.25 else {
-            facilityPins = []
-            return
+        let searchRegion = MKCoordinateRegion(center: region.center, span: MKCoordinateSpan(
+            latitudeDelta: region.span.latitudeDelta * 1.35,
+            longitudeDelta: region.span.longitudeDelta * 1.35))
+        var found: [ExploreFacilityPin] = []
+        for category in ExploreFacilityCategory.allCases where enabledFacilityCategories.contains(category) {
+            guard !Task.isCancelled, generation == facilitySearchGeneration, facilitySearchKey != "inactive" else { return }
+            found += await ExploreFacilityPin.search(category, region: searchRegion)
         }
-        // MKMapItem-backed pins must remain on the main actor; async let
-        // would transfer their non-Sendable results across isolation.
-        let gyms = await ExploreFacilityPin.search("Treningssenter", gym: true, region: region)
-        guard !Task.isCancelled, generation == facilitySearchGeneration, showFacilityPins else { return }
-        let sports = await ExploreFacilityPin.search("Idrettsanlegg", gym: false, region: region)
-        guard !Task.isCancelled, generation == facilitySearchGeneration, showFacilityPins else { return }
-        let tracks = await ExploreFacilityPin.search("Friidrettsbane", gym: false, region: region)
-        let found = gyms + sports + tracks
-        guard !Task.isCancelled, generation == facilitySearchGeneration, showFacilityPins else { return }
+        guard !Task.isCancelled, generation == facilitySearchGeneration, facilityCategories == categories,
+              facilitySearchKey != "inactive" else { return }
+        let center = MKMapPoint(region.center)
         var seen = Set<String>()
         facilityPins = Array(found.sorted {
-            let center = MKMapPoint(region.center)
-            return MKMapPoint($0.item.placemark.coordinate).distance(to: center) <
+            MKMapPoint($0.item.placemark.coordinate).distance(to: center) <
                 MKMapPoint($1.item.placemark.coordinate).distance(to: center)
-        }.filter { seen.insert($0.id).inserted }.prefix(24))
+        }.filter { seen.insert($0.id).inserted }.prefix(48))
+        facilityCachedRegion = searchRegion
+        facilityCachedCategories = categories
+        facilityCachedAt = Date()
     }
 
     private func centerOnUser() {
@@ -4601,29 +4641,138 @@ struct AroundYouExploreView: View {
 }
 
 
+private enum ExploreFacilityCategory: String, CaseIterable, Identifiable {
+    case gym, sport, track, outdoor, swimming, cycling
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .gym: "Treningssenter"
+        case .sport: "Idrettsanlegg"
+        case .track: "Friidrettsbane"
+        case .outdoor: "Utendørs treningspark"
+        case .swimming: "Svømmehall"
+        case .cycling: "Sykkelanlegg"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .gym: "dumbbell.fill"
+        case .sport: "sportscourt.fill"
+        case .track: "figure.run"
+        case .outdoor: "figure.strengthtraining.traditional"
+        case .swimming: "figure.pool.swim"
+        case .cycling: "bicycle"
+        }
+    }
+    static var defaultSelection: String { selectionString(Set(allCases)) }
+    static func selectionString(_ categories: Set<Self>) -> String {
+        allCases.filter { categories.contains($0) }.map(\.rawValue).joined(separator: ",")
+    }
+}
+
 private struct ExploreFacilityPin: Identifiable {
     let item: MKMapItem
-    let isGym: Bool
-    var name: String { item.name ?? (isGym ? "Treningssenter" : "Idrettsanlegg") }
-    var symbol: String { isGym ? "dumbbell.fill" : "sportscourt.fill" }
+    let category: ExploreFacilityCategory
+    var name: String { item.name ?? category.title }
+    var symbol: String { category.symbol }
     var id: String {
         let point = item.placemark.coordinate
-        return name.lowercased() + String(format: "|%.4f|%.4f", point.latitude, point.longitude)
+        return name.lowercased().replacingOccurrences(of: "\n", with: " ") + String(format: "|%.4f|%.4f", point.latitude, point.longitude)
+    }
+
+    static func shouldShow(in region: MKCoordinateRegion) -> Bool {
+        region.span.latitudeDelta > 0 && region.span.longitudeDelta > 0 &&
+            region.span.latitudeDelta <= 0.065 && region.span.longitudeDelta <= 0.15
+    }
+
+    static func contains(_ point: CLLocationCoordinate2D, in region: MKCoordinateRegion) -> Bool {
+        CLLocationCoordinate2DIsValid(point) &&
+            abs(point.latitude - region.center.latitude) <= region.span.latitudeDelta / 2 &&
+            abs(point.longitude - region.center.longitude) <= region.span.longitudeDelta / 2
+    }
+
+    static func covers(_ outer: MKCoordinateRegion, _ inner: MKCoordinateRegion) -> Bool {
+        abs(outer.center.latitude - inner.center.latitude) + inner.span.latitudeDelta / 2 <= outer.span.latitudeDelta / 2 &&
+            abs(outer.center.longitude - inner.center.longitude) + inner.span.longitudeDelta / 2 <= outer.span.longitudeDelta / 2
     }
 
     @MainActor
-    static func search(_ query: String, gym: Bool, region: MKCoordinateRegion) async -> [Self] {
+    static func search(_ category: ExploreFacilityCategory, region: MKCoordinateRegion) async -> [Self] {
         let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = query
+        request.naturalLanguageQuery = category.title
         request.region = region
         request.resultTypes = .pointOfInterest
         guard let response = try? await MKLocalSearch(request: request).start(), !Task.isCancelled else { return [] }
-        return Array(response.mapItems.filter {
-            let point = $0.placemark.coordinate
-            return CLLocationCoordinate2DIsValid(point) &&
-                abs(point.latitude - region.center.latitude) <= region.span.latitudeDelta / 2 &&
-                abs(point.longitude - region.center.longitude) <= region.span.longitudeDelta / 2
-        }.prefix(16)).map { Self(item: $0, isGym: gym) }
+        return Array(response.mapItems.filter { contains($0.placemark.coordinate, in: region) }.prefix(16))
+            .map { Self(item: $0, category: category) }
+    }
+}
+
+private struct ExploreFacilityDetailView: View {
+    @Environment(\.dismiss) private var dismiss
+    let facility: ExploreFacilityPin
+    let location: CLLocation?
+    @State var isFavorite: Bool
+    let toggleFavorite: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: facility.symbol)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(ATHLTHTheme.accentDeep)
+                        .frame(width: 46, height: 46)
+                        .background(ATHLTHTheme.champagneSoft, in: RoundedRectangle(cornerRadius: 14))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(facility.name).font(.title2.weight(.semibold))
+                        Text(facility.category.title).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        toggleFavorite()
+                        isFavorite.toggle()
+                    } label: {
+                        Image(systemName: isFavorite ? "bookmark.fill" : "bookmark")
+                            .foregroundStyle(ATHLTHTheme.accentDeep)
+                            .frame(width: 44, height: 44)
+                    }.buttonStyle(.plain)
+                    .accessibilityLabel(isFavorite ? "Fjern favoritt" : "Lagre favoritt")
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").frame(width: 36, height: 36)
+                    }.buttonStyle(.plain).accessibilityLabel("Lukk")
+                }
+                Divider()
+                if let address = facility.item.placemark.title {
+                    Label(address, systemImage: "mappin.and.ellipse")
+                        .font(.subheadline)
+                }
+                if let location {
+                    let coordinate = facility.item.placemark.coordinate
+                    let meters = location.distance(from: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude))
+                    Label(meters < 1000 ? "\(Int(meters.rounded())) m unna" : String(format: "%.1f km unna", meters / 1000), systemImage: "location")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                // MapKit does not expose verified weekly business hours.
+                Label("Åpningstider ikke tilgjengelig", systemImage: "clock")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                if let url = facility.item.url {
+                    Link(destination: url) { Label("Nettside", systemImage: "globe") }
+                }
+                if let phone = facility.item.phoneNumber,
+                   let url = URL(string: "tel:" + phone.filter { $0.isNumber || $0 == "+" }) {
+                    Link(destination: url) { Label(phone, systemImage: "phone") }
+                }
+                Button {
+                    facility.item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+                } label: {
+                    Label("Veibeskrivelse", systemImage: "location.fill").frame(maxWidth: .infinity)
+                }.buttonStyle(.borderedProminent).tint(ATHLTHTheme.accentDeep)
+            }
+            .padding(20)
+            .padding(.top, 10)
+        }
+        .scrollBounceBehavior(.basedOnSize)
     }
 }
 
@@ -4640,7 +4789,7 @@ private struct ExploreTrainingPlacesView: View {
         NavigationStack {
             VStack(spacing: 12) {
                 Picker("Treningssted", selection: $category) {
-                    ForEach(["Treningssenter", "Utendørs treningspark", "Friidrettsbane", "Idrettsanlegg"], id: \.self) {
+                    ForEach(ExploreFacilityCategory.allCases.map(\.title), id: \.self) {
                         Text($0).tag($0)
                     }
                 }.pickerStyle(.menu)
