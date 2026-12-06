@@ -184,6 +184,48 @@ enum WorkoutBlockGroupKind: String, Codable, Hashable {
     var allowsAdditionalStations: Bool { self != .dropSet }
 }
 
+/// Editor defaults for a circuit: the pause is a real final group member,
+/// not a separate exercise or an implicit station delay.
+enum ATHLTHCircuitRoundRestPolicy {
+    static let defaultSeconds: TimeInterval = 60
+
+    static func normalized(_ source: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
+        var result = source
+        let ids = Set(source.compactMap { $0.groupKind == .circuit ? $0.groupID : nil })
+        for id in ids {
+            guard let first = result.first(where: {
+                $0.groupID == id && $0.groupKind == .circuit && !$0.isRestOrActiveRecovery
+            }), let last = result.lastIndex(where: { $0.groupID == id }) else { continue }
+            for index in result.indices where result[index].groupID == id &&
+                result[index].restBetweenSetsSeconds != nil &&
+                result[index].restBetweenSetsSeconds != 0 {
+                result[index].restBetweenSetsSeconds = nil
+            }
+            if result[last].isRestOrActiveRecovery {
+                if (result[last].durationSeconds ?? 0) <= 0 {
+                    result[last].durationSeconds = defaultSeconds
+                }
+            } else {
+                var rest = WorkoutTemplateBlock(
+                    sequence: 0, kind: .rest,
+                    title: ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"),
+                    exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                    durationSeconds: defaultSeconds, targetWeightKilograms: nil,
+                    loadNote: nil, notes: nil, phase: first.resolvedPhase
+                )
+                rest.groupID = id
+                rest.groupKind = .circuit
+                rest.groupRounds = first.groupRounds
+                result.insert(rest, at: last + 1)
+            }
+        }
+        guard result != source else { return source }
+        return result.enumerated().map {
+            ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
+        }
+    }
+}
+
 struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
     // Mutable only on an isolated value copy when normalizing a plan recipe.
     // Never reconstruct the block field-by-field: new metadata must survive.
@@ -5174,7 +5216,7 @@ struct WorkoutTemplateBuilderView: View {
             ).map(ATHLTHFreeStrengthRecipePolicy.normalized)
         let initialMinutes = startBlank ? nil : initialDurationOverrideMinutes
         _title = State(initialValue: initialTitle)
-        _blocks = State(initialValue: initialRecipe)
+        _blocks = State(initialValue: ATHLTHCircuitRoundRestPolicy.normalized(initialRecipe))
         // A newly planned workout starts at warm-up; when editing a saved
         // sequence, open its first actual phase instead of assuming main.
         _selectedPhase = State(initialValue:
@@ -5399,9 +5441,11 @@ struct WorkoutTemplateBuilderView: View {
         )
         guard explicitlyResumedScratch || matchingSource else { return }
         title = stored.title
-        blocks = ATHLTHWorkoutSetExpansion.collapsingLegacySets(
-            in: stored.blocks
-        ).map(ATHLTHFreeStrengthRecipePolicy.normalized)
+        blocks = ATHLTHCircuitRoundRestPolicy.normalized(
+            ATHLTHWorkoutSetExpansion.collapsingLegacySets(
+                in: stored.blocks
+            ).map(ATHLTHFreeStrengthRecipePolicy.normalized)
+        )
         selectedRouteID = stored.routeID
         selectedWorkoutGearIDs = Set(stored.gearIDs ?? [])
         gearSelectionTouched = stored.gearIDs != nil
@@ -6394,6 +6438,8 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
             .onChange(of: blocks) { _, _ in
+                let circuitDefaults = ATHLTHCircuitRoundRestPolicy.normalized(blocks)
+                if circuitDefaults != blocks { blocks = circuitDefaults }
                 if let selectedStepID = inlineStudioStepID, !blocks.contains(where: { $0.editorDragID == selectedStepID }) { inlineStudioStepID = nil }
                 if let group = inlineStudioIntervalID, !blocks.contains(where: { $0.groupID == group }) { inlineStudioIntervalID = nil }
                 if isPlannedWorkout && (initialActivity == .running || usesDirectTrainTogetherSetup) {
@@ -7949,7 +7995,7 @@ struct WorkoutTemplateBuilderView: View {
             pendingNewGroupKind = kind
             let transition = blocks.first(where: { $0.groupID == groupID && !$0.isRestOrActiveRecovery })?.restBetweenSetsSeconds
             addExerciseBlock(entry, toGroup: groupID)
-            if kind.canInsertRoundPause, let transition {
+            if kind == .superset, let transition {
                 studioActionSetStationTransition(groupID, Int(transition))
             }
             if kind != .amrap && kind != .dropSet {
@@ -7957,6 +8003,9 @@ struct WorkoutTemplateBuilderView: View {
             }
             if kind.usesGroupClock {
                 studioActionSetGroupClock(groupID, formatPickerClock)
+            }
+            if kind == .circuit {
+                blocks = ATHLTHCircuitRoundRestPolicy.normalized(blocks)
             }
             studioVisiblePhases.insert(selectedPhase)
             persistWorkoutDraft()
@@ -8089,7 +8138,7 @@ struct WorkoutTemplateBuilderView: View {
             HStack(spacing: 12) {
                 if kind.canInsertRoundPause && !stations.isEmpty {
                     Menu {
-                        ForEach([0, 15, 30, 45, 60, 90, 120, 180], id: \.self) { seconds in
+                        ForEach(kind == .circuit ? [15, 30, 45, 60, 90, 120, 180] : [0, 15, 30, 45, 60, 90, 120, 180], id: \.self) { seconds in
                             Button {
                                 setFormatPickerPause(seconds, groupID: groupID)
                             } label: {
@@ -8109,6 +8158,7 @@ struct WorkoutTemplateBuilderView: View {
                     }
                     .accessibilityLabel(tr("Rest between rounds", "Pause mellom rundene"))
                     .accessibilityIdentifier("format-picker-rest")
+                    if kind == .superset {
                     Menu {
                         ForEach([0, 10, 15, 30, 45, 60], id: \.self) { seconds in
                             Button("\(seconds) s") {
@@ -8124,6 +8174,7 @@ struct WorkoutTemplateBuilderView: View {
                             .frame(minHeight: 44)
                     }
                     .accessibilityLabel(tr("Station transition", "Pause ved øvelsesbytte"))
+                    }
                 } else if kind == .dropSet && !stations.isEmpty {
                     Button(tr("Change exercise", "Bytt øvelse")) {
                         confirmingFormatExerciseChange = true
@@ -9470,7 +9521,7 @@ struct WorkoutTemplateBuilderView: View {
     private func studioActionSetStationTransition(_ id: UUID, _ seconds: Int) {
         guard (0...60).contains(seconds) else { return }
         for index in blocks.indices where blocks[index].groupID == id &&
-            blocks[index].groupKind?.canInsertRoundPause == true {
+            blocks[index].groupKind == .superset {
             blocks[index].restBetweenSetsSeconds = Double(seconds)
         }
 
