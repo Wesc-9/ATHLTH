@@ -10,6 +10,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
     var name: Binding<String>? = nil
     var scheduledAt: Binding<Date>? = nil
     var namePlaceholder: String? = nil
+    var headerMetadata: String? = nil
     var showsTimingLabel = true
     var scheduleEditable = false
     var dateSelectionLocked = false
@@ -22,6 +23,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
         name: Binding<String>? = nil,
         scheduledAt: Binding<Date>? = nil,
         namePlaceholder: String? = nil,
+        headerMetadata: String? = nil,
         showsTimingLabel: Bool = true,
         scheduleEditable: Bool = false,
         dateSelectionLocked: Bool = false,
@@ -32,6 +34,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
         self.name = name
         self.scheduledAt = scheduledAt
         self.namePlaceholder = namePlaceholder
+        self.headerMetadata = headerMetadata
         self.showsTimingLabel = showsTimingLabel
         self.scheduleEditable = scheduleEditable
         self.dateSelectionLocked = dateSelectionLocked
@@ -75,6 +78,13 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                     .font(.system(size: 10, weight: .bold))
                     .tracking(1.8)
                     .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHPlanDesign.secondaryInk)
+                    if let headerMetadata, !headerMetadata.isEmpty {
+                        Text(headerMetadata)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHAdvancedWorkoutPalette.accentInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("athlth-workout-header-metadata")
+                    }
                     Text(activityTitle)
                         .font(.system(size: 22, weight: .semibold, design: .serif))
                         .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
