@@ -112,3 +112,50 @@ enum StrengthAIExerciseSelectionPolicy {
             }
     }
 }
+
+
+/// Manual substitutions are local suggestions, not an AI candidate allow-list.
+/// Include the full selectable library, including canonical RepDB entries.
+@MainActor
+enum ATHLTHManualExerciseReplacementPolicy {
+    private static func keys(_ values: [String]) -> Set<String> {
+        Set(values.map(ATHLTHExerciseReferenceResolver.key))
+    }
+
+    private static func isPushUp(_ entry: ExerciseLibraryEntry) -> Bool {
+        let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
+        return name.contains("push up") || name.contains("pushup") ||
+            name.contains("armheving")
+    }
+
+    private static func equipment(_ entry: ExerciseLibraryEntry) -> Set<String> {
+        let gear = keys(entry.exercise.equipment)
+        let bodyweight: Set<String> = ["bodyweight", "body weight", "kroppsvekt", "none", "no equipment"]
+        return gear.subtracting(bodyweight)
+    }
+
+    static func alternatives(for source: ExerciseLibraryEntry,
+                             in library: [ExerciseLibraryEntry]) -> [ExerciseLibraryEntry] {
+        let muscles = keys(source.exercise.primaryMuscles)
+        let gear = equipment(source)
+        let movement = ATHLTHUniversalCoachPolicy.movementPattern(source)
+        let pushUp = isPushUp(source)
+        return library.filter { entry in
+            guard entry.id != source.id,
+                  !ATHLTHExerciseReferenceResolver.areReviewedAliases(source.id, entry.id),
+                  entry.exercise.snapshot.defaultStrengthTargetKind == .reps,
+                  equipment(entry) == gear else { return false }
+            // Recognize the same reviewed exercise family even where the
+            // broader classifier labels a bodyweight movement accessory.
+            if pushUp && isPushUp(entry) { return true }
+            return movement != "accessory" && !muscles.isEmpty &&
+                !muscles.isDisjoint(with: keys(entry.exercise.primaryMuscles)) &&
+                ATHLTHUniversalCoachPolicy.movementPattern(entry) == movement
+        }.sorted { lhs, rhs in
+            let leftSameFamily = pushUp && isPushUp(lhs)
+            let rightSameFamily = pushUp && isPushUp(rhs)
+            if leftSameFamily != rightSameFamily { return leftSameFamily }
+            return lhs.canonicalName.localizedStandardCompare(rhs.canonicalName) == .orderedAscending
+        }
+    }
+}
