@@ -47,8 +47,6 @@ struct WatchRunWorkoutExperienceView: View {
     @State private var walkingDirectionsRequest: WatchWalkingDirectionsRequest?
     @State private var showingAutomaticIndoorSuggestion = false
     @State private var showingManualIndoorChoice = false
-    @State private var ghostMapPosition:
-        MapCameraPosition = .automatic
     @State private var navigationMapPosition:
         MapCameraPosition = .automatic
 
@@ -309,21 +307,7 @@ struct WatchRunWorkoutExperienceView: View {
 
 
 
-    private func strengthWeightText(
-        _ kilograms: Double
-    ) -> String {
-        if kilograms.rounded() ==
-            kilograms {
-            return String(
-                Int(kilograms)
-            )
-        }
 
-        return String(
-            format: "%.1f",
-            kilograms
-        )
-    }
 
 
 

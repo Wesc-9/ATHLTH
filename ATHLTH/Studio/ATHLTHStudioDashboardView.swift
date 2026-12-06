@@ -87,34 +87,6 @@ struct ATHLTHStudioDashboardView: View {
         )
     }
 
-    /// Header values always refer to the actual current week, even when the
-    /// calendar below is browsing an earlier or later week.
-    private var actualWeek: ATHLTHStudioHomeWeek.Snapshot {
-        ATHLTHStudioHomeWeek.make(
-            plans: session.trainingPlans,
-            standalone: session.standalonePlannedSessions,
-            recorded: healthHasDataAccess ? health.workouts : [],
-            pausedPlanIDs: session.pausedTrainingPlanIDs,
-            deactivatedPlanIDs: session.deactivatedTrainingPlanIDs,
-            now: .now
-        )
-    }
-
-
-    private var headerProgram: TrainingPlan? {
-        if let currentProgram { return currentProgram }
-        return session.trainingPlans
-            .filter {
-                !session.pausedTrainingPlanIDs.contains($0.id) &&
-                !session.deactivatedTrainingPlanIDs.contains($0.id) &&
-                session.trainingPlanStatus($0) == .completed
-            }
-            .max {
-                ($0.startDate ?? .distantPast) <
-                ($1.startDate ?? .distantPast)
-            }
-    }
-
     private var recent: [WorkoutSummary] {
         Array(health.workouts.sorted { $0.startDate > $1.startDate }.prefix(2))
     }

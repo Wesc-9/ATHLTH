@@ -14,3 +14,5 @@ ATHLTH 3.1.2 build 152 — start active development from frozen 3.1.1, carry for
 3.1.5 startup acceptance — three cold launches per device, full production scene, verified onboarding and offline account recovery
 
 2026-12-06: validate the complete 3.1.6 code cleanup and source/bundle size reporting on one exact commit. Routine CI only; no TestFlight upload requested.
+
+2026-12-06: routine complete validation of Watch/iPad dead-code cleanup. No TestFlight trigger.

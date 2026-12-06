@@ -31,3 +31,5 @@ Removed only private helpers with one occurrence in their enclosing Swift source
 - ATHLTHWatchExtension/WatchRunWorkoutExperienceView.swift: 19 private members, 485 lines
 - ATHLTH/Studio/ATHLTHStudioDashboardView.swift: 5 private members, 112 lines
 - ATHLTH/Studio/ATHLTHStudioPlannerView.swift: 1 private members, 100 lines
+
+Removed the remaining unreachable legacy iPad plan overview subtree (including its private duplicate drag/drop and scenario views/state; live ATHLTHStudioPlanCanvasView continues to own the active editor), retired dashboard header computations and unused Watch presentation state. Additional net source lines removed: 396. Existing public entry points, callbacks and active plan creation sheets remain identical.
