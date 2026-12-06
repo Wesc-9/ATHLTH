@@ -923,10 +923,17 @@ struct WorkoutLocationMapCard: View {
     let detail: WorkoutDetail
     let activity: WorkoutActivity
 
+    @State private var mapExpanded = false
+
     private var routeCoordinates: [CLLocationCoordinate2D] {
-        detail.route.map(\.coordinate).filter {
+        let valid = detail.route.lazy.map(\.coordinate).filter {
             ATHLTHWorkoutExperienceEngine.isValidCoordinate($0)
         }
+        // Only the display polyline is reduced; recorded GPS remains intact.
+        let coordinates = Array(valid)
+        guard coordinates.count > 1500 else { return coordinates }
+        let stride = Double(coordinates.count - 1) / 1499
+        return (0..<1500).map { coordinates[Int((Double($0) * stride).rounded())] }
     }
 
     private var singleLocation: CLLocation? {
@@ -943,7 +950,7 @@ struct WorkoutLocationMapCard: View {
     }
 
     private var isRoute: Bool {
-        routeCoordinates.count >= 2
+        detail.route.lazy.filter { ATHLTHWorkoutExperienceEngine.isValidCoordinate($0.coordinate) }.prefix(2).count >= 2
     }
 
     private var mapRegion: MKCoordinateRegion {
@@ -1021,17 +1028,20 @@ struct WorkoutLocationMapCard: View {
                 .foregroundStyle(ATHLTHTheme.accent)
             }
 
+            DisclosureGroup(isExpanded: $mapExpanded) {
+            if mapExpanded {
+            let coordinates = routeCoordinates
             Map(initialPosition: .region(mapRegion)) {
                 if isRoute {
-                    MapPolyline(coordinates: routeCoordinates)
+                    MapPolyline(coordinates: coordinates)
                         .stroke(ATHLTHTheme.accent, lineWidth: 5)
 
-                    if let start = routeCoordinates.first {
+                    if let start = coordinates.first {
                         Marker("Start", coordinate: start)
                             .tint(.green)
                     }
 
-                    if let finish = routeCoordinates.last {
+                    if let finish = coordinates.last {
                         Marker("Finish", coordinate: finish)
                             .tint(.red)
                     }
@@ -1053,6 +1063,11 @@ struct WorkoutLocationMapCard: View {
                 )
             )
             .padding(.top, 10)
+            }
+            } label: {
+                Text(ATHLTHLocalization.choose(english: "Show map", norwegian: "Vis kart"))
+                    .font(.subheadline.weight(.semibold))
+            }
         }
     }
 
