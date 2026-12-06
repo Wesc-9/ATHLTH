@@ -390,12 +390,12 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                     metric("point.topleft.down.to.point.bottomright.curvepath",
                         ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"), distance)
                 }
+                if showsCardioMetrics && (!simpleMetrics || pace != "–") {
+                    metric("speedometer", ATHLTHLocalization.choose(english: "Pace", norwegian: "Tempo"), pace)
+                }
             }
-            if (showsCardioMetrics && (!simpleMetrics || pace != "–")) || incline != "–" || zone != "–" {
+            if incline != "–" || zone != "–" {
                 basicMetricLayout {
-                    if showsCardioMetrics && (!simpleMetrics || pace != "–") {
-                        metric("speedometer", ATHLTHLocalization.choose(english: "Pace", norwegian: "Tempo"), pace)
-                    }
                     if incline != "–" {
                         metric("mountain.2", ATHLTHLocalization.choose(english: "Incline", norwegian: "Stigning"), incline)
                     }
@@ -415,7 +415,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         let row = content()
         return ViewThatFits(in: .horizontal) {
             if !dynamicTypeSize.isAccessibilitySize {
-                HStack(alignment: .top, spacing: 8) { row }
+                HStack(alignment: .top, spacing: 4) { row }
                     .frame(maxWidth: .infinity)
             }
             VStack(spacing: 10) { row }
