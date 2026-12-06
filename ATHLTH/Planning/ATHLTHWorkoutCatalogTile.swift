@@ -11,6 +11,9 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
     let compact: Bool
     let includePreview: Bool
     let history: ATHLTHLibraryWorkoutHistory.Summary?
+    var blockCountOverride: Int? = nil
+
+    private var blockCount: Int { blockCountOverride ?? entry.blocks.count }
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         // Avoid deep comparison of hundreds of workout blocks on every
@@ -19,7 +22,12 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
             lhs.catalogRevision == rhs.catalogRevision &&
             lhs.compact == rhs.compact &&
             lhs.includePreview == rhs.includePreview &&
-            lhs.history == rhs.history
+            lhs.history == rhs.history &&
+            lhs.blockCountOverride == rhs.blockCountOverride &&
+            lhs.entry.title == rhs.entry.title &&
+            lhs.entry.summary == rhs.entry.summary &&
+            lhs.entry.category == rhs.entry.category &&
+            lhs.entry.estimatedDurationMinutes == rhs.entry.estimatedDurationMinutes
     }
 
     var body: some View {
@@ -51,10 +59,10 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
                 if let minutes = entry.estimatedDurationMinutes, minutes > 0 {
                     Label("~\(minutes) min", systemImage: "clock")
                 }
-                if !entry.blocks.isEmpty {
+                if blockCount > 0 {
                     Label(ATHLTHLocalization.choose(
-                        english: "\(entry.blocks.count) parts",
-                        norwegian: "\(entry.blocks.count) deler"
+                        english: "\(blockCount) parts",
+                        norwegian: "\(blockCount) deler"
                     ), systemImage: "square.stack")
                 }
             }
@@ -108,11 +116,11 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
                     .multilineTextAlignment(.leading)
 
                 HStack(spacing: 9) {
-                    Label(
-                        "\(entry.blocks.count) blocks",
-                        systemImage:
-                            "list.number"
-                    )
+                    if blockCount > 0 {
+                        Label(ATHLTHLocalization.choose(
+                            english: "\(blockCount) parts", norwegian: "\(blockCount) deler"
+                        ), systemImage: "list.number")
+                    }
 
                     if let minutes =
                         entry.estimatedDurationMinutes {
