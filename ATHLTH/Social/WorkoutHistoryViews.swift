@@ -402,6 +402,7 @@ struct WorkoutHistoryDetailView: View {
                 metricGrid
                 if workout.activity == .strength {
                     strengthDetailsCard
+                    hybridCard
                 }
                 pulseZoneCard
                 if workout.activity == .running || workout.activity == .walking {
@@ -578,6 +579,29 @@ struct WorkoutHistoryDetailView: View {
                 workout: workout,
                 wasAutoPublished: activity != nil
             )
+        }
+    }
+
+    @ViewBuilder
+    private var hybridCard: some View {
+        if let count = workout.strengthCardioExerciseCount, count > 0 {
+            ATHLTHUnifiedCard {
+                Label(ATHLTHLocalization.choose(english: "Cardio within workout", norwegian: "Kondisjon i økten"), systemImage: "figure.run")
+                    .font(.headline)
+                VStack(spacing: 8) {
+                    reviewRow(ATHLTHLocalization.choose(english: "Cardio exercises", norwegian: "Kondisjonsøvelser"), "\(count)")
+                    if let seconds = workout.strengthCardioDurationSeconds, seconds > 0 {
+                        reviewRow(ATHLTHLocalization.choose(english: "Duration", norwegian: "Varighet"), durationText(Double(seconds)))
+                    }
+                    if let meters = workout.strengthCardioMeasuredMeters, meters.isFinite, meters > 0 {
+                        reviewRow(ATHLTHLocalization.choose(english: "Measured distance", norwegian: "Målt distanse"), String(format: "%.2f km", meters / 1000))
+                    }
+                    if let meters = workout.strengthCardioEstimatedMeters, meters.isFinite, meters > 0 {
+                        reviewRow(ATHLTHLocalization.choose(english: "Estimated distance", norwegian: "Estimert distanse"), String(format: "%.2f km", meters / 1000))
+                    }
+                }
+                .padding(.top, 8)
+            }
         }
     }
 
