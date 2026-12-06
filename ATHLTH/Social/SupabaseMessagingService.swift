@@ -224,42 +224,6 @@ final class SupabaseMessagingService: Sendable {
         return Array(messages.reversed())
     }
 
-    /// Only one unanswered planned workout invitation per sender/recipient.
-    /// An existing source can be retried; accepted, declined and withdrawn
-    /// invitations do not reserve the pending slot.
-    func assertCanSendPlannedWorkoutInvitation(
-        to recipientID: UUID, sourceID: UUID
-    ) async throws {
-        guard let owner = currentUserID else { throw SocialServiceError.notAuthenticated }
-        let invitations: [DirectMessageRecord] = try await client
-            .from("athlth_direct_messages_visible")
-            .select()
-            .eq("attachment_kind", value: MessageShareKind.workout.rawValue)
-            .eq("share_version", value: 2)
-            .eq("sender_id", value: owner)
-            .eq("recipient_id", value: recipientID)
-            .order("created_at", ascending: false)
-            .limit(200)
-            .execute().value
-        var seen = Set<UUID>()
-        for invitation in invitations where invitation.deletedAt == nil && invitation.sourceOwnerID == owner {
-            guard let prior = invitation.sourceObjectID, prior != sourceID,
-                  seen.insert(prior).inserted else { continue }
-            let messages = try await loadPlannedWorkoutInvitationMessages(sourceWorkoutID: prior)
-            guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
-            let decision = PlannedWorkoutWithdrawalPolicy.latestDecision(in: messages,
-                sourceID: prior, organizerID: owner, recipientID: recipientID)
-            let cancelled = PlannedWorkoutWithdrawalPolicy.cancellation(in: messages,
-                sourceID: prior, organizerID: owner, recipientID: recipientID) != nil
-            if decision == nil && !cancelled {
-                throw NSError(domain: "ATHLTH.InvitationLimit", code: 1,
-                    userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(
-                        english: "You already have an unanswered shared workout invitation to this athlete. Withdraw it or wait for a response.",
-                        norwegian: "Du har allerede en ubesvart fellesøktinvitasjon til denne brukeren. Trekk den tilbake eller vent på svar.")])
-            }
-        }
-    }
-
     func sendMessage(
         conversationID: UUID,
         to recipientID: UUID,
@@ -269,11 +233,6 @@ final class SupabaseMessagingService: Sendable {
     ) async throws {
         guard let senderID = currentUserID else {
             throw SocialServiceError.notAuthenticated
-        }
-
-        if let attachment, attachment.kind == .workout, attachment.shareVersion == 2,
-           let source = attachment.sourceObjectID {
-            try await assertCanSendPlannedWorkoutInvitation(to: recipientID, sourceID: source)
         }
 
         let cleanBody = body?
