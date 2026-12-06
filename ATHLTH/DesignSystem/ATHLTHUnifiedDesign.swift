@@ -15,10 +15,13 @@ enum ATHLTHUnifiedDesign {
 }
 
 struct ATHLTHUnifiedCard<Content: View>: View {
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+
     var compact = false
     @ViewBuilder var content: Content
 
     var body: some View {
+        let _ = appearanceTheme
         VStack(alignment: .leading, spacing: 0) {
             content
         }

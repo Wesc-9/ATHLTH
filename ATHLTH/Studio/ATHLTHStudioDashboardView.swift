@@ -380,7 +380,7 @@ struct ATHLTHStudioDashboardView: View {
                 .fill(LinearGradient(
                     colors: [
                         Color.white,
-                        Color(red: 0.98, green: 0.96, blue: 0.92)
+                        ATHLTHTheme.cardWarm
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing

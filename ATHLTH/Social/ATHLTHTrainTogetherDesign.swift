@@ -17,10 +17,13 @@ enum ATHLTHTrainTogetherDesign {
 }
 
 private struct ATHLTHTrainTogetherCardChrome: ViewModifier {
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+
     let radius: CGFloat
     let subtle: Bool
 
     func body(content: Content) -> some View {
+        let _ = appearanceTheme
         content
             .background {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
