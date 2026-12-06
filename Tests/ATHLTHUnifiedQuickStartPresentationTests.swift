@@ -50,7 +50,7 @@ final class ATHLTHUnifiedQuickStartPresentationTests: XCTestCase {
         XCTAssertEqual(ATHLTHQuickStartActivity.running.types,
                        [.free, .route, .workout, .exercises])
         XCTAssertEqual(ATHLTHQuickStartActivity.walking.types,
-                       [.free, .route])
+                       [.free, .route, .exercises])
         XCTAssertEqual(ATHLTHQuickStartActivity.strength.types,
                        [.free, .workout, .exercises])
     }
@@ -58,7 +58,7 @@ final class ATHLTHUnifiedQuickStartPresentationTests: XCTestCase {
     func testSimpleOnlyOffersOptionalContentAndKeepsFreeAsDefault() {
         XCTAssertEqual(ATHLTHQuickStartActivity.running.simpleContentTypes,
                        [.route, .workout, .exercises])
-        XCTAssertEqual(ATHLTHQuickStartActivity.walking.simpleContentTypes, [.route])
+        XCTAssertEqual(ATHLTHQuickStartActivity.walking.simpleContentTypes, [.route, .exercises])
         XCTAssertEqual(ATHLTHQuickStartActivity.strength.simpleContentTypes,
                        [.workout, .exercises])
         for activity in [ATHLTHQuickStartActivity.running, .walking, .strength] {
@@ -319,5 +319,30 @@ final class ATHLTHWatchDailyFormTransferTests: XCTestCase {
         XCTAssertNil(expired.validScore)
         let decoded = try JSONDecoder().decode(WatchDailyFormTransfer.self, from: JSONEncoder().encode(form))
         XCTAssertEqual(decoded, form)
+    }
+
+    func testTreadmillPresetIsOpenAndIsNotAnInterval() {
+        let blocks = ATHLTHRunningExercisePreset.treadmill.blocks(in: .main)
+        XCTAssertEqual(blocks.count, 1)
+        guard let block = blocks.first else { return XCTFail("Missing exercise") }
+        XCTAssertNil(block.durationSeconds)
+        XCTAssertNil(block.distanceMeters)
+        XCTAssertNil(block.groupID)
+        XCTAssertNil(block.groupKind)
+        XCTAssertNil(block.targetPaceSecondsPerKilometer)
+        XCTAssertEqual(block.treadmillInclinePercent, 0)
+        let workout = ATHLTHQuickRunTimelineAdapter.exerciseWorkout(from: blocks, environment: .outdoor)
+        XCTAssertEqual(ATHLTHQuickRunTimelineAdapter.environment(for: workout), .treadmill)
+        XCTAssertNil(ATHLTHQuickRunTimelineAdapter.validationError(for: workout))
+    }
+
+    func testTreadmillWalkingIsWalkingAndOpen() {
+        let block = ATHLTHRunningExercisePreset.freeCardio(walking: true, treadmill: true)
+        XCTAssertEqual(block.cardioActivity, .walking)
+        XCTAssertEqual(block.isIndoor, true)
+        XCTAssertEqual(block.treadmillInclinePercent, 0)
+        XCTAssertNil(block.durationSeconds)
+        XCTAssertNil(block.distanceMeters)
+        XCTAssertNil(block.groupID)
     }
 }

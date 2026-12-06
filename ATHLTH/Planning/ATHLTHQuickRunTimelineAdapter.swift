@@ -183,6 +183,7 @@ enum ATHLTHQuickRunTimelineAdapter {
     }
 
     static func environment(for workout: PlannedSession) -> RunEnvironment {
+        if workout.resolvedWorkoutBlocks.contains(where: { $0.kind == .run && $0.isIndoor == true && $0.treadmillInclinePercent != nil }) { return .treadmill }
         if workout.workoutCategory == "treadmill" { return .treadmill }
         if workout.workoutCategory == "indoor" { return .indoor }
         let runs = ATHLTHUniversalWorkoutExecutionRecipe(workout: workout).blocks.filter { $0.kind == .run }

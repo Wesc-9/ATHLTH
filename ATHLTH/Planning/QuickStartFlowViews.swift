@@ -582,6 +582,7 @@ enum RunEnvironment: String, CaseIterable, Identifiable, Codable, Hashable {
     /// Treadmill never implicitly inherits an outdoor route or GPS session.
     static func forPlannedSession(_ workout: PlannedSession?) -> RunEnvironment {
         guard let workout, workout.kind == .running || workout.kind == .walking else { return .outdoor }
+        if workout.resolvedWorkoutBlocks.contains(where: { $0.kind == .run && $0.isIndoor == true && $0.treadmillInclinePercent != nil }) { return .treadmill }
         if workout.workoutCategory == "treadmill" { return .treadmill }
         if workout.workoutCategory == "indoor" { return .indoor }
         // Category is authoritative. Older recipes without a category

@@ -431,32 +431,31 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
     private func environmentTitle(_ value: RunEnvironment) -> String {
         switch value {
         case .outdoor: return ATHLTHLocalization.choose(english: "Outdoor", norwegian: "Ute")
-        case .indoor: return ATHLTHLocalization.choose(english: "Indoor", norwegian: "Inne")
-        case .treadmill: return ATHLTHLocalization.choose(english: "Treadmill", norwegian: "Tredemølle")
+        case .indoor, .treadmill: return ATHLTHLocalization.choose(english: "Indoor", norwegian: "Innendørs")
         }
     }
 
     private func environmentIcon(_ value: RunEnvironment) -> String {
         switch value {
         case .outdoor: return "tree"
-        case .indoor: return "house"
-        case .treadmill: return "figure.run.treadmill"
+        case .indoor, .treadmill: return "house"
         }
     }
 
     private func compactEnvironmentMenu(_ environment: Binding<RunEnvironment>) -> some View {
         Menu {
-            ForEach([RunEnvironment.outdoor, .indoor, .treadmill], id: \.self) { value in
+            ForEach([RunEnvironment.outdoor, .indoor], id: \.self) { value in
                 Button {
-                    environment.wrappedValue = value
+                    if environment.wrappedValue != .treadmill { environment.wrappedValue = value }
                 } label: {
                     HStack {
                         Label(environmentTitle(value), systemImage: environmentIcon(value))
-                        if environment.wrappedValue == value {
+                        if environment.wrappedValue == value || (value == .indoor && environment.wrappedValue == .treadmill) {
                             Image(systemName: "checkmark")
                         }
                     }
                 }
+                .disabled(value == .outdoor && environment.wrappedValue == .treadmill)
             }
         } label: {
             metric(environmentIcon(environment.wrappedValue),

@@ -8,18 +8,19 @@ struct ATHLTHRunningExercisePickerView: View {
 
     let userID: UUID
     let phase: WorkoutPhaseKind
+    var walkingOnly = false
     let onSelect: ([WorkoutTemplateBlock]) -> Void
 
     var body: some View {
         ATHLTHCompoundExerciseLibraryView(
-            runningOnly: true, insertionPhase: phase,
+            runningOnly: !walkingOnly, walkingOnly: walkingOnly, insertionPhase: phase,
             onSelect: { blocks in
                 onSelect(ATHLTHIntervalRecipeEditing.forEditing(blocks))
                 dismiss()
             }
         )
         .navigationTitle(ATHLTHLocalization.choose(
-            english: "Add running exercise", norwegian: "Legg til løpeøvelse"
+            english: walkingOnly ? "Add walking exercise" : "Add running exercise", norwegian: walkingOnly ? "Legg til gåøvelse" : "Legg til løpeøvelse"
         ))
     }
 }

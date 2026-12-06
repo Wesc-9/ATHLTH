@@ -6434,7 +6434,7 @@ struct WorkoutTemplateBuilderView: View {
                 if circuitDefaults != blocks { blocks = circuitDefaults }
                 if let selectedStepID = inlineStudioStepID, !blocks.contains(where: { $0.editorDragID == selectedStepID }) { inlineStudioStepID = nil }
                 if let group = inlineStudioIntervalID, !blocks.contains(where: { $0.groupID == group }) { inlineStudioIntervalID = nil }
-                if isPlannedWorkout && (initialActivity == .running || usesDirectTrainTogetherSetup) {
+                if isPlannedWorkout && (initialActivity == .running || initialActivity == .walking || usesDirectTrainTogetherSetup) {
                     // New running/walking steps inherit the environment selected in
                     // Workout Details, including when added in Advanced.
                     synchronizeRunningEnvironment()
@@ -6670,7 +6670,7 @@ struct WorkoutTemplateBuilderView: View {
                 scheduleReadOnly: onSaveSharedRevision != nil,
                 compactScheduleEditing: usesDirectTrainTogetherSetup,
                 simpleMetrics: !studioAdvanced,
-                runningEnvironment: initialActivity == .running && !usesDirectTrainTogetherSetup
+                runningEnvironment: (initialActivity == .running || initialActivity == .walking) && !usesDirectTrainTogetherSetup
                     ? $studioBasicRunEnvironment : nil,
                 sharedTrainingEnvironment: usesDirectTrainTogetherSetup ? studioBasicRunEnvironment : nil,
                 trainingPartnerName: collaborationPartnerName,
@@ -7072,7 +7072,8 @@ struct WorkoutTemplateBuilderView: View {
                                 let before = blocks
                                 var workout = draft.workout
                                 if initialActivity == .running {
-                                    workout = ATHLTHQuickRunTimelineAdapter.withEnvironment(workout, environment: studioBasicRunEnvironment)
+                                    let venue = workout.resolvedWorkoutBlocks.contains { $0.kind == .run && $0.treadmillInclinePercent != nil } ? RunEnvironment.treadmill : (studioBasicRunEnvironment == .treadmill ? .indoor : studioBasicRunEnvironment)
+                                    workout = ATHLTHQuickRunTimelineAdapter.withEnvironment(workout, environment: venue)
                                 }
                                 if let issue = onValidateSave?(workout) {
                                     workbenchCoachNotice = issue
@@ -7436,7 +7437,7 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
             .onChange(of: studioBasicRunEnvironment) { _, _ in
-                guard isPlannedWorkout, initialActivity == .running else { return }
+                guard isPlannedWorkout, initialActivity == .running || initialActivity == .walking else { return }
                 synchronizeRunningEnvironment()
             }
             .onChange(of: studioBasicRunMode) { _, mode in
@@ -7919,7 +7920,7 @@ struct WorkoutTemplateBuilderView: View {
                 NavigationStack {
                     ATHLTHRunningExercisePickerView(
                         userID: session.profile.userID,
-                        phase: selectedPhase
+                        phase: selectedPhase, walkingOnly: initialActivity == .walking
                     ) { selected in
                         appendRunningExerciseBlocks(selected)
                         showingRunningExercisePicker = false
@@ -11905,12 +11906,23 @@ struct WorkoutTemplateBuilderView: View {
     /// for the run blocks in both Basic and Advanced. Preserve explicit
     /// treadmill inclines instead of resetting every selection to 0%.
     private func synchronizeRunningEnvironment() {
-        guard isPlannedWorkout, initialActivity == .running || usesDirectTrainTogetherSetup else { return }
+        guard isPlannedWorkout, initialActivity == .running || initialActivity == .walking || usesDirectTrainTogetherSetup else { return }
+        let hasTreadmill = blocks.contains { $0.kind == .run && $0.treadmillInclinePercent != nil }
+        if !usesDirectTrainTogetherSetup {
+            // Explicit treadmill exercises set the indoor recording venue;
+            // the venue must never turn every other exercise into a treadmill.
+            if hasTreadmill && studioBasicRunEnvironment != .treadmill { studioBasicRunEnvironment = .treadmill }
+            if !hasTreadmill && studioBasicRunEnvironment == .treadmill { studioBasicRunEnvironment = .indoor }
+        }
         let place = studioBasicRunEnvironment
         for index in blocks.indices where blocks[index].kind == .run {
-            let updated = usesDirectTrainTogetherSetup
-                ? ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(blocks[index], environment: place)
-                : ATHLTHWorkoutRunEnvironmentSync.applying(place, to: blocks[index])
+            var updated = blocks[index]
+            if usesDirectTrainTogetherSetup {
+                updated = ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(updated, environment: place)
+            } else {
+                updated.isIndoor = place != .outdoor
+                if place != .outdoor { updated.routeID = nil }
+            }
             if blocks[index] != updated {
                 blocks[index] = updated
             }
@@ -11977,7 +11989,7 @@ struct WorkoutTemplateBuilderView: View {
             title: cleanTitle,
             kind: basicFreeRunningKind,
             scheduledStart: nil,
-            durationMinutes: resolvedDurationMinutes ?? (containsOpenCardio ? 30 : nil),
+            durationMinutes: resolvedDurationMinutes,
             targetDistanceKilometers: nil,
             targetPaceSecondsPerKilometer: nil,
             routeID: hasOutdoorCardio ? activeRouteID : nil,
