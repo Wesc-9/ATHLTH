@@ -93,7 +93,10 @@ struct PublicTrailRecord: Codable, Identifiable, Hashable {
             startName: reference,
             endName: nil,
             expectedTravelTimeSeconds: estimatedRunSeconds,
-            routeSource: source
+            routeSource: source,
+            surfacePercentages: source == "kartverket_turrutebasen"
+                ? ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(surfaceSummary)
+                : nil
         )
     }
 
