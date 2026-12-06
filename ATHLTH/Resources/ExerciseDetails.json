@@ -65,6 +65,86 @@
       ]
     }
   },
+  "athlth-native-a-skip": {
+    "summary": "Hopp lett fremover med oppreist kropp, løft ett kne av gangen og land under hoftene. Bruk motsatt arm.",
+    "instructions": [
+      "Hopp lett fremover med oppreist kropp, løft ett kne av gangen og land under hoftene.",
+      "Bruk motsatt arm."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Skip forward with an upright torso, lifting one knee at a time and landing under the hips. Coordinate opposite arms.",
+      "instructions": [
+        "Skip forward with an upright torso, lifting one knee at a time and landing under the hips.",
+        "Coordinate opposite arms."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-ankling": {
+    "summary": "Ta små raske steg fremover med lavt kneløft. Jobb lett gjennom anklene og land under kroppen.",
+    "instructions": [
+      "Ta små raske steg fremover med lavt kneløft.",
+      "Jobb lett gjennom anklene og land under kroppen."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Take small quick steps forward with low knee lift. Move lightly through the ankles and keep contacts under the body.",
+      "instructions": [
+        "Take small quick steps forward with low knee lift.",
+        "Move lightly through the ankles and keep contacts under the body."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-assisted-nordic-curl": {
+    "summary": "Fest anklene og bruk en sikkert festet strikk til å avlaste overkroppen. Senk deg rolig fra knærne og bruk hjelp på vei opp.",
+    "instructions": [
+      "Fest anklene og bruk en sikkert festet strikk til å avlaste overkroppen.",
+      "Senk deg rolig fra knærne og bruk hjelp på vei opp."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Secure the ankles and use a safely anchored band to assist the torso. Lower slowly from the knees, then use assistance to return.",
+      "instructions": [
+        "Secure the ankles and use a safely anchored band to assist the torso.",
+        "Lower slowly from the knees, then use assistance to return."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-b-skip": {
+    "summary": "Løft kneet som i A-skip, strekk leggen lett frem og før foten ned under hofta. Veksle bein.",
+    "instructions": [
+      "Løft kneet som i A-skip, strekk leggen lett frem og før foten ned under hofta.",
+      "Veksle bein."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Lift the knee as in an A-skip, extend the lower leg gently and sweep the foot down under the hip. Alternate legs.",
+      "instructions": [
+        "Lift the knee as in an A-skip, extend the lower leg gently and sweep the foot down under the hip.",
+        "Alternate legs."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-b-stance-barbell-deadlift": {
+    "summary": "Sett én fot litt bak som støtte. Bøy i hofta med mest vekt på fremre fot, hold stangen nær kroppen og bytt side.",
+    "instructions": [
+      "Sett én fot litt bak som støtte.",
+      "Bøy i hofta med mest vekt på fremre fot, hold stangen nær kroppen og bytt side."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Set one foot slightly behind as a kickstand. Hinge with most weight on the front foot; keep the bar close and switch sides.",
+      "instructions": [
+        "Set one foot slightly behind as a kickstand.",
+        "Hinge with most weight on the front foot; keep the bar close and switch sides."
+      ],
+      "tips": []
+    }
+  },
   "athlth-native-back-extension": {
     "summary": "Hoftebøy på rygghevbenk som trener sete, bakside lår og ryggstrekkere.",
     "instructions": [
@@ -107,6 +187,22 @@
       "tips": [
         "Set the rack safeties just below your planned depth."
       ]
+    }
+  },
+  "athlth-native-backward-sled-drag": {
+    "summary": "Fest en egnet stropp i sleden. Gå baklengs med korte kontrollerte steg langs en fri bane og hold overkroppen stabil.",
+    "instructions": [
+      "Fest en egnet stropp i sleden.",
+      "Gå baklengs med korte kontrollerte steg langs en fri bane og hold overkroppen stabil."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Attach a suitable strap to the sled. Walk backward with short controlled steps along a clear path, keeping the torso steady.",
+      "instructions": [
+        "Attach a suitable strap to the sled.",
+        "Walk backward with short controlled steps along a clear path, keeping the torso steady."
+      ],
+      "tips": []
     }
   },
   "athlth-native-barbell-curl": {
@@ -153,6 +249,38 @@
       ]
     }
   },
+  "athlth-native-bayesian-curl": {
+    "summary": "Stå med ryggen mot et lavt kabeldrag og armen litt bak kroppen. Bøy albuen uten å svinge skulderen og senk kontrollert.",
+    "instructions": [
+      "Stå med ryggen mot et lavt kabeldrag og armen litt bak kroppen.",
+      "Bøy albuen uten å svinge skulderen og senk kontrollert."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Face away from a low pulley with the arm slightly behind the torso. Curl without swinging the shoulder and lower slowly.",
+      "instructions": [
+        "Face away from a low pulley with the arm slightly behind the torso.",
+        "Curl without swinging the shoulder and lower slowly."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-belt-squat": {
+    "summary": "Fest beltet rundt hoftene og stå stødig på plattformen. Senk deg i knebøy og reis deg uten å dra i håndtakene.",
+    "instructions": [
+      "Fest beltet rundt hoftene og stå stødig på plattformen.",
+      "Senk deg i knebøy og reis deg uten å dra i håndtakene."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Secure the belt around the hips and stand over the platform. Squat with stable feet, then stand without pulling on the handles.",
+      "instructions": [
+        "Secure the belt around the hips and stand over the platform.",
+        "Squat with stable feet, then stand without pulling on the handles."
+      ],
+      "tips": []
+    }
+  },
   "athlth-native-bench-press": {
     "summary": "Press med vektstang på flat benk som trener bryst, skuldre og triceps.",
     "instructions": [
@@ -173,6 +301,38 @@
       "tips": [
         "Set the rack safeties or have a spotter for heavy sets."
       ]
+    }
+  },
+  "athlth-native-bent-knee-calf-raise": {
+    "summary": "Stå med bøyde knær og hold i en støtte ved behov. Løft og senk hælene mens knevinkelen holdes stabil.",
+    "instructions": [
+      "Stå med bøyde knær og hold i en støtte ved behov.",
+      "Løft og senk hælene mens knevinkelen holdes stabil."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Stand with knees bent and hold a support if needed. Raise and lower the heels while maintaining the knee angle.",
+      "instructions": [
+        "Stand with knees bent and hold a support if needed.",
+        "Raise and lower the heels while maintaining the knee angle."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-bounding": {
+    "summary": "Driv ett kne frem og skyv fra med motsatt fot. Veksle mellom lange spenstige steg med kontrollerte landinger.",
+    "instructions": [
+      "Driv ett kne frem og skyv fra med motsatt fot.",
+      "Veksle mellom lange spenstige steg med kontrollerte landinger."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Drive one knee forward and push off the opposite foot. Alternate exaggerated springy strides with controlled landings.",
+      "instructions": [
+        "Drive one knee forward and push off the opposite foot.",
+        "Alternate exaggerated springy strides with controlled landings."
+      ],
+      "tips": []
     }
   },
   "athlth-native-bulgarian-split-squat": {
@@ -307,6 +467,22 @@
       ]
     }
   },
+  "athlth-native-countermovement-jump": {
+    "summary": "Gjør en rask svikt i hofter og knær og hopp rett opp. Land mykt og nullstill før neste hopp.",
+    "instructions": [
+      "Gjør en rask svikt i hofter og knær og hopp rett opp.",
+      "Land mykt og nullstill før neste hopp."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Quickly dip at the hips and knees, then jump vertically. Land with soft knees and reset.",
+      "instructions": [
+        "Quickly dip at the hips and knees, then jump vertically.",
+        "Land with soft knees and reset."
+      ],
+      "tips": []
+    }
+  },
   "athlth-native-deadlift": {
     "summary": "Vanlig markløft med stang fra gulvet der bein og hofter gjør løftet.",
     "instructions": [
@@ -327,6 +503,24 @@
       "tips": [
         "Finish tall with your ribs stacked over your pelvis."
       ]
+    }
+  },
+  "athlth-native-drop-jump": {
+    "summary": "Gå ned fra en lav stabil kasse uten å hoppe opp. Hopp rett opp ved landing med god kne- og fotkontroll. Nullstill mellom hoppene.",
+    "instructions": [
+      "Gå ned fra en lav stabil kasse uten å hoppe opp.",
+      "Hopp rett opp ved landing med god kne- og fotkontroll.",
+      "Nullstill mellom hoppene."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Step off a low stable box without jumping up. On landing rebound vertically, keeping alignment. Reset between repetitions.",
+      "instructions": [
+        "Step off a low stable box without jumping up.",
+        "On landing rebound vertically, keeping alignment.",
+        "Reset between repetitions."
+      ],
+      "tips": []
     }
   },
   "athlth-native-dumbbell-bench-press": {
@@ -417,6 +611,23 @@
       ]
     }
   },
+  "athlth-native-eccentric-heel-drop": {
+    "summary": "Hev deg på begge tær med støtte. Flytt vekten til ett bein og senk hælen langsomt i et behagelig utslag. Bruk begge bein på vei opp.",
+    "instructions": [
+      "Hev deg på begge tær med støtte.",
+      "Flytt vekten til ett bein og senk hælen langsomt i et behagelig utslag.",
+      "Bruk begge bein på vei opp."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Rise onto both toes with a rail for support. Transfer weight to one leg and lower the heel slowly within a comfortable range; use both legs to rise.",
+      "instructions": [
+        "Rise onto both toes with a rail for support.",
+        "Transfer weight to one leg and lower the heel slowly within a comfortable range; use both legs to rise."
+      ],
+      "tips": []
+    }
+  },
   "athlth-native-face-pull": {
     "summary": "Trekk med tau mot ansiktet som trener bakside skulder og øvre del av ryggen.",
     "instructions": [
@@ -483,6 +694,22 @@
       ]
     }
   },
+  "athlth-native-glute-ham-raise": {
+    "summary": "Fest føttene i GHD-apparatet. Senk overkroppen med strake hofter og bøy knærne for å komme kontrollert tilbake.",
+    "instructions": [
+      "Fest føttene i GHD-apparatet.",
+      "Senk overkroppen med strake hofter og bøy knærne for å komme kontrollert tilbake."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Secure the feet in the glute-ham developer. Lower the torso with hips extended, then bend the knees to return under control.",
+      "instructions": [
+        "Secure the feet in the glute-ham developer.",
+        "Lower the torso with hips extended, then bend the knees to return under control."
+      ],
+      "tips": []
+    }
+  },
   "athlth-native-goblet-squat": {
     "summary": "Knebøy med én manual holdt loddrett inntil brystet.",
     "instructions": [
@@ -527,6 +754,22 @@
       ]
     }
   },
+  "athlth-native-hurdle-hops": {
+    "summary": "Plasser lave treningshekker med god avstand. Hopp over hver med begge føtter og kontroller landingen før neste hopp.",
+    "instructions": [
+      "Plasser lave treningshekker med god avstand.",
+      "Hopp over hver med begge føtter og kontroller landingen før neste hopp."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Set low stable training hurdles apart. Jump over each with two feet, landing with control before progressing.",
+      "instructions": [
+        "Set low stable training hurdles apart.",
+        "Jump over each with two feet, landing with control before progressing."
+      ],
+      "tips": []
+    }
+  },
   "athlth-native-incline-bench-press": {
     "summary": "Press med stang på skråbenk som trener øvre bryst, skuldre og triceps.",
     "instructions": [
@@ -569,6 +812,24 @@
       "tips": [
         "Keep your head and upper back on the bench as you press."
       ]
+    }
+  },
+  "athlth-native-jefferson-split-squat": {
+    "summary": "Stå med forskjøvede føtter og bakre hæl løftet. Senk deg kontrollert i splittknebøy med fremre kne fremover og reis deg. Bruk et behagelig utslag.",
+    "instructions": [
+      "Stå med forskjøvede føtter og bakre hæl løftet.",
+      "Senk deg kontrollert i splittknebøy med fremre kne fremover og reis deg.",
+      "Bruk et behagelig utslag."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Take a staggered stance with the rear heel raised. Lower in a controlled split squat with the front knee allowed forward, then return. Use a comfortable range.",
+      "instructions": [
+        "Take a staggered stance with the rear heel raised.",
+        "Lower in a controlled split squat with the front knee allowed forward, then return.",
+        "Use a comfortable range."
+      ],
+      "tips": []
     }
   },
   "athlth-native-kettlebell-swing": {
@@ -637,6 +898,22 @@
       ]
     }
   },
+  "athlth-native-lateral-step-up": {
+    "summary": "Stå sidelengs ved en lav stabil kasse. Gå opp med nærmeste fot, senk deg rolig og bytt side.",
+    "instructions": [
+      "Stå sidelengs ved en lav stabil kasse.",
+      "Gå opp med nærmeste fot, senk deg rolig og bytt side."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Stand sideways next to a low stable box. Step up with the nearer foot and lower slowly, then switch sides.",
+      "instructions": [
+        "Stand sideways next to a low stable box.",
+        "Step up with the nearer foot and lower slowly, then switch sides."
+      ],
+      "tips": []
+    }
+  },
   "athlth-native-leg-extension": {
     "summary": "Sittende knestrekk som trener forsiden av lårene.",
     "instructions": [
@@ -701,6 +978,39 @@
       "tips": [
         "Keep your hips in contact with the bench throughout the curl."
       ]
+    }
+  },
+  "athlth-native-meadows-row": {
+    "summary": "Stå sidelengs ved den festede stangen, bøy i hofta og støtt den frie armen. Ro stangenden mot kroppen uten å vri ryggen.",
+    "instructions": [
+      "Stå sidelengs ved den festede stangen, bøy i hofta og støtt den frie armen.",
+      "Ro stangenden mot kroppen uten å vri ryggen."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Stand side-on to the secured bar end, hinge and support the free arm. Row the sleeve toward the torso without twisting.",
+      "instructions": [
+        "Stand side-on to the secured bar end, hinge and support the free arm.",
+        "Row the sleeve toward the torso without twisting."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-medicine-ball-chest-pass": {
+    "summary": "Hold en lett medisinball foran brystet. Kast eksplosivt mot en egnet vegg eller partner. Nullstill trygt.",
+    "instructions": [
+      "Hold en lett medisinball foran brystet.",
+      "Kast eksplosivt mot en egnet vegg eller partner.",
+      "Nullstill trygt."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Hold a light medicine ball at chest level. Push it explosively toward a suitable wall or partner; reset safely.",
+      "instructions": [
+        "Hold a light medicine ball at chest level.",
+        "Push it explosively toward a suitable wall or partner; reset safely."
+      ],
+      "tips": []
     }
   },
   "athlth-native-mountain-climber": {
@@ -813,6 +1123,39 @@
       ]
     }
   },
+  "athlth-native-pendulum-squat": {
+    "summary": "Still inn apparatet og støtt kroppen mot putene. Senk deg med kontrollerte knær og press gjennom hele foten.",
+    "instructions": [
+      "Still inn apparatet og støtt kroppen mot putene.",
+      "Senk deg med kontrollerte knær og press gjennom hele foten."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Adjust the machine and brace against its pads. Lower with controlled knees and press through the whole foot.",
+      "instructions": [
+        "Adjust the machine and brace against its pads.",
+        "Lower with controlled knees and press through the whole foot."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-pogo-jumps": {
+    "summary": "Stå oppreist med myke knær. Gjør små gjentatte hopp fra anklene. Land mykt og hold bakkekontakten kort.",
+    "instructions": [
+      "Stå oppreist med myke knær.",
+      "Gjør små gjentatte hopp fra anklene.",
+      "Land mykt og hold bakkekontakten kort."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Stand tall with soft knees; make small repeated ankle-driven jumps. Land quietly and keep contact brief.",
+      "instructions": [
+        "Stand tall with soft knees; make small repeated ankle-driven jumps.",
+        "Land quietly and keep contact brief."
+      ],
+      "tips": []
+    }
+  },
   "athlth-native-pull-up": {
     "summary": "Kroppsvektøvelse der du trekker deg opp med håndflatene vendt fra deg.",
     "instructions": [
@@ -833,6 +1176,22 @@
       "tips": [
         "Keep your legs still throughout the rep."
       ]
+    }
+  },
+  "athlth-native-push-up-plus": {
+    "summary": "Stå i høy planke med strake albuer. La skulderbladene nærme seg litt og press deretter gulvet fra deg slik at de glir fra hverandre.",
+    "instructions": [
+      "Stå i høy planke med strake albuer.",
+      "La skulderbladene nærme seg litt og press deretter gulvet fra deg slik at de glir fra hverandre."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "In a high plank keep the elbows straight. Let shoulder blades move together slightly, then push the floor away to spread them.",
+      "instructions": [
+        "In a high plank keep the elbows straight.",
+        "Let shoulder blades move together slightly, then push the floor away to spread them."
+      ],
+      "tips": []
     }
   },
   "athlth-native-rear-delt-fly": {
@@ -857,6 +1216,22 @@
       ]
     }
   },
+  "athlth-native-reverse-hyperextension": {
+    "summary": "Støtt overkroppen på puten og la beina henge. Løft beina ved å strekke hoftene uten å svinge eller svaie i korsryggen.",
+    "instructions": [
+      "Støtt overkroppen på puten og la beina henge.",
+      "Løft beina ved å strekke hoftene uten å svinge eller svaie i korsryggen."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Support the torso on the pad and let the legs hang. Raise the legs with hip extension without swinging or arching the lower back.",
+      "instructions": [
+        "Support the torso on the pad and let the legs hang.",
+        "Raise the legs with hip extension without swinging or arching the lower back."
+      ],
+      "tips": []
+    }
+  },
   "athlth-native-romanian-deadlift": {
     "summary": "Hoftebøy med stang som belaster bakside lår og sete.",
     "instructions": [
@@ -877,6 +1252,38 @@
       "tips": [
         "Keep the knee bend nearly unchanged as you hinge."
       ]
+    }
+  },
+  "athlth-native-safety-bar-squat": {
+    "summary": "Plasser den polstrede stangen sikkert på skuldrene. Spenn kjernen, gjør knebøy med stabile føtter og reis deg.",
+    "instructions": [
+      "Plasser den polstrede stangen sikkert på skuldrene.",
+      "Spenn kjernen, gjør knebøy med stabile føtter og reis deg."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Set the padded bar securely on the shoulders. Brace and squat with stable feet, then stand tall.",
+      "instructions": [
+        "Set the padded bar securely on the shoulders.",
+        "Brace and squat with stable feet, then stand tall."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-seal-row": {
+    "summary": "Ligg på magen på en sikkert hevet flat benk. Ro stangen mot nedre bryst uten å løfte overkroppen.",
+    "instructions": [
+      "Ligg på magen på en sikkert hevet flat benk.",
+      "Ro stangen mot nedre bryst uten å løfte overkroppen."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Lie face down on a securely elevated flat bench. Row the bar toward the lower chest without lifting the torso.",
+      "instructions": [
+        "Lie face down on a securely elevated flat bench.",
+        "Row the bar toward the lower chest without lifting the torso."
+      ],
+      "tips": []
     }
   },
   "athlth-native-seated-cable-row": {
@@ -967,6 +1374,71 @@
       ]
     }
   },
+  "athlth-native-short-foot-exercise": {
+    "summary": "Hold hæl og tær mot gulvet. Trekk tåballen forsiktig mot hælen uten å krølle tærne, og slipp opp.",
+    "instructions": [
+      "Hold hæl og tær mot gulvet.",
+      "Trekk tåballen forsiktig mot hælen uten å krølle tærne, og slipp opp."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Keep heel and toes in contact with the floor. Draw the ball of the foot gently toward the heel without curling the toes, then release.",
+      "instructions": [
+        "Keep heel and toes in contact with the floor.",
+        "Draw the ball of the foot gently toward the heel without curling the toes, then release."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-side-lying-external-rotation": {
+    "summary": "Ligg på siden med øverste albue bøyd inntil ribbeina. Roter en lett manual opp uten å rulle overkroppen, og senk rolig.",
+    "instructions": [
+      "Ligg på siden med øverste albue bøyd inntil ribbeina.",
+      "Roter en lett manual opp uten å rulle overkroppen, og senk rolig."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Lie on your side with upper elbow bent and tucked against the ribs. Rotate a light dumbbell upward without rolling the torso, then lower.",
+      "instructions": [
+        "Lie on your side with upper elbow bent and tucked against the ribs.",
+        "Rotate a light dumbbell upward without rolling the torso, then lower."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-single-leg-balance": {
+    "summary": "Stå på én fot på fast gulv med støtte innen rekkevidde. Hold hofta vannrett og behold balansen. Bytt side.",
+    "instructions": [
+      "Stå på én fot på fast gulv med støtte innen rekkevidde.",
+      "Hold hofta vannrett og behold balansen.",
+      "Bytt side."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Stand on one foot on a firm floor, with a support within reach. Hold the pelvis level and maintain balance; change sides.",
+      "instructions": [
+        "Stand on one foot on a firm floor, with a support within reach.",
+        "Hold the pelvis level and maintain balance; change sides."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-single-leg-hops": {
+    "summary": "Hopp kort på ett bein og land mykt på samme fot. Behold kontrollen og bytt side.",
+    "instructions": [
+      "Hopp kort på ett bein og land mykt på samme fot.",
+      "Behold kontrollen og bytt side."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Hop a short distance on one foot and land softly on that foot. Maintain alignment and switch sides.",
+      "instructions": [
+        "Hop a short distance on one foot and land softly on that foot.",
+        "Maintain alignment and switch sides."
+      ],
+      "tips": []
+    }
+  },
   "athlth-native-single-leg-romanian-deadlift": {
     "summary": "Ettbeins hoftebøy med to manualer for bakside lår og sete.",
     "instructions": [
@@ -987,6 +1459,71 @@
       "tips": [
         "Stop the descent where you can still keep your balance and hips level."
       ]
+    }
+  },
+  "athlth-native-sit-to-stand": {
+    "summary": "Sitt på en stabil stol med føttene i gulvet. Len deg litt frem, reis deg uten fart og sett deg langsomt ned.",
+    "instructions": [
+      "Sitt på en stabil stol med føttene i gulvet.",
+      "Len deg litt frem, reis deg uten fart og sett deg langsomt ned."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Sit on a stable chair with feet planted. Lean slightly forward, stand without momentum, then sit down slowly.",
+      "instructions": [
+        "Sit on a stable chair with feet planted.",
+        "Lean slightly forward, stand without momentum, then sit down slowly."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-skater-jumps": {
+    "summary": "Hopp sidelengs fra én fot til den andre. Kontroller landingen og hold kneet over foten.",
+    "instructions": [
+      "Hopp sidelengs fra én fot til den andre.",
+      "Kontroller landingen og hold kneet over foten."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Bound sideways from one foot to the other. Control the landing and keep the knee aligned over the foot.",
+      "instructions": [
+        "Bound sideways from one foot to the other.",
+        "Control the landing and keep the knee aligned over the foot."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-spanish-squat": {
+    "summary": "Fest en bred solid stropp eller strikk bak knærne til et stabilt feste. Sett deg bakover med oppreist overkropp og reis deg kontrollert.",
+    "instructions": [
+      "Fest en bred solid stropp eller strikk bak knærne til et stabilt feste.",
+      "Sett deg bakover med oppreist overkropp og reis deg kontrollert."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Secure a wide strong strap or band behind the knees to a stable anchor. Sit back with an upright torso and return with control.",
+      "instructions": [
+        "Secure a wide strong strap or band behind the knees to a stable anchor.",
+        "Sit back with an upright torso and return with control."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-standing-broad-jump": {
+    "summary": "Sving armene og hopp fremover fra begge føtter. Land på begge med bøyde hofter og knær. Finn balansen før neste hopp.",
+    "instructions": [
+      "Sving armene og hopp fremover fra begge føtter.",
+      "Land på begge med bøyde hofter og knær.",
+      "Finn balansen før neste hopp."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Swing the arms and drive forward from both feet. Land on both feet with hips and knees bent; regain balance.",
+      "instructions": [
+        "Swing the arms and drive forward from both feet.",
+        "Land on both feet with hips and knees bent; regain balance."
+      ],
+      "tips": []
     }
   },
   "athlth-native-standing-calf-raise": {
@@ -1011,6 +1548,38 @@
       ]
     }
   },
+  "athlth-native-star-excursion-balance": {
+    "summary": "Stå på ett bein og før den andre foten i flere retninger. Berør gulvet lett og gå tilbake til midten uten å miste balansen.",
+    "instructions": [
+      "Stå på ett bein og før den andre foten i flere retninger.",
+      "Berør gulvet lett og gå tilbake til midten uten å miste balansen."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Stand on one leg and reach the other foot in several directions. Tap lightly and return to center without losing balance.",
+      "instructions": [
+        "Stand on one leg and reach the other foot in several directions.",
+        "Tap lightly and return to center without losing balance."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-step-down": {
+    "summary": "Stå på ett bein på en lav kasse. Senk den andre hælen langsomt mot gulvet og reis deg uten fraspark fra gulvet.",
+    "instructions": [
+      "Stå på ett bein på en lav kasse.",
+      "Senk den andre hælen langsomt mot gulvet og reis deg uten fraspark fra gulvet."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Stand on a low step on one leg. Slowly lower the other heel toward the floor, then return without pushing off the floor.",
+      "instructions": [
+        "Stand on a low step on one leg.",
+        "Slowly lower the other heel toward the floor, then return without pushing off the floor."
+      ],
+      "tips": []
+    }
+  },
   "athlth-native-step-up": {
     "summary": "Oppsteg på kasse med en manual i hver hånd.",
     "instructions": [
@@ -1031,6 +1600,38 @@
       "tips": [
         "Choose a box height that lets you step up without pushing off the back foot."
       ]
+    }
+  },
+  "athlth-native-straight-leg-bounds": {
+    "summary": "Beveg deg fremover med spenstige steg og relativt strake, ikke låste knær. Land under hoftene uten å strekke foten for langt frem.",
+    "instructions": [
+      "Beveg deg fremover med spenstige steg og relativt strake, ikke låste knær.",
+      "Land under hoftene uten å strekke foten for langt frem."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Move forward with springy strides and relatively straight, not locked, knees. Land beneath the hips without reaching too far.",
+      "instructions": [
+        "Move forward with springy strides and relatively straight, not locked, knees.",
+        "Land beneath the hips without reaching too far."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-toe-yoga": {
+    "summary": "Hold foten flat. Løft stortåen mens de andre tærne ligger nede, og bytt mønster uten å rulle ankelen.",
+    "instructions": [
+      "Hold foten flat.",
+      "Løft stortåen mens de andre tærne ligger nede, og bytt mønster uten å rulle ankelen."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Keep the foot flat. Lift the big toe while the others stay down, then reverse the pattern without rolling the ankle.",
+      "instructions": [
+        "Keep the foot flat.",
+        "Lift the big toe while the others stay down, then reverse the pattern without rolling the ankle."
+      ],
+      "tips": []
     }
   },
   "athlth-native-triceps-pushdown": {
@@ -1075,6 +1676,55 @@
       "tips": [
         "Give your feet a little side-to-side space as you walk."
       ]
+    }
+  },
+  "athlth-native-wall-knee-drive": {
+    "summary": "Len deg mot veggen med kroppen i en rett linje. Driv ett kne opp uten å krumme ryggen, og veksle.",
+    "instructions": [
+      "Len deg mot veggen med kroppen i en rett linje.",
+      "Driv ett kne opp uten å krumme ryggen, og veksle."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Lean into a wall with straight body alignment. Drive one knee up without rounding the back, then alternate.",
+      "instructions": [
+        "Lean into a wall with straight body alignment.",
+        "Drive one knee up without rounding the back, then alternate."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-wall-slide": {
+    "summary": "Plasser underarmene mot veggen. Før dem oppover i et behagelig utslag uten skuldertrekk eller svai i ryggen, og senk igjen.",
+    "instructions": [
+      "Plasser underarmene mot veggen.",
+      "Før dem oppover i et behagelig utslag uten skuldertrekk eller svai i ryggen, og senk igjen."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Place forearms against a wall. Slide them upward within a comfortable range without shrugging or arching the back, then lower.",
+      "instructions": [
+        "Place forearms against a wall.",
+        "Slide them upward within a comfortable range without shrugging or arching the back, then lower."
+      ],
+      "tips": []
+    }
+  },
+  "athlth-native-wall-tibialis-raise": {
+    "summary": "Len ryggen mot veggen med føttene litt frem. Hold hælene i gulvet og løft tærne mot leggene. Senk rolig.",
+    "instructions": [
+      "Len ryggen mot veggen med føttene litt frem.",
+      "Hold hælene i gulvet og løft tærne mot leggene.",
+      "Senk rolig."
+    ],
+    "tips": [],
+    "english": {
+      "summary": "Lean your back against a wall with feet slightly forward. Keep heels down and lift the toes toward the shins; lower slowly.",
+      "instructions": [
+        "Lean your back against a wall with feet slightly forward.",
+        "Keep heels down and lift the toes toward the shins; lower slowly."
+      ],
+      "tips": []
     }
   },
   "athlth-native-weighted-russian-twist": {

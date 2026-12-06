@@ -490,4 +490,61 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
             )
         }
     }
+
+    @MainActor
+    func testExpandedExerciseCatalogHasStableSelectableUniqueIdentitiesAndUses() throws {
+        let library = ExerciseLibraryStore()
+        let slugs = [
+            "athlth-native-pogo-jumps",
+            "athlth-native-countermovement-jump",
+            "athlth-native-drop-jump",
+            "athlth-native-standing-broad-jump",
+            "athlth-native-skater-jumps",
+            "athlth-native-single-leg-hops",
+            "athlth-native-hurdle-hops",
+            "athlth-native-bounding",
+            "athlth-native-medicine-ball-chest-pass",
+            "athlth-native-belt-squat",
+            "athlth-native-pendulum-squat",
+            "athlth-native-safety-bar-squat",
+            "athlth-native-bayesian-curl",
+            "athlth-native-glute-ham-raise",
+            "athlth-native-reverse-hyperextension",
+            "athlth-native-seal-row",
+            "athlth-native-meadows-row",
+            "athlth-native-b-stance-barbell-deadlift",
+            "athlth-native-jefferson-split-squat",
+            "athlth-native-backward-sled-drag",
+            "athlth-native-bent-knee-calf-raise",
+            "athlth-native-wall-tibialis-raise",
+            "athlth-native-step-down",
+            "athlth-native-a-skip",
+            "athlth-native-b-skip",
+            "athlth-native-ankling",
+            "athlth-native-wall-knee-drive",
+            "athlth-native-straight-leg-bounds",
+            "athlth-native-spanish-squat",
+            "athlth-native-assisted-nordic-curl",
+            "athlth-native-short-foot-exercise",
+            "athlth-native-toe-yoga",
+            "athlth-native-push-up-plus",
+            "athlth-native-wall-slide",
+            "athlth-native-side-lying-external-rotation",
+            "athlth-native-star-excursion-balance",
+            "athlth-native-single-leg-balance",
+            "athlth-native-sit-to-stand",
+            "athlth-native-lateral-step-up",
+            "athlth-native-eccentric-heel-drop"
+        ]
+        let other = ExerciseLibraryStore()
+        XCTAssertEqual(Set(slugs).count, slugs.count)
+        for slug in slugs {
+            let entry = try XCTUnwrap(library.selectableExercises.first { $0.sourceIdentifier == slug }, slug)
+            XCTAssertEqual(other.selectableExercises.first { $0.sourceIdentifier == slug }?.id, entry.id)
+            XCTAssertFalse(entry.exercise.instructions.isEmpty, slug)
+            XCTAssertFalse(ExerciseLibraryStore.exerciseUseCases(entry).isEmpty, slug)
+            XCTAssertEqual(library.selectableExercises.filter { $0.id == entry.id }.count, 1, slug)
+        }
+        XCTAssertFalse(slugs.contains("athlth-native-jump-squat"))
+    }
 }

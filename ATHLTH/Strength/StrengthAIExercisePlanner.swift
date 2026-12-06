@@ -53,6 +53,7 @@ private struct StrengthAIExerciseCandidate:
     let equipment: [String]
     let category: String?
     let difficulty: String?
+    let trainingUses: [String]
 }
 
 private struct StrengthAIRecentExercise:
@@ -140,7 +141,7 @@ private final class StrengthAIExerciseService {
         }
         // Limit prompt size without excluding the requested number of choices.
         let candidates = Array(eligible.prefix(max(24, request.exerciseCount)))
-        let labels = candidates.map { $0.name + " · " + $0.primaryMuscles.joined(separator: ", ") + " · " + $0.equipment.joined(separator: ", ") }
+        let labels = candidates.map { $0.name + " · " + $0.primaryMuscles.joined(separator: ", ") + " · " + $0.equipment.joined(separator: ", ") + " · " + $0.trainingUses.joined(separator: ", ") }
         let context = "Goal: " + request.goal + ". Focus: " + (request.focusBodyParts ?? []).joined(separator: ", ") +
             ". Duration: " + String(request.durationMinutes) + " minutes."
         let ranked = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: labels, context: context)
@@ -1107,7 +1108,8 @@ struct StrengthAIExercisePlannerView: View {
                         category:
                             entry.category,
                         difficulty:
-                            entry.difficulty
+                            entry.difficulty,
+                        trainingUses: ExerciseLibraryStore.exerciseUseCases(entry)
                     )
                 }
 

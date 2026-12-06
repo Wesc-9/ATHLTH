@@ -2591,6 +2591,21 @@ struct ExerciseDetailView: View {
                 // opt-in detail at the bottom rather than the second card.
                 ATHLTHExerciseProgressView(progress: exerciseProgress)
 
+                let useCases = ExerciseLibraryStore.exerciseUseCases(currentEntry)
+                if !useCases.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(ATHLTHLocalization.choose(english: "Training uses", norwegian: "Bruksområder"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHTrainDesign.ink)
+                        Text(useCases.map(ExerciseLibraryStore.localizedExerciseUseCase).joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHTrainDesign.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("exercise-detail-training-uses")
+                }
+
                 if currentEntry.source == .custom {
                     Button("Delete Custom Exercise", role: .destructive) {
                         showingDelete = true
