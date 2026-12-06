@@ -5759,6 +5759,8 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var canSave: Bool {
+        // Planned walking needs a real time/distance prescription, even at free pace.
+        if isPlannedWorkout && blocks.contains(where: ATHLTHPlannedRunStepEditor.requiresWalkingDuration) { return false }
         let routeDistanceGoal = selectedRouteID != nil &&
             blocks.contains { $0.kind == .run &&
                 ($0.distanceMeters ?? 0) > 0 &&
@@ -7644,13 +7646,15 @@ struct WorkoutTemplateBuilderView: View {
                 case .heartRateAndPace:
                     ATHLTHWorkoutTargetsQuickSheet(
                         blocks: $blocks, advanced: studioAdvanced,
-                        includedBlockIDs: selectedBasicTargetBlockIDs
+                        includedBlockIDs: selectedBasicTargetBlockIDs,
+                        requiresPlannedWalkingDuration: isPlannedWorkout
                     )
                 case .basicExercise:
                     ATHLTHWorkoutTargetsQuickSheet(
                         blocks: $blocks, advanced: false,
                         includedBlockIDs: selectedBasicTargetBlockIDs ?? [],
                         exerciseTitle: selectedBasicExerciseTitle,
+                        requiresPlannedWalkingDuration: isPlannedWorkout,
                         routeLockedBlockIDs: Set(blocks.indices.compactMap { index in
                             routeForRunBlock(index) != nil ? blocks[index].editorDragID : nil
                         })
@@ -8134,8 +8138,7 @@ struct WorkoutTemplateBuilderView: View {
                 if initialActivity == .running || initialActivity == .walking {
                     basicAddAction(
                         title: tr("Free walking", "Fri gå"),
-                        detail: tr("Add walking without a fixed time or distance.",
-                                   "Legg til gåing uten fast tid eller distanse."),
+                        detail: isPlannedWorkout ? tr("Walk at your own pace for a chosen duration.", "Gå i eget tempo med valgt varighet.") : tr("Add walking without a fixed time or distance.", "Legg til gåing uten fast tid eller distanse."),
                         symbol: "figure.walk",
                         emphasized: true
                     ) {
@@ -8634,17 +8637,9 @@ struct WorkoutTemplateBuilderView: View {
         guard supportsCompatibleReplacement(block),
               let source = ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)
         else { return [] }
-        let muscles = Set(source.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))
-        let gear = Set(source.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key))
-        let movement = ATHLTHUniversalCoachPolicy.movementPattern(source)
-        guard !muscles.isEmpty, !gear.isEmpty, movement != "accessory" else { return [] }
-        return exerciseLibrary.selectableExercises.filter { entry in
-            entry.id != source.id && entry.source == .athlthCatalog &&
-            entry.exercise.snapshot.defaultStrengthTargetKind == .reps &&
-            Set(entry.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key)) == gear &&
-            !muscles.isDisjoint(with: Set(entry.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))) &&
-            ATHLTHUniversalCoachPolicy.movementPattern(entry) == movement
-        }.sorted { $0.canonicalName < $1.canonicalName }
+        return ATHLTHManualExerciseReplacementPolicy.alternatives(
+            for: source, in: exerciseLibrary.selectableExercises
+        )
     }
 
     private func replaceCompatibleExercise(_ original: WorkoutTemplateBlock, with entry: ExerciseLibraryEntry) {
@@ -10505,7 +10500,8 @@ struct WorkoutTemplateBuilderView: View {
                     routeDistanceMeters: routeForRunBlock(index).flatMap { route in
                         route.distanceKilometers.isFinite && route.distanceKilometers > 0
                             ? route.distanceKilometers * 1_000 : nil
-                    }
+                    },
+                    requiresPlannedWalkingDuration: isPlannedWorkout
                 )
                 if !isPlannedWorkout && blocks[index].isIndoor != true {
                     routeSection
@@ -11430,6 +11426,9 @@ struct WorkoutTemplateBuilderView: View {
         block.title = tr("Walking", "Gå")
         block.cardioActivity = .walking
         block.phase = phase
+        if isPlannedWorkout {
+            block = ATHLTHPlannedRunStepEditor.plannedFreeWalking(block)
+        }
         insertBlock(block, toGroup: nil)
         synchronizeRunningEnvironment()
     }
