@@ -532,8 +532,17 @@ type KartverketRouteGroup = {
   grades: string[];
   markings: string[];
   surfaces: string[];
+  surfaceSegments: Map<string, { meters: number; category: string | null }>;
   segments: OSMPoint[][];
 };
+
+function kartverketSurfaceCategory(value: string): string | null {
+  const key = value.trim().toLowerCase();
+  if (["1", "asfalt/betong", "asfalt", "betong"].includes(key)) return "asfalt/betong";
+  if (["2", "grus", "grusdekke"].includes(key)) return "grus";
+  if (["3", "naturlig grunn"].includes(key)) return "naturlig grunn";
+  return null;
+}
 
 function shouldUseKartverket(
   bounds: Bounds,
@@ -1332,6 +1341,7 @@ async function fetchKartverketTrails(
             grades: [],
             markings: [],
             surfaces: [],
+            surfaceSegments: new Map<string, { meters: number; category: string | null }>(),
             segments: [],
           };
 
@@ -1359,6 +1369,16 @@ async function fetchKartverketTrails(
         existing.surfaces.push(
           ...featureSurfaces,
         );
+        const categories = [...new Set(featureSurfaces.map(kartverketSurfaceCategory).filter((v): v is string => v !== null))];
+        for (const part of geometryParts) {
+          const forward = part.map(p => `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`).join(";");
+          const reverse = part.slice().reverse().map(p => `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`).join(";");
+          const key = forward < reverse ? forward : reverse;
+          const category = categories.length === 1 ? categories[0] : null;
+          const previous = existing.surfaceSegments.get(key);
+          if (!previous) existing.surfaceSegments.set(key, { meters: polylineLengthMeters(part), category });
+          else if (previous.category !== category) existing.surfaceSegments.set(key, { meters: previous.meters, category: null });
+        }
         existing.segments.push(
           ...geometryParts,
         );
@@ -1431,16 +1451,31 @@ async function fetchKartverketTrails(
         firstUsefulValue(
           group.operators,
         );
-      // The source classifies segments, not percentage coverage of an
-      // assembled route. Keep all documented categories, never just the
-      // first one or an inferred 100% share.
-      const surface = Array.from(new Set(group.surfaces.flatMap((value) => {
-        const key = value.trim().toLowerCase();
-        if (["1", "asfalt/betong", "asfalt", "betong"].includes(key)) return ["asfalt/betong"];
-        if (["2", "grus", "grusdekke"].includes(key)) return ["grus"];
-        if (["3", "naturlig grunn"].includes(key)) return ["naturlig grunn"];
-        return [];
-      }))).join("; ") || null;
+      // Calculate distance-weighted shares from unique source segments.
+      // Unclassified or conflicting segments remain unknown.
+      const lengths = new Map<string, number>();
+      let total = 0;
+      for (const segment of group.surfaceSegments.values()) {
+        if (!Number.isFinite(segment.meters) || segment.meters <= 0) continue;
+        total += segment.meters;
+        const key = segment.category ?? "ukjent";
+        lengths.set(key, (lengths.get(key) ?? 0) + segment.meters);
+      }
+      const known = [...lengths].filter(([key]) => key !== "ukjent");
+      let surface: string | null = null;
+      if (known.length === 1 && !lengths.has("ukjent")) {
+        surface = known[0][0] + " 100%";
+      } else if (known.length && total > 0) {
+        // Largest remainder rounding keeps all shares within 100%.
+        const shares = [...lengths].map(([key, meters]) => {
+          const exact = meters * 100 / total;
+          return { key, percent: Math.floor(exact), remainder: exact - Math.floor(exact) };
+        }).sort((a, b) => b.remainder - a.remainder || a.key.localeCompare(b.key));
+        const left = 100 - shares.reduce((sum, item) => sum + item.percent, 0);
+        for (let i = 0; i < left && i < shares.length; i++) shares[i].percent++;
+        surface = shares.filter(x => x.percent > 0).sort((a, b) => b.percent - a.percent)
+          .map(x => `${x.key} ${x.percent}%`).join("; ");
+      }
       const grade =
         firstUsefulValue(
           group.grades,
