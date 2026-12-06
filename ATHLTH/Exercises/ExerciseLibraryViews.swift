@@ -309,6 +309,18 @@ enum ATHLTHExerciseBrowseActivity: String, CaseIterable, Identifiable {
         return .strength
     }
 
+    /// Battle ropes are both conditioning and resistance/power work.
+    /// Keep the canonical activity classification for competition and
+    /// recording; allow overlapping categories only in library browsing.
+    static func matchesLibraryFilter(_ filter: Self, entry: ExerciseLibraryEntry) -> Bool {
+        if filter == .strength, entry.source != .custom,
+           let identifier = entry.sourceIdentifier,
+           ["battle-ropes", "battle-rope-double-slam"].contains(identifier) {
+            return true
+        }
+        return single(name: entry.name, category: entry.category, bodyPart: entry.bodyPart) == filter
+    }
+
     static func compound(_ item: ATHLTHCompoundExercise) -> Self {
         let efforts = item.blocks.filter { $0.kind == .run && !$0.isRestOrActiveRecovery }
         if !efforts.isEmpty && efforts.allSatisfy({ $0.cardioActivity?.rawValue == "walking" }) {
@@ -518,9 +530,9 @@ struct ExerciseLibraryView: View {
                 .includesInExerciseResults(
                     sourceIdentifier: entry.sourceIdentifier
                 )
-            let activityMatches = onSelect != nil || browseActivity == nil ||
-                ATHLTHExerciseBrowseActivity.single(name: entry.name, category: entry.category,
-                    bodyPart: entry.bodyPart) == browseActivity
+            let activityMatches = onSelect != nil || (browseActivity.map {
+                ATHLTHExerciseBrowseActivity.matchesLibraryFilter($0, entry: entry)
+            } ?? true)
             let useMatches = browseFilters.trainingUse.map { ExerciseLibraryStore.exerciseUseCases(entry).contains($0) } ?? true
             return sourceMatches && isExercise && activityMatches && useMatches
         }
