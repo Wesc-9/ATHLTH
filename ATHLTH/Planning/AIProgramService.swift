@@ -459,6 +459,47 @@ enum ATHLTHUniversalCoachPolicy {
         return history.filter { abs($0 - position) == 1 }.count * 35
     }
 
+    /// Practical planning defaults, not universal physiological thresholds.
+    /// Circuit stations are performed continuously, allowing a short setup
+    /// transition as needed. Recovery is prescribed between complete rounds.
+    static func circuitRoundRestSeconds(intent: StrengthIntent = .general,
+                                        hasRecordedExperience: Bool,
+                                        targetRPE: Int,
+                                        stationCount: Int,
+                                        extraRecovery: Bool = false) -> Int {
+        var seconds = 60
+        if !hasRecordedExperience || targetRPE >= 7 { seconds = max(seconds, 90) }
+        if extraRecovery || targetRPE >= 8 || intent == .hypertrophy {
+            seconds = max(seconds, 120)
+        }
+        if targetRPE >= 9 || intent == .maximalStrength { seconds = 180 }
+        if stationCount >= 5 { seconds = min(180, seconds + 30) }
+        return seconds
+    }
+
+    /// Adapt only the Coach's working copy of a library recipe. Preserve
+    /// longer authored recovery and explicit internal exercise prescriptions.
+    static func circuitRecoveryForCoach(_ source: [WorkoutTemplateBlock],
+                                        intent: StrengthIntent,
+                                        hasRecordedExperience: Bool,
+                                        extraRecovery: Bool) -> [WorkoutTemplateBlock] {
+        guard source.contains(where: { $0.groupKind == .circuit }) else { return source }
+        var blocks = ATHLTHCircuitRoundRestPolicy.normalized(source)
+        let ids = Set(blocks.compactMap { $0.groupKind == .circuit ? $0.groupID : nil })
+        for id in ids {
+            let stations = blocks.filter { $0.groupID == id && !$0.isRestOrActiveRecovery }
+            guard !stations.isEmpty,
+                  let last = blocks.lastIndex(where: { $0.groupID == id }),
+                  blocks[last].isRestOrActiveRecovery else { continue }
+            let effort = stations.map { $0.targetEffortRPE ?? 7 }.max() ?? 7
+            let recommended = circuitRoundRestSeconds(intent: intent,
+                hasRecordedExperience: hasRecordedExperience, targetRPE: effort,
+                stationCount: stations.count, extraRecovery: extraRecovery)
+            blocks[last].durationSeconds = max(blocks[last].durationSeconds ?? 0, Double(recommended))
+        }
+        return blocks
+    }
+
     /// Grouped strength work remains a native editable workout. The group
     /// owns rounds, so independent sets must not multiply the actual dose.
     /// This returns the COMPLETE recipe, including exactly one warm-up and
@@ -472,6 +513,7 @@ enum ATHLTHUniversalCoachPolicy {
         guard method == .circuit || method == .superset,
               source.count >= method.minimumStrengthExercises,
               (1...4).contains(rounds), (30...180).contains(restSeconds),
+              method != .circuit || restSeconds >= 60,
               (1...14_400).contains(warmupSeconds),
               (1...14_400).contains(cooldownSeconds),
               source.allSatisfy({ $0.kind == .exercise && ($0.repetitions ?? 0) > 0 }) else { return [] }
@@ -700,7 +742,7 @@ enum ATHLTHUniversalCoachPolicy {
     static var rankingContext: String {
         "Use athlete-specific goals, repeatable movements, suitable volume, intensity and recovery. Choose appropriate rather than maximal difficulty. " +
         evidenceSources.map(\.principle).joined(separator: " ") +
-        " Keep easy work easy. Never infer medical safety or a safe load increase from absent evidence."
+        " Keep easy work easy. For circuit training, use no scheduled station rest or a short setup transition (typically 0–20 s); prescribe about 60–180 s between complete rounds according to effort, goal, experience and recovery needs. Preserve longer recovery when appropriate. Do not add a round pause after the final round. Never shorten necessary recovery to squeeze in additional work. Never infer medical safety or a safe load increase from absent evidence."
     }
 
     enum EndurancePreference: String, CaseIterable, Identifiable {
@@ -1796,6 +1838,17 @@ final class AIProgramService {
             var workout = source
             guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady else { return }
             var blocks = workout.resolvedWorkoutBlocks
+            if !composed && blocks.contains(where: { $0.groupKind == .circuit }) {
+                blocks = ATHLTHUniversalCoachPolicy.circuitRecoveryForCoach(
+                    blocks, intent: strengthIntent,
+                    hasRecordedExperience: (request.coachStrengthContext?.completedStrengthSessions ?? 0) >= 8,
+                    extraRecovery: request.extraRecovery)
+                let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks).map { Int(ceil($0 / 60)) }
+                let title = workout.title
+                let route = workout.routeID
+                ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: route,
+                    estimatedMinutes: duration, to: &workout)
+            }
             if let indoors = singleWorkoutIndoors {
                 // Route-based workouts cannot be converted into treadmill sessions.
                 if indoors && (workout.routeID != nil || blocks.contains(where: {
@@ -2158,7 +2211,9 @@ final class AIProgramService {
                         let rounds = provenExperience && minutes >= 24 ? 3 : 2
                         let members = ATHLTHUniversalCoachPolicy.groupedStrength(
                             Array(groupedPool.prefix(stationCount)), method: .circuit,
-                            rounds: rounds, restSeconds: 75)
+                            rounds: rounds, restSeconds: ATHLTHUniversalCoachPolicy.circuitRoundRestSeconds(
+                                intent: strengthIntent, hasRecordedExperience: provenExperience,
+                                targetRPE: 6, stationCount: stationCount, extraRecovery: request.extraRecovery))
                         if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: members) {
                             let estimate = Int(ceil(seconds / 60))
                             if estimate <= minutes {
@@ -2169,8 +2224,8 @@ final class AIProgramService {
                                     routeID: nil, exercises: [], notes: nil)
                                 ATHLTHUnifiedWorkout.apply(blocks: members, title: title, routeID: nil, estimatedMinutes: estimate, to: &circuit)
                                 circuit.notes = ATHLTHLocalization.choose(
-                                    english: "Move between stations at a controlled pace; allow extra rest as needed. No racing or failure.",
-                                    norwegian: "Bytt øvelse i kontrollert tempo. Ta ekstra pause ved behov. Ingen kappløp eller trening til utmattelse.")
+                                    english: "Move directly between stations, allowing a short setup transition as needed. Recover between complete rounds; take extra rest if needed for technique. No racing or failure.",
+                                    norwegian: "Gå direkte videre mellom øvelsene, med kort tid til å bytte stasjon ved behov. Ta pause mellom hele rundene, og ekstra pause hvis teknikken krever det. Ingen kappløp eller trening til utmattelse.")
                                 append(circuit, composed: true)
                             }
                         }
