@@ -5225,7 +5225,7 @@ private enum ExploreOpeningHoursLookup {
         guard CLLocationCoordinate2DIsValid(coordinate) else { return nil }
         let lat = String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), coordinate.latitude)
         let lon = String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), coordinate.longitude)
-        let query = "[out:json][timeout:8];nwr(around:100,\(lat),\(lon))[\"name\"][\"opening_hours\"];out center tags 30;"
+        let query = "[out:json][timeout:8];nwr(around:100,\(lat),\(lon))[\"name\"][\"opening_hours\"];out body center 30;"
         guard var components = URLComponents(string: "https://overpass-api.de/api/interpreter") else { return nil }
         components.queryItems = [URLQueryItem(name: "data", value: query)]
         guard let url = components.url else { return nil }
