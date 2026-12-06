@@ -425,6 +425,9 @@ struct ExerciseLibraryView: View {
     // A tapped letter changes the 50-row window, not the number of mounted rows.
     @State private var visibleStartIndex = 0
     @State private var alphabetJumpRevision = 0
+    @State private var lastOpenedExerciseID: String?
+    @State private var pendingReturnExerciseID: String?
+    @State private var scrollExerciseID: String?
     @State private var searchExpanded = false
     @State private var displayMode: ATHLTHLibraryDisplayMode = .grid
     @State private var preferredColumns = 0
@@ -590,6 +593,7 @@ struct ExerciseLibraryView: View {
         return VStack(alignment: .leading, spacing: 0) {
             NavigationLink {
                 ATHLTHCompoundExerciseDetailView(exercise: item)
+                    .onAppear { lastOpenedExerciseID = item.id }
             } label: {
                 if displayMode == .grid {
                     VStack(alignment: .leading, spacing: 7) {
@@ -739,7 +743,7 @@ struct ExerciseLibraryView: View {
     private var pageFilterKey: String {
         [query, selectedBodyPart, selectedEquipment, selectedSection.rawValue,
          String(standaloneFavorites), String(scannerResultsActive), browseActivity?.rawValue ?? "all",
-         runningCategory?.rawValue ?? "all", browseFilters.trainingUse ?? "all", String(compoundRevision)].joined(separator: "|")
+         runningCategory?.rawValue ?? "all", browseFilters.trainingUse ?? "all"].joined(separator: "|")
     }
 
     var body: some View {
@@ -754,7 +758,7 @@ struct ExerciseLibraryView: View {
             presentation = (scanned, ATHLTHLibraryAlphabetLookup(items: scanned, id: { $0.id }, title: { $0.title }).targets)
         } else {
             presentation = resultsCache.resolve(
-                .init(filter: pageFilterKey, account: session.profile.userID,
+                .init(filter: pageFilterKey + "|" + String(compoundRevision), account: session.profile.userID,
                       catalogRevision: library.catalogRevision,
                       translationRevision: norwegianTranslations.revision,
                       norwegian: ATHLTHLocalization.isNorwegian,
@@ -1021,7 +1025,7 @@ struct ExerciseLibraryView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
-                ScrollViewReader { _ in
+                ScrollViewReader { proxy in
                     ScrollView {
                         LazyVGrid(
                             columns: ATHLTHLibraryResponsiveLayout.columns(
@@ -1178,6 +1182,7 @@ struct ExerciseLibraryView: View {
                                 )
                             }
                         }
+                        .scrollTargetLayout()
                         .padding(.leading, ATHLTHLibraryAlphabetLayout.leading)
                         .padding(.trailing, ATHLTHLibraryAlphabetLayout.trailing)
                         .padding(.vertical, 16)
@@ -1202,6 +1207,31 @@ struct ExerciseLibraryView: View {
                     // Even a mounted lazy-grid target can refuse scrollTo.
                     // Rebuild at the tapped letter every time, including A.
                     .id(alphabetJumpRevision)
+                    .scrollPosition(id: $scrollExerciseID, anchor: .top)
+                    .task(id: pendingReturnExerciseID) {
+                        guard let id = pendingReturnExerciseID else { return }
+                        guard let index = entries.firstIndex(where: { $0.id == id }) else {
+                            pendingReturnExerciseID = nil
+                            return
+                        }
+                        // If a catalog update moved the exercise beyond the
+                        // mounted page, extend or rebuild the window first.
+                        if index < visibleStartIndex {
+                            visibleStartIndex = max(0, index - 12)
+                            visibleLimit = ATHLTHLibraryPagination.pageSize
+                        } else if index >= visibleStartIndex + visibleLimit {
+                            visibleLimit = index - visibleStartIndex + ATHLTHLibraryPagination.pageSize
+                        }
+                        await Task.yield()
+                        guard !Task.isCancelled, pendingReturnExerciseID == id else { return }
+                        scrollExerciseID = id
+                        var transaction = Transaction(animation: nil)
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            proxy.scrollTo(id, anchor: .top)
+                        }
+                        pendingReturnExerciseID = nil
+                    }
                     .accessibilityIdentifier("athlth-exercise-library-scroll")
                     .athlthScrollPhaseProbe(.library)
                     // Refresh only the exercise results. Source tabs and
@@ -1225,6 +1255,9 @@ struct ExerciseLibraryView: View {
                                     guard let index = entries.firstIndex(where: { $0.id == id })
                                     else { return }
                                     artworkPrefetch?.cancel()
+                                    lastOpenedExerciseID = nil
+                                    pendingReturnExerciseID = nil
+                                    scrollExerciseID = id
                                     visibleStartIndex = index
                                     visibleLimit = ATHLTHLibraryPagination.pageSize
                                     alphabetJumpRevision += 1
@@ -1338,6 +1371,9 @@ struct ExerciseLibraryView: View {
         .onChange(of: pageFilterKey) { _, _ in
             // Do not remount the results scroll view for each search letter.
             // The alphabet index alone triggers an intentional scroll reset.
+            lastOpenedExerciseID = nil
+            pendingReturnExerciseID = nil
+            scrollExerciseID = nil
             artworkPrefetch?.cancel()
             visibleStartIndex = 0
             visibleLimit = ATHLTHLibraryPagination.pageSize
@@ -1355,6 +1391,10 @@ struct ExerciseLibraryView: View {
         .onAppear {
             refreshCompoundRecords()
             refreshExerciseHistory()
+            if let id = lastOpenedExerciseID {
+                pendingReturnExerciseID = id
+                lastOpenedExerciseID = nil
+            }
             displayMode = .load(userID: session.profile.userID)
             preferredColumns = ATHLTHLibraryColumnPreference.load(
                 userID: session.profile.userID
@@ -1366,6 +1406,11 @@ struct ExerciseLibraryView: View {
         .onChange(of: workoutCatalog.entries) { _, _ in scheduleProjectionRefresh() }
         .onReceive(runningLibrary.$customTemplates.dropFirst()) { _ in scheduleProjectionRefresh() }
         .onChange(of: session.profile.userID) { _, userID in
+            lastOpenedExerciseID = nil
+            pendingReturnExerciseID = nil
+            scrollExerciseID = nil
+            visibleStartIndex = 0
+            visibleLimit = ATHLTHLibraryPagination.pageSize
             cancelProjectionRefresh()
             compoundRecords = []
             refreshCompoundRecords()
@@ -1942,6 +1987,7 @@ struct ExerciseLibraryView: View {
         } else {
             NavigationLink {
                 ExerciseDetailView(entry: entry, selectionTitle: selectionTitle, onSelect: onSelect)
+                    .onAppear { lastOpenedExerciseID = entry.id.uuidString }
             } label: { exerciseBrowseLabel(entry) }
                 .buttonStyle(.plain)
                 .simultaneousGesture(TapGesture().onEnded { recordExerciseSelection(entry) })
@@ -1985,6 +2031,7 @@ struct ExerciseLibraryView: View {
                     selectionTitle: selectionTitle,
                     onSelect: onSelect
                 )
+                .onAppear { lastOpenedExerciseID = entry.id.uuidString }
             } label: {
                 exerciseGridContent(entry, compact: true)
                     .frame(
