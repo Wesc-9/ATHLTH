@@ -415,12 +415,6 @@ struct ATHLTHStudioEditorialDashboardView: View {
                                 compactReadinessCard
                             }
 
-                            HStack {
-                                Text(tr("Your overview", "Din oversikt"))
-                                    .font(.headline)
-                                    .foregroundStyle(ink)
-                                Spacer()
-                            }
                             if showWeek { weekCard(week, width: width) }
                             if showProgress { progressCard(wide: split, data: home.analytics, week: week) }
                             if showCommunity {
