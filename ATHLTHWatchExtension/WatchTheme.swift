@@ -8,9 +8,9 @@ enum WatchTheme {
     static let planInk = Color(red: 0.18, green: 0.18, blue: 0.17)
     static let planSecondary = Color(red: 0.43, green: 0.42, blue: 0.41)
     // Match the canonical iPhone/iPad training-plan colors exactly.
-    static let planAccent = Color(red: 197.0 / 255, green: 160.0 / 255, blue: 91.0 / 255)
-    static let planSelected = Color(red: 245.0 / 255, green: 231.0 / 255, blue: 203.0 / 255).opacity(0.45)
-    static let planBorder = Color(red: 228.0 / 255, green: 214.0 / 255, blue: 184.0 / 255)
+    static let planAccent = Color(red: 195.0 / 255, green: 170.0 / 255, blue: 123.0 / 255)
+    static let planSelected = Color(red: 233.0 / 255, green: 223.0 / 255, blue: 204.0 / 255).opacity(0.45)
+    static let planBorder = Color(red: 223.0 / 255, green: 208.0 / 255, blue: 189.0 / 255)
     static let planConnected = Color(red: 0.19, green: 0.61, blue: 0.43)
 
     // One visual system for all ATHLTH Watch training surfaces: warm ivory,
@@ -27,8 +27,8 @@ enum WatchTheme {
 
     // Gold highlights are never used as the fill behind white button text:
     // dark ink meets contrast requirements across Watch sizes.
-    static let accent = Color(red: 0.25, green: 0.30, blue: 0.41)
-    static let accentDeep = Color(red: 0.18, green: 0.22, blue: 0.31)
+    static let accent = Color(red: 41.0 / 255, green: 43.0 / 255, blue: 45.0 / 255)
+    static let accentDeep = Color(red: 32.0 / 255, green: 34.0 / 255, blue: 36.0 / 255)
     static let accentSoft = Color(red: 0.960, green: 0.945, blue: 0.918)
     static let premiumGold = planAccent
 

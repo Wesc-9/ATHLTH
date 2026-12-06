@@ -1,23 +1,23 @@
 import SwiftUI
 
 enum OnboardingTheme {
-    static let accent = ATHLTHPlanDesign.accent
-    static let success = ATHLTHTheme.vitality
+    static var accent: Color { ATHLTHPlanDesign.accent }
+    static var success: Color { ATHLTHTheme.vitality }
 
-    static let green = ATHLTHTheme.accent
-    static let deepGreen = ATHLTHTheme.accentDeep
-    static let warmHighlight = accent
+    static var green: Color { ATHLTHTheme.accent }
+    static var deepGreen: Color { ATHLTHTheme.accentDeep }
+    static var warmHighlight: Color { accent }
 
     static let canvasTop = Color.white
-    static let canvasBottom = ATHLTHPlanDesign.canvas
-    static let primaryText = ATHLTHPlanDesign.ink
-    static let mutedText = ATHLTHPlanDesign.secondaryInk
+    static var canvasBottom: Color { ATHLTHPlanDesign.canvas }
+    static var primaryText: Color { ATHLTHPlanDesign.ink }
+    static var mutedText: Color { ATHLTHPlanDesign.secondaryInk }
     static let faintText = Color.black.opacity(0.40)
 
-    static let card = ATHLTHPlanDesign.surface
+    static var card: Color { ATHLTHPlanDesign.surface }
     static let cardStrong = Color.white
     static let subtleFill = Color.black.opacity(0.035)
-    static let selectedFill = accent.opacity(0.095)
+    static var selectedFill: Color { accent.opacity(0.095) }
     static let border = Color.black.opacity(0.075)
     static let strongBorder = Color.black.opacity(0.12)
 }
