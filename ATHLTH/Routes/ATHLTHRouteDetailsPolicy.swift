@@ -85,6 +85,77 @@ enum ATHLTHRouteDetailsPolicy {
         return result
     }
 
+    /// Turrutebasen's classifications describe documented surface types,
+    /// not the percentage coverage of a complete assembled route.
+    static func kartverketSurfaceLabel(_ raw: String?) -> String? {
+        let values = (raw ?? "").lowercased().split(separator: ";")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let labels = values.compactMap { value -> String? in
+            switch value {
+            case "1", "asfalt/betong", "asfalt", "betong":
+                return ATHLTHLocalization.choose(english: "Asphalt/concrete", norwegian: "Asfalt/betong")
+            case "2", "grus", "grusdekke":
+                return ATHLTHLocalization.choose(english: "Gravel", norwegian: "Grus")
+            case "3", "naturlig grunn":
+                return ATHLTHLocalization.choose(english: "Natural ground", norwegian: "Naturlig grunn")
+            default: return nil
+            }
+        }
+        var seen = Set<String>()
+        let unique = labels.filter { seen.insert($0).inserted }
+        return unique.isEmpty ? nil : unique.joined(separator: " / ")
+    }
+
+    /// Prefer an explicit source identity. For an athlete-authored route,
+    /// match only a near-identical cached Kartverket route, in both
+    /// directions. No private GPS coordinates are transmitted by this lookup.
+    static func kartverketSurface(for route: TrainingRoute, candidates: [PublicTrailRecord]) -> String? {
+        let source = candidates.filter { $0.source == "kartverket_turrutebasen" }
+        if let exact = source.first(where: { $0.id == route.id || $0.id == route.sharedSourceRouteID }) {
+            return kartverketSurfaceLabel(exact.surfaceSummary)
+        }
+        guard route.distanceKilometers > 0, route.coordinates.count >= 2,
+              let start = ordered(route).first?.coordinate,
+              let finish = ordered(route).last?.coordinate else { return nil }
+        let startPoint = MKMapPoint(start)
+        let finishPoint = MKMapPoint(finish)
+        let nearby = source.filter { trail in
+            guard abs(trail.distanceKilometers - route.distanceKilometers) <= route.distanceKilometers * 0.08,
+                  trail.coordinates.count >= 2,
+                  let first = trail.coordinates.min(by: { $0.sequence < $1.sequence }),
+                  let last = trail.coordinates.max(by: { $0.sequence < $1.sequence })
+            else { return false }
+            let a = MKMapPoint(first.coordinate), b = MKMapPoint(last.coordinate)
+            return (a.distance(to: startPoint) <= 25 && b.distance(to: finishPoint) <= 25) ||
+                (b.distance(to: startPoint) <= 25 && a.distance(to: finishPoint) <= 25)
+        }
+        // Avoid unbounded geometry work and ambiguous source guesses.
+        guard !nearby.isEmpty, nearby.count <= 12 else { return nil }
+        let points = ordered(route).map { MKMapPoint($0.coordinate) }
+        func follows(_ from: [MKMapPoint], _ to: [MKMapPoint]) -> Bool {
+            guard from.count >= 2, to.count >= 2 else { return false }
+            // Test both routes at bounded, evenly distributed vertices.
+            let count = min(64, from.count)
+            for i in 0..<count {
+                let p = from[i * (from.count - 1) / (count - 1)]
+                let near = zip(to, to.dropFirst()).contains { a, b in
+                    let dx = b.x - a.x, dy = b.y - a.y
+                    let length = dx * dx + dy * dy
+                    let t = length > 0 ? min(1, max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length)) : 0
+                    return p.distance(to: MKMapPoint(x: a.x + t * dx, y: a.y + t * dy)) <= 15
+                }
+                if !near { return false }
+            }
+            return true
+        }
+        let matching = nearby.filter { candidate in
+            let other = candidate.coordinates.sorted { $0.sequence < $1.sequence }.map { MKMapPoint($0.coordinate) }
+            return follows(points, other) && follows(other, points)
+        }
+        guard matching.count == 1, let match = matching.first else { return nil }
+        return kartverketSurfaceLabel(match.surfaceSummary)
+    }
+
     static func unclassifiedPercent(_ values: [String: Int]) -> Int {
         max(0, 100 - cleanedSurfaces(values).values.reduce(0, +))
     }
@@ -129,6 +200,7 @@ enum ATHLTHRouteDetailsPolicy {
 /// All fields remain optional; unselected surface means "unknown".
 struct ATHLTHRouteMetadataForm: View {
     @Binding var surfacePercentages: [String: Int]
+    var sourceSurface: String? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 10) {
@@ -147,6 +219,17 @@ struct ATHLTHRouteMetadataForm: View {
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+
+                if let sourceSurface {
+                    Label(sourceSurface + " · Kartverket", systemImage: "map")
+                        .font(.subheadline.weight(.medium))
+                    Text(ATHLTHLocalization.choose(
+                        english: "Documented surface type; proportions are not available.",
+                        norwegian: "Dokumentert underlagstype; prosentfordeling er ikke tilgjengelig."
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
 
                 ForEach(ATHLTHRouteSurface.allCases) { surface in
                     let value = surfacePercentages[surface.rawValue]
