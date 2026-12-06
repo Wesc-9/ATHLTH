@@ -29,6 +29,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
     @State private var editingGroupID: UUID?
     @State private var groupNameInput = ""
     @State private var showingLegacyOptions = true
+    @State private var confirmingStandaloneDeletion = false
 
     private struct PreviewKey: Equatable {
         let rules: [ATHLTHAudioCoachRule]
@@ -296,6 +297,20 @@ struct ATHLTHAudioCoachCircleOverview: View {
             Text(tr("Choose a name that makes sense to you.",
                     "Du bestemmer selv hva gruppen skal hete."))
         }
+        .confirmationDialog(
+            tr("Delete standalone commands?", "Slette enkeltkommandoer?"),
+            isPresented: $confirmingStandaloneDeletion,
+            titleVisibility: .visible
+        ) {
+            Button(tr("Delete all commands", "Slett alle kommandoer"), role: .destructive) {
+                let options = legacyOptions
+                ATHLTHAudioCoachCommandMoves.removeStandaloneCommands(options: options, draft: &draft)
+            }
+            Button(tr("Cancel", "Avbryt"), role: .cancel) {}
+        } message: {
+            Text(tr("All independent commands shown here will be removed from this draft. Named groups and other templates are not deleted.",
+                    "Alle enkeltkommandoene som vises her fjernes fra dette utkastet. Navngitte grupper og andre maler slettes ikke."))
+        }
         .accessibilityIdentifier("athlth-audio-coach-circle-overview")
     }
 
@@ -345,7 +360,48 @@ struct ATHLTHAudioCoachCircleOverview: View {
     }
 
     private func builtInCoachGroupCard(options: [ATHLTHAudioCoachOption], rules: [ATHLTHAudioCoachRule], samples: [String: String]) -> some View {
-        DisclosureGroup(isExpanded: $showingLegacyOptions) {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Button {
+                    showingLegacyOptions.toggle()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "waveform")
+                            .foregroundStyle(gold)
+                            .frame(width: 34, height: 34)
+                            .background(ATHLTHTheme.planPaleGold, in: Circle())
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(tr("Standalone commands", "Enkeltkommandoer"))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ink)
+                            Text(tr("\(options.count + rules.count) commands",
+                                    "\(options.count + rules.count) kommandoer"))
+                                .font(.caption)
+                                .foregroundStyle(dim)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: showingLegacyOptions ? "chevron.up" : "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(dim)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Menu {
+                    Button(tr("Delete all standalone commands", "Slett alle enkeltkommandoer"),
+                           systemImage: "trash", role: .destructive) {
+                        confirmingStandaloneDeletion = true
+                    }
+                    .accessibilityIdentifier("athlth-coach-delete-standalone")
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.headline)
+                        .foregroundStyle(dim)
+                        .frame(width: 36, height: 44)
+                }
+                .accessibilityLabel(tr("Standalone command options", "Valg for enkeltkommandoer"))
+            }
             if showingLegacyOptions {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     ForEach(options) { option in
@@ -358,24 +414,6 @@ struct ATHLTHAudioCoachCircleOverview: View {
                     }
                 }
                 .padding(.top, 10)
-            }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "waveform")
-                    .foregroundStyle(gold)
-                    .frame(width: 34, height: 34)
-                    .background(ATHLTHTheme.planPaleGold, in: Circle())
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(tr("Standalone commands", "Enkeltkommandoer"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ink)
-                    Text(tr(
-                        "\(options.count + rules.count) settings",
-                        "\(options.count + rules.count) innstillinger"
-                    ))
-                    .font(.caption)
-                    .foregroundStyle(dim)
-                }
             }
         }
         .tint(gold)
