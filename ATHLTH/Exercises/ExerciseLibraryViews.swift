@@ -348,7 +348,6 @@ enum ATHLTHExerciseBrowseActivity: String, CaseIterable, Identifiable {
             ["functional", "plyometric", "plyometrics"].contains(categoryKey) {
             activities.insert(.other)
         }
-        if uses.contains("running") { activities.insert(.running) }
         return activities
     }
 
@@ -535,10 +534,9 @@ struct ExerciseLibraryView: View {
     }
 
     private var results: [ExerciseLibraryEntry] {
-        // Marketplace and standalone favorites have their own data source.
-        // Do not search the entire exercise catalog for hidden results.
-        if selectedSection == .marketplace ||
-            (onSelect == nil && standaloneFavorites) {
+        // Marketplace retains its remote catalog; all three local source tabs
+        // share the same filters and result cards.
+        if selectedSection == .marketplace {
             return []
         }
         if onSelect == nil && browseActivity == .running && runningCategory != nil { return [] }
@@ -549,6 +547,9 @@ struct ExerciseLibraryView: View {
         )
         .filter { entry in
             let sourceMatches: Bool
+            if onSelect == nil && standaloneFavorites {
+                sourceMatches = favorites.isFavorite(.exercise, itemID: entry.id.uuidString)
+            } else {
             switch selectedSection {
             case .library:
                 // Unified library: ATHLTH, RepDB and owned exercises share
@@ -558,6 +559,7 @@ struct ExerciseLibraryView: View {
                 sourceMatches = entry.source == .custom
             case .marketplace:
                 sourceMatches = false
+            }
             }
 
             // Free strength is a workout-start option, not a standalone
@@ -627,7 +629,10 @@ struct ExerciseLibraryView: View {
         let clean = ATHLTHWorkoutLibraryExerciseIndex.normalize(query)
         let compound = compoundRecords.filter { item in
             let activity = ATHLTHExerciseBrowseActivity.compound(item)
-            return (selectedSection == .mine ? item.isPersonal : !item.isPersonal) &&
+            let sourceMatches = standaloneFavorites
+                ? favorites.isFavorite(.exercise, itemID: item.id)
+                : (selectedSection == .mine ? item.isPersonal : !item.isPersonal)
+            return sourceMatches &&
                 (browseActivity == nil || activity == browseActivity) &&
                 (runningCategory == nil || item.category == runningCategory) &&
                 (clean.isEmpty || [item.title, item.category.title, item.detail, activity.title]
@@ -800,7 +805,7 @@ struct ExerciseLibraryView: View {
         // Marketplace has its own remote catalog. Do not filter/sort the
         // entire on-device exercise library while that tab is selected.
         let presentation: ([ATHLTHExerciseBrowseRow], [String: String])
-        if selectedSection == .marketplace || (onSelect == nil && standaloneFavorites) {
+        if selectedSection == .marketplace {
             presentation = ([], [:])
         } else if scannerResultsActive {
             let scanned = browseRows()
@@ -811,7 +816,7 @@ struct ExerciseLibraryView: View {
                       catalogRevision: library.catalogRevision,
                       translationRevision: norwegianTranslations.revision,
                       norwegian: ATHLTHLocalization.isNorwegian,
-                      favoriteIDs: []),
+                      favoriteIDs: standaloneFavorites ? Set(favorites.favorites.filter { $0.itemType == .exercise }.map(\.itemID)) : []),
                 entries: { browseRows() },
                 targets: { ATHLTHLibraryAlphabetLookup(items: $0, id: { $0.id }, title: { $0.title }).targets }
             )
@@ -872,9 +877,7 @@ struct ExerciseLibraryView: View {
                 .padding(.bottom, 4)
             }
 
-            if onSelect == nil && standaloneFavorites {
-                LibraryFavoritesView(initialKind: .exercise)
-            } else if selectedSection == .marketplace {
+            if selectedSection == .marketplace {
                 ATHLTHExerciseMarketplaceView()
             } else {
             HStack {
@@ -1153,7 +1156,7 @@ struct ExerciseLibraryView: View {
                                                     title: library.libraryRowName(entry),
                                                     subtitle: [
                                                         entry.bodyPart.map(library.localizedBodyPartTitle),
-                                                        entry.exercise.equipment.first.map(library.localizedEquipmentTitle)
+                                                        ExerciseLibraryStore.browseEquipment(entry).first.map(library.localizedEquipmentTitle)
                                                     ]
                                                     .compactMap { $0 }
                                                     .joined(separator: " · "),
@@ -1909,7 +1912,7 @@ struct ExerciseLibraryView: View {
                         Button {
                             equipmentFilterPresentation = ATHLTHEquipmentFilterPresentation(
                                 options: ATHLTHEquipmentFilterOption.make(
-                                    values: library.equipmentOptions,
+                                    values: library.browseEquipmentOptions,
                                     title: library.localizedEquipmentTitle
                                 )
                             )
@@ -2056,7 +2059,7 @@ struct ExerciseLibraryView: View {
             title: library.libraryRowName(entry),
             subtitle: [
                 entry.bodyPart.map(library.localizedBodyPartTitle),
-                entry.exercise.equipment.first.map(library.localizedEquipmentTitle)
+                ExerciseLibraryStore.browseEquipment(entry).first.map(library.localizedEquipmentTitle)
             ]
                 .compactMap { $0 }
                 .joined(separator: " · "),
@@ -2240,7 +2243,7 @@ struct ExerciseLibraryView: View {
                 Text(
                     [
                         entry.bodyPart.map(library.localizedBodyPartTitle),
-                        entry.exercise.equipment.first.map(library.localizedEquipmentTitle)
+                        ExerciseLibraryStore.browseEquipment(entry).first.map(library.localizedEquipmentTitle)
                     ]
                     .compactMap { $0 }
                     .joined(separator: " · ")
