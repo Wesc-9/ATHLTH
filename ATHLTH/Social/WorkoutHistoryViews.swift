@@ -372,6 +372,8 @@ struct WorkoutHistoryDetailView: View {
     @State private var healthDetail = WorkoutDetail()
     @State private var healthDetailLoaded = false
     @State private var replayContext: WorkoutAIInsightContext?
+    @State private var replayRequested = false
+    @State private var replayLoaded = false
     @State private var showingReview = false
     @State private var startingGhostRace = false
     @State private var ghostRaceError: String?
@@ -386,8 +388,9 @@ struct WorkoutHistoryDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 18) {
+            LazyVStack(spacing: 14) {
                 hero
+                metricGrid
 
                 // A single location rule across History, Run and Strength:
                 // venue check-in for indoor; a real saved map for outdoor GPS.
@@ -407,10 +410,27 @@ struct WorkoutHistoryDetailView: View {
                     }
                 }
 
-                ATHLTHWorkoutReplayCard(
-                    workout: workout,
-                    context: replayContext
-                )
+                DisclosureGroup(isExpanded: $replayRequested) {
+                    if replayLoaded {
+                        ATHLTHWorkoutReplayCard(workout: workout, context: replayContext)
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity).padding()
+                    }
+                } label: {
+                    Label("ATHLTH Replay", systemImage: "sparkles")
+                        .font(.headline)
+                }
+                .padding()
+                .task(id: replayRequested) {
+                    guard replayRequested, !replayLoaded else { return }
+                    let context = await health.athlthReplayContext(
+                        for: workout,
+                        maximumHeartRateBPM: session.onboardingProfile?.maximumHeartRateBPM
+                    )
+                    guard !Task.isCancelled else { return }
+                    replayContext = context
+                    replayLoaded = true
+                }
 
                 if workout.activity == .running {
                     if let result = ATHLTHRunningPerformanceHistory.soloGhostResult(
@@ -427,7 +447,6 @@ struct WorkoutHistoryDetailView: View {
                     ghostRaceCard
                 }
 
-                metricGrid
                 if workout.activity == .running &&
                    ATHLTHThreeMinuteAllOut.isTestTitle(workout.title) {
                     ATHLTHThreeMinuteAllOutMeasurementsView(
@@ -510,15 +529,13 @@ struct WorkoutHistoryDetailView: View {
                 }
             }()
 
-            activity = await social.workoutActivity(for: workout.id)
-            healthDetail = await health.workoutDetail(for: workout.id)
-            replayContext = await health.athlthReplayContext(
-                for: workout,
-                maximumHeartRateBPM:
-                    session.onboardingProfile?.maximumHeartRateBPM
-            )
-            await gearRefresh
+            async let activityResult = social.workoutActivity(for: workout.id)
+            let detail = await health.workoutDetail(for: workout.id)
+            guard !Task.isCancelled else { return }
+            healthDetail = detail
             healthDetailLoaded = true
+            activity = await activityResult
+            await gearRefresh
         }
         .alert(
             "Ghost Race",
@@ -800,7 +817,7 @@ struct WorkoutHistoryDetailView: View {
             .foregroundStyle(.white)
             .padding(20)
         }
-        .frame(height: 220)
+        .frame(height: 132)
         .clipShape(RoundedRectangle(cornerRadius: 26))
     }
 
