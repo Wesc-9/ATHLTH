@@ -373,6 +373,7 @@ struct WorkoutHistoryDetailView: View {
     @State private var healthDetail = WorkoutDetail()
     @State private var healthDetailLoaded = false
     @State private var replayContext: WorkoutAIInsightContext?
+    @State private var exercisesExpanded = false
     @State private var splitsExpanded = false
     @State private var splitsLoaded = false
     @State private var kilometerSplits: [ATHLTHRunningResultInsights.KilometerSplit] = []
@@ -399,6 +400,9 @@ struct WorkoutHistoryDetailView: View {
             LazyVStack(spacing: 14) {
                 hero
                 metricGrid
+                if workout.activity == .strength {
+                    strengthDetailsCard
+                }
                 pulseZoneCard
                 if workout.activity == .running || workout.activity == .walking {
                     splitsCard
@@ -574,6 +578,33 @@ struct WorkoutHistoryDetailView: View {
                 workout: workout,
                 wasAutoPublished: activity != nil
             )
+        }
+    }
+
+    @ViewBuilder
+    private var strengthDetailsCard: some View {
+        if let exercises = workout.strengthPerformedExerciseSummaries, !exercises.isEmpty {
+            ATHLTHUnifiedCard {
+                DisclosureGroup(isExpanded: $exercisesExpanded) {
+                    if exercisesExpanded {
+                        LazyVStack(alignment: .leading, spacing: 10) {
+                            ForEach(exercises.indices, id: \.self) { index in
+                                HStack(alignment: .top, spacing: 10) {
+                                    Image(systemName: "dumbbell.fill")
+                                        .foregroundStyle(ATHLTHTheme.accent)
+                                    Text(exercises[index])
+                                        .font(.subheadline)
+                                    Spacer(minLength: 0)
+                                }
+                            }
+                        }
+                        .padding(.top, 8)
+                    }
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Completed exercises", norwegian: "Gjennomførte øvelser"), systemImage: "list.bullet")
+                        .font(.headline)
+                }
+            }
         }
     }
 
@@ -990,6 +1021,9 @@ struct WorkoutHistoryDetailView: View {
         if workout.activity == .strength {
             if let count = workout.strengthExerciseCount, count > 0 {
                 metrics.append(ATHLTHWorkoutDisplayMetric(icon: "dumbbell.fill", label: ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"), value: "\(count)"))
+            }
+            if let reps = workout.strengthTotalReps, reps > 0 {
+                metrics.append(ATHLTHWorkoutDisplayMetric(icon: "repeat", label: ATHLTHLocalization.choose(english: "Reps", norwegian: "Repetisjoner"), value: "\(reps)"))
             }
             if let volume = workout.strengthTotalVolumeKilograms, volume.isFinite, volume > 0 {
                 metrics.append(ATHLTHWorkoutDisplayMetric(icon: "scalemass", label: ATHLTHLocalization.choose(english: "Volume", norwegian: "Volum"), value: String(format: "%.0f kg", volume)))

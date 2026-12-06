@@ -790,7 +790,7 @@ struct ATHLTHiPadStudioRootView: View {
                         set: { if !$0 { recordedSummaryDestination = nil } }
                     )) {
                         if let workout = recordedSummaryDestination {
-                            WorkoutHistoryDetailView(workout: workout)
+                            WorkoutHistoryDetailView(workout: SocialPublishableWorkout(summary: workout))
                         }
                     }
                     // Keep the Overview scroll edge clean: a visible bar
