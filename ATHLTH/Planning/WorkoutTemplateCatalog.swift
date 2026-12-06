@@ -1313,6 +1313,7 @@ struct WorkoutTemplateLibraryView: View {
     @State private var catalogPersonalBlocks: [WorkoutTemplateBlock] = []
     @State private var catalogHistoryIndex:
         [UUID: ATHLTHLibraryWorkoutHistory.Summary] = [:]
+    @State private var ownedCompletionHistory: [StructuredWorkoutCompletion] = []
     @State private var runningHistoryIndex:
         [UUID: ATHLTHLibraryWorkoutHistory.Summary] = [:]
     @State private var pendingHistoryRefresh: Task<Void, Never>?
@@ -1342,6 +1343,7 @@ struct WorkoutTemplateLibraryView: View {
         let completions = StructuredWorkoutCompletionStore.load(
             userID: session.profile.userID
         )
+        ownedCompletionHistory = completions
         catalogHistoryIndex = ATHLTHLibraryWorkoutHistory.catalogOriginalIndex(
             completions: completions
         )
@@ -2277,13 +2279,13 @@ struct WorkoutTemplateLibraryView: View {
                             description: Text(
                                 effectiveFavoritesOnly
                                     ? ATHLTHLocalization.choose(
-                                        english: "Mark a workout with the star to find it here. You can also turn off Favorites.",
-                                        norwegian: "Merk økter med stjernen for å finne dem her. Du kan også slå av Favoritter."
+                                        english: "Mark a workout with the star to find it here.",
+                                        norwegian: "Merk økter med stjernen for å finne dem her."
                                     )
                                     : effectiveMineOnly
                                         ? ATHLTHLocalization.choose(
-                                            english: "Save or create a workout in My Workouts, or turn off Mine.",
-                                            norwegian: "Lagre eller opprett en økt i Mine økter, eller slå av Mine."
+                                            english: "Save or create your own workout.",
+                                            norwegian: "Lagre eller opprett din egen treningsøkt."
                                         )
                                         : ATHLTHLocalization.choose(
                                             english: "Try a different workout type or duration.",
@@ -3303,7 +3305,7 @@ struct WorkoutTemplateLibraryView: View {
         WorkoutTemplateCatalogEntry(
             id: workout.id, slug: "personal-" + workout.id.uuidString,
             title: workout.title, summary: workout.notes ?? "",
-            category: workout.workoutCategory ?? ATHLTHPlannedWorkoutType.from(workout).catalogCategory.lowercased(),
+            category: ATHLTHUnifiedActivityProfile.category(for: workout),
             difficulty: "", estimatedDurationMinutes: workout.durationMinutes,
             tags: [], sourceLabel: nil, sourceURL: nil,
             blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout), sortOrder: 0
@@ -3328,7 +3330,15 @@ struct WorkoutTemplateLibraryView: View {
                 .navigationTitle(workout.title)
                 .navigationBarTitleDisplayMode(.inline)
             } label: {
-                catalogTile(entry)
+                ATHLTHWorkoutCatalogTile(
+                    entry: entry,
+                    catalogRevision: catalog.contentRevision,
+                    compact: displayMode == .grid,
+                    includePreview: false,
+                    history: ATHLTHLibraryWorkoutHistory.savedWorkout(
+                        id: workout.id, completions: ownedCompletionHistory
+                    )
+                )
             }
             .buttonStyle(.plain)
 
