@@ -1080,6 +1080,10 @@ struct AroundYouExploreView: View {
     @State private var popularityFailed = false
     @State private var discoveryCreationMode: ExploreCreationMode?
     @State private var showFacilities = false
+    @AppStorage("explore.showFacilityPins") private var showFacilityPins = true
+    @State private var facilityPins: [ExploreFacilityPin] = []
+    @State private var selectedFacility: ExploreFacilityPin?
+    @State private var facilitySearchGeneration = UUID()
     @State private var showPersonalMap = false
     @State private var showHeatmap = false
     @State private var routeFocusRequest = UUID()
@@ -1399,6 +1403,37 @@ struct AroundYouExploreView: View {
 
                     publicWorkoutMapAnnotations
 
+                    if showFacilityPins && filter != .events,
+                       selectedRoute == nil, !shouldClusterMapRoutes {
+                        ForEach(facilityPins) { facility in
+                            Annotation(facility.name, coordinate: facility.item.placemark.coordinate, anchor: .bottom) {
+                                Button {
+                                    selectedFacility = facility
+                                } label: {
+                                    VStack(spacing: 2) {
+                                        Image(systemName: facility.symbol)
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .frame(width: 30, height: 30)
+                                            .background(facility.isGym ? ATHLTHTheme.accentDeep : Color(red: 0.20, green: 0.29, blue: 0.37), in: Circle())
+                                            .overlay { Circle().stroke(.white, lineWidth: 1.5) }
+                                        Text(facility.name)
+                                            .font(.system(size: 9, weight: .semibold))
+                                            .lineLimit(1)
+                                            .foregroundStyle(ATHLTHTheme.primaryText)
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 2)
+                                            .background(.regularMaterial, in: Capsule())
+                                    }
+                                    .shadow(color: .black.opacity(0.16), radius: 2, y: 1)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(facility.name)
+                            }
+                            .annotationTitles(.hidden)
+                        }
+                    }
+
                 }
                 .mapStyle(is3DMapEnabled && mapLayer == .standard ? .standard(elevation: .realistic) : mapLayer.style)
                 .accessibilityIdentifier("athlth-explore-map")
@@ -1444,6 +1479,7 @@ struct AroundYouExploreView: View {
                     // not be reinterpreted as a nearby route-polyline tap.
                     guard selectedEvent == nil,
                           selectedPublicWorkout == nil,
+                          selectedFacility == nil,
                           let coordinate = proxy.convert(
                             point,
                             from: .local
@@ -1802,6 +1838,43 @@ struct AroundYouExploreView: View {
         .sheet(isPresented: $showFacilities) {
             ExploreTrainingPlacesView(region: visibleRegion)
         }
+        .sheet(item: $selectedFacility) { facility in
+            NavigationStack {
+                VStack(alignment: .leading, spacing: 16) {
+                    Label(facility.name, systemImage: facility.symbol)
+                        .font(.title2.weight(.semibold))
+                    if let address = facility.item.placemark.title {
+                        Text(address).foregroundStyle(.secondary)
+                    }
+                    Button {
+                        facility.item.openInMaps(launchOptions: nil)
+                    } label: {
+                        Label("Vis i Kart", systemImage: "map")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(ATHLTHTheme.accentDeep)
+                    Spacer()
+                }
+                .padding(20)
+                .navigationTitle(facility.isGym ? "Treningssenter" : "Idrettsanlegg")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Lukk") { selectedFacility = nil }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .onChange(of: showFacilityPins) { _, enabled in
+            if enabled, let region = visibleRegion, isActive {
+                Task { await refreshFacilityPins(in: region) }
+            } else {
+                facilitySearchGeneration = UUID()
+                facilityPins = []
+            }
+        }
         .sheet(isPresented: $showPersonalMap) {
             ExplorePersonalWorkoutMap(workouts: exploreOwnHistory)
         }
@@ -1979,6 +2052,7 @@ struct AroundYouExploreView: View {
                     Button { showDiscoveryList = true } label: {
                         Label(ATHLTHLocalization.choose(english: "Discover routes", norwegian: "Oppdag ruter"), systemImage: "map")
                     }
+                    Toggle("Vis treningssteder på kart", isOn: $showFacilityPins)
                     Button { showFacilities = true } label: {
                         Label("Treningssteder", systemImage: "figure.strengthtraining.traditional")
                     }
@@ -2708,16 +2782,16 @@ struct AroundYouExploreView: View {
         } else {
             percentages = route.surfacePercentages
         }
-        let known = ATHLTHRouteDetailsPolicy.cleanedSurfaces(percentages ?? [:])
-        let mapped = known.isEmpty
-            ? ATHLTHRouteDetailsPolicy.kartverketSurface(for: route, candidates: publicTrailDiscovery.trails)
-            : nil
+        if let compact = ATHLTHRouteDetailsPolicy.compactSurfaceLabel(percentages ?? [:]) { return compact }
+        let raw = ATHLTHRouteDetailsPolicy.kartverketSurfaceRaw(for: route, candidates: publicTrailDiscovery.trails)
+        if let compact = ATHLTHRouteDetailsPolicy.compactSurfaceLabel(
+            ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(raw)) { return compact }
         let publishedSummary = published?.source == "kartverket_turrutebasen"
             ? ATHLTHRouteDetailsPolicy.kartverketSurfaceLabel(published?.surfaceSummary)
             : published?.surfaceSummary
         return ATHLTHExploreRouteMapPolicy.surfaceLabel(
-            percentages: percentages,
-            publishedSummary: mapped.map { $0 + " · Kartverket" } ?? publishedSummary
+            percentages: nil,
+            publishedSummary: ATHLTHRouteDetailsPolicy.kartverketSurfaceLabel(raw) ?? publishedSummary
         )
     }
 
@@ -4460,7 +4534,8 @@ struct AroundYouExploreView: View {
         async let routes: Void = routeDiscovery.refreshVisibleRegion(
             requestedRegion
         )
-        _ = await (trails, routes)
+        async let facilities: Void = refreshFacilityPins(in: requestedRegion)
+        _ = await (trails, routes, facilities)
 
         guard !Task.isCancelled else { return }
         lastSearchedRegion = requestedRegion
@@ -4470,6 +4545,29 @@ struct AroundYouExploreView: View {
                 lastSearched: requestedRegion
             )
         } ?? false
+    }
+
+    @MainActor
+    private func refreshFacilityPins(in region: MKCoordinateRegion) async {
+        let generation = UUID()
+        facilitySearchGeneration = generation
+        guard showFacilityPins, isActive,
+              region.span.latitudeDelta > 0, region.span.longitudeDelta > 0,
+              region.span.latitudeDelta <= 0.15, region.span.longitudeDelta <= 0.25 else {
+            facilityPins = []
+            return
+        }
+        async let gyms = ExploreFacilityPin.search("Treningssenter", gym: true, region: region)
+        async let sports = ExploreFacilityPin.search("Idrettsanlegg", gym: false, region: region)
+        async let tracks = ExploreFacilityPin.search("Friidrettsbane", gym: false, region: region)
+        let found = await gyms + sports + tracks
+        guard !Task.isCancelled, generation == facilitySearchGeneration, showFacilityPins else { return }
+        var seen = Set<String>()
+        facilityPins = Array(found.sorted {
+            let center = MKMapPoint(region.center)
+            return MKMapPoint($0.item.placemark.coordinate).distance(to: center) <
+                MKMapPoint($1.item.placemark.coordinate).distance(to: center)
+        }.filter { seen.insert($0.id).inserted }.prefix(24))
     }
 
     private func centerOnUser() {
@@ -4502,6 +4600,32 @@ struct AroundYouExploreView: View {
     }
 }
 
+
+private struct ExploreFacilityPin: Identifiable {
+    let item: MKMapItem
+    let isGym: Bool
+    var name: String { item.name ?? (isGym ? "Treningssenter" : "Idrettsanlegg") }
+    var symbol: String { isGym ? "dumbbell.fill" : "sportscourt.fill" }
+    var id: String {
+        let point = item.placemark.coordinate
+        return name.lowercased() + String(format: "|%.4f|%.4f", point.latitude, point.longitude)
+    }
+
+    @MainActor
+    static func search(_ query: String, gym: Bool, region: MKCoordinateRegion) async -> [Self] {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = query
+        request.region = region
+        request.resultTypes = .pointOfInterest
+        guard let response = try? await MKLocalSearch(request: request).start(), !Task.isCancelled else { return [] }
+        return Array(response.mapItems.filter {
+            let point = $0.placemark.coordinate
+            return CLLocationCoordinate2DIsValid(point) &&
+                abs(point.latitude - region.center.latitude) <= region.span.latitudeDelta / 2 &&
+                abs(point.longitude - region.center.longitude) <= region.span.longitudeDelta / 2
+        }.prefix(16)).map { Self(item: $0, isGym: gym) }
+    }
+}
 
 private struct ExploreTrainingPlacesView: View {
     @Environment(\.dismiss) private var dismiss
