@@ -983,8 +983,10 @@ struct RouteDetailView: View {
               currentRoute.sharedSourceRouteID == nil else { return }
         draftSurfaces = currentRoute.surfacePercentages ?? [:]
         if ATHLTHRouteDetailsPolicy.cleanedSurfaces(draftSurfaces).isEmpty {
-            kartverketSurface = ATHLTHRouteDetailsPolicy.kartverketSurface(
+            let raw = ATHLTHRouteDetailsPolicy.kartverketSurfaceRaw(
                 for: currentRoute, candidates: publicTrailDiscovery.trails)
+            draftSurfaces = ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(raw)
+            kartverketSurface = draftSurfaces.isEmpty ? ATHLTHRouteDetailsPolicy.kartverketSurfaceLabel(raw) : nil
         }
         showingMetadataEditor = true
     }
@@ -1365,9 +1367,11 @@ struct RouteDetailView: View {
                     }
                 }
 
-                let surfaces = ATHLTHRouteDetailsPolicy.cleanedSurfaces(
-                    currentRoute.surfacePercentages ?? [:]
-                )
+                let manual = ATHLTHRouteDetailsPolicy.cleanedSurfaces(currentRoute.surfacePercentages ?? [:])
+                let raw = publicTrailMetadata?.source == "kartverket_turrutebasen"
+                    ? publicTrailMetadata?.surfaceSummary
+                    : ATHLTHRouteDetailsPolicy.kartverketSurfaceRaw(for: currentRoute, candidates: publicTrailDiscovery.trails)
+                let surfaces = manual.isEmpty ? ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(raw) : manual
                 let unknown = ATHLTHRouteDetailsPolicy.unclassifiedPercent(surfaces)
                 if !surfaces.isEmpty {
                     GeometryReader { geometry in
@@ -1418,6 +1422,11 @@ struct RouteDetailView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         }
+                    }
+                    if manual.isEmpty {
+                        Text(ATHLTHLocalization.choose(english: "Surface estimate · Kartverket", norwegian: "Underlagsestimat · Kartverket"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
                 } else if let summary = kartverketSurface ?? (
                     publicTrailMetadata?.source == "kartverket_turrutebasen"
