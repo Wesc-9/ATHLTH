@@ -242,8 +242,8 @@ struct ATHLTHiPadStudioRootView: View {
 
     private let resetNavigationOnLaunch: Bool
     private let canvas = ATHLTHSidebarPalette.canvas
-    private let ink = ATHLTHSidebarPalette.ink
-    private let gold = ATHLTHSidebarPalette.gold
+    private var ink: Color { ATHLTHTheme.primaryText }
+    private var gold: Color { ATHLTHTheme.premiumGold }
 
     private var messagePanelAnimation: Animation? {
         reduceMessagePanelMotion ? nil : .easeInOut(duration: 0.20)
