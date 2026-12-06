@@ -31,7 +31,12 @@ struct ATHLTHCoachRouteGeneratorView: View {
         self.publicTrails = publicTrails
         _useMapCenter = State(initialValue: initialSearchCenter != nil && !discoveryMode)
         var initial = initialBrief
-        if discoveryMode { initial.routeShape = .loop }
+        if discoveryMode {
+            initial.routeShape = .loop
+            if initial.maximumDistanceKilometers == nil {
+                initial.maximumDistanceKilometers = min(30, initial.distanceKilometers + 2)
+            }
+        }
         _brief = State(initialValue: initial)
         _allowTerrainLookup = State(initialValue: discoveryMode)
     }
@@ -118,11 +123,52 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     Toggle(tr("Distance", "Distanse"), isOn: $brief.useDistance)
                         .tint(ATHLTHTrainDesign.bronze)
                     if brief.useDistance {
-                        HStack {
-                            Slider(value: $brief.distanceKilometers,
-                                   in: 1...30, step: 0.5)
-                            Text(String(format: "%.1f km", brief.distanceKilometers))
-                                .monospacedDigit().frame(minWidth: 72, alignment: .trailing)
+                        if discoveryMode || brief.maximumDistanceKilometers != nil {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(tr("From", "Fra")).font(.caption).foregroundStyle(.secondary)
+                                    Picker(tr("From", "Fra"), selection: Binding(
+                                        get: { brief.distanceKilometers },
+                                        set: { value in
+                                            brief.distanceKilometers = value
+                                            brief.maximumDistanceKilometers = max(value, brief.maximumDistanceKilometers ?? value)
+                                        }
+                                    )) {
+                                        ForEach(Array(stride(from: 1.0, through: 30.0, by: 0.5)), id: \.self) { km in
+                                            Text(String(format: "%.1f km", km)).tag(km)
+                                        }
+                                    }
+                                    .labelsHidden()
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                                Spacer(minLength: 0)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(tr("To", "Til")).font(.caption).foregroundStyle(.secondary)
+                                    Picker(tr("To", "Til"), selection: Binding(
+                                        get: { brief.maximumDistanceKilometers ?? brief.distanceKilometers },
+                                        set: { value in
+                                            brief.maximumDistanceKilometers = value
+                                            brief.distanceKilometers = min(value, brief.distanceKilometers)
+                                        }
+                                    )) {
+                                        ForEach(Array(stride(from: 1.0, through: 30.0, by: 0.5)), id: \.self) { km in
+                                            Text(String(format: "%.1f km", km)).tag(km)
+                                        }
+                                    }
+                                    .labelsHidden()
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            Text(tr("Coach can choose any distance inside this range.", "Coach kan velge fritt innenfor distanseintervallet."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            HStack {
+                                Slider(value: $brief.distanceKilometers,
+                                       in: 1...30, step: 0.5)
+                                Text(String(format: "%.1f km", brief.distanceKilometers))
+                                    .monospacedDigit().frame(minWidth: 72, alignment: .trailing)
+                            }
                         }
                     }
                     Toggle(tr("Duration", "Varighet"), isOn: $brief.useDuration)
@@ -181,8 +227,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                         }
                     }
                     Text(tr(
-                        "A–B is preferred. Automatic also tries A–B–A when needed. Only verified routes within 5% of your target are shown.",
-                        "A–B foretrekkes. Automatisk prøver også A–B–A ved behov. Bare bekreftede ruter innenfor 5 % av målet vises."
+                        "A–B is preferred. Automatic also tries A–B–A when needed. Only routes matching your distance choice are shown.",
+                        "A–B foretrekkes. Automatisk prøver også A–B–A ved behov. Bare ruter som samsvarer med distansevalget vises."
                     ))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -281,10 +327,22 @@ struct ATHLTHCoachRouteGeneratorView: View {
                         }
 
                         if let selected {
-                            Map(position: $mapPosition) {
+                            Map(position: $mapPosition, interactionModes: [.pan, .zoom]) {
                                 MapPolyline(coordinates: selected.coordinates)
                                     .stroke(ATHLTHTrainDesign.bronze, lineWidth: 5)
-                                Annotation(tr("Start", "Start"), coordinate: selected.start) {
+                                ForEach(ATHLTHExploreRouteMapPolicy.travelCues(for: selected.coordinates, maximum: 9)) { cue in
+                                    Annotation(tr("Direction", "Retning"), coordinate: cue.coordinate, anchor: .center) {
+                                        Image(systemName: "chevron.up")
+                                            .font(.system(size: cue.id == -1 ? 14 : 11, weight: .heavy))
+                                            .foregroundStyle(.white)
+                                            .rotationEffect(.degrees(cue.bearingDegrees))
+                                            .frame(width: cue.id == -1 ? 24 : 19, height: cue.id == -1 ? 24 : 19)
+                                            .background(ATHLTHTrainDesign.bronze, in: Circle())
+                                            .overlay { Circle().stroke(.white, lineWidth: 1.5) }
+                                    }
+                                    .annotationTitles(.hidden)
+                                }
+                                Annotation(tr("Start", "Start"), coordinate: selected.coordinates.first ?? selected.start) {
                                     Image(systemName: "mappin.circle.fill")
                                         .font(.title2)
                                         .foregroundStyle(ATHLTHTrainDesign.bronze)
@@ -386,8 +444,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
             .font(.caption2)
             .foregroundStyle(.secondary)
             Text(tr(
-                "Verified route distance is within 5% of your target.",
-                "Beregnet rutelengde er innenfor 5 % av målet ditt."
+                "Calculated distance matches your request.",
+                "Beregnet rutelengde samsvarer med distansevalget."
             ))
             .font(.caption2)
             .foregroundStyle(ATHLTHPlanDesign.accentInk)
@@ -452,6 +510,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
         if let distance = workout.targetDistanceKilometers, distance.isFinite, (0.8...30).contains(distance) {
             updated.useDistance = true
             updated.distanceKilometers = distance
+            updated.maximumDistanceKilometers = nil
         } else { updated.useDistance = false }
         if let duration = workout.durationMinutes, (15...180).contains(duration) {
             updated.useDuration = true
@@ -532,7 +591,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             let ascent = summaries[item.id]?.ascentMeters.map { String(format: "%.0f m", $0) } ?? "unknown"
                             return "Distance: \(item.distanceMeters / 1000) km; elevation gain: \(ascent); surface: \(labels[item.id] ?? "unknown"); shape: \(item.shape.rawValue)"
                         }
-                        let context = "Choose a route for \(selectedBrief.activity.rawValue), target \(selectedBrief.targetMeters / 1000) km, surface \(selectedBrief.surface.rawValue), elevation \(selectedBrief.elevation.rawValue). Uphill energy cost increases with gradient (Minetti et al., 2002, doi:10.1152/japplphysiol.01177.2001). Surface compliance affects biomechanics, not a guaranteed injury outcome (doi:10.1080/14763141.2023.2236058). Prefer known evidence over unknowns. Do not infer traffic, access, scenery, or missing surface."
+                        let context = "Choose a route for \(selectedBrief.activity.rawValue), distance from \(selectedBrief.distanceRangeMeters.map { $0.lowerBound / 1000 } ?? selectedBrief.targetMeters / 1000) to \(selectedBrief.distanceRangeMeters.map { $0.upperBound / 1000 } ?? selectedBrief.targetMeters / 1000) km, surface \(selectedBrief.surface.rawValue), elevation \(selectedBrief.elevation.rawValue). Uphill energy cost increases with gradient (Minetti et al., 2002, doi:10.1152/japplphysiol.01177.2001). Surface compliance affects biomechanics, not a guaranteed injury outcome (doi:10.1080/14763141.2023.2236058). Prefer known evidence over unknowns. Do not infer traffic, access, scenery, or missing surface."
                         if let order = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: options, context: context),
                            let index = order.first, shortlist.indices.contains(index),
                            let actual = results.firstIndex(where: { $0.id == shortlist[index].id }) {
@@ -580,7 +639,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
         guard selected.coordinates.count >= 2,
               ATHLTHCoachRouteGenerator.matchesRequestedDistance(
                   actualMeters: selected.distanceMeters,
-                  targetMeters: brief.targetMeters
+                  brief: brief
               ) else { return }
         let routeTitle = customTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let route = TrainingRoute(

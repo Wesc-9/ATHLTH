@@ -470,11 +470,12 @@ struct ExploreSelectedGeometry {
 
     init(route: TrainingRoute, prepared: [CLLocationCoordinate2D]? = nil) {
         routeID = route.id
-        let points = prepared ?? ATHLTHExploreRoutePolicy.displayPoints(route.coordinates.map(\.coordinate), maximum: 600)
+        let ordered = route.coordinates.sorted { $0.sequence < $1.sequence }.map(\.coordinate)
+        let points = prepared ?? ATHLTHExploreRoutePolicy.displayPoints(ordered, maximum: 600)
         forward = points
         reverse = Array(points.reversed())
-        forwardCues = ATHLTHExploreRouteMapPolicy.directionCues(for: points)
-        reverseCues = ATHLTHExploreRouteMapPolicy.directionCues(for: Array(points.reversed()))
+        forwardCues = ATHLTHExploreRouteMapPolicy.travelCues(for: points)
+        reverseCues = ATHLTHExploreRouteMapPolicy.travelCues(for: Array(points.reversed()))
     }
 }
 
@@ -2631,31 +2632,17 @@ struct AroundYouExploreView: View {
             }
 
             ForEach(selectedDirectionCues) { cue in
-                Annotation("Retning", coordinate: cue.coordinate,
-                           anchor: .center) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(ATHLTHTheme.accentDeep)
-                        .frame(width: 22, height: 22)
-                        .background(
-                            Color.white.opacity(0.93),
-                            in: Circle()
-                        )
-                        .overlay {
-                            Circle().stroke(
-                                ATHLTHTheme.premiumGold.opacity(0.55),
-                                lineWidth: 0.8
-                            )
-                        }
-                        .rotationEffect(.degrees(
-                            cue.bearingDegrees -
-                                (lastObservedMapCamera?.heading ?? 0)
-                        ))
-                        .shadow(color: .black.opacity(0.10),
-                                radius: 2, y: 1)
-                        .accessibilityLabel(
-                            "Retning langs valgt rute"
-                        )
+                Annotation(cue.id == -1 ? "Løp denne veien først" : "Retning",
+                           coordinate: cue.coordinate, anchor: .center) {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: cue.id == -1 ? 15 : 12, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .rotationEffect(.degrees(cue.bearingDegrees - (lastObservedMapCamera?.heading ?? 0)))
+                        .frame(width: cue.id == -1 ? 26 : 20, height: cue.id == -1 ? 26 : 20)
+                        .background(Color(red: 0.48, green: 0.31, blue: 0.12), in: Circle())
+                        .overlay { Circle().stroke(.white, lineWidth: cue.id == -1 ? 2 : 1.5) }
+                        .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+                        .accessibilityLabel(cue.id == -1 ? "Startretning" : "Retning langs valgt rute")
                         .allowsHitTesting(false)
                 }
                 .annotationTitles(.hidden)
@@ -2670,7 +2657,7 @@ struct AroundYouExploreView: View {
            ATHLTHExploreRoutePolicy.hasVisibleGeometry(selectedGeometry.forward) {
             return reverseSelectedRoute ? selectedGeometry.reverse : selectedGeometry.forward
         }
-        let fallback = ATHLTHExploreRoutePolicy.quickDisplayPoints(route.coordinates.map(\.coordinate), maximum: 160)
+        let fallback = ATHLTHExploreRoutePolicy.quickDisplayPoints(route.coordinates.sorted { $0.sequence < $1.sequence }.map(\.coordinate), maximum: 160)
         return reverseSelectedRoute ? Array(fallback.reversed()) : fallback
     }
 
@@ -2702,7 +2689,7 @@ struct AroundYouExploreView: View {
         hydrationFailed = false
         if selectedRoute != route || selectedGeometry == nil {
             selectedGeometryTask?.cancel()
-            let points = route.coordinates.map(\.coordinate)
+            let points = route.coordinates.sorted { $0.sequence < $1.sequence }.map(\.coordinate)
             selectedGeometry = ExploreSelectedGeometry(route: route, prepared: ATHLTHExploreRoutePolicy.quickDisplayPoints(points, maximum: 160))
             selectedGeometryTask = Task {
                 let prepared = await ATHLTHExploreRoutePolicy.preparedDisplayPoints(points, maximum: 600)

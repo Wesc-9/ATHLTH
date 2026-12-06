@@ -206,6 +206,65 @@ enum ATHLTHExploreRouteMapPolicy {
         }
     }
 
+    /// Travel arrows are distinct from turn-only hints. Place the first arrow
+    /// on the outgoing leg even if it is straight; sample by actual travelled
+    /// distance rather than vertex count. Never imply a turn on a straight road.
+    static func travelCues(for points: [CLLocationCoordinate2D], maximum: Int = 14) -> [Cue] {
+        guard points.count >= 2, maximum > 0,
+              points.allSatisfy(CLLocationCoordinate2DIsValid) else { return [] }
+        let locations = points.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) }
+        var cumulative = [0.0]
+        for i in 1..<points.count {
+            cumulative.append(cumulative[i - 1] + locations[i].distance(from: locations[i - 1]))
+        }
+        guard let total = cumulative.last, total.isFinite, total >= 12 else { return [] }
+        func sample(_ meters: Double) -> (coordinate: CLLocationCoordinate2D, heading: Double)? {
+            let target = min(total, max(0, meters))
+            guard let i = (1..<points.count).first(where: {
+                cumulative[$0] >= target && cumulative[$0] > cumulative[$0 - 1]
+            }) else { return nil }
+            let a = points[i - 1], b = points[i]
+            let fraction = (target - cumulative[i - 1]) / (cumulative[i] - cumulative[i - 1])
+            let longitudeDelta = ((b.longitude - a.longitude + 540).truncatingRemainder(dividingBy: 360)) - 180
+            let longitude = ((a.longitude + fraction * longitudeDelta + 540).truncatingRemainder(dividingBy: 360)) - 180
+            return (CLLocationCoordinate2D(latitude: a.latitude + (b.latitude - a.latitude) * fraction,
+                                          longitude: longitude),
+                    bearing(from: a, to: CLLocationCoordinate2D(latitude: b.latitude, longitude: a.longitude + longitudeDelta)))
+        }
+        var accepted: [Cue] = []
+        func add(_ meters: Double, id: Int, separation: Double) {
+            guard accepted.count < maximum, let point = sample(meters) else { return }
+            let position = CLLocation(latitude: point.coordinate.latitude, longitude: point.coordinate.longitude)
+            guard accepted.allSatisfy({
+                position.distance(from: CLLocation(latitude: $0.coordinate.latitude,
+                                                    longitude: $0.coordinate.longitude)) >= separation
+            }) else { return }
+            accepted.append(Cue(id: id, coordinate: point.coordinate, bearingDegrees: point.heading))
+        }
+        // Keep the departure arrow even if the route retraces the same segment.
+        add(min(35, total * 0.22), id: -1, separation: 0)
+        // Detect turns on dense GPS tracks using distance-based bearings.
+        var turns: [(meters: Double, change: Double)] = []
+        let step = max(12, total / 1200)
+        for meters in stride(from: 24.0, to: max(24, total - 24), by: step) {
+            guard let before = sample(meters - 12), let center = sample(meters),
+                  let after = sample(meters + 12) else { continue }
+            let inbound = bearing(from: before.coordinate, to: center.coordinate)
+            let outbound = bearing(from: center.coordinate, to: after.coordinate)
+            let change = abs((outbound - inbound + 540).truncatingRemainder(dividingBy: 360) - 180)
+            if change >= 35 { turns.append((meters, change)) }
+        }
+        for (index, turn) in turns.sorted(by: { $0.change > $1.change }).enumerated() {
+            if accepted.count >= max(1, maximum * 2 / 3) { break }
+            add(turn.meters + 12, id: 10000 + index, separation: 55)
+        }
+        let spacing = max(90, total / Double(max(2, maximum - 2)))
+        for (index, meters) in stride(from: spacing, to: max(spacing, total - 30), by: spacing).enumerated() {
+            add(meters, id: 20000 + index, separation: 55)
+        }
+        return accepted
+    }
+
     private static func bearing(
         from a: CLLocationCoordinate2D,
         to b: CLLocationCoordinate2D

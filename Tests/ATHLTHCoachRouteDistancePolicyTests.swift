@@ -87,6 +87,23 @@ final class ATHLTHCoachRouteDistancePolicyTests: XCTestCase {
     }
 
     @MainActor
+    func testRangeIsStrictAndExactTargetsRetainTolerance() {
+        var brief = ATHLTHCoachRouteBrief()
+        brief.distanceKilometers = 5
+        brief.maximumDistanceKilometers = 8
+        XCTAssertEqual(brief.targetMeters, 6500)
+        XCTAssertTrue(ATHLTHCoachRouteGenerator.matchesRequestedDistance(actualMeters: 5000, brief: brief))
+        XCTAssertTrue(ATHLTHCoachRouteGenerator.matchesRequestedDistance(actualMeters: 8000, brief: brief))
+        XCTAssertFalse(ATHLTHCoachRouteGenerator.matchesRequestedDistance(actualMeters: 4999, brief: brief))
+        XCTAssertFalse(ATHLTHCoachRouteGenerator.matchesRequestedDistance(actualMeters: 8001, brief: brief))
+        brief.maximumDistanceKilometers = 4
+        XCTAssertNotNil(brief.validationMessage)
+        XCTAssertFalse(ATHLTHCoachRouteGenerator.matchesRequestedDistance(actualMeters: 4500, brief: brief))
+        brief.maximumDistanceKilometers = nil
+        XCTAssertTrue(ATHLTHCoachRouteGenerator.matchesRequestedDistance(actualMeters: 4800, brief: brief))
+    }
+
+    @MainActor
     func testTimeOnlyStillProducesDistanceGoal() {
         var brief = ATHLTHCoachRouteBrief()
         brief.useDistance = false

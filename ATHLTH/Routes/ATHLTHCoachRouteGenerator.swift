@@ -95,6 +95,8 @@ struct ATHLTHCoachRouteBrief: Equatable {
 
     var useDistance = true
     var distanceKilometers = 5.0
+    // Nil preserves the exact-distance mode used by plans and existing callers.
+    var maximumDistanceKilometers: Double? = nil
     var useDuration = false
     var durationMinutes = 30
     var paceMinutesPerKilometer = 6.0
@@ -117,11 +119,24 @@ struct ATHLTHCoachRouteBrief: Equatable {
     }
 
     var targetMeters: Double {
-        if useDistance { return distanceKilometers * 1000 }
+        if useDistance {
+            return (distanceKilometers + (maximumDistanceKilometers ?? distanceKilometers)) / 2 * 1000
+        }
         return (Double(durationMinutes) / paceMinutesPerKilometer) * 1000
     }
 
+    var distanceRangeMeters: ClosedRange<Double>? {
+        guard useDistance, let upper = maximumDistanceKilometers,
+              distanceKilometers.isFinite, upper.isFinite,
+              distanceKilometers >= 0.8, upper <= 30,
+              distanceKilometers <= upper else { return nil }
+        return (distanceKilometers * 1000)...(upper * 1000)
+    }
+
     var validationMessage: String? {
+        if useDistance, maximumDistanceKilometers != nil, distanceRangeMeters == nil {
+            return ATHLTHLocalization.choose(english: "Choose a valid distance range.", norwegian: "Velg et gyldig distanseintervall.")
+        }
         guard useDistance || useDuration else {
             return ATHLTHLocalization.choose(
                 english: "Select distance, duration or both.",
@@ -180,8 +195,8 @@ enum ATHLTHCoachRouteGenerator {
                 )
             case .noDistanceMatch:
                 return ATHLTHLocalization.choose(
-                    english: "No walking route was found within 5% of your requested distance. No longer route was selected. Try another start, route type or distance.",
-                    norwegian: "Fant ingen gangbar rute innenfor 5 % av ønsket distanse. Vi viser ikke lengre ruter. Prøv et annet startsted, en annen rutetype eller distanse."
+                    english: "No walking route matched your requested distance or range. Try another start, route type or distance.",
+                    norwegian: "Fant ingen gangbar rute innenfor ønsket distanse eller intervall. Prøv et annet startsted, en annen rutetype eller distanse."
                 )
             }
         }
@@ -195,6 +210,14 @@ enum ATHLTHCoachRouteGenerator {
         guard actualMeters.isFinite, targetMeters.isFinite,
               actualMeters > 0, targetMeters > 0 else { return false }
         return abs(actualMeters - targetMeters) <= targetMeters * 0.05
+    }
+
+    /// A user-supplied range is strict: never apply the exact-distance tolerance
+    /// to its endpoints. Plan requests with a single target retain ±5%.
+    static func matchesRequestedDistance(actualMeters: Double, brief: ATHLTHCoachRouteBrief) -> Bool {
+        guard brief.validationMessage == nil, actualMeters.isFinite, actualMeters > 0 else { return false }
+        if let range = brief.distanceRangeMeters { return range.contains(actualMeters) }
+        return matchesRequestedDistance(actualMeters: actualMeters, targetMeters: brief.targetMeters)
     }
 
     /// Bounded geometry correction for a new MapKit request. Do not alter the
@@ -299,7 +322,7 @@ enum ATHLTHCoachRouteGenerator {
                 var lastMeasured = Double.infinity
 
                 // Adjust waypoints based on real pedestrian directions. A
-                // distance not within ±5% never appears as a route option.
+                // distance outside the requested range (or exact-target tolerance) is rejected.
                 for attempt in 0..<4 {
                     if Task.isCancelled { throw CancellationError() }
                     let points = routeWaypoints(
@@ -313,7 +336,7 @@ enum ATHLTHCoachRouteGenerator {
                         guard meters.isFinite, meters > 500,
                               traced.coordinates.count >= 2 else { break }
                         if matchesRequestedDistance(
-                            actualMeters: meters, targetMeters: target
+                            actualMeters: meters, brief: brief
                         ) {
                             let duplicatesExisting = suggestions.contains { current in
                                 guard current.shape == shape else { return false }
@@ -332,7 +355,7 @@ enum ATHLTHCoachRouteGenerator {
                             }
                             if !duplicatesExisting {
                                 let minutes = meters / 1000 * brief.paceMinutesPerKilometer
-                                let distanceError = abs(meters - target) / target
+                                let distanceError = brief.distanceRangeMeters != nil ? 0 : abs(meters - target) / target
                                 let timeError = brief.useDuration
                                     ? abs(minutes - Double(brief.durationMinutes)) /
                                         max(Double(brief.durationMinutes), 1) : 0

@@ -149,6 +149,32 @@ final class ATHLTHExploreRouteMapPolicyTests: XCTestCase {
         )
     }
 
+    func testTravelArrowsIncludeDepartureAndReverseDirection() throws {
+        let route = [point(63.4400, 10.4100), point(63.4400, 10.4200)]
+        let forward = ATHLTHExploreRouteMapPolicy.travelCues(for: route)
+        let reverse = ATHLTHExploreRouteMapPolicy.travelCues(for: Array(route.reversed()))
+        let first = try XCTUnwrap(forward.first)
+        let back = try XCTUnwrap(reverse.first)
+        XCTAssertEqual(first.id, -1)
+        XCTAssertEqual(back.id, -1)
+        XCTAssertEqual(first.bearingDegrees, 90, accuracy: 5)
+        XCTAssertEqual(back.bearingDegrees, -90, accuracy: 5)
+        XCTAssertGreaterThan(first.coordinate.longitude, route[0].longitude)
+        XCTAssertLessThan(back.coordinate.longitude, route[1].longitude)
+        XCTAssertGreaterThan(forward.count, 1)
+    }
+
+    func testDenseLoopHasDepartureAndTurnArrows() {
+        let a = (0...20).map { point(63.44, 10.41 + Double($0) * 0.0001) }
+        let b = (1...10).map { point(63.44 + Double($0) * 0.0001, 10.412) }
+        let c = (1...20).map { point(63.441, 10.412 - Double($0) * 0.0001) }
+        let d = (1...10).map { point(63.441 - Double($0) * 0.0001, 10.41) }
+        let arrows = ATHLTHExploreRouteMapPolicy.travelCues(for: a + b + c + d)
+        XCTAssertEqual(arrows.first?.id, -1)
+        XCTAssertTrue(arrows.contains { $0.id >= 10000 && $0.id < 20000 })
+        XCTAssertLessThanOrEqual(arrows.count, 14)
+    }
+
     func testWalkAndRunEstimatesAreDifferentWithoutInventingARecordedTime() {
         let estimates = ATHLTHExploreRouteMapPolicy.estimatedTimes(
             distanceKilometers: 4
