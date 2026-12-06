@@ -11543,6 +11543,13 @@ struct WorkoutTemplateBuilderView: View {
         // Keep its original exercise reference, but use the existing run engine.
         if groupID == nil {
             block = ATHLTHRunningLibraryExerciseAdapter.adapt(block)
+            if block.kind == .run, block.treadmillInclinePercent != nil,
+               isPlannedWorkout && (initialActivity == .running || usesDirectTrainTogetherSetup),
+               studioBasicRunEnvironment == .outdoor {
+                // Choosing the actual treadmill exercise requires an indoor
+                // workout. Keep other running/walking steps independent.
+                studioBasicRunEnvironment = .indoor
+            }
         }
         // Apply the exercise's selected method AFTER activity adaptation:
         // a running library exercise may initially be a generic exercise.
@@ -11614,9 +11621,7 @@ struct WorkoutTemplateBuilderView: View {
         guard isPlannedWorkout, initialActivity == .running || usesDirectTrainTogetherSetup else { return }
         let place = studioBasicRunEnvironment
         for index in blocks.indices where blocks[index].kind == .run {
-            let updated = usesDirectTrainTogetherSetup
-                ? ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(blocks[index], environment: place)
-                : ATHLTHWorkoutRunEnvironmentSync.applying(place, to: blocks[index])
+            let updated = ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(blocks[index], environment: place)
             if blocks[index] != updated {
                 blocks[index] = updated
             }
