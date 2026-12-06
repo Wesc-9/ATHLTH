@@ -1629,13 +1629,9 @@ struct WorkoutTemplateLibraryView: View {
     }
 
     private var availableExerciseNames: [String] {
-        let scheduled = session.standalonePlannedSessions +
-            session.trainingPlans.flatMap { $0.weeks }
-                .flatMap { $0.days }
-                .flatMap { $0.sessions }
         let names = catalog.entries.flatMap {
             ATHLTHWorkoutLibraryExerciseIndex.availableExercises(in: $0.blocks)
-        } + (session.personalWorkoutTemplates + scheduled).flatMap {
+        } + session.personalWorkoutTemplates.flatMap {
             ATHLTHWorkoutLibraryExerciseIndex.availableExercises(
                 in: ATHLTHUnifiedWorkout.editorBlocks(from: $0)
             )
