@@ -463,6 +463,11 @@ struct TrainTogetherLiveDraftRoomView: View {
     var initiallyShowsChat = false
     var initiallyShowsApprovals = false
     var onOpenReady: (() -> Void)? = nil
+    var onStartSolo: ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
+    var onResumeWorkout: (() -> Void)? = nil
+    var showsClose = false
+    var invitationResponse: (() -> Void)? = nil
+    var invitationDecline: (() -> Void)? = nil
 
     private struct MeetingEdit: Identifiable {
         let workout: PlannedSession
@@ -552,7 +557,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         social.currentJoinedWorkoutSessionID == nil &&
         session.recordedTimes(for: sourceWorkoutID) == nil &&
         session.standalonePlannedSessions.contains {
-            $0.id == sourceWorkoutID && $0.cancelledAt == nil && $0.permitsTrainTogetherSolo
+            $0.id == sourceWorkoutID && $0.cancelledAt == nil && $0.trainTogetherMode != nil
         }
     }
 
@@ -572,7 +577,24 @@ struct TrainTogetherLiveDraftRoomView: View {
                     if selectedTab == .overview {
                         lobbyOverview(workout, draft: draft)
                         ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
-                        if canTrainSolo { soloAction }
+                        if let invitationResponse {
+                            ATHLTHTrainTogetherSurface(spacing: 8) {
+                                Button(action: invitationResponse) {
+                                    Label(tr("Accept invitation", "Godta invitasjon"), systemImage: "checkmark.circle")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }.buttonStyle(.borderedProminent).tint(accent)
+                                if let invitationDecline {
+                                    Button(tr("Decline", "Avslå"), role: .destructive, action: invitationDecline)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                            }
+                        }
+                        if let onResumeWorkout {
+                            Button(action: onResumeWorkout) {
+                                Label(tr("Resume workout", "Fortsett økt"), systemImage: "play.fill")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }.buttonStyle(.borderedProminent).tint(accent)
+                        } else if canTrainSolo { soloAction }
                         ATHLTHTrainTogetherSurface {
                             HStack {
                                 Text(tr("Overview", "Oversikt")).font(.headline)
@@ -682,6 +704,11 @@ struct TrainTogetherLiveDraftRoomView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await live.refresh(sourceWorkoutID); await refreshPace() }
         .toolbar {
+            if showsClose {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("Close", "Lukk")) { dismiss() }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 if isOwner, live.draft != nil,
                    matchingSession?.coordinatedStartAt == nil,
@@ -790,7 +817,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                   draft.ownerID == session.profile.userID || draft.partnerID == session.profile.userID,
                   let updated = live.workout,
                   let local = session.standalonePlannedSessions.first(where: {
-                      isOwner ? $0.id == updated.id : $0.sharedSourceSessionID == sourceWorkoutID &&
+                      isOwner ? ($0.id == updated.id && $0.trainTogetherMode != nil) : $0.sharedSourceSessionID == sourceWorkoutID &&
                           $0.sharedSourceOwnerID == live.draft?.ownerID
                   })
             else { return }
@@ -849,8 +876,13 @@ struct TrainTogetherLiveDraftRoomView: View {
                   session.standalonePlannedSessions.contains(where: {
                       $0.id == sourceWorkoutID && $0.trainTogetherMode == nil && $0.cancelledAt == nil
                   }) else { return }
-            dismiss()
-            social.requestSoloRoomLaunch(workoutID: sourceWorkoutID, device: soloDevice)
+            if let onStartSolo,
+               let local = session.standalonePlannedSessions.first(where: { $0.id == sourceWorkoutID }) {
+                onStartSolo(local, soloDevice)
+            } else {
+                dismiss()
+                social.requestSoloRoomLaunch(workoutID: sourceWorkoutID, device: soloDevice)
+            }
         } catch { roomDataError = error.localizedDescription }
     }
 

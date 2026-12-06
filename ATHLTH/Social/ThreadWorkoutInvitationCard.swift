@@ -206,17 +206,22 @@ struct ThreadWorkoutInvitationCard: View {
             Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
         }
         .sheet(isPresented: $showingDetails) {
-            ThreadWorkoutInvitationDetailsView(
-                workout: workout,
-                state: state,
-                organizerName: organizerName,
-                inviteeName: inviteeName,
-                isMine: isMine,
-                isResponding: isResponding,
-                onAccept: onAccept,
-                onDecline: onDecline,
-                onProposeChanges: onProposeChanges
-            )
+            if workout.trainTogetherMode != nil && state != .cancelled && state != .declined {
+                NavigationStack {
+                    TrainTogetherLiveDraftRoomView(sourceWorkoutID: workout.sharedSourceSessionID ?? workout.id,
+                        fallbackWorkout: workout, showsClose: true,
+                        invitationResponse: !isMine && state == .pending ? { onAccept(); showingDetails = false } : nil,
+                        invitationDecline: !isMine && state == .pending ? { onDecline(); showingDetails = false } : nil)
+                }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+            } else {
+                ThreadWorkoutInvitationDetailsView(
+                    workout: workout, state: state, organizerName: organizerName,
+                    inviteeName: inviteeName, isMine: isMine, isResponding: isResponding,
+                    onAccept: onAccept, onDecline: onDecline, onProposeChanges: onProposeChanges
+                )
+            }
         }
     }
 }
@@ -856,6 +861,16 @@ struct PlannedWorkoutLobbyView: View {
     }
 
     var body: some View {
+        if workout.trainTogetherMode != nil {
+            TrainTogetherLiveDraftRoomView(sourceWorkoutID: sourceWorkoutID,
+                fallbackWorkout: workout, onStartSolo: onStartWorkout,
+                onResumeWorkout: onResumeWorkout, showsClose: true)
+        } else {
+            legacyBody
+        }
+    }
+
+    private var legacyBody: some View {
         ATHLTHLobbyPage(maxWidth: 720) {
             if let loadError {
                 Label(loadError, systemImage: "wifi.exclamationmark").font(.caption).foregroundStyle(.secondary)

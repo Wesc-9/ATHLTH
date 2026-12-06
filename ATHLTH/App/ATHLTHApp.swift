@@ -2113,10 +2113,7 @@ struct AppRootView: View {
         )
 
         // Reconcile invitations asynchronously, without blocking Home.
-        Task {
-            await appSession.refreshRemoteSharedWorkoutUpdates()
-            await messaging.reconcileSharedOnlyWorkouts(session: appSession, social: social)
-        }
+        Task { await appSession.refreshRemoteSharedWorkoutUpdates() }
 
         guard appSession.signedIn else { return }
         if ATHLTHDeviceRole.isIPhone {
@@ -3280,7 +3277,6 @@ struct AppRootView: View {
             guard appSession.signedIn else { return }
             appSession.syncApprovedSharedWorkouts(from: messages)
             appSession.syncSharedWorkoutLifecycles(from: messages)
-            Task { await messaging.reconcileSharedOnlyWorkouts(session: appSession, social: social) }
         }
         .onChange(of: appSession.standalonePlannedSessions) { _, _ in
             scheduleHomeAssistantSnapshotSync()
@@ -4020,7 +4016,6 @@ struct AppRootView: View {
                 async let calendarRefresh: Void = syncCalendarIfAllowed()
                 _ = await (socialHome, messages, calendarRefresh)
                 await appSession.refreshRemoteSharedWorkoutUpdates()
-                await messaging.reconcileSharedOnlyWorkouts(session: appSession, social: social)
             }
         }
 

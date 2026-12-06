@@ -1966,8 +1966,7 @@ final class SocialStore: ObservableObject {
                   ?? activeWorkoutSession,
               workout.id == sessionID,
               workout.creatorID == currentUserID,
-              var payload = workout.invitePayload,
-              payload.workout.permitsTrainTogetherSolo
+              var payload = workout.invitePayload
         else {
             return false
         }

@@ -1915,7 +1915,7 @@ struct ATHLTHHomeView: View {
             }
             .sheet(item: $selectedHomeStandaloneWorkout.keepingPresentedItemWhenInactive(homeScenePhase)) { workout in
                 homeCalendarWorkoutSheet(workout)
-                .presentationDetents([.fraction(0.76), .large])
+                .presentationDetents(workout.trainTogetherMode != nil ? [.large] : [.fraction(0.76), .large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(28)
             }
@@ -3006,7 +3006,7 @@ struct ATHLTHHomeView: View {
                 }
         .sheet(item: $selectedHomeAllStandaloneWorkout.keepingPresentedItemWhenInactive(homeScenePhase)) { workout in
                 homeCalendarWorkoutSheet(workout)
-                .presentationDetents([.fraction(0.76), .large])
+                .presentationDetents(workout.trainTogetherMode != nil ? [.large] : [.fraction(0.76), .large])
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(28)
         }

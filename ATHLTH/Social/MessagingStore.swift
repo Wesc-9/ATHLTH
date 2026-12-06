@@ -924,7 +924,7 @@ final class MessagingStore: ObservableObject {
             guard let planned = session.standalonePlannedSessions.first(where: {
                 $0.id == sourceID && $0.cancelledAt == nil && !$0.isExplicitRestDay
             }), PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(planned),
-               planned.permitsTrainTogetherSolo, social.coordinatedLobbySessionID == nil,
+               social.coordinatedLobbySessionID == nil,
                social.currentJoinedWorkoutSessionID == nil else {
                 throw failure("Independent training is unavailable.", "Alenetrening er ikke tilgjengelig.")
             }

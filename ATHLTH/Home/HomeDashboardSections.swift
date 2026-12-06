@@ -3863,7 +3863,8 @@ private struct HomeWeeklyProgressDaySheet: View {
                         onResumeStandaloneWorkout?(workout)
                     } : nil)
                 }
-                .presentationDetents([.fraction(0.85), .large])
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: Binding(get: { selectedCalendarCompetition != nil }, set: { if !$0 { selectedCalendarCompetition = nil } })) {
                 if let id = selectedCalendarCompetition, let tournament = tournamentCalendar.tournament(for: id) {
