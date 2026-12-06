@@ -362,7 +362,7 @@ private enum ATHLTHSummaryRecordCache {
     struct Key: Hashable {
         let userID: UUID
         let workoutID: UUID
-        let historyCount: Int
+        let historyRevision: UUID
     }
     private static var values: [Key: [StrengthWorkoutPersonalRecord]] = [:]
     static func value(for key: Key) -> [StrengthWorkoutPersonalRecord]? {
@@ -681,7 +681,7 @@ struct WorkoutHistoryDetailView: View {
                         let key = ATHLTHSummaryRecordCache.Key(
                             userID: session.profile.userID,
                             workoutID: workout.id,
-                            historyCount: strengthWorkoutStore.workoutHistory.count
+                            historyRevision: strengthWorkoutStore.workoutHistoryRevision
                         )
                         if let cached = ATHLTHSummaryRecordCache.value(for: key) {
                             summaryRecords = cached

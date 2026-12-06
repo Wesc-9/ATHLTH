@@ -237,8 +237,10 @@ final class StrengthWorkoutStore: ObservableObject {
     }
     @Published private(set) var completedWorkout: StrengthWorkoutLog?
     @Published private(set) var completionSaveError: String?
+    private(set) var workoutHistoryRevision = UUID()
     @Published private(set) var workoutHistory: [StrengthWorkoutLog] = [] {
         didSet {
+            workoutHistoryRevision = UUID()
             personalRecordMemo.clear()
             repRecordMemo.clear()
             coachProgressMemoKey = nil
