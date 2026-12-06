@@ -4617,8 +4617,8 @@ struct WalkQuickStartSheet: View {
                 }
             }) {
                 NavigationStack {
-                    ATHLTHCompoundExerciseLibraryView(walkingOnly: true, insertionPhase: .main, onSelect: { blocks in
-                        if blocks.count == 1, let block = blocks.first {
+                    ATHLTHRunningExercisePickerView(userID: session.profile.userID, phase: .main, walkingOnly: true, onSelect: { blocks in
+                        if blocks.count == 1, let block = blocks.first, block.kind == .run, block.cardioActivity == .walking {
                             pendingWalkExerciseDraft = ATHLTHQuickCardioDraft(block: block)
                         } else {
                             let workout = makeWalkingRecipe(blocks)

@@ -435,6 +435,9 @@ struct ExerciseLibraryView: View {
     let selectionEnabled: Bool
     let selectedExerciseCounts: [UUID: Int]
     let onSelect: ((ExerciseLibraryEntry) -> Void)?
+    let onSelectCompound: (([WorkoutTemplateBlock]) -> Void)?
+    let insertionPhase: WorkoutPhaseKind
+    private var unifiedPicker: Bool { onSelectCompound != nil }
     let allowsEquipmentScan: Bool
     // Optional Studio presentation hook; the existing picker and phone
     // continue to use the normal detail navigation.
@@ -511,6 +514,9 @@ struct ExerciseLibraryView: View {
     init(
         source: ExerciseLibrarySection? = nil,
         initialBodyPart: String = "All",
+        initialActivity: ATHLTHExerciseBrowseActivity? = nil,
+        insertionPhase: WorkoutPhaseKind = .main,
+        onSelectCompound: (([WorkoutTemplateBlock]) -> Void)? = nil,
         selectionTitle: String? = nil,
         selectedExerciseCounts: [UUID: Int] = [:],
         selectionActionTitle: String? = nil,
@@ -526,6 +532,8 @@ struct ExerciseLibraryView: View {
         self.selectionEnabled = selectionEnabled
         self.selectedExerciseCounts = selectedExerciseCounts
         self.onSelect = onSelect
+        self.onSelectCompound = onSelectCompound
+        self.insertionPhase = insertionPhase
         self.allowsEquipmentScan = allowsEquipmentScan
         self.onInspect = onInspect
         // Callers may still pass legacy detailed muscle names. Keep the
@@ -535,7 +543,7 @@ struct ExerciseLibraryView: View {
         let bodyPart = ExerciseLibraryStore.commonMuscleFilters.contains(normalizedBodyPart)
             ? normalizedBodyPart : "All"
         _browseFilters = State(initialValue: ATHLTHExerciseBrowseFilters(
-            activity: onSelect == nil && bodyPart != "All" ? .strength : nil,
+            activity: initialActivity ?? (onSelect == nil && bodyPart != "All" ? .strength : nil),
             bodyPart: bodyPart
         ))
     }
@@ -546,7 +554,7 @@ struct ExerciseLibraryView: View {
         if selectedSection == .marketplace {
             return []
         }
-        if onSelect == nil && browseActivity == .running && runningCategory != nil { return [] }
+        if (onSelect == nil || unifiedPicker) && browseActivity == .running && runningCategory != nil { return [] }
         return library.search(
             query: query,
             bodyPart: selectedBodyPart,
@@ -554,14 +562,14 @@ struct ExerciseLibraryView: View {
         )
         .filter { entry in
             let sourceMatches: Bool
-            if onSelect == nil && standaloneFavorites {
+            if (onSelect == nil || unifiedPicker) && standaloneFavorites {
                 sourceMatches = favorites.isFavorite(.exercise, itemID: entry.id.uuidString)
             } else {
             switch selectedSection {
             case .library:
                 // Unified library: ATHLTH, RepDB and owned exercises share
                 // the same catalog. Mine is an optional filter below.
-                sourceMatches = onSelect != nil || entry.source != .custom
+                sourceMatches = (onSelect != nil && !unifiedPicker) || entry.source != .custom
             case .mine:
                 sourceMatches = entry.source == .custom
             case .marketplace:
@@ -576,7 +584,7 @@ struct ExerciseLibraryView: View {
                 .includesInExerciseResults(
                     sourceIdentifier: entry.sourceIdentifier
                 )
-            let activityMatches = onSelect != nil || (browseActivity.map {
+            let activityMatches = (onSelect != nil && !unifiedPicker) || (browseActivity.map {
                 ATHLTHExerciseBrowseActivity.matchesLibraryFilter($0, entry: entry)
             } ?? true)
             let useMatches = browseFilters.trainingUse.map { ExerciseLibraryStore.exerciseUseCases(entry).contains($0) } ?? true
@@ -608,7 +616,7 @@ struct ExerciseLibraryView: View {
     }
 
     private func refreshCompoundRecords() {
-        guard onSelect == nil else { return }
+        guard onSelect == nil || unifiedPicker else { return }
         let saved = ATHLTHWorkoutMainSectionLibrary.explicitExercises(userID: session.profile.userID)
         let savedIDs = Set(saved.map(\.id))
         if savedMainSectionIDs != savedIDs { savedMainSectionIDs = savedIDs }
@@ -631,7 +639,7 @@ struct ExerciseLibraryView: View {
 
     private func browseRows() -> [ATHLTHExerciseBrowseRow] {
         let single = displayedResults.map { ATHLTHExerciseBrowseRow.single($0, library.localizedExerciseName($0)) }
-        guard onSelect == nil, !scannerResultsActive, selectedSection != .marketplace,
+        guard (onSelect == nil || unifiedPicker), !scannerResultsActive, selectedSection != .marketplace,
               selectedBodyPart == "All", selectedEquipment == "All", browseFilters.trainingUse == nil else { return single }
         let clean = ATHLTHWorkoutLibraryExerciseIndex.normalize(query)
         let compound = compoundRecords.filter { item in
@@ -653,7 +661,7 @@ struct ExerciseLibraryView: View {
         let activity = ATHLTHExerciseBrowseActivity.compound(item)
         return VStack(alignment: .leading, spacing: 0) {
             NavigationLink {
-                ATHLTHCompoundExerciseDetailView(exercise: item)
+                ATHLTHCompoundExerciseDetailView(exercise: item, insertionPhase: insertionPhase, onSelect: onSelectCompound)
                     .onAppear { lastOpenedExerciseID = item.id }
             } label: {
                 if displayMode == .grid {
@@ -830,7 +838,7 @@ struct ExerciseLibraryView: View {
         }
         let (entries, alphabetTargets) = presentation
         return VStack(spacing: 0) {
-            if onSelect == nil {
+            if onSelect == nil || unifiedPicker {
                 HStack(spacing: 10) {
                     if selectedSection == .marketplace {
                         Button {
@@ -852,7 +860,7 @@ struct ExerciseLibraryView: View {
                         ATHLTHLibrarySourcePicker(selection: standaloneScope)
                             .accessibilityIdentifier("exercises-source-filter")
                     }
-                    if source == nil {
+                    if source == nil && !unifiedPicker {
                         Button {
                             selectedSection = selectedSection == .marketplace
                                 ? .library : .marketplace
@@ -933,7 +941,7 @@ struct ExerciseLibraryView: View {
             filters
             translationAvailabilityBanner
 
-            if selectedSection == .library,
+            if selectedSection == .library, !unifiedPicker,
                ATHLTHFreeStrengthLibraryPresentation.showsShortcut(
                    isSelectingExercise: onSelect != nil
                ),
@@ -1302,7 +1310,7 @@ struct ExerciseLibraryView: View {
                         async let exercises: Void = library.refresh(force: true)
                         async let saved: Void = favorites.refresh()
                         _ = await (exercises, saved)
-                        if onSelect == nil { await workoutCatalog.refresh(); refreshCompoundRecords() }
+                        if onSelect == nil || unifiedPicker { await workoutCatalog.refresh(); refreshCompoundRecords() }
                     }
                     .overlay(
                         alignment: .trailing
@@ -1508,7 +1516,7 @@ struct ExerciseLibraryView: View {
             if query != normalized { query = normalized }
         }
         .task {
-            if onSelect == nil { await workoutCatalog.refresh() }
+            if onSelect == nil || unifiedPicker { await workoutCatalog.refresh() }
             recents.refresh()
             async let exerciseRefresh: Void = library.refresh()
             async let favoriteRefresh: Void = favorites.refresh()
@@ -1853,20 +1861,20 @@ struct ExerciseLibraryView: View {
             // Keep the selected parent outside the scrolling child rail.
             // Resetting it must never depend on the child's scroll position.
             HStack(spacing: 8) {
-                if onSelect == nil, let activity = browseActivity {
+                if (onSelect == nil || unifiedPicker), let activity = browseActivity {
                     activityChip(activity)
                         .fixedSize(horizontal: true, vertical: false)
                 }
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: 8) {
-                            if onSelect == nil && browseActivity == nil {
+                            if (onSelect == nil || unifiedPicker) && browseActivity == nil {
                                 activityChip(nil).id("activity-all")
                                 ForEach(ATHLTHExerciseBrowseActivity.allCases) { activity in
                                     activityChip(activity).id("activity-" + activity.rawValue)
                                 }
                             }
-                        if onSelect != nil || browseActivity == .strength {
+                        if (onSelect != nil && !unifiedPicker) || browseActivity == .strength {
                             if onSelect != nil {
                                 muscleGroupChip(ATHLTHLocalization.choose(english: "All", norwegian: "Alle"), value: "All").id("All")
                             }
@@ -1912,7 +1920,7 @@ struct ExerciseLibraryView: View {
                 english: "Activity and exercise filters", norwegian: "Treningsform og øvelsesfiltre"
             ))
 
-            if browseFilters.showsEquipmentFilter(isSelectingExercise: onSelect != nil) {
+            if browseFilters.showsEquipmentFilter(isSelectingExercise: onSelect != nil && !unifiedPicker) {
                 // Running, walking and other categories need no second row.
                 // Strength can clear equipment via its existing All option;
                 // tapping the pinned parent clears all its dependent filters.

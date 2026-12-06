@@ -4,6 +4,23 @@ import Foundation
 /// editor and execution model as 'Add running exercise'. This also upgrades
 /// an older Running row when the athlete explicitly opens it for editing.
 enum ATHLTHRunningLibraryExerciseAdapter {
+    @MainActor
+    static func block(for entry: ExerciseLibraryEntry, phase: WorkoutPhaseKind) -> WorkoutTemplateBlock {
+        let hold = ATHLTHPlankDefaults.duration(name: entry.name, slug: entry.sourceIdentifier)
+        var block = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: entry.name,
+            exerciseSlug: entry.sourceIdentifier, distanceMeters: nil,
+            repetitions: hold == nil ? 10 : nil, durationSeconds: hold.map { Double($0) },
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: phase)
+        block.exerciseID = entry.id
+        block.exerciseSnapshot = entry.source == .custom && entry.exercise.isVisibleOutsideOwnerLibrary
+            ? ATHLTHExerciseReferenceResolver.shareableSnapshot(entry.exercise) : nil
+        block.setCount = 3
+        block.restBetweenSetsSeconds = 90
+        block = adapt(block)
+        block.assessmentMethod = ATHLTHAssessmentMethod.normalized(entry.exercise.assessmentMethod, for: block)
+        return block
+    }
+
     static func adapt(_ source: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
         guard source.kind == .exercise, source.groupID == nil else { return source }
         let normalized = source.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -16,7 +33,7 @@ enum ATHLTHRunningLibraryExerciseAdapter {
         let isRunning = [
             "running", "run", "løping", "løp", "jogging", "jogg"
         ].contains(normalized)
-        let walkingTreadmill = ["walking on a treadmill", "treadmill walking", "gå på tredemølle", "gåing på tredemølle", "gange på tredemølle"].contains(normalized)
+        let walkingTreadmill = ["walking on a treadmill", "treadmill walking", "gå på tredemølle", "gåing på tredemølle", "gange på tredemølle", "gåing på tredemølle med stigning", "incline treadmill walk"].contains(normalized) || ["incline-treadmill-walk", "treadmill-walking"].contains(source.exerciseSlug ?? "")
         let isWalking = ["walking", "walk", "gå", "gåing", "gange"].contains(normalized) || walkingTreadmill
         guard isRunning || isTreadmill || isWalking else { return source }
 

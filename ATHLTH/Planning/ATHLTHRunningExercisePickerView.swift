@@ -1,26 +1,29 @@
 import SwiftUI
 
-/// The running-session picker uses the same canonical exercise directory
-/// as the Exercises tab. Personal saved main sections, old presets and
-/// published running workout mains cannot diverge into duplicate pickers.
+/// Reuse the illustrated exercise library and its public, mine and favorite
+/// scopes. The initial activity is a removable browse filter, not a second
+/// cardio database.
 struct ATHLTHRunningExercisePickerView: View {
     @Environment(\.dismiss) private var dismiss
-
     let userID: UUID
     let phase: WorkoutPhaseKind
     var walkingOnly = false
     let onSelect: ([WorkoutTemplateBlock]) -> Void
 
     var body: some View {
-        ATHLTHCompoundExerciseLibraryView(
-            runningOnly: !walkingOnly, walkingOnly: walkingOnly, insertionPhase: phase,
-            onSelect: { blocks in
+        ExerciseLibraryView(
+            initialActivity: walkingOnly ? .walking : .running,
+            insertionPhase: phase,
+            onSelectCompound: { blocks in
                 onSelect(ATHLTHIntervalRecipeEditing.forEditing(blocks))
+                dismiss()
+            },
+            selectionTitle: ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"),
+            selectionActionTitle: ATHLTHLocalization.choose(english: "Add exercise", norwegian: "Legg til øvelse"),
+            onSelect: { entry in
+                onSelect([ATHLTHRunningLibraryExerciseAdapter.block(for: entry, phase: phase)])
                 dismiss()
             }
         )
-        .navigationTitle(ATHLTHLocalization.choose(
-            english: walkingOnly ? "Add walking exercise" : "Add running exercise", norwegian: walkingOnly ? "Legg til gåøvelse" : "Legg til løpeøvelse"
-        ))
     }
 }

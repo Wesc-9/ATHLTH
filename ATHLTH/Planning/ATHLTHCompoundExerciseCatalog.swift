@@ -291,6 +291,17 @@ enum ATHLTHCompoundExerciseCatalog {
         var index: [String: Int] = [:]
         var unique: [ATHLTHCompoundExercise] = []
         for item in found {
+            // The illustrated single exercise owns the canonical treadmill
+            // identity. Do not publish a second icon-only basic run recipe.
+            // Existing saved personal recipes retain their identity.
+            if !item.isPersonal, item.blocks.count == 1,
+               let block = item.blocks.first, block.kind == .run,
+               block.groupID == nil, !item.isWalking,
+               ["løping på tredemølle", "løp på tredemølle", "treadmill running",
+                "treadmill run", "running on a treadmill", "running (treadmill)", "tredemølle", "treadmill"].contains(
+                    item.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
+                continue
+            }
             if let existing = index[item.id] {
                 // Merge source identifiers so historical workouts remain
                 // attributable even when two source recipes are identical.
