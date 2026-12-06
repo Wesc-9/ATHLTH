@@ -4955,6 +4955,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var pendingNewGroupKind: WorkoutBlockGroupKind?
     @State private var formatPickerRounds = 3
     @State private var formatPickerClock: TimeInterval = 60
+    @State private var confirmingFormatExerciseChange = false
     @State private var collapsedGroupIDs: Set<UUID> = []
     @State private var showingDiscardConfirmation = false
     // Wait for the confirmation sheet to close before dismissing its editor.
@@ -7946,7 +7947,11 @@ struct WorkoutTemplateBuilderView: View {
         ) { entry in
             guard kind.allowsAdditionalStations || !blocks.contains(where: { $0.groupID == groupID }) else { return }
             pendingNewGroupKind = kind
+            let transition = blocks.first(where: { $0.groupID == groupID && !$0.isRestOrActiveRecovery })?.restBetweenSetsSeconds
             addExerciseBlock(entry, toGroup: groupID)
+            if kind.canInsertRoundPause, let transition {
+                studioActionSetStationTransition(groupID, Int(transition))
+            }
             if kind != .amrap && kind != .dropSet {
                 studioActionSetSupersetRounds(groupID, formatPickerRounds)
             }
@@ -7963,6 +7968,22 @@ struct WorkoutTemplateBuilderView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button(tr("Close", "Lukk")) { finishFormatPicker() }
             }
+        }
+        .confirmationDialog(
+            tr("Replace drop-set exercise?", "Bytte øvelse i dropsettet?"),
+            isPresented: $confirmingFormatExerciseChange,
+            titleVisibility: .visible
+        ) {
+            Button(tr("Remove current stages", "Fjern nåværende vekttrinn"), role: .destructive) {
+                blocks.removeAll { $0.groupID == groupID }
+                pendingNewGroupKind = kind
+                expandedBlockIndex = nil
+                resequence()
+                persistWorkoutDraft()
+            }
+            Button(tr("Cancel", "Avbryt"), role: .cancel) {}
+        } message: {
+            Text(tr("The current stages and their targets will be removed.", "Nåværende vekttrinn og målene deres fjernes."))
         }
     }
 
@@ -8060,6 +8081,11 @@ struct WorkoutTemplateBuilderView: View {
                 .accessibilityIdentifier("format-picker-selected-stations")
             }
 
+            if !stations.isEmpty && stations.count < kind.minimumStrengthExercises {
+                Text(tr("Add at least \(kind.minimumStrengthExercises) stations", "Legg til minst \(kind.minimumStrengthExercises) øvelser"))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
             HStack(spacing: 12) {
                 if kind.canInsertRoundPause && !stations.isEmpty {
                     Menu {
@@ -8083,13 +8109,24 @@ struct WorkoutTemplateBuilderView: View {
                     }
                     .accessibilityLabel(tr("Rest between rounds", "Pause mellom rundene"))
                     .accessibilityIdentifier("format-picker-rest")
+                    Menu {
+                        ForEach([0, 10, 15, 30, 45, 60], id: \.self) { seconds in
+                            Button("\(seconds) s") {
+                                studioActionSetStationTransition(groupID, seconds)
+                                persistWorkoutDraft()
+                            }
+                        }
+                    } label: {
+                        Label("\(Int(stations.first?.restBetweenSetsSeconds ?? 0)) s",
+                              systemImage: "arrow.right.circle")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityLabel(tr("Station transition", "Pause ved øvelsesbytte"))
                 } else if kind == .dropSet && !stations.isEmpty {
                     Button(tr("Change exercise", "Bytt øvelse")) {
-                        blocks.removeAll { $0.groupID == groupID }
-                        pendingNewGroupKind = kind
-                        expandedBlockIndex = nil
-                        resequence()
-                        persistWorkoutDraft()
+                        confirmingFormatExerciseChange = true
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
