@@ -173,12 +173,6 @@ struct AIProgramBuilderView: View {
     // not during every layout pass of the long, scrollable intake.
     @State private var coachStrengthSummary: String?
 
-    /// Intentional order and no recovery goal posing as an activity.
-    /// Cycling is stored as a separate Coach choice because TrainingFocus
-    /// is persisted elsewhere and does not have a cycling enum case.
-    private let coachTrainingFocusOptions: [TrainingFocus] = [
-        .walking, .running, .strength, .generalFitness
-    ]
 
     private let equipmentOptions = [
         "Bodyweight / no equipment", "Dumbbells", "Kettlebells",
@@ -2757,22 +2751,6 @@ struct AIProgramBuilderView: View {
         )
     }
 
-    private func toggleStandaloneTrainingType(_ focus: TrainingFocus) {
-        if standaloneIntake.trainingTypes.contains(focus) {
-            standaloneIntake.trainingTypes.remove(focus)
-        } else {
-            if focus == .generalFitness {
-                standaloneIntake.trainingTypes.removeAll()
-                standaloneIntake.includesCycling = false
-            } else {
-                standaloneIntake.trainingTypes.remove(.generalFitness)
-            }
-            standaloneIntake.trainingTypes.insert(focus)
-        }
-        if !standaloneIntake.trainingTypes.contains(.strength) {
-            standaloneIntake.muscleGroups.removeAll()
-        }
-    }
 
     private func toggleStandaloneDay(_ day: Int) {
         if standaloneIntake.availableDays.contains(day) {
@@ -2800,19 +2778,6 @@ struct AIProgramBuilderView: View {
         }
     }
 
-    private func chooseInjuryStatus(
-        _ status: ATHLTHAIProgramIntake.InjuryStatus
-    ) {
-        standaloneIntake.injuryStatus = status
-        if status == .none {
-            standaloneIntake.injuries = []
-            standaloneIntake.injuryAreas.removeAll()
-            standaloneIntake.injurySeverity = nil
-            standaloneIntake.injuryRestriction = nil
-            standaloneIntake.injuryNotes = ""
-            standaloneIntake.healthSharingAuthorized = false
-        }
-    }
 
     private func toggle<Value: Hashable>(
         _ value: Value,
@@ -3054,22 +3019,6 @@ struct AIProgramBuilderView: View {
         }
     }
 
-    private func intakeOption(
-        _ value: String, english: String, norwegian: String,
-        selection: Binding<String>
-    ) -> some View {
-        let active = selection.wrappedValue == value
-        return Button { selection.wrappedValue = value } label: {
-            Text(ATHLTHLocalization.choose(english: english, norwegian: norwegian))
-                .font(.system(size: 11, weight: active ? .semibold : .regular))
-                .foregroundStyle(active ? .white : ATHLTHTrainDesign.ink)
-                .frame(maxWidth: .infinity, minHeight: 36)
-                .background(active ? ATHLTHTrainDesign.bronze :
-                            ATHLTHTrainDesign.canvas, in: RoundedRectangle(cornerRadius: 11))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(active ? .isSelected : [])
-    }
 
     private var seededPlanSummary: some View {
         VStack(alignment: .leading, spacing: 13) {

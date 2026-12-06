@@ -10465,32 +10465,6 @@ struct CommunityGroupDetailView: View {
     }
 
 
-    private var groupPostMentionSuggestions:
-        [ATHLTHMentionSuggestion] {
-        let candidates =
-            groups.mentionCandidates(
-                in: group.id
-            )
-            .filter {
-                $0.userID !=
-                    session.profile.userID
-            }
-
-        let role =
-            groups.role(
-                in: currentGroup
-            )
-
-        return ATHLTHMentionSupport
-            .suggestions(
-                in: updateDraft,
-                candidates: candidates,
-                includeEveryone:
-                    role == "owner" ||
-                    role == "admin" ||
-                    role == "contributor"
-            )
-    }
 
     private var nextGroupEvent: CommunityGroupEventRecord? {
         let now = Date()
@@ -10540,34 +10514,6 @@ struct CommunityGroupDetailView: View {
     }
 
 
-    private func comingUpEventDetail(
-        _ event: CommunityGroupEventRecord
-    ) -> String {
-        let nextStart =
-            event.nextOccurrenceStart()
-            ?? event.startsAt
-
-        var parts = [
-            nextStart.formatted(
-                date: .abbreviated,
-                time: .shortened
-            ),
-            event.meetingName
-        ]
-
-        let going = groups.eventRSVPCount(
-            eventID: event.id,
-            status: "going"
-        )
-
-        if going > 0 {
-            parts.append("\(going) going")
-        }
-
-        return parts
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
-    }
 
     private func comingUpChallengeDetail(
         _ challenge: CommunityGroupChallengeRecord
@@ -10610,39 +10556,7 @@ struct CommunityGroupDetailView: View {
 
 
 
-    private func recentActivityIcon(
-        _ kind: String
-    ) -> String {
-        switch kind {
-        case "member_joined":
-            return "person.badge.plus"
-        case "announcement":
-            return "megaphone.fill"
-        case "event_created":
-            return "calendar.badge.plus"
-        case "challenge_created":
-            return "bolt.fill"
-        default:
-            return "bell.fill"
-        }
-    }
 
-    private func recentActivityTint(
-        _ kind: String
-    ) -> Color {
-        switch kind {
-        case "member_joined":
-            return clubEmerald
-        case "announcement":
-            return clubLeaf
-        case "event_created":
-            return ATHLTHTheme.recoveryBlue
-        case "challenge_created":
-            return .green
-        default:
-            return clubEmerald
-        }
-    }
 
 
 

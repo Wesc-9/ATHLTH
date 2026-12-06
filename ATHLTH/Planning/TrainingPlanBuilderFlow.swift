@@ -3942,13 +3942,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     }
 
 
-    private var selectedAIAdjustmentDate: Date {
-        if let aiAdjustmentDate { return min(max(aiAdjustmentDate, startDate), resolvedEndDate) }
-        if step == .week && weekPlanningApproach == .guided { return guidedCurrentDate }
-        let weekday = selectedAdvancedWeekDay ?? advancedWeekItems(for: selectedPlanWeekIndex)
-            .sorted { $0.date < $1.date }.first?.weekday ?? 1
-        return dateForWeekDay(weekday, weekIndex: selectedPlanWeekIndex)
-    }
 
     // Reuse the saved goal records as planning inputs. These are targets,
     // not measurements or proof of readiness.
@@ -8169,19 +8162,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         .background(.ultraThinMaterial)
     }
 
-    private var backButtonTitle: String {
-        if step == .source {
-            return ATHLTHLocalization.choose(
-                english: "Close",
-                norwegian: "Lukk"
-            )
-        }
-
-        return ATHLTHLocalization.choose(
-            english: "Back",
-            norwegian: "Tilbake"
-        )
-    }
 
     private var canContinue: Bool {
         switch step {

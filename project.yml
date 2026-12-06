@@ -30,6 +30,8 @@ targets:
     sources:
       - path: ATHLTH
         excludes:
+          # Build-time icon master; generated catalog icons are packaged instead.
+          - Brand/AppIconSource/**
           - Resources/RepDBOffline.bundle/**
           - Resources/ATHLTHExerciseArtwork.bundle/**
           - Resources/athlth-weighted-plank-front.webp

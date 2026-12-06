@@ -2240,22 +2240,8 @@ struct ATHLTHHomeView: View {
 
 
 
-    private var shouldShowMoveSummary: Bool {
-        health.training.activeEnergyKilocaloriesToday != nil ||
-            health.training.exerciseMinutesToday != nil ||
-            health.training.moveGoalKilocaloriesToday != nil
-    }
 
-    private var shouldShowSleepSummary: Bool {
-        health.sleep.totalAsleep > 0
-    }
 
-    private var shouldShowRecoverySummary: Bool {
-        health.recovery.score != nil ||
-            health.heart.hrvMilliseconds != nil ||
-            health.heart.restingHeartRate != nil ||
-            health.recovery.baselineDays > 0
-    }
 
     private var homeSleepMetricText: String {
         guard health.sleep.totalAsleep > 0 else {
@@ -2381,11 +2367,6 @@ struct ATHLTHHomeView: View {
         )
     }
 
-    private var homeWorkoutsThisWeek:
-        [WorkoutSummary] {
-        let interval = homeWeekInterval
-        return homeRecordedWorkouts.filter { interval.contains($0.startDate) }
-    }
 
 
     private var homeChallengeInvitationCount: Int {
@@ -3386,22 +3367,6 @@ struct ATHLTHHomeView: View {
         }
     }
 
-    private var homeTodayCommunityEvents:
-        [CommunityEventItem] {
-        let calendar =
-            Calendar.current
-
-        return homeUserCommunityEvents
-            .filter {
-                calendar.isDateInToday(
-                    $0.event.startsAt
-                )
-            }
-            .sorted {
-                $0.event.startsAt <
-                    $1.event.startsAt
-            }
-    }
 
     private var homeUserGroupEvents:
         [CommunityGroupEventRecord] {
@@ -3435,22 +3400,6 @@ struct ATHLTHHomeView: View {
             }
     }
 
-    private var homeTodayGroupEvents:
-        [CommunityGroupEventRecord] {
-        let calendar =
-            Calendar.current
-
-        return homeUserGroupEvents
-            .filter {
-                calendar.isDateInToday(
-                    $0.startsAt
-                )
-            }
-            .sorted {
-                $0.startsAt <
-                    $1.startsAt
-            }
-    }
 
     private var homeWeeklyCommunityEvents:
         [HomeScheduledCommunityEvent] {
@@ -3650,53 +3599,10 @@ struct ATHLTHHomeView: View {
         }
     }
 
-    private var homeActiveGoal: ATHLTHGoal? {
-        if let primary = goalStore.primaryGoal,
-           primary.status == .active {
-            return primary
-        }
-
-        return goalStore.activeGoals.first {
-            $0.status == .active
-        }
-    }
 
 
 
-    private func homeNextMilestone(
-        for goal: ATHLTHGoal
-    ) -> GoalMilestone? {
-        goal.milestones.first {
-            !$0.isCompleted
-        }
-    }
 
-    private func homeGoalDeadlineLabel(
-        _ deadline: Date
-    ) -> String {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        let target = calendar.startOfDay(for: deadline)
-        let days = calendar.dateComponents(
-            [.day],
-            from: today,
-            to: target
-        ).day ?? 0
-
-        if days < 0 {
-            return "Overdue"
-        }
-
-        if days == 0 {
-            return "Today"
-        }
-
-        if days == 1 {
-            return "1 day"
-        }
-
-        return "\(days) days"
-    }
 
     private var hasCompletedProfileSetup: Bool {
         let hasBio = !session.profile.bio
@@ -3708,20 +3614,6 @@ struct ATHLTHHomeView: View {
             session.profile.avatarURL != nil
     }
 
-    private var readinessTint: Color {
-        switch health.recovery.state {
-        case .ready:
-            return ATHLTHTheme.vitality
-        case .balanced:
-            return ATHLTHTheme.recoveryBlue
-        case .takeItEasy:
-            return .orange
-        case .recover:
-            return .red
-        case .buildingBaseline:
-            return ATHLTHTheme.mutedText
-        }
-    }
 
     private var homeTodayPlanWorkout: (
         planID: UUID,
@@ -3746,28 +3638,6 @@ struct ATHLTHHomeView: View {
         return (plan.id, workout)
     }
 
-    private var homeTodayCompletion: (
-        completed: Int,
-        total: Int
-    ) {
-        guard let plan = session.activePlan else {
-            return (0, 0)
-        }
-
-        let workouts = homeTodaySessions(in: plan)
-        let completed = workouts.filter {
-            homeIsPlanSessionCompleted(
-                planID: plan.id,
-                workout: $0
-            )
-        }
-        .count
-
-        return (
-            completed,
-            workouts.count
-        )
-    }
 
     private func homeIsPlanSessionCompleted(
         planID: UUID,
@@ -3965,11 +3835,6 @@ struct ATHLTHHomeView: View {
                 ? (workout.sharedSourceSessionID ?? workout.id) : nil)
     }
 
-    private func homeStrengthWatchSnapshot(
-        _ workout: PlannedSession
-    ) -> WatchStrengthSessionSnapshot? {
-        PlannedWorkoutWatchBuilder.strengthSnapshot(workout)
-    }
 
     private func homeTodaySessions(
         in plan: TrainingPlan
@@ -4022,21 +3887,6 @@ struct ATHLTHHomeView: View {
         }
     }
 
-    private func homeRequiresAppleWatch(
-        _ workout: PlannedSession
-    ) -> Bool {
-        guard !ATHLTHDeviceRole.isIPad else {
-            return false
-        }
-
-        guard workout.kind == .running ||
-                workout.kind == .walking
-        else {
-            return false
-        }
-
-        return !watchConnection.isReady
-    }
 
     private func homeCanStartDirectly(
         _ workout: PlannedSession
@@ -4784,102 +4634,9 @@ struct ATHLTHHomeView: View {
         }
     }
 
-    private var homeNextUp: HomeNextUpItem? {
-        let now = Date()
-        let horizon = now.addingTimeInterval(24 * 60 * 60)
-
-        var candidates: [HomeNextUpItem] = []
-
-        if let plan = session.activePlan {
-            for week in plan.weeks {
-                for day in week.days {
-                    for workout in day.sessions {
-                        guard let start = workout.scheduledStart,
-                              start >= now,
-                              start <= horizon
-                        else {
-                            continue
-                        }
-
-                        candidates.append(
-                            .workout(
-                                planID: plan.id,
-                                workout: workout
-                            )
-                        )
-                    }
-                }
-            }
-        }
-
-        for event in community.upcomingEvents {
-            guard event.event.startsAt <= horizon,
-                  event.event.creatorID == session.profile.userID ||
-                    community.isJoined(event)
-            else {
-                continue
-            }
-
-            candidates.append(.event(event))
-        }
-
-        return candidates.min {
-            $0.date < $1.date
-        }
-    }
 
 
 
-    private var homeInsight: (
-        title: String,
-        detail: String,
-        icon: String
-    )? {
-        if let score = health.recovery.score {
-            switch health.recovery.state {
-            case .ready:
-                return (
-                    "You look ready for a normal training load.",
-                    health.recovery.detail,
-                    "bolt.heart.fill"
-                )
-            case .balanced:
-                return (
-                    "Recovery looks balanced today.",
-                    health.recovery.detail,
-                    "heart.fill"
-                )
-            case .takeItEasy:
-                return (
-                    "A lighter session may fit better today.",
-                    health.recovery.detail,
-                    "gauge.with.dots.needle.33percent"
-                )
-            case .recover:
-                return (
-                    "Recovery signals are below your baseline.",
-                    "Consider reducing intensity and prioritizing sleep and recovery today.",
-                    "bed.double.fill"
-                )
-            case .buildingBaseline:
-                break
-            }
-
-            if score >= 0 {
-                return nil
-            }
-        }
-
-        if health.recovery.state == .buildingBaseline {
-            return (
-                "ATHLTH is building your recovery baseline.",
-                health.recovery.detail,
-                "waveform.path.ecg"
-            )
-        }
-
-        return nil
-    }
 }
 
 private enum HomeNextUpItem {
@@ -7296,81 +7053,7 @@ struct ATHLTHTrainView: View {
 
 
 
-    private func todayWorkoutFocusSummary(
-        _ workout: PlannedSession
-    ) -> String {
-        if let structuredSummary = ATHLTHWorkoutContentSummary.text(for: workout) {
-            return structuredSummary
-        }
-        if !workout.exercises.isEmpty {
-            return ATHLTHLocalization.choose(
-                english:
-                    "\(workout.exercises.count) exercises",
-                norwegian:
-                    "\(workout.exercises.count) øvelser"
-            )
-        }
 
-        if let distance =
-            workout.targetDistanceKilometers {
-            return String(
-                format: "%.1f km",
-                distance
-            )
-        }
-
-        if let running =
-            workout.resolvedRunningWorkouts.first {
-            return running.type.title
-        }
-
-        switch workout.kind {
-        case .recovery:
-            return ATHLTHLocalization.choose(
-                english: "Recovery",
-                norwegian: "Restitusjon"
-            )
-        case .mobility:
-            return ATHLTHLocalization.choose(
-                english: "Mobility",
-                norwegian: "Mobilitet"
-            )
-        default:
-            return workout.kind.title
-        }
-    }
-
-    private func todayPrimaryActionTitle(
-        _ workout: PlannedSession
-    ) -> String {
-        switch workout.kind {
-        case .strength:
-            return ATHLTHLocalization.choose(
-                english: "Start workout",
-                norwegian: "Start økt"
-            )
-        case .running:
-            return workout.resolvedRunningWorkouts.first != nil
-                ? ATHLTHLocalization.choose(
-                    english: "Start workout",
-                    norwegian: "Start økt"
-                )
-                : ATHLTHLocalization.choose(
-                    english: "View workout",
-                    norwegian: "Se økten"
-                )
-        default:
-            return workout.isStructuredWorkout
-                ? ATHLTHLocalization.choose(
-                    english: "Start workout",
-                    norwegian: "Start økt"
-                )
-                : ATHLTHLocalization.choose(
-                    english: "View workout",
-                    norwegian: "Se økten"
-                )
-        }
-    }
 
     // A change from the planned run to a different quick-start mode
     // must not silently credit an unrelated workout to the plan.
@@ -7763,29 +7446,6 @@ struct ATHLTHTrainView: View {
         )
     }
 
-    private func trainTodayPlanPositionText(
-        _ plan: TrainingPlan
-    ) -> String {
-        let weekIndex = trainCurrentWeekIndex(in: plan)
-        // Plan days are indexed from the plan start date, not from Monday.
-        // The previous calendar-weekday calculation reported the wrong day
-        // for plans starting on any other weekday.
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        let planStart = calendar.startOfDay(for: plan.startDate ?? today)
-        let daysSinceStart = max(
-            calendar.dateComponents([.day], from: planStart, to: today).day ?? 0,
-            0
-        )
-        let dayIndex = (daysSinceStart % 7) + 1
-
-        return ATHLTHLocalization.choose(
-            english:
-                "Week \(weekIndex + 1) · Day \(dayIndex)",
-            norwegian:
-                "Uke \(weekIndex + 1) · Dag \(dayIndex)"
-        )
-    }
 
     private func trainWeekCompletionStats(
         in plan: TrainingPlan,
@@ -7809,111 +7469,7 @@ struct ATHLTHTrainView: View {
         return (completed, sessions.count)
     }
 
-    private func trainUpcomingWorkouts(
-        in plan: TrainingPlan,
-        limit: Int
-    ) -> [ATHLTHTrainUpcomingWorkout] {
-        guard limit > 0 else {
-            return []
-        }
 
-        let calendar = Calendar.current
-        let today =
-            calendar.startOfDay(for: Date())
-        let planStart =
-            calendar.startOfDay(
-                for:
-                    plan.startDate ??
-                    today
-            )
-
-        var result:
-            [ATHLTHTrainUpcomingWorkout] = []
-
-        for (weekIndex, week)
-        in plan.weeks.enumerated() {
-            for day in week.days {
-                guard
-                    let baseDate =
-                        calendar.date(
-                            byAdding: .day,
-                            value:
-                                weekIndex * 7 +
-                                max(day.dayIndex - 1, 0),
-                            to: planStart
-                        )
-                else {
-                    continue
-                }
-
-                guard baseDate > today else {
-                    continue
-                }
-
-                for workout in day.sessions {
-                    var date = baseDate
-
-                    if let scheduled =
-                        workout.scheduledStart {
-                        let parts =
-                            calendar.dateComponents(
-                                [.hour, .minute],
-                                from: scheduled
-                            )
-
-                        date =
-                            calendar.date(
-                                bySettingHour:
-                                    parts.hour ?? 0,
-                                minute:
-                                    parts.minute ?? 0,
-                                second: 0,
-                                of: baseDate
-                            ) ?? baseDate
-                    }
-
-                    result.append(
-                        ATHLTHTrainUpcomingWorkout(
-                            planID: plan.id,
-                            date: date,
-                            workout: workout
-                        )
-                    )
-                }
-            }
-        }
-
-        return Array(
-            result
-                .sorted {
-                    if $0.date == $1.date {
-                        return
-                            $0.workout.title <
-                            $1.workout.title
-                    }
-
-                    return $0.date < $1.date
-                }
-                .prefix(limit)
-        )
-    }
-
-    private func trainUpcomingDateText(
-        _ date: Date
-    ) -> String {
-        let calendar = Calendar.current
-
-        if calendar.isDateInTomorrow(date) {
-            return ATHLTHLocalization.choose(
-                english: "Tomorrow",
-                norwegian: "I morgen"
-            )
-        }
-
-        return date.formatted(
-            .dateTime.weekday(.abbreviated)
-        )
-    }
 
     @ViewBuilder
     private var unfinishedWorkoutRecoveryCards: some View {
@@ -8169,60 +7725,7 @@ struct ATHLTHTrainView: View {
 
 
 
-    private var trainMyPlansSubtitle: String {
-        // Evaluate each plan's status once and avoid allocating two arrays
-        // whenever the Train plan subtitle is refreshed.
-        var upcoming = 0
-        var completed = 0
-        for plan in session.trainingPlans {
-            switch session.trainingPlanStatus(plan) {
-            case .upcoming:
-                upcoming += 1
-            case .completed:
-                completed += 1
-            default:
-                break
-            }
-        }
 
-        if upcoming > 0 {
-            return ATHLTHLocalization.choose(
-                english:
-                    "\(upcoming) upcoming · \(completed) completed",
-                norwegian:
-                    "\(upcoming) kommende · \(completed) fullført"
-            )
-        }
-
-        return ATHLTHLocalization.choose(
-            english:
-                "\(session.trainingPlans.count) saved plans",
-            norwegian:
-                "\(session.trainingPlans.count) lagrede planer"
-        )
-    }
-
-    private func trainResolvedPlanWeekIndex(
-        _ plan: TrainingPlan
-    ) -> Int {
-        guard !plan.weeks.isEmpty else {
-            return 0
-        }
-
-        if let selectedTrainPlanWeekIndex {
-            return min(
-                max(
-                    selectedTrainPlanWeekIndex,
-                    0
-                ),
-                plan.weeks.count - 1
-            )
-        }
-
-        return trainCurrentWeekIndex(
-            in: plan
-        )
-    }
 
     private func trainPlanDate(
         plan: TrainingPlan,
@@ -8244,114 +7747,12 @@ struct ATHLTHTrainView: View {
         )
     }
 
-    private func trainPlanWeekDateRangeText(
-        plan: TrainingPlan,
-        weekIndex: Int
-    ) -> String {
-        guard
-            let first =
-                trainPlanDate(
-                    plan: plan,
-                    weekIndex: weekIndex,
-                    dayIndex: 1
-                ),
-            let last =
-                trainPlanDate(
-                    plan: plan,
-                    weekIndex: weekIndex,
-                    dayIndex: 7
-                )
-        else {
-            return ""
-        }
-
-        return
-            first.formatted(
-                .dateTime.day().month(.abbreviated)
-            ) +
-            " – " +
-            last.formatted(
-                .dateTime.day().month(.abbreviated)
-            )
-    }
-
-    private func trainPlanDateRangeText(
-        _ plan: TrainingPlan
-    ) -> String {
-        guard let start = plan.startDate else {
-            return ATHLTHLocalization.choose(
-                english: "No start date",
-                norwegian: "Ingen startdato"
-            )
-        }
-
-        let end =
-            session.trainingPlanEndDate(plan)
-
-        if let end {
-            return
-                start.formatted(
-                    .dateTime.day().month(.abbreviated)
-                ) +
-                " – " +
-                end.formatted(
-                    .dateTime.day().month(.abbreviated)
-                )
-        }
-
-        return start.formatted(
-            date: .abbreviated,
-            time: .omitted
-        )
-    }
-
-    private func trainPlanDurationText(
-        _ minutes: Int
-    ) -> String {
-        guard minutes >= 60 else {
-            return "\(minutes)m"
-        }
-
-        let hours = minutes / 60
-        let remainder = minutes % 60
-
-        return remainder == 0
-            ? "\(hours)t"
-            : "\(hours)t \(remainder)m"
-    }
-
-    private func trainPlanSessionCompleted(
-        _ workout: PlannedSession,
-        planID: UUID
-    ) -> Bool {
-        session.isPlanSessionCompleted(
-            planID: planID,
-            sessionID: workout.id,
-            healthWorkouts: health.workouts,
-            strengthHistory: strengthWorkout.workoutHistory
-        )
-    }
 
 
 
-    private func trainPlanKindTint(
-        _ kind: WorkoutKind
-    ) -> Color {
-        switch kind {
-        case .running:
-            return Color.green
-        case .walking:
-            return Color.teal
-        case .strength:
-            return ATHLTHTheme.premiumGold
-        case .mobility:
-            return Color.indigo
-        case .recovery:
-            return Color.blue
-        case .custom:
-            return ATHLTHTheme.accentDeep
-        }
-    }
+
+
+
 
     private func trainCurrentWeekIndex(
         in plan: TrainingPlan
@@ -8416,96 +7817,13 @@ struct ATHLTHTrainView: View {
         }
     }
 
-    private var quickStartKinds: [WorkoutKind] {
-        [.running, .walking, .strength]
-    }
 
     private var customQuickStartAvailable: Bool {
         !universalRecordingOccupied
     }
 
-    private var quickStartCustomSubtitle: String {
-        ATHLTHLocalization.choose(
-            english: "iPhone or Apple Watch",
-            norwegian: "iPhone eller Apple Watch"
-        )
-    }
 
-    private func quickStartSubtitle(
-        _ kind: WorkoutKind
-    ) -> String {
-        switch kind {
-        case .running:
-            if let active = phoneWorkout.active {
-                return active.walking
-                    ? ATHLTHLocalization.choose(
-                        english: "Walk in progress",
-                        norwegian: "Gåøkt pågår"
-                    )
-                    : ATHLTHLocalization.choose(
-                        english: "Continue workout",
-                        norwegian: "Fortsett økt"
-                    )
-            }
-            return watchConnection.isReady
-                ? "iPhone / Watch · Free / Route / Workout"
-                : "iPhone · Free Run"
-        case .walking:
-            if let active = phoneWorkout.active {
-                return active.walking
-                    ? ATHLTHLocalization.choose(
-                        english: "Continue workout",
-                        norwegian: "Fortsett økt"
-                    )
-                    : ATHLTHLocalization.choose(
-                        english: "Run in progress",
-                        norwegian: "Løpeøkt pågår"
-                    )
-            }
-            return watchConnection.isReady
-                ? "iPhone / Watch · Free Walk"
-                : "iPhone · Free Walk"
-        case .strength:
-            if strengthWorkout.activeWorkout != nil {
-                return ATHLTHLocalization.choose(
-                    english: "Continue workout",
-                    norwegian: "Fortsett økt"
-                )
-            }
-            return ATHLTHLocalization.choose(
-                english: "Choose device at start",
-                norwegian: "Velg enhet ved start"
-            )
-        case .mobility, .recovery, .custom:
-            return kind.title
-        }
-    }
 
-    private func quickStartAvailable(_ kind: WorkoutKind) -> Bool {
-        if ATHLTHManualTimedCapture.hasActiveCapture ||
-           ATHLTHStructuredCaptureAdmission.hasActiveCapture { return false }
-        if let active = phoneWorkout.active {
-            switch kind {
-            case .running:
-                return !active.walking
-            case .walking:
-                return active.walking
-            case .strength, .mobility, .recovery, .custom:
-                return false
-            }
-        }
-
-        switch kind {
-        case .running, .walking:
-            return true
-        case .strength:
-            // A recovered strength checkpoint is resumable and is surfaced
-            // explicitly above, so it must never silently disable Strength.
-            return true
-        case .mobility, .recovery, .custom:
-            return false
-        }
-    }
 
     private func handleQuickStart(_ kind: WorkoutKind) {
         pendingPlannedEnduranceWorkout = nil
@@ -8792,14 +8110,6 @@ struct ATHLTHTrainView: View {
         )
     }
 
-    private var quickStartDeviceTitle: String {
-        watchConnection.isReady
-            ? "iPhone / Watch"
-            : ATHLTHLocalization.choose(
-                english: "iPhone · Watch offline",
-                norwegian: "iPhone · Watch frakoblet"
-            )
-    }
 
 
     private func startCustomWorkoutOnWatch(
@@ -8849,307 +8159,14 @@ struct ATHLTHTrainView: View {
         }
     }
 
-    private func startRunQuickWorkout(
-        _ configuration: RunQuickStartConfiguration
-    ) {
-        if configuration.captureDevice == .iPhone {
-            guard configuration.mode == .free else { return }
-            gear.prepareNextWorkoutGear(configuration.gearIDs)
-            phoneWorkout.start(
-                walking: false,
-                autoPauseEnabled:
-                    configuration.autoPauseEnabled
-            )
-            Task {
-                _ = await social
-                    .confirmCurrentJoinedWorkoutStarted()
-            }
-            return
-        }
-
-        guard watchConnection.isReady else {
-            watchTransferError =
-                "Apple Watch is not ready to start this run."
-            return
-        }
-
-        Task { @MainActor in
-            do {
-                let launchID = try ATHLTHWorkoutRecordingArbiter.reserveLaunch()
-                defer { ATHLTHWorkoutRecordingArbiter.releaseLaunch(launchID) }
-                let initiatingAccount = session.profile.userID
-
-                // Advanced Quick Run is already a complete saved Plan
-                // timeline. Never silently replace it with the free or
-                // library-only WatchRunningWorkoutTransfer.
-                let advanced = configuration.advancedWorkout
-                if let advanced {
-                    try ATHLTHWorkoutCaptureAdmission
-                        .requireSupportedEnduranceCapture(
-                            for: advanced,
-                            expectedKind: .running,
-                            device: .appleWatch
-                        )
-                }
-                let original = configuration.workout
-                let isIndoor = configuration.environment != .outdoor
-
-                // Advanced Quick Run may explicitly choose a route even if
-                // the draft has none. A library template instead owns its
-                // saved route unconditionally. Both retain their original
-                // identity and fail closed if that route cannot be found.
-                let canonicalRouteID: UUID?
-                if let advanced {
-                    canonicalRouteID = advanced.routeID ??
-                        configuration.route?.id
-                } else {
-                    canonicalRouteID = original?.routeID
-                }
-                let sourceExists = advanced != nil || original != nil
-                let route: TrainingRoute?
-                if let canonicalRouteID {
-                    route = configuration.route?.id == canonicalRouteID
-                        ? configuration.route
-                        : session.savedRoutes.first {
-                            $0.id == canonicalRouteID
-                        }
-                } else {
-                    route = sourceExists ? nil : configuration.route
-                }
-                guard ATHLTHWatchRunRoutePolicy.matchesSource(
-                    hasSourceWorkout: sourceExists,
-                    sourceRouteID: canonicalRouteID,
-                    selectedRouteID: route?.id
-                ), (!isIndoor || route == nil) else {
-                    watchTransferError = ATHLTHLocalization.choose(
-                        english: "The saved running route is missing or has changed.",
-                        norwegian: "Den lagrede løperuten mangler eller er endret."
-                    )
-                    await social.markCurrentJoinedWorkoutLaunchFailed()
-                    return
-                }
-                if let route {
-                    try watchConnection.sendRoute(route)
-                    watchConnection.sendWorkoutRouteSelection(route.id)
-                } else {
-                    watchConnection.sendWorkoutRouteSelection(nil)
-                }
-
-                let runningTransfer: WatchRunningWorkoutTransfer
-                if let advanced {
-                    // All original Advanced stages, target pace and zones
-                    // survive manual/delayed Watch launch as well.
-                    runningTransfer = PlannedWorkoutWatchBuilder.runningTransfer(
-                        from: advanced,
-                        routeAlerts: settings.routeAlertConfiguration,
-                        autoPauseEnabled: configuration.autoPauseEnabled
-                    )
-                } else if let source = original {
-                    var transfer = watchRunningWorkoutTransfer(from: source)
-                    transfer.routeAlerts = settings.routeAlertConfiguration
-                    transfer.autoPauseEnabled = configuration.autoPauseEnabled
-                    runningTransfer = transfer
-                } else {
-                    runningTransfer = WatchRunningWorkoutTransfer(
-                        title: "",
-                        steps: [],
-                        routeAlerts: settings.routeAlertConfiguration,
-                        autoPauseEnabled: configuration.autoPauseEnabled
-                    )
-                }
-
-                if configuration.watchStartMode != .immediate {
-                    // A delayed prepared card must never be misreported as
-                    // a recording already started by HealthKit. Ghost
-                    // races require an independently verified target and
-                    // cannot silently fall back to a plain run.
-                    guard configuration.ghostTargetDurationSeconds == nil else {
-                        watchTransferError = ATHLTHLocalization.choose(
-                            english: "Prepare the Ghost Race route before scheduling its Watch start.",
-                            norwegian: "Klargjør Ghost Race-ruten før du planlegger Watch-start."
-                        )
-                        await social.markCurrentJoinedWorkoutLaunchFailed()
-                        return
-                    }
-                    watchConnection.sendPreparedWorkout(
-                        WatchPreparedWorkoutTransfer(
-                            id: UUID(),
-                            title: configuration.title,
-                            summary: configuration.title,
-                            kind: .running,
-                            routeID: route?.id,
-                            runningWorkout: runningTransfer,
-                            audioCoach: configuration.audioCoach,
-                            indoor: isIndoor,
-                            startMode: configuration.watchStartMode,
-                            updatedAt: Date()
-                        )
-                    )
-                    watchTransferMessage =
-                        configuration.watchStartMode.confirmationText
-                    return
-                }
-
-                // Immediate: queue the entire original recipe before the
-                // ONE Watch HealthKit session begins.
-                watchConnection.sendAudioCoachConfiguration(
-                    configuration.audioCoach
-                )
-                watchConnection.sendRunningWorkout(runningTransfer)
-                try await watchConnection.startWorkoutOnWatch(
-                    .running, indoor: isIndoor
-                )
-                guard session.profile.userID == initiatingAccount else {
-                    await social.markCurrentJoinedWorkoutLaunchFailed()
-                    watchTransferError = ATHLTHLocalization.choose(
-                        english: "Apple Watch started under the previous account.",
-                        norwegian: "Apple Watch startet på den forrige kontoen."
-                    )
-                    return
-                }
-                gear.prepareNextWorkoutGear(configuration.gearIDs)
-                _ = await social.confirmCurrentJoinedWorkoutStarted()
-                watchTransferMessage =
-                    "\(configuration.title) started on Apple Watch."
-            } catch {
-                await social.markCurrentJoinedWorkoutLaunchFailed()
-                watchTransferError = error.localizedDescription
-            }
-        }
-    }
-
-    private func startQuickWorkoutOnWatch(_ kind: WorkoutKind) {
-        guard watchConnection.isReady,
-              !universalRecordingOccupied,
-              let watchKind = watchWorkoutKind(for: kind)
-        else {
-            return
-        }
-
-        Task { @MainActor in
-            do {
-                let launchID = try ATHLTHWorkoutRecordingArbiter.reserveLaunch()
-                defer { ATHLTHWorkoutRecordingArbiter.releaseLaunch(launchID) }
-                try await watchConnection.startWorkoutOnWatch(watchKind)
-                watchTransferMessage = "\(watchKind.title) started on Apple Watch."
-            } catch {
-                watchTransferError = error.localizedDescription
-            }
-        }
-    }
-
-    private func startRunningTemplate(
-        _ workout: RunningWorkoutTemplate,
-        gearIDs: Set<UUID>,
-        audioCoach: WatchAudioCoachConfiguration
-    ) {
-        guard watchConnection.isReady
-        else {
-            watchTransferError =
-                "Connect Apple Watch to start a live running workout from the library."
-            return
-        }
-
-        Task { @MainActor in
-            do {
-                let launchID = try ATHLTHWorkoutRecordingArbiter.reserveLaunch()
-                defer { ATHLTHWorkoutRecordingArbiter.releaseLaunch(launchID) }
-                let initiatingAccount = session.profile.userID
-                let route = workout.routeID.flatMap { routeID in
-                    session.savedRoutes.first { $0.id == routeID }
-                }
-                guard ATHLTHWatchRunRoutePolicy.matchesSource(
-                    hasSourceWorkout: true,
-                    sourceRouteID: workout.routeID,
-                    selectedRouteID: route?.id
-                ) else {
-                    watchTransferError = ATHLTHLocalization.choose(
-                        english: "The library workout's saved route is missing.",
-                        norwegian: "Den lagrede ruten til bibliotekøkten mangler."
-                    )
-                    await social.markCurrentJoinedWorkoutLaunchFailed()
-                    return
-                }
-                if let route {
-                    try watchConnection.sendRoute(route)
-                    watchConnection.sendWorkoutRouteSelection(route.id)
-                } else {
-                    watchConnection.sendWorkoutRouteSelection(nil)
-                }
-
-                watchConnection.sendAudioCoachConfiguration(audioCoach)
-                var transfer = watchRunningWorkoutTransfer(from: workout)
-                transfer.routeAlerts = settings.routeAlertConfiguration
-                watchConnection.sendRunningWorkout(transfer)
-                // Do not lose the template's stages on the first Watch frame.
-                try await watchConnection.startWorkoutOnWatch(.running)
-                guard session.profile.userID == initiatingAccount else {
-                    await social.markCurrentJoinedWorkoutLaunchFailed()
-                    watchTransferError = ATHLTHLocalization.choose(
-                        english: "Apple Watch started under the previous account.",
-                        norwegian: "Apple Watch startet på den forrige kontoen."
-                    )
-                    return
-                }
-                gear.prepareNextWorkoutGear(gearIDs)
-                watchTransferMessage =
-                    "\(workout.title) started on Apple Watch."
-            } catch {
-                await social.markCurrentJoinedWorkoutLaunchFailed()
-                watchTransferError = error.localizedDescription
-            }
-        }
-    }
-
-    private func sendRouteToWatch(_ route: TrainingRoute) {
-        guard watchConnection.isReady else {
-            return
-        }
-
-        do {
-            try watchConnection.sendRoute(route)
-            watchTransferMessage = "Sent \(route.title) to Apple Watch."
-        } catch {
-            watchTransferError = error.localizedDescription
-        }
-    }
 
 
 
 
-    private func todayPlanStatus(
-        _ workout: PlannedSession,
-        isCompleted: Bool
-    ) -> String {
-        if isCompleted {
-            return "Completed"
-        }
 
-        if let scheduledStart = workout.scheduledStart {
-            return scheduledStart.formatted(
-                date: .omitted,
-                time: .shortened
-            )
-        }
 
-        return "Today"
-    }
 
-    private func manuallyCompletedTodaySessionIDs(
-        planID: UUID,
-        sessions: [PlannedSession]
-    ) -> Set<UUID> {
-        Set(
-            sessions
-                .filter {
-                    session.isPlanSessionManuallyCompleted(
-                        planID: planID,
-                        sessionID: $0.id
-                    )
-                }
-                .map(\.id)
-        )
-    }
+
 
     @inline(never)
     private func completedTodaySessionIDs(
@@ -9208,30 +8225,6 @@ struct ATHLTHTrainView: View {
         ATHLTHTrainingPlanSchedule.sessions(in: plan)
     }
 
-    private func todaySessionSummary(
-        _ workout: PlannedSession
-    ) -> String {
-        var parts: [String] = []
-
-        if let running = workout.runningWorkout {
-            parts.append(running.type.title)
-            parts.append("\(running.blocks.count) blocks")
-        } else if let duration = workout.durationMinutes {
-            parts.append("\(duration) min")
-        }
-
-        if !workout.exercises.isEmpty {
-            parts.append("\(workout.exercises.count) exercises")
-        }
-
-        if workout.routeID != nil {
-            parts.append("Route")
-        }
-
-        return parts.isEmpty
-            ? workout.kind.title
-            : parts.joined(separator: " · ")
-    }
 
 
 
@@ -11204,21 +10197,6 @@ struct ATHLTHProfileView: View {
             .trainingFocus
     }
 
-    private func trophyTint(
-        _ rarity: TrophyRarity
-    ) -> Color {
-        switch rarity {
-        case .core:
-            return ATHLTHTheme.accentDeep
-        case .rare:
-            return .blue
-        case .epic:
-            return .purple
-        case .signature:
-            return ATHLTHTheme
-                .premiumGold
-        }
-    }
 
     private func momentTitle(
         for workout: WorkoutSummary

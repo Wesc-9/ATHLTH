@@ -7,3 +7,13 @@
 - No TestFlight upload authorized by this cleanup. Existing exact-commit acceptance checks remain in force.
 
 - Simplified the legacy TrainingPlanCreationView entry point to its already-active ATHLTHTrainingPlanBuilderFlow. Removed 838 lines of unreachable old plan editor code, including its private model and duplicate plan creation logic. All three public entry points still pass the identical source-choice and advanced-mode flags. Removed 30 more lines of unreachable AI draft editor state/storyboard UI; actual Coach and custom exercise editing remain unchanged.
+
+## Second pass
+
+Removed private unreferenced, non-annotated helpers after checking each enclosing Swift source file (Swift private access cannot extend to other files). No public interfaces, active recording paths, persistent keys or history migrations were removed. Source removals:
+- ATHLTH/Views/ProductRootTabView.swift: 40 members, 1022 lines
+- ATHLTH/Community/CommunityGroups.swift: 4 members, 86 lines
+- ATHLTH/Planning/TrainingPlanBuilderFlow.swift: 2 members, 20 lines
+- ATHLTH/Planning/AIProgramBuilderView.swift: 4 members, 51 lines
+- Excluded the icon generator's master PNG from the application target; the generated iPhone, Watch and appearance icons remain unchanged.
+- No TestFlight trigger. Routine checks must verify the result before claiming runtime equivalence.
