@@ -895,7 +895,8 @@ final class IPhoneWorkoutStore:
             restoreRouteGeometry(
                 from: active
             )
-            resetCoachThresholds(
+            ATHLTHCompletionRecapSpeaker.shared.stop()
+        resetCoachThresholds(
                 configuration:
                     active
                         .audioCoachConfiguration
@@ -5694,47 +5695,12 @@ final class IPhoneWorkoutStore:
         )
     }
 
-    /// The completion narration uses the SAME selected voice as the workout,
-    /// including Azure if the athlete selected one and enabled third-party TTS.
-    /// A local voice is only a fallback when the chosen provider is unavailable.
-    /// This completion is deliberately allowed after active becomes nil.
+    /// Completion uses a bounded, offline Apple voice, separate from live cues.
     private func speakFinishedWorkoutRecap(
         _ phrase: String,
         configuration: WatchAudioCoachConfiguration
     ) {
-        guard !phrase.isEmpty else { return }
-        let routed = azureCoachSpeech.begin(
-            phrase,
-            voiceIdentifier: configuration.voiceIdentifier,
-            duckMusic: configuration.shouldDuckOtherAudio,
-            onFallback: { [weak self] in
-                self?.speakFinishedWorkoutRecapLocally(phrase, configuration: configuration)
-            },
-            onStarted: {},
-            onFinished: {}
-        )
-        if !routed {
-            speakFinishedWorkoutRecapLocally(phrase, configuration: configuration)
-        }
-    }
-
-    private func speakFinishedWorkoutRecapLocally(
-        _ phrase: String,
-        configuration: WatchAudioCoachConfiguration
-    ) {
-        let utterance = AVSpeechUtterance(string: phrase)
-        utterance.voice = ATHLTHCoachPreferredSystemVoice.resolve(
-            selectedIdentifier: configuration.voiceIdentifier,
-            language: configuration.language
-        )
-        utterance.rate = configuration.resolvedSpeechRate
-        utterance.volume = configuration.resolvedSpeechVolume
-        try? ATHLTHSpokenAudioSession.activate(
-            duckOtherAudio: configuration.shouldDuckOtherAudio,
-            owner: audioOwner
-        )
-        speechSynthesizer.speak(utterance)
-        watchLocalCoachSpeech(utterance)
+        ATHLTHCompletionRecapSpeaker.shared.speak(phrase, configuration: configuration)
     }
 
     private func speak(
@@ -5971,6 +5937,7 @@ final class IPhoneWorkoutStore:
     }
 
     private func deactivateCoachAudioSession() {
+        ATHLTHCompletionRecapSpeaker.shared.stop()
         coachPlaybackGeneration = UUID()
         pendingLocalCoachReplay = nil
         pendingLocalCoachEvent = nil

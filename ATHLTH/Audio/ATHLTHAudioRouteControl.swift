@@ -365,3 +365,96 @@ enum ATHLTHSpokenAudioSession {
         }
     }
 }
+
+
+/// Completion speech has a separate, short-lived owner. Workout teardown
+/// and late delegate callbacks from live cues cannot suspend its audio lease.
+@MainActor
+final class ATHLTHCompletionRecapSpeaker: NSObject, AVSpeechSynthesizerDelegate {
+    static let shared = ATHLTHCompletionRecapSpeaker()
+    private let synthesizer = AVSpeechSynthesizer()
+    private let owner = "completion-recap"
+    private var current: AVSpeechUtterance?
+    private var timeout: Task<Void, Never>?
+    private var observers: [NSObjectProtocol] = []
+
+    private override init() {
+        super.init()
+        synthesizer.delegate = self
+        let center = NotificationCenter.default
+        for name in [UIApplication.didEnterBackgroundNotification,
+                     UIApplication.willEnterForegroundNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.stop() }
+            })
+        }
+        observers.append(center.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(), queue: .main
+        ) { [weak self] notification in
+            guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+            MainActor.assumeIsolated { self?.stop() }
+        })
+    }
+
+    func speak(_ phrase: String, configuration: WatchAudioCoachConfiguration) {
+        stop()
+        guard !phrase.isEmpty, UIApplication.shared.applicationState == .active else { return }
+        let utterance = AVSpeechUtterance(string: phrase)
+        utterance.voice = ATHLTHCoachPreferredSystemVoice.resolve(
+            selectedIdentifier: configuration.voiceIdentifier, language: configuration.language
+        )
+        utterance.rate = configuration.resolvedSpeechRate
+        utterance.volume = configuration.resolvedSpeechVolume
+        do {
+            try ATHLTHSpokenAudioSession.activate(
+                duckOtherAudio: configuration.shouldDuckOtherAudio,
+                muteOtherAudio: configuration.shouldMuteOtherAudio, owner: owner
+            )
+        } catch {
+            // Never queue speech on an inactive audio session.
+            return
+        }
+        current = utterance
+        synthesizer.speak(utterance)
+        let id = ObjectIdentifier(utterance)
+        timeout = Task { @MainActor [weak self] in
+            // A stalled start or a missing finish callback cannot retain audio.
+            for tick in 0..<45 {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self, self.current.map(ObjectIdentifier.init) == id else { return }
+                if UIApplication.shared.applicationState != .active ||
+                    self.synthesizer.isPaused ||
+                    (tick >= 2 && !self.synthesizer.isSpeaking) {
+                    self.stop()
+                    return
+                }
+            }
+            self?.stop()
+        }
+    }
+
+    func stop() {
+        timeout?.cancel()
+        timeout = nil
+        current = nil
+        synthesizer.stopSpeaking(at: .immediate)
+        ATHLTHSpokenAudioSession.deactivate(owner: owner)
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        finish(ObjectIdentifier(utterance))
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        finish(ObjectIdentifier(utterance))
+    }
+
+    private nonisolated func finish(_ id: ObjectIdentifier) {
+        Task { @MainActor [weak self] in
+            guard let self, self.current.map(ObjectIdentifier.init) == id else { return }
+            self.stop()
+        }
+    }
+}

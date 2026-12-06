@@ -133,6 +133,7 @@ final class MirroredWorkoutAudioCoach:
         _ configuration:
             WatchAudioCoachConfiguration
     ) {
+        ATHLTHCompletionRecapSpeaker.shared.stop()
         let configuration = configuration.deliveryConfiguration
         self.configuration =
             configuration
@@ -1320,47 +1321,8 @@ final class MirroredWorkoutAudioCoach:
 
     private func speakFinishedWorkoutRecap(_ phrase: String) {
         guard configuration.enabled, !phrase.isEmpty else { return }
-        // The last announcement owns the remaining speaker time. Old
-        // kilometre, interval and motivation cues cannot play after finish.
-        cueQueue.reset()
-        azureCoachSpeech.stop()
-        synthesizer.stopSpeaking(at: .immediate)
-        guidanceGate.reset()
-
-        // The finish recap must use the same selected speaker as the
-        // mirrored workout. Unlike routine cues, completion may speak
-        // after finished=true; Azure's async fallback is still allowed.
-        let routed = azureCoachSpeech.begin(
-            phrase,
-            voiceIdentifier: configuration.voiceIdentifier,
-            duckMusic: configuration.shouldDuckOtherAudio,
-            muteMusic: configuration.shouldMuteOtherAudio,
-            onFallback: { [weak self] in
-                self?.speakFinishedWorkoutRecapLocally(phrase)
-            },
-            onStarted: {},
-            onFinished: {}
-        )
-        if !routed {
-            speakFinishedWorkoutRecapLocally(phrase)
-        }
-    }
-
-    private func speakFinishedWorkoutRecapLocally(_ phrase: String) {
-        let utterance = AVSpeechUtterance(string: phrase)
-        utterance.voice = ATHLTHCoachPreferredSystemVoice.resolve(
-            selectedIdentifier: configuration.voiceIdentifier,
-            language: configuration.language
-        )
-        utterance.rate = configuration.resolvedSpeechRate
-        utterance.volume = configuration.resolvedSpeechVolume
-        try? ATHLTHSpokenAudioSession.activate(
-            duckOtherAudio: configuration.shouldDuckOtherAudio,
-            muteOtherAudio: configuration.shouldMuteOtherAudio,
-            owner: audioOwner
-        )
-        synthesizer.speak(utterance)
-        watchLocalSpeech(utterance)
+        suspendForWatchFallback()
+        ATHLTHCompletionRecapSpeaker.shared.speak(phrase, configuration: configuration)
     }
 
     private func speak(
