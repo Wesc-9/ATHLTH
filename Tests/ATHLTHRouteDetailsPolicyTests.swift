@@ -104,6 +104,18 @@ final class ATHLTHRouteDetailsPolicyTests: XCTestCase {
         XCTAssertEqual(decoded.coordinates.count, 2)
     }
 
+    func testKartverketSurfaceCodesAreLocalizedWithoutInventingPercentages() {
+        let label = ATHLTHRouteDetailsPolicy.kartverketSurfaceLabel("1; 2; 3; 1; unknown")
+        XCTAssertEqual(label, [
+            ATHLTHLocalization.choose(english: "Asphalt/concrete", norwegian: "Asfalt/betong"),
+            ATHLTHLocalization.choose(english: "Gravel", norwegian: "Grus"),
+            ATHLTHLocalization.choose(english: "Natural ground", norwegian: "Naturlig grunn")
+        ].joined(separator: " / "))
+        XCTAssertFalse(label?.contains("%") ?? true)
+        XCTAssertNil(ATHLTHRouteDetailsPolicy.kartverketSurfaceLabel("unknown"))
+        XCTAssertNil(ATHLTHRouteDetailsPolicy.kartverketSurfaceLabel(nil))
+    }
+
     func testUnspecifiedSurfaceStaysUnknown() {
         XCTAssertEqual(ATHLTHRouteDetailsPolicy.cleanedSurfaces([:]), [:])
         XCTAssertEqual(ATHLTHRouteDetailsPolicy.unclassifiedPercent([:]), 100)
