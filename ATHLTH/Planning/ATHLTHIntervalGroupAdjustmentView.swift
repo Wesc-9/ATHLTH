@@ -327,22 +327,81 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom) {
-                Button {
-                    onSave(draft)
-                    dismiss()
-                } label: {
-                    Label(tr("Save interval changes", "Lagre intervalljusteringer"),
-                          systemImage: "checkmark.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHTheme.primaryText)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(ATHLTHTheme.premiumGold,
-                                    in: RoundedRectangle(cornerRadius: 15))
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Label("\(rounds) " + tr("efforts", "drag"), systemImage: "repeat")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ink)
+                        Spacer()
+                        Menu {
+                            ForEach(1...20, id: \.self) { count in
+                                Button {
+                                    rounds = count
+                                } label: {
+                                    if count == rounds { Label("\(count)", systemImage: "checkmark") }
+                                    else { Text("\(count)") }
+                                }
+                            }
+                        } label: {
+                            Label(tr("Change", "Endre"), systemImage: "chevron.up.chevron.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(bronze)
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel(tr("Number of efforts", "Antall drag"))
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 7) {
+                            ForEach(Array(draft.enumerated()), id: \.element.editorDragID) { index, step in
+                                Button {
+                                    selectedStep = step
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Text("\(index + 1)")
+                                            .font(.caption2.monospacedDigit())
+                                            .foregroundStyle(bronze)
+                                        Text(step.isRestOrActiveRecovery ? tr("Recovery", "Pause") : tr("Effort", "Drag"))
+                                            .font(.caption.weight(.medium))
+                                        if let seconds = step.durationSeconds {
+                                            Text(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds))
+                                                .font(.caption2)
+                                        } else if let meters = step.distanceMeters {
+                                            Text("\(Int(meters)) m")
+                                                .font(.caption2)
+                                        }
+                                    }
+                                    .foregroundStyle(ink)
+                                    .padding(.horizontal, 10)
+                                    .frame(minHeight: 44)
+                                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 12))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("interval-picker-selected-steps")
+                    HStack {
+                        Text("\(rounds - (finalRecovery ? 0 : 1)) " + tr("recoveries", "pauser"))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(bronze)
+                        Spacer()
+                        Button {
+                            onSave(draft)
+                            dismiss()
+                        } label: {
+                            Text(tr("Done", "Ferdig"))
+                                .font(.subheadline.weight(.semibold))
+                                .frame(minWidth: 90, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(ATHLTHTheme.accentDeep)
+                        .accessibilityIdentifier("interval-picker-done")
+                    }
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(.regularMaterial)
+                .padding(.vertical, 8)
+                .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas))
             }
         }
         .onChange(of: draft) { _, recipe in onDraftChange?(recipe) }
