@@ -1256,6 +1256,7 @@ struct AroundYouExploreView: View {
     private var mapAndLifecycleContent: some View {
         ZStack {
             MapReader { proxy in
+                let facilityLabels = facilityLabelIDs(using: proxy)
                 Map(position: $mapPosition) {
                     if locationStore.canShowUserLocation {
                         if selectedRoute == nil,
@@ -1422,14 +1423,31 @@ struct AroundYouExploreView: View {
 
                     ForEach(visibleFacilityPins) { facility in
                         Annotation("", coordinate: facility.item.placemark.coordinate, anchor: .center) {
-                            Image(systemName: facility.symbol)
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(ATHLTHTheme.primaryText)
-                                .frame(width: 17, height: 17)
-                                .background(Color.white, in: Circle())
-                                .overlay { Circle().stroke(Color.black.opacity(0.12), lineWidth: 0.5) }
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
+                            VStack(spacing: 1) {
+                                if facilityLabels.contains(facility.id) {
+                                    Text(facility.name)
+                                        .font(.system(size: 8, weight: .medium))
+                                        .foregroundStyle(ATHLTHTheme.primaryText)
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 3)
+                                        .frame(maxWidth: 94)
+                                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 3))
+                                        .frame(height: 11)
+                                } else {
+                                    Color.clear.frame(width: 1, height: 11)
+                                }
+                                Image(systemName: facility.symbol)
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(ATHLTHTheme.primaryText)
+                                    .frame(width: 17, height: 17)
+                                    .background(Color.white, in: Circle())
+                                    .overlay { Circle().stroke(Color.black.opacity(0.12), lineWidth: 0.5) }
+                                // Balance the label above the icon so the icon stays
+                                // centered at its coordinate, even when labels change.
+                                Color.clear.frame(width: 1, height: 11)
+                            }
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                         }
                         .annotationTitles(.hidden)
                     }
@@ -2035,7 +2053,7 @@ struct AroundYouExploreView: View {
                     y: 4
                 )
 
-                Button { showAdvancedFilters = true                } label: {
+                Button { showAdvancedFilters = true } label: {
                     Image(
                         systemName:
                             !hasExploreFilters
@@ -4565,6 +4583,29 @@ struct AroundYouExploreView: View {
         }
     }
 
+    private func facilityLabelIDs(using proxy: MapProxy) -> Set<String> {
+        guard let region = visibleRegion,
+              region.span.latitudeDelta <= 0.045, region.span.longitudeDelta <= 0.10 else { return [] }
+        let projected = visibleFacilityPins.compactMap { facility -> (ExploreFacilityPin, CGPoint)? in
+            guard let point = proxy.convert(facility.item.placemark.coordinate, to: .local) else { return nil }
+            return (facility, point)
+        }
+        let icons = projected.map { facility, point in
+            CGRect(x: point.x - 10, y: point.y - 10, width: 20, height: 20)
+        }
+        var accepted: [CGRect] = []
+        var ids = Set<String>()
+        for (facility, point) in projected {
+            let width = min(94.0, max(20.0, CGFloat(facility.name.count) * 4.5 + 8))
+            let label = CGRect(x: point.x - width / 2, y: point.y - 24, width: width, height: 13)
+            guard !icons.contains(where: { $0.intersects(label) }),
+                  !accepted.contains(where: { $0.insetBy(dx: -3, dy: -2).intersects(label) }) else { continue }
+            accepted.append(label)
+            ids.insert(facility.id)
+        }
+        return ids
+    }
+
     private func favoriteFacilityKey(_ facility: ExploreFacilityPin) -> String {
         session.profile.userID.uuidString + ":" + facility.id
     }
@@ -4713,6 +4754,7 @@ private struct ExploreFacilityDetailView: View {
     let facility: ExploreFacilityPin
     let location: CLLocation?
     @State var isFavorite: Bool
+    @State private var showApplePlaceDetails = false
     let toggleFavorite: () -> Void
 
     var body: some View {
@@ -4753,9 +4795,34 @@ private struct ExploreFacilityDetailView: View {
                     Label(meters < 1000 ? "\(Int(meters.rounded())) m unna" : String(format: "%.1f km unna", meters / 1000), systemImage: "location")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                // MapKit does not expose verified weekly business hours.
-                Label("Åpningstider ikke tilgjengelig", systemImage: "clock")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                // Apple's public place card can display business hours without
+                // exposing the underlying schedule as a MapKit data field.
+                if #available(iOS 18.0, *) {
+                    Button {
+                        showApplePlaceDetails = true
+                    } label: {
+                        HStack {
+                            Label("Åpningstider", systemImage: "clock")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHTheme.primaryText)
+                        .frame(minHeight: 36)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .mapItemDetailSheet(isPresented: $showApplePlaceDetails, item: facility.item, displaysMap: true)
+                } else {
+                    Button {
+                        facility.item.openInMaps(launchOptions: nil)
+                    } label: {
+                        Label("Åpningstider i Apple Kart", systemImage: "clock")
+                            .font(.subheadline)
+                    }
+                }
                 if let url = facility.item.url {
                     Link(destination: url) { Label("Nettside", systemImage: "globe") }
                 }
