@@ -112,4 +112,25 @@ final class ATHLTHCoachRouteDistancePolicyTests: XCTestCase {
         brief.paceMinutesPerKilometer = 5.0
         XCTAssertEqual(brief.targetMeters, 7_000)
     }
+
+    @MainActor
+    func testBlankMinimumAllowsAnyPositiveDistanceUpToMaximum() {
+        var brief = ATHLTHCoachRouteBrief()
+        brief.distanceKilometers = 0
+        brief.maximumDistanceKilometers = 5
+        XCTAssertNil(brief.validationMessage)
+        XCTAssertEqual(brief.distanceRangeMeters, 0...5000)
+        XCTAssertTrue(ATHLTHCoachRouteGenerator.matchesRequestedDistance(actualMeters: 300, brief: brief))
+        XCTAssertTrue(ATHLTHCoachRouteGenerator.matchesRequestedDistance(actualMeters: 5000, brief: brief))
+        XCTAssertFalse(ATHLTHCoachRouteGenerator.matchesRequestedDistance(actualMeters: 5001, brief: brief))
+        XCTAssertFalse(ATHLTHCoachRouteGenerator.matchesRequestedDistance(actualMeters: 0, brief: brief))
+    }
+
+    func testOptionalPaceParsing() {
+        XCTAssertNil(ATHLTHCoachRouteBrief.parsePace(""))
+        XCTAssertEqual(ATHLTHCoachRouteBrief.parsePace("5:30"), 5.5)
+        XCTAssertEqual(ATHLTHCoachRouteBrief.parsePace("5,5"), 5.5)
+        XCTAssertNil(ATHLTHCoachRouteBrief.parsePace("5:90"))
+        XCTAssertNil(ATHLTHCoachRouteBrief.parsePace("0"))
+    }
 }

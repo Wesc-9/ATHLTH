@@ -84,6 +84,22 @@ struct ATHLTHCoachRouteBrief: Equatable {
         }
     }
 
+    enum HikePreference: String, CaseIterable, Identifiable {
+        case any, forest, nature, mountain, water, cabin
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .any: "Ingen preferanse"
+            case .forest: "Skog og mark"
+            case .nature: "Natur og utsikt"
+            case .mountain: "Fjell"
+            case .water: "Ved vann"
+            case .cabin: "Turisthytte"
+            }
+        }
+    }
+
+    var hikePreference: HikePreference? = nil
     var activity: Activity = .running
     var elevation: Elevation = .flat
 
@@ -120,7 +136,8 @@ struct ATHLTHCoachRouteBrief: Equatable {
 
     var targetMeters: Double {
         if useDistance {
-            return (distanceKilometers + (maximumDistanceKilometers ?? distanceKilometers)) / 2 * 1000
+            let midpoint = (distanceKilometers + (maximumDistanceKilometers ?? distanceKilometers)) / 2 * 1000
+            return maximumDistanceKilometers == nil ? midpoint : max(800, midpoint)
         }
         return (Double(durationMinutes) / paceMinutesPerKilometer) * 1000
     }
@@ -128,9 +145,23 @@ struct ATHLTHCoachRouteBrief: Equatable {
     var distanceRangeMeters: ClosedRange<Double>? {
         guard useDistance, let upper = maximumDistanceKilometers,
               distanceKilometers.isFinite, upper.isFinite,
-              distanceKilometers >= 0.8, upper <= 30,
+              distanceKilometers >= 0, upper >= 0.8, upper <= 30,
               distanceKilometers <= upper else { return nil }
         return (distanceKilometers * 1000)...(upper * 1000)
+    }
+
+    /// Accept a decimal pace or a minutes:seconds entry; blank is optional.
+    static func parsePace(_ value: String) -> Double? {
+        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = value.split(separator: ":", omittingEmptySubsequences: false)
+        let result: Double
+        if parts.count == 2, let minutes = Int(parts[0]), let seconds = Int(parts[1]),
+           minutes >= 0, (0..<60).contains(seconds) {
+            result = Double(minutes) + Double(seconds) / 60
+        } else if parts.count == 1, let decimal = Double(value.replacingOccurrences(of: ",", with: ".")) {
+            result = decimal
+        } else { return nil }
+        return result.isFinite && (2...60).contains(result) ? result : nil
     }
 
     var validationMessage: String? {
@@ -275,7 +306,9 @@ enum ATHLTHCoachRouteGenerator {
 
     static func generate(
         brief: ATHLTHCoachRouteBrief,
-        location: CLLocation
+        location: CLLocation,
+        startRegion: MKCoordinateRegion? = nil,
+        requireSameCity: Bool = false
     ) async throws -> [ATHLTHCoachRouteSuggestion] {
         guard location.horizontalAccuracy >= 0,
               location.horizontalAccuracy <= 500,
@@ -285,7 +318,7 @@ enum ATHLTHCoachRouteGenerator {
         guard brief.validationMessage == nil else {
             throw GeneratorError.noDistanceMatch
         }
-        let start = try await resolvedStart(brief: brief, location: location.coordinate)
+        let start = try await resolvedStart(brief: brief, location: location.coordinate, region: startRegion, requireSameCity: requireSameCity)
         let userDistance = location.distance(from: CLLocation(
             latitude: start.latitude, longitude: start.longitude))
         let target = brief.targetMeters
@@ -294,9 +327,12 @@ enum ATHLTHCoachRouteGenerator {
         // A point-of-interest is only a routing seed, never proof of surface.
         let localSeeds = await destinationSeeds(brief: brief, start: start)
         try Task.checkCancellation()
-        let seeds: [DestinationSeed] = localSeeds + [20.0, 105, 190, 275, 335].map {
-            DestinationSeed(bearing: $0, point: nil)
-        }
+        // A nature-oriented request must have a real POI seed; do not
+        // silently substitute an arbitrary city street for a cabin or forest.
+        let fallback: [DestinationSeed] = brief.hikePreference == nil
+            ? [20.0, 105, 190, 275, 335].map { DestinationSeed(bearing: $0, point: nil) }
+            : []
+        let seeds = localSeeds + fallback
         var suggestions: [ATHLTHCoachRouteSuggestion] = []
         var obtainedWalkingDirections = false
 
@@ -325,14 +361,16 @@ enum ATHLTHCoachRouteGenerator {
                     CLLocation(latitude: start.latitude, longitude: start.longitude)
                         .distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude))
                 }
-                let useSeed = localRadius.map { (idealRadius * 0.55...idealRadius * 1.65).contains($0) } ?? false
+                let useSeed = localRadius.map {
+                    brief.hikePreference != nil ? $0 <= (brief.distanceRangeMeters?.upperBound ?? target) : (idealRadius * 0.55...idealRadius * 1.65).contains($0)
+                } ?? false
                 if seed.point != nil && !useSeed { continue }
                 var radius = useSeed ? (localRadius ?? idealRadius) : idealRadius
                 var lastMeasured = Double.infinity
 
                 // Adjust waypoints based on real pedestrian directions. A
                 // distance outside the requested range (or exact-target tolerance) is rejected.
-                for attempt in 0..<4 {
+                for attempt in 0..<(brief.hikePreference == nil ? 4 : 1) {
                     if Task.isCancelled { throw CancellationError() }
                     let points = routeWaypoints(
                         from: start, radius: radius, bearing: seed.bearing, shape: shape,
@@ -342,7 +380,7 @@ enum ATHLTHCoachRouteGenerator {
                         let traced = try await tracedRoute(waypoints: points, shape: shape)
                         obtainedWalkingDirections = true
                         let meters = traced.distance
-                        guard meters.isFinite, meters > 500,
+                        guard meters.isFinite, meters > 0,
                               traced.coordinates.count >= 2 else { break }
                         if matchesRequestedDistance(
                             actualMeters: meters, brief: brief
@@ -459,6 +497,16 @@ enum ATHLTHCoachRouteGenerator {
     }
 
     private static func searchQueries(for brief: ATHLTHCoachRouteBrief) -> [String] {
+        if let hike = brief.hikePreference {
+            switch hike {
+            case .any: return ["tursti", "turområde", "turparkering"]
+            case .forest: return ["skog", "skogstur", "tursti"]
+            case .nature: return ["naturreservat", "utsiktspunkt", "turområde"]
+            case .mountain: return ["fjelltur", "fjelltopp", "tursti"]
+            case .water: return ["tursti ved vann", "innsjø", "strand"]
+            case .cabin: return ["turisthytte", "DNT hytte", "markastue"]
+            }
+        }
         if brief.surface == .path || brief.surface == .mountain || brief.setting == .quietNature {
             return [ATHLTHLocalization.choose(english: "trailhead", norwegian: "tursti"), "park"]
         }
@@ -520,7 +568,9 @@ enum ATHLTHCoachRouteGenerator {
 
     private static func resolvedStart(
         brief: ATHLTHCoachRouteBrief,
-        location: CLLocationCoordinate2D
+        location: CLLocationCoordinate2D,
+        region: MKCoordinateRegion? = nil,
+        requireSameCity: Bool = false
     ) async throws -> CLLocationCoordinate2D {
         guard brief.startMode == .nearby else { return location }
         let radius = brief.startRadiusKilometers * 1000
@@ -530,7 +580,26 @@ enum ATHLTHCoachRouteGenerator {
                 (position, current.distance(from: CLLocation(latitude: position.latitude, longitude: position.longitude)))
             }.sorted { $0.1 < $1.1 }
         try Task.checkCancellation()
-        guard let candidate = matches.first else { throw GeneratorError.noNearbyStart }
+        let withinRegion = matches.filter { candidate in
+            guard let region else { return true }
+            let lon = abs(candidate.0.longitude - region.center.longitude)
+            return abs(candidate.0.latitude - region.center.latitude) <= region.span.latitudeDelta / 2 &&
+                min(lon, 360 - lon) <= region.span.longitudeDelta / 2
+        }
+        if requireSameCity {
+            let geocoder = CLGeocoder()
+            guard let locality = try await geocoder.reverseGeocodeLocation(current).first?.locality else {
+                throw GeneratorError.noNearbyStart
+            }
+            for candidate in withinRegion.prefix(5) {
+                try Task.checkCancellation()
+                let place = CLLocation(latitude: candidate.0.latitude, longitude: candidate.0.longitude)
+                if let candidateCity = try? await geocoder.reverseGeocodeLocation(place).first?.locality,
+                   candidateCity.localizedCaseInsensitiveCompare(locality) == .orderedSame { return candidate.0 }
+            }
+            throw GeneratorError.noNearbyStart
+        }
+        guard let candidate = withinRegion.first else { throw GeneratorError.noNearbyStart }
         return candidate.0
     }
 

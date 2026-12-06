@@ -1849,7 +1849,7 @@ struct AroundYouExploreView: View {
         }
         .athlthStudioEditor(item: $creationMode, useFullScreen: embeddedInStudio) { mode in
             if mode == .coach || mode == .discover {
-                ATHLTHCoachRouteGeneratorView(initialSearchCenter: visibleRegion?.center, discoveryMode: mode == .discover, publicTrails: publicTrailDiscovery.trails, onRouteSaved: { route in
+                ATHLTHCoachRouteGeneratorView(initialSearchCenter: visibleRegion?.center, initialSearchRegion: visibleRegion, discoveryMode: mode == .discover, publicTrails: publicTrailDiscovery.trails, onRouteSaved: { route in
                     pendingCreatedRoute = route
                     creationMode = nil
                 })
