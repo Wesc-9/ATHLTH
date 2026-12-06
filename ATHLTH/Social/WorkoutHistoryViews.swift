@@ -780,51 +780,38 @@ struct WorkoutHistoryDetailView: View {
     }
 
     private var hero: some View {
-        ZStack(alignment: .bottomLeading) {
-            LinearGradient(
-                colors: [ATHLTHTheme.accent.opacity(0.90), .black.opacity(0.94)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            ATHLTHMarkShape()
-                .fill(.white.opacity(0.09))
-                .frame(width: 200, height: 145)
-                .rotationEffect(.degrees(-10))
-                .offset(x: 170, y: -45)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Label(
-                    (workout.isSports ? workout.sportsActivityTitle : workout.activity.rawValue).uppercased(),
-                    systemImage: workout.presentationIcon
-                )
-                .font(.caption2.bold())
-                .tracking(1.2)
-
-                Text(ATHLTHCompletedWorkoutNames.name(for: workout.id, userID: session.profile.userID) ?? workout.title)
-                    .font(.largeTitle.bold())
-
-                if let venue = workout.plannedTrainingPlaceName {
-                    Label(venue, systemImage: "mappin.and.ellipse")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.88))
+        ATHLTHUnifiedCard {
+            HStack(alignment: .center, spacing: 14) {
+                Image(systemName: workout.presentationIcon)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(ATHLTHTheme.accent)
+                    .frame(width: 54, height: 54)
+                    .background(ATHLTHTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(ATHLTHCompletedWorkoutNames.name(for: workout.id, userID: session.profile.userID) ?? workout.title)
+                        .font(.title2.bold())
+                    Text(workout.startDate.formatted(date: .complete, time: .shortened))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Label(workout.source, systemImage: sourceIcon)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let venue = workout.plannedTrainingPlaceName {
+                        Label(venue, systemImage: "mappin.and.ellipse")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-
-                Text(workout.startDate.formatted(date: .complete, time: .shortened))
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.72))
+                Spacer(minLength: 0)
             }
-            .foregroundStyle(.white)
-            .padding(20)
         }
-        .frame(height: 132)
-        .clipShape(RoundedRectangle(cornerRadius: 26))
     }
 
     private var metricGrid: some View {
-        ATHLTHWorkoutMetricGrid(
-            metrics: historicalMetrics,
-            columnCount: historicalMetrics.count == 1 ? 2 : 3
+        let metrics = historicalMetrics
+        return ATHLTHWorkoutMetricGrid(
+            metrics: metrics,
+            columnCount: metrics.count <= 2 ? 2 : 3
         )
     }
 
@@ -863,6 +850,25 @@ struct WorkoutHistoryDetailView: View {
                     value: String(format: "%.0f kcal", calories)
                 )
             )
+        }
+        if (workout.activity == .running || workout.activity == .walking),
+           let distance = workout.distanceMeters, distance.isFinite, distance > 0,
+           workout.duration.isFinite, workout.duration > 0 {
+            let pace = workout.duration / (distance / 1000)
+            if pace.isFinite, pace >= 1, pace < 86400 {
+                metrics.append(ATHLTHWorkoutDisplayMetric(
+                    icon: "speedometer",
+                    label: ATHLTHLocalization.choose(english: "Avg pace", norwegian: "Snittempo"),
+                    value: durationText(pace) + " /km"
+                ))
+            }
+        }
+        if let pulse = workout.recordedAverageHeartRate, pulse.isFinite, pulse > 0 {
+            metrics.append(ATHLTHWorkoutDisplayMetric(
+                icon: "heart.fill",
+                label: ATHLTHLocalization.choose(english: "Avg HR", norwegian: "Snittpuls"),
+                value: String(format: "%.0f bpm", Double(pulse))
+            ))
         }
         return metrics
     }
