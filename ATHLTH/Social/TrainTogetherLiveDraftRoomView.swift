@@ -428,6 +428,13 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var soloDevice: WorkoutCaptureDevice = .iPhone
     @State private var confirmingSolo = false
     @State private var confirmingEarlySharedStart = false
+    @State private var showingRepeatWorkout = false
+    @State private var repeatStart = Date().addingTimeInterval(86400)
+    @State private var repeatWeeks = 1
+    @State private var repeatDrafts: [PlannedSession] = []
+    @State private var repeatSentCount = 0
+    @State private var repeatSending = false
+    @State private var repeatError: String?
     @State private var convertingToSolo = false
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     @StateObject private var live = TrainTogetherLiveDraftStore()
@@ -840,6 +847,13 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
         .sheet(item: $editor) { selection in
             sharedEditor(selection)
+        }
+        .sheet(isPresented: $showingRepeatWorkout) {
+            if let draft = live.draft, let workout = live.workout {
+                repeatWorkoutSheet(workout, draft: draft)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+            }
         }
         .task(id: sourceWorkoutID) {
             social.clearMinimizedPlannedLobby(sourceID: sourceWorkoutID)
@@ -1516,7 +1530,159 @@ struct TrainTogetherLiveDraftRoomView: View {
                 }
                 if id != draft.partnerID { Divider() }
             }
+            if active?.resolvedWorkoutPhase == .completed, isOwner,
+               let workout = live.workout, workout.trainTogetherMode != nil,
+               social.trainingPartners.contains(where: { $0.userID == draft.partnerID }) {
+                Divider()
+                Button {
+                    if repeatDrafts.isEmpty {
+                        let earliest = Date().addingTimeInterval(3600)
+                        let next = Calendar.current.date(byAdding: .weekOfYear, value: 1,
+                            to: workout.scheduledStart ?? Date()) ?? earliest
+                        repeatStart = max(next, earliest)
+                        repeatWeeks = 1
+                        repeatError = nil
+                        repeatSentCount = 0
+                    }
+                    showingRepeatWorkout = true
+                } label: {
+                    Label(tr("Train together again", "Tren sammen igjen"), systemImage: "repeat")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent).tint(accent)
+            }
         }
+    }
+
+    private func repeatWorkoutSheet(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ATHLTHTrainTogetherSurface {
+                        Text(workout.title).font(.title2.weight(.semibold))
+                        Label(name(draft.partnerID), systemImage: "person.2.fill")
+                            .font(.subheadline).foregroundStyle(accent)
+                        Text(tr("Reuse the shared recipe, route and meeting point. Each occurrence is a new invitation and requires its own acceptance.",
+                                "Gjenbruk øktinnhold, rute og møtested. Hver økt får en egen invitasjon som må godtas."))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    ATHLTHTrainTogetherSurface {
+                        DatePicker(tr("First workout", "Første økt"), selection: $repeatStart,
+                                   in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                            .disabled(!repeatDrafts.isEmpty || repeatSending)
+                        Picker(tr("Repeat weekly", "Gjenta ukentlig"), selection: $repeatWeeks) {
+                            Text(tr("One workout", "Én økt")).tag(1)
+                            Text(tr("2 weeks", "2 uker")).tag(2)
+                            Text(tr("4 weeks", "4 uker")).tag(4)
+                            Text(tr("8 weeks", "8 uker")).tag(8)
+                        }.disabled(!repeatDrafts.isEmpty || repeatSending)
+                        ForEach(repeatDrafts.isEmpty ? Self.repeatDates(start: repeatStart, count: repeatWeeks) : repeatDrafts.compactMap(\.scheduledStart), id: \.self) { date in
+                            Label(date.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
+                                .font(.subheadline)
+                        }
+                        Text(tr("Pace negotiations and check-ins start fresh each time.", "Tempoforslag, godkjenninger og innsjekking starter på nytt for hver økt."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if !repeatDrafts.isEmpty {
+                        Text("\(repeatSentCount)/\(repeatDrafts.count) " + tr("invitations sent", "invitasjoner sendt"))
+                            .font(.subheadline.monospacedDigit()).foregroundStyle(accent)
+                    }
+                    if let repeatError { Text(repeatError).font(.caption).foregroundStyle(.red) }
+                    Button {
+                        Task { await sendRepeatWorkouts(workout, draft: draft) }
+                    } label: {
+                        HStack {
+                            if repeatSending { ProgressView().tint(.white) }
+                            Text(repeatDrafts.isEmpty ? tr("Create and send invitations", "Opprett og send invitasjoner")
+                                 : tr("Continue sending", "Fortsett å sende"))
+                        }.frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent).tint(accent)
+                    .disabled(repeatSending || (repeatDrafts.isEmpty && repeatStart <= Date()))
+                }.padding(16)
+            }
+            .background(ATHLTHTrainTogetherDesign.canvas.ignoresSafeArea())
+            .navigationTitle(tr("Train together again", "Tren sammen igjen"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("Close", "Lukk")) { showingRepeatWorkout = false }
+                        .disabled(repeatSending)
+                }
+            }
+        }.interactiveDismissDisabled(repeatSending)
+    }
+
+    static func repeatDates(start: Date, count: Int, calendar: Calendar = .current) -> [Date] {
+        (0..<min(max(count, 1), 8)).compactMap {
+            calendar.date(byAdding: .weekOfYear, value: $0, to: start)
+        }
+    }
+
+    @MainActor private func sendRepeatWorkouts(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) async {
+        let owner = session.profile.userID
+        guard !repeatSending, session.signedIn, owner == draft.ownerID,
+              matchingSession?.resolvedWorkoutPhase == .completed,
+              SupabaseEnvironment.client.auth.currentUser?.id == owner,
+              social.trainingPartners.contains(where: { $0.userID == draft.partnerID }),
+              workout.trainTogetherMode != nil else { return }
+        if repeatDrafts.isEmpty {
+            guard repeatStart > Date() else { return }
+            repeatDrafts = Self.repeatDates(start: repeatStart, count: repeatWeeks).map { date in
+                var copy = session.independentScheduledWorkout(from: workout, on: date)
+                copy.trainTogetherMode = workout.trainTogetherMode
+                copy.invitedPartnerID = draft.partnerID
+                copy.allowInviteeExercises = workout.allowInviteeExercises
+                copy.meetingPoint = workout.meetingPoint
+                return copy
+            }
+            repeatSentCount = 0
+        }
+        repeatSending = true
+        repeatError = nil
+        defer { repeatSending = false }
+        do {
+            let conversation = try await messaging.openConversation(with: draft.partnerID)
+            while repeatSentCount < repeatDrafts.count {
+                try Task.checkCancellation()
+                guard session.signedIn, session.profile.userID == owner,
+                      SupabaseEnvironment.client.auth.currentUser?.id == owner else { throw CancellationError() }
+                let copy = repeatDrafts[repeatSentCount]
+                // Keep a stable source ID across a retry. The draft RPC is idempotent.
+                let creator = TrainTogetherLiveDraftStore()
+                try await creator.create(workout: copy, partnerID: draft.partnerID,
+                    isCollaborative: draft.isCollaborative, isPhysical: draft.isPhysical)
+                let attachment = try MessageShareDraft(kind: .workout, title: copy.title,
+                    subtitle: tr("Invitation to train", "Invitasjon til økt"),
+                    snapshot: TrainTogetherLiveDraftStore.invitationSnapshot(copy),
+                    sourceObjectID: copy.id, sourceOwnerID: owner, shareVersion: 2,
+                    requiresMutualFollow: true)
+                // A previous send may have succeeded even if the view lost
+                // its response. Reconcile the exact source before retrying.
+                await messaging.refreshConversation(conversation)
+                let alreadySent = messaging.messages(in: conversation).contains {
+                    $0.senderID == owner && $0.recipientID == draft.partnerID &&
+                    $0.sourceObjectID == copy.id && $0.shareVersion == 2 && $0.deletedAt == nil
+                }
+                if !alreadySent {
+                    guard await messaging.send(to: draft.partnerID, conversationID: conversation,
+                        body: tr("Workout invitation: ", "Treningsinvitasjon: ") + copy.title,
+                        attachment: attachment) else {
+                        repeatError = messaging.errorMessage ?? tr("Could not send the invitation. Retry to continue.", "Kunne ikke sende invitasjonen. Prøv igjen for å fortsette.")
+                        return
+                    }
+                }
+                guard session.signedIn, session.profile.userID == owner else { throw CancellationError() }
+                session.addStandalonePlannedSession(copy)
+                repeatSentCount += 1
+            }
+            repeatDrafts = []
+            repeatSentCount = 0
+            showingRepeatWorkout = false
+        } catch is CancellationError {
+            return
+        } catch { repeatError = error.localizedDescription }
     }
 
     private struct RoomPresence: Decodable, Equatable {
