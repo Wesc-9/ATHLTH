@@ -2708,9 +2708,16 @@ struct AroundYouExploreView: View {
         } else {
             percentages = route.surfacePercentages
         }
+        let known = ATHLTHRouteDetailsPolicy.cleanedSurfaces(percentages ?? [:])
+        let mapped = known.isEmpty
+            ? ATHLTHRouteDetailsPolicy.kartverketSurface(for: route, candidates: publicTrailDiscovery.trails)
+            : nil
+        let publishedSummary = published?.source == "kartverket_turrutebasen"
+            ? ATHLTHRouteDetailsPolicy.kartverketSurfaceLabel(published?.surfaceSummary)
+            : published?.surfaceSummary
         return ATHLTHExploreRouteMapPolicy.surfaceLabel(
             percentages: percentages,
-            publishedSummary: published?.surfaceSummary
+            publishedSummary: mapped.map { $0 + " · Kartverket" } ?? publishedSummary
         )
     }
 
