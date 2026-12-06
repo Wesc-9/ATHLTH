@@ -4018,13 +4018,13 @@ struct WorkoutInviteLaunchSheet: View {
                            draft.workout?.meetingPoint == meeting,
                            ATHLTHMeetingCheckInPolicy.validPoint(meeting),
                            let user = social.currentUserID, user == draft.partnerID,
-                           resolvedSession.status == .active, resolvedSession.coordinatedStartAt == nil {
+                           resolvedSession.status == .active {
                             ATHLTHSharedWorkoutCheckInCard(sourceID: draft.sourceWorkoutID,
-                                revision: draft.revision, meeting: meeting, userID: user,
+                                revision: draft.meetingCheckInRevision, meeting: meeting, userID: user,
                                 participants: social.workoutParticipants.filter {
                                     $0.sessionID == invite.session.id && $0.state != .declined
                                 }.map { ($0.userID, $0.displayNameSnapshot) })
-                                .id("\(draft.sourceWorkoutID.uuidString)-\(draft.revision)")
+                                .id("\(draft.sourceWorkoutID.uuidString)-\(draft.meetingCheckInRevision)")
                         }
 
                         lobbyStatusCard

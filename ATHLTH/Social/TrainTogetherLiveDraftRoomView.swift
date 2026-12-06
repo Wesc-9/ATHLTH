@@ -13,6 +13,9 @@ struct TrainTogetherLiveDraft: Decodable, Identifiable, Equatable {
     let participationMode: String
     let workoutSnapshot: String
     let revision: Int
+    // Optional until the new backend schema is deployed.
+    var checkInRevision: Int? = nil
+    var meetingCheckInRevision: Int { checkInRevision ?? revision }
     let ownerApprovedRevision: Int?
     let partnerApprovedRevision: Int?
     var cancelledAt: Date? = nil
@@ -40,6 +43,7 @@ struct TrainTogetherLiveDraft: Decodable, Identifiable, Equatable {
         case participationMode = "participation_mode"
         case workoutSnapshot = "workout_snapshot"
         case revision
+        case checkInRevision = "checkin_revision"
         case ownerApprovedRevision = "owner_approved_revision"
         case partnerApprovedRevision = "partner_approved_revision"
         case cancelledAt = "cancelled_at"
@@ -587,17 +591,20 @@ struct TrainTogetherLiveDraftRoomView: View {
                         if draft.isPhysical, draft.cancelledAt == nil,
                            !live.isWithdrawn(sourceWorkoutID),
                            matchingSession?.resolvedWorkoutPhase != .completed,
-                           matchingSession?.coordinatedStartAt == nil,
                            let meeting = workout.meetingPoint,
                            ATHLTHMeetingCheckInPolicy.validPoint(meeting),
                            session.signedIn,
                            isOwner || partnerAccepted(draft) {
                             ATHLTHSharedWorkoutCheckInCard(
-                                sourceID: sourceWorkoutID, revision: draft.revision,
+                                sourceID: sourceWorkoutID, revision: draft.meetingCheckInRevision,
                                 meeting: meeting, userID: session.profile.userID,
-                                participants: [draft.ownerID, draft.partnerID].map { ($0, name($0)) }
+                                participants: [draft.ownerID, draft.partnerID].map { ($0, name($0)) },
+                                canCheckIn: !(social.workoutParticipants + social.activeWorkoutParticipants).contains {
+                                    $0.sessionID == matchingSession?.id && $0.userID == session.profile.userID &&
+                                    ($0.workoutStartedAt != nil || $0.workoutFinishedAt != nil)
+                                }
                             )
-                            .id("\(sourceWorkoutID.uuidString)-\(draft.revision)-\(session.profile.userID.uuidString)")
+                            .id("\(sourceWorkoutID.uuidString)-\(draft.meetingCheckInRevision)-\(session.profile.userID.uuidString)")
                         }
                         if let active = matchingSession, active.coordinatedStartAt != nil || active.resolvedWorkoutPhase == .completed {
                             liveOverview(draft, active: active)
@@ -2307,6 +2314,7 @@ struct ATHLTHSharedWorkoutCheckInCard: View {
     let meeting: PlannedWorkoutMeetingPoint
     let userID: UUID
     let participants: [(UUID, String)]
+    var canCheckIn = true
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -2354,7 +2362,7 @@ struct ATHLTHSharedWorkoutCheckInCard: View {
                 }.frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
-            .disabled(working || checkedIn.contains(userID) || !authenticated || !loaded)
+            .disabled(working || checkedIn.contains(userID) || !authenticated || !loaded || !canCheckIn)
             if let message {
                 Text(message).font(.caption).foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
             }
@@ -2387,7 +2395,7 @@ struct ATHLTHSharedWorkoutCheckInCard: View {
     }
 
     @MainActor private func checkIn() async {
-        guard authenticated, !working, loaded, !checkedIn.contains(userID) else { return }
+        guard authenticated, canCheckIn, !working, loaded, !checkedIn.contains(userID) else { return }
         working = true
         message = nil
         defer { working = false }

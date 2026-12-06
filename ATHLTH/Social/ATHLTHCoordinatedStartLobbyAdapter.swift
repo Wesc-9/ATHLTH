@@ -156,10 +156,10 @@ struct TrainTogetherCreatorLobbyView: View {
                            let user = social.currentUserID, user == draft.ownerID,
                            !hasStarted, ATHLTHMeetingCheckInPolicy.validPoint(meeting) {
                             ATHLTHSharedWorkoutCheckInCard(sourceID: draft.sourceWorkoutID,
-                                revision: draft.revision, meeting: meeting, userID: user,
+                                revision: draft.meetingCheckInRevision, meeting: meeting, userID: user,
                                 participants: participants.filter { $0.state != .declined }
                                     .map { ($0.userID, $0.displayNameSnapshot) })
-                                .id("\(draft.sourceWorkoutID.uuidString)-\(draft.revision)")
+                                .id("\(draft.sourceWorkoutID.uuidString)-\(draft.meetingCheckInRevision)")
                         }
                     }
             }
