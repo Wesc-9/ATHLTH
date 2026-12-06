@@ -1,3 +1,4 @@
+import Charts
 import MapKit
 import PhotosUI
 import SwiftUI
@@ -375,6 +376,7 @@ struct WorkoutHistoryDetailView: View {
     @State private var pulseExpanded = false
     @State private var pulseLoaded = false
     @State private var pulseZones: [Double] = []
+    @State private var pulseChartPoints: [ATHLTHRunningHeartRatePoint] = []
     @State private var replayRequested = false
     @State private var replayLoaded = false
     @State private var showingReview = false
@@ -574,11 +576,20 @@ struct WorkoutHistoryDetailView: View {
             DisclosureGroup(isExpanded: $pulseExpanded) {
                 if !pulseLoaded {
                     ProgressView().frame(maxWidth: .infinity).padding()
-                } else if pulseZones.isEmpty {
+                } else if pulseZones.isEmpty && pulseChartPoints.isEmpty {
                     Text(ATHLTHLocalization.choose(english: "No recorded heart rate timeline", norwegian: "Ingen registrert pulstidslinje"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
+                    if !pulseChartPoints.isEmpty {
+                        Chart(pulseChartPoints.indices, id: \.self) { index in
+                            PointMark(x: .value("Time", pulseChartPoints[index].date), y: .value("BPM", pulseChartPoints[index].bpm))
+                                .foregroundStyle(ATHLTHTheme.accent)
+                                .symbolSize(8)
+                        }
+                        .frame(height: 140)
+                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Recorded heart rate", norwegian: "Registrert puls"))
+                    }
                     let total = pulseZones.reduce(0, +)
                     ForEach(pulseZones.indices, id: \.self) { index in
                         VStack(alignment: .leading, spacing: 5) {
@@ -609,6 +620,9 @@ struct WorkoutHistoryDetailView: View {
             )
             let seconds = ATHLTHRunningHeartRateAnalysis.zoneDurations(points, maximumBPM: maximum).map(\.seconds)
             guard !Task.isCancelled else { return }
+            pulseChartPoints = ATHLTHRunningHeartRateAnalysis.chartPoints(
+                ATHLTHRunningHeartRateAnalysis.validPoints(points, from: workout.startDate, through: workout.endDate)
+            )
             pulseZones = seconds.reduce(0, +) > 0 ? seconds : []
             pulseLoaded = true
         }
