@@ -383,6 +383,8 @@ struct ExerciseLibraryView: View {
     let selectionTitle: String?
     let selectedExerciseCounts: [UUID: Int]
     let onSelect: ((ExerciseLibraryEntry) -> Void)?
+    let onSelectCompound: (([WorkoutTemplateBlock]) -> Void)?
+    let compoundInsertionPhase: WorkoutPhaseKind
     let allowsEquipmentScan: Bool
     // Optional Studio presentation hook; the existing picker and phone
     // continue to use the normal detail navigation.
@@ -460,6 +462,8 @@ struct ExerciseLibraryView: View {
         selectedExerciseCounts: [UUID: Int] = [:],
         allowsEquipmentScan: Bool = false,
         onInspect: ((ExerciseLibraryEntry) -> Void)? = nil,
+        compoundInsertionPhase: WorkoutPhaseKind = .main,
+        onSelectCompound: (([WorkoutTemplateBlock]) -> Void)? = nil,
         onSelect: ((ExerciseLibraryEntry) -> Void)? = nil
     ) {
         self.source = source
@@ -467,6 +471,8 @@ struct ExerciseLibraryView: View {
         self.selectionTitle = selectionTitle
         self.selectedExerciseCounts = selectedExerciseCounts
         self.onSelect = onSelect
+        self.onSelectCompound = onSelectCompound
+        self.compoundInsertionPhase = compoundInsertionPhase
         self.allowsEquipmentScan = allowsEquipmentScan
         self.onInspect = onInspect
         // Callers may still pass legacy detailed muscle names. Keep the
@@ -545,7 +551,7 @@ struct ExerciseLibraryView: View {
     }
 
     private func refreshCompoundRecords() {
-        guard onSelect == nil else { return }
+        guard onSelect == nil || onSelectCompound != nil else { return }
         let saved = ATHLTHWorkoutMainSectionLibrary.explicitExercises(userID: session.profile.userID)
         let savedIDs = Set(saved.map(\.id))
         if savedMainSectionIDs != savedIDs { savedMainSectionIDs = savedIDs }
@@ -568,7 +574,8 @@ struct ExerciseLibraryView: View {
 
     private func browseRows() -> [ATHLTHExerciseBrowseRow] {
         let single = displayedResults.map { ATHLTHExerciseBrowseRow.single($0, library.localizedExerciseName($0)) }
-        guard onSelect == nil, !scannerResultsActive, selectedSection != .marketplace,
+        guard onSelect == nil || onSelectCompound != nil else { return single }
+        guard !scannerResultsActive, selectedSection != .marketplace,
               selectedBodyPart == "All", selectedEquipment == "All" else { return single }
         let clean = ATHLTHWorkoutLibraryExerciseIndex.normalize(query)
         let compound = compoundRecords.filter { item in
@@ -587,7 +594,7 @@ struct ExerciseLibraryView: View {
         let activity = ATHLTHExerciseBrowseActivity.compound(item)
         return VStack(alignment: .leading, spacing: 0) {
             NavigationLink {
-                ATHLTHCompoundExerciseDetailView(exercise: item)
+                ATHLTHCompoundExerciseDetailView(exercise: item, insertionPhase: compoundInsertionPhase, onSelect: onSelectCompound)
             } label: {
                 if displayMode == .grid {
                     VStack(alignment: .leading, spacing: 7) {
@@ -1190,7 +1197,7 @@ struct ExerciseLibraryView: View {
                         async let exercises: Void = library.refresh(force: true)
                         async let saved: Void = favorites.refresh()
                         _ = await (exercises, saved)
-                        if onSelect == nil { await workoutCatalog.refresh(); refreshCompoundRecords() }
+                        if onSelect == nil || onSelectCompound != nil { await workoutCatalog.refresh(); refreshCompoundRecords() }
                     }
                     .overlay(
                         alignment: .trailing
@@ -1381,7 +1388,7 @@ struct ExerciseLibraryView: View {
             if query != normalized { query = normalized }
         }
         .task {
-            if onSelect == nil { await workoutCatalog.refresh() }
+            if onSelect == nil || onSelectCompound != nil { await workoutCatalog.refresh() }
             recents.refresh()
             async let exerciseRefresh: Void = library.refresh()
             async let favoriteRefresh: Void = favorites.refresh()
