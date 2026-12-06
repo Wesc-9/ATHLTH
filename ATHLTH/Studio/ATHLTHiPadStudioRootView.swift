@@ -178,6 +178,8 @@ struct ATHLTHiPadStudioRootView: View {
     @State private var homeScrollRequest = 0
     @State private var communityTab: ATHLTHCommunityMainTab = .overview
     @State private var selectedWorkout: WorkoutSummary?
+    @State private var recordedSummaryDestination: WorkoutSummary?
+    @State private var pendingRecordedSummary: WorkoutSummary?
     @State private var inspectedWeekDate: Date?
     @State private var showingWorkoutDetail = false
     @State private var pendingWeekTrainLaunch = false
@@ -329,6 +331,11 @@ struct ATHLTHiPadStudioRootView: View {
         .sheet(isPresented: $showingWorkoutDetail, onDismiss: {
             inspectedWeekDate = nil
             selectedWorkout = nil
+            if let workout = pendingRecordedSummary {
+                pendingRecordedSummary = nil
+                recordedSummaryDestination = workout
+                return
+            }
             // Launch a selected workout only after the detail sheet has
             // fully dismissed, avoiding competing modal presentations.
             if pendingWeekTrainLaunch {
@@ -778,6 +785,14 @@ struct ATHLTHiPadStudioRootView: View {
                                 (selection == .overview || selection == .train ? "" : selection.label))
                     )
                     .navigationBarTitleDisplayMode(.inline)
+                    .navigationDestination(isPresented: Binding(
+                        get: { recordedSummaryDestination != nil },
+                        set: { if !$0 { recordedSummaryDestination = nil } }
+                    )) {
+                        if let workout = recordedSummaryDestination {
+                            WorkoutHistoryDetailView(workout: workout)
+                        }
+                    }
                     // Keep the Overview scroll edge clean: a visible bar
                     // previously rendered as an empty translucent title tile.
                     .toolbarBackground(canvas, for: .navigationBar)
@@ -1542,6 +1557,8 @@ struct ATHLTHiPadStudioRootView: View {
         showingWorkoutDetail = false
         inspectedWeekDate = nil
         selectedWorkout = nil
+        recordedSummaryDestination = nil
+        pendingRecordedSummary = nil
         pendingWeekTrainLaunch = false
         pendingWeekStandaloneWorkout = nil
         pendingWeekPlanOverview = nil
@@ -1943,8 +1960,8 @@ struct ATHLTHiPadStudioRootView: View {
     }
 
     private func inspectRecordedFromWeek(_ workout: WorkoutSummary) {
-        // The detail sheet remains open; back returns to the selected day.
-        selectedWorkout = workout
+        pendingRecordedSummary = workout
+        showingWorkoutDetail = false
     }
 
     private func studioCalendarPlanOverview(_ item: ATHLTHStudioSchedule.Occurrence) -> some View {
@@ -2011,8 +2028,7 @@ struct ATHLTHiPadStudioRootView: View {
 
     private func inspect(_ workout: WorkoutSummary) {
         inspectedWeekDate = nil
-        selectedWorkout = workout
-        showingWorkoutDetail = true
+        recordedSummaryDestination = workout
     }
 }
 
