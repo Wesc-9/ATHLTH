@@ -87,7 +87,50 @@ enum ATHLTHRouteDetailsPolicy {
 
     /// Turrutebasen's classifications describe documented surface types,
     /// not the percentage coverage of a complete assembled route.
+    static func kartverketSurfacePercentages(_ raw: String?) -> [String: Int] {
+        func category(_ value: String) -> ATHLTHRouteSurface? {
+            switch value {
+            case "1", "asfalt/betong", "asfalt", "betong": return .asphalt
+            case "2", "grus", "grusdekke": return .gravel
+            case "3", "naturlig grunn": return .trail
+            default: return nil
+            }
+        }
+        let parts = (raw ?? "").lowercased().split(separator: ";")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var values: [String: Int] = [:]
+        var categories = Set<String>()
+        var containsShare = false
+        for part in parts {
+            let words = part.split(separator: " ")
+            if let last = words.last, last.hasSuffix("%"),
+               let percent = Int(last.dropLast()) {
+                containsShare = true
+                if let surface = category(words.dropLast().joined(separator: " ")) {
+                    values[surface.rawValue, default: 0] += min(100, max(0, percent))
+                }
+            } else if let surface = category(part) {
+                categories.insert(surface.rawValue)
+            }
+        }
+        if containsShare { return cleanedSurfaces(values) }
+        if categories.count == 1, let only = categories.first { return [only: 100] }
+        return [:] // Legacy mixed labels contain no measured proportions.
+    }
+
+    static func compactSurfaceLabel(_ percentages: [String: Int]) -> String? {
+        let values = cleanedSurfaces(percentages)
+        let sorted = ATHLTHRouteSurface.allCases.filter { (values[$0.rawValue] ?? 0) > 0 }
+            .sorted {
+                let a = values[$0.rawValue] ?? 0, b = values[$1.rawValue] ?? 0
+                return a == b ? $0.rawValue < $1.rawValue : a > b
+            }
+        return sorted.isEmpty ? nil : sorted.map(\.title).joined(separator: " / ")
+    }
+
     static func kartverketSurfaceLabel(_ raw: String?) -> String? {
+        let percentages = kartverketSurfacePercentages(raw)
+        if (raw ?? "").contains("%"), let label = compactSurfaceLabel(percentages) { return label }
         let values = (raw ?? "").lowercased().split(separator: ";")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         let labels = values.compactMap { value -> String? in
@@ -110,9 +153,13 @@ enum ATHLTHRouteDetailsPolicy {
     /// match only a near-identical cached Kartverket route, in both
     /// directions. No private GPS coordinates are transmitted by this lookup.
     static func kartverketSurface(for route: TrainingRoute, candidates: [PublicTrailRecord]) -> String? {
+        kartverketSurfaceLabel(kartverketSurfaceRaw(for: route, candidates: candidates))
+    }
+
+    static func kartverketSurfaceRaw(for route: TrainingRoute, candidates: [PublicTrailRecord]) -> String? {
         let source = candidates.filter { $0.source == "kartverket_turrutebasen" }
         if let exact = source.first(where: { $0.id == route.id || $0.id == route.sharedSourceRouteID }) {
-            return kartverketSurfaceLabel(exact.surfaceSummary)
+            return exact.surfaceSummary
         }
         guard route.distanceKilometers > 0, route.coordinates.count >= 2,
               let start = ordered(route).first?.coordinate,
@@ -153,7 +200,7 @@ enum ATHLTHRouteDetailsPolicy {
             return follows(points, other) && follows(other, points)
         }
         guard matching.count == 1, let match = matching.first else { return nil }
-        return kartverketSurfaceLabel(match.surfaceSummary)
+        return match.surfaceSummary
     }
 
     static func unclassifiedPercent(_ values: [String: Int]) -> Int {
