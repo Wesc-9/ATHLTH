@@ -4965,28 +4965,13 @@ private struct ExploreFacilityDetailView: View {
     let toggleFavorite: () -> Void
     @Binding var equipment: [String: ExploreEquipmentStatus]
     @State private var showEquipment = false
-    @State private var customEquipment = ""
 
-    private static let standardEquipment = [
-        "Manualer", "Vektstang", "Vektskiver", "Knebøystativ", "Treningsbenk",
-        "Kabelapparat", "Smith-maskin", "Beinpress", "Nedtrekk", "Pull-up-stang",
-        "Kettlebells", "Treningsstrikk", "Tredemølle", "Romaskin", "Spinningsykkel",
-        "Ellipsemaskin", "Trappemaskin", "Treningstau", "Medisinball"
-    ]
-
-    private var equipmentNames: [String] {
-        Set(Self.standardEquipment + Array(equipment.keys)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
-                    Image(systemName: facility.symbol)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(ATHLTHTheme.accentDeep)
-                        .frame(width: 46, height: 46)
-                        .background(ATHLTHTheme.champagneSoft, in: RoundedRectangle(cornerRadius: 14))
+                    ExploreFacilityBrandIcon(facility: facility)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(facility.name).font(.title2.weight(.semibold))
                         Text(facility.category.title).font(.caption).foregroundStyle(.secondary)
@@ -5023,7 +5008,7 @@ private struct ExploreFacilityDetailView: View {
                         showApplePlaceDetails = true
                     } label: {
                         HStack {
-                            Label("Åpningstider", systemImage: "clock")
+                            Label("Åpningstider i Apple Kart", systemImage: "clock")
                             Spacer()
                             Image(systemName: "chevron.right")
                                 .font(.caption.weight(.semibold))
@@ -5051,43 +5036,32 @@ private struct ExploreFacilityDetailView: View {
                    let url = URL(string: "tel:" + phone.filter { $0.isNumber || $0 == "+" }) {
                     Link(destination: url) { Label(phone, systemImage: "phone") }
                 }
-                if facility.item.identifier != nil {
-                    DisclosureGroup(isExpanded: $showEquipment) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Dine private opplysninger. Ukjent betyr ikke at utstyret mangler.")
-                                .font(.caption).foregroundStyle(.secondary)
-                            ForEach(equipmentNames, id: \.self) { name in
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(name).font(.subheadline)
-                                    Picker(name, selection: Binding(
-                                        get: { equipment[name] ?? .unknown },
-                                        set: { status in
-                                            if status == .unknown { equipment.removeValue(forKey: name) }
-                                            else { equipment[name] = status }
-                                        }
-                                    )) {
-                                        ForEach(ExploreEquipmentStatus.allCases) { Text($0.title).tag($0) }
-                                    }.pickerStyle(.segmented)
-                                }
-                            }
-                            HStack {
-                                TextField("Annet utstyr", text: $customEquipment)
-                                    .textFieldStyle(.roundedBorder)
-                                Button("Legg til") {
-                                    let name = String(customEquipment.trimmingCharacters(in: .whitespacesAndNewlines).prefix(100))
-                                    guard !name.isEmpty, equipment.count < 200 else { return }
-                                    if !equipmentNames.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
-                                        equipment[name] = .available
-                                    }
-                                    customEquipment = ""
-                                }
-                            }
-                        }.padding(.vertical, 8)
+                if let placeID = facility.item.identifier?.rawValue {
+                    Button {
+                        showEquipment = true
                     } label: {
-                        Label("Treningsutstyr (\(equipment.values.filter { $0 == .available }.count) tilgjengelig)", systemImage: "dumbbell")
-                            .font(.subheadline.weight(.medium))
+                        HStack(spacing: 10) {
+                            Image(systemName: "dumbbell")
+                                .foregroundStyle(ATHLTHTheme.accentDeep)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Treningsutstyr").font(.subheadline.weight(.medium))
+                                Text("Se utstyr og bidra med endringer")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .foregroundStyle(ATHLTHTheme.primaryText)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
-                    .tint(ATHLTHTheme.accentDeep)
+                    .buttonStyle(.plain)
+                    .sheet(isPresented: $showEquipment) {
+                        ExploreCommunityEquipmentView(placeID: placeID, placeName: facility.name, personalEquipment: $equipment)
+                            .presentationDetents([.large])
+                            .presentationDragIndicator(.visible)
+                    }
                 }
                 Button {
                     facility.item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
@@ -5099,6 +5073,220 @@ private struct ExploreFacilityDetailView: View {
             .padding(.top, 10)
         }
         .scrollBounceBehavior(.basedOnSize)
+    }
+}
+
+/// Logos are fetched only for the selected detail card, never for map pins.
+/// Explicit source registry avoids arbitrary website scraping or bulk downloads.
+@MainActor
+private struct ExploreFacilityBrandIcon: View {
+    let facility: ExploreFacilityPin
+    @State private var logo: UIImage?
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 24
+        cache.totalCostLimit = 2_000_000
+        return cache
+    }()
+
+    private var logoURL: URL? {
+        let name = facility.name.lowercased()
+        let host = facility.item.url?.host?.lowercased() ?? ""
+        guard facility.category == .gym, name.hasPrefix("feel24") || host == "feel24.no" || host.hasSuffix(".feel24.no") else { return nil }
+        // Official Feel24 website's logo image; no bundled brand assets.
+        return URL(string: "https://cdn.sanity.io/images/3rghyqle/production/f9ed7d3f2e99e4295a7776596f5beb0b637db23e-500x134.png?w=220&auto=format")
+    }
+
+    var body: some View {
+        Group {
+            if let logo {
+                Image(uiImage: logo).resizable().scaledToFit().padding(5)
+            } else {
+                Image(systemName: facility.symbol)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(ATHLTHTheme.accentDeep)
+            }
+        }
+        .frame(width: logo == nil ? 46 : 78, height: 46)
+        .background(ATHLTHTheme.champagneSoft, in: RoundedRectangle(cornerRadius: 14))
+        .task(id: logoURL) {
+            logo = nil
+            guard let url = logoURL else { return }
+            let key = url.absoluteString as NSString
+            if let cached = Self.cache.object(forKey: key) { logo = cached; return }
+            do {
+                var request = URLRequest(url: url)
+                request.timeoutInterval = 8
+                let (bytes, response) = try await URLSession.shared.bytes(for: request)
+                guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+                      http.mimeType?.hasPrefix("image/") == true else { return }
+                var data = Data()
+                for try await byte in bytes {
+                    guard !Task.isCancelled, data.count < 262_144 else { return }
+                    data.append(byte)
+                }
+                guard !Task.isCancelled, let image = UIImage(data: data),
+                      image.size.width <= 1024, image.size.height <= 1024 else { return }
+                Self.cache.setObject(image, forKey: key, cost: Int(image.size.width * image.size.height * image.scale * image.scale * 4))
+                logo = image
+            } catch { /* Keep the ordinary ATHLTH symbol on failure. */ }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct ExploreCommunityEquipmentRow: Decodable {
+    let equipment_key: String
+    let community_status: String
+    let my_status: String
+}
+
+private struct ExploreEquipmentSummaryRequest: Encodable {
+    let p_place_id: String
+}
+
+private struct ExploreEquipmentVoteRequest: Encodable {
+    let p_place_id: String
+    let p_equipment_key: String
+    let p_status: String
+}
+
+private struct ExploreCommunityEquipmentView: View {
+    @Environment(\.dismiss) private var dismiss
+    let placeID: String
+    let placeName: String
+    @Binding var personalEquipment: [String: ExploreEquipmentStatus]
+    @State private var rows: [String: ExploreCommunityEquipmentRow] = [:]
+    @State private var search = ""
+    @State private var showOnlyAvailable = false
+    @State private var isLoading = true
+    @State private var submitting: String?
+    @State private var message: String?
+
+    private static let equipment = [
+        "Manualer", "Vektstang", "Vektskiver", "Knebøystativ", "Treningsbenk",
+        "Kabelapparat", "Smith-maskin", "Beinpress", "Nedtrekk", "Pull-up-stang",
+        "Kettlebells", "Treningsstrikk", "Tredemølle", "Romaskin", "Spinningsykkel",
+        "Ellipsemaskin", "Trappemaskin", "Treningstau", "Medisinball"
+    ]
+
+    private var visibleNames: [String] {
+        Self.equipment.filter { name in
+            (search.isEmpty || name.localizedCaseInsensitiveContains(search)) &&
+            (!showOnlyAvailable || rows[name.lowercased()]?.community_status == "available")
+        }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(placeName).font(.headline)
+                    Text("Nyere tilbakemeldinger avgjør automatisk hva som vises. Bidra bare med utstyr du selv har sjekket.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Toggle("Vis kun tilgjengelig", isOn: $showOnlyAvailable)
+                    if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+                    if isLoading { ProgressView("Henter treningsutstyr") }
+                }
+                Section("Treningsutstyr") {
+                    ForEach(visibleNames, id: \.self) { name in
+                        equipmentRow(name)
+                    }
+                    if visibleNames.isEmpty && !isLoading {
+                        Text("Ingen treff").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .searchable(text: $search, prompt: "Søk etter utstyr")
+            .navigationTitle("Treningsutstyr")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Lukk") { dismiss() }
+                }
+            }
+            .task(id: placeID) { await refresh() }
+            .refreshable { await refresh() }
+        }
+    }
+
+    private func equipmentRow(_ name: String) -> some View {
+        let key = name.lowercased()
+        let row = rows[key]
+        let status = row?.community_status ?? "unknown"
+        let myStatus = row?.my_status ?? "unknown"
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(name).font(.subheadline.weight(.medium))
+                Spacer()
+                if status == "available" {
+                    Text("Tilgjengelig").font(.caption.weight(.medium)).foregroundStyle(.green)
+                } else if status == "unavailable" {
+                    Text("Ikke tilgjengelig").font(.caption).foregroundStyle(.secondary)
+                } else if !isLoading {
+                    Text("Ingen opplysninger").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                ForEach(ExploreEquipmentStatus.allCases) { vote in
+                    Button {
+                        Task { await submit(name: name, vote: vote) }
+                    } label: {
+                        Text(vote.title)
+                            .font(.caption.weight(.medium))
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .background(myStatus == vote.rawValue ? ATHLTHTheme.champagneSoft : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                            .foregroundStyle(myStatus == vote.rawValue ? ATHLTHTheme.accentDeep : ATHLTHTheme.primaryText)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(submitting != nil || isLoading)
+                    .accessibilityLabel("\(name): \(vote.title)")
+                    .accessibilityAddTraits(myStatus == vote.rawValue ? .isSelected : [])
+                }
+            }
+            if submitting == key { ProgressView().controlSize(.small) }
+        }.padding(.vertical, 3)
+    }
+
+    @MainActor
+    private func refresh() async {
+        let client = SupabaseEnvironment.client
+        guard let account = client.auth.currentUser?.id else {
+            isLoading = false
+            message = "Logg inn for å se og bidra med treningsutstyr."
+            return
+        }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let result: [ExploreCommunityEquipmentRow] = try await client.rpc(
+                "explore_equipment_summary", params: ExploreEquipmentSummaryRequest(p_place_id: placeID)
+            ).execute().value
+            guard !Task.isCancelled, client.auth.currentUser?.id == account else { return }
+            rows = Dictionary(uniqueKeysWithValues: result.map { ($0.equipment_key, $0) })
+            message = nil
+        } catch {
+            if !Task.isCancelled { message = "Kunne ikke hente utstyret. Dra ned for å prøve igjen." }
+        }
+    }
+
+    @MainActor
+    private func submit(name: String, vote: ExploreEquipmentStatus) async {
+        let client = SupabaseEnvironment.client
+        guard submitting == nil, let account = client.auth.currentUser?.id else { return }
+        submitting = name.lowercased()
+        defer { submitting = nil }
+        do {
+            try await client.rpc("submit_explore_equipment_vote", params: ExploreEquipmentVoteRequest(
+                p_place_id: placeID, p_equipment_key: name.lowercased(), p_status: vote.rawValue
+            )).execute()
+            guard !Task.isCancelled, client.auth.currentUser?.id == account else { return }
+            if vote == .unknown { personalEquipment.removeValue(forKey: name) }
+            else { personalEquipment[name] = vote }
+            await refresh()
+        } catch {
+            if !Task.isCancelled { message = "Endringen ble ikke sendt. Vent litt og prøv igjen." }
+        }
     }
 }
 
