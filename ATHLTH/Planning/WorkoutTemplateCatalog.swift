@@ -1237,6 +1237,7 @@ struct WorkoutTemplateLibraryView: View {
         let sort: String
         let initialCategory: String?
         let activityScope: String
+        let favoritesOnly: Bool
         let favoriteIDs: Set<String>
     }
 
@@ -1836,10 +1837,11 @@ struct WorkoutTemplateLibraryView: View {
             sort: selectedDiscoverySort.rawValue,
             initialCategory: initialCategory?.rawValue,
             activityScope: activityScope.rawValue,
+            favoritesOnly: effectiveFavoritesOnly,
             favoriteIDs: effectiveFavoritesOnly ? Set(favorites.favorites.filter { $0.itemType == .workout }.map(\.itemID)) : []
         )
-        // Favorites are mutable outside this view. Recalculate while that
-        // filter is active; otherwise source data + all predicates are keyed.
+        // Favorite IDs and the active favorite filter are part of the key;
+        // even an empty favorite tab cannot reuse the public results.
         if let cached = catalogResultsCache.lookup(key) {
             return cached
         }
@@ -2093,9 +2095,10 @@ struct WorkoutTemplateLibraryView: View {
                                 selectedWorkoutLevel = "all"
                                 selectedExerciseName = nil
                                 selectedDiscoverySort = .alphabetical
-                                favoritesOnly = false
-                                mineOnly = false
-                                strengthSource = .athlth
+                                if effectiveScope == nil {
+                                    favoritesOnly = false
+                                    mineOnly = false
+                                }
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(ATHLTHTheme.accentDeep)
@@ -2119,9 +2122,7 @@ struct WorkoutTemplateLibraryView: View {
                             Group {
                                 if let onSelectPlanned {
                                 Button {
-                                    // The card already previews this workout;
-                                    // open one personal-target sheet, not two
-                                    // stacked preview/target presentations.
+                                    // Resolve targets only for the selected recipe.
                                     chooseCatalogForPlan(entry)
                                 } label: {
                                     catalogTile(entry)
