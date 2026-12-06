@@ -3228,13 +3228,6 @@ struct CustomExerciseEditorView: View {
     @State private var isImportingVideo = false
     @State private var didSaveExercise = false
     @State private var studioError: String?
-    @State private var aiPrompt = ""
-    @State private var aiVideoBrief = ""
-    @State private var isGeneratingAIDraft = false
-    @State private var hasAIDraft = false
-    @State private var aiErrorMessage: String?
-    private let aiDraftService = ATHLTHAIExerciseDraftService()
-
     private var equipmentSuggestions: [String] {
         ATHLTHExerciseEquipmentSuggestions.suggestions(
             for: equipmentQuery,
@@ -3976,29 +3969,6 @@ struct CustomExerciseEditorView: View {
                         Text(studioError)
                             .font(.caption)
                             .foregroundStyle(.red)
-                    }
-
-                    if !aiVideoBrief.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label(
-                                ATHLTHLocalization.choose(
-                                    english: "Suggested video storyboard",
-                                    norwegian: "Forslag til demonstrasjonsvideo"
-                                ),
-                                systemImage: "video"
-                            )
-                            .font(.subheadline.weight(.semibold))
-
-                            Text(aiVideoBrief)
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(12)
-                        .background(
-                            ATHLTHPlanDesign.selectedSurface,
-                            in: RoundedRectangle(cornerRadius: 14)
-                        )
                     }
 
                     TextField(
