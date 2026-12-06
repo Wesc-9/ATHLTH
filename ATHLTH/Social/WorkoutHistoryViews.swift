@@ -622,8 +622,23 @@ struct WorkoutHistoryDetailView: View {
                         if recordsLoaded {
                             LazyVStack(alignment: .leading, spacing: 8) {
                                 ForEach(summaryRecords, id: \.id) { record in
-                                    Label(record.exerciseName, systemImage: "rosette")
-                                        .font(.subheadline)
+                                    HStack(alignment: .top, spacing: 10) {
+                                        Image(systemName: "rosette")
+                                            .foregroundStyle(ATHLTHTheme.accent)
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(record.exerciseName)
+                                                .font(.subheadline.weight(.semibold))
+                                            Text(record.value)
+                                                .font(.headline)
+                                                .foregroundStyle(ATHLTHTheme.accent)
+                                            if !record.previousValue.isEmpty {
+                                                Text(ATHLTHLocalization.choose(english: "Previously", norwegian: "Tidligere") + ": " + record.previousValue)
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
                                 }
                             }
                         } else {
