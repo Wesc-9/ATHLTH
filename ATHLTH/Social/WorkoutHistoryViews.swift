@@ -356,6 +356,24 @@ struct WorkoutHistoryRow: View {
     }
 }
 
+// Bounded, process-local cache of derived personal records only.
+@MainActor
+private enum ATHLTHSummaryRecordCache {
+    struct Key: Hashable {
+        let userID: UUID
+        let workoutID: UUID
+        let historyCount: Int
+    }
+    private static var values: [Key: [StrengthWorkoutPersonalRecord]] = [:]
+    static func value(for key: Key) -> [StrengthWorkoutPersonalRecord]? {
+        values[key]
+    }
+    static func insert(_ records: [StrengthWorkoutPersonalRecord], for key: Key) {
+        if values.count >= 16 { values.removeAll(keepingCapacity: true) }
+        values[key] = records
+    }
+}
+
 struct WorkoutHistoryDetailView: View {
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var settings: AppSettingsStore
@@ -660,7 +678,17 @@ struct WorkoutHistoryDetailView: View {
                     if let log = strengthWorkoutStore.workoutHistory.first(where: {
                         $0.isFinished && ($0.id == workout.id || $0.healthMetrics.healthKitWorkoutUUID == workout.id)
                     }) {
-                        summaryRecords = strengthWorkoutStore.workoutPersonalRecords(for: log)
+                        let key = ATHLTHSummaryRecordCache.Key(
+                            userID: session.profile.userID,
+                            workoutID: workout.id,
+                            historyCount: strengthWorkoutStore.workoutHistory.count
+                        )
+                        if let cached = ATHLTHSummaryRecordCache.value(for: key) {
+                            summaryRecords = cached
+                        } else {
+                            summaryRecords = strengthWorkoutStore.workoutPersonalRecords(for: log)
+                            ATHLTHSummaryRecordCache.insert(summaryRecords, for: key)
+                        }
                     }
                     recordsLoaded = true
                 }
