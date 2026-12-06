@@ -7832,7 +7832,12 @@ struct WorkoutTemplateBuilderView: View {
                 NavigationStack {
                     ExerciseLibraryView(
                         source: nil,
-                        selectionTitle: configuringStrengthFormat ? (pendingNewGroupKind?.title ?? tr("Add Exercise", "Legg til øvelse")) : tr("Add Exercise", "Legg til øvelse")
+                        selectionTitle: configuringStrengthFormat ? (pendingNewGroupKind?.title ?? tr("Add Exercise", "Legg til øvelse")) : tr("Add Exercise", "Legg til øvelse"),
+                        compoundInsertionPhase: selectedPhase,
+                        onSelectCompound: configuringStrengthFormat || exerciseTargetGroupID != nil ? nil : { selected in
+                            appendRunningExerciseBlocks(ATHLTHIntervalRecipeEditing.forEditing(selected))
+                            showingExercisePicker = false
+                        }
                     ) { entry in
                         // Explicitly choosing an exercise switches away from
                         // an isolated free-strength block; it never leaves a
