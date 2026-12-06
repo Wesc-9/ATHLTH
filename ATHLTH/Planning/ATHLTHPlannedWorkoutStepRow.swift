@@ -192,7 +192,10 @@ struct ATHLTHPlannedWorkoutStepRow: View {
             .onChanged { value in
                 guard abs(value.translation.width) >
                       abs(value.translation.height) * 1.35 else { return }
-                horizontalDrag = min(0, value.translation.width)
+                let offset = min(0, value.translation.width)
+                if abs(offset - horizontalDrag) >= 1 {
+                    horizontalDrag = offset
+                }
             }
             .onEnded { value in
                 let delete = Self.shouldDeleteSwipe(
@@ -200,8 +203,10 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                     vertical: value.translation.height,
                     rowWidth: measuredRowWidth
                 )
-                withAnimation(.easeOut(duration: 0.16)) {
-                    horizontalDrag = 0
+                if horizontalDrag != 0 {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        horizontalDrag = 0
+                    }
                 }
                 if delete {
                     onDelete()
@@ -322,10 +327,12 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                             }
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
-                            Text(zoneSummary)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
-                                .frame(minWidth: 26)
+                            if zoneSummary != "–" {
+                                Text(zoneSummary)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
+                                    .frame(minWidth: 26)
+                            }
                             }
                         }
                         .padding(.leading, 9)
