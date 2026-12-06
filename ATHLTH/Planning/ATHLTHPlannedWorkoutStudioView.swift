@@ -1287,7 +1287,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                         }
                         Divider()
                     }
-                    if kind.canInsertRoundPause {
+                    if kind == .superset {
                         Menu(ATHLTHLocalization.choose(
                             english: "Station transition", norwegian: "Pause ved øvelsesbytte"
                         )) {
@@ -1342,7 +1342,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             }
 
             if !collapsed {
-                if kind.canInsertRoundPause {
+                if kind == .superset {
                     Label(ATHLTHLocalization.choose(
                         english: "Between stations: \(transition) s",
                         norwegian: "Mellom stasjoner: \(transition) sek"
