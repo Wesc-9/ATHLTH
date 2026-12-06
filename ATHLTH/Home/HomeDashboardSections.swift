@@ -3321,6 +3321,9 @@ private struct HomeWeeklyProgressDaySheet: View {
     @State private var selectedPlanTracking: PlannedSession?
     @State private var pendingStandaloneTracking: PlannedSession?
     @State private var selectedStandaloneTracking: PlannedSession?
+    @State private var pendingCalendarEdit: PlannedSession?
+    @State private var selectedCalendarEdit: PlannedSession?
+    @State private var calendarEditDate = Date()
     @State private var movingPlanWorkout: PlannedSession?
     @State private var editingWorkoutTime: PlannedSession?
     @State private var editedWorkoutClock = Date()
@@ -3566,7 +3569,8 @@ private struct HomeWeeklyProgressDaySheet: View {
         let invitation = invitationPresentation(suggestion)
         let planTracking = planTrackingPresentation(invitation)
         let standaloneTracking = standaloneTrackingPresentation(planTracking)
-        let move = movePresentation(standaloneTracking)
+        let editing = calendarEditPresentation(standaloneTracking)
+        let move = movePresentation(editing)
         let time = timePresentation(move)
         let cancellation = cancellationPresentation(time)
         let planned = plannedWorkoutPresentation(cancellation)
@@ -3903,6 +3907,91 @@ private struct HomeWeeklyProgressDaySheet: View {
         )
     }
 
+    private func calendarEditPresentation(_ content: AnyView) -> AnyView {
+        AnyView(
+            content.fullScreenCover(item: $selectedCalendarEdit) { workout in
+                calendarWorkoutEditor(workout)
+            }
+        )
+    }
+
+    private func calendarWorkoutEditor(_ workout: PlannedSession) -> some View {
+        let recipe = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+        let extras = ATHLTHWorkoutPlannerExtras(
+            gearIDs: workout.gearIDs,
+            spotifyPlaylist: workout.spotifyPlaylist,
+            spotifyAutoplayOnStart: workout.spotifyAutoplayOnStart,
+            spotifyIntervalTrack: workout.spotifyIntervalTrack,
+            audioCoachConfiguration: workout.audioCoachConfiguration,
+            routeAlertConfiguration: workout.routeAlertConfiguration,
+            ghostTargetDurationSeconds: workout.ghostTargetDurationSeconds,
+            ghostUpdates: workout.ghostUpdates,
+            intervalGhostConfiguration: recipe.compactMap(\.intervalGhostConfiguration).first
+        )
+        return WorkoutTemplateBuilderView(
+            initialTitle: workout.title,
+            initialBlocks: recipe,
+            initialRouteID: workout.routeID,
+            initialDurationOverrideMinutes: workout.durationMinutes,
+            initialExtras: extras,
+            draftContext: "calendar-edit.\(session.profile.userID.uuidString).\(workout.id.uuidString)",
+            sourceTemplateID: workout.workoutTemplateID,
+            plannedDate: workout.scheduledStart ?? selection.date,
+            initialActivity: ATHLTHPlannedWorkoutType.from(workout),
+            initialStudioAdvanced: recipe.contains(where: { $0.groupKind != nil || $0.individualSetTargets != nil }),
+            onScheduledTimeChanged: { calendarEditDate = $0 },
+            onAddStandalone: { edited in
+                saveCalendarEdit(edited, original: workout)
+            },
+            saveButtonTitle: ATHLTHLocalization.choose(
+                english: "Save changes", norwegian: "Lagre endringer"
+            )
+        )
+    }
+
+    private func currentCalendarEditRecord(_ workout: PlannedSession) -> PlannedSession? {
+        if let planID = HomeWeeklyProgressCalendar.containingPlanID(for: workout, in: plan) {
+            return session.trainingPlan(withID: planID)?.weeks.flatMap(\.days)
+                .flatMap(\.sessions).first(where: { $0.id == workout.id })
+        }
+        return session.standalonePlannedSessions.first(where: { $0.id == workout.id })
+    }
+
+    private func saveCalendarEdit(_ edited: PlannedSession, original: PlannedSession) -> Bool {
+        guard let live = currentCalendarEditRecord(original),
+              canModifyPlannedWorkout(live),
+              !canResumeCalendarWorkout(live),
+              live == original else { return false }
+
+        // Update the persisted identity, not the newly constructed builder
+        // snapshot. Keep invitation metadata, reminders, notes and alerts.
+        var updated = live
+        updated.title = edited.title
+        updated.kind = edited.kind
+        updated.workoutCategory = edited.workoutCategory
+        updated.durationMinutes = edited.durationMinutes
+        updated.routeID = edited.routeID
+        updated.scheduledStart = calendarEditDate
+        updated.workoutBlocks = edited.workoutBlocks
+        updated.exercises = edited.exercises
+        updated.runningWorkout = nil
+        updated.runningWorkouts = nil
+        updated.gearIDs = edited.gearIDs
+        updated.spotifyPlaylist = edited.spotifyPlaylist
+        updated.spotifyAutoplayOnStart = edited.spotifyAutoplayOnStart
+        updated.spotifyIntervalTrack = edited.spotifyIntervalTrack
+        updated.audioCoachConfiguration = edited.audioCoachConfiguration
+        updated.routeAlertConfiguration = edited.routeAlertConfiguration
+        updated.ghostTargetDurationSeconds = edited.ghostTargetDurationSeconds
+        updated.ghostUpdates = edited.ghostUpdates
+        if let planID = HomeWeeklyProgressCalendar.containingPlanID(for: live, in: plan) {
+            session.updateSession(updated, inPlan: planID)
+        } else {
+            session.updateStandalonePlannedSession(updated)
+        }
+        return currentCalendarEditRecord(updated) == updated
+    }
+
     private func movePresentation(_ content: AnyView) -> AnyView {
         AnyView(
             content
@@ -3989,6 +4078,8 @@ private struct HomeWeeklyProgressDaySheet: View {
                 pendingPlanTracking = nil
                 selectedStandaloneTracking = pendingStandaloneTracking
                 pendingStandaloneTracking = nil
+                selectedCalendarEdit = pendingCalendarEdit
+                pendingCalendarEdit = nil
             }) { workout in
                 let isPlanWorkout = HomeWeeklyProgressCalendar.containingPlanID(
                     for: workout, in: plan
@@ -4034,7 +4125,7 @@ private struct HomeWeeklyProgressDaySheet: View {
                         onResumeStandaloneWorkout?(workout)
                     } : nil,
                     onEdit: canModifyPlannedWorkout(workout)
-                        ? { openWorkoutDetailsAfterSheet(workout) } : nil,
+                        ? { openCalendarWorkoutEditor(workout) } : nil,
                     onCancel: canModifyPlannedWorkout(workout)
                         ? {
                             _ = session.cancelPlannedWorkout(
@@ -4929,6 +5020,19 @@ private struct HomeWeeklyProgressDaySheet: View {
         return session.standalonePlannedSessions.contains { $0.id == workout.id }
     }
 
+    private func openCalendarWorkoutEditor(_ workout: PlannedSession) {
+        guard let live = currentCalendarEditRecord(workout),
+              canModifyPlannedWorkout(live),
+              !canResumeCalendarWorkout(live) else { return }
+        calendarEditDate = live.scheduledStart ?? selection.date
+        if selectedPlannedWorkout != nil {
+            pendingCalendarEdit = live
+            selectedPlannedWorkout = nil
+        } else {
+            selectedCalendarEdit = live
+        }
+    }
+
     private func openWorkoutDetailsAfterSheet(_ workout: PlannedSession) {
         let isPlan = HomeWeeklyProgressCalendar.containingPlanID(
             for: workout, in: plan
@@ -5154,7 +5258,7 @@ private struct HomeWeeklyProgressDaySheet: View {
                 Menu {
                     if canModifyPlannedWorkout(workout) {
                         Button {
-                            openWorkoutDetailsAfterSheet(workout)
+                            openCalendarWorkoutEditor(workout)
                         } label: {
                             Label(ATHLTHLocalization.choose(
                                 english: "Edit workout",
