@@ -427,6 +427,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var cancellingLobby = false
     @State private var soloDevice: WorkoutCaptureDevice = .iPhone
     @State private var confirmingSolo = false
+    @State private var confirmingEarlySharedStart = false
     @State private var convertingToSolo = false
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     @StateObject private var live = TrainTogetherLiveDraftStore()
@@ -819,6 +820,16 @@ struct TrainTogetherLiveDraftRoomView: View {
             }
             Button(tr("Keep workout", "Behold økten"), role: .cancel) {}
         }
+        .confirmationDialog(tr("Start now and keep the invitation?", "Starte nå og beholde invitasjonen?"),
+            isPresented: $confirmingEarlySharedStart, titleVisibility: .visible) {
+            Button(tr("Open start", "Gå til start")) {
+                Task { await openOwnerReady(allowPendingPartner: true) }
+            }
+            Button(tr("Cancel", "Avbryt"), role: .cancel) {}
+        } message: {
+            Text(tr("You approve the displayed workout. Your partner can accept, approve and join while you train. A pending date or pace proposal must first be resolved.",
+                    "Du godkjenner økten som vises. Den andre kan godta, godkjenne og bli med mens du trener. Et uavklart dato- eller tempoforslag må først avklares."))
+        }
         .confirmationDialog(tr("Train on your own?", "Trene alene?"), isPresented: $confirmingSolo, titleVisibility: .visible) {
             Button(tr("Start alone", "Start alene")) {
                 Task { await convertAndLaunchSolo() }
@@ -942,6 +953,18 @@ struct TrainTogetherLiveDraftRoomView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
+            }
+            if let draft = live.draft, !draft.bothApproved, draft.proposedStart == nil,
+               paceLoaded, paceGate.permitsCoordinatedStart {
+                Button {
+                    confirmingEarlySharedStart = true
+                } label: {
+                    Label(tr("Start now · keep invitation", "Start nå · behold invitasjon"), systemImage: "person.2.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent).tint(accent)
+                .disabled(openingReady || convertingToSolo || cancellingLobby || live.isWorking)
             }
             Menu {
                 Button("iPhone", systemImage: "iphone") { soloDevice = .iPhone; confirmingSolo = true }
@@ -1428,7 +1451,9 @@ struct TrainTogetherLiveDraftRoomView: View {
             } else if !isOwner, let invite = matchingInvite,
                       !people.contains(where: { $0.sessionID == active.id && $0.userID == session.profile.userID && ($0.workoutStartedAt != nil || $0.workoutFinishedAt != nil) }) {
                 Button { Task { await openGuestLobby() } } label: {
-                    Label(tr("Open training lobby", "Åpne treningslobby"), systemImage: "person.2.fill")
+                    Label(draft.partnerApproved
+                          ? tr("Join workout", "Bli med på økten")
+                          : tr("Review workout before joining", "Godkjenn økten før du blir med"), systemImage: "person.2.fill")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }.buttonStyle(.borderedProminent).tint(accent)
                 .disabled(joiningGuestLobby || invite.participant.state == .declined || !partnerAccepted(draft))
@@ -1808,7 +1833,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                     in: RoundedRectangle(cornerRadius: 13))
                 }
                 .buttonStyle(.plain)
-                .disabled(mineApproved || live.isWorking)
+                .disabled(mineApproved || live.isWorking || (!isOwner && !partnerAccepted(draft)))
             }
             Text(tr("Editing resets both approvals.", "Endringer nullstiller begge godkjenningene."))
                 .font(.caption).foregroundStyle(.secondary)
@@ -1821,6 +1846,11 @@ struct TrainTogetherLiveDraftRoomView: View {
               session.profile.userID == draft.partnerID,
               partnerAccepted(draft), let invite = matchingInvite,
               invite.participant.state != .declined else { return }
+        if !draft.partnerApproved {
+            selectedTab = .approvals
+            roomDataError = tr("Approve the exact workout before joining.", "Godkjenn den avtalte økten før du blir med.")
+            return
+        }
         joiningGuestLobby = true
         defer { joiningGuestLobby = false }
         let user = session.profile.userID
@@ -1840,7 +1870,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         guestLobbyInvite = accepted
     }
 
-    @MainActor private func openOwnerReady() async {
+    @MainActor private func openOwnerReady(allowPendingPartner: Bool = false) async {
         guard !openingReady, !convertingToSolo, !cancellingLobby, isOwner else { return }
         if let current = social.coordinatedLobbySessionID {
             if current == matchingSession?.id { social.presentCoordinatedLobby() }
@@ -1855,7 +1885,11 @@ struct TrainTogetherLiveDraftRoomView: View {
             roomDataError = paceGate.detail
             return
         }
-        guard let draft = live.draft, draft.bothApproved, draft.cancelledAt == nil,
+        if allowPendingPartner, let current = live.draft, !current.ownerApproved {
+            await live.approve(basedOn: current.revision)
+        }
+        guard let draft = live.draft, draft.ownerApproved,
+              (draft.bothApproved || allowPendingPartner), draft.cancelledAt == nil,
               draft.proposedStart == nil, live.errorMessage == nil, isOwner,
               var approved = live.workout,
               let local = session.standalonePlannedSessions.first(where: {
@@ -1876,7 +1910,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             invitePayload: SocialWorkoutInvitePayload(workout: approved,
                 route: lobbyRoute(approved.routeID),
                 participationMode: draft.isPhysical ? .physical : .remote,
-                maxParticipants: 2, startIndependently: false),
+                maxParticipants: 2, startIndependently: allowPendingPartner),
             creatorCaptureDevice: .iPhone
         )
         guard started, let joinedID = social.currentJoinedWorkoutSessionID else {

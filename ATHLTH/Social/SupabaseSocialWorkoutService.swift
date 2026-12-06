@@ -19,7 +19,9 @@ extension SupabaseSocialService {
                 .select().eq("source_workout_id", value: payload.workout.id).limit(1).execute().value
             if let draft = drafts.first {
                 guard draft.ownerID == currentUserID, draft.partnerID == partner.userID,
-                      draft.bothApproved else { throw SocialServiceError.notAuthenticated }
+                      draft.ownerApproved, draft.cancelledAt == nil, draft.proposedStart == nil,
+                      draft.bothApproved || payload.startIndependently == true
+                else { throw SocialServiceError.notAuthenticated }
                 let params = OpenApprovedSharedLobbyParams(source: payload.workout.id, payload: payload,
                     creatorName: creatorName, creatorUsername: creatorUsername,
                     partnerID: partner.userID, partnerName: partner.resolvedName, partnerUsername: partner.username)

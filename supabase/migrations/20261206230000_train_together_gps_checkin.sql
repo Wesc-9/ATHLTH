@@ -140,7 +140,8 @@ begin
      or v_draft.cancelled_at is not null
      or v_draft.proposed_start is not null
      or v_draft.owner_approved_revision is distinct from v_draft.revision
-     or v_draft.partner_approved_revision is distinct from v_draft.revision then
+     or (v_draft.partner_approved_revision is distinct from v_draft.revision
+         and coalesce(new.invite_payload->>'startIndependently','false') <> 'true') then
     raise exception 'Both partners must approve the current workout before start';
   end if;
 
@@ -178,3 +179,89 @@ $$;
 revoke all on function private.guard_train_together_live_draft_start()
  from public, anon, authenticated;
 
+
+-- Explicit independent start may open a draft with the owner's approval only.
+create or replace function public.open_approved_shared_workout_lobby(
+ p_source uuid, p_payload jsonb, p_creator_name text, p_creator_username text,
+ p_partner_id uuid, p_partner_name text, p_partner_username text
+) returns uuid language plpgsql security invoker set search_path='' as $$
+declare
+ d public.social_workout_draft_lobbies%rowtype;
+ snapshot jsonb;
+ result_id uuid;
+ caller uuid := auth.uid();
+begin
+ if caller is null then raise exception 'Sign in required' using errcode='42501'; end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_source::text, 73951));
+ select * into d from public.social_workout_draft_lobbies where source_workout_id=p_source;
+ if not found or d.owner_id is distinct from caller or d.partner_id is distinct from p_partner_id
+   or d.cancelled_at is not null or d.proposed_start is not null
+   or d.owner_approved_revision is distinct from d.revision
+   or (d.partner_approved_revision is distinct from d.revision
+       and coalesce(p_payload->>'startIndependently','false') <> 'true')
+   or public.social_workout_pace_gate(p_source) <> 'ready'
+ then raise exception 'Approved shared workout unavailable' using errcode='42501'; end if;
+ snapshot := d.workout_snapshot::jsonb;
+ if (snapshot->>'id')::uuid is distinct from p_source
+   or (p_payload #>> '{workout,id}')::uuid is distinct from p_source
+   or p_payload->>'participationMode' is distinct from d.participation_mode
+   or snapshot->>'title' is null or snapshot->>'kind' is null
+ then raise exception 'Invalid shared workout payload'; end if;
+ -- A member may have opened this lobby on another device in the meantime.
+ select s.id into result_id from public.social_workout_sessions s
+ where s.creator_id=caller and s.status='active'
+   and (s.invite_payload #>> '{workout,id}')::uuid=p_source
+ order by s.created_at desc limit 1;
+ if result_id is not null then return result_id; end if;
+ result_id := gen_random_uuid();
+ insert into public.social_workout_sessions(id,creator_id,title,workout_kind,status,started_at,invite_payload)
+ values(result_id,caller,snapshot->>'title',snapshot->>'kind','active',now(),
+   p_payload || jsonb_build_object('workout',snapshot,'participationMode',d.participation_mode,
+                                 'maxParticipants',2,'startIndependently',coalesce(p_payload->>'startIndependently','false') = 'true'));
+ insert into public.social_workout_participants(session_id,user_id,invited_by,state,display_name_snapshot,username_snapshot,responded_at)
+ values(result_id,caller,caller,'creator',p_creator_name,p_creator_username,now()),
+       (result_id,d.partner_id,caller,'invited',p_partner_name,p_partner_username,null);
+ return result_id;
+end;
+$$;
+revoke all on function public.open_approved_shared_workout_lobby(uuid,jsonb,text,text,uuid,text,text) from public,anon,authenticated;
+grant execute on function public.open_approved_shared_workout_lobby(uuid,jsonb,text,text,uuid,text,text) to authenticated;
+
+-- An independent host start is NOT permission for an unapproved guest to record.
+-- Preserve all existing participant identity, readiness and start triggers.
+create function private.guard_shared_guest_recipe_ready()
+returns trigger language plpgsql security definer set search_path='' as $guest$
+declare d public.social_workout_draft_lobbies%rowtype; s public.social_workout_sessions%rowtype;
+begin
+  if not ((new.ready_at is not null and new.ready_at is distinct from old.ready_at)
+       or (new.workout_started_at is not null and new.workout_started_at is distinct from old.workout_started_at)) then
+    return new;
+  end if;
+  select * into s from public.social_workout_sessions where id=new.session_id;
+  if not found or new.user_id=s.creator_id or coalesce(s.invite_payload->>'startIndependently','false') <> 'true'
+     or not pg_input_is_valid(coalesce(s.invite_payload #>> '{workout,id}',''), 'uuid') then return new; end if;
+  select * into d from public.social_workout_draft_lobbies
+    where source_workout_id=(s.invite_payload #>> '{workout,id}')::uuid for share;
+  if not found then return new; end if;
+  if auth.uid() is distinct from new.user_id or d.partner_id is distinct from new.user_id
+     or d.cancelled_at is not null or d.proposed_start is not null
+     or d.owner_approved_revision is distinct from d.revision
+     or d.partner_approved_revision is distinct from d.revision
+     or new.state <> 'accepted'
+     or (s.invite_payload->'workout') - 'gearIDs' - 'spotifyPlaylist' - 'spotifyAutoplayOnStart'
+          is distinct from (d.workout_snapshot::jsonb) - 'gearIDs' - 'spotifyPlaylist' - 'spotifyAutoplayOnStart'
+     or (select case when pg_input_is_valid(m.attachment_payload,'jsonb')
+            then m.attachment_payload::jsonb ->> 'decision' end
+         from public.direct_messages m
+         where m.attachment_kind='workout' and m.share_version=3
+           and m.source_object_id=d.source_workout_id and m.source_owner_id=d.owner_id
+           and m.sender_id=d.partner_id and m.recipient_id=d.owner_id and m.deleted_at is null
+         order by m.created_at desc,m.id desc limit 1) is distinct from 'accepted'
+  then raise exception 'Accept and approve the current shared workout before recording' using errcode='42501'; end if;
+  return new;
+end;
+$guest$;
+revoke all on function private.guard_shared_guest_recipe_ready() from public, anon, authenticated;
+create trigger guard_shared_guest_recipe_ready
+before update of ready_at, workout_started_at on public.social_workout_participants
+for each row execute function private.guard_shared_guest_recipe_ready();
