@@ -4953,6 +4953,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var hoveredGroupMemberID: UUID?
     @State private var exerciseTargetGroupID: UUID?
     @State private var pendingNewGroupKind: WorkoutBlockGroupKind?
+    @State private var circuitPickerRounds = 3
     @State private var collapsedGroupIDs: Set<UUID> = []
     @State private var showingDiscardConfirmation = false
     // Wait for the confirmation sheet to close before dismissing its editor.
@@ -7853,6 +7854,11 @@ struct WorkoutTemplateBuilderView: View {
                 persistWorkoutDraft()
             }) {
                 NavigationStack {
+                    if let groupID = exerciseTargetGroupID,
+                       pendingNewGroupKind == .circuit ||
+                        blocks.contains(where: { $0.groupID == groupID && $0.groupKind == .circuit }) {
+                        circuitExercisePicker(groupID: groupID)
+                    } else {
                     ExerciseLibraryView(
                         source: nil,
                         selectionTitle: configuringStrengthFormat ? (pendingNewGroupKind?.title ?? tr("Add Exercise", "Legg til øvelse")) : tr("Add Exercise", "Legg til øvelse")
@@ -7885,6 +7891,7 @@ struct WorkoutTemplateBuilderView: View {
                                 showingExercisePicker = false
                             }
                         }
+                    }
                     }
                 }
                 .presentationSizing(wideLibraryPickerSizing)
@@ -7919,6 +7926,193 @@ struct WorkoutTemplateBuilderView: View {
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(24)
             })
+    }
+
+    /// Keep one library session open while adding multiple circuit stations.
+    /// The footer reads and updates the actual group rather than a second
+    /// temporary recipe, so the planner and live engine share the same rounds.
+    private func circuitExercisePicker(groupID: UUID) -> some View {
+        let members = blocks.filter { $0.groupID == groupID }
+        let stations = members.filter { !$0.isRestOrActiveRecovery }
+        let counts = Dictionary(grouping: stations.compactMap(\.exerciseID), by: { $0 })
+            .mapValues { $0.count }
+        return ExerciseLibraryView(
+            source: nil,
+            selectionTitle: WorkoutBlockGroupKind.circuit.title,
+            selectedExerciseCounts: counts
+        ) { entry in
+            pendingNewGroupKind = .circuit
+            addExerciseBlock(entry, toGroup: groupID)
+            studioActionSetSupersetRounds(groupID, circuitPickerRounds)
+            studioVisiblePhases.insert(selectedPhase)
+            persistWorkoutDraft()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            circuitPickerFooter(groupID: groupID, members: members, stations: stations)
+        }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(tr("Close", "Lukk")) { finishCircuitPicker() }
+            }
+        }
+    }
+
+    private func finishCircuitPicker() {
+        configuringStrengthFormat = false
+        pendingNewGroupKind = nil
+        showingExercisePicker = false
+        persistWorkoutDraft()
+    }
+
+    private func circuitPickerFooter(
+        groupID: UUID, members: [WorkoutTemplateBlock], stations: [WorkoutTemplateBlock]
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 10) {
+                Label(
+                    "\(stations.count) " + tr("exercises", "øvelser"),
+                    systemImage: "list.bullet"
+                )
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                Spacer(minLength: 4)
+                Menu {
+                    ForEach(1...20, id: \.self) { count in
+                        Button {
+                            circuitPickerRounds = count
+                            studioActionSetSupersetRounds(groupID, count)
+                            persistWorkoutDraft()
+                        } label: {
+                            if count == circuitPickerRounds {
+                                Label("\(count)", systemImage: "checkmark")
+                            } else {
+                                Text("\(count)")
+                            }
+                        }
+                    }
+                } label: {
+                    Label(
+                        "\(circuitPickerRounds) " + tr("rounds", "runder"),
+                        systemImage: "repeat"
+                    )
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .frame(minHeight: 44)
+                }
+                .accessibilityLabel(tr("Change rounds", "Endre antall runder"))
+                .accessibilityIdentifier("circuit-picker-rounds")
+            }
+
+            if stations.isEmpty {
+                Text(tr("Tap + to add stations", "Trykk + for å legge til øvelser"))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(Array(stations.enumerated()), id: \.element.editorDragID) { offset, station in
+                            HStack(spacing: 5) {
+                                Text("\(offset + 1)")
+                                    .font(.caption2.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                Text(station.title)
+                                    .font(.caption.weight(.medium))
+                                    .lineLimit(1)
+                                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                                Button {
+                                    removeCircuitPickerStation(station.editorDragID, groupID: groupID)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.subheadline)
+                                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                        .frame(width: 30, height: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(tr("Remove ", "Fjern ") + station.title)
+                            }
+                            .padding(.leading, 10)
+                            .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
+                }
+                .accessibilityIdentifier("circuit-picker-selected-stations")
+            }
+
+            HStack(spacing: 12) {
+                if !stations.isEmpty {
+                    Menu {
+                        ForEach([0, 15, 30, 45, 60, 90, 120, 180], id: \.self) { seconds in
+                            Button {
+                                setCircuitPickerPause(seconds, groupID: groupID)
+                            } label: {
+                                Text(seconds == 0 ? tr("No rest", "Ingen pause") : "\(seconds) s")
+                            }
+                        }
+                    } label: {
+                        Label(
+                            members.last(where: { $0.isRestOrActiveRecovery })?.durationSeconds.map {
+                                tr("Rest ", "Pause ") + "\(Int($0)) s"
+                            } ?? tr("No round rest", "Ingen rundepause"),
+                            systemImage: "timer"
+                        )
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .frame(minHeight: 44)
+                    }
+                    .accessibilityLabel(tr("Rest between rounds", "Pause mellom rundene"))
+                    .accessibilityIdentifier("circuit-picker-rest")
+                }
+                Spacer(minLength: 4)
+                Button {
+                    finishCircuitPicker()
+                } label: {
+                    Text(tr("Done", "Ferdig"))
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minWidth: 90, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(ATHLTHTheme.accentDeep)
+                .accessibilityIdentifier("circuit-picker-done")
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(ATHLTHPlanDesign.canvas)
+        .overlay(alignment: .top) {
+            ATHLTHPlanDesign.outline.frame(height: 1)
+        }
+    }
+
+    private func removeCircuitPickerStation(_ stationID: UUID, groupID: UUID) {
+        blocks.removeAll { $0.groupID == groupID && $0.editorDragID == stationID }
+        if !blocks.contains(where: { $0.groupID == groupID && !$0.isRestOrActiveRecovery }) {
+            blocks.removeAll { $0.groupID == groupID }
+            pendingNewGroupKind = .circuit
+        }
+        expandedBlockIndex = nil
+        resequence()
+        persistWorkoutDraft()
+    }
+
+    private func setCircuitPickerPause(_ seconds: Int, groupID: UUID) {
+        guard blocks.contains(where: { $0.groupID == groupID && !$0.isRestOrActiveRecovery })
+        else { return }
+        if let index = blocks.lastIndex(where: { $0.groupID == groupID && $0.isRestOrActiveRecovery }) {
+            if seconds == 0 {
+                blocks.remove(at: index)
+                expandedBlockIndex = nil
+                resequence()
+            } else {
+                blocks[index].durationSeconds = Double(seconds)
+            }
+        } else if seconds > 0 {
+            addRestBlock(toGroup: groupID)
+            if let index = blocks.lastIndex(where: { $0.groupID == groupID && $0.isRestOrActiveRecovery }) {
+                blocks[index].durationSeconds = Double(seconds)
+            }
+        }
+        persistWorkoutDraft()
     }
 
     // The step editor is created only when a step is selected. Erasing its
@@ -11305,6 +11499,11 @@ struct WorkoutTemplateBuilderView: View {
     private func openExercisePicker(for groupID: UUID? = nil) {
         exerciseTargetGroupID = groupID
         pendingNewGroupKind = nil
+        if let groupID,
+           let first = blocks.first(where: { $0.groupID == groupID && $0.groupKind == .circuit }) {
+            pendingNewGroupKind = .circuit
+            circuitPickerRounds = min(20, max(1, first.groupRounds ?? 3))
+        }
         // A running workout must never open the strength/equipment catalog.
         if groupID == nil && (initialActivity == .running || initialActivity == .walking) {
             showingRunningExercisePicker = true
@@ -11348,6 +11547,7 @@ struct WorkoutTemplateBuilderView: View {
         guard mayInsertStrengthModes else { return }
         exerciseTargetGroupID = UUID()
         pendingNewGroupKind = .circuit
+        circuitPickerRounds = 3
         showingExercisePicker = true
     }
 
