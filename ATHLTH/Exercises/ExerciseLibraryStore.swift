@@ -847,12 +847,13 @@ final class ExerciseLibraryStore: ObservableObject {
             "traps", "rhomboids", "erector spinae",
             "spinal erectors"].contains(key) ||
             key.contains("latissimus") || key.contains("rhomboid") ||
+            key.contains("quadratus lumborum") ||
             key.contains("trapezius") || key.contains("spinae") {
             return "Back"
         }
         if ["shoulders", "shoulder", "rotator cuff"].contains(key) ||
             key.contains("deltoid") || key.contains("supraspinatus") ||
-            key.contains("infraspinatus") {
+            key.contains("infraspinatus") || key.contains("teres minor") {
             return "Shoulders"
         }
         if key.contains("tricep") || key.contains("anconeus") {
@@ -861,12 +862,12 @@ final class ExerciseLibraryStore: ObservableObject {
         if ["biceps", "brachialis", "brachioradialis",
             "forearms", "forearm", "lower arms", "lower arm"].contains(key) ||
             key.contains("bicep") || key.contains("brachialis") ||
-            key.contains("brachioradialis") {
+            key.contains("brachioradialis") || key.contains("forearm flexor") || key.contains("forearm extensor") {
             return "Biceps"
         }
         if ["core", "waist", "abs", "abdominals",
             "abdominal", "obliques", "oblique"].contains(key) ||
-            key.contains("abdomin") || key.contains("oblique") {
+            key.contains("abdomin") || key.contains("oblique") || key.contains("serratus anterior") {
             return "Core"
         }
         if ["glutes", "glute", "buttocks", "hips",
@@ -895,6 +896,68 @@ final class ExerciseLibraryStore: ObservableObject {
 
     var bodyParts: [String] {
         Self.commonMuscleFilters
+    }
+
+    /// Library-only equipment projection. RepDB omits equipment for many
+    /// bodyweight movements, including some that require a bench or support.
+    /// Do not change saved exercises, execution requirements or source IDs.
+    private static let missingEquipmentOverrides: [String: [String]] = [
+        "back-extension": ["Back Extension Bench"],
+        "bench-decline-plank-hold": ["Flat Bench"],
+        "bench-dips": ["Flat Bench"],
+        "bench-leg-pull-in": ["Flat Bench"],
+        "box-squat": ["Box"],
+        "captains-chair-knee-raise": ["Dip Station"],
+        "captains-chair-leg-raise": ["Dip Station"],
+        "decline-crunch": ["Decline Bench"],
+        "decline-push-up": ["Flat Bench"],
+        "deficit-push-ups": ["Other"],
+        "doorway-chest-stretch": ["Other"],
+        "dragon-flag": ["Other"],
+        "hyperextension-hold-bench": ["Back Extension Bench"],
+        "incline-push-ups": ["Flat Bench"],
+        "step-up-to-balance": ["Step Platform"],
+        "step-ups": ["Step Platform"],
+        "triceps-dip-hold-bench": ["Flat Bench"],
+        "legs-up-the-wall": ["Wall"],
+        "wall-hamstring-stretch": ["Wall"],
+        "wall-push-ups": ["Wall"],
+        "wall-sit": ["Wall"],
+        "supported-single-leg-stand": ["Other"],
+        "supported-shoulderstand": ["Other"]
+    ]
+
+    static func browseEquipment(_ entry: ExerciseLibraryEntry) -> [String] {
+        if !entry.exercise.equipment.isEmpty { return entry.exercise.equipment }
+        guard entry.source == .repDB, let slug = entry.sourceIdentifier else { return [] }
+        return missingEquipmentOverrides[slug] ?? ["Bodyweight"]
+    }
+
+    private static func browseEquipmentKey(_ value: String) -> String {
+        let key = value.lowercased().replacingOccurrences(of: "_", with: " ")
+            .replacingOccurrences(of: "-", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        switch key {
+        case "dumbbell", "dumbbells", "dumbbell pair": return "dumbbell"
+        case "kettlebell", "kettlebells": return "kettlebell"
+        case "barbell", "barbells": return "barbell"
+        case "battle rope", "battle ropes": return "battle rope"
+        case "pull up bar", "pullup bar": return "pull up bar"
+        case "resistance band", "resistance bands": return "resistance band"
+        case "loop band", "mini band": return "loop band"
+        case "bodyweight", "body weight", "no equipment", "none": return "bodyweight"
+        case "plate", "plates", "weight plate": return "plates"
+        case "rowing machine", "rower", "rowerg": return "rower"
+        case "ski erg", "skierg": return "ski erg"
+        case "bosu ball", "balance dome": return "bosu ball"
+        case "stability ball", "exercise ball": return "stability ball"
+        default: return key
+        }
+    }
+
+    var browseEquipmentOptions: [String] {
+        let values = selectableExercises.flatMap(Self.browseEquipment)
+        return Array(Set(values.map(Self.browseEquipmentKey))).sorted()
     }
 
     var equipmentOptions: [String] {
@@ -1090,7 +1153,22 @@ final class ExerciseLibraryStore: ObservableObject {
         let preferred = expandedExerciseMetadata[slug]?.uses ?? reviewedExerciseUses[slug] ?? []
         let allowed = Set(["strength", "hypertrophy", "power", "running", "balance", "coordination", "stability", "mobility", "endurance", "eccentric", "foot", "core"])
         var seen = Set<String>()
-        return (preferred + entry.catalogTrainingUses).filter { allowed.contains($0) && seen.insert($0).inserted }
+        let category = entry.category?.lowercased() ?? ""
+        var defaults: [String] = []
+        if ["strength", "core", "olympic", "powerlifting"].contains(category) {
+            defaults.append("strength")
+        }
+        if ["olympic", "plyometric", "plyometrics"].contains(category) { defaults.append("power") }
+        if ["stretching", "stretch", "mobility", "yoga"].contains(category) { defaults.append("mobility") }
+        if category == "cardio" { defaults.append("endurance") }
+        if ["battle-ropes", "battle-rope-double-slam", "burpees", "mountain-climbers",
+            "rowing-machine", "ski-erg", "athlth:rowing", "athlth:skierg"].contains(identifier) {
+            defaults += ["strength", "endurance"]
+        }
+        if ["heel-flicks", "high-knees", "running", "treadmill-running"].contains(identifier) {
+            defaults.append("running")
+        }
+        return (preferred + entry.catalogTrainingUses + defaults).filter { allowed.contains($0) && seen.insert($0).inserted }
     }
 
     static func localizedExerciseUseCase(_ value: String) -> String {
@@ -1388,9 +1466,9 @@ final class ExerciseLibraryStore: ObservableObject {
                 matchesBodyPart = true
             }
 
-            let matchesEquipment = equipment.map {
-                $0 == "All" ||
-                entry.exercise.equipment.contains($0)
+            let matchesEquipment = equipment.map { selected in
+                selected == "All" ||
+                Self.browseEquipment(entry).contains { Self.browseEquipmentKey($0) == Self.browseEquipmentKey(selected) }
             } ?? true
 
 
@@ -1412,7 +1490,7 @@ final class ExerciseLibraryStore: ObservableObject {
                         entry.exercise.equipment.joined(separator: " "),
                         ATHLTHExerciseNameLocalization.norwegianName(for: entry.name),
                         entry.source == .custom ? "" : (NorwegianExerciseText.name(for: entry.sourceIdentifier) ?? ""),
-                        entry.exercise.equipment
+                        Self.browseEquipment(entry)
                             .map(NorwegianExerciseText.equipment)
                             .joined(separator: " "),
                         Self.searchableNorwegianTerms(
