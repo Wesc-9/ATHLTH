@@ -95,6 +95,11 @@ enum NorwegianExerciseText {
         "bicep curl machine": "Bicepscurlmaskin",
         "biceps curl machine": "Bicepscurlmaskin",
         "bodyweight": "Kroppsvekt",
+        "bosu ball": "Balansepute (BOSU)",
+        "balance dome": "Balansepute (BOSU)",
+        "rowerg": "Romaskin",
+        "sandbag": "Sandsekk",
+        "wall target": "Veggmarkør",
         "body weight": "Kroppsvekt",
         "cable": "Kabelapparat",
         "cable machine": "Kabelapparat",
@@ -188,6 +193,7 @@ enum NorwegianExerciseText {
         case "intermediate": return "Viderekommen"
         case "advanced": return "Avansert"
         case "expert": return "Ekspert"
+        case "all levels", "all level": return "Alle nivåer"
         default: return value
         }
     }
@@ -198,9 +204,11 @@ enum NorwegianExerciseText {
         case "strength": return "Styrke"
         case "stretching", "stretch": return "Tøying"
         case "cardio": return "Kondisjon"
-        case "plyometrics": return "Spenst"
+        case "plyometrics", "plyometric": return "Spenst"
         case "powerlifting": return "Styrkeløft"
-        case "olympic weightlifting": return "Vektløfting"
+        case "olympic weightlifting", "olympic": return "Vektløfting"
+        case "functional": return "Funksjonell trening"
+        case "core": return "Kjernetrening"
         case "mobility": return "Mobilitet"
         case "warm up": return "Oppvarming"
         default: return value
