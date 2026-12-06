@@ -374,6 +374,9 @@ struct WorkoutHistoryDetailView: View {
     @State private var healthDetail = WorkoutDetail()
     @State private var healthDetailLoaded = false
     @State private var replayContext: WorkoutAIInsightContext?
+    @State private var recordsExpanded = false
+    @State private var recordsLoaded = false
+    @State private var summaryRecords: [StrengthWorkoutPersonalRecord] = []
     @State private var muscleMapExpanded = false
     @State private var exercisesExpanded = false
     @State private var expandedStrengthLog: StrengthWorkoutLog?
@@ -407,6 +410,7 @@ struct WorkoutHistoryDetailView: View {
                     strengthDetailsCard
                     hybridCard
                     summaryMuscleCard
+                    summaryRecordsCard
                 }
                 pulseZoneCard
                 if workout.activity == .running || workout.activity == .walking {
@@ -605,6 +609,40 @@ struct WorkoutHistoryDetailView: View {
                     }
                 }
                 .padding(.top, 8)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var summaryRecordsCard: some View {
+        if workout.strengthExerciseCount != nil {
+            if !recordsLoaded || !summaryRecords.isEmpty {
+                ATHLTHUnifiedCard {
+                    DisclosureGroup(isExpanded: $recordsExpanded) {
+                        if recordsLoaded {
+                            LazyVStack(alignment: .leading, spacing: 8) {
+                                ForEach(summaryRecords, id: \.id) { record in
+                                    Label(record.exerciseName, systemImage: "rosette")
+                                        .font(.subheadline)
+                                }
+                            }
+                        } else {
+                            ProgressView()
+                        }
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "Personal records", norwegian: "Personlige rekorder"), systemImage: "trophy")
+                            .font(.headline)
+                    }
+                }
+                .task(id: recordsExpanded) {
+                    guard recordsExpanded, !recordsLoaded else { return }
+                    if let log = strengthWorkoutStore.workoutHistory.first(where: {
+                        $0.isFinished && ($0.id == workout.id || $0.healthMetrics.healthKitWorkoutUUID == workout.id)
+                    }) {
+                        summaryRecords = strengthWorkoutStore.workoutPersonalRecords(for: log)
+                    }
+                    recordsLoaded = true
+                }
             }
         }
     }
