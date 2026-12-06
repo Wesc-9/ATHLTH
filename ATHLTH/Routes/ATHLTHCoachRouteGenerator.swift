@@ -311,7 +311,16 @@ enum ATHLTHCoachRouteGenerator {
                 case .outAndBack: divisor = 2.6
                 case .loop: divisor = 4.25
                 }
-                let idealRadius = max(120, min(22_000, target / divisor))
+                // Cover different feasible lengths rather than repeatedly
+                // aiming at the midpoint of an intentionally flexible range.
+                let seedTarget: Double
+                if let range = brief.distanceRangeMeters {
+                    let fractions = [0.5, 0.25, 0.75, 0.1, 0.9]
+                    seedTarget = range.lowerBound + (range.upperBound - range.lowerBound) * fractions[index % fractions.count]
+                } else {
+                    seedTarget = target
+                }
+                let idealRadius = max(120, min(22_000, seedTarget / divisor))
                 let localRadius = seed.point.map {
                     CLLocation(latitude: start.latitude, longitude: start.longitude)
                         .distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude))
@@ -380,7 +389,7 @@ enum ATHLTHCoachRouteGenerator {
                         let updated = tunedRadius(
                             previousRadius: radius,
                             actualMeters: meters,
-                            targetMeters: target
+                            targetMeters: seedTarget
                         )
                         if abs(updated - radius) < 20 { break }
                         radius = updated

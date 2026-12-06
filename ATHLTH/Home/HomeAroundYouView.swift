@@ -1243,7 +1243,8 @@ struct AroundYouExploreView: View {
             MapReader { proxy in
                 Map(position: $mapPosition) {
                     if locationStore.canShowUserLocation {
-                        if let userCoordinate = locationStore.location?.coordinate,
+                        if selectedRoute == nil,
+                           let userCoordinate = locationStore.location?.coordinate,
                            let avatarURL = session.profile.avatarURL {
                             Annotation(
                                 ATHLTHLocalization.choose(
@@ -2587,9 +2588,14 @@ struct AroundYouExploreView: View {
             Annotation(loop ? "Start og mål" : "Start",
                        coordinate: start, anchor: .center) {
                 HStack(spacing: 4) {
-                    Image(systemName: loop
-                          ? "flag.checkered" : "circle.fill")
-                        .font(.system(size: 9, weight: .bold))
+                    if let departure = selectedDirectionCues.first {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 12, weight: .heavy))
+                            .rotationEffect(.degrees(departure.bearingDegrees - (lastObservedMapCamera?.heading ?? 0)))
+                    } else {
+                        Image(systemName: loop ? "flag.checkered" : "circle.fill")
+                            .font(.system(size: 9, weight: .bold))
+                    }
                     Text(loop ? "S/M" : "S")
                         .font(.system(size: 10, weight: .bold))
                 }
