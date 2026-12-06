@@ -22,6 +22,8 @@ struct ATHLTHCompetitionExercisePicker: View {
     @State private var registering: UUID?
     @State private var registrationTask: Task<Void, Never>?
     @State private var registrationFailed = false
+    @State private var inspectedItem: ATHLTHTournamentExerciseSearchResult?
+    @State private var showingExerciseDetails = false
 
     private var browseStrengthCatalog: Bool {
         templatesOnly == false && allowed.contains(.strength)
@@ -158,13 +160,24 @@ struct ATHLTHCompetitionExercisePicker: View {
                     loading = false
                 }
             }
-            .onDisappear { registrationTask?.cancel() }
-            .alert("Kunne ikke legge til øvelsen", isPresented: $registrationFailed) {
+            .navigationDestination(isPresented: $showingExerciseDetails) {
+                if let item = inspectedItem,
+                   let entry = library.entry(withID: item.id) {
+                    ExerciseDetailView(
+                        entry: entry,
+                        selectionTitle: isSelected(item) ? "Allerede valgt" : "Velg øvelse",
+                        onSelect: { _ in select(item) },
+                        selectionDisabled: !canSelect(item)
+                    )
+                }
+            }
+        }
+        .onDisappear { registrationTask?.cancel() }
+        .alert("Kunne ikke legge til øvelsen", isPresented: $registrationFailed) {
                 Button("OK", role: .cancel) { }
             } message: {
                 Text("Kontroller internettilkoblingen og prøv igjen. Øvelsen må bekreftes av konkurranseserveren.")
             }
-        }
     }
 
     static func supportsCompetitionHold(_ entry: ExerciseLibraryEntry) -> Bool {
@@ -179,10 +192,18 @@ struct ATHLTHCompetitionExercisePicker: View {
         return Self.supportsCompetitionHold(entry)
     }
 
+    private func isSelected(_ item: ATHLTHTournamentExerciseSearchResult) -> Bool {
+        selected.contains(item.id) || added.contains(item.id)
+    }
+
+    private func canSelect(_ item: ATHLTHTournamentExerciseSearchResult) -> Bool {
+        !isSelected(item) && item.hasSupportedMetric &&
+        (!browseStrengthCatalog || item.metric != "time" || canDraftHold(item)) &&
+        registering == nil && selected.union(added).count < selectionLimit
+    }
+
     private func select(_ item: ATHLTHTournamentExerciseSearchResult) {
-        guard !selected.contains(item.id), !added.contains(item.id),
-              item.hasSupportedMetric, selected.union(added).count < selectionLimit,
-              registering == nil else { return }
+        guard canSelect(item) else { return }
         guard browseStrengthCatalog else {
             added.insert(item.id)
             onSelect(item)
@@ -209,39 +230,69 @@ struct ATHLTHCompetitionExercisePicker: View {
     }
 
     private func row(_ item: ATHLTHTournamentExerciseSearchResult) -> some View {
-        let alreadySelected = selected.contains(item.id) || added.contains(item.id)
-        return Button {
-            select(item)
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: item.activity.symbol)
-                    .font(.title3)
-                    .foregroundStyle(ATHLTHArenaV3Style.gold)
-                    .frame(width: 36, height: 36)
-                    .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 10))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(displayName(item)).font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHArenaV3Style.ink)
-                    Text(item.isActivityTemplate ? item.resultDescription :
-                        browseStrengthCatalog && item.metric == "time"
-                            ? (canDraftHold(item) ? "Lengst holdetid" : "Tidsbasert · resultatmåling ikke tilgjengelig ennå")
-                            : item.activity.title).font(.caption)
-                        .foregroundStyle(ATHLTHArenaV3Style.secondary)
-                }
-                Spacer()
-                if registering == item.id {
-                    ProgressView().controlSize(.small)
+        let entry = item.isActivityTemplate ? nil : library.entry(withID: item.id)
+        return HStack(spacing: 10) {
+            Button {
+                if entry != nil {
+                    inspectedItem = item
+                    showingExerciseDetails = true
                 } else {
-                    Image(systemName: alreadySelected ? "checkmark.circle.fill" :
-                        browseStrengthCatalog && item.metric == "time" ? "clock" : "plus.circle")
-                        .foregroundStyle(ATHLTHArenaV3Style.gold)
+                    select(item)
                 }
+            } label: {
+                HStack(spacing: 12) {
+                    if let entry {
+                        ExerciseArtwork(entry: entry, size: 56)
+                            .equatable()
+                            .accessibilityHidden(true)
+                    } else {
+                        Image(systemName: item.activity.symbol)
+                            .font(.title3)
+                            .foregroundStyle(ATHLTHArenaV3Style.gold)
+                            .frame(width: 56, height: 56)
+                            .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 10))
+                            .accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(displayName(item))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHArenaV3Style.ink)
+                            .lineLimit(2)
+                        Text(item.isActivityTemplate ? item.resultDescription :
+                            browseStrengthCatalog && item.metric == "time"
+                                ? (canDraftHold(item) ? "Lengst holdetid" : "Tidsbasert · resultatmåling ikke tilgjengelig ennå")
+                                : item.activity.title)
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .frame(minHeight: 44)
+            .buttonStyle(.plain)
+            .disabled(entry == nil && !canSelect(item))
+            .accessibilityHint(entry != nil ? "Åpne øvelsesdetaljer" : "Velg øvelse")
+
+            Button {
+                select(item)
+            } label: {
+                Group {
+                    if registering == item.id {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: isSelected(item) ? "checkmark.circle.fill" :
+                            browseStrengthCatalog && item.metric == "time" && !canDraftHold(item) ? "clock" : "plus.circle")
+                            .font(.title3)
+                            .foregroundStyle(ATHLTHArenaV3Style.gold)
+                    }
+                }
+                .frame(width: 44, height: 56)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSelect(item))
+            .accessibilityLabel(isSelected(item) ? "Allerede valgt" : "Velg " + displayName(item))
         }
-        .buttonStyle(.plain)
-        .disabled(alreadySelected || !item.hasSupportedMetric ||
-                  (browseStrengthCatalog && item.metric == "time" && !canDraftHold(item)) ||
-                  registering != nil || selected.union(added).count >= selectionLimit)
     }
 }
