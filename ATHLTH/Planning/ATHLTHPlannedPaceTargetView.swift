@@ -7,6 +7,8 @@ struct ATHLTHPlannedPaceTargetView: View {
     @AppStorage("athlth.running.paceUnitPreference.v1") private var preferredUnit = "auto"
     @AppStorage("settings.measurement") private var measurementRaw = "metric"
     @Environment(\.locale) private var locale
+    @State private var wantsTreadmillTarget: Bool?
+    @State private var treadmillTargetText: String?
     let prefersSpeed: Bool
     let defaultPace: Double
     let treadmillDisplay: Bool
@@ -116,7 +118,81 @@ struct ATHLTHPlannedPaceTargetView: View {
         )
     }
 
+    private var treadmillTargetEnabled: Bool {
+        wantsTreadmillTarget ?? (targetPaceSecondsPerKilometer != nil)
+    }
+
+    private var treadmillTargetValue: Binding<String> {
+        Binding(
+            get: {
+                if let treadmillTargetText { return treadmillTargetText }
+                guard let pace = targetPaceSecondsPerKilometer, pace.isFinite, pace > 0 else { return "" }
+                return ATHLTHPlannedTreadmillTargets.displaySpeed(3600 / pace, measurement: measurement)
+                    .formatted(.number.precision(.fractionLength(0...1)).locale(locale))
+            },
+            set: { text in
+                treadmillTargetText = text
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let number = Double(trimmed.replacingOccurrences(of: ",", with: "."))
+                if let number, number.isFinite {
+                    let kmh = ATHLTHPlannedTreadmillTargets.canonicalSpeed(number, measurement: measurement)
+                    if (1...25).contains(kmh) {
+                        targetPaceSecondsPerKilometer = 3600 / kmh
+                        targetPaceMaxSecondsPerKilometer?.wrappedValue = nil
+                        return
+                    }
+                }
+                targetPaceSecondsPerKilometer = nil
+                targetPaceMaxSecondsPerKilometer?.wrappedValue = nil
+            }
+        )
+    }
+
+    private var treadmillTargetEditor: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker(tr("Speed target", "Måltempo"), selection: Binding(
+                get: { treadmillTargetEnabled },
+                set: { enabled in
+                    wantsTreadmillTarget = enabled
+                    if !enabled {
+                        treadmillTargetText = ""
+                        targetPaceSecondsPerKilometer = nil
+                        targetPaceMaxSecondsPerKilometer?.wrappedValue = nil
+                    }
+                }
+            )) {
+                Text(tr("No target", "Uten mål")).tag(false)
+                Text(tr("Follow target", "Følg måltempo")).tag(true)
+            }
+            .pickerStyle(.segmented)
+            if treadmillTargetEnabled {
+                HStack {
+                    Text(tr("Speed", "Hastighet"))
+                    Spacer()
+                    TextField(" ", text: treadmillTargetValue)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .monospacedDigit()
+                        .frame(minWidth: 60, idealWidth: 80)
+                    Text(measurement.runningSpeedUnit).foregroundStyle(.secondary)
+                }
+                if targetPaceSecondsPerKilometer == nil {
+                    Text(tr("Enter a speed to set a target. Empty means no target.", "Skriv inn ønsket fart. Tomt felt betyr uten mål."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
     var body: some View {
+        if treadmillDisplay {
+            treadmillTargetEditor
+        } else {
+            ordinaryPaceEditor
+        }
+    }
+
+    private var ordinaryPaceEditor: some View {
         VStack(alignment: .leading, spacing: 10) {
             Toggle(
                 treadmillDisplay ? tr("Treadmill speed", "Møllehastighet")

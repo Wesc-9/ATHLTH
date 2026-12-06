@@ -1002,33 +1002,38 @@ private struct ATHLTHCompactCardioIslandReadout: View {
     }
 
     var body: some View {
-        HStack(spacing: isLimitedInWidth ? 0 : 5) {
-            if hasDistance {
-                Text(isLimitedInWidth
-                    ? ATHLTHLiveActivityDisplayPolicy.compactDistance(distanceMeters)
-                    : distanceLabel)
-                    .lineLimit(1)
-                    .allowsTightening(true)
-                    .minimumScaleFactor(isLimitedInWidth ? 0.62 : 0.82)
-            }
-            if !hasDistance || !isLimitedInWidth {
-                if hasDistance {
-                    Text("·").foregroundStyle(.white.opacity(0.45))
+        Group {
+            if isLimitedInWidth {
+                if hasDistance { Text(ATHLTHLiveActivityDisplayPolicy.compactDistance(distanceMeters)) }
+                else { elapsedClock }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 4) {
+                        if hasDistance {
+                            Text(distanceLabel)
+                            Text("·").foregroundStyle(.white.opacity(0.45))
+                        }
+                        elapsedClock
+                    }.fixedSize(horizontal: true, vertical: false)
+                    if hasDistance { Text(ATHLTHLiveActivityDisplayPolicy.compactDistance(distanceMeters)) }
+                    else { elapsedClock }
                 }
-                elapsedClock
-                    .lineLimit(1)
             }
         }
+        .lineLimit(1)
+        .allowsTightening(true)
         .font(.system(size: isLimitedInWidth ? 11 : 12,
                       weight: .bold, design: .rounded))
         .monospacedDigit()
-        .minimumScaleFactor(0.72)
+        .minimumScaleFactor(0.65)
         .foregroundStyle(.white)
         .accessibilityLabel(
             (hasDistance ? distanceLabel + ", " : "") + elapsedLabel
         )
     }
 }
+
+
 
 /// The system, not ATHLTH, decides when the Lock Screen is in Always-On.
 private struct ATHLTHWorkoutReducedLuminanceLockScreen<Normal: View>: View {
@@ -1159,7 +1164,8 @@ struct ATHLTHWorkoutLiveActivity: Widget {
     private func compactIslandCardioOrMetric(_ context: Context) -> some View {
         if (context.state.workoutKindRaw == "running" ||
             context.state.workoutKindRaw == "walking"),
-            context.state.runningStepTitle == nil,
+            !hasCardioEndGoal(context),
+            !isOffRoute(context),
             (context.state.phase == "running" ||
              context.state.phase == "paused") {
             if #available(iOS 27.0, *) {
@@ -1826,6 +1832,10 @@ struct ATHLTHWorkoutLiveActivity: Widget {
         }
     }
 
+    private func hasCardioEndGoal(_ context: Context) -> Bool {
+        ATHLTHLiveActivityDisplayPolicy.hasCardioEndGoal(remainingSeconds: context.state.runningStepRemainingSeconds, remainingMeters: context.state.runningStepRemainingMeters)
+    }
+
     private func workoutFocus(
         _ context: Context
     ) -> ATHLTHLiveActivityDisplayFocus {
@@ -1836,7 +1846,7 @@ struct ATHLTHWorkoutLiveActivity: Widget {
             restEndsAt: context.state.strengthRestEndsAt,
             hasTimedSetCountdown:
                 context.state.strengthTimedSetSecondsAtSnapshot != nil,
-            hasRunningStep: context.state.runningStepTitle != nil,
+            hasRunningStep: context.state.runningStepTitle != nil && hasCardioEndGoal(context),
             recordedDistanceMeters: context.state.distanceMeters
         )
     }
@@ -2020,21 +2030,14 @@ struct ATHLTHWorkoutLiveActivity: Widget {
                 }
 
             case .running:
-                Text(context.state.paceIsAverage == true
-                    ? localized("AVG PACE", "SNITTEMPO")
-                    : localized("PACE", "TEMPO"))
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.65))
-                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Text(validPace(context.state.currentPaceSecondsPerKilometer))
-                        .font(.title2.weight(.bold))
-                        .monospacedDigit()
-                    Text("/km")
-                        .font(.caption.weight(.semibold))
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(distance(context.state.distanceMeters))
+                        .font(.title2.weight(.bold)).monospacedDigit()
+                    Text(duration(context.state.elapsedTime))
+                        .font(.caption.weight(.semibold)).monospacedDigit()
                 }
-                Text(distance(context.state.distanceMeters))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.72))
+                Text(localized("Distance · active time", "Distanse · aktiv tid"))
+                    .font(.caption2).foregroundStyle(.white.opacity(0.72))
 
             case .walking:
                 Text(distance(context.state.distanceMeters))
@@ -2094,7 +2097,9 @@ struct ATHLTHWorkoutLiveActivity: Widget {
             }
             return "INT"
         case .running:
-            return validPace(context.state.currentPaceSecondsPerKilometer)
+            return context.state.distanceMeters.isFinite && context.state.distanceMeters > 0
+                ? ATHLTHLiveActivityDisplayPolicy.compactDistance(context.state.distanceMeters)
+                : ATHLTHLiveActivityDisplayPolicy.compactDuration(context.state.elapsedTime)
         case .walking, .cycling:
             return ATHLTHLiveActivityDisplayPolicy.compactDistance(
                 context.state.distanceMeters
@@ -2787,10 +2792,10 @@ struct ATHLTHWorkoutLiveActivity: Widget {
                 context.state.runningStepProgress
             ) { return "\(Int((progress * 100).rounded()))%" }
             return localized("INTERVAL", "INTERVALL")
-        case .running:
-            return validPace(context.state.currentPaceSecondsPerKilometer)
-        case .walking:
-            return distance(context.state.distanceMeters)
+        case .running, .walking:
+            return context.state.distanceMeters.isFinite && context.state.distanceMeters > 0
+                ? distance(context.state.distanceMeters)
+                : duration(context.state.elapsedTime)
         case .cycling:
             return distance(context.state.distanceMeters)
         case .elapsed:
@@ -2854,8 +2859,8 @@ struct ATHLTHWorkoutLiveActivity: Widget {
                 .monospacedDigit()
             }
 
-            if let progress =
-                context.state.runningStepProgress {
+            if hasCardioEndGoal(context), let progress =
+                ATHLTHLiveActivityDisplayPolicy.safeProgress(context.state.runningStepProgress) {
                 Text(
                     "\(Int(min(max(progress, 0), 1) * 100))%"
                 )

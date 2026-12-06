@@ -6557,11 +6557,12 @@ final class IPhoneWorkoutStore:
             )
         }
         let runningStepProgress =
-            currentStep.map {
+            currentStep.flatMap { step -> Double? in
+                guard step.measure != .open else { return nil }
                 if workout.awaitingMainStart == true { return 0.0 }
                 return ATHLTHRunningStepEngine
                     .progress(
-                        step: $0,
+                        step: step,
                         elapsedTime:
                             workout.elapsed(
                                 at: Date()

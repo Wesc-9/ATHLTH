@@ -106,8 +106,8 @@ enum ATHLTHLiveActivityDisplayPolicy {
         case .strengthSet, .elapsed: return .elapsed
         case .runningInterval: return .runningInterval
         case .running:
-            if let pace, pace.isFinite, pace >= 120, pace <= 1_800 {
-                return .pace
+            if let meters = distanceMeters, meters.isFinite, meters > 0 {
+                return .distance
             }
             return .elapsed
         case .walking, .cycling:
@@ -115,6 +115,15 @@ enum ATHLTHLiveActivityDisplayPolicy {
                 return .distance
             }
             return .elapsed
+        }
+    }
+
+    /// A title and a zero progress fraction do not establish an end goal.
+    /// Open cardio steps may carry an old progress value of zero.
+    static func hasCardioEndGoal(remainingSeconds: TimeInterval?, remainingMeters: Double?) -> Bool {
+        [remainingSeconds, remainingMeters].contains { value in
+            guard let value else { return false }
+            return value.isFinite && value >= 0
         }
     }
 

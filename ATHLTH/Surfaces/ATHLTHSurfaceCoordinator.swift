@@ -589,7 +589,7 @@ private final class ATHLTHLiveActivityController {
                 runningIntervalTotal: snapshot.runningIntervalTotal,
                 runningInRecovery: snapshot.runningInRecovery,
                 runningStepProgress:
-                    snapshot.runningStepProgress,
+                    ATHLTHLiveActivityDisplayPolicy.hasCardioEndGoal(remainingSeconds: snapshot.runningStepRemainingSeconds, remainingMeters: snapshot.runningStepRemainingMeters) ? snapshot.runningStepProgress : nil,
                 runningNextStepTitle:
                     snapshot.runningNextStepTitle,
                 runningStepRemainingSeconds:

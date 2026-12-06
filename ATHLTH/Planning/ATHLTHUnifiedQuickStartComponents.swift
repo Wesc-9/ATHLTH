@@ -719,6 +719,7 @@ struct ATHLTHQuickCardioExerciseSheet: View {
     @State private var minutes: String
     @State private var distance: String
     @State private var speed: String
+    @State private var followsTarget: Bool
     @State private var incline: String
     let onSave: (WorkoutTemplateBlock) -> Void
 
@@ -728,7 +729,8 @@ struct ATHLTHQuickCardioExerciseSheet: View {
         _minutes = State(initialValue: block.durationSeconds.map { String(format: "%g", $0 / 60) } ?? "")
         _distance = State(initialValue: block.distanceMeters.map { String(format: "%g", $0 / 1000) } ?? "")
         _speed = State(initialValue: block.targetPaceSecondsPerKilometer.flatMap { $0 > 0 ? String(format: "%.1f", 3600 / $0) : nil } ?? "")
-        _incline = State(initialValue: block.treadmillInclinePercent.map { String(format: "%g", $0) } ?? "")
+        _followsTarget = State(initialValue: block.targetPaceSecondsPerKilometer != nil)
+        _incline = State(initialValue: block.treadmillInclinePercent.flatMap { $0 == 0 ? nil : String(format: "%g", $0) } ?? "")
         self.onSave = onSave
     }
 
@@ -740,7 +742,7 @@ struct ATHLTHQuickCardioExerciseSheet: View {
     private var valid: Bool {
         (goal != "time" || value(minutes).map { $0 > 0 && $0 <= 1440 } == true) &&
         (goal != "distance" || value(distance).map { $0 > 0 && $0 <= 500 } == true) &&
-        (!treadmill || ((speed.isEmpty || value(speed).map { (0.1...30).contains($0) } == true) &&
+        (!treadmill || ((!followsTarget || speed.isEmpty || value(speed).map { (0.1...30).contains($0) } == true) &&
                        (incline.isEmpty || value(incline).map { (0...20).contains($0) } == true)))
     }
 
@@ -758,7 +760,13 @@ struct ATHLTHQuickCardioExerciseSheet: View {
                 }
                 if treadmill {
                     Section("Tredemølle") {
-                        field("Fart", text: $speed, unit: "km/t")
+                        Picker("Måltempo", selection: $followsTarget) {
+                            Text("Uten mål").tag(false)
+                            Text("Følg måltempo").tag(true)
+                        }.pickerStyle(.segmented)
+                        if followsTarget {
+                            field("Fart", text: $speed, unit: "km/t")
+                        }
                         field("Stigning", text: $incline, unit: "%")
                     }
                 }
@@ -773,7 +781,7 @@ struct ATHLTHQuickCardioExerciseSheet: View {
                         copy.durationSeconds = goal == "time" ? value(minutes).map { $0 * 60 } : nil
                         copy.distanceMeters = goal == "distance" ? value(distance).map { $0 * 1000 } : nil
                         if treadmill {
-                            copy.targetPaceSecondsPerKilometer = value(speed).map { 3600 / $0 }
+                            copy.targetPaceSecondsPerKilometer = followsTarget ? value(speed).map { 3600 / $0 } : nil
                             copy.targetPaceMaxSecondsPerKilometer = nil
                             copy.treadmillInclinePercent = value(incline) ?? 0
                             copy.isIndoor = true

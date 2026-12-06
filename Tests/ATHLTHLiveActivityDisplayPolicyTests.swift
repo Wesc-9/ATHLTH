@@ -181,11 +181,11 @@ final class ATHLTHLiveActivityDisplayPolicyTests: XCTestCase {
         )
     }
 
-    func testRunningCompactIslandPrioritizesAvailablePaceOrTime() {
+    func testRunningCompactIslandPrioritizesDistanceOrTime() {
         XCTAssertEqual(
             ATHLTHLiveActivityDisplayPolicy.compactMetric(
-                focus: .running, pace: 310
-            ), .pace
+                focus: .running, pace: 310, distanceMeters: 2400
+            ), .distance
         )
         let invalidPaces: [TimeInterval?] = [nil, .nan, 0, 2_000]
         for pace in invalidPaces {
@@ -289,4 +289,11 @@ final class ATHLTHLiveActivityDisplayPolicyTests: XCTestCase {
         ))
     }
 
+
+    func testOpenCardioHasNoProgressGoal() {
+        XCTAssertFalse(ATHLTHLiveActivityDisplayPolicy.hasCardioEndGoal(remainingSeconds: nil, remainingMeters: nil))
+        XCTAssertFalse(ATHLTHLiveActivityDisplayPolicy.hasCardioEndGoal(remainingSeconds: .nan, remainingMeters: -1))
+        XCTAssertTrue(ATHLTHLiveActivityDisplayPolicy.hasCardioEndGoal(remainingSeconds: 0, remainingMeters: nil))
+        XCTAssertTrue(ATHLTHLiveActivityDisplayPolicy.hasCardioEndGoal(remainingSeconds: nil, remainingMeters: 500))
+    }
 }
