@@ -3,6 +3,29 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHAudioCoachGroupMoveTests: XCTestCase {
+    func testBulkDeleteStandalonePreservesNamedGroupsAndTheirCommands() {
+        var draft = AudioCoachDraft()
+        let grouped = ATHLTHAudioCoachRule(trigger: .distance, metric: .heartRate, interval: 1_000)
+        let standalone = ATHLTHAudioCoachRule(trigger: .time, metric: .distance, interval: 60)
+        var group = ATHLTHAudioCoachGroup(name: "Per kilometer")
+        group.ruleIDs = [grouped.id]
+        group.optionIDs = [ATHLTHAudioCoachOption.workoutStart.rawValue]
+        draft.coachGroups = [group]
+        draft.customRules = [grouped, standalone]
+        draft.announceWorkoutStart = true
+        draft.announceWorkoutComplete = true
+
+        ATHLTHAudioCoachCommandMoves.removeStandaloneCommands(
+            options: [.workoutStart, .workoutFinish], draft: &draft
+        )
+
+        XCTAssertEqual(draft.customRules.map(\.id), [grouped.id])
+        XCTAssertEqual(draft.coachGroups.map(\.id), [group.id])
+        XCTAssertEqual(draft.coachGroups.first?.ruleIDs, [grouped.id])
+        XCTAssertTrue(draft.announceWorkoutStart)
+        XCTAssertFalse(draft.announceWorkoutComplete)
+    }
+
     func testCannotRemoveCommandFromItsTriggerGroup() {
         var draft = AudioCoachDraft()
         let rule = ATHLTHAudioCoachRule(
