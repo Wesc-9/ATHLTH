@@ -374,6 +374,7 @@ struct WorkoutHistoryDetailView: View {
     @State private var healthDetail = WorkoutDetail()
     @State private var healthDetailLoaded = false
     @State private var replayContext: WorkoutAIInsightContext?
+    @State private var muscleMapExpanded = false
     @State private var exercisesExpanded = false
     @State private var expandedStrengthLog: StrengthWorkoutLog?
     @State private var splitsExpanded = false
@@ -405,6 +406,7 @@ struct WorkoutHistoryDetailView: View {
                 if workout.activity == .strength {
                     strengthDetailsCard
                     hybridCard
+                    summaryMuscleCard
                 }
                 pulseZoneCard
                 if workout.activity == .running || workout.activity == .walking {
@@ -605,6 +607,71 @@ struct WorkoutHistoryDetailView: View {
                 .padding(.top, 8)
             }
         }
+    }
+
+    @ViewBuilder
+    private var summaryMuscleCard: some View {
+        if let groups = workout.strengthMuscleGroups, !groups.isEmpty {
+            ATHLTHUnifiedCard {
+                DisclosureGroup(isExpanded: $muscleMapExpanded) {
+                    if muscleMapExpanded {
+                        StrengthMuscleMapView(profile: summaryMuscleProfile, compact: true)
+                            .frame(height: 180)
+                        Text(groups.joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Trained muscles", norwegian: "Trente muskler"), systemImage: "figure.strengthtraining.traditional")
+                        .font(.headline)
+                }
+            }
+        }
+    }
+
+    private var summaryMuscleProfile:
+        StrengthMuscleProfile {
+        var scores:
+            [StrengthMuscleRegion: Double] =
+                [:]
+
+        for muscle in
+            workout.strengthMuscleGroups ??
+            [] {
+            for region in
+                StrengthMuscleResolver
+                    .regions(
+                        for: muscle
+                    ) {
+                scores[
+                    region,
+                    default: 0
+                ] += 1
+            }
+        }
+
+        return StrengthMuscleProfile(
+            activations:
+                StrengthMuscleRegion
+                    .allCases
+                    .compactMap {
+                        region in
+
+                        guard let score =
+                                scores[
+                                    region
+                                ],
+                              score > 0
+                        else {
+                            return nil
+                        }
+
+                        return StrengthMuscleActivation(
+                            region: region,
+                            score: score
+                        )
+                    }
+        )
     }
 
     @ViewBuilder
