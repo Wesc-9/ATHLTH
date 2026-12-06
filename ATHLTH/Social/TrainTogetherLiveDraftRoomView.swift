@@ -451,6 +451,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var presence: [RoomPresence] = []
     @State private var history: [RoomRevision] = []
     @State private var finalResults: [RoomFinalResult] = []
+    @State private var finalResultsSessionID: UUID?
     @State private var roomDataError: String?
     @State private var refreshingRoomData = false
     @State private var refreshingPace = false
@@ -885,7 +886,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             }
         }
         .task(id: selectedTab) {
-            if selectedTab == .history { await refreshRoomData() }
+            if selectedTab == .history || selectedTab == .recap { await refreshRoomData() }
             if selectedTab == .approvals || selectedTab == .recap { await refreshPace() }
         }
         .task(id: matchingSession?.id) {
@@ -1509,7 +1510,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                 // Read only rows returned under the server's visibility policy;
                 // never reconstruct a missing target from a shared recipe.
                 let target = paceLoaded ? paceGoals.first { $0.userID == id }?.secondsPerKm : nil
-                let final = participant?.workoutFinishedAt != nil ? finalResults.first { $0.userID == id } : nil
+                let final = participant?.workoutFinishedAt != nil && finalResultsSessionID == active?.id
+                    ? finalResults.first { $0.userID == id } : nil
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text(name(id)).font(.subheadline.weight(.semibold))
@@ -1794,6 +1796,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
                       client.auth.currentUser?.id == owner, matchingSession?.id == sessionID else { return }
                 if finalResults != results { finalResults = results }
+                finalResultsSessionID = sessionID
             }
             if roomDataError != nil { roomDataError = nil }
             if let sessionID = matchingSession?.id {

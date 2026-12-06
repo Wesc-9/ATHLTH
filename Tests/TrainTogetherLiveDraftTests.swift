@@ -4,6 +4,18 @@ import XCTest
 @testable import ATHLTH
 
 final class TrainTogetherLiveDraftTests: XCTestCase {
+    @MainActor
+    func testRepeatWeeklyKeepsLocalHourAcrossDaylightSavingChange() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Oslo"))
+        let first = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 3, day: 23, hour: 18)))
+        let dates = TrainTogetherLiveDraftRoomView.repeatDates(start: first, count: 4, calendar: calendar)
+        XCTAssertEqual(dates.count, 4)
+        XCTAssertEqual(dates.map { calendar.component(.hour, from: $0) }, [18,18,18,18])
+        XCTAssertEqual(dates.map { calendar.component(.weekday, from: $0) }, Array(repeating: calendar.component(.weekday, from: first), count: 4))
+        XCTAssertEqual(Set(dates).count, 4)
+    }
+
     private func workout(kind: WorkoutKind) -> PlannedSession {
         PlannedSession(
             id: UUID(),

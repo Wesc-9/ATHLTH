@@ -87,6 +87,27 @@ begin
  exception when insufficient_privilege then null; end;
 end
 $guesttest$;
+-- Final values may be submitted only for the caller's own started workout.
+set local request.jwt.claim.sub='30040000-0000-0000-0000-000000000001';
+do $resulttest$
+declare sid uuid; started timestamptz;
+begin
+ select id,coordinated_start_at into strict sid,started from public.social_workout_sessions
+ where lower(invite_payload #>> '{workout,id}')='30040000-0000-0000-0000-000000000012';
+ update public.social_workout_participants set workout_started_at=now()
+ where session_id=sid and user_id=auth.uid();
+ perform public.finish_social_workout_with_result(sid,started,started+interval '1 second',1,10,null);
+ perform public.finish_social_workout_with_result(sid,started,started+interval '1 second',1,999,null);
+ if (select count(*) from public.social_workout_final_results where session_id=sid and user_id=auth.uid()) <> 1
+ or (select distance_meters from public.social_workout_final_results where session_id=sid and user_id=auth.uid()) <> 10
+ or not exists(select 1 from public.social_workout_participants where session_id=sid and user_id=auth.uid() and workout_finished_at is not null)
+ then raise exception 'Final receipt is not atomic or idempotent'; end if;
+end
+$resulttest$;
+set local request.jwt.claim.sub='30040000-0000-0000-0000-000000000003';
+do $privacytest$ begin
+ if exists(select 1 from public.social_workout_final_results) then raise exception 'Final receipt leaked to outsider'; end if;
+end $privacytest$;
 reset role;
 rollback;
-select 'Private physical check-in and independent start guards passed' as result;
+select 'Private check-in, independent start and final result guards passed' as result;
