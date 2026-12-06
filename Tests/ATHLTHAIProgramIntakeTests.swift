@@ -2,6 +2,21 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHAIProgramIntakeTests: XCTestCase {
+    func testCircuitRecoveryAdaptsToEffortExperienceAndGoal() {
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.circuitRoundRestSeconds(
+            hasRecordedExperience: true, targetRPE: 6, stationCount: 3), 60)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.circuitRoundRestSeconds(
+            hasRecordedExperience: false, targetRPE: 6, stationCount: 3), 90)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.circuitRoundRestSeconds(
+            hasRecordedExperience: true, targetRPE: 8, stationCount: 4), 120)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.circuitRoundRestSeconds(
+            hasRecordedExperience: true, targetRPE: 9, stationCount: 6), 180)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.circuitRoundRestSeconds(
+            intent: .hypertrophy, hasRecordedExperience: true, targetRPE: 6, stationCount: 3), 120)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.circuitRoundRestSeconds(
+            hasRecordedExperience: true, targetRPE: 6, stationCount: 3, extraRecovery: true), 120)
+    }
+
     func testAutomaticFrequencyRespectsReportedOneSessionCeiling() {
         XCTAssertEqual(ATHLTHUniversalCoachPolicy.automaticWeeklyFrequency(
             available: 7, recentStrengthDays: 16, recentAerobicSessions: 0,
