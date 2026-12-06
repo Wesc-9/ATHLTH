@@ -1283,14 +1283,12 @@ struct WorkoutTemplateLibraryView: View {
 
     /// All workout categories use the same recipe preview and editor.
     private enum SelectedWorkoutSource: Identifiable {
-        case scheduled(PlannedSession)
         case saved(PlannedSession)
         case catalog(WorkoutTemplateCatalogEntry)
         case running(RunningWorkoutTemplate)
 
         var id: String {
             switch self {
-            case .scheduled(let value): return "scheduled-\(value.id.uuidString)"
             case .saved(let value): return "saved-\(value.id.uuidString)"
             case .catalog(let value): return "catalog-\(value.id.uuidString)"
             case .running(let value): return "running-\(value.id.uuidString)"
@@ -1299,7 +1297,7 @@ struct WorkoutTemplateLibraryView: View {
 
         var workout: PlannedSession {
             switch self {
-            case .scheduled(let value), .saved(let value): return value
+            case .saved(let value): return value
             case .catalog(let value): return value.plannedSession()
             case .running(let value): return value.plannedSession()
             }
@@ -1426,7 +1424,7 @@ struct WorkoutTemplateLibraryView: View {
         }
     }
 
-    /// Every scheduled/saved workout enters the same compact preview and
+    /// Every saved library workout enters the same compact preview and
     /// optional goal picker as a catalog workout. Never mutate the original.
     private func completePreviewGoal(
         _ source: SelectedWorkoutSource,
@@ -1440,7 +1438,7 @@ struct WorkoutTemplateLibraryView: View {
             onSelectPlanned?(source.workout)
         case .continueWith(let goal):
             switch source {
-            case .scheduled(let workout), .saved(let workout):
+            case .saved(let workout):
                 var copy = workout
                 if goal != .none {
                     copy.workoutBlocks = ATHLTHWorkoutQuickGoalApplier.apply(
@@ -1924,82 +1922,15 @@ struct WorkoutTemplateLibraryView: View {
         }
     }
 
-    /// The original picker only exposed saved templates. "Bruk planlagt
-    /// økt" also needs actual sessions from the calendar and active plans.
-    private var filteredScheduledWorkouts: [PlannedSession] {
-        // The dedicated strength picker puts the athlete's planned sessions
-        // under Mine, separately from personal templates. Other library
-        // entry points keep their existing source semantics.
-        guard unifiedScope == nil, !publicOnly, onSelectPlanned != nil,
-              usesStrengthSourceTabs ? strengthSource != .athlth : !mineOnly else { return [] }
-        let clean = committedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        let filter = discoveryFilter
-        let stored = session.standalonePlannedSessions +
-            session.trainingPlans.flatMap { $0.weeks }
-                .flatMap { $0.days }
-                .flatMap { $0.sessions }
-        var seen = Set<UUID>()
-        // Most library visits have no specialised filter. Only build the
-        // publisher metadata index when a muscle/level/type filter needs it.
-        let needMetadata = !selectedStrengthMuscles.isEmpty ||
-            selectedRunningType != nil ||
-            (initialCategory == .strength && selectedWorkoutLevel != "all")
-        let originals: [UUID: WorkoutTemplateCatalogEntry] = needMetadata
-            ? Dictionary(
-                catalog.entries.map { ($0.id, $0) },
-                uniquingKeysWith: { first, _ in first }
-            ) : [:]
-        let matching = stored.filter { workout in
-            guard seen.insert(workout.id).inserted else { return false }
-            guard sourceFilter.matches(
-                isPersonal: usesStrengthSourceTabs,
-                isFavorite: favorites.isFavorite(
-                    .workout, itemID: workout.id.uuidString
-                )
-            ) else { return false }
-            let matchingType = ATHLTHPlannedWorkoutType(
-                rawValue: selectedCategory.lowercased()
-            )
-            let categoryMatches = selectedCategory == "All" ||
-                (selectedCategory == "Hybrid" &&
-                 ATHLTHPlannedWorkoutType.custom.matches(workout)) ||
-                (matchingType?.matches(workout) ??
-                 (workout.kind.title == selectedCategory))
-            guard categoryMatches, activityScope.includes(workout) else { return false }
-            let source = workout.workoutTemplateID.flatMap { originals[$0] } ??
-                workout.sharedSourceSessionID.flatMap { originals[$0] }
-            guard filter.matches(workout, catalogEntry: source),
-                  initialCategory != .strength ||
-                    selectedWorkoutLevel == "all" ||
-                    (source.map(levelMatches) ?? false)
-            else { return false }
-            return clean.isEmpty || ATHLTHWorkoutSearch.matches(
-                clean, texts: [workout.title, workout.notes ?? ""]
-            )
-        }
-        .sorted {
-            ($0.scheduledStart ?? .distantPast) >
-            ($1.scheduledStart ?? .distantPast)
-        }
-        return discoverySorted(matching, title: { $0.title }) {
-            $0.durationMinutes.map(Double.init)
-        }
-    }
-
     /// Index the complete filtered list, not just the mounted 50 cards.
     /// Result group order matches the sections rendered below.
     private func workoutAlphabetTargets(
         entries: [WorkoutTemplateCatalogEntry],
         running: [RunningWorkoutTemplate],
-        saved: [PlannedSession],
-        scheduled: [PlannedSession]
+        saved: [PlannedSession]
     ) -> ATHLTHWorkoutAlphabetPage.Index {
         var index = ATHLTHWorkoutAlphabetPage.Index()
         var offset = 0
-        for workout in scheduled {
-            index.register(title: workout.title, id: workout.id, offset: offset)
-            offset += 1
-        }
         for workout in saved {
             index.register(title: workout.title, id: workout.id, offset: offset)
             offset += 1
@@ -2033,23 +1964,13 @@ struct WorkoutTemplateLibraryView: View {
         let allEntries = filteredEntries
         let allRunningTemplates = filteredRunningTemplates
         let allSavedWorkouts = filteredSavedWorkouts
-        let allScheduledWorkouts = filteredScheduledWorkouts
-        // One 50-item budget across all categories, including calendar and
-        // personal choices when opened as a workout selector.
+        // Only library templates are selectable, never calendar/plan instances.
         let totalResults = allEntries.count + allRunningTemplates.count +
-            allSavedWorkouts.count + allScheduledWorkouts.count
-        let scheduledOffset = 0
-        let savedOffset = allScheduledWorkouts.count
+            allSavedWorkouts.count
+        let savedOffset = 0
         let catalogOffset = savedOffset + allSavedWorkouts.count
         let runningOffset = catalogOffset + allEntries.count
-        // Virtual page across all four sections. A letter beyond the first
-        // 50 replaces the window instead of loading hundreds of cards.
-        let visibleScheduledWorkouts = Array(allScheduledWorkouts[
-            ATHLTHWorkoutAlphabetPage.range(
-                startIndex: visibleStartIndex, limit: visibleLimit,
-                offset: scheduledOffset, count: allScheduledWorkouts.count
-            )
-        ])
+        // Virtual page across the three library sources.
         let visibleSavedWorkouts = Array(allSavedWorkouts[
             ATHLTHWorkoutAlphabetPage.range(
                 startIndex: visibleStartIndex, limit: visibleLimit,
@@ -2069,12 +1990,11 @@ struct WorkoutTemplateLibraryView: View {
             )
         ])
         let shownResults = visibleEntries.count + visibleRunningTemplates.count +
-            visibleSavedWorkouts.count + visibleScheduledWorkouts.count
+            visibleSavedWorkouts.count
         let alphabetIndex = workoutAlphabetTargets(
             entries: allEntries,
             running: allRunningTemplates,
-            saved: allSavedWorkouts,
-            scheduled: allScheduledWorkouts
+            saved: allSavedWorkouts
         )
         VStack(spacing: 0) {
         if usesStrengthSourceTabs {
@@ -2114,83 +2034,6 @@ struct WorkoutTemplateLibraryView: View {
                     selectedMuscleFocus != "all" ||
                     selectedWorkoutLevel != "all") {
                     libraryStrengthLevelFilters
-                }
-
-                if onSelectPlanned != nil && !visibleScheduledWorkouts.isEmpty {
-                    Text(ATHLTHLocalization.choose(
-                        english: "From your plans",
-                        norwegian: "Fra dine planer"
-                    ))
-                    .font(.headline)
-                    LazyVGrid(columns: libraryColumns, spacing: 10) {
-                    ForEach(visibleScheduledWorkouts) { workout in
-                        VStack(alignment: .leading, spacing: 0) {
-                        if initialCategory != nil && displayMode == .list {
-                            ATHLTHWorkoutLibraryExpandableCard(
-                                workout: workout,
-                                expanded: expandedWorkoutCardID == "scheduled-\(workout.id.uuidString)",
-                                onToggle: {
-                                    toggleWorkoutCard("scheduled-\(workout.id.uuidString)")
-                                },
-                                onUse: {
-                                    previewedWorkoutSource = .scheduled(workout)
-                                }
-                            ) {
-                                LibraryFavoriteButton(
-                                    kind: .workout,
-                                    itemID: workout.id.uuidString,
-                                    title: workout.title,
-                                    subtitle: workout.kind.title,
-                                    icon: workout.kind.systemImage
-                                )
-                            }
-                        } else {
-                            Button {
-                                if initialCategory != nil {
-                                    previewedWorkoutSource = .scheduled(workout)
-                                } else {
-                                    onSelectPlanned?(workout)
-                                }
-                            } label: {
-                                if displayMode == .grid {
-                                    workoutGridCard(
-                                        title: workout.title,
-                                        subtitle: workout.kind.title,
-                                        symbol: workout.kind.systemImage,
-                                        blockCount: workout.resolvedWorkoutBlocks.count,
-                                        estimatedMinutes: workout.durationMinutes
-                                    )
-                                } else {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    HStack(spacing: 12) {
-                                        Image(systemName: workout.kind.systemImage)
-                                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                            .frame(width: 36, height: 36)
-                                            .background(ATHLTHTheme.accentSoft, in: Circle())
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(ATHLTHLibraryName.workoutCard(workout.title, grid: false))
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundStyle(ATHLTHPlanDesign.ink)
-                                                .accessibilityLabel(workout.title)
-                                            Text(workout.kind.title)
-                                                .font(.caption)
-                                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                        }
-                                        Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                    }
-                                }
-                                .padding(14)
-                                .background(.white, in: RoundedRectangle(cornerRadius: 17))
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                                            }
-                        .id(workout.id)
-                    }
-                    }
                 }
 
                 if unifiedScope == nil && onSelectPlanned != nil && !visibleSavedWorkouts.isEmpty {
@@ -2256,7 +2099,7 @@ struct WorkoutTemplateLibraryView: View {
                     }
                 }
                 if visibleEntries.isEmpty && visibleRunningTemplates.isEmpty &&
-                   visibleSavedWorkouts.isEmpty && visibleScheduledWorkouts.isEmpty {
+                   visibleSavedWorkouts.isEmpty {
                     VStack(spacing: 14) {
                         ContentUnavailableView(
                             effectiveFavoritesOnly
