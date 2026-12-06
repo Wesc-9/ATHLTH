@@ -355,7 +355,7 @@ enum ExploreVisibleRegionSearchPolicy {
     }
 }
 
-private enum AroundYouFilter: String, CaseIterable, Identifiable {
+private enum AroundYouFilter: String, CaseIterable, Identifiable, Codable {
     case all = "All"
     case routes = "Routes"
     case places = "Places"
@@ -375,7 +375,7 @@ private enum AroundYouFilter: String, CaseIterable, Identifiable {
 private enum ExploreRouteLengthFilter:
     String,
     CaseIterable,
-    Identifiable {
+    Identifiable, Codable {
     case any = "Any distance"
     case under3 = "Under 3 km"
     case threeToFive = "3–5 km"
@@ -409,7 +409,7 @@ private enum ExploreRouteLengthFilter:
 private enum ExploreRouteSort:
     String,
     CaseIterable,
-    Identifiable {
+    Identifiable, Codable {
     case nearest = "Nearest"
     case shortest = "Shortest"
     case longest = "Longest"
@@ -418,7 +418,7 @@ private enum ExploreRouteSort:
     var id: String { rawValue }
 }
 
-private enum ExploreMapLayer: String, CaseIterable, Identifiable {
+private enum ExploreMapLayer: String, CaseIterable, Identifiable, Codable {
     case standard, terrain, satellite
     var id: String { rawValue }
     var title: String {
@@ -1067,18 +1067,18 @@ struct AroundYouExploreView: View {
     @State private var isSearchingVisibleArea = false
     @State private var activeSearchCenter: CLLocation?
     @State private var suppressNextSearchPrompt = false
-    @AppStorage("explore.ownedOnly") private var showOwnedRoutesOnly = false
-    @AppStorage("explore.length") private var routeLengthFilter: ExploreRouteLengthFilter = .any
-    @AppStorage("explore.sort") private var routeSort: ExploreRouteSort = .nearest
-    @AppStorage("explore.layer") private var mapLayer: ExploreMapLayer = .standard
-    @AppStorage("explore.surface") private var surfaceFilter = "any"
-    @AppStorage("explore.shape") private var shapeFilter = "any"
-    @AppStorage("explore.visibility") private var visibilityFilter = "any"
-    @AppStorage("explore.climb") private var climbFilter = "any"
-    @AppStorage("explore.duration") private var durationFilter = "any"
-    @AppStorage("explore.history") private var historyFilter = "any"
-    @AppStorage("explore.minKm") private var customMinimum = 0.0
-    @AppStorage("explore.maxKm") private var customMaximum = 100.0
+    @State private var showOwnedRoutesOnly: Bool = false
+    @State private var routeLengthFilter: ExploreRouteLengthFilter = .any
+    @State private var routeSort: ExploreRouteSort = .nearest
+    @State private var mapLayer: ExploreMapLayer = .standard
+    @State private var surfaceFilter: String = "any"
+    @State private var shapeFilter: String = "any"
+    @State private var visibilityFilter: String = "any"
+    @State private var climbFilter: String = "any"
+    @State private var durationFilter: String = "any"
+    @State private var historyFilter: String = "any"
+    @State private var customMinimum: Double = 0.0
+    @State private var customMaximum: Double = 100.0
     @State private var creationMode: ExploreCreationMode?
     @State private var showDiscoveryList = false
     @State private var routePopularity: [UUID: ExploreRoutePopularity] = [:]
@@ -1090,16 +1090,20 @@ struct AroundYouExploreView: View {
     @State private var popularityFailed = false
     @State private var discoveryCreationMode: ExploreCreationMode?
     @State private var showFacilities = false
-    @AppStorage("explore.showFacilityPins") private var showFacilityPins = true
+    @State private var showFacilityPins: Bool = true
     @State private var facilityPins: [ExploreFacilityPin] = []
     @State private var selectedFacility: ExploreFacilityPin?
+    @State private var equipmentByPlace: [String: [String: ExploreEquipmentStatus]] = [:]
+    @State private var exploreLoadedAccount: UUID?
+    @State private var exploreSyncAccount: UUID?
+    @State private var exploreSyncMessage = ""
     @State private var facilitySearchGeneration = UUID()
     @State private var facilityCachedRegion: MKCoordinateRegion?
     @State private var facilityCachedAt: Date?
     @State private var facilityCachedCategories = ""
-    @AppStorage("explore.facilityCategories") private var facilityCategories = "gym,sport,track,outdoor,swimming,cycling"
-    @AppStorage("explore.facilityFavorites") private var facilityFavorites = ""
-    @AppStorage("explore.facilityFavoritesOnly") private var facilityFavoritesOnly = false
+    @State private var facilityCategories: String = "gym,sport,track,outdoor,swimming,cycling"
+    @State private var facilityFavorites: String = ""
+    @State private var facilityFavoritesOnly: Bool = false
     @State private var showPersonalMap = false
     @State private var showHeatmap = false
     @State private var routeFocusRequest = UUID()
@@ -1256,7 +1260,8 @@ struct AroundYouExploreView: View {
     private var mapAndLifecycleContent: some View {
         ZStack {
             MapReader { proxy in
-                let facilityLabels = facilityLabelIDs(using: proxy)
+                let displayFacilities = nonoverlappingFacilityPins(using: proxy)
+                let facilityLabels = facilityLabelIDs(using: proxy, pins: displayFacilities)
                 Map(position: $mapPosition) {
                     if locationStore.canShowUserLocation {
                         if selectedRoute == nil,
@@ -1421,7 +1426,7 @@ struct AroundYouExploreView: View {
 
                     publicWorkoutMapAnnotations
 
-                    ForEach(visibleFacilityPins) { facility in
+                    ForEach(displayFacilities) { facility in
                         Annotation("", coordinate: facility.item.placemark.coordinate, anchor: .center) {
                             VStack(spacing: 1) {
                                 if facilityLabels.contains(facility.id) {
@@ -1507,7 +1512,7 @@ struct AroundYouExploreView: View {
 
                     // Select passive place symbols using a single map tap, not
                     // individual buttons that compete with pan and pinch.
-                    let nearestFacility = visibleFacilityPins.compactMap { facility -> (ExploreFacilityPin, CGFloat)? in
+                    let nearestFacility = displayFacilities.compactMap { facility -> (ExploreFacilityPin, CGFloat)? in
                         guard let screen = proxy.convert(facility.item.placemark.coordinate, to: .local) else { return nil }
                         let distance = hypot(screen.x - point.x, screen.y - point.y)
                         return distance <= 18 ? (facility, distance) : nil
@@ -1810,6 +1815,19 @@ struct AroundYouExploreView: View {
                 centerOnUser()
             }
         }
+        .task(id: "\(session.profile.userID)-\(session.signedIn)-\(session.previewModeEnabled)-\(isActive)") {
+            await loadExploreAccountPreferences()
+        }
+        .onChange(of: explorePreferences) { _, value in
+            guard exploreLoadedAccount == session.profile.userID,
+                  session.signedIn, !session.previewModeEnabled else { return }
+            let id = session.profile.userID
+            let previous = AccountLocalStorage.read(ExploreAccountCache.self, name: "explorePreferences.v1", userID: id)
+            guard previous?.preferences != value else { return }
+            AccountLocalStorage.write(ExploreAccountCache(preferences: value, editedAt: Date(), pending: true),
+                                      name: "explorePreferences.v1", userID: id)
+            Task { await syncExploreAccountPreferences(userID: id) }
+        }
         .task(id: facilitySearchKey) {
             guard facilitySearchKey != "inactive", let region = visibleRegion else { return }
             try? await Task.sleep(for: .milliseconds(350))
@@ -1881,7 +1899,14 @@ struct AroundYouExploreView: View {
                 facility: facility,
                 location: locationStore.location,
                 isFavorite: isFavoriteFacility(facility),
-                toggleFavorite: { toggleFavoriteFacility(facility) }
+                toggleFavorite: { toggleFavoriteFacility(facility) },
+                equipment: Binding(
+                    get: { facility.item.identifier.map { equipmentByPlace[$0.rawValue] ?? [:] } ?? [:] },
+                    set: { value in
+                        guard let id = facility.item.identifier?.rawValue else { return }
+                        equipmentByPlace[id] = value
+                    }
+                )
             )
             .presentationDetents([.height(340), .large])
             .presentationDragIndicator(.visible)
@@ -3857,6 +3882,9 @@ struct AroundYouExploreView: View {
                 }
             }
             Section("Treningssteder") {
+                if !exploreSyncMessage.isEmpty {
+                    Text(exploreSyncMessage).font(.caption).foregroundStyle(.secondary)
+                }
                 Toggle("Vis treningssteder", isOn: $showFacilityPins)
                 ForEach(ExploreFacilityCategory.allCases) { category in
                     Toggle(isOn: Binding(
@@ -4562,6 +4590,122 @@ struct AroundYouExploreView: View {
         } ?? false
     }
 
+    private var explorePreferences: ExploreAccountPreferences {
+        ExploreAccountPreferences(
+            filter: filter,
+            showOwnedRoutesOnly: showOwnedRoutesOnly,
+            routeLengthFilter: routeLengthFilter,
+            routeSort: routeSort,
+            mapLayer: mapLayer,
+            surfaceFilter: surfaceFilter,
+            shapeFilter: shapeFilter,
+            visibilityFilter: visibilityFilter,
+            climbFilter: climbFilter,
+            durationFilter: durationFilter,
+            historyFilter: historyFilter,
+            customMinimum: customMinimum,
+            customMaximum: customMaximum,
+            showFacilityPins: showFacilityPins,
+            facilityCategories: facilityCategories,
+            facilityFavorites: facilityFavorites,
+            facilityFavoritesOnly: facilityFavoritesOnly,
+            equipmentByPlace: equipmentByPlace
+        )
+    }
+
+    private func applyExplorePreferences(_ value: ExploreAccountPreferences) {
+        filter = value.filter
+        showOwnedRoutesOnly = value.showOwnedRoutesOnly
+        routeLengthFilter = value.routeLengthFilter
+        routeSort = value.routeSort
+        mapLayer = value.mapLayer
+        surfaceFilter = value.surfaceFilter
+        shapeFilter = value.shapeFilter
+        visibilityFilter = value.visibilityFilter
+        climbFilter = value.climbFilter
+        durationFilter = value.durationFilter
+        historyFilter = value.historyFilter
+        customMinimum = value.customMinimum
+        customMaximum = value.customMaximum
+        showFacilityPins = value.showFacilityPins
+        facilityCategories = value.facilityCategories
+        facilityFavorites = value.facilityFavorites
+        facilityFavoritesOnly = value.facilityFavoritesOnly
+        equipmentByPlace = value.equipmentByPlace
+    }
+
+    @MainActor
+    private func loadExploreAccountPreferences() async {
+        let id = session.profile.userID
+        guard session.signedIn, !session.previewModeEnabled else {
+            if exploreLoadedAccount != nil {
+                exploreLoadedAccount = nil
+                applyExplorePreferences(ExploreAccountPreferences())
+            }
+            return
+        }
+        if exploreLoadedAccount != id {
+            exploreLoadedAccount = nil
+            let local = AccountLocalStorage.read(ExploreAccountCache.self, name: "explorePreferences.v1", userID: id)
+            let value = local?.preferences ?? ExploreAccountPreferences()
+            // Seed the cache before applying so the observer does not mistake
+            // account restoration for an edit made on this device.
+            if local == nil {
+                AccountLocalStorage.write(ExploreAccountCache(preferences: value, editedAt: .distantPast, pending: false),
+                                          name: "explorePreferences.v1", userID: id)
+            }
+            applyExplorePreferences(value)
+            exploreLoadedAccount = id
+        }
+        guard isActive else { return }
+        await syncExploreAccountPreferences(userID: id)
+    }
+
+    @MainActor
+    private func syncExploreAccountPreferences(userID: UUID) async {
+        let client = SupabaseEnvironment.client
+        guard exploreLoadedAccount == userID, session.signedIn, !session.previewModeEnabled,
+              session.profile.userID == userID, client.auth.currentUser?.id == userID,
+              exploreSyncAccount == nil else { return }
+        exploreSyncAccount = userID
+        defer {
+            if exploreSyncAccount == userID { exploreSyncAccount = nil }
+        }
+        func ownsAccount() -> Bool {
+            exploreLoadedAccount == userID && session.signedIn && !session.previewModeEnabled &&
+                session.profile.userID == userID && client.auth.currentUser?.id == userID
+        }
+        do {
+            let rows: [ExploreAccountRemote] = try await client.from("athlth_explore_account_state")
+                .select("preferences,edited_at").eq("user_id", value: userID).limit(1).execute().value
+            guard ownsAccount() else { return }
+            let remote = rows.first
+            guard var local = AccountLocalStorage.read(ExploreAccountCache.self, name: "explorePreferences.v1", userID: userID) else { return }
+            if let remote, !local.pending {
+                local = ExploreAccountCache(preferences: remote.preferences, editedAt: remote.edited_at, pending: false)
+                AccountLocalStorage.write(local, name: "explorePreferences.v1", userID: userID)
+                applyExplorePreferences(local.preferences)
+            }
+            // Retain pending local edits until the server acknowledges them.
+            // A second edit during upload is picked up by this same loop.
+            while ownsAccount(), let pending = AccountLocalStorage.read(ExploreAccountCache.self, name: "explorePreferences.v1", userID: userID), pending.pending {
+                try await client.from("athlth_explore_account_state").upsert(
+                    ExploreAccountWrite(user_id: userID, preferences: pending.preferences, edited_at: pending.editedAt),
+                    onConflict: "user_id"
+                ).execute()
+                guard ownsAccount() else { return }
+                if AccountLocalStorage.read(ExploreAccountCache.self, name: "explorePreferences.v1", userID: userID) == pending {
+                    var acknowledged = pending
+                    acknowledged.pending = false
+                    AccountLocalStorage.write(acknowledged, name: "explorePreferences.v1", userID: userID)
+                }
+            }
+            exploreSyncMessage = ""
+        } catch {
+            if ownsAccount() { exploreSyncMessage = "Lagret på enheten. Kontosynkronisering venter." }
+        }
+    }
+
     private var enabledFacilityCategories: Set<ExploreFacilityCategory> {
         Set(facilityCategories.split(separator: ",").compactMap { ExploreFacilityCategory(rawValue: String($0)) })
     }
@@ -4583,10 +4727,22 @@ struct AroundYouExploreView: View {
         }
     }
 
-    private func facilityLabelIDs(using proxy: MapProxy) -> Set<String> {
+    private func nonoverlappingFacilityPins(using proxy: MapProxy) -> [ExploreFacilityPin] {
+        var points: [CGPoint] = []
+        var result: [ExploreFacilityPin] = []
+        for facility in visibleFacilityPins {
+            guard let point = proxy.convert(facility.item.placemark.coordinate, to: .local) else { continue }
+            guard !points.contains(where: { hypot($0.x - point.x, $0.y - point.y) < 22 }) else { continue }
+            points.append(point)
+            result.append(facility)
+        }
+        return result
+    }
+
+    private func facilityLabelIDs(using proxy: MapProxy, pins: [ExploreFacilityPin]) -> Set<String> {
         guard let region = visibleRegion,
               region.span.latitudeDelta <= 0.045, region.span.longitudeDelta <= 0.10 else { return [] }
-        let projected = visibleFacilityPins.compactMap { facility -> (ExploreFacilityPin, CGPoint)? in
+        let projected = pins.compactMap { facility -> (ExploreFacilityPin, CGPoint)? in
             guard let point = proxy.convert(facility.item.placemark.coordinate, to: .local) else { return nil }
             return (facility, point)
         }
@@ -4607,7 +4763,7 @@ struct AroundYouExploreView: View {
     }
 
     private func favoriteFacilityKey(_ facility: ExploreFacilityPin) -> String {
-        session.profile.userID.uuidString + ":" + facility.id
+        facility.item.identifier?.rawValue ?? ""
     }
 
     private func isFavoriteFacility(_ facility: ExploreFacilityPin) -> Bool {
@@ -4617,6 +4773,7 @@ struct AroundYouExploreView: View {
     private func toggleFavoriteFacility(_ facility: ExploreFacilityPin) {
         var values = Set(facilityFavorites.split(separator: "\n").map(String.init))
         let key = favoriteFacilityKey(facility)
+        guard !key.isEmpty else { return }
         if values.contains(key) { values.remove(key) } else { values.insert(key) }
         facilityFavorites = values.sorted().joined(separator: "\n")
     }
@@ -4681,6 +4838,56 @@ struct AroundYouExploreView: View {
     }
 }
 
+
+private enum ExploreEquipmentStatus: String, Codable, CaseIterable, Identifiable {
+    case available, unavailable, unknown
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .available: "Ja"
+        case .unavailable: "Nei"
+        case .unknown: "Ukjent"
+        }
+    }
+}
+
+private struct ExploreAccountPreferences: Codable, Equatable {
+    var filter: AroundYouFilter = .all
+    var showOwnedRoutesOnly: Bool = false
+    var routeLengthFilter: ExploreRouteLengthFilter = .any
+    var routeSort: ExploreRouteSort = .nearest
+    var mapLayer: ExploreMapLayer = .standard
+    var surfaceFilter: String = "any"
+    var shapeFilter: String = "any"
+    var visibilityFilter: String = "any"
+    var climbFilter: String = "any"
+    var durationFilter: String = "any"
+    var historyFilter: String = "any"
+    var customMinimum: Double = 0.0
+    var customMaximum: Double = 100.0
+    var showFacilityPins: Bool = true
+    var facilityCategories: String = "gym,sport,track,outdoor,swimming,cycling"
+    var facilityFavorites: String = ""
+    var facilityFavoritesOnly: Bool = false
+    var equipmentByPlace: [String: [String: ExploreEquipmentStatus]] = [:]
+}
+
+private struct ExploreAccountCache: Codable, Equatable {
+    var preferences: ExploreAccountPreferences
+    var editedAt: Date
+    var pending: Bool
+}
+
+private struct ExploreAccountRemote: Decodable {
+    let preferences: ExploreAccountPreferences
+    let edited_at: Date
+}
+
+private struct ExploreAccountWrite: Encodable {
+    let user_id: UUID
+    let preferences: ExploreAccountPreferences
+    let edited_at: Date
+}
 
 private enum ExploreFacilityCategory: String, CaseIterable, Identifiable {
     case gym, sport, track, outdoor, swimming, cycling
@@ -4756,6 +4963,20 @@ private struct ExploreFacilityDetailView: View {
     @State var isFavorite: Bool
     @State private var showApplePlaceDetails = false
     let toggleFavorite: () -> Void
+    @Binding var equipment: [String: ExploreEquipmentStatus]
+    @State private var showEquipment = false
+    @State private var customEquipment = ""
+
+    private static let standardEquipment = [
+        "Manualer", "Vektstang", "Vektskiver", "Knebøystativ", "Treningsbenk",
+        "Kabelapparat", "Smith-maskin", "Beinpress", "Nedtrekk", "Pull-up-stang",
+        "Kettlebells", "Treningsstrikk", "Tredemølle", "Romaskin", "Spinningsykkel",
+        "Ellipsemaskin", "Trappemaskin", "Treningstau", "Medisinball"
+    ]
+
+    private var equipmentNames: [String] {
+        Set(Self.standardEquipment + Array(equipment.keys)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
 
     var body: some View {
         ScrollView {
@@ -4829,6 +5050,44 @@ private struct ExploreFacilityDetailView: View {
                 if let phone = facility.item.phoneNumber,
                    let url = URL(string: "tel:" + phone.filter { $0.isNumber || $0 == "+" }) {
                     Link(destination: url) { Label(phone, systemImage: "phone") }
+                }
+                if facility.item.identifier != nil {
+                    DisclosureGroup(isExpanded: $showEquipment) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Dine private opplysninger. Ukjent betyr ikke at utstyret mangler.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            ForEach(equipmentNames, id: \.self) { name in
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(name).font(.subheadline)
+                                    Picker(name, selection: Binding(
+                                        get: { equipment[name] ?? .unknown },
+                                        set: { status in
+                                            if status == .unknown { equipment.removeValue(forKey: name) }
+                                            else { equipment[name] = status }
+                                        }
+                                    )) {
+                                        ForEach(ExploreEquipmentStatus.allCases) { Text($0.title).tag($0) }
+                                    }.pickerStyle(.segmented)
+                                }
+                            }
+                            HStack {
+                                TextField("Annet utstyr", text: $customEquipment)
+                                    .textFieldStyle(.roundedBorder)
+                                Button("Legg til") {
+                                    let name = String(customEquipment.trimmingCharacters(in: .whitespacesAndNewlines).prefix(100))
+                                    guard !name.isEmpty, equipment.count < 200 else { return }
+                                    if !equipmentNames.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+                                        equipment[name] = .available
+                                    }
+                                    customEquipment = ""
+                                }
+                            }
+                        }.padding(.vertical, 8)
+                    } label: {
+                        Label("Treningsutstyr (\(equipment.values.filter { $0 == .available }.count) tilgjengelig)", systemImage: "dumbbell")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .tint(ATHLTHTheme.accentDeep)
                 }
                 Button {
                     facility.item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
