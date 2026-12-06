@@ -5717,6 +5717,8 @@ struct LibraryFavoritesView: View {
     @State private var visibleLimit = ATHLTHLibraryPagination.pageSize
     @State private var visibleStartIndex = 0
     @State private var alphabetJumpRevision = 0
+    @State private var lastOpenedFavoriteID: String?
+    @State private var pendingFavoriteReturnID: String?
 
     private var favoriteColumns: [GridItem] {
         ATHLTHLibraryResponsiveLayout.columns(
@@ -5804,7 +5806,8 @@ struct LibraryFavoritesView: View {
         let alphabet = ATHLTHLibraryAlphabetLookup(
             items: matches, id: { $0.id }, title: { $0.title }
         )
-        return ScrollView {
+        return ScrollViewReader { proxy in
+        ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 if initialKind == nil {
                 LibraryPremiumIntro(
@@ -5977,6 +5980,7 @@ struct LibraryFavoritesView: View {
                             HStack(spacing: 8) {
                                 NavigationLink {
                                     favoriteDestination(item)
+                                        .onAppear { lastOpenedFavoriteID = item.id }
                                 } label: {
                                     favoriteRow(
                                         item,
@@ -6005,6 +6009,7 @@ struct LibraryFavoritesView: View {
                                     icon: item.icon
                                 )
                             }
+                            .id(item.id)
                             .onAppear {
                                 let end = min(matches.count, visibleStartIndex + visibleLimit)
                                 let start = max(visibleStartIndex, end - 12)
@@ -6030,10 +6035,31 @@ struct LibraryFavoritesView: View {
             .frame(maxWidth: .infinity)
         }
         .id(alphabetJumpRevision)
+        .task(id: pendingFavoriteReturnID) {
+            guard let id = pendingFavoriteReturnID else { return }
+            guard let index = matches.firstIndex(where: { $0.id == id }) else {
+                pendingFavoriteReturnID = nil
+                return
+            }
+            if index < visibleStartIndex {
+                visibleStartIndex = max(0, index - 12)
+                visibleLimit = ATHLTHLibraryPagination.pageSize
+            } else if index >= visibleStartIndex + visibleLimit {
+                visibleLimit = index - visibleStartIndex + ATHLTHLibraryPagination.pageSize
+            }
+            await Task.yield()
+            guard !Task.isCancelled, pendingFavoriteReturnID == id else { return }
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { proxy.scrollTo(id, anchor: .top) }
+            pendingFavoriteReturnID = nil
+        }
         .overlay(alignment: .trailing) {
             if !alphabet.targets.isEmpty {
                 ATHLTHExerciseAlphabetIndex(targets: alphabet.targets) { target in
                     guard let index = alphabet.index(for: target) else { return }
+                    lastOpenedFavoriteID = nil
+                    pendingFavoriteReturnID = nil
                     visibleStartIndex = index
                     visibleLimit = ATHLTHLibraryPagination.pageSize
                     alphabetJumpRevision += 1
@@ -6042,16 +6068,22 @@ struct LibraryFavoritesView: View {
             }
         }
         .onChange(of: searchQuery) { _, _ in
+            lastOpenedFavoriteID = nil
+            pendingFavoriteReturnID = nil
             // Search must not recreate the ScrollView that owns TextField.
             // Reserve alphabetJumpRevision for explicit letter-index taps.
             visibleStartIndex = 0
             visibleLimit = ATHLTHLibraryPagination.pageSize
         }
         .onChange(of: selectedKind) { _, _ in
+            lastOpenedFavoriteID = nil
+            pendingFavoriteReturnID = nil
             visibleStartIndex = 0
             visibleLimit = ATHLTHLibraryPagination.pageSize
         }
         .onChange(of: ownExerciseFavoritesOnly) { _, _ in
+            lastOpenedFavoriteID = nil
+            pendingFavoriteReturnID = nil
             visibleStartIndex = 0
             visibleLimit = ATHLTHLibraryPagination.pageSize
         }
@@ -6067,6 +6099,18 @@ struct LibraryFavoritesView: View {
             english: "Favorites", norwegian: "Favoritter"
         ))
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if let id = lastOpenedFavoriteID {
+                pendingFavoriteReturnID = id
+                lastOpenedFavoriteID = nil
+            }
+        }
+        .onChange(of: session.profile.userID) { _, _ in
+            lastOpenedFavoriteID = nil
+            pendingFavoriteReturnID = nil
+            visibleStartIndex = 0
+            visibleLimit = ATHLTHLibraryPagination.pageSize
+        }
         .onChange(of: workoutLibrary.entries) { _, _ in refreshCompoundFavorites() }
         .onReceive(NotificationCenter.default.publisher(for: .athlthTrainingDataDidChange)) { notification in
             if notification.object as? UUID == session.profile.userID { refreshCompoundFavorites() }
@@ -6095,6 +6139,7 @@ struct LibraryFavoritesView: View {
                 async let exercises: Void = exerciseLibrary.refresh()
                 _ = await (plans, workouts, exercises)
             }
+        }
         }
     }
 
