@@ -420,15 +420,6 @@ struct ATHLTHStudioEditorialDashboardView: View {
                                     .font(.headline)
                                     .foregroundStyle(ink)
                                 Spacer()
-                                Button {
-                                    showingHomeLayout = true
-                                } label: {
-                                    Label(tr("Customize", "Tilpass"), systemImage: "slider.horizontal.3")
-                                        .font(.subheadline.weight(.medium))
-                                        .frame(minHeight: 44)
-                                }
-                                .buttonStyle(.bordered)
-                                .accessibilityIdentifier("athlth-ipad-home-customize")
                             }
                             if showWeek { weekCard(week, width: width) }
                             if showProgress { progressCard(wide: split, data: home.analytics, week: week) }
