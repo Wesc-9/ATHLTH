@@ -201,6 +201,16 @@ extension SupabaseSocialService {
             .execute()
     }
 
+    func finishWorkoutWithResult(sessionID: UUID, workout: SocialPublishableWorkout) async throws {
+        try await client.rpc("finish_social_workout_with_result",
+            params: SharedWorkoutFinalResultParameters(
+                p_session_id: sessionID, p_started_at: workout.startDate, p_ended_at: workout.endDate,
+                p_duration_seconds: workout.duration,
+                p_distance_meters: workout.distanceMeters,
+                p_exercise_count: workout.strengthExerciseCount
+            )).execute()
+    }
+
     func markWorkoutParticipantFinished(
         participantID: UUID
     ) async throws {
@@ -756,5 +766,30 @@ private struct OpenApprovedSharedLobbyParams: Encodable {
         try c.encode(partnerID, forKey: .partnerID)
         try c.encode(partnerName, forKey: .partnerName)
         try c.encode(partnerUsername, forKey: .partnerUsername)
+    }
+}
+
+
+private struct SharedWorkoutFinalResultParameters: Encodable {
+    let p_session_id: UUID
+    let p_started_at: Date
+    let p_ended_at: Date
+    let p_duration_seconds: Double
+    let p_distance_meters: Double?
+    let p_exercise_count: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case p_session_id, p_started_at, p_ended_at, p_duration_seconds, p_distance_meters, p_exercise_count
+    }
+
+    // PostgREST must receive explicit nulls for optional RPC parameters.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(p_session_id, forKey: .p_session_id)
+        try c.encode(p_started_at, forKey: .p_started_at)
+        try c.encode(p_ended_at, forKey: .p_ended_at)
+        try c.encode(p_duration_seconds, forKey: .p_duration_seconds)
+        try c.encode(p_distance_meters, forKey: .p_distance_meters)
+        try c.encode(p_exercise_count, forKey: .p_exercise_count)
     }
 }

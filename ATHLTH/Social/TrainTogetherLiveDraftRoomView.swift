@@ -450,6 +450,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
     @State private var presence: [RoomPresence] = []
     @State private var history: [RoomRevision] = []
+    @State private var finalResults: [RoomFinalResult] = []
     @State private var roomDataError: String?
     @State private var refreshingRoomData = false
     @State private var refreshingPace = false
@@ -1485,7 +1486,8 @@ struct TrainTogetherLiveDraftRoomView: View {
         let isRun = live.workout?.kind == .running
         return ATHLTHTrainTogetherSurface(spacing: 12) {
             Label(tr("Shared workout recap", "Felles treningssammendrag"), systemImage: "chart.bar").font(.headline)
-            Text(tr("Recorded start and finish. Last reported progress is not a verified final result.", "Registrert start og slutt. Sist rapporterte fremdrift er ikke et verifisert sluttresultat."))
+            Text(tr("Final totals come from completed recordings. If unavailable, last reported progress is marked separately.",
+                    "Sluttverdier hentes fra avsluttede treningsopptak. Hvis de mangler, merkes sist rapporterte fremdrift separat."))
                 .font(.caption).foregroundStyle(.secondary)
             ForEach([draft.ownerID, draft.partnerID], id: \.self) { id in
                 let participant = people.first { $0.sessionID == active?.id && $0.userID == id }
@@ -1496,6 +1498,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 // Read only rows returned under the server's visibility policy;
                 // never reconstruct a missing target from a shared recipe.
                 let target = paceLoaded ? paceGoals.first { $0.userID == id }?.secondsPerKm : nil
+                let final = participant?.workoutFinishedAt != nil ? finalResults.first { $0.userID == id } : nil
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text(name(id)).font(.subheadline.weight(.semibold))
@@ -1509,11 +1512,27 @@ struct TrainTogetherLiveDraftRoomView: View {
                         Text("\(Int(end.timeIntervalSince(start) / 60)) min · " + start.formatted(date: .omitted, time: .shortened) + "–" + end.formatted(date: .omitted, time: .shortened))
                             .font(.subheadline.monospacedDigit()).foregroundStyle(accent)
                     }
-                    if let progress = sample?.progress ?? sample?.exercises.flatMap(SocialWorkoutProgress.strength), progress.total > 0 {
+                    if let final {
+                        Label(tr("Final recorded result", "Registrert sluttresultat"), systemImage: "checkmark.circle")
+                            .font(.caption.weight(.semibold)).foregroundStyle(accent)
+                        Label(Duration.seconds(final.durationSeconds).formatted(.time(pattern: .hourMinuteSecond)), systemImage: "clock")
+                            .font(.subheadline.monospacedDigit())
+                        if let distance = final.distanceMeters {
+                            Label((distance / 1000).formatted(.number.precision(.fractionLength(0...2))) + " km", systemImage: "location")
+                                .font(.subheadline.monospacedDigit())
+                        }
+                        if let count = final.exerciseCount {
+                            Label("\(count) " + tr("exercises", "øvelser"), systemImage: "dumbbell")
+                                .font(.subheadline)
+                        }
+                    }
+                    if final == nil, let progress = sample?.progress ?? sample?.exercises.flatMap(SocialWorkoutProgress.strength), progress.total > 0 {
                         Text(tr("Last reported exercises: ", "Sist rapporterte øvelser: ") + "\(min(max(0, progress.completed), progress.total))/\(progress.total)")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    if let sample {
+                    if final == nil, let sample {
+                        Text(tr("Last reported progress", "Sist rapporterte fremdrift"))
+                            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
                         if let distance = sample.distanceMeters, distance.isFinite, distance >= 0 {
                             Label((distance / 1000).formatted(.number.precision(.fractionLength(0...2))) + " km", systemImage: "location")
                                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -1527,8 +1546,9 @@ struct TrainTogetherLiveDraftRoomView: View {
                         ATHLTHLobbyPaceComparisonRow(
                             target: target,
                             reported: ATHLTHLobbyPaceComparisonRow.reportedAverage(
-                                distanceMeters: sample?.distanceMeters, elapsedSeconds: sample?.elapsedSeconds),
-                            reportedLabel: tr("Last reported average", "Sist rapporterte snitt")
+                                distanceMeters: final?.distanceMeters ?? (final == nil ? sample?.distanceMeters : nil),
+                                elapsedSeconds: final?.durationSeconds ?? sample?.elapsedSeconds),
+                            reportedLabel: final != nil ? tr("Recorded average", "Registrert snitt") : tr("Last reported average", "Sist rapporterte snitt")
                         )
                     }
                 }
@@ -1689,6 +1709,19 @@ struct TrainTogetherLiveDraftRoomView: View {
         } catch { repeatError = error.localizedDescription }
     }
 
+    private struct RoomFinalResult: Decodable, Equatable {
+        let userID: UUID
+        let durationSeconds: Double
+        let distanceMeters: Double?
+        let exerciseCount: Int?
+        enum CodingKeys: String, CodingKey {
+            case userID = "user_id"
+            case durationSeconds = "duration_seconds"
+            case distanceMeters = "distance_meters"
+            case exerciseCount = "exercise_count"
+        }
+    }
+
     private struct RoomPresence: Decodable, Equatable {
         let userID: UUID
         let status: String
@@ -1743,6 +1776,14 @@ struct TrainTogetherLiveDraftRoomView: View {
             let orderedPresence = updatedPresence.sorted { $0.userID.uuidString < $1.userID.uuidString }
             if presence != orderedPresence { presence = orderedPresence }
             if let updatedHistory, history != updatedHistory { history = updatedHistory }
+            if selectedTab == .recap, let sessionID = matchingSession?.id {
+                let results: [RoomFinalResult] = (try? await client.from("social_workout_final_results")
+                    .select("user_id,duration_seconds,distance_meters,exercise_count")
+                    .eq("session_id", value: sessionID).execute().value) ?? []
+                guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
+                      client.auth.currentUser?.id == owner, matchingSession?.id == sessionID else { return }
+                if finalResults != results { finalResults = results }
+            }
             if roomDataError != nil { roomDataError = nil }
             if let sessionID = matchingSession?.id {
                 try await social.refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)

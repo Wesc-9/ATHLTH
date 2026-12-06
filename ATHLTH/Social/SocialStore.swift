@@ -2378,24 +2378,30 @@ final class SocialStore: ObservableObject {
 
     func finishActiveWorkout(
         sourceWorkoutID: UUID,
-        endedAt: Date
+        endedAt: Date,
+        completedWorkout: SocialPublishableWorkout? = nil,
+        capturedSessionID: UUID? = nil,
+        capturedOwnerID: UUID? = nil
     ) async {
         // Only an actually joined workout may be completed. A sent
         // invitation is not evidence that this recording belongs to it.
         // A just-finished workout can repair a missing start receipt.
         // Never infer its identity from a merely pending invitation.
-        guard let sessionID =
-                currentJoinedWorkoutSessionID ?? recordingWorkoutSessionID,
-              let currentUserID
+        let target = capturedOwnerID == nil
+            ? (currentJoinedWorkoutSessionID ?? recordingWorkoutSessionID)
+            : capturedSessionID
+        guard let sessionID = target, let currentUserID,
+              capturedOwnerID == nil || capturedOwnerID == currentUserID
         else {
             return
         }
 
         do {
             try await refreshWorkoutLobby(
-                sessionID: sessionID
+                sessionID: sessionID, promoteToActive: false
             )
 
+            guard self.currentUserID == currentUserID, !Task.isCancelled else { return }
             guard let session = workoutSessions.first(
                 where: { $0.id == sessionID }
             ),
@@ -2407,8 +2413,19 @@ final class SocialStore: ObservableObject {
                 }
             )
             else {
-                currentJoinedWorkoutSessionID = nil
+                if currentJoinedWorkoutSessionID == sessionID { currentJoinedWorkoutSessionID = nil }
                 return
+            }
+
+            // A delayed Watch result must not finish a different later workout.
+            if let completedWorkout {
+                guard let scheduled = session.coordinatedStartAt,
+                      completedWorkout.startDate >= scheduled.addingTimeInterval(-120),
+                      completedWorkout.endDate >= completedWorkout.startDate,
+                      participant.workoutFinishedAt == nil,
+                      participant.workoutStartedAt.map({
+                          abs($0.timeIntervalSince(completedWorkout.startDate)) <= 600
+                      }) ?? true else { return }
             }
 
             var participantDidStart =
@@ -2430,10 +2447,11 @@ final class SocialStore: ObservableObject {
             }
 
             guard participantDidStart else {
-                currentJoinedWorkoutSessionID = nil
+                if currentJoinedWorkoutSessionID == sessionID { currentJoinedWorkoutSessionID = nil }
                 return
             }
 
+            guard self.currentUserID == currentUserID, !Task.isCancelled else { return }
             if session.creatorID == currentUserID {
                 try await service.recordWorkoutSessionSource(
                     sessionID: sessionID,
@@ -2441,15 +2459,28 @@ final class SocialStore: ObservableObject {
                 )
             }
 
-            try await service.markWorkoutParticipantFinished(
-                participantID: participant.id
-            )
+            // The new RPC atomically saves the local completed result and
+            // marks this participant finished. Older server versions still
+            // support the original finish receipt.
+            if let completedWorkout {
+                do {
+                    try await service.finishWorkoutWithResult(sessionID: sessionID, workout: completedWorkout)
+                } catch {
+                    guard self.currentUserID == currentUserID, !Task.isCancelled else { return }
+                    try await refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
+                    if !workoutParticipants.contains(where: {
+                        $0.id == participant.id && $0.workoutFinishedAt != nil
+                    }) {
+                        try await service.markWorkoutParticipantFinished(participantID: participant.id)
+                    }
+                }
+            } else {
+                try await service.markWorkoutParticipantFinished(participantID: participant.id)
+            }
 
-            try? await refreshWorkoutLobby(
-                sessionID: sessionID
-            )
-
-            currentJoinedWorkoutSessionID = nil
+            guard self.currentUserID == currentUserID else { return }
+            try? await refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
+            if currentJoinedWorkoutSessionID == sessionID { currentJoinedWorkoutSessionID = nil }
 
             if activeWorkoutSession?.id == sessionID,
                workoutSessions.first(

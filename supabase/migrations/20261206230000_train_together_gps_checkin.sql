@@ -265,3 +265,71 @@ revoke all on function private.guard_shared_guest_recipe_ready() from public, an
 create trigger guard_shared_guest_recipe_ready
 before update of ready_at, workout_started_at on public.social_workout_participants
 for each row execute function private.guard_shared_guest_recipe_ready();
+
+
+-- Participant-scoped completed totals, not live samples or HealthKit identifiers.
+-- Do not expose route, heart rate, calories or unrelated workout history.
+create table public.social_workout_final_results (
+  session_id uuid not null references public.social_workout_sessions(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  recorded_start timestamptz not null,
+  recorded_end timestamptz not null,
+  duration_seconds double precision not null check (duration_seconds between 0 and 86400),
+  distance_meters double precision check (distance_meters between 0 and 1000000),
+  exercise_count integer check (exercise_count between 0 and 1000),
+  created_at timestamptz not null default now(),
+  primary key(session_id,user_id),
+  check(recorded_end >= recorded_start)
+);
+alter table public.social_workout_final_results enable row level security;
+revoke all on public.social_workout_final_results from public,anon,authenticated;
+grant select on public.social_workout_final_results to authenticated;
+grant insert(session_id,user_id,recorded_start,recorded_end,duration_seconds,distance_meters,exercise_count)
+  on public.social_workout_final_results to authenticated;
+create policy final_results_members_read on public.social_workout_final_results
+for select to authenticated using (
+  exists(select 1 from public.social_workout_participants p
+    where p.session_id=social_workout_final_results.session_id and p.user_id=(select auth.uid())
+      and p.state in ('creator','accepted'))
+  and ((select auth.uid())=user_id or not private.is_blocked(user_id))
+);
+create policy final_results_self_write on public.social_workout_final_results
+for insert to authenticated with check (
+  user_id=(select auth.uid())
+  and exists(select 1 from public.social_workout_participants p
+    join public.social_workout_sessions s on s.id=p.session_id
+    where p.session_id=social_workout_final_results.session_id and p.user_id=(select auth.uid())
+      and p.state in ('creator','accepted') and p.workout_started_at is not null
+      and p.workout_finished_at is null and p.launch_failed_at is null
+      and s.status='active' and s.coordinated_start_at is not null
+      and recorded_start >= s.coordinated_start_at - interval '2 minutes'
+      and recorded_end <= clock_timestamp() + interval '5 minutes')
+);
+create function public.finish_social_workout_with_result(
+  p_session_id uuid, p_started_at timestamptz, p_ended_at timestamptz,
+  p_duration_seconds double precision, p_distance_meters double precision,
+  p_exercise_count integer
+) returns void language plpgsql security invoker set search_path='' as $finish$
+declare actor uuid:=auth.uid(); athlete public.social_workout_participants%rowtype;
+begin
+  if actor is null then raise exception 'Sign in required' using errcode='42501'; end if;
+  select * into athlete from public.social_workout_participants
+    where session_id=p_session_id and user_id=actor for update;
+  if not found or athlete.state not in ('creator','accepted') or athlete.workout_started_at is null
+     or athlete.launch_failed_at is not null then
+    raise exception 'No started shared workout' using errcode='42501';
+  end if;
+  if athlete.workout_finished_at is not null then return; end if;
+  insert into public.social_workout_final_results(
+    session_id,user_id,recorded_start,recorded_end,duration_seconds,distance_meters,exercise_count)
+    values(p_session_id,actor,p_started_at,p_ended_at,p_duration_seconds,p_distance_meters,p_exercise_count)
+    on conflict(session_id,user_id) do nothing;
+  update public.social_workout_participants set workout_finished_at=clock_timestamp()
+    where id=athlete.id and user_id=actor and workout_finished_at is null;
+  if not found then raise exception 'Workout finish unavailable'; end if;
+end;
+$finish$;
+revoke all on function public.finish_social_workout_with_result(uuid,timestamptz,timestamptz,double precision,double precision,integer)
+from public,anon,authenticated;
+grant execute on function public.finish_social_workout_with_result(uuid,timestamptz,timestamptz,double precision,double precision,integer)
+to authenticated;

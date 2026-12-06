@@ -4112,6 +4112,7 @@ struct AppRootView: View {
               ) else { return }
 
         let resultOwnerID = appSession.profile.userID
+        let sharedCompletionSessionID = social.recordingWorkoutSessionID ?? social.currentJoinedWorkoutSessionID
         guard ATHLTHWatchStrengthResultIdentityPolicy.canReconcile(
             result: result,
             activeStrength: strengthWorkout.activeWorkout,
@@ -4381,7 +4382,10 @@ struct AppRootView: View {
                     result
                         .healthKitWorkoutUUID ??
                     result.id,
-                endedAt: result.endedAt
+                endedAt: result.endedAt,
+                completedWorkout: publishable,
+                capturedSessionID: sharedCompletionSessionID,
+                capturedOwnerID: resultOwnerID
             )
 
             guard appSession.signedIn,
@@ -4467,6 +4471,8 @@ struct AppRootView: View {
         else {
             return
         }
+        let completionOwnerID = appSession.profile.userID
+        let sharedCompletionSessionID = social.recordingWorkoutSessionID ?? social.currentJoinedWorkoutSessionID
 
         if let plannedSessionID = workout.plannedSessionID {
             _ = appSession.recordPlannedWorkoutFinished(
@@ -4587,7 +4593,10 @@ struct AppRootView: View {
                 sourceWorkoutID:
                     workout.healthID ??
                     workout.id,
-                endedAt: endedAt
+                endedAt: endedAt,
+                completedWorkout: publishable,
+                capturedSessionID: sharedCompletionSessionID,
+                capturedOwnerID: completionOwnerID
             )
 
             await gear.savePreparedGearUsage(
@@ -4631,6 +4640,7 @@ struct AppRootView: View {
               strengthWorkout.isLoaded(for: appSession.profile.userID),
               workout.isFinished else { return }
         let completionOwnerID = appSession.profile.userID
+        let sharedCompletionSessionID = social.recordingWorkoutSessionID ?? social.currentJoinedWorkoutSessionID
 
         if let plannedSessionID = workout.plannedSessionID,
            let endedAt = workout.endedAt, workout.isFinished {
@@ -4778,7 +4788,10 @@ struct AppRootView: View {
                         workout.healthMetrics
                             .healthKitWorkoutUUID ??
                         workout.id,
-                    endedAt: endedAt
+                    endedAt: endedAt,
+                    completedWorkout: publishable,
+                    capturedSessionID: sharedCompletionSessionID,
+                    capturedOwnerID: completionOwnerID
                 )
             }
 
