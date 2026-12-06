@@ -98,7 +98,7 @@ permissions:
 
 jobs:
   release-checks:
-    if: ${{ !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) }}
+    if: ${{ !(github.ref == 'refs/heads/release/v3.1.5' && github.event_name == 'push' && github.event.head_commit.message == 'ATHLTH 3.1.5 build 155 authorized one-time internal TestFlight' && github.run_attempt == '1') && !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -112,7 +112,7 @@ jobs:
 
   testflight:
     needs: release-checks
-    if: ${{ !cancelled() && (needs.release-checks.result == 'success' || (contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) && needs.release-checks.result == 'skipped')) }}
+    if: ${{ !cancelled() && (needs.release-checks.result == 'success' || ((github.ref == 'refs/heads/release/v3.1.5' && github.event_name == 'push' && github.event.head_commit.message == 'ATHLTH 3.1.5 build 155 authorized one-time internal TestFlight' && github.run_attempt == '1') && needs.release-checks.result == 'skipped') || (contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) && needs.release-checks.result == 'skipped')) }}
     runs-on: xcode-27
     timeout-minutes: 240
     env:
@@ -121,6 +121,8 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
       ATHLTH_INTERNAL_ONCE_152: '0'
+      # Explicitly authorized for this single push only; future commits and reruns use the normal gate.
+      ATHLTH_INTERNAL_ONCE_315: ${{ (github.ref == 'refs/heads/release/v3.1.5' && github.event_name == 'push' && github.event.head_commit.message == 'ATHLTH 3.1.5 build 155 authorized one-time internal TestFlight' && github.run_attempt == '1') && '1' || '0' }}
       # Internal-only export, with the normal full release gate intact.
       ATHLTH_INTERNAL_314: ${{ github.ref == 'refs/heads/release/v3.1.4' && '1' || '0' }}
       ATHLTH_GARMIN_INTERNAL_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.garmin_internal_test && github.ref == 'refs/heads/release/v3.0.3' && '1' || '0' }}
@@ -273,7 +275,7 @@ jobs:
         run: xcodegen generate
 
       - name: Verify internal-only TestFlight export option exists
-        if: env.ATHLTH_GARMIN_INTERNAL_TEST == '1' || env.ATHLTH_INTERNAL_ONCE_152 == '1' || env.ATHLTH_INTERNAL_314 == '1'
+        if: env.ATHLTH_GARMIN_INTERNAL_TEST == '1' || env.ATHLTH_INTERNAL_ONCE_152 == '1' || env.ATHLTH_INTERNAL_314 == '1' || env.ATHLTH_INTERNAL_ONCE_315 == '1'
         shell: bash
         run: |
           xcodebuild -help > "$RUNNER_TEMP/xcodebuild-help.txt" 2>&1 || true
@@ -286,7 +288,7 @@ jobs:
         run: bash scripts/archive_testflight_release.sh
 
       - name: Verify full exact-commit release gate before signing
-        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5"]'), github.ref)
+        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && env.ATHLTH_INTERNAL_ONCE_315 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5"]'), github.ref)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -561,7 +563,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ]; then
+          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_315" = "1" ]; then
             /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$RUNNER_TEMP/ValidationExportOptions.plist"
             test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ValidationExportOptions.plist")" = true
           fi
@@ -691,7 +693,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ]; then
+          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_315" = "1" ]; then
             /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$RUNNER_TEMP/ExportOptions.plist"
             test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ExportOptions.plist")" = true
           fi
@@ -745,7 +747,7 @@ jobs:
           done
 
       - name: Recheck full exact-commit release gate before upload
-        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5"]'), github.ref)
+        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && env.ATHLTH_INTERNAL_ONCE_315 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5"]'), github.ref)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -770,6 +772,34 @@ jobs:
           prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47091391535/jobs?per_page=100" --jq '[.jobs[].steps[]? | select(.name == "Upload to App Store Connect / TestFlight") | .conclusion]')
           test "$prior" = '["skipped"]'
           echo 'One-time, internal-only build 152; superseded run did not upload.'
+
+      - name: Verify one-time 3.1.5 internal-only authorization before upload
+        if: env.ATHLTH_INTERNAL_ONCE_315 == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'Wesc-9/ATHLTH'
+          test "$GITHUB_REF" = 'refs/heads/release/v3.1.5'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$(git log -1 --format=%B)" = 'ATHLTH 3.1.5 build 155 authorized one-time internal TestFlight'
+          test "$(git rev-parse HEAD^)" = '70d27a7a69d61b9aff2bd7ad03766a09683fa397'
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
+          test "$current" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          plist="$RUNNER_TEMP/ATHLTH.xcarchive/Products/Applications/ATHLTH.app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = 'com.wesc9.athlth'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = '3.1.5'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" = '155'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ExportOptions.plist")" = true
+          # Workflow concurrency serializes the superseded run. Refuse if it
+          # ever reached upload, or if evidence of its completion is missing.
+          prior_status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47637295077" --jq '.status')
+          test "$prior_status" = 'completed'
+          prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47637295077/jobs?per_page=100" --jq '[.jobs[].steps[]? | select(.name == "Upload to App Store Connect / TestFlight") | .conclusion]')
+          case "$prior" in '[]'|'["skipped"]') ;; *) echo "::error::Superseded upload may have started; refusing duplicate."; exit 1 ;; esac
+          echo 'Authorized single internal-only 3.1.5 build 155; full CI continues separately. Signing and archive validation remain mandatory.'
 
       - name: Upload to App Store Connect / TestFlight
         shell: bash

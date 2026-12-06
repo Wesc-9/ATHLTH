@@ -430,3 +430,5 @@ ATHLTH 3.1.5 — authorized TestFlight retry 2026-12-06 after Swift 6 facility s
 ATHLTH 3.1.5 — authorized retry 2026-12-06: align exact circuit timing, bounded departure arrows and Norwegian training-rope labels with approved behavior; retain all assertions and mandatory release gates, including iPad startup and performance. Previous attempt blocked before upload.
 
 ATHLTH 3.1.5 — authorized retry after iPad safe-startup failure: isolate production recovery view from Studio and Settings generic metadata; capture PID-specific recovery diagnostics even on screenshot failure. Preserve all normal production launches, visual assertions, Debug and Release 11/13-inch iPad gates, other exact-commit checks, signing and internal TestFlight upload. No version bump or gate bypass.
+
+ATHLTH 3.1.5 build 155 — explicitly authorized single internal-only TestFlight exception; do not wait for full CI on this one push. Keep archive compilation, signing, validation, internal-only Apple export and duplicate-upload prevention. Normal exact-commit release gates remain mandatory on every subsequent push or rerun.
