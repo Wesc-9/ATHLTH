@@ -126,6 +126,7 @@ struct RouteDetailView: View {
     @State private var pendingHideSharedStart = false
     @State private var pendingHideSharedEnd = false
     @State private var draftSurfaces: [String: Int] = [:]
+    @State private var kartverketSurface: String?
     @State private var resolvedOriginalStartAddress: String?
     @State private var resolvedOriginalFinishAddress: String?
 
@@ -646,7 +647,8 @@ struct RouteDetailView: View {
             NavigationStack {
                 ScrollView {
                     ATHLTHRouteMetadataForm(
-                        surfacePercentages: $draftSurfaces
+                        surfacePercentages: $draftSurfaces,
+                        sourceSurface: kartverketSurface
                     )
                 }
                 .navigationTitle(ATHLTHLocalization.choose(
@@ -980,6 +982,10 @@ struct RouteDetailView: View {
         guard isOwner, !isPublicTrail,
               currentRoute.sharedSourceRouteID == nil else { return }
         draftSurfaces = currentRoute.surfacePercentages ?? [:]
+        if ATHLTHRouteDetailsPolicy.cleanedSurfaces(draftSurfaces).isEmpty {
+            kartverketSurface = ATHLTHRouteDetailsPolicy.kartverketSurface(
+                for: currentRoute, candidates: publicTrailDiscovery.trails)
+        }
         showingMetadataEditor = true
     }
 
@@ -1413,9 +1419,13 @@ struct RouteDetailView: View {
                             .foregroundStyle(.secondary)
                         }
                     }
-                } else if let summary = publicTrailMetadata?.surfaceSummary,
-                          !summary.isEmpty {
-                    Text(summary)
+                } else if let summary = kartverketSurface ?? (
+                    publicTrailMetadata?.source == "kartverket_turrutebasen"
+                        ? ATHLTHRouteDetailsPolicy.kartverketSurfaceLabel(publicTrailMetadata?.surfaceSummary)
+                        : publicTrailMetadata?.surfaceSummary
+                ), !summary.isEmpty {
+                    Text(kartverketSurface != nil || publicTrailMetadata?.source == "kartverket_turrutebasen"
+                         ? summary + " · Kartverket" : summary)
                         .font(.subheadline.weight(.medium))
                     Text(ATHLTHLocalization.choose(
                         english: "Source describes the surface but not its percentage.",
@@ -2988,6 +2998,10 @@ struct RouteDetailView: View {
     private func prepareRouteData(
         forceHealthSync: Bool = false
     ) async {
+        if ATHLTHRouteDetailsPolicy.cleanedSurfaces(currentRoute.surfacePercentages ?? [:]).isEmpty {
+            kartverketSurface = ATHLTHRouteDetailsPolicy.kartverketSurface(
+                for: currentRoute, candidates: publicTrailDiscovery.trails)
+        }
         if isPublicTrail {
             publicTrailMetadata =
                 await publicTrailDiscovery.trail(
