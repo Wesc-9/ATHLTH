@@ -4,6 +4,37 @@ import Foundation
 /// command list without duplicating scheduled Watch / iPhone announcements.
 /// Drag payloads contain local IDs only, never workout data.
 enum ATHLTHAudioCoachCommandMoves {
+    /// Delete the independent commands only. Named groups and their rule
+    /// identities are preserved, including groups that are currently muted.
+    static func removeStandaloneCommands(
+        options: [ATHLTHAudioCoachOption],
+        draft: inout AudioCoachDraft
+    ) {
+        let groupedRules = Set(draft.coachGroups.flatMap(\.ruleIDs))
+        let groupedOptions = Set(draft.coachGroups.flatMap(\.optionIDs))
+        draft.customRules.removeAll { !groupedRules.contains($0.id) }
+
+        let periodicValues: Set<String> = Set([
+            ATHLTHAudioCoachOption.distance, .elapsedTime, .averagePace,
+            .clockTime, .heartRate
+        ].map(\.rawValue))
+        for option in options where option != .customAnnouncements &&
+            !groupedOptions.contains(option.rawValue) {
+            // Some legacy options also supply infrastructure for a named
+            // group's built-in values. Do not switch those shared gates off.
+            if (option == .distanceUpdates || option == .timedUpdates) &&
+                !groupedOptions.isDisjoint(with: periodicValues) { continue }
+            if option == .motivation &&
+                groupedOptions.contains(ATHLTHAudioCoachOption.contextual.rawValue) { continue }
+            if option == .randomEncouragement &&
+                groupedOptions.contains(ATHLTHAudioCoachOption.customPhrases.rawValue) { continue }
+            option.setActive(false, in: &draft)
+            if option == .targetZoneCoach {
+                draft.smartPrompts.preferredHeartRateZone = nil
+            }
+        }
+    }
+
     static func move(
         _ payload: String,
         to destination: UUID?,
