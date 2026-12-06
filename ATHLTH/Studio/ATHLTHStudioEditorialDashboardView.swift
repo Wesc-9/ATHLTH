@@ -231,9 +231,9 @@ struct ATHLTHStudioEditorialDashboardView: View {
     @State private var pendingProjectionTask: Task<Void, Never>?
 
     private let cream = Color(red: 0.984, green: 0.978, blue: 0.966)
-    private let ink = Color(red: 0.18, green: 0.17, blue: 0.16)
-    private let bronze = Color(red: 0.62, green: 0.47, blue: 0.29)
-    private let outline = Color(red: 0.90, green: 0.88, blue: 0.84)
+    private var ink: Color { ATHLTHTheme.primaryText }
+    private var bronze: Color { ATHLTHTheme.planGoldInk }
+    private var outline: Color { ATHLTHTheme.planGoldRule }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
