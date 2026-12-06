@@ -7,12 +7,14 @@ struct ATHLTHWatchApp: App {
     @WKApplicationDelegateAdaptor(WatchAppDelegate.self)
     private var appDelegate
 
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = "champagne"
     @StateObject private var routeStore = WatchRouteStore.shared
     @StateObject private var workoutManager = WatchWorkoutManager.shared
 
     var body: some Scene {
         WindowGroup {
             WatchHomeView()
+                .tint(appearanceTheme == "midnightNavy" ? WatchTheme.accentDeep : WatchTheme.accent)
                 .environmentObject(routeStore)
                 .environmentObject(workoutManager)
                 .preferredColorScheme(.light)

@@ -1204,6 +1204,21 @@ final class WatchRouteStore: NSObject, ObservableObject {
             return
         }
 
+        if rawKind == "appearanceTheme" {
+            if let theme = payload["theme"] as? String,
+               ["original", "champagne", "midnightNavy"].contains(theme),
+               let sentAt = payload[WatchTransferMetadataKey.sentAt] as? Double {
+                Task { @MainActor in
+                    let defaults = UserDefaults.standard
+                    guard sentAt >= defaults.double(forKey: "athlth.appearance.receivedAt") else { return }
+                    defaults.set(sentAt, forKey: "athlth.appearance.receivedAt")
+                    defaults.set(theme, forKey: "athlth.appearance.theme")
+                }
+            }
+            replyHandler?([:])
+            return
+        }
+
         if rawKind == WatchSharedWorkoutProgress.transportKind {
             if let data = payload[WatchTransferMetadataKey.payload] as? Data,
                let snapshot = try? JSONDecoder().decode(WatchSharedWorkoutProgress.self, from: data) {

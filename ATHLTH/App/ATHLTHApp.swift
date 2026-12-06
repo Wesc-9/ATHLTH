@@ -116,6 +116,8 @@ private struct ATHLTHSceneRootView: View {
     var body: some View {
         let _ = appearanceTheme
         return sceneConnectivity.tint(ATHLTHPlanDesign.accentInk)
+            .onChange(of: appearanceTheme) { _, _ in watchConnection.sendAppearanceTheme() }
+            .onChange(of: appSession.signedIn) { _, _ in watchConnection.sendAppearanceTheme() }
     }
 
     private var sceneContent: some View {

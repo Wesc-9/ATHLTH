@@ -1084,6 +1084,20 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         )
     }
 
+    func sendAppearanceTheme() {
+        guard let session, session.activationState == .activated,
+              session.isPaired, session.isWatchAppInstalled else { return }
+        let payload: [String: Any] = [
+            WatchTransferMetadataKey.kind: "appearanceTheme",
+            "theme": ATHLTHAppearance.current.rawValue,
+            WatchTransferMetadataKey.sentAt: Date().timeIntervalSince1970
+        ]
+        session.transferUserInfo(payload)
+        if session.isReachable {
+            session.sendMessage(payload, replyHandler: nil, errorHandler: nil)
+        }
+    }
+
     func sendPetCatalog(_ catalog: WatchPetCatalogTransfer) {
         // The Watch retains its last trusted catalog while offline.
         sendWatchPayload(catalog, kind: .petCatalog, durable: true)
@@ -2105,6 +2119,7 @@ extension AppleWatchConnectionStore: WCSessionDelegate {
             }
 
             self.evaluate(currentSession)
+            self.sendAppearanceTheme()
         }
     }
 
