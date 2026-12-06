@@ -4961,7 +4961,6 @@ private struct ExploreFacilityDetailView: View {
     let facility: ExploreFacilityPin
     let location: CLLocation?
     @State var isFavorite: Bool
-    @State private var showApplePlaceDetails = false
     let toggleFavorite: () -> Void
     @Binding var equipment: [String: ExploreEquipmentStatus]
     @State private var showEquipment = false
@@ -5001,34 +5000,7 @@ private struct ExploreFacilityDetailView: View {
                     Label(meters < 1000 ? "\(Int(meters.rounded())) m unna" : String(format: "%.1f km unna", meters / 1000), systemImage: "location")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                // Apple's public place card can display business hours without
-                // exposing the underlying schedule as a MapKit data field.
-                if #available(iOS 18.0, *) {
-                    Button {
-                        showApplePlaceDetails = true
-                    } label: {
-                        HStack {
-                            Label("Åpningstider i Apple Kart", systemImage: "clock")
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(ATHLTHTheme.primaryText)
-                        .frame(minHeight: 36)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .mapItemDetailSheet(isPresented: $showApplePlaceDetails, item: facility.item, displaysMap: true)
-                } else {
-                    Button {
-                        facility.item.openInMaps(launchOptions: nil)
-                    } label: {
-                        Label("Åpningstider i Apple Kart", systemImage: "clock")
-                            .font(.subheadline)
-                    }
-                }
+                ExploreFacilityOpeningHoursView(facility: facility)
                 if let url = facility.item.url {
                     Link(destination: url) { Label("Nettside", systemImage: "globe") }
                 }
@@ -5073,6 +5045,356 @@ private struct ExploreFacilityDetailView: View {
             .padding(.top, 10)
         }
         .scrollBounceBehavior(.basedOnSize)
+    }
+}
+
+/// Only accepts simple, explicit schedules. Unsupported rules (including
+/// seasonal and overnight rules except midnight closing) fall back to Apple Maps.
+struct ExploreWeeklyOpeningHours: Equatable {
+    struct Interval: Equatable {
+        let start: Int
+        let end: Int
+        var title: String {
+            func time(_ minutes: Int) -> String {
+                String(format: "%02d:%02d", (minutes / 60) % 24, minutes % 60)
+            }
+            return start == 0 && end == 1440 ? "Døgnåpent" : "\(time(start))–\(time(end))"
+        }
+    }
+    // Monday = 0, Sunday = 6; holiday hours are separate.
+    let days: [Int: [Interval]]
+    let holidays: [Interval]?
+
+    static func parse(_ raw: String) -> Self? {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value == "24/7" {
+            let all = [Interval(start: 0, end: 1440)]
+            return Self(days: Dictionary(uniqueKeysWithValues: (0..<7).map { ($0, all) }), holidays: all)
+        }
+        let names = ["Mo","Tu","We","Th","Fr","Sa","Su"]
+        var days: [Int: [Interval]] = [:]
+        var holidays: [Interval]?
+        for rule in value.split(separator: ";", omittingEmptySubsequences: false) {
+            let trimmed = rule.trimmingCharacters(in: .whitespacesAndNewlines)
+            let parts = trimmed.split(maxSplits: 1, whereSeparator: { $0.isWhitespace })
+            guard parts.count == 2 else { return nil }
+            let selector = String(parts[0])
+            let hours = String(parts[1]).trimmingCharacters(in: .whitespaces)
+            var intervals: [Interval] = []
+            if hours != "off" && hours != "closed" {
+                for range in hours.split(separator: ",", omittingEmptySubsequences: false) {
+                    let times = range.trimmingCharacters(in: .whitespaces).split(separator: "-", omittingEmptySubsequences: false)
+                    guard times.count == 2,
+                          let a = parseTime(String(times[0])), var b = parseTime(String(times[1])),
+                          a < 1440 else { return nil }
+                    if b == 0 && a > 0 { b = 1440 }
+                    guard b > a, b <= 1440 else { return nil }
+                    intervals.append(Interval(start: a, end: b))
+                }
+                guard !intervals.isEmpty else { return nil }
+                intervals.sort { $0.start < $1.start }
+                for pair in zip(intervals, intervals.dropFirst()) where pair.0.end > pair.1.start { return nil }
+            }
+            for token in selector.split(separator: ",", omittingEmptySubsequences: false) {
+                if token == "PH" {
+                    guard holidays == nil else { return nil }
+                    holidays = intervals
+                    continue
+                }
+                let ends = token.split(separator: "-", omittingEmptySubsequences: false)
+                guard (1...2).contains(ends.count),
+                      let first = names.firstIndex(of: String(ends[0])),
+                      let last = names.firstIndex(of: String(ends[ends.count - 1])),
+                      first <= last else { return nil }
+                for day in first...last {
+                    guard days[day] == nil else { return nil }
+                    days[day] = intervals
+                }
+            }
+        }
+        guard !days.isEmpty else { return nil }
+        // Do not infer closure for unspecified weekdays.
+        return Self(days: days, holidays: holidays)
+    }
+
+    private static func parseTime(_ value: String) -> Int? {
+        let parts = value.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts[0].count == 2, parts[1].count == 2,
+              let h = Int(parts[0]), let m = Int(parts[1]),
+              (0...24).contains(h), (0...59).contains(m), h != 24 || m == 0 else { return nil }
+        return h * 60 + m
+    }
+
+    static func dayIndex(at date: Date, calendar: Calendar) -> Int {
+        (calendar.component(.weekday, from: date) + 5) % 7
+    }
+
+    func intervals(at date: Date, calendar: Calendar) -> [Interval]? {
+        if Self.isNorwegianHoliday(date, calendar: calendar) { return holidays }
+        return days[Self.dayIndex(at: date, calendar: calendar)]
+    }
+
+    func isOpen(at date: Date, calendar: Calendar) -> Bool? {
+        guard let intervals = intervals(at: date, calendar: calendar) else { return nil }
+        let minutes = calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
+        return intervals.contains { $0.start <= minutes && minutes < $0.end }
+    }
+
+    // Gregorian Easter computation; also suppress ordinary hours on special
+    // Norwegian holiday-eve dates unless the source explicitly covers all days.
+    static func isNorwegianHoliday(_ date: Date, calendar: Calendar) -> Bool {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        guard let y = c.year, let month = c.month, let day = c.day else { return true }
+        if [(1,1),(5,1),(5,17),(12,25),(12,26)].contains(where: { $0.0 == month && $0.1 == day }) { return true }
+        let a = y % 19, b = y / 100, cc = y % 100
+        let d = b / 4, e = b % 4, f = (b + 8) / 25, g = (b - f + 1) / 3
+        let h = (19 * a + b - d - g + 15) % 30, i = cc / 4, k = cc % 4
+        let l = (32 + 2 * e + 2 * i - h - k) % 7
+        let m = (a + 11 * h + 22 * l) / 451
+        let n = h + l - 7 * m + 114
+        guard let easter = calendar.date(from: DateComponents(year: y, month: n / 31, day: n % 31 + 1)) else { return true }
+        let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: easter), to: calendar.startOfDay(for: date)).day
+        return offset.map { [-3,-2,0,1,39,49,50].contains($0) } ?? true
+    }
+}
+
+private struct ExploreOpeningHoursRecord {
+    let schedule: ExploreWeeklyOpeningHours
+    let source: String
+    let sourceURL: URL?
+    let fetchedAt: Date
+    let allYearConfirmed: Bool
+}
+
+@MainActor
+private enum ExploreOpeningHoursLookup {
+    private struct OverpassResponse: Decodable {
+        struct Element: Decodable {
+            struct Center: Decodable { let lat: Double; let lon: Double }
+            let lat: Double?
+            let lon: Double?
+            let center: Center?
+            let tags: [String: String]?
+        }
+        let elements: [Element]
+    }
+    private struct CacheEntry {
+        let result: ExploreOpeningHoursRecord?
+        let date: Date
+    }
+    private static var cache: [String: CacheEntry] = [:]
+    private static var inFlight = Set<String>()
+
+    static func load(_ facility: ExploreFacilityPin) async -> ExploreOpeningHoursRecord? {
+        guard facility.item.placemark.isoCountryCode == "NO" else { return nil }
+        let key = facility.item.identifier?.rawValue ?? facility.id
+        if let cached = cache[key], Date().timeIntervalSince(cached.date) < (cached.result == nil ? 900 : 21600) {
+            return cached.result
+        }
+        guard inFlight.insert(key).inserted else { return nil }
+        defer { inFlight.remove(key) }
+
+        // Verified official source for the pilot venue, not a chain-wide assumption.
+        // Expire this snapshot after 30 days; OSM/native fallback remains available.
+        let placemark = facility.item.placemark
+        let street = placemark.thoroughfare?.lowercased() ?? ""
+        let name = normalized(facility.name)
+        if name.hasPrefix("feel24"), street == "gamle kirkevei", placemark.subThoroughfare == "22",
+           placemark.locality?.localizedCaseInsensitiveContains("Trondheim") == true,
+           let checked = ISO8601DateFormatter().date(from: "2026-12-06T00:00:00Z"),
+           Date().timeIntervalSince(checked) < 30 * 86400,
+           let schedule = ExploreWeeklyOpeningHours.parse("Mo-Su,PH 05:00-24:00") {
+            let record = ExploreOpeningHoursRecord(schedule: schedule, source: "Feel24 Buran",
+                sourceURL: URL(string: "https://feel24.no/treningssentre/treningssenter-trondheim/buran"),
+                fetchedAt: checked, allYearConfirmed: true)
+            cacheResult(record, key: key)
+            return record
+        }
+
+        // Public Overpass is a limited TestFlight pilot, not a bulk POI service.
+        // Persist a small daily budget; requests are for the selected venue only.
+        let defaults = UserDefaults.standard
+        let day = Calendar.current.startOfDay(for: Date())
+        if defaults.object(forKey: "explore.hours.budgetDay") as? Date != day {
+            defaults.set(day, forKey: "explore.hours.budgetDay")
+            defaults.set(0, forKey: "explore.hours.budgetCount")
+        }
+        let count = defaults.integer(forKey: "explore.hours.budgetCount")
+        guard count < 10 else { return nil }
+        let coordinate = placemark.coordinate
+        guard CLLocationCoordinate2DIsValid(coordinate) else { return nil }
+        let lat = String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), coordinate.latitude)
+        let lon = String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), coordinate.longitude)
+        let query = "[out:json][timeout:8];nwr(around:100,\(lat),\(lon))[\"name\"][\"opening_hours\"];out center tags 30;"
+        guard var components = URLComponents(string: "https://overpass-api.de/api/interpreter") else { return nil }
+        components.queryItems = [URLQueryItem(name: "data", value: query)]
+        guard let url = components.url else { return nil }
+        defaults.set(count + 1, forKey: "explore.hours.budgetCount")
+        do {
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 10
+            request.setValue("ATHLTH/3.1.6 (selected venue opening hours pilot)", forHTTPHeaderField: "User-Agent")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard !Task.isCancelled, let http = response as? HTTPURLResponse,
+                  http.statusCode == 200, data.count <= 262144 else { return nil }
+            let result = try JSONDecoder().decode(OverpassResponse.self, from: data)
+            let center = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+            let matches = result.elements.compactMap { element -> (String, Double)? in
+                guard let tags = element.tags, let candidate = tags["name"],
+                      normalized(candidate) == name, let hours = tags["opening_hours"],
+                      let latitude = element.lat ?? element.center?.lat,
+                      let longitude = element.lon ?? element.center?.lon else { return nil }
+                let point = CLLocation(latitude: latitude, longitude: longitude)
+                let distance = center.distance(from: point)
+                guard distance <= 75 else { return nil }
+                // If OSM has a street/house number, reject disagreement.
+                if let address = tags["addr:street"], !street.isEmpty, normalized(address) != normalized(street) { return nil }
+                if let number = tags["addr:housenumber"], let appleNumber = placemark.subThoroughfare, number != appleNumber { return nil }
+                return (hours, distance)
+            }
+            let distinct = Set(matches.map { $0.0 })
+            guard distinct.count == 1, let hours = distinct.first,
+                  let schedule = ExploreWeeklyOpeningHours.parse(hours) else {
+                cacheResult(nil, key: key)
+                return nil
+            }
+            let record = ExploreOpeningHoursRecord(schedule: schedule, source: "© OpenStreetMap contributors",
+                sourceURL: URL(string: "https://www.openstreetmap.org/copyright"), fetchedAt: Date(), allYearConfirmed: false)
+            cacheResult(record, key: key)
+            return record
+        } catch {
+            if !Task.isCancelled { cacheResult(nil, key: key) }
+            return nil
+        }
+    }
+
+    private static func cacheResult(_ result: ExploreOpeningHoursRecord?, key: String) {
+        if cache.count >= 64, let oldest = cache.min(by: { $0.value.date < $1.value.date })?.key {
+            cache.removeValue(forKey: oldest)
+        }
+        cache[key] = CacheEntry(result: result, date: Date())
+    }
+
+    private static func normalized(_ value: String) -> String {
+        value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "nb_NO"))
+            .filter { $0.isLetter || $0.isNumber }.lowercased()
+    }
+}
+
+private struct ExploreFacilityOpeningHoursView: View {
+    let facility: ExploreFacilityPin
+    @State private var record: ExploreOpeningHoursRecord?
+    @State private var loading = true
+    @State private var expanded = false
+    @State private var showApplePlaceDetails = false
+
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Oslo") ?? .current
+        return calendar
+    }
+
+    private func title(_ intervals: [ExploreWeeklyOpeningHours.Interval]?) -> String {
+        guard let intervals else { return "Ikke oppgitt" }
+        return intervals.isEmpty ? "Stengt" : intervals.map(\.title).joined(separator: ", ")
+    }
+
+    var body: some View {
+        Group {
+            if let record {
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    let now = context.date
+                    let day = ExploreWeeklyOpeningHours.dayIndex(at: now, calendar: calendar)
+                    let parts = calendar.dateComponents([.month, .day], from: now)
+                    let eve = parts.month == 12 && (parts.day == 24 || parts.day == 31)
+                    let specialUnknown = eve && !record.allYearConfirmed
+                    let intervals = specialUnknown ? nil : record.schedule.intervals(at: now, calendar: calendar)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "clock").foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Dagens åpningstid").font(.caption).foregroundStyle(.secondary)
+                                    Text(title(intervals)).font(.subheadline.weight(.medium))
+                                }
+                                Spacer(minLength: 4)
+                                if !specialUnknown, let open = record.schedule.isOpen(at: now, calendar: calendar) {
+                                    Text(open ? "Åpent nå" : "Stengt")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(open ? Color.green : Color.secondary)
+                                }
+                                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            }
+                            .foregroundStyle(ATHLTHTheme.primaryText)
+                            .frame(minHeight: 36)
+                            .contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        if expanded {
+                            let names = ["Mandag","Tirsdag","Onsdag","Torsdag","Fredag","Lørdag","Søndag"]
+                            ForEach(0..<7, id: \.self) { index in
+                                HStack {
+                                    Text(names[index]).fontWeight(index == day ? .semibold : .regular)
+                                    Spacer()
+                                    Text(title(record.schedule.days[index]))
+                                        .fontWeight(index == day ? .semibold : .regular)
+                                        .foregroundStyle(.secondary)
+                                }.font(.caption)
+                            }
+                            if let holidays = record.schedule.holidays {
+                                HStack {
+                                    Text("Helligdager")
+                                    Spacer()
+                                    Text(title(holidays)).foregroundStyle(.secondary)
+                                }.font(.caption)
+                            }
+                            if let url = record.sourceURL {
+                                Link("Kilde: \(record.source)", destination: url)
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                            if !record.allYearConfirmed {
+                                Text("Ordinære åpningstider. Avvik kan forekomme.")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                            appleButton
+                        }
+                    }
+                }
+            } else if loading {
+                HStack {
+                    Label("Åpningstider", systemImage: "clock")
+                    Spacer()
+                    ProgressView().controlSize(.small)
+                }.font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                appleButton
+            }
+        }
+        .mapItemDetailSheet(isPresented: $showApplePlaceDetails, item: facility.item, displaysMap: true)
+        .task(id: facility.id) {
+            loading = true
+            expanded = false
+            record = await ExploreOpeningHoursLookup.load(facility)
+            loading = false
+        }
+    }
+
+    private var appleButton: some View {
+        Button {
+            showApplePlaceDetails = true
+        } label: {
+            HStack {
+                Label("Åpningstider i Apple Kart", systemImage: "clock")
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .font(.subheadline)
+            .foregroundStyle(ATHLTHTheme.primaryText)
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 }
 
