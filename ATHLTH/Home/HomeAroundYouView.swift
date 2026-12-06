@@ -2797,6 +2797,15 @@ struct AroundYouExploreView: View {
                             .foregroundStyle(ATHLTHTheme.mutedText)
                             .lineLimit(1)
                     }
+                    Text([
+                        routePreviewAreas[route.id],
+                        routePreviewVisibility(route.visibility),
+                        metrics.surface
+                    ].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 3)
                 }
 
                 Spacer()
@@ -2887,53 +2896,20 @@ struct AroundYouExploreView: View {
                 }
             }
 
-            HStack(spacing: 8) {
-                previewMetric(
-                    value: String(
-                        format: "%.1f km",
-                        route.distanceKilometers
-                    ),
-                    icon: "figure.run"
-                )
-
-                if let distance =
-                    distanceToRouteStart(route, reversed: reverseSelectedRoute) {
-                    previewMetric(
-                        value: distance,
-                        icon: "location.fill"
-                    )
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 5) {
+                    routeDistanceMetrics(route, elevation: elevation)
+                    previewMetric(value: shape.label, icon: routeShapeIcon(shape))
                 }
-
-                if !isPublicTrailRoute(route), rankingKey == previewRankingKey(route), let ranking {
-                    previewMetric(
-                        value:
-                            "\(ranking.totalCount)",
-                        icon:
-                            "arrow.trianglehead.2.clockwise.rotate.90"
-                    )
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 5) {
+                        routeDistanceMetrics(route, elevation: elevation)
+                    }
+                    previewMetric(value: shape.label, icon: routeShapeIcon(shape))
                 }
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 5) {
-                        Text(routePreviewAreas[route.id] ?? ATHLTHLocalization.choose(
-                            english: "Area unknown", norwegian: "Område ukjent"))
-                        Text("·")
-                        Text(shape.label)
-                        Text("·")
-                        Text(routePreviewVisibility(route.visibility))
-                        Text("·")
-                        Text(elevation.ascentMeters.map { "\(elevation.isTerrainEstimate ? "≈" : "")\(Int($0.rounded())) hm ↑" } ??
-                            (routeTerrainLoading ? ATHLTHLocalization.choose(english: "Loading elevation…", norwegian: "Henter høyde…") :
-                                ATHLTHLocalization.choose(english: "Elevation unknown", norwegian: "Høyde ukjent")))
-                        Text("·")
-                        Text(metrics.surface)
-                    }
-                    .font(.caption2.weight(.medium))
-                    .fixedSize(horizontal: true, vertical: false)
-                }
-
                 // Distinct walking/running times, never the one ambiguous
                 // expectedTravelTimeSeconds from the old map card.
                 if let estimates = metrics.estimates {
@@ -3280,7 +3256,7 @@ struct AroundYouExploreView: View {
         let location = CLLocation(latitude: point.latitude, longitude: point.longitude)
         guard let mark = try? await geocoder.reverseGeocodeLocation(location).first,
               !Task.isCancelled else { return }
-        if let area = mark.subAdministrativeArea ?? mark.locality, !area.isEmpty {
+        if let area = [mark.locality, mark.subAdministrativeArea].compactMap({ $0 }).first(where: { !$0.isEmpty }) {
             if routePreviewAreas.count >= 128 { routePreviewAreas.removeAll(keepingCapacity: true) }
             routePreviewAreas[route.id] = area
         }
@@ -3341,6 +3317,30 @@ struct AroundYouExploreView: View {
             .joined(
                 separator: "  ·  "
             )
+    }
+
+    @ViewBuilder
+    private func routeDistanceMetrics(
+        _ route: TrainingRoute,
+        elevation: ATHLTHRouteMiniElevationPolicy.Summary
+    ) -> some View {
+        previewMetric(value: String(format: "%.1f km", route.distanceKilometers), icon: "figure.run")
+        if let distance = distanceToRouteStart(route, reversed: reverseSelectedRoute) {
+            previewMetric(value: distance, icon: "location.fill")
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Distance to start", norwegian: "Avstand til start") + ": " + distance)
+        }
+        previewMetric(value: elevation.ascentMeters.map {
+            "\(elevation.isTerrainEstimate ? "≈" : "")\(Int($0.rounded())) hm"
+        } ?? (routeTerrainLoading ? "…" : "—"), icon: "mountain.2")
+        .accessibilityLabel(ATHLTHLocalization.choose(english: "Elevation gain", norwegian: "Høydemeter"))
+    }
+
+    private func routeShapeIcon(_ shape: ATHLTHRouteDetailsPolicy.Shape) -> String {
+        switch shape {
+        case .loop: return "arrow.trianglehead.clockwise"
+        case .outAndBack: return "arrow.left.arrow.right"
+        case .pointToPoint: return "arrow.right"
+        }
     }
 
     private func previewMetric(
