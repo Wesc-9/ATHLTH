@@ -350,6 +350,15 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                     : (paceText == "–" ? "–" : paceText + " /km")
                 adaptiveMetrics(location: runningLocation, duration: plannedDurationText,
                     distance: distanceText, pace: paceValue, incline: inclineText, zone: zoneText)
+                if ATHLTHWorkoutDurationEstimator.hasOpenWalking(in: blocks) {
+                    Text(ATHLTHLocalization.choose(
+                        english: "Free walking is not included in the estimated duration.",
+                        norwegian: "Fri gåing er ikke medregnet i estimert varighet."
+                    ))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("athlth-duration-excludes-open-walking")
+                }
                 if ATHLTHThreeMinuteAllOut.isRunningTest(
                     title: workoutName, blocks: blocks
                 ) {
