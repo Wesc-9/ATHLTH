@@ -5,6 +5,53 @@ import XCTest
 /// Existing RepDB exercises must remain available.
 final class OriginalCoreExerciseCatalogTests: XCTestCase {
     @MainActor
+    func testEverySelectableExerciseHasBrowseActivityAndEquipmentFilter() {
+        let library = ExerciseLibraryStore()
+        for entry in library.selectableExercises where entry.source != .custom {
+            XCTAssertTrue(ATHLTHExerciseBrowseActivity.allCases.contains {
+                ATHLTHExerciseBrowseActivity.matchesLibraryFilter($0, entry: entry)
+            }, entry.sourceIdentifier ?? entry.name)
+            if entry.source == .repDB {
+                XCTAssertFalse(ExerciseLibraryStore.browseEquipment(entry).isEmpty, entry.name)
+            }
+        }
+        for option in library.browseEquipmentOptions {
+            XCTAssertFalse(library.search(query: "", equipment: option).isEmpty, option)
+        }
+    }
+
+    func testActivityBrowsingIncludesHybridStationsAndDistinguishesCardioAndMobility() {
+        func activities(_ slug: String, _ category: String, _ uses: [String] = []) -> Set<ATHLTHExerciseBrowseActivity> {
+            ATHLTHExerciseBrowseActivity.libraryActivities(name: slug, category: category,
+                bodyPart: nil, sourceIdentifier: slug, uses: uses)
+        }
+        for slug in ["battle-ropes", "battle-rope-double-slam", "burpees",
+                     "mountain-climbers", "rowing-machine", "ski-erg"] {
+            XCTAssertEqual(activities(slug, "cardio"), [.strength, .other], slug)
+        }
+        XCTAssertEqual(activities("stationary-bike", "cardio"), [.other])
+        XCTAssertEqual(activities("incline-treadmill-walk", "cardio"), [.walking])
+        XCTAssertEqual(activities("heel-flicks", "cardio"), [.running, .other])
+        XCTAssertEqual(activities("bench-adductor-stretch", "stretching", ["mobility"]), [.other])
+        XCTAssertEqual(activities("tree-pose", "strength", ["strength", "endurance"]), [.strength, .other])
+        XCTAssertTrue(activities("box-jump", "plyometrics").contains(.strength))
+        XCTAssertEqual(activities("clean", "olympic"), [.strength])
+    }
+
+    @MainActor
+    func testBodyweightAndEquipmentAliasesUseSameSearchIndex() {
+        let library = ExerciseLibraryStore()
+        let bodyweight = library.search(query: "", equipment: "bodyweight")
+        XCTAssertTrue(bodyweight.contains { $0.sourceIdentifier == "bodyweight-squat" })
+        let bench = library.search(query: "", equipment: "flat bench")
+        XCTAssertTrue(bench.contains { $0.sourceIdentifier == "bench-dips" })
+        let ropes = library.search(query: "", equipment: "battle rope")
+        XCTAssertTrue(ropes.contains { $0.sourceIdentifier == "battle-ropes" })
+        XCTAssertEqual(Set(ropes.map(\.id)),
+                       Set(library.search(query: "", equipment: "Battle Ropes").map(\.id)))
+    }
+
+    @MainActor
     func testOriginalCoreExerciseIdentifiersAreTwentyUniqueATHLTHSlugs() {
         let slugs = ExerciseLibraryStore.originalCoreSlugs
         XCTAssertEqual(slugs.count, 20)
