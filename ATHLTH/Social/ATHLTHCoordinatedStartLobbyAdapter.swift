@@ -370,7 +370,7 @@ struct TrainTogetherCreatorLobbyView: View {
                 .font(.caption)
                 .foregroundStyle(ATHLTHTheme.mutedText)
 
-                if let arrival = participant.arrivalStatus,
+                if let arrival = participant.arrivalStatus, sharedDraft.draft == nil,
                    participant.workoutFinishedAt == nil {
                     Label(arrival.label, systemImage: arrival.symbol)
                         .font(.caption2.weight(.semibold))

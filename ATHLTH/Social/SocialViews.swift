@@ -3936,6 +3936,8 @@ struct WorkoutInviteLaunchSheet: View {
     @State private var launchError: String?
     @State private var showingStrengthWorkout = false
     @State private var isChangingArrival = false
+    @StateObject private var sharedDraft = TrainTogetherLiveDraftStore()
+    @StateObject private var arrivalLocator = ATHLTHMeetingLocationRequest()
     @State private var confirmingIndependentStart = false
     @State private var chatPartner: SocialProfileCard?
     @State private var isUndoingReady = false
@@ -3974,7 +3976,7 @@ struct WorkoutInviteLaunchSheet: View {
 
     private var payload:
         SocialWorkoutInvitePayload? {
-        invite.session.invitePayload
+        resolvedSession.invitePayload
     }
 
     private var independentStartEnabled: Bool {
@@ -4009,6 +4011,21 @@ struct WorkoutInviteLaunchSheet: View {
                             copiedWorkout
                         )
                         devicePicker
+
+                        if let draft = sharedDraft.draft, draft.isPhysical, draft.cancelledAt == nil,
+                           ownParticipant?.state == .accepted, ownParticipant?.workoutStartedAt == nil,
+                           let meeting = payload?.workout.meetingPoint,
+                           draft.workout?.meetingPoint == meeting,
+                           ATHLTHMeetingCheckInPolicy.validPoint(meeting),
+                           let user = social.currentUserID, user == draft.partnerID,
+                           resolvedSession.status == .active, resolvedSession.coordinatedStartAt == nil {
+                            ATHLTHSharedWorkoutCheckInCard(sourceID: draft.sourceWorkoutID,
+                                revision: draft.revision, meeting: meeting, userID: user,
+                                participants: social.workoutParticipants.filter {
+                                    $0.sessionID == invite.session.id && $0.state != .declined
+                                }.map { ($0.userID, $0.displayNameSnapshot) })
+                                .id("\(draft.sourceWorkoutID.uuidString)-\(draft.revision)")
+                        }
 
                         lobbyStatusCard
 
@@ -4051,6 +4068,18 @@ struct WorkoutInviteLaunchSheet: View {
                                 }
                             }
                             .padding(.vertical, 8)
+                            if !isStarting, !independentStartEnabled, ownParticipant?.workoutStartedAt == nil,
+                               resolvedSession.status == .active {
+                                Button {
+                                    readyAndWait(copiedWorkout, alreadyReady: true)
+                                } label: {
+                                    Label(ATHLTHLocalization.choose(english: "Resume waiting for start", norwegian: "Fortsett å vente på start"),
+                                          systemImage: "play.circle")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
+                                .disabled(isUndoingReady)
+                            }
                         } else {
                             Button {
                                 readyAndWait(copiedWorkout)
@@ -4150,39 +4179,25 @@ struct WorkoutInviteLaunchSheet: View {
                     placement:
                         .cancellationAction
                 ) {
-                    Button(
-                        role:
-                            isStarting
-                                ? .destructive
-                                : nil
-                    ) {
+                    Button {
                         if canUndoReady {
                             undoReady()
-                        } else if isStarting {
-                            Task {
-                                await social.declineWorkoutInvite(invite)
-                                dismiss()
-                            }
-                        } else {
+                        } else if !isStarting {
                             dismiss()
                         }
                     } label: {
-                        Text(
-                            canUndoReady
-                                ? ATHLTHLocalization.choose(
-                                    english: "Undo Ready", norwegian: "Angre klar"
-                                )
-                                : isStarting
-                                    ? ATHLTHLocalization.choose(
-                                        english: "Leave", norwegian: "Forlat"
-                                    )
-                                    : ATHLTHLocalization.choose(
-                                        english: "Not now", norwegian: "Ikke nå"
-                                    )
-                        )
+                        Text(canUndoReady
+                            ? ATHLTHLocalization.choose(english: "Undo Ready", norwegian: "Angre klar")
+                            : ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk"))
                     }
+                    // Closing a view is not declining an accepted invitation.
+                    // During countdown keep the waiter alive until launch resolves.
+                    .disabled(isUndoingReady || (isStarting && !canUndoReady))
                 }
             }
+        }
+        .task(id: payload?.workout.id) {
+            if let source = payload?.workout.id { await sharedDraft.watch(source) }
         }
         .sheet(item: $chatPartner) { friend in
             NavigationStack {
@@ -4530,6 +4545,21 @@ struct WorkoutInviteLaunchSheet: View {
                         Task {
                             let next: SocialWorkoutArrivalStatus? =
                                 selected ? nil : status
+                            if next == .here, let meeting = payload?.workout.meetingPoint {
+                                do {
+                                    let position = try await arrivalLocator.locate()
+                                    let outcome = ATHLTHMeetingCheckInPolicy.evaluate(position, meeting: meeting)
+                                    guard outcome == .confirmed else {
+                                        launchError = ATHLTHMeetingCheckInPolicy.message(outcome)
+                                        isChangingArrival = false
+                                        return
+                                    }
+                                } catch {
+                                    launchError = error.localizedDescription
+                                    isChangingArrival = false
+                                    return
+                                }
+                            }
                             let saved = await social.setCurrentWorkoutArrival(
                                 sessionID: invite.session.id, status: next
                             )
@@ -4543,7 +4573,9 @@ struct WorkoutInviteLaunchSheet: View {
                             isChangingArrival = false
                         }
                     } label: {
-                        Label(status.label, systemImage: status.symbol)
+                        Label(status == .here && payload?.workout.meetingPoint != nil
+                              ? ATHLTHLocalization.choose(english: "Check in", norwegian: "Sjekk inn")
+                              : status.label, systemImage: status.symbol)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(selected
                                 ? ATHLTHTrainTogetherDesign.accent
@@ -4599,7 +4631,8 @@ struct WorkoutInviteLaunchSheet: View {
                     .tint(ATHLTHTrainTogetherDesign.accent)
                 }
 
-                if payload?.resolvedParticipationMode == .physical {
+                if payload?.resolvedParticipationMode == .physical,
+                   ownParticipant?.state == .accepted, sharedDraft.draft == nil {
                     arrivalControls
                 }
 
@@ -4637,7 +4670,7 @@ struct WorkoutInviteLaunchSheet: View {
                             Text(participant.displayNameSnapshot)
                                 .font(.caption.weight(.semibold))
                             if let arrival = participant.arrivalStatus,
-                               participant.workoutFinishedAt == nil {
+                               sharedDraft.draft == nil, participant.workoutFinishedAt == nil {
                                 Label(arrival.label, systemImage: arrival.symbol)
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
@@ -4681,7 +4714,7 @@ struct WorkoutInviteLaunchSheet: View {
                     }
                 }
 
-                if let startAt =
+                if !independentStartEnabled, let startAt =
                         social.workoutSessions
                             .first(
                                 where: {
@@ -4788,16 +4821,20 @@ struct WorkoutInviteLaunchSheet: View {
         }
     }
 
-    private func readyAndWait(_ workout: PlannedSession) {
+    private func readyAndWait(_ workout: PlannedSession, alreadyReady: Bool = false) {
         guard !isStarting, !isUndoingReady else { return }
 
         isStarting = true
         launchError = nil
         readyWaitTask = Task { @MainActor in
-            guard await social.markCurrentUserReady(
-                sessionID: invite.session.id,
-                captureDevice: captureDevice
-            ) else {
+            let didMarkReady: Bool
+            if alreadyReady {
+                didMarkReady = ownParticipant?.isReady == true && ownParticipant?.state == .accepted
+            } else {
+                didMarkReady = await social.markCurrentUserReady(
+                    sessionID: invite.session.id, captureDevice: captureDevice)
+            }
+            guard didMarkReady else {
                 if !Task.isCancelled {
                     launchError = social.errorMessage ??
                         ATHLTHLocalization.choose(
@@ -4841,7 +4878,8 @@ struct WorkoutInviteLaunchSheet: View {
 
             readyWaitTask = nil
             isStarting = false
-            start(workout)
+            // Refresh copied recipe from the same server session after start authorization.
+            start(copiedWorkout ?? workout)
         }
     }
 
@@ -4922,15 +4960,11 @@ struct WorkoutInviteLaunchSheet: View {
                         workout
                             .resolvedRunningWorkouts
                             .first
-                    let route =
-                        payload?.route
-                    let mode:
-                        RunQuickStartMode =
-                        runningWorkout != nil
-                            ? .structured
-                            : route != nil
-                                ? .route
-                                : .free
+                    let environment = RunEnvironment.forPlannedSession(workout)
+                    let route = environment == .outdoor ? payload?.route : nil
+                    let advanced = workout.resolvedWorkoutBlocks.isEmpty ? nil : workout
+                    let mode: RunQuickStartMode = advanced != nil || runningWorkout != nil
+                        ? .structured : route != nil ? .route : .free
 
                     try await WorkoutLaunchCoordinator
                         .startRunQuick(
@@ -4942,10 +4976,10 @@ struct WorkoutInviteLaunchSheet: View {
                                         runningWorkout,
                                     captureDevice:
                                         captureDevice,
-                                    environment:
-                                        .outdoor,
-                                    treadmillInclinePercent:
-                                        nil,
+                                    environment: environment,
+                                    treadmillInclinePercent: environment == .treadmill
+                                        ? (workout.resolvedWorkoutBlocks.first(where: { $0.kind == .run })?.treadmillInclinePercent ?? 0)
+                                        : nil,
                                     audioCoach:
                                         workout
                                             .audioCoachConfiguration ??
@@ -4971,7 +5005,9 @@ struct WorkoutInviteLaunchSheet: View {
                                         payload?
                                             .resolvedParticipationMode ??
                                         .physical,
-                                    gearIDs: []
+                                    gearIDs: [],
+                                    customWorkoutTitle: workout.title,
+                                    advancedWorkout: advanced
                                 ),
                             session: session,
                             settings: settings,
@@ -5011,7 +5047,9 @@ struct WorkoutInviteLaunchSheet: View {
                                         payload?
                                             .resolvedParticipationMode ??
                                         .physical,
-                                    gearIDs: []
+                                    gearIDs: [],
+                                    route: RunEnvironment.forPlannedSession(workout) == .outdoor ? payload?.route : nil,
+                                    advancedWorkout: workout
                                 ),
                             settings: settings,
                             gear: gear,

@@ -1753,6 +1753,19 @@ final class SocialStore: ObservableObject {
             cacheGeneration: workoutLobbyCacheGeneration, authenticationToken: session.accessToken)
     }
 
+    /// Discover a newly opened start room without refreshing feeds, friends
+    /// or challenges. Keep the same authentication-lifetime guard as lobby reads.
+    func refreshWorkoutLobbyDiscovery() async throws {
+        guard let scope = workoutLobbyRefreshScope else { throw CancellationError() }
+        async let sessions = service.loadWorkoutSessions()
+        async let participants = service.loadWorkoutParticipants()
+        let result = try await (sessions, participants)
+        guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else {
+            throw CancellationError()
+        }
+        applyWorkoutSessions(sessions: result.0, participants: result.1, cards: visibleProfiles)
+    }
+
     func refreshWorkoutLobby(
         sessionID: UUID,
         promoteToActive: Bool = true

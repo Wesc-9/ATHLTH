@@ -1540,7 +1540,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                     }
                 }
             } else {
-                await social.refreshIfStale()
+                try await social.refreshWorkoutLobbyDiscovery()
             }
         } catch { if !Task.isCancelled { roomDataError = tr("Could not update room information.", "Kunne ikke oppdatere rominformasjonen.") } }
     }
