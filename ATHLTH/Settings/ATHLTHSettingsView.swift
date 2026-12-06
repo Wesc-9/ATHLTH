@@ -83,7 +83,7 @@ struct ATHLTHSettingsView: View {
     @ObservedObject private var garminConnectionStore = GarminPersonalLocalStore.shared
     #endif
 
-    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.original.rawValue
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     @State private var showingMembership = false
     @State private var membershipRestoreMessage: String?
     @State private var healthRequestInProgress = false
@@ -100,8 +100,9 @@ struct ATHLTHSettingsView: View {
                 Picker("Tema", selection: $appearanceTheme) {
                     Text("ATHLTH Original").tag(ATHLTHAppearance.original.rawValue)
                     Text("ATHLTH Champagne").tag(ATHLTHAppearance.champagne.rawValue)
+                    Text("Midnight Navy").tag(ATHLTHAppearance.midnightNavy.rawValue)
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
                 Text(ATHLTHLocalization.choose(english: "Experimental theme. Reopen the app to refresh all supported surfaces.", norwegian: "Testtema. Åpne appen på nytt for å oppdatere alle støttede flater."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -121,7 +122,9 @@ struct ATHLTHSettingsView: View {
 
                     if settingsSearchText.isEmpty {
                         quickAccessSection
-                        appearanceThemeCard
+                        if session.signedIn && session.currentRole.canAccessControlCenter {
+                            appearanceThemeCard
+                        }
                     }
 
                     if filteredSettingsCategories.isEmpty &&

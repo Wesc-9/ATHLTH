@@ -169,7 +169,13 @@ final class AppSessionStore: ObservableObject {
     @Published var onboardingProfile: OnboardingProfileData?
     @Published var usernameSeed: String
     @Published var accountCreatedAt: Date
-    @Published private(set) var currentRole: AccountRole
+    @Published private(set) var currentRole: AccountRole {
+        didSet {
+            if !currentRole.canAccessControlCenter {
+                UserDefaults.standard.removeObject(forKey: ATHLTHAppearance.storageKey)
+            }
+        }
+    }
     @Published private(set) var subscriptionAccess: SubscriptionAccess
     @Published private(set) var aiHealthDataSharingEnabled: Bool
 

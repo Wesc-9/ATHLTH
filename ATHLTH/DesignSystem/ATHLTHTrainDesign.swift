@@ -4,10 +4,10 @@ import SwiftUI
 enum ATHLTHAdvancedWorkoutPalette {
     static let canvas = Color(red: 250.0 / 255, green: 248.0 / 255, blue: 244.0 / 255)
     static let paper = Color.white
-    static let gold = ATHLTHTheme.premiumGold
-    static let paleGold = ATHLTHTheme.planPaleGold
-    static let rule = ATHLTHTheme.planGoldRule
-    static let accentInk = ATHLTHTheme.planGoldInk
+    static var gold: Color { ATHLTHTheme.premiumGold }
+    static var paleGold: Color { ATHLTHTheme.planPaleGold }
+    static var rule: Color { ATHLTHTheme.planGoldRule }
+    static var accentInk: Color { ATHLTHTheme.planGoldInk }
     static let ink = Color(red: 32.0 / 255, green: 32.0 / 255, blue: 32.0 / 255)
     static let secondary = Color(red: 105.0 / 255, green: 99.0 / 255, blue: 89.0 / 255)
     static let groupSurface = Color(red: 252.0 / 255, green: 249.0 / 255, blue: 242.0 / 255)
@@ -36,10 +36,10 @@ enum ATHLTHTrainDesign {
     static let inkLift = Color(red: 0.23, green: 0.25, blue: 0.21)
     static let secondary = Color(red: 0.39, green: 0.40, blue: 0.37)
     // Compatibility name for existing text/control call sites.
-    static let bronze = ATHLTHTheme.planGoldInk
-    static let gold = ATHLTHTheme.premiumGold
-    static let paleGold = ATHLTHTheme.planPaleGold
-    static let rule = ATHLTHTheme.planGoldRule
+    static var bronze: Color { ATHLTHTheme.planGoldInk }
+    static var gold: Color { ATHLTHTheme.premiumGold }
+    static var paleGold: Color { ATHLTHTheme.planPaleGold }
+    static var rule: Color { ATHLTHTheme.planGoldRule }
     static let radius: CGFloat = 24
     static let readingWidth: CGFloat = 760
     static let sectionSpacing: CGFloat = 26

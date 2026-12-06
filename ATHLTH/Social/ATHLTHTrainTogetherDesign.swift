@@ -4,14 +4,14 @@ import MapKit
 /// One visual language for Train Together discovery, scheduling, invitations,
 /// lobby, live progress, meetup and chat. Presentation-only; no state changes.
 enum ATHLTHTrainTogetherDesign {
-    static let canvas = ATHLTHPlanDesign.canvas
-    static let surface = ATHLTHPlanDesign.surface
-    static let stone = ATHLTHTheme.cardWarm
-    static let ink = ATHLTHPlanDesign.ink
-    static let secondary = ATHLTHPlanDesign.secondaryInk
-    static let accent = ATHLTHPlanDesign.accentInk
-    static let accentSoft = ATHLTHPlanDesign.selectedSurface
-    static let outline = ATHLTHPlanDesign.outline
+    static var canvas: Color { ATHLTHPlanDesign.canvas }
+    static var surface: Color { ATHLTHPlanDesign.surface }
+    static var stone: Color { ATHLTHTheme.cardWarm }
+    static var ink: Color { ATHLTHPlanDesign.ink }
+    static var secondary: Color { ATHLTHPlanDesign.secondaryInk }
+    static var accent: Color { ATHLTHPlanDesign.accentInk }
+    static var accentSoft: Color { ATHLTHPlanDesign.selectedSurface }
+    static var outline: Color { ATHLTHPlanDesign.outline }
     static let radius: CGFloat = ATHLTHPlanDesign.cardRadius
     static let touchTarget: CGFloat = ATHLTHPlanDesign.minTapHeight
 }

@@ -4,13 +4,13 @@ import SwiftUI
 /// Intentionally mirrors ATHLTHCard's zero-spacing layout to preserve the
 /// semantics of live metrics and controls already in each screen.
 enum ATHLTHUnifiedDesign {
-    static let canvas = ATHLTHPlanDesign.canvas
-    static let ink = ATHLTHTheme.primaryText
-    static let secondary = ATHLTHPlanDesign.secondaryInk
-    static let accent = ATHLTHPlanDesign.accentInk
-    static let outline = ATHLTHPlanDesign.outline
-    static let surface = ATHLTHPlanDesign.surface
-    static let selected = ATHLTHPlanDesign.selectedSurface
+    static var canvas: Color { ATHLTHPlanDesign.canvas }
+    static var ink: Color { ATHLTHTheme.primaryText }
+    static var secondary: Color { ATHLTHPlanDesign.secondaryInk }
+    static var accent: Color { ATHLTHPlanDesign.accentInk }
+    static var outline: Color { ATHLTHPlanDesign.outline }
+    static var surface: Color { ATHLTHPlanDesign.surface }
+    static var selected: Color { ATHLTHPlanDesign.selectedSurface }
     static let radius: CGFloat = ATHLTHPlanDesign.cardRadius
 }
 
