@@ -1139,6 +1139,8 @@ private enum ATHLTHStudioStartupJournal {
         let recover = attempts >= 2
         processDecision = recover
         if !recover { write(attempts + 1) }
+        Logger(subsystem: "com.wesc9.athlth", category: "Startup")
+            .notice("Studio startup journal: incomplete=\(attempts, privacy: .public), recovery=\(recover, privacy: .public)")
         return recover
     }
 
@@ -1154,83 +1156,120 @@ private enum ATHLTHStudioStartupJournal {
     }
 }
 
+/// Separate the recovery surface from the large Studio generic view tree.
+/// This is a production recovery path, not a simulator-only substitute.
 @MainActor
 private struct ATHLTHStudioStartupHost: View {
     private enum Stage { case checking, studio, recovery }
     @State private var stage: Stage = .checking
-    @State private var showingSettings = false
     @State private var resetNavigationOnLaunch = false
     @State private var mountStarted = ProcessInfo.processInfo.systemUptime
 
     var body: some View {
-        Group {
-            switch stage {
-            case .checking:
-                ATHLTHLaunchGateView()
-            case .studio:
-                ATHLTHiPadStudioRootView(resetNavigationOnLaunch: resetNavigationOnLaunch)
-                    .onAppear {
-                        if athlthProductionRootSmoke {
-                            Logger(subsystem: "com.wesc9.athlth", category: "iPadSmoke")
-                                .notice("ATHLTH production iPad Studio root appeared")
-                        }
-                        ATHLTHPerformance.recordDuration("iPadStudioAppearance", since: mountStarted)
-                    }
-                    .task {
-                        // Clear only after Studio has survived initial layout.
-                        do { try await Task.sleep(for: .seconds(5)) }
-                        catch { return }
-                        guard !Task.isCancelled else { return }
-                        ATHLTHStudioStartupJournal.markHealthy()
-                    }
-            case .recovery:
-                VStack(spacing: 18) {
-                    Image(systemName: "shield.lefthalf.filled").font(.system(size: 42))
-                    Text(ATHLTHLocalization.choose(english: "Safe startup", norwegian: "Sikker oppstart"))
-                        .font(.title2.weight(.semibold))
-                    Text(ATHLTHLocalization.choose(
-                        english: "Studio did not finish starting. Your training data and account have not been changed.",
-                        norwegian: "Studio fullførte ikke oppstarten. Treningsdataene og kontoen din er ikke endret."))
-                        .multilineTextAlignment(.center)
-                    Button(ATHLTHLocalization.choose(english: "Try normal startup", norwegian: "Prøv normal oppstart")) {
-                        ATHLTHStudioStartupJournal.retry()
-                        resetNavigationOnLaunch = true
-                        mountStarted = ProcessInfo.processInfo.systemUptime
-                        stage = .studio
-                    }
-                    .buttonStyle(.borderedProminent)
-                    Button(ATHLTHLocalization.choose(english: "Open settings", norwegian: "Åpne innstillinger")) {
-                        showingSettings = true
-                    }
-                    .buttonStyle(.bordered)
-                }
-                .padding(28)
-                .frame(maxWidth: 520)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(ATHLTHSidebarPalette.canvas.ignoresSafeArea())
-                .sheet(isPresented: $showingSettings) {
-                    NavigationStack {
-                        ATHLTHSettingsView()
-                            .toolbar {
-                                ToolbarItem(placement: .cancellationAction) {
-                                    Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {
-                                        showingSettings = false
-                                    }
-                                }
-                            }
-                    }
-                }
-                .accessibilityIdentifier("athlth-studio-safe-startup")
-                .onAppear {
-                    Logger(subsystem: "com.wesc9.athlth", category: "Startup").notice("Studio recovery appeared")
-                }
+        stageContent
+            .task {
+                guard stage == .checking else { return }
+                mountStarted = ProcessInfo.processInfo.systemUptime
+                stage = ATHLTHStudioStartupJournal.shouldRecover() ? .recovery : .studio
             }
+    }
+
+    @inline(never)
+    private var stageContent: AnyView {
+        switch stage {
+        case .checking: return AnyView(ATHLTHLaunchGateView())
+        case .studio: return studioContent()
+        case .recovery: return recoveryContent()
         }
-        .task {
-            guard stage == .checking else { return }
+    }
+
+    @inline(never)
+    private func studioContent() -> AnyView {
+        AnyView(
+            ATHLTHiPadStudioRootView(resetNavigationOnLaunch: resetNavigationOnLaunch)
+                .onAppear {
+                    if athlthProductionRootSmoke {
+                        Logger(subsystem: "com.wesc9.athlth", category: "iPadSmoke")
+                            .notice("ATHLTH production iPad Studio root appeared")
+                    }
+                    ATHLTHPerformance.recordDuration("iPadStudioAppearance", since: mountStarted)
+                }
+                .task {
+                    // Clear only after Studio has survived initial layout.
+                    do { try await Task.sleep(for: .seconds(5)) }
+                    catch { return }
+                    guard !Task.isCancelled else { return }
+                    ATHLTHStudioStartupJournal.markHealthy()
+                }
+        )
+    }
+
+    @inline(never)
+    private func recoveryContent() -> AnyView {
+        AnyView(ATHLTHStudioRecoveryView {
+            ATHLTHStudioStartupJournal.retry()
+            resetNavigationOnLaunch = true
             mountStarted = ProcessInfo.processInfo.systemUptime
-            stage = ATHLTHStudioStartupJournal.shouldRecover() ? .recovery : .studio
+            stage = .studio
+        })
+    }
+}
+
+@MainActor
+private struct ATHLTHStudioRecoveryView: View {
+    let retry: () -> Void
+    @State private var showingSettings = false
+
+    var body: some View {
+        recoveryCard
+            .padding(28)
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(ATHLTHSidebarPalette.canvas.ignoresSafeArea())
+            .sheet(isPresented: $showingSettings) { settingsContent() }
+            .accessibilityIdentifier("athlth-studio-safe-startup")
+            .onAppear {
+                Logger(subsystem: "com.wesc9.athlth", category: "Startup")
+                    .notice("Studio recovery appeared")
+            }
+    }
+
+    private var recoveryCard: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "shield.lefthalf.filled")
+                .font(.system(size: 42))
+                .foregroundStyle(ATHLTHTheme.accentDeep)
+            Text(ATHLTHLocalization.choose(english: "Safe startup", norwegian: "Sikker oppstart"))
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.primary)
+            Text(ATHLTHLocalization.choose(
+                english: "Studio did not finish starting. Your training data and account have not been changed.",
+                norwegian: "Studio fullførte ikke oppstarten. Treningsdataene og kontoen din er ikke endret."))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Button(ATHLTHLocalization.choose(english: "Try normal startup", norwegian: "Prøv normal oppstart"), action: retry)
+                .buttonStyle(.borderedProminent)
+            Button(ATHLTHLocalization.choose(english: "Open settings", norwegian: "Åpne innstillinger")) {
+                showingSettings = true
+            }
+            .buttonStyle(.bordered)
         }
+    }
+
+    // Avoid instantiating the Settings generic metadata in the recovery
+    // body's type; construct it only when the user opens Settings.
+    @inline(never)
+    private func settingsContent() -> AnyView {
+        AnyView(NavigationStack {
+            ATHLTHSettingsView()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {
+                            showingSettings = false
+                        }
+                    }
+                }
+        })
     }
 }
 

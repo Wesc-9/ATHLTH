@@ -356,11 +356,18 @@ echo "$RECOVERY_OUTPUT"
 RECOVERY_PID=$(echo "$RECOVERY_OUTPUT" | awk -F': ' '/com\.wesc9\.athlth:/ {print $2}')
 sleep 8
 test -n "$RECOVERY_PID" && kill -0 "$RECOVERY_PID"
-validate_screen "safe-startup"
+# Preserve process-specific journal and appearance evidence even if the
+# screenshot service fails. A log alone must never pass this visual gate.
+RECOVERY_VISUAL_STATUS=0
+validate_screen "safe-startup" || RECOVERY_VISUAL_STATUS=$?
+RECOVERY_LOG_STATUS=0
+simctl_bounded "verify recovery appearance" 65 spawn "$UDID" log show --last 5m --style compact \
+  --predicate "processIdentifier == $RECOVERY_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"Startup\"" > "$RUNNER_TEMP/athlth-ipad-recovery.log" 2>&1 || RECOVERY_LOG_STATUS=$?
+cat "$RUNNER_TEMP/athlth-ipad-recovery.log"
 kill -0 "$RECOVERY_PID"
-simctl_bounded "verify recovery appearance" 65 spawn "$UDID" log show --last 3m --style compact \
-  --predicate "processIdentifier == $RECOVERY_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"Startup\"" > "$RUNNER_TEMP/athlth-ipad-recovery.log"
+test "$RECOVERY_LOG_STATUS" -eq 0
 grep -Fq "Studio recovery appeared" "$RUNNER_TEMP/athlth-ipad-recovery.log"
+test "$RECOVERY_VISUAL_STATUS" -eq 0
 simctl_bounded "terminate iPad recovery" 35 terminate "$UDID" com.wesc9.athlth || true
 rm -f "$JOURNAL"
 
