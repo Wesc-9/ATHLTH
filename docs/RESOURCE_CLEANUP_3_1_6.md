@@ -42,3 +42,10 @@ Removed the remaining unreachable legacy iPad plan overview subtree (including i
 - ATHLTH/Planning/TrainingLibraryHomeView.swift: 4 unreferenced private members, 46 lines removed.
 - ATHLTH/Home/HomePersonalRecentActivity.swift: 1 unreferenced private members, 138 lines removed.
 - Build-time RepDB artwork coverage now recognizes eight reviewed aliases already used by the runtime resolver. All eight have complete native WebP sequences in this snapshot. Preserve original dataset JSON, IDs, shared image paths and fallback files when the native pair is missing. Archive validation checks the chosen pair and middle frame; added tests for alias coverage and shared fallback paths. No exercises or displayable images removed. Actual exported byte savings await archive measurement.
+
+## Follow-up after legacy view removal
+
+- ATHLTH/Challenges/ChallengeViews.swift: 8 newly unreferenced private helpers, 396 source lines removed.
+- ATHLTH/Profile/ProfilePerformanceViews.swift: 11 newly unreferenced private helpers, 324 source lines removed.
+- ATHLTH/Views/ProductRootTabView.swift: 2 newly unreferenced private helpers, 33 source lines removed.
+- The full ordinary Build ATHLTH workflow now also runs the offline artwork packaging/verification regression suite, not only the TestFlight archive job. Design catalog identities remain intact pending comprehensive audit of persisted asset names and dynamic consumers.

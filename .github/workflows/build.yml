@@ -302,6 +302,7 @@ jobs:
       - name: Audit source size and cleanup candidates
         run: |
           python3 -m unittest discover -s scripts -p 'test_audit_app_size.py' -v
+          python3 -m unittest discover -s scripts -p 'test_verify_repdb_offline_archive.py' -v
           python3 scripts/audit_app_size.py --source . --output "$RUNNER_TEMP/athlth-source-size.json"
 
       - name: Generate Xcode project

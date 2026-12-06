@@ -7727,25 +7727,6 @@ struct ATHLTHTrainView: View {
 
 
 
-    private func trainPlanDate(
-        plan: TrainingPlan,
-        weekIndex: Int,
-        dayIndex: Int
-    ) -> Date? {
-        guard let start = plan.startDate else {
-            return nil
-        }
-
-        return Calendar.current.date(
-            byAdding: .day,
-            value:
-                weekIndex * 7 +
-                max(dayIndex - 1, 0),
-            to:
-                Calendar.current
-                    .startOfDay(for: start)
-        )
-    }
 
 
 
@@ -7802,20 +7783,6 @@ struct ATHLTHTrainView: View {
     }
 
 
-    private func watchWorkoutKind(
-        for kind: WorkoutKind
-    ) -> WatchWorkoutKind? {
-        switch kind {
-        case .running:
-            return .running
-        case .walking:
-            return .walking
-        case .strength:
-            return .strength
-        case .mobility, .recovery, .custom:
-            return nil
-        }
-    }
 
 
     private var customQuickStartAvailable: Bool {

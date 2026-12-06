@@ -5272,124 +5272,7 @@ struct PerformanceStatsView: View {
             )
     }
 
-    private func featuredRecordSlot(
-        _ kind:
-            ProfileFeaturedRecordKind
-    ) -> some View {
-        VStack(spacing: 4) {
-            Image(
-                systemName: kind.icon
-            )
-            .font(
-                .system(
-                    size: 13,
-                    weight: .semibold
-                )
-            )
-            .foregroundStyle(kind.tint)
 
-            Text(
-                syncedRecordValue(kind)
-            )
-            .font(
-                .system(
-                    size: 11,
-                    weight: .bold,
-                    design: .rounded
-                )
-            )
-            .monospacedDigit()
-            .foregroundStyle(
-                ATHLTHTheme.primaryText
-            )
-            .lineLimit(1)
-            .minimumScaleFactor(0.62)
-
-            Text(kind.shortTitle)
-                .font(
-                    .system(
-                        size: 8.5,
-                        weight: .semibold
-                    )
-                )
-                .foregroundStyle(
-                    ATHLTHTheme.mutedText
-                )
-                .lineLimit(1)
-                .minimumScaleFactor(0.70)
-        }
-        .frame(
-            maxWidth: .infinity,
-            minHeight: 70
-        )
-        .background(
-            Color.white.opacity(0.72),
-            in: RoundedRectangle(
-                cornerRadius: 14,
-                style: .continuous
-            )
-        )
-    }
-
-    private var emptyFeaturedRecordSlot:
-        some View {
-        VStack(spacing: 5) {
-            Image(systemName: "plus")
-                .font(
-                    .system(
-                        size: 14,
-                        weight: .semibold
-                    )
-                )
-                .foregroundStyle(
-                    ATHLTHTheme
-                        .premiumGold
-                )
-
-            Text(
-                text(
-                    "Choose",
-                    "Velg"
-                )
-            )
-            .font(
-                .system(
-                    size: 8.5,
-                    weight: .semibold
-                )
-            )
-            .foregroundStyle(
-                ATHLTHTheme.mutedText
-            )
-        }
-        .frame(
-            maxWidth: .infinity,
-            minHeight: 70
-        )
-        .background(
-            Color.black.opacity(0.025),
-            in: RoundedRectangle(
-                cornerRadius: 14,
-                style: .continuous
-            )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 14,
-                style: .continuous
-            )
-            .stroke(
-                ATHLTHTheme
-                    .premiumGold
-                    .opacity(0.16),
-                style:
-                    StrokeStyle(
-                        lineWidth: 1,
-                        dash: [4, 4]
-                    )
-            )
-        }
-    }
 
 
 
@@ -5407,12 +5290,6 @@ struct PerformanceStatsView: View {
 
 
 
-    private var finishedStrengthWorkouts:
-        [StrengthWorkoutLog] {
-        strengthWorkout
-            .workoutHistory
-            .filter(\.isFinished)
-    }
 
 
 
@@ -5420,175 +5297,13 @@ struct PerformanceStatsView: View {
 
 
 
-    private func weekBucket(
-        for date: Date
-    ) -> Date {
-        Calendar.current
-            .dateInterval(
-                of: .weekOfYear,
-                for: date
-            )?
-            .start ??
-            Calendar.current
-                .startOfDay(
-                    for: date
-                )
-    }
-
-    private func weekLabel(
-        _ start: Date
-    ) -> String {
-        let calendar =
-            Calendar.current
-        let end =
-            calendar.date(
-                byAdding: .day,
-                value: 6,
-                to: start
-            ) ?? start
-
-        return
-            start.formatted(
-                .dateTime
-                    .day()
-                    .month(
-                        .abbreviated
-                    )
-            ) +
-            " – " +
-            end.formatted(
-                .dateTime
-                    .day()
-                    .month(
-                        .abbreviated
-                    )
-            )
-    }
-
-    private func monthLabel(
-        _ date: Date
-    ) -> String {
-        date.formatted(
-            .dateTime
-                .month(.wide)
-                .year()
-        )
-    }
 
 
 
-    private var longestRunItem: PerformanceMetricItem {
-        if let record = record(.longestRun) {
-            return PerformanceMetricItem(
-                icon:
-                    "point.topleft.down.to.point.bottomright.curvepath",
-                title: text(
-                    "Longest run",
-                    "Lengste løpetur"
-                ),
-                value: record.formattedValue,
-                detail: formatDate(record.date),
-                tint: .purple
-            )
-        }
 
-        return PerformanceMetricItem(
-            icon:
-                "point.topleft.down.to.point.bottomright.curvepath",
-            title: text(
-                "Longest run",
-                "Lengste løpetur"
-            ),
-            value:
-                formatDistance(
-                    stats?.longestRunMeters
-                ),
-            detail:
-                stats?.longestRunDate.map {
-                    formatDate($0)
-                } ??
-                text(
-                    "No run recorded yet",
-                    "Ingen løpetur registrert ennå"
-                ),
-            tint: .purple
-        )
-    }
 
-    private func runningRecordItem(
-        kind: HealthPersonalRecordKind,
-        title: String,
-        icon: String,
-        tint: Color,
-        fallback: TimedDistancePerformanceRecord? = nil
-    ) -> PerformanceMetricItem {
-        if !ATHLTHDeviceRole.isIPhone,
-           let shared = syncedHealthRecordItem(
-               kind: kind, title: title, icon: icon, tint: tint
-           ) {
-            return shared
-        }
-        if let record = record(kind) {
-            return PerformanceMetricItem(
-                icon: icon,
-                title: title,
-                value: record.formattedValue,
-                detail: runningRecordDetail(record),
-                tint: tint
-            )
-        }
 
-        if let fallback {
-            return PerformanceMetricItem(
-                icon: icon,
-                title: title,
-                value: fallback.formattedTime,
-                detail:
-                    "\(fallback.formattedPace) · " +
-                    formatDate(fallback.date),
-                tint: tint
-            )
-        }
 
-        return syncedHealthRecordItem(
-            kind: kind, title: title, icon: icon, tint: tint
-        ) ?? emptyItem(
-            icon: icon,
-            title: title,
-            tint: tint,
-            detail: text(
-                "No GPS-verified result yet",
-                "Ingen GPS-verifisert rekord ennå"
-            )
-        )
-    }
-
-    private func healthRecordItem(
-        kind: HealthPersonalRecordKind,
-        title: String,
-        icon: String,
-        tint: Color
-    ) -> PerformanceMetricItem {
-        if !ATHLTHDeviceRole.isIPhone,
-           let shared = syncedHealthRecordItem(
-               kind: kind, title: title, icon: icon, tint: tint
-           ) { return shared }
-        guard let record = record(kind) else {
-            return syncedHealthRecordItem(
-                kind: kind, title: title, icon: icon, tint: tint
-            ) ?? emptyItem(
-                icon: icon, title: title, tint: tint
-            )
-        }
-
-        return PerformanceMetricItem(
-            icon: icon,
-            title: title,
-            value: record.formattedValue,
-            detail: formatDate(record.date),
-            tint: tint
-        )
-    }
 
     private func syncedHealthRecordItem(
         kind: HealthPersonalRecordKind,
@@ -5677,46 +5392,7 @@ struct PerformanceStatsView: View {
         )
     }
 
-    private func activityAndDate(
-        activity: WorkoutActivity?,
-        date: Date?
-    ) -> String {
-        let activityName =
-            activity?.rawValue ??
-            text("Workout", "Trening")
 
-        guard let date else {
-            return activityName
-        }
-
-        return
-            "\(activityName) · " +
-            formatDate(date)
-    }
-
-    private func activityDateAndMil(
-        activity: WorkoutActivity?,
-        date: Date?,
-        meters: Double?
-    ) -> String {
-        var components: [String] = []
-
-        if let activity {
-            components.append(activity.rawValue)
-        }
-
-        if meters != nil {
-            components.append(formatMil(meters))
-        }
-
-        if let date {
-            components.append(formatDate(date))
-        }
-
-        return components.isEmpty
-            ? "—"
-            : components.joined(separator: " · ")
-    }
 
     private func formatPace(
         _ secondsPerKilometer: TimeInterval

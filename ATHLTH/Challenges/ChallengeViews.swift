@@ -5833,214 +5833,8 @@ struct ChallengeCreationView: View {
         .challengeCard()
     }
 
-    private var walkingRules:
-        some View {
-        runningRules
-    }
 
-    private var heartRateRules: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Heart-rate zone")
-                    .font(.headline)
 
-                HStack(spacing: 7) {
-                    ForEach(1...5, id: \.self) { zone in
-                        Button {
-                            heartRateZone = zone
-                        } label: {
-                            VStack(spacing: 4) {
-                                Text("Z\(zone)")
-                                    .font(.subheadline.weight(.bold))
-                                Text(heartRateZonePercentText(zone))
-                                    .font(.system(size: 9, weight: .medium))
-                                    .minimumScaleFactor(0.8)
-                            }
-                            .foregroundStyle(
-                                heartRateZone == zone
-                                    ? .white
-                                    : ATHLTHTheme.primaryText
-                            )
-                            .frame(maxWidth: .infinity, minHeight: 58)
-                            .background(
-                                heartRateZone == zone
-                                    ? ATHLTHTheme.accent
-                                    : Color(.secondarySystemGroupedBackground),
-                                in: RoundedRectangle(
-                                    cornerRadius: 14,
-                                    style: .continuous
-                                )
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                if let maximumHeartRateBPM {
-                    HStack(spacing: 11) {
-                        Image(systemName: "heart.fill")
-                            .foregroundStyle(.pink)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(
-                                ATHLTHLocalization.format(
-                                    english: "Zone %d · %@",
-                                    norwegian: "Sone %d · %@",
-                                    heartRateZone,
-                                    heartRateZoneBPMText(
-                                        zone: heartRateZone,
-                                        maxHR: maximumHeartRateBPM
-                                    )
-                                )
-                            )
-                            .font(.subheadline.weight(.semibold))
-
-                            Text(
-                                ATHLTHLocalization.format(
-                                    english: "Calculated from your private max HR of %d bpm.",
-                                    norwegian: "Beregnet fra din private makspuls på %d bpm.",
-                                    maximumHeartRateBPM
-                                )
-                            )
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        }
-
-                        Spacer()
-                    }
-                    .padding()
-                    .challengeCard()
-                } else {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label(
-                            "Maximum heart rate required",
-                            systemImage: "heart.slash"
-                        )
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.orange)
-
-                        Text(
-                            "ATHLTH compares time in a personal heart-rate zone. Add your maximum heart rate before creating this challenge."
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                        NavigationLink {
-                            PersonalHealthProfileView()
-                        } label: {
-                            Label(
-                                "Set Maximum Heart Rate",
-                                systemImage: "heart.text.square"
-                            )
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(ATHLTHTheme.accent)
-                    }
-                    .padding()
-                    .challengeCard()
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 9) {
-                Text("Leaderboard")
-                    .font(.headline)
-
-                Picker(
-                    "Leaderboard",
-                    selection: $heartRateAggregation
-                ) {
-                    ForEach(
-                        ChallengeHeartRateAggregation.allCases
-                    ) { aggregation in
-                        Text(aggregation.title)
-                            .tag(aggregation)
-                    }
-                }
-                .pickerStyle(.segmented)
-
-                Text(heartRateAggregation.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-            .challengeCard()
-
-            HStack(spacing: 10) {
-                Image(systemName: "checkmark.shield.fill")
-                    .foregroundStyle(ATHLTHTheme.accent)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Verified heart-rate data only")
-                        .font(.subheadline.weight(.semibold))
-
-                    Text(
-                        "Any qualifying workout can count when it contains Apple Health heart-rate samples. Manual heart-rate results are never accepted."
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-            }
-            .padding()
-            .challengeCard()
-
-            if advancedRules {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(
-                        "Personal zones",
-                        systemImage: "person.crop.circle.badge.checkmark"
-                    )
-                    .font(.subheadline.weight(.semibold))
-
-                    Text(
-                        "Every participant is scored against their own private maximum heart rate. ATHLTH never exposes that value to the challenge or leaderboard."
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-                .padding()
-                .challengeCard()
-            }
-        }
-    }
-
-    private var strengthRules: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if scoring != .workoutVolume {
-                TextField("Exercise", text: $exerciseName)
-                    .textFieldStyle(.roundedBorder)
-                Button {
-                    exerciseSearchQuery = ""
-                    showingExercisePicker = true
-                } label: {
-                    Label(ATHLTHLocalization.choose(
-                        english: "Choose from ATHLTH exercises",
-                        norwegian: "Velg fra ATHLTH-øvelser"
-                    ), systemImage: "list.bullet")
-                }
-            }
-
-            if scoring == .mostReps {
-                Toggle("Require a specific weight", isOn: $requiredWeightEnabled)
-
-                if requiredWeightEnabled {
-                    numberField(
-                        title: "Required weight",
-                        suffix: "kg",
-                        value: $requiredWeightKg
-                    )
-                }
-            }
-
-            Text(ATHLTHLocalization.choose(
-                english: "Manual strength results are allowed and labelled by how they were recorded.",
-                norwegian: "Manuelle styrkeresultater er tillatt og merkes etter registreringsmåte."
-            ))
-            .challengeHint()
-        }
-    }
 
 
 
@@ -6058,54 +5852,6 @@ struct ChallengeCreationView: View {
     }
 
 
-    private var canContinue: Bool {
-        switch step {
-        case 0:
-            return true
-        case 1:
-            if sport == .running ||
-                sport == .walking {
-                if scoring == .fastestDistance {
-                    if usesSpecificRoute {
-                        return selectedRouteID != nil
-                    }
-
-                    return targetDistanceKm > 0
-                }
-
-                if scoring == .farthestInTime &&
-                    targetDurationMinutes <= 0 {
-                    return false
-                }
-
-                return true
-            }
-
-            if sport == .heartRate {
-                return maximumHeartRateBPM != nil &&
-                    (1...5).contains(heartRateZone)
-            }
-
-            if scoring != .workoutVolume &&
-                exerciseName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return false
-            }
-
-            return true
-
-        case 2:
-            return !invitees.isEmpty
-
-        case 3:
-            if hasEnd && endsAt <= startsAt { return false }
-            if meetupEnabled &&
-                meetupCoordinate == nil { return false }
-            return true
-
-        default:
-            return true
-        }
-    }
 
     private var selectedRoute: TrainingRoute? {
         guard let selectedRouteID else { return nil }
@@ -6788,24 +6534,6 @@ struct ChallengeCreationView: View {
         }
     }
 
-    private var runningAttemptSummary: String {
-        guard sport == .running else {
-            return allowMultipleAttempts
-                ? "Multiple · best counts"
-                : "One"
-        }
-
-        guard allowMultipleAttempts else {
-            return "One · first counts"
-        }
-
-        let limitText =
-            attemptLimit == 0
-                ? "Unlimited"
-                : "Max \(attemptLimit)"
-
-        return "\(limitText) · \(attemptPolicy.shortTitle)"
-    }
 
     private var distanceToleranceDescription: String {
         let target = targetDistanceKm
@@ -7007,86 +6735,6 @@ struct ChallengeCreationView: View {
         )
     }
 
-    private func sportButton(
-        _ option: ATHLTHChallengeSport
-    ) -> some View {
-        let selected = sport == option
-
-        return Button {
-            sport = option
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                VStack(spacing: 10) {
-                    Image(systemName: option.systemImage)
-                        .font(.system(size: 24, weight: .semibold))
-
-                    Text(option.title)
-                        .font(.subheadline.weight(.bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                }
-                .foregroundStyle(
-                    selected
-                        ? Color.white
-                        : clubForest
-                )
-                .frame(maxWidth: .infinity)
-                .frame(height: 112)
-                .background(
-                    selected
-                        ? AnyShapeStyle(
-                            LinearGradient(
-                                colors: [
-                                    clubForest,
-                                    clubEmerald
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        : AnyShapeStyle(
-                            Color.white.opacity(0.96)
-                        ),
-                    in: RoundedRectangle(
-                        cornerRadius: 22,
-                        style: .continuous
-                    )
-                )
-                .overlay {
-                    RoundedRectangle(
-                        cornerRadius: 22,
-                        style: .continuous
-                    )
-                    .stroke(
-                        selected
-                            ? clubEmerald.opacity(0.58)
-                            : Color.primary.opacity(0.07),
-                        lineWidth: selected ? 1.1 : 0.8
-                    )
-                }
-
-                if selected {
-                    Image(systemName: "checkmark")
-                        .font(.caption.bold())
-                        .foregroundStyle(clubForest)
-                        .frame(width: 26, height: 26)
-                        .background(
-                            Color.white.opacity(0.94),
-                            in: Circle()
-                        )
-                        .padding(9)
-                }
-            }
-            .shadow(
-                color: Color.black.opacity(
-                    selected ? 0.07 : 0.025
-                ),
-                radius: 10,
-                y: 4
-            )
-        }
-        .buttonStyle(.plain)
-    }
 
     private func numberField(
         title: String,
@@ -7112,39 +6760,6 @@ struct ChallengeCreationView: View {
         .challengeCard()
     }
 
-    private func participantRow(
-        name: String,
-        username: String,
-        state: String
-    ) -> some View {
-        HStack(spacing: 12) {
-            Circle()
-                .fill(ATHLTHTheme.accent.opacity(0.10))
-                .frame(width: 42, height: 42)
-                .overlay {
-                    Image(systemName: "person.fill")
-                        .foregroundStyle(ATHLTHTheme.accent)
-                }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name)
-                    .font(.subheadline.weight(.semibold))
-                if !username.isEmpty && name != "@\(username)" {
-                    Text("@\(username)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Spacer()
-
-            Text(state)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
-        }
-        .padding()
-        .challengeCard()
-    }
 
     private func scoringSubtitle(_ scoring: ATHLTHChallengeScoring) -> String {
         switch scoring {
@@ -7217,17 +6832,6 @@ struct ChallengeCreationView: View {
         }
     }
 
-    private func reviewRow(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(title)
-                .foregroundStyle(.secondary)
-            Spacer()
-            Text(value)
-                .font(.subheadline.weight(.semibold))
-                .multilineTextAlignment(.trailing)
-        }
-        .font(.subheadline)
-    }
 }
 
 private struct ChallengeRouteSelectionView: View {

@@ -18,3 +18,5 @@ ATHLTH 3.1.2 build 152 — start active development from frozen 3.1.1, carry for
 2026-12-06: routine complete validation of Watch/iPad dead-code cleanup. No TestFlight trigger.
 
 2026-12-06: complete ordinary CI validation for removed legacy profile/challenge/library helpers and RepDB offline alias coverage. No TestFlight upload requested.
+
+2026-12-06: routine validation for secondary dead-code removal and offline artwork test integration. No TestFlight upload requested.
