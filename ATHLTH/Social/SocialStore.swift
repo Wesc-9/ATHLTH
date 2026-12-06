@@ -52,7 +52,8 @@ final class SocialStore: ObservableObject {
         let ownerID: UUID
         let title: String
     }
-    @Published private(set) var minimizedPlannedLobby: PlannedLobbyReturn?
+    @Published private(set) var minimizedPlannedLobbies: [PlannedLobbyReturn] = []
+    var minimizedPlannedLobby: PlannedLobbyReturn? { minimizedPlannedLobbies.first }
     @Published private(set) var presentedPlannedLobby: PlannedLobbyReturn?
     @Published private(set) var currentJoinedWorkoutSessionID: UUID?
     struct SharedRoomLaunch: Identifiable {
@@ -1704,18 +1705,25 @@ final class SocialStore: ObservableObject {
 
     func minimizePlannedLobby(sourceID: UUID, title: String) {
         guard let owner = currentUserID else { return }
-        minimizedPlannedLobby = .init(id: sourceID, ownerID: owner, title: title)
+        let room = PlannedLobbyReturn(id: sourceID, ownerID: owner, title: title)
+        minimizedPlannedLobbies = Self.upsertingMinimizedLobby(room, into: minimizedPlannedLobbies)
         presentedPlannedLobby = nil
     }
 
-    func presentMinimizedPlannedLobby() {
-        guard let room = minimizedPlannedLobby, room.ownerID == currentUserID else { return }
-        minimizedPlannedLobby = nil
+    static func upsertingMinimizedLobby(_ room: PlannedLobbyReturn, into rooms: [PlannedLobbyReturn]) -> [PlannedLobbyReturn] {
+        [room] + rooms.filter { $0.ownerID == room.ownerID && $0.id != room.id }
+    }
+
+    func presentMinimizedPlannedLobby(sourceID: UUID? = nil) {
+        guard let room = minimizedPlannedLobbies.first(where: {
+            $0.ownerID == currentUserID && (sourceID == nil || $0.id == sourceID)
+        }) else { return }
+        minimizedPlannedLobbies.removeAll { $0.id == room.id }
         presentedPlannedLobby = room
     }
 
     func clearMinimizedPlannedLobby(sourceID: UUID) {
-        if minimizedPlannedLobby?.id == sourceID { minimizedPlannedLobby = nil }
+        minimizedPlannedLobbies.removeAll { $0.id == sourceID }
     }
 
     func dismissPresentedPlannedLobby() {
@@ -2098,6 +2106,7 @@ final class SocialStore: ObservableObject {
                 if independent, WatchSharedLobbyStartPolicy.permitsRecording(
                     ready: currentParticipant.isReady, independent: true,
                     explicitStart: explicitStart, scheduledAt: session.coordinatedStartAt) {
+                    guard currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil else { return false }
                     currentJoinedWorkoutSessionID =
                         sessionID
                     creatorIndependentStartRequestedID = nil
@@ -2124,10 +2133,20 @@ final class SocialStore: ObservableObject {
                         )
                     }
 
+                    try await refreshWorkoutLobby(sessionID: sessionID)
                     guard canContinueCreatorWorkoutWait(sessionID: sessionID),
                           !watchLobbyLaunchClaims.contains(sessionID),
                           currentJoinedWorkoutSessionID == nil,
-                          currentParticipant.readyAt != nil
+                          recordingWorkoutSessionID == nil,
+                          let latest = workoutSessions.first(where: { $0.id == sessionID }),
+                          latest.status == .active, latest.coordinatedStartAt == startAt,
+                          latest.invitePayload?.startIndependently != true,
+                          let mine = workoutParticipants.first(where: {
+                              $0.sessionID == sessionID && $0.userID == currentUserID
+                          }),
+                          (mine.state == .creator || mine.state == .accepted),
+                          mine.readyAt != nil, mine.workoutStartedAt == nil,
+                          mine.launchFailedAt == nil
                     else {
                         return false
                     }
@@ -4167,7 +4186,7 @@ final class SocialStore: ObservableObject {
         coordinatedLobbySessionID = nil
         isCoordinatedLobbyMinimized = false
         currentJoinedWorkoutSessionID = nil
-        minimizedPlannedLobby = nil
+        minimizedPlannedLobbies = []
         presentedPlannedLobby = nil
         privacy = nil
         workoutMedia = []

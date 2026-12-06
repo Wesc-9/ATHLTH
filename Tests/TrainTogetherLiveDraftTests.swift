@@ -150,6 +150,18 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertEqual(result.durationMinutes, edited.durationMinutes)
     }
 
+    @MainActor
+    func testMinimizedLobbyListKeepsMultipleRoomsAndDeduplicatesBySource() {
+        let owner = UUID(), other = UUID(), first = UUID(), second = UUID()
+        let a = SocialStore.PlannedLobbyReturn(id: first, ownerID: owner, title: "A")
+        let b = SocialStore.PlannedLobbyReturn(id: second, ownerID: owner, title: "B")
+        let updated = SocialStore.PlannedLobbyReturn(id: first, ownerID: owner, title: "A updated")
+        let foreign = SocialStore.PlannedLobbyReturn(id: UUID(), ownerID: other, title: "Other account")
+        let rooms = SocialStore.upsertingMinimizedLobby(b, into: [a, foreign])
+        XCTAssertEqual(rooms.map(\.id), [second, first])
+        XCTAssertEqual(SocialStore.upsertingMinimizedLobby(updated, into: rooms), [updated, b])
+    }
+
     func testLobbyRefreshRejectsResponsesFromPriorAccountOrAuthenticationLifetime() {
         let originalAccount = UUID()
         let generation = UUID()

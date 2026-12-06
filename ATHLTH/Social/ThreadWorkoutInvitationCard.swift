@@ -210,7 +210,7 @@ struct ThreadWorkoutInvitationCard: View {
                 NavigationStack {
                     TrainTogetherLiveDraftRoomView(sourceWorkoutID: workout.sharedSourceSessionID ?? workout.id,
                         fallbackWorkout: workout, showsClose: true,
-                        invitationResponse: !isMine && state == .pending ? { onAccept(); showingDetails = false } : nil,
+                        invitationResponse: !isMine && state == .pending ? { onAccept() } : nil,
                         invitationDecline: !isMine && state == .pending ? { onDecline(); showingDetails = false } : nil)
                 }
                 .presentationDetents([.large])

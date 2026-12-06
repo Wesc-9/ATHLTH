@@ -1057,12 +1057,27 @@ private struct ATHLTHRootLiveWorkoutPills: View {
         if let room = social.minimizedPlannedLobby,
            room.ownerID == social.currentUserID,
            social.coordinatedLobbySessionID == nil {
-            ATHLTHMinimizedWorkoutReturnPill(
-                title: ATHLTHLocalization.choose(english: "Return to shared workout", norwegian: "Tilbake til fellesøkten"),
-                systemImage: "person.2.fill",
-                detail: room.title
-            ) { social.presentMinimizedPlannedLobby() }
-            .transition(.move(edge: .top).combined(with: .opacity))
+            if social.minimizedPlannedLobbies.count == 1 {
+                ATHLTHMinimizedWorkoutReturnPill(
+                    title: ATHLTHLocalization.choose(english: "Return to shared workout", norwegian: "Tilbake til fellesøkten"),
+                    systemImage: "person.2.fill",
+                    detail: room.title
+                ) { social.presentMinimizedPlannedLobby(sourceID: room.id) }
+            } else {
+                Menu {
+                    ForEach(social.minimizedPlannedLobbies) { item in
+                        Button(item.title, systemImage: "person.2") {
+                            social.presentMinimizedPlannedLobby(sourceID: item.id)
+                        }
+                    }
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Open shared workouts", norwegian: "Åpne fellesøkter")
+                          + " · \(social.minimizedPlannedLobbies.count)", systemImage: "person.2.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        .background(.regularMaterial, in: Capsule())
+                }.buttonStyle(.plain)
+            }
         }
 
         if let workout = strengthWorkout.activeWorkout {

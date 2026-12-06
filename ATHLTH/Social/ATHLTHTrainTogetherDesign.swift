@@ -848,7 +848,12 @@ struct ATHLTHLobbyLiveAthleteRow: View {
 
     private var status: String {
         if participant?.workoutFinishedAt != nil { return ATHLTHLocalization.choose(english: "Finished", norwegian: "Ferdig") }
-        if participant?.workoutStartedAt != nil { return ATHLTHLocalization.choose(english: "Training", norwegian: "Trener") }
+        if participant?.workoutStartedAt != nil {
+            if sample == nil || (sample.map { Date().timeIntervalSince($0.updatedAt) > 20 } ?? false) {
+                return ATHLTHLocalization.choose(english: "Training · no recent update", norwegian: "Trener · ingen fersk oppdatering")
+            }
+            return ATHLTHLocalization.choose(english: "Training", norwegian: "Trener")
+        }
         if participant?.state == .declined { return ATHLTHLocalization.choose(english: "Declined", norwegian: "Avslått") }
         if participant?.isReady == true { return ATHLTHLocalization.choose(english: "Ready", norwegian: "Klar") }
         return ATHLTHLocalization.choose(english: "Not started", norwegian: "Ikke startet")
@@ -880,6 +885,9 @@ struct ATHLTHLobbyLiveAthleteRow: View {
                         Label("\(Int(elapsed / 60)) min", systemImage: "clock")
                     }
                     Spacer(minLength: 0)
+                    if participant?.isTraining == true, Date().timeIntervalSince(sample.updatedAt) > 20 {
+                        Text(ATHLTHLocalization.choose(english: "Last known", norwegian: "Sist kjent"))
+                    }
                     Text(sample.updatedAt, style: .relative)
                 }.font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
             }

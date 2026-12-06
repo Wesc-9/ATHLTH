@@ -6,6 +6,7 @@ struct TrainTogetherCreatorLobbyView: View {
     @EnvironmentObject private var messaging: MessagingStore
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     @StateObject private var companion = SocialWorkoutCompanionStore()
+    @StateObject private var sharedDraft = TrainTogetherLiveDraftStore()
 
     let sessionID: UUID
     @State private var isStarting = false
@@ -145,8 +146,21 @@ struct TrainTogetherCreatorLobbyView: View {
                     } else if readyTab == .ready {
                         actionCard
                     }
-                    if readyTab == .overview, let meeting = session?.invitePayload?.workout.meetingPoint {
-                        ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
+                    if (readyTab == .overview || readyTab == .ready), session?.invitePayload?.resolvedParticipationMode == .physical,
+                       let meeting = session?.invitePayload?.workout.meetingPoint {
+                        if readyTab == .overview {
+                            ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
+                        }
+                        if let draft = sharedDraft.draft, draft.cancelledAt == nil,
+                           draft.isPhysical, draft.workout?.meetingPoint == meeting,
+                           let user = social.currentUserID, user == draft.ownerID,
+                           !hasStarted, ATHLTHMeetingCheckInPolicy.validPoint(meeting) {
+                            ATHLTHSharedWorkoutCheckInCard(sourceID: draft.sourceWorkoutID,
+                                revision: draft.revision, meeting: meeting, userID: user,
+                                participants: participants.filter { $0.state != .declined }
+                                    .map { ($0.userID, $0.displayNameSnapshot) })
+                                .id("\(draft.sourceWorkoutID.uuidString)-\(draft.revision)")
+                        }
                     }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -247,6 +261,11 @@ struct TrainTogetherCreatorLobbyView: View {
             Button(ATHLTHLocalization.choose(
                 english: "Keep invitation", norwegian: "Behold invitasjonen"
             ), role: .cancel) {}
+        }
+        .task(id: session?.invitePayload?.workout.id) {
+            if let sourceID = session?.invitePayload?.workout.id {
+                await sharedDraft.watch(sourceID)
+            }
         }
         .task(id: sessionID) {
             if !didLoadCaptureDevice {
@@ -478,7 +497,8 @@ struct TrainTogetherCreatorLobbyView: View {
                     Spacer(minLength: 0)
                 }
 
-                if session?.invitePayload?.resolvedParticipationMode == .physical {
+                if session?.invitePayload?.resolvedParticipationMode == .physical,
+                   sharedDraft.draft == nil {
                     arrivalControls
                 }
 

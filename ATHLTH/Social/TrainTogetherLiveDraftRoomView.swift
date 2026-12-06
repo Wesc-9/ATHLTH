@@ -565,7 +565,8 @@ struct TrainTogetherLiveDraftRoomView: View {
     private func partnerAccepted(_ draft: TrainTogetherLiveDraft) -> Bool {
         let decision = PlannedWorkoutWithdrawalPolicy.latestDecision(in: messaging.recentMessages,
             sourceID: sourceWorkoutID, organizerID: draft.ownerID, recipientID: draft.partnerID)
-        return ATHLTHLobbyAcceptancePolicy.accepted(decision: decision, approved: draft.partnerApproved)
+        if let decision { return decision == .accepted }
+        return ATHLTHLobbyAcceptancePolicy.accepted(decision: nil, approved: draft.partnerApproved)
     }
 
     var body: some View {
@@ -590,7 +591,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                            let meeting = workout.meetingPoint,
                            ATHLTHMeetingCheckInPolicy.validPoint(meeting),
                            session.signedIn,
-                           isOwner || (invitationResponse == nil && partnerAccepted(draft)) {
+                           isOwner || partnerAccepted(draft) {
                             ATHLTHSharedWorkoutCheckInCard(
                                 sourceID: sourceWorkoutID, revision: draft.revision,
                                 meeting: meeting, userID: session.profile.userID,
@@ -603,7 +604,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                         } else {
                             ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
                         }
-                        if let invitationResponse {
+                        if let invitationResponse, !partnerAccepted(draft) {
                             ATHLTHTrainTogetherSurface(spacing: 8) {
                                 Button(action: invitationResponse) {
                                     Label(tr("Accept invitation", "Godta invitasjon"), systemImage: "checkmark.circle")
@@ -642,13 +643,13 @@ struct TrainTogetherLiveDraftRoomView: View {
                                         if let onOpenReady { onOpenReady() }
                                         else { Task { await openOwnerReady() } }
                                     } label: {
-                                        Label(tr("Open start lobby", "Gå til oppstart"), systemImage: "play.circle.fill")
+                                        Label(tr("Start workout", "Start økt"), systemImage: "play.circle.fill")
                                             .frame(maxWidth: .infinity, minHeight: 44)
                                     }.buttonStyle(.borderedProminent).tint(accent)
                                     .disabled(openingReady || convertingToSolo || cancellingLobby)
                                 } else if matchingInvite != nil {
                                     Button { showingGuestLobby = true } label: {
-                                        Label(tr("Join start lobby", "Gå til oppstart"), systemImage: "person.2.fill")
+                                        Label(tr("Join workout", "Bli med på økten"), systemImage: "person.2.fill")
                                             .frame(maxWidth: .infinity, minHeight: 44)
                                     }.buttonStyle(.borderedProminent).tint(accent)
                                 }
@@ -746,7 +747,11 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
         .navigationTitle(tr("Shared workout", "Fellesøkt"))
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await live.refresh(sourceWorkoutID); await refreshPace() }
+        .refreshable {
+            await live.refresh(sourceWorkoutID)
+            await refreshRoomData()
+            await refreshPace()
+        }
         .toolbar {
             if showsClose {
                 ToolbarItem(placement: .cancellationAction) {
@@ -834,11 +839,11 @@ struct TrainTogetherLiveDraftRoomView: View {
         .task(id: matchingSession?.id) {
             guard let id = matchingSession?.id else { return }
             while !Task.isCancelled {
-                if scenePhase == .active,
-                   selectedTab == .overview || selectedTab == .recap {
+                if scenePhase == .active, selectedTab == .overview,
+                   matchingSession?.resolvedWorkoutPhase == .active {
                     await lobbyCompanion.refresh(sessionID: id, includeChat: false)
                 }
-                do { try await Task.sleep(for: .seconds(4)) } catch { break }
+                do { try await Task.sleep(for: .seconds(5)) } catch { break }
             }
         }
         .onChange(of: editor?.id) { _, value in
@@ -926,7 +931,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 Button("Apple Watch", systemImage: "applewatch") { soloDevice = .appleWatch; confirmingSolo = true }
                     .disabled(!watchConnection.isVerifiedForLiveLaunch)
             } label: {
-                Label(tr("Start alone", "Start alene"), systemImage: "play.fill")
+                Label(tr("Convert to solo workout", "Gjør om til aleneøkt"), systemImage: "play.fill")
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -1529,11 +1534,13 @@ struct TrainTogetherLiveDraftRoomView: View {
             if roomDataError != nil { roomDataError = nil }
             if let sessionID = matchingSession?.id {
                 try await social.refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
-                if selectedTab == .overview || selectedTab == .recap {
-                    await lobbyCompanion.refresh(sessionID: sessionID, includeChat: false)
+                if selectedTab == .recap || matchingSession?.resolvedWorkoutPhase != .active {
+                    if selectedTab == .overview || selectedTab == .recap {
+                        await lobbyCompanion.refresh(sessionID: sessionID, includeChat: false)
+                    }
                 }
             } else {
-                await social.refresh()
+                await social.refreshIfStale()
             }
         } catch { if !Task.isCancelled { roomDataError = tr("Could not update room information.", "Kunne ikke oppdatere rominformasjonen.") } }
     }
