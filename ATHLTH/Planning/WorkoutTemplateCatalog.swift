@@ -7834,6 +7834,7 @@ struct WorkoutTemplateBuilderView: View {
                         source: nil,
                         selectionTitle: configuringStrengthFormat ? (pendingNewGroupKind?.title ?? tr("Add Exercise", "Legg til øvelse")) : tr("Add Exercise", "Legg til øvelse"),
                         compoundInsertionPhase: selectedPhase,
+                        allowsStandaloneActivities: !configuringStrengthFormat && exerciseTargetGroupID == nil,
                         onSelectCompound: configuringStrengthFormat || exerciseTargetGroupID != nil ? nil : { selected in
                             appendRunningExerciseBlocks(ATHLTHIntervalRecipeEditing.forEditing(selected))
                             showingExercisePicker = false
