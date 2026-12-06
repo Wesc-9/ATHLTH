@@ -22,6 +22,10 @@ struct ATHLTHWorkoutReviewSheet: View {
     }
 
     private var elapsedLabel: String {
+        if ATHLTHWorkoutDurationEstimator.hasOpenWalking(in: blocks) {
+            return ATHLTHWorkoutDurationEstimator.knownPreviewSeconds(for: blocks)
+                .map { "~\(Int(ceil($0 / 60))) min +" } ?? "–"
+        }
         if let range = ATHLTHWorkoutDurationEstimator.previewDurationRange(for: blocks) {
             let low = Int((range.lowerBound / 60).rounded())
             let high = Int((range.upperBound / 60).rounded())
@@ -86,6 +90,12 @@ struct ATHLTHWorkoutReviewSheet: View {
                             } ?? "–",
                             symbol: "point.topleft.down.to.point.bottomright.curvepath"
                         )
+                    }
+
+                    if ATHLTHWorkoutDurationEstimator.hasOpenWalking(in: blocks) {
+                        Text(tr("Free walking is not included in the estimated duration.", "Fri gåing er ikke medregnet i estimert varighet."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
 
                     Text(distancePreview?.usesAssumedPace == true
