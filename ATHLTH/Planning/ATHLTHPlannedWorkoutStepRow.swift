@@ -226,7 +226,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     @ViewBuilder
     private var stepArtwork: some View {
         if showsExerciseArtwork && !isPause {
-            if let entry = ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.allExercises),
+            if let entry = exerciseLibrary.entryForWorkoutArtwork(block),
                entry.imageStartURL != nil || (entry.sourceIdentifier?.hasPrefix("athlth-core-") == true) {
                 ExerciseArtwork(entry: entry, size: 40).equatable()
                     .accessibilityHidden(true)

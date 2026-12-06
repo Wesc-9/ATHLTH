@@ -238,6 +238,14 @@ final class ExerciseLibraryStore: ObservableObject {
     }
     // Legacy snapshots without an ID can still display their existing
     // artwork/instructions without scanning the catalog on every live tick.
+    private struct WorkoutArtworkKey: Equatable {
+        let id: UUID?
+        let slug: String?
+        let title: String
+        let snapshot: ExerciseSnapshot?
+    }
+    private let workoutArtworkMemo = ATHLTHBoundedProjectionMemo<WorkoutArtworkKey, ExerciseLibraryEntry?>(capacity: 128)
+
     private let liveArtworkMemo = ATHLTHBoundedProjectionMemo<LiveArtworkKey, ExerciseLibraryEntry?>(capacity: 12)
     private var displayNameRevision = -1
     private var cachedSelectableExercises: [ExerciseLibraryEntry]?
@@ -784,6 +792,15 @@ final class ExerciseLibraryStore: ObservableObject {
         return cachedEntriesByID?[canonical] ?? cachedEntriesByID?[id]
     }
 
+    func entryForWorkoutArtwork(_ block: WorkoutTemplateBlock) -> ExerciseLibraryEntry? {
+        guard block.kind == .exercise || block.exerciseID != nil || block.exerciseSlug != nil else { return nil }
+        let key = WorkoutArtworkKey(id: block.exerciseID, slug: block.exerciseSlug,
+                                    title: block.title, snapshot: block.exerciseSnapshot)
+        return workoutArtworkMemo.value(for: key) {
+            ATHLTHExerciseReferenceResolver.resolve(block, in: allExercises)
+        }
+    }
+
     func entryForLiveArtwork(_ snapshot: ExerciseSnapshot) -> ExerciseLibraryEntry? {
         if let id = snapshot.libraryExerciseID { return entry(withID: id) }
         let locale = Locale.current
@@ -990,6 +1007,7 @@ final class ExerciseLibraryStore: ObservableObject {
         cachedEntriesByCanonicalName = nil
         canonicalLookupLocale = nil
         liveArtworkMemo.clear()
+        workoutArtworkMemo.clear()
         displayNameRevision = -1
         cachedSelectableExercises = nil
         cachedPrimaryFilters.removeAll()
