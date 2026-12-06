@@ -1,3 +1,12 @@
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-06 — 3.1.6)
+
+- Current active development: `release/v3.1.6` (build 156). All new code, tests, fixes and workflows belong exclusively here. This section supersedes historical active-version guidance below.
+- Freeze 3.1.5 build 155 at `4e18247b08ac8e8152d9da3666027ac9dd6885eb`, preserved unchanged in `release/v3.1.5`, `locked/v3.1.5`, and `backup/v3.1.5-locked-before-v3.1.6`. TestFlight run 47637628022 and its App Store Connect upload step succeeded for the explicitly authorized single internal-only upload. The iPad CI gate failed; other full CI checks were not all complete at branch cut. Apple processing and tester availability are separate. Do not move or modify these frozen refs. The freeze is repository policy and independent preservation refs, not administrator-enforced GitHub branch protection.
+- The one-time 3.1.5 CI-wait exception is not inherited by 3.1.6. Require all six exact-commit CI workflows, optimized iPad 11/13-inch smoke evidence, signed archive validation and explicit fresh authorization before any 3.1.6 TestFlight upload. Retain account privacy and unified workout ownership.
+- The iPad safe-startup regression remains a priority to diagnose on 3.1.6; do not change frozen 3.1.5.
+
+---
+
 # ACTIVE ATHLTH DEVELOPMENT (2026-12-04 — 3.1.4)
 
 - Current active development: `release/v3.1.4` (build 154). All new source, fixes, tests and workflow changes belong exclusively here.
