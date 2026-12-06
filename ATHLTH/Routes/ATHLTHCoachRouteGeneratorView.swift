@@ -219,8 +219,6 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                 }
                             }
                             .pickerStyle(.menu)
-                            Text(brief.distanceKilometers == 0 ? tr("No minimum distance.", "Ingen minstegrense. Coach finner en rute opptil valgt distanse.") : tr("Coach can choose any distance inside this range.", "Coach kan velge fritt innenfor distanseintervallet."))
-                                .font(.caption).foregroundStyle(.secondary)
                         } else {
                             HStack {
                                 Slider(value: $brief.distanceKilometers,
