@@ -5050,8 +5050,8 @@ private struct ExploreFacilityDetailView: View {
 
 /// Only accepts simple, explicit schedules. Unsupported rules (including
 /// seasonal and overnight rules except midnight closing) fall back to Apple Maps.
-struct ExploreWeeklyOpeningHours: Equatable {
-    struct Interval: Equatable {
+struct ExploreWeeklyOpeningHours: Equatable, Codable {
+    struct Interval: Equatable, Codable {
         let start: Int
         let end: Int
         var title: String {
@@ -5158,7 +5158,7 @@ struct ExploreWeeklyOpeningHours: Equatable {
     }
 }
 
-private struct ExploreOpeningHoursRecord {
+private struct ExploreOpeningHoursRecord: Codable {
     let schedule: ExploreWeeklyOpeningHours
     let source: String
     let sourceURL: URL?
@@ -5178,17 +5178,30 @@ private enum ExploreOpeningHoursLookup {
         }
         let elements: [Element]
     }
-    private struct CacheEntry {
+    private struct CacheEntry: Codable {
         let result: ExploreOpeningHoursRecord?
         let date: Date
     }
-    private static var cache: [String: CacheEntry] = [:]
+    private static let cacheKey = "explore.openingHours.weekly.v1"
+    private static let refreshInterval: TimeInterval = 7 * 24 * 60 * 60
+    private static let cacheLimit = 256
+    // Keep successful and unavailable lookups across app launches. The cache
+    // contains only public venue schedules, not user location or account data.
+    private static var cache: [String: CacheEntry] = {
+        guard let data = UserDefaults.standard.data(forKey: cacheKey),
+              data.count <= 1_000_000,
+              let entries = try? JSONDecoder().decode([String: CacheEntry].self, from: data) else { return [:] }
+        return entries.filter { Date().timeIntervalSince($0.value.date) < refreshInterval }
+    }()
     private static var inFlight = Set<String>()
 
     static func load(_ facility: ExploreFacilityPin) async -> ExploreOpeningHoursRecord? {
         guard facility.item.placemark.isoCountryCode == "NO" else { return nil }
         let key = facility.item.identifier?.rawValue ?? facility.id
-        if let cached = cache[key], Date().timeIntervalSince(cached.date) < (cached.result == nil ? 900 : 21600) {
+        if let cached = cache[key], Date().timeIntervalSince(cached.date) < refreshInterval {
+            // Do not extend the validity of a manually verified pilot schedule.
+            if let result = cached.result, result.allYearConfirmed,
+               Date().timeIntervalSince(result.fetchedAt) >= 30 * 86400 { return nil }
             return cached.result
         }
         guard inFlight.insert(key).inserted else { return nil }
@@ -5235,8 +5248,12 @@ private enum ExploreOpeningHoursLookup {
             request.timeoutInterval = 10
             request.setValue("ATHLTH/3.1.6 (selected venue opening hours pilot)", forHTTPHeaderField: "User-Agent")
             let (data, response) = try await URLSession.shared.data(for: request)
-            guard !Task.isCancelled, let http = response as? HTTPURLResponse,
-                  http.statusCode == 200, data.count <= 262144 else { return nil }
+            guard !Task.isCancelled else { return nil }
+            guard let http = response as? HTTPURLResponse,
+                  http.statusCode == 200, data.count <= 262144 else {
+                cacheResult(nil, key: key)
+                return nil
+            }
             let result = try JSONDecoder().decode(OverpassResponse.self, from: data)
             let center = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
             let matches = result.elements.compactMap { element -> (String, Double)? in
@@ -5269,10 +5286,15 @@ private enum ExploreOpeningHoursLookup {
     }
 
     private static func cacheResult(_ result: ExploreOpeningHoursRecord?, key: String) {
-        if cache.count >= 64, let oldest = cache.min(by: { $0.value.date < $1.value.date })?.key {
+        cache = cache.filter { Date().timeIntervalSince($0.value.date) < refreshInterval }
+        if cache[key] == nil, cache.count >= cacheLimit,
+           let oldest = cache.min(by: { $0.value.date < $1.value.date })?.key {
             cache.removeValue(forKey: oldest)
         }
         cache[key] = CacheEntry(result: result, date: Date())
+        if let data = try? JSONEncoder().encode(cache), data.count <= 1_000_000 {
+            UserDefaults.standard.set(data, forKey: cacheKey)
+        }
     }
 
     private static func normalized(_ value: String) -> String {
