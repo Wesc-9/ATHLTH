@@ -2368,7 +2368,7 @@ struct WorkoutTemplateLibraryView: View {
             expandedWorkoutCardID = nil
             visibleStartIndex = 0
             visibleLimit = ATHLTHLibraryPagination.pageSize
-            alphabetJumpRevision += 1
+            // Preserve search field identity when switching library scope.
         }
         .onChange(of: pageFilterKey) { _, _ in
             // Filtering updates the rows but must NOT recreate their parent

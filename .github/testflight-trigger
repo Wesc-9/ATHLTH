@@ -424,3 +424,5 @@ ATHLTH 3.1.4 build 154 authorized internal TestFlight — compiler hotfix and st
 ATHLTH 3.1.4 build 154 authorized internal TestFlight retry — XCTest run() overload fix, 2026-12-05
 ATHLTH 3.1.4 build 154 authorized internal TestFlight retry — remove duplicate Coach circuit phases, 2026-12-05
 ATHLTH 3.1.4 build 154 authorized internal TestFlight retry — mandatory scroll baseline separated from manual Instruments tracing, 2026-12-05
+
+ATHLTH 3.1.5 — user-authorized overnight internal TestFlight upload 2026-12-06; includes Coach route distance ranges and direction cues, plus stable workout library search identity. Require all existing exact-commit release gates, signed archive and verified App Store Connect upload. Fix confirmed failures and retrigger on release/v3.1.5; no gate bypass, stale upload or frozen release changes.
