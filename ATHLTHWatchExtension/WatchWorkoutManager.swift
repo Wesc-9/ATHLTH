@@ -6876,34 +6876,6 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         )
     }
 
-    private func spokenTarget(
-        for step: WatchRunningWorkoutStep
-    ) -> String? {
-        switch step.measure {
-        case .distance:
-            guard let meters = step.distanceMeters else {
-                return nil
-            }
-
-            if meters >= 1_000 {
-                return String(
-                    format: "%.1f kilometers",
-                    meters / 1_000
-                )
-            }
-
-            return "\(Int(meters.rounded())) meters"
-
-        case .time:
-            guard let seconds = step.durationSeconds else {
-                return nil
-            }
-            return spokenDuration(seconds)
-
-        case .open:
-            return "Open duration"
-        }
-    }
 
     private var metricsAnnouncement: String {
         metricsAnnouncement(excluding: [])
@@ -8985,16 +8957,6 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
     }
 
-    private var audioCoachVoiceLanguage: String? {
-        switch audioCoachConfiguration.language {
-        case .system:
-            return nil
-        case .english:
-            return "en-US"
-        case .norwegian:
-            return "nb-NO"
-        }
-    }
 
     /// Cancel routine announcements and replace stale numbers rather than
     /// queuing them. Always prefer the local synthesized voice for one-second

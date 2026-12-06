@@ -21,3 +21,13 @@ Removed private unreferenced, non-annotated helpers after checking each enclosin
 ## Automated measurement
 
 Build ATHLTH now reports exact source duplicates, private single-reference review candidates, asset names without a literal Swift reference, and import counts. These are advisory, not deletion criteria. The simulator bundle is measured separately. TestFlight reports the optimized archive categories and signed IPA size as downloadable JSON artifacts, with no signing or release-gate changes. Device-specific App Store thinning and documents/cache sizes are not inferred. Tests cover byte identity, target category separation, symlink exclusion and report-only behavior.
+
+## Watch and iPad pass
+
+Removed only private helpers with one occurrence in their enclosing Swift source file. Existing workout session ownership, HealthKit recording, WatchConnectivity, live route/ghost pages, AOD dashboard, and iPad Studio startup/recovery paths remain untouched. Old iPad Plan Studio overview was no longer reachable (the active planStudioHome uses ATHLTHStudioPlannerHomeView).
+- ATHLTHWatchExtension/WatchWorkoutManager.swift: 2 private members, 38 lines
+- ATHLTH/Watch/MirroredWorkoutLiveView.swift: 1 private members, 14 lines
+- ATHLTH/Studio/ATHLTHStudioEditorialDashboardView.swift: 1 private members, 4 lines
+- ATHLTHWatchExtension/WatchRunWorkoutExperienceView.swift: 19 private members, 485 lines
+- ATHLTH/Studio/ATHLTHStudioDashboardView.swift: 5 private members, 112 lines
+- ATHLTH/Studio/ATHLTHStudioPlannerView.swift: 1 private members, 100 lines

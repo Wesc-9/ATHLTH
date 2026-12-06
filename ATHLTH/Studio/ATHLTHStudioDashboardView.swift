@@ -100,25 +100,6 @@ struct ATHLTHStudioDashboardView: View {
         )
     }
 
-    private var headerPulse: ATHLTHStudioDashboardHeaderPulse {
-        let current = actualWeek
-        let confirmed = Set(current.days.flatMap(\.planned).compactMap {
-            entry -> String? in
-            guard let planID = entry.planID,
-                  session.isPlanSessionCompleted(
-                    planID: planID,
-                    sessionID: entry.workout.id,
-                    healthWorkouts: health.workouts,
-                    strengthHistory: strength.workoutHistory
-                  ) else { return nil }
-            return entry.id
-        })
-        return ATHLTHStudioDashboardHeaderPulse.make(
-            week: current,
-            completedOccurrenceIDs: confirmed,
-            healthAvailable: healthHasDataAccess
-        )
-    }
 
     private var headerProgram: TrainingPlan? {
         if let currentProgram { return currentProgram }
@@ -296,102 +277,9 @@ struct ATHLTHStudioDashboardView: View {
         .accessibilityIdentifier("athlth-ipad-training-command-header")
     }
 
-    private var headerProgramTitle: String {
-        headerProgram?.title ??
-            tr("Create a training plan", "Opprett treningsplan")
-    }
 
-    private var headerProgramSubtitle: String {
-        guard let plan = headerProgram else {
-            return tr("Get started in Plan Studio",
-                      "Kom i gang i Plan Studio")
-        }
 
-        let progress = session.trainingPlanProgress(
-            plan,
-            healthWorkouts: health.workouts,
-            strengthHistory: strength.workoutHistory
-        )
-        if progress.totalSessions > 0 &&
-           progress.completedSessions == progress.totalSessions {
-            return tr("All planned workouts completed",
-                      "Alle planøkter gjennomført")
-        }
-        switch session.trainingPlanStatus(plan) {
-        case .active:
-            return weekLabel(for: plan)
-        case .upcoming:
-            if let start = plan.startDate {
-                return tr("Starts", "Starter") + " " +
-                    start.formatted(.dateTime.day().month(.abbreviated))
-            }
-            return tr("Upcoming program", "Kommende plan")
-        case .completed:
-            return tr("Plan period ended", "Planperioden avsluttet")
-        case .unscheduled:
-            return tr("Dates not set", "Datoer ikke angitt")
-        }
-    }
 
-    private func recordedTimeTitle(_ minutes: Int?) -> String {
-        guard let minutes else { return "—" }
-        let hours = minutes / 60
-        let rest = minutes % 60
-        return tr("\(hours) h \(rest) min", "\(hours) t \(rest) min")
-    }
-
-    private func commandCard(
-        label: String,
-        title: String,
-        detail: String,
-        icon: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Image(systemName: icon)
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHStudioStyle.gold)
-                    Text(label)
-                        .font(.caption2.weight(.semibold))
-                        .tracking(0.7)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right")
-                        .font(.caption2)
-                        .foregroundStyle(ATHLTHStudioStyle.gold.opacity(0.75))
-                }
-
-                Text(title)
-                    .font(.system(.headline, design: .rounded,
-                                  weight: .semibold))
-                    .foregroundStyle(ATHLTHStudioStyle.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.68)
-
-                Text(detail)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity, minHeight: 75,
-                   alignment: .leading)
-            .padding(.horizontal, 13)
-            .padding(.vertical, 9)
-            .background(Color.white,
-                        in: RoundedRectangle(cornerRadius: 15))
-            .overlay {
-                RoundedRectangle(cornerRadius: 15)
-                    .stroke(ATHLTHStudioStyle.outline.opacity(0.55))
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 15))
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-    }
 
     private func todayCard(_ next: ATHLTHStudioSchedule.Occurrence?) -> some View {
         VStack(alignment: .leading, spacing: 18) {

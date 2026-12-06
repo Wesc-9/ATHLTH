@@ -35,11 +35,6 @@ struct WatchRunWorkoutExperienceView: View {
         )
     }
 
-    private var strongContrast: Bool {
-        ATHLTHWatchDisplayPreferences.prefersStrongContrast(
-            workoutManager.liveSurfaceConfiguration
-        )
-    }
 
     private var secondaryLiveText: Color {
         WatchTheme.textSecondary
@@ -313,14 +308,6 @@ struct WatchRunWorkoutExperienceView: View {
 
 
 
-    private var strengthAlwaysOnAccent:
-        Color {
-        Color(
-            red: 0.83,
-            green: 0.66,
-            blue: 0.36
-        )
-    }
 
     private func strengthWeightText(
         _ kilograms: Double
@@ -338,43 +325,6 @@ struct WatchRunWorkoutExperienceView: View {
         )
     }
 
-    private func strengthSetSummary(
-        _ session:
-            WatchStrengthSessionSnapshot
-    ) -> String {
-        strengthWeightText(
-            session
-                .draftWeightKilograms
-        ) +
-        " kg × " +
-        String(session.draftReps)
-    }
-
-    private func strengthWorkoutProgress(
-        _ session:
-            WatchStrengthSessionSnapshot
-    ) -> CGFloat {
-        guard session.totalSets > 0
-        else {
-            return 0
-        }
-
-        return CGFloat(
-            min(
-                max(
-                    Double(
-                        session
-                            .completedSets
-                    ) /
-                    Double(
-                        session.totalSets
-                    ),
-                    0
-                ),
-                1
-            )
-        )
-    }
 
 
 
@@ -383,62 +333,7 @@ struct WatchRunWorkoutExperienceView: View {
 
 
 
-    private func alwaysOnRemainingStepText(
-        _ step:
-            WatchRunningWorkoutStep
-    ) -> String? {
-        switch step.measure {
-        case .time:
-            guard let target =
-                    step.durationSeconds
-            else {
-                return nil
-            }
 
-            let remaining =
-                max(
-                    target -
-                    workoutManager
-                        .currentStructuredStepElapsedTime,
-                    0
-                )
-
-            return
-                durationText(
-                    remaining
-                ) +
-                " remaining"
-
-        case .distance:
-            guard let target =
-                    step.distanceMeters
-            else {
-                return nil
-            }
-
-            let remaining =
-                max(
-                    target -
-                    workoutManager
-                        .currentStructuredStepDistanceMeters,
-                    0
-                )
-
-            if remaining >= 1_000 {
-                return String(
-                    format:
-                        "%.1f km remaining",
-                    remaining / 1_000
-                )
-            }
-
-            return
-                "\(Int(remaining.rounded())) m remaining"
-
-        case .open:
-            return nil
-        }
-    }
 
     // MARK: - Page 1: live metrics
 
@@ -847,9 +742,6 @@ struct WatchRunWorkoutExperienceView: View {
         return String(format: "%d:%02d", total / 60, total % 60)
     }
 
-    private var durationTextForAlwaysOn: String {
-        liveWorkoutElapsedLabel
-    }
 
     private var liveWorkoutStepTitle: String {
         if let step = workoutManager.currentStructuredRunningStep {
@@ -1432,173 +1324,10 @@ struct WatchRunWorkoutExperienceView: View {
         }
     }
 
-    private var navigationFinishCoordinate:
-        CLLocationCoordinate2D? {
-        guard let point =
-                workoutManager
-                    .plannedRoute?
-                    .points
-                    .max(
-                        by: {
-                            $0.sequence <
-                            $1.sequence
-                        }
-                    )
-        else {
-            return nil
-        }
 
-        return CLLocationCoordinate2D(
-            latitude:
-                point.latitude,
-            longitude:
-                point.longitude
-        )
-    }
 
-    private var navigationStatusText:
-        String {
-        guard let deviation =
-                workoutManager
-                    .routeDeviationMeters
-        else {
-            return "ROUTE"
-        }
 
-        if deviation >
-            workoutManager
-                .routeAlertConfiguration
-                .deviationMeters {
-            return "OFF ROUTE"
-        }
 
-        return "ON ROUTE"
-    }
-
-    private var navigationStatusTint:
-        Color {
-        guard let deviation =
-                workoutManager
-                    .routeDeviationMeters
-        else {
-            return WatchTheme.accent
-        }
-
-        return deviation >
-            workoutManager
-                .routeAlertConfiguration
-                .deviationMeters
-            ? .orange
-            : WatchTheme.accent
-    }
-
-    private var navigationInstructionText:
-        String {
-        guard let deviation =
-                workoutManager
-                    .routeDeviationMeters
-        else {
-            return "Follow the highlighted route."
-        }
-
-        if deviation >
-            workoutManager
-                .routeAlertConfiguration
-                .deviationMeters {
-            return "Move back toward the highlighted route."
-        }
-
-        return "Follow the highlighted route ahead."
-    }
-
-    private func updateNavigationMapCamera() {
-        guard let user =
-                navigationUserCoordinate
-        else {
-            return
-        }
-
-        let coordinates =
-            [user] +
-            navigationRouteCoordinates
-
-        guard !coordinates.isEmpty
-        else {
-            return
-        }
-
-        let latitudes =
-            coordinates.map(
-                \.latitude
-            )
-        let longitudes =
-            coordinates.map(
-                \.longitude
-            )
-
-        guard let minLatitude =
-                latitudes.min(),
-              let maxLatitude =
-                latitudes.max(),
-              let minLongitude =
-                longitudes.min(),
-              let maxLongitude =
-                longitudes.max()
-        else {
-            return
-        }
-
-        let center =
-            CLLocationCoordinate2D(
-                latitude:
-                    (
-                        minLatitude +
-                        maxLatitude
-                    ) / 2,
-                longitude:
-                    (
-                        minLongitude +
-                        maxLongitude
-                    ) / 2
-            )
-        let latitudeSpan =
-            max(
-                (
-                    maxLatitude -
-                    minLatitude
-                ) * 1.42,
-                0.0012
-            )
-        let longitudeSpan =
-            max(
-                (
-                    maxLongitude -
-                    minLongitude
-                ) * 1.42,
-                0.0015
-            )
-
-        withAnimation(
-            .easeInOut(
-                duration: 0.24
-            )
-        ) {
-            navigationMapPosition =
-                .region(
-                    MKCoordinateRegion(
-                        center:
-                            center,
-                        span:
-                            MKCoordinateSpan(
-                                latitudeDelta:
-                                    latitudeSpan,
-                                longitudeDelta:
-                                    longitudeSpan
-                            )
-                    )
-                )
-        }
-    }
 
     // MARK: - Page 3: route, Route Guardian and Ghost
 
@@ -1650,112 +1379,8 @@ struct WatchRunWorkoutExperienceView: View {
 
 
 
-    private var ghostMapUserCoordinate:
-        CLLocationCoordinate2D? {
-        guard let latitude =
-                workoutManager
-                    .ghostMapUserLatitude,
-              let longitude =
-                workoutManager
-                    .ghostMapUserLongitude
-        else {
-            return nil
-        }
 
-        let coordinate =
-            CLLocationCoordinate2D(
-                latitude: latitude,
-                longitude: longitude
-            )
 
-        return CLLocationCoordinate2DIsValid(
-            coordinate
-        )
-            ? coordinate
-            : nil
-    }
-
-    private var ghostMapGhostCoordinate:
-        CLLocationCoordinate2D? {
-        guard let latitude =
-                workoutManager
-                    .ghostMapLatitude,
-              let longitude =
-                workoutManager
-                    .ghostMapLongitude
-        else {
-            return nil
-        }
-
-        let coordinate =
-            CLLocationCoordinate2D(
-                latitude: latitude,
-                longitude: longitude
-            )
-
-        return CLLocationCoordinate2DIsValid(
-            coordinate
-        )
-            ? coordinate
-            : nil
-    }
-
-    private func updateGhostMapCamera(
-        user: CLLocationCoordinate2D,
-        ghost: CLLocationCoordinate2D
-    ) {
-        let center =
-            CLLocationCoordinate2D(
-                latitude:
-                    (
-                        user.latitude +
-                        ghost.latitude
-                    ) / 2,
-                longitude:
-                    (
-                        user.longitude +
-                        ghost.longitude
-                    ) / 2
-            )
-
-        let latitudeSpan =
-            max(
-                abs(
-                    user.latitude -
-                    ghost.latitude
-                ) * 1.9,
-                0.0014
-            )
-        let longitudeSpan =
-            max(
-                abs(
-                    user.longitude -
-                    ghost.longitude
-                ) * 1.9,
-                0.0018
-            )
-
-        withAnimation(
-            .easeInOut(
-                duration: 0.28
-            )
-        ) {
-            ghostMapPosition =
-                .region(
-                    MKCoordinateRegion(
-                        center:
-                            center,
-                        span:
-                            MKCoordinateSpan(
-                                latitudeDelta:
-                                    latitudeSpan,
-                                longitudeDelta:
-                                    longitudeSpan
-                            )
-                    )
-                )
-        }
-    }
 
 
     // MARK: - Page 5: controls
@@ -2074,11 +1699,6 @@ struct WatchRunWorkoutExperienceView: View {
 
     // MARK: - Derived state
 
-    private var sensorsAreLive: Bool {
-        workoutManager.heartRate > 0 ||
-        workoutManager.distanceMeters > 0 ||
-        workoutManager.routePoints.count > 1
-    }
 
     private var distanceKilometersText:
         String {
@@ -2172,24 +1792,6 @@ struct WatchRunWorkoutExperienceView: View {
         }
     }
 
-    private var remainingDistanceText:
-        String {
-        guard let meters =
-                workoutManager
-                    .routeRemainingMeters
-        else {
-            return "—"
-        }
-
-        if meters >= 1_000 {
-            return String(
-                format: "%.1f km",
-                meters / 1_000
-            )
-        }
-
-        return "\(Int(max(meters, 0).rounded())) m"
-    }
 
     private var routeDeviationText:
         String {
@@ -2248,52 +1850,6 @@ struct WatchRunWorkoutExperienceView: View {
         }
     }
 
-    private func stepTargetText(
-        _ step: WatchRunningWorkoutStep
-    ) -> String? {
-        let measure: String
-
-        switch step.measure {
-        case .time:
-            if let seconds =
-                    step.durationSeconds {
-                measure =
-                    durationText(seconds)
-            } else {
-                measure = "Open"
-            }
-
-        case .distance:
-            if let meters =
-                    step.distanceMeters {
-                if meters >= 1_000 {
-                    measure =
-                        String(
-                            format:
-                                "%.1f km",
-                            meters / 1_000
-                        )
-                } else {
-                    measure =
-                        "\(Int(meters.rounded())) m"
-                }
-            } else {
-                measure = "Open"
-            }
-
-        case .open:
-            measure = "Open"
-        }
-
-        if let intensity =
-                step.intensityText,
-           !intensity.isEmpty {
-            return
-                "\(measure) · \(intensity)"
-        }
-
-        return measure
-    }
 
     private func paceText(
         _ secondsPerKilometer:
@@ -2355,48 +1911,7 @@ struct WatchRunWorkoutExperienceView: View {
         )
     }
 
-    private func ghostDistanceText(
-        _ delta: Double?
-    ) -> String {
-        guard let delta else {
-            return "Finding Ghost…"
-        }
 
-        let meters =
-            Int(abs(delta).rounded())
-
-        if meters < 8 {
-            return "Neck and neck"
-        }
-
-        return delta >= 0
-            ? "You +\(meters) m"
-            : "Ghost +\(meters) m"
-    }
-
-    private func ghostTimeText(
-        _ delta: TimeInterval
-    ) -> String {
-        let seconds =
-            Int(abs(delta).rounded())
-        let prefix =
-            delta >= 0
-                ? "−"
-                : "+"
-
-        if seconds >= 60 {
-            return prefix +
-                String(
-                    format:
-                        "%d:%02d",
-                    seconds / 60,
-                    seconds % 60
-                )
-        }
-
-        return
-            prefix + "\(seconds)s"
-    }
 }
 
 

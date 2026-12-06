@@ -2267,20 +2267,6 @@ struct MirroredWorkoutLiveView: View {
         }
     }
 
-    private func runningPaceText(
-        _ snapshot:
-            WatchWorkoutLiveSnapshot
-    ) -> String {
-        if let pace = snapshot.currentPaceSecondsPerKilometer,
-           pace.isFinite,
-           pace > 0 {
-            return paceText(pace)
-        }
-
-        // Indoor runs have no GPS speed. Prefer the measured average pace
-        // when Watch distance and elapsed time are available.
-        return averageRunningPaceText(snapshot)
-    }
 
     /// 15–30-second rolling pace derived from measured Watch distance deltas.
     /// Paused samples and stale/implausible jumps never change the live value.

@@ -1403,10 +1403,6 @@ struct ATHLTHStudioEditorialDashboardView: View {
         return true
     }
 
-    private func openOrStart(_ item: ATHLTHStudioSchedule.Occurrence) {
-        if canStart(item) { onStartWorkout(item) }
-        else { onOpenWorkout(item) }
-    }
 
     @ViewBuilder
     private func workoutActions(_ item: ATHLTHStudioSchedule.Occurrence) -> some View {
