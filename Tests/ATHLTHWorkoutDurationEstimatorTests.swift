@@ -338,4 +338,45 @@ final class ATHLTHWorkoutDurationEstimatorTests: XCTestCase {
     }
 
 
+
+    func testOpenWalkingDoesNotEraseKnownStrengthDuration() {
+        var walk = block(.run, "Free walk")
+        walk.cardioActivity = .walking
+        var strength = block(.exercise, "Knee push-up", reps: 10)
+        strength.setCount = 3
+        strength.restBetweenSetsSeconds = 90
+
+        XCTAssertTrue(ATHLTHWorkoutDurationEstimator.hasOpenWalking(in: [walk, strength]))
+        XCTAssertNil(ATHLTHWorkoutDurationEstimator.previewSeconds(for: [walk, strength]))
+        XCTAssertEqual(
+            ATHLTHWorkoutDurationEstimator.knownPreviewSeconds(for: [walk, strength]),
+            ATHLTHWorkoutDurationEstimator.previewSeconds(for: [strength])
+        )
+        XCTAssertEqual(
+            ATHLTHWorkoutDurationEstimator.knownPreviewMinutes(for: [walk, strength]),
+            6
+        )
+        XCTAssertNil(ATHLTHWorkoutDurationEstimator.knownPreviewMinutes(for: [walk]))
+        XCTAssertNil(walk.durationSeconds)
+        XCTAssertNil(walk.distanceMeters)
+    }
+
+    func testTimedWalkingStillContributesAndOpenRestRemainsUnknown() {
+        var walk = block(.run, "Walk", seconds: 600)
+        walk.cardioActivity = .walking
+        let strength = block(.exercise, "Strength", seconds: 300)
+        XCTAssertEqual(
+            ATHLTHWorkoutDurationEstimator.knownPreviewSeconds(for: [walk, strength]),
+            900
+        )
+        walk.durationSeconds = nil
+        XCTAssertEqual(
+            ATHLTHWorkoutDurationEstimator.knownPreviewSeconds(for: [walk, strength]),
+            300
+        )
+        XCTAssertNil(ATHLTHWorkoutDurationEstimator.knownPreviewSeconds(
+            for: [walk, strength, block(.rest, "Untimed rest")]
+        ))
+    }
+
 }
