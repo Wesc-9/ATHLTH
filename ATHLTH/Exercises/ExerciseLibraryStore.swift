@@ -244,6 +244,7 @@ final class ExerciseLibraryStore: ObservableObject {
     private var cachedPrimaryFilters: [UUID: Set<String>] = [:]
     private var cachedBodyParts: [String]?
     private var cachedEquipmentOptions: [String]?
+    private var cachedBrowseEquipmentOptions: [String]?
 
     private struct SearchRequest: Equatable {
         let query: String
@@ -840,7 +841,7 @@ final class ExerciseLibraryStore: ObservableObject {
 
         if key == "all" { return "All" }
         if ["chest", "pecs", "pectoral"].contains(key) ||
-            key.contains("pectoralis") {
+            key.contains("pectoralis") || key.contains("serratus anterior") {
             return "Chest"
         }
         if ["back", "lower back", "upper back", "lats",
@@ -867,7 +868,7 @@ final class ExerciseLibraryStore: ObservableObject {
         }
         if ["core", "waist", "abs", "abdominals",
             "abdominal", "obliques", "oblique"].contains(key) ||
-            key.contains("abdomin") || key.contains("oblique") || key.contains("serratus anterior") {
+            key.contains("abdomin") || key.contains("oblique") {
             return "Core"
         }
         if ["glutes", "glute", "buttocks", "hips",
@@ -956,8 +957,11 @@ final class ExerciseLibraryStore: ObservableObject {
     }
 
     var browseEquipmentOptions: [String] {
+        if let cachedBrowseEquipmentOptions { return cachedBrowseEquipmentOptions }
         let values = selectableExercises.flatMap(Self.browseEquipment)
-        return Array(Set(values.map(Self.browseEquipmentKey))).sorted()
+        let options = Array(Set(values.map(Self.browseEquipmentKey))).sorted()
+        cachedBrowseEquipmentOptions = options
+        return options
     }
 
     var equipmentOptions: [String] {
@@ -991,6 +995,7 @@ final class ExerciseLibraryStore: ObservableObject {
         cachedPrimaryFilters.removeAll()
         cachedBodyParts = nil
         cachedEquipmentOptions = nil
+        cachedBrowseEquipmentOptions = nil
         cachedSearchText = [:]
         cachedTranslatedSearchNames = [:]
         cachedAlphabetSortKeys = [:]
