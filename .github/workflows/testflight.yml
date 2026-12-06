@@ -784,7 +784,8 @@ jobs:
           test "$GITHUB_REF" = 'refs/heads/release/v3.1.5'
           test "$GITHUB_RUN_ATTEMPT" = '1'
           test "$(git log -1 --format=%B)" = 'ATHLTH 3.1.5 build 155 authorized one-time internal TestFlight'
-          test "$(git rev-parse HEAD^)" = '70d27a7a69d61b9aff2bd7ad03766a09683fa397'
+          # Checkout is shallow; inspect the stored commit header rather than resolving HEAD^.
+          test "$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)" = 'ef78ab1cc733479ff65569f79915bb1323afa0ad'
           current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
           test "$current" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -795,10 +796,12 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ExportOptions.plist")" = true
           # Workflow concurrency serializes the superseded run. Refuse if it
           # ever reached upload, or if evidence of its completion is missing.
-          prior_status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47637295077" --jq '.status')
-          test "$prior_status" = 'completed'
-          prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47637295077/jobs?per_page=100" --jq '[.jobs[].steps[]? | select(.name == "Upload to App Store Connect / TestFlight") | .conclusion]')
-          case "$prior" in '[]'|'["skipped"]') ;; *) echo "::error::Superseded upload may have started; refusing duplicate."; exit 1 ;; esac
+          for prior_run in 47637295077 47637577261; do
+            prior_status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prior_run" --jq '.status')
+            test "$prior_status" = 'completed'
+            prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prior_run/jobs?per_page=100" --jq '[.jobs[].steps[]? | select(.name == "Upload to App Store Connect / TestFlight") | .conclusion]')
+            case "$prior" in '[]'|'["skipped"]') ;; *) echo "::error::Superseded upload may have started; refusing duplicate."; exit 1 ;; esac
+          done
           echo 'Authorized single internal-only 3.1.5 build 155; full CI continues separately. Signing and archive validation remain mandatory.'
 
       - name: Upload to App Store Connect / TestFlight
