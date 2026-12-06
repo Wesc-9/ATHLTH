@@ -4401,7 +4401,15 @@ final class AppSessionStore: ObservableObject {
                         in: messages, sourceID: existing.id, organizerID: profile.userID,
                         recipientID: invitation.recipientID) != nil
                 }) {
-                    removeStandalonePlannedSession(existing.id)
+                    if existing.trainTogetherAllowsSolo == false {
+                        // An explicitly shared-only workout is cancelled, not silently
+                        // removed from the organizer's calendar.
+                        var cancelled = existing.detachedTrainTogetherWorkout()
+                        cancelled.cancelledAt = Date()
+                        updateStandalonePlannedSession(cancelled)
+                    } else {
+                        removeStandalonePlannedSession(existing.id)
+                    }
                     continue
                 }
             }

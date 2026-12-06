@@ -29,6 +29,29 @@ final class PlannedWorkoutInviteTests: XCTestCase {
         XCTAssertTrue(allowed.permitsTrainTogetherSolo)
     }
 
+    func testSharedOnlyCancellationUsesDecisionDeadlineAndApproval() {
+        var workout = makeWorkout()
+        workout.trainTogetherMode = .physical
+        workout.invitedPartnerID = UUID()
+        workout.trainTogetherAllowsSolo = false
+        let start = workout.scheduledStart!
+        let before = start.addingTimeInterval(-60)
+        let after = start.addingTimeInterval(60)
+        XCTAssertFalse(PlannedWorkoutWithdrawalPolicy.shouldCancelUnconfirmed(workout,
+            decision: nil, partnerApproved: false, pendingDate: false, now: before))
+        XCTAssertTrue(PlannedWorkoutWithdrawalPolicy.shouldCancelUnconfirmed(workout,
+            decision: .declined, partnerApproved: false, pendingDate: false, now: before))
+        XCTAssertTrue(PlannedWorkoutWithdrawalPolicy.shouldCancelUnconfirmed(workout,
+            decision: nil, partnerApproved: false, pendingDate: false, now: after))
+        XCTAssertFalse(PlannedWorkoutWithdrawalPolicy.shouldCancelUnconfirmed(workout,
+            decision: nil, partnerApproved: true, pendingDate: false, now: after))
+        XCTAssertFalse(PlannedWorkoutWithdrawalPolicy.shouldCancelUnconfirmed(workout,
+            decision: nil, partnerApproved: false, pendingDate: true, now: after))
+        workout.trainTogetherAllowsSolo = true
+        XCTAssertFalse(PlannedWorkoutWithdrawalPolicy.shouldCancelUnconfirmed(workout,
+            decision: .declined, partnerApproved: false, pendingDate: false, now: after))
+    }
+
     func testSoloConversionRetainsIdentityAndPrivateRecipe() {
         var workout = makeWorkout()
         workout.trainTogetherMode = .physical

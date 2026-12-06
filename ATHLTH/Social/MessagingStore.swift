@@ -32,6 +32,7 @@ final class MessagingStore: ObservableObject {
     private var preferenceSyncTask: Task<Void, Never>?
     private var isPreferencesSyncing = false
     private var withdrawalsInFlight: Set<UUID> = []
+    private var reconcilingSharedOnly = false
     private var accountGeneration = UUID()
     // Drafts survive closing a conversation, but never sign-out, account
     // changes or process termination. Do not persist private unsent text.
@@ -876,11 +877,37 @@ final class MessagingStore: ObservableObject {
         }
     }
 
+    /// Reconcile explicitly shared-only sessions on foreground/message refresh.
+    /// Do not poll every calendar entry or cancel when fresh server state is unavailable.
+    func reconcileSharedOnlyWorkouts(session: AppSessionStore, social: SocialStore) async {
+        guard !reconcilingSharedOnly, let owner = currentUserID, owner == session.profile.userID,
+              session.signedIn, social.coordinatedLobbySessionID == nil else { return }
+        reconcilingSharedOnly = true
+        defer { reconcilingSharedOnly = false }
+        let now = Date()
+        let candidates = session.standalonePlannedSessions.filter { workout in
+            guard PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(workout),
+                  workout.trainTogetherAllowsSolo == false,
+                  session.recordedTimes(for: workout.id) == nil,
+                  let partner = workout.invitedPartnerID else { return false }
+            let declined = PlannedWorkoutWithdrawalPolicy.latestDecision(in: recentMessages,
+                sourceID: workout.id, organizerID: owner, recipientID: partner) == .declined
+            return declined || (workout.scheduledStart.map { $0 <= now } ?? false)
+        }.prefix(12)
+        for candidate in candidates {
+            guard !Task.isCancelled, currentUserID == owner, session.profile.userID == owner else { return }
+            // Existing terminal withdrawal sends the notification and protects recorded starts.
+            // Leave the entry unchanged on an offline/conflicting refresh; retry later.
+            try? await withdrawPlannedWorkout(sourceID: candidate.id, session: session,
+                social: social, automaticallyIfUnconfirmed: true)
+        }
+    }
+
     /// Shared by Messages, Calendar, Train and the planned lobby.
     /// Never remove the organizer's entry until all invitations are notified.
     func withdrawPlannedWorkout(
         sourceID: UUID, session: AppSessionStore, social: SocialStore,
-        keepAsSolo: Bool = false
+        keepAsSolo: Bool = false, automaticallyIfUnconfirmed: Bool = false
     ) async throws {
         func failure(_ english: String, _ norwegian: String) -> NSError {
             NSError(domain: "ATHLTH.WorkoutWithdrawal", code: 1,
@@ -930,6 +957,27 @@ final class MessagingStore: ObservableObject {
                   lobbyIDs.contains($0.sessionID) && $0.workoutStartedAt != nil
               }) else {
             throw failure("The shared workout has already started.", "Fellesøkten er allerede startet.")
+        }
+        if automaticallyIfUnconfirmed {
+            guard matchingLobbies.isEmpty, currentUserID == organizerID,
+                  session.profile.userID == organizerID,
+                  let local = session.standalonePlannedSessions.first(where: { $0.id == sourceID }),
+                  local.trainTogetherAllowsSolo == false, let partner = local.invitedPartnerID,
+                  invitations.contains(where: { $0.recipientID == partner }) else { return }
+            let live = TrainTogetherLiveDraftStore()
+            await live.refresh(sourceID)
+            guard !Task.isCancelled, currentUserID == organizerID, session.profile.userID == organizerID,
+                  live.errorMessage == nil, let draft = live.draft, draft.cancelledAt == nil,
+                  draft.ownerID == organizerID, draft.partnerID == partner,
+                  let current = live.workout, current.trainTogetherAllowsSolo == false else { return }
+            let fresh = try await service.loadPlannedWorkoutInvitationMessages(sourceWorkoutID: sourceID)
+            guard currentUserID == organizerID, session.profile.userID == organizerID,
+                  session.recordedTimes(for: sourceID) == nil,
+                  social.coordinatedLobbySessionID == nil,
+                  PlannedWorkoutWithdrawalPolicy.shouldCancelUnconfirmed(current,
+                      decision: PlannedWorkoutWithdrawalPolicy.latestDecision(in: fresh, sourceID: sourceID,
+                          organizerID: organizerID, recipientID: partner),
+                      partnerApproved: draft.partnerApproved, pendingDate: draft.proposedStart != nil) else { return }
         }
         // The database cancels the lobby and draft atomically with the message.
 

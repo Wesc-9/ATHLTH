@@ -185,6 +185,29 @@ enum PlannedWorkoutWithdrawalPolicy {
             workout.cancelledAt == nil
     }
 
+    static func latestDecision(
+        in messages: [DirectMessageRecord], sourceID: UUID, organizerID: UUID, recipientID: UUID
+    ) -> PlannedWorkoutInviteDecision? {
+        messages.filter {
+            $0.deletedAt == nil && $0.attachmentKind == .workout && $0.shareVersion == 3 &&
+            $0.sourceObjectID == sourceID && $0.sourceOwnerID == organizerID &&
+            $0.senderID == recipientID && $0.recipientID == organizerID
+        }.sorted { $0.createdAt > $1.createdAt }.compactMap {
+            $0.decodeSnapshot(PlannedWorkoutInviteResponse.self)
+        }.first { $0.sourceWorkoutID == sourceID }?.decision
+    }
+
+    /// A scheduled start is not proof that an accepted athlete failed to arrive.
+    /// Automatic expiry applies only to a shared-only, unapproved invitation.
+    static func shouldCancelUnconfirmed(_ workout: PlannedSession,
+        decision: PlannedWorkoutInviteDecision?, partnerApproved: Bool,
+        pendingDate: Bool, now: Date = Date()) -> Bool {
+        guard isOrganizerWorkout(workout), workout.trainTogetherAllowsSolo == false else { return false }
+        if decision == .declined { return true }
+        guard !partnerApproved, !pendingDate, let start = workout.scheduledStart else { return false }
+        return start <= now
+    }
+
     static func invitations(
         in messages: [DirectMessageRecord], sourceID: UUID, organizerID: UUID
     ) -> [DirectMessageRecord] {
