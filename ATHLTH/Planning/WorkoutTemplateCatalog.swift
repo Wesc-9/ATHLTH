@@ -1065,7 +1065,7 @@ struct PlanWorkoutPickerView: View {
 
     var body: some View {
         NavigationStack {
-            WorkoutTemplateLibraryView(onSelectPlanned: onSelect)
+            ATHLTHUnifiedWorkoutsLibraryView(onSelectPlanned: onSelect)
         }
     }
 }
@@ -2273,7 +2273,7 @@ struct WorkoutTemplateLibraryView: View {
         ))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if unifiedScope != nil {
+            if unifiedScope != nil && onSelectPlanned == nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
@@ -7555,7 +7555,7 @@ struct WorkoutTemplateBuilderView: View {
                 Group {
                     if isPlannedWorkout {
                         NavigationStack {
-                            WorkoutTemplateLibraryView(
+                            ATHLTHUnifiedWorkoutsLibraryView(
                                 onSelectPlanned: { workout in
                                     showingSavedWorkoutPicker = false
                                     guard effectiveSavedWorkoutScope.includes(workout) else {
