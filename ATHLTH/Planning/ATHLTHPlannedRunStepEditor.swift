@@ -22,6 +22,7 @@ enum ATHLTHWorkoutRunEnvironmentSync {
 struct ATHLTHPlannedRunStepEditor: View {
     @Binding var block: WorkoutTemplateBlock
     var routeDistanceMeters: Double? = nil
+    var requiresPlannedWalkingDuration = false
     @Environment(\.locale) private var locale
 
     private func tr(_ english: String, _ norwegian: String) -> String {
@@ -63,11 +64,33 @@ struct ATHLTHPlannedRunStepEditor: View {
         return updated
     }
 
+    static func requiresWalkingDuration(_ block: WorkoutTemplateBlock) -> Bool {
+        guard block.kind == .run, block.cardioActivity == .walking,
+              !block.isRestOrActiveRecovery else { return false }
+        let time = block.durationSeconds ?? 0
+        let distance = block.distanceMeters ?? 0
+        return !(time.isFinite && time > 0) && !(distance.isFinite && distance > 0)
+    }
+
+    static func plannedFreeWalking(_ block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
+        guard requiresWalkingDuration(block) else { return block }
+        var updated = block
+        updated.durationSeconds = 600
+        updated.distanceMeters = nil
+        updated.manuallyAdvance = nil
+        return updated
+    }
+
+    private var needsWalkingTarget: Bool {
+        requiresPlannedWalkingDuration && block.cardioActivity == .walking &&
+            !block.isRestOrActiveRecovery
+    }
+
     private var endGoal: Binding<EndGoal> {
         Binding(
             get: { Self.endGoal(for: block) },
             set: { goal in
-                guard routeDistanceMeters == nil else { return }
+                guard routeDistanceMeters == nil, !(needsWalkingTarget && goal == .open) else { return }
                 block = Self.applying(goal, to: block)
             }
         )
@@ -152,7 +175,9 @@ struct ATHLTHPlannedRunStepEditor: View {
                     .frame(minHeight: 44)
                 } else {
                     Picker(tr("End goal", "Sluttmål"), selection: endGoal) {
-                        Text(tr("Open", "Uten sluttmål")).tag(EndGoal.open)
+                        if !needsWalkingTarget || Self.endGoal(for: block) == .open {
+                            Text(needsWalkingTarget ? tr("Choose duration", "Velg varighet") : tr("Open", "Uten sluttmål")).tag(EndGoal.open)
+                        }
                         Text(tr("Distance", "Distanse")).tag(EndGoal.distance)
                         Text(tr("Time", "Tid")).tag(EndGoal.time)
                     }
@@ -164,14 +189,14 @@ struct ATHLTHPlannedRunStepEditor: View {
                     switch Self.endGoal(for: block) {
                     case .open:
                         Text(tr(
-                            "Continue until you choose Next or finish the workout.",
-                            "Fortsett så lenge du vil. Velg Neste eller avslutt økten selv."
+                            needsWalkingTarget ? "Choose a duration or distance before saving." : "Continue until you choose Next or finish the workout.",
+                            needsWalkingTarget ? "Velg varighet eller distanse før du lagrer." : "Fortsett så lenge du vil. Velg Neste eller avslutt økten selv."
                         ))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     case .time:
-                        ATHLTHPlannedDurationEditor(durationSeconds: $block.durationSeconds)
+                        ATHLTHPlannedDurationEditor(durationSeconds: $block.durationSeconds, minutesOnly: needsWalkingTarget && block.groupID == nil)
                     case .distance:
                         Stepper(
                             value: Binding(
