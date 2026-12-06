@@ -11,7 +11,6 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
     var includedBlockIDs: Set<UUID>? = nil
     /// A selected exercise opens directly here; global target editing is unchanged.
     var exerciseTitle: String? = nil
-    var requiresPlannedWalkingDuration = false
     var routeLockedBlockIDs: Set<UUID> = []
     @Environment(\.locale) private var locale
 
@@ -148,26 +147,13 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
         }
     }
 
-    private func needsWalkingTarget(recovery: Bool) -> Bool {
-        requiresPlannedWalkingDuration && !recovery &&
-            goalBlocks(recovery: recovery).contains { $0.cardioActivity == .walking }
-    }
-
-    private func walkingMinutesOnly(recovery: Bool) -> Bool {
-        let targets = goalBlocks(recovery: recovery)
-        return needsWalkingTarget(recovery: recovery) && !targets.isEmpty &&
-            targets.allSatisfy { $0.cardioActivity == .walking && $0.groupID == nil }
-    }
-
     private func endGoalBinding(recovery: Bool) -> Binding<BasicEndGoal> {
         Binding(get: { selectedGoal(recovery: recovery) }, set: { goal in
             let target: ATHLTHPlannedRunStepEditor.EndGoal
             switch goal {
             case .time: target = .time
             case .distance: target = .distance
-            case .open:
-                guard !needsWalkingTarget(recovery: recovery) else { return }
-                target = .open
+            case .open: target = .open
             case .mixed: return
             }
             blocks = ATHLTHBasicExerciseEndGoalPolicy.applying(target, to: blocks,
@@ -184,7 +170,7 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
         }, set: { value in
             guard value.isFinite else { return }
             let ids = Set(goalBlocks(recovery: recovery).map(\.editorDragID))
-            blocks = ATHLTHBasicExerciseEndGoalPolicy.settingValue(time && walkingMinutesOnly(recovery: recovery) ? max(1, value.rounded()) : value, time: time,
+            blocks = ATHLTHBasicExerciseEndGoalPolicy.settingValue(value, time: time,
                 in: blocks, selectedIDs: ids, routeLockedIDs: routeLockedBlockIDs)
         })
     }
@@ -211,9 +197,7 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
                 Picker(tr("End goal", "Sluttmål"), selection: endGoalBinding(recovery: recovery)) {
                     Text(tr("Time", "Tid")).tag(BasicEndGoal.time)
                     Text(tr("Distance", "Distanse")).tag(BasicEndGoal.distance)
-                    if !needsWalkingTarget(recovery: recovery) || selectedGoal(recovery: recovery) == .open {
-                        Text(needsWalkingTarget(recovery: recovery) ? tr("Choose", "Velg") : tr("None", "Uten mål")).tag(BasicEndGoal.open)
-                    }
+                    Text(tr("None", "Uten mål")).tag(BasicEndGoal.open)
                     if selectedGoal(recovery: recovery) == .mixed {
                         Text(tr("Different", "Ulike mål")).tag(BasicEndGoal.mixed)
                     }
@@ -231,8 +215,8 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
                         Spacer()
                         TextField(time ? tr("Minutes", "Minutter") : tr("Kilometres", "Kilometer"),
                                   value: goalValue(recovery: recovery, time: time),
-                                  format: .number.precision(.fractionLength(0...(time && walkingMinutesOnly(recovery: recovery) ? 0 : 3))).locale(locale))
-                            .keyboardType(time && walkingMinutesOnly(recovery: recovery) ? .numberPad : .decimalPad)
+                                  format: .number.precision(.fractionLength(0...(time && targets.allSatisfy { $0.cardioActivity == .walking && $0.groupID == nil && !$0.isRestOrActiveRecovery } ? 0 : 3))).locale(locale))
+                            .keyboardType(time && targets.allSatisfy { $0.cardioActivity == .walking && $0.groupID == nil && !$0.isRestOrActiveRecovery } ? .numberPad : .decimalPad)
                             .multilineTextAlignment(.trailing)
                             .font(.headline.monospacedDigit())
                             .frame(minWidth: 60, maxWidth: 100, minHeight: 44)
@@ -250,9 +234,8 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
                             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
                 case .open:
-                    Text(needsWalkingTarget(recovery: recovery)
-                         ? tr("Choose duration or distance before saving.", "Velg varighet eller distanse før du lagrer.")
-                         : tr("Continue until you choose Next or finish.", "Fortsett til du selv velger Neste eller avslutter."))
+                    Text(tr("Continue until you choose Next or finish.",
+                            "Fortsett til du selv velger Neste eller avslutter."))
                         .font(.caption)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 case .mixed:
