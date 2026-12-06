@@ -6,7 +6,7 @@ alter table public.social_workout_draft_lobbies
   add column checkin_revision integer not null default 1 check (checkin_revision > 0);
 
 create function private.advance_train_together_checkin_revision()
-returns trigger language plpgsql security invoker set search_path = pg_catalog as $
+returns trigger language plpgsql security invoker set search_path = pg_catalog as $$
 begin
   new.checkin_revision := old.checkin_revision;
   if new.workout_snapshot::jsonb #> '{meetingPoint,latitude}' is distinct from old.workout_snapshot::jsonb #> '{meetingPoint,latitude}'
@@ -17,7 +17,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 revoke all on function private.advance_train_together_checkin_revision() from public, anon, authenticated;
 create trigger advance_train_together_checkin_revision
 before update on public.social_workout_draft_lobbies
@@ -104,3 +104,77 @@ begin
     alter publication supabase_realtime add table public.social_workout_room_messages;
   end if;
 end $$;
+
+-- Preserve all recipe, approval and cancellation checks for both start modes.
+create or replace function private.guard_train_together_live_draft_start()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, private
+as $$
+declare
+  v_source uuid;
+  v_draft public.social_workout_draft_lobbies%rowtype;
+  v_payload jsonb;
+  v_snapshot jsonb;
+begin
+  if old.coordinated_start_at is not null
+     or new.coordinated_start_at is null then
+    return new;
+  end if;
+
+  if new.invite_payload is null
+     or new.invite_payload #>> '{workout,id}' is null then
+    return new;
+  end if;
+
+  v_source := (new.invite_payload #>> '{workout,id}')::uuid;
+  select * into v_draft
+    from public.social_workout_draft_lobbies
+    where source_workout_id = v_source
+    for share;
+  -- Previous app versions have no shared draft and retain their legacy start.
+  if not found then return new; end if;
+
+  if v_draft.owner_id <> new.creator_id
+     or v_draft.cancelled_at is not null
+     or v_draft.proposed_start is not null
+     or v_draft.owner_approved_revision is distinct from v_draft.revision
+     or v_draft.partner_approved_revision is distinct from v_draft.revision then
+    raise exception 'Both partners must approve the current workout before start';
+  end if;
+
+  -- Independent start leaves a pending execution-room invite intact.
+  -- Both approvals above still authorize the exact immutable recipe.
+  if not exists (
+    select 1 from public.social_workout_participants p
+    where p.session_id = new.id
+      and p.user_id = v_draft.partner_id
+      and (p.state = 'accepted' or (
+        coalesce(new.invite_payload ->> 'startIndependently', 'false') = 'true'
+        and p.state = 'invited'
+      ))
+  ) then
+    raise exception 'The approved training partner has not joined';
+  end if;
+
+  if (new.invite_payload ->> 'participationMode') is distinct from
+       v_draft.participation_mode then
+    raise exception 'Training location differs from the approved draft';
+  end if;
+
+  v_payload := (new.invite_payload->'workout')
+      - 'gearIDs' - 'spotifyPlaylist' - 'spotifyAutoplayOnStart';
+  v_snapshot := (v_draft.workout_snapshot::jsonb)
+      - 'gearIDs' - 'spotifyPlaylist' - 'spotifyAutoplayOnStart';
+  if v_payload is distinct from v_snapshot then
+    raise exception 'Start requires the latest approved workout revision';
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke all on function private.guard_train_together_live_draft_start()
+ from public, anon, authenticated;
+
