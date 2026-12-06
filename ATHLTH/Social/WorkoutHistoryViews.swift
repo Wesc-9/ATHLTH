@@ -367,6 +367,7 @@ struct WorkoutHistoryDetailView: View {
     @EnvironmentObject private var ghostRace: GhostRaceStore
     @EnvironmentObject private var phoneRecorder: IPhoneWorkoutStore
     @EnvironmentObject private var strengthWorkoutStore: StrengthWorkoutStore
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
 
     let workout: SocialPublishableWorkout
 
@@ -740,7 +741,20 @@ struct WorkoutHistoryDetailView: View {
                                     let sets = exercise.sets.filter(\.isCompleted)
                                     if !sets.isEmpty {
                                         VStack(alignment: .leading, spacing: 6) {
-                                            Text(exercise.exercise.displayName).font(.subheadline.weight(.semibold))
+                                            HStack(spacing: 10) {
+                                                if let entry = exerciseLibrary.entryForLiveArtwork(exercise.exercise),
+                                                   entry.imageStartURL != nil || entry.sourceIdentifier?.hasPrefix("athlth-core-") == true {
+                                                    ExerciseArtwork(entry: entry, size: 40).equatable()
+                                                        .accessibilityHidden(true)
+                                                } else {
+                                                    Image(systemName: "dumbbell.fill")
+                                                        .foregroundStyle(ATHLTHTheme.accent)
+                                                        .frame(width: 40, height: 40)
+                                                        .accessibilityHidden(true)
+                                                }
+                                                Text(exercise.exercise.displayName)
+                                                    .font(.subheadline.weight(.semibold))
+                                            }
                                             ForEach(sets.indices, id: \.self) { setIndex in
                                                 let set = sets[setIndex]
                                                 HStack {
