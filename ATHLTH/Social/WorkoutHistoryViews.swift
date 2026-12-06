@@ -371,6 +371,7 @@ struct WorkoutHistoryDetailView: View {
 
     let workout: SocialPublishableWorkout
 
+    @State private var cachedSoloGhostResult: ATHLTHSoloGhostComparison.Result?
     @State private var activity: SocialActivityRecord?
     @State private var healthDetail = WorkoutDetail()
     @State private var healthDetailLoaded = false
@@ -459,8 +460,7 @@ struct WorkoutHistoryDetailView: View {
                 }
 
                 if workout.activity == .running {
-                    if let result = ATHLTHRunningPerformanceHistory.soloGhostResult(
-                        userID: session.profile.userID, workoutID: workout.id) {
+                    if let result = cachedSoloGhostResult {
                         ATHLTHSoloGhostHistoryCard(result: result)
                         NavigationLink {
                             GhostFriendRaceHubView(openInvitationOnAppear: true, preferredWorkoutID: workout.id)
@@ -547,6 +547,7 @@ struct WorkoutHistoryDetailView: View {
         .navigationTitle("Workout")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: workout.id) {
+            cachedSoloGhostResult = nil
             healthDetailLoaded = false
             let shouldRefreshGear = gear.items.isEmpty
             async let gearRefresh: Void = {
@@ -560,6 +561,10 @@ struct WorkoutHistoryDetailView: View {
             guard !Task.isCancelled else { return }
             healthDetail = detail
             healthDetailLoaded = true
+            if workout.activity == .running {
+                cachedSoloGhostResult = ATHLTHRunningPerformanceHistory.soloGhostResult(
+                    userID: session.profile.userID, workoutID: workout.id)
+            }
             activity = await activityResult
             await gearRefresh
         }
@@ -849,8 +854,13 @@ struct WorkoutHistoryDetailView: View {
             if workout.isIndoor != true {
                 splits = await health.runningDistanceKilometerSplits(for: workout.id)
                 if splits.isEmpty {
-                    let detail = healthDetailLoaded ? healthDetail : await health.workoutDetail(for: workout.id)
-                    splits = ATHLTHRunningResultInsights.kilometerSplits(from: detail.route, reportedDistanceMeters: workout.distanceMeters)
+                    if !healthDetailLoaded {
+                        let detail = await health.workoutDetail(for: workout.id)
+                        guard !Task.isCancelled else { return }
+                        healthDetail = detail
+                        healthDetailLoaded = true
+                    }
+                    splits = ATHLTHRunningResultInsights.kilometerSplits(from: healthDetail.route, reportedDistanceMeters: workout.distanceMeters)
                 }
             }
             guard !Task.isCancelled else { return }
