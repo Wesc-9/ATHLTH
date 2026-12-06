@@ -304,7 +304,7 @@ enum ATHLTHExerciseBrowseActivity: String, CaseIterable, Identifiable {
             "treadmill running", "treadmill run", "running on a treadmill",
             "running (treadmill)", "løping på tredemølle", "løp på tredemølle", "tredemølle"].contains(title) { return .running }
         if ["walking", "walk", "gå", "gange", "walking on a treadmill",
-            "treadmill walking", "gå på tredemølle"].contains(title) { return .walking }
+            "treadmill walking", "gå på tredemølle", "gåing på tredemølle", "gange på tredemølle"].contains(title) { return .walking }
         if [category, bodyPart].compactMap({ $0?.lowercased() }).contains("cardio") { return .other }
         return .strength
     }
@@ -317,7 +317,7 @@ enum ATHLTHExerciseBrowseActivity: String, CaseIterable, Identifiable {
         let categoryKey = (category ?? "").lowercased().replacingOccurrences(of: "_", with: " ")
         let primary = single(name: name, category: category, bodyPart: bodyPart)
         if primary == .running || primary == .walking { return [primary] }
-        if ["incline-treadmill-walk", "treadmill-walking"].contains(slug) ||
+        if ["incline-treadmill-walk", "treadmill-walking", "athlth-native-treadmill-walking"].contains(slug) ||
             ["incline treadmill walk", "gåing på tredemølle med stigning"].contains(name.lowercased()) {
             return [.walking]
         }

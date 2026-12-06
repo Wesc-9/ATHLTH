@@ -10069,10 +10069,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             )
         }
         let runningStepProgress =
-            currentRunningStep.map {
+            currentRunningStep.flatMap { step -> Double? in
+                guard step.measure != .open else { return nil }
                 if awaitingMainStart { return 0.0 }
                 return ATHLTHRunningStepEngine.progress(
-                    step: $0,
+                    step: step,
                     elapsedTime: elapsedTime,
                     distanceMeters: distanceMeters,
                     stepStartElapsedTime:
@@ -11285,10 +11286,16 @@ extension WatchWorkoutManager:
                 return
             }
 
+            let previousPulseSample = self.coachHeartRateSampleAt
             self.updateStatistics(
                 identifiers: identifiers,
                 builder: builder
             )
+            // A new actual pulse sample is eligible for the next throttled
+            // mirror send immediately, rather than waiting for a timer tick.
+            if self.state == .running, self.coachHeartRateSampleAt != previousPulseSample {
+                await self.sendLiveSnapshot()
+            }
         }
     }
 }

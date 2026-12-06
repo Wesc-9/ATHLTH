@@ -17,7 +17,6 @@ struct MirroredWorkoutLiveView: View {
     @StateObject private var socialCompanion = SocialWorkoutCompanionStore()
     @State private var showingTreadmillInclineEditor = false
     @State private var treadmillInclineDraft = 0.0
-    @State private var coachOutputName: String?
     // Watch may explicitly request AI conversation; the live card no longer
     // advertises an AI-chat button.
     @State private var showingAIConversation = false
@@ -275,17 +274,7 @@ struct MirroredWorkoutLiveView: View {
         }
         .onAppear {
             mirroring.liveViewDidAppear()
-            coachOutputName = AVAudioSession.sharedInstance()
-                .currentRoute.outputs.first?.portName
             updateScreenAwakeState()
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(
-                for: AVAudioSession.routeChangeNotification
-            )
-        ) { _ in
-            coachOutputName = AVAudioSession.sharedInstance()
-                .currentRoute.outputs.first?.portName
         }
         .onDisappear {
             mirroring.liveViewDidDisappear()

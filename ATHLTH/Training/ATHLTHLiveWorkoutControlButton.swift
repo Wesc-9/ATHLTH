@@ -427,15 +427,19 @@ struct ATHLTHLiveSpotifyExpandedBar: View {
                 Text(spotify.watchTrackTitle ?? ATHLTHLocalization.choose(
                     english: "No track", norwegian: "Ingen låt"
                 ))
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(ATHLTHTrainDesign.ink)
                 .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .allowsTightening(true)
 
                 if let artist = spotify.watchArtistName, !artist.isEmpty {
                     Text(artist)
-                        .font(.system(size: 10))
+                        .font(.system(size: 13))
                         .foregroundStyle(ATHLTHTrainDesign.secondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .allowsTightening(true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

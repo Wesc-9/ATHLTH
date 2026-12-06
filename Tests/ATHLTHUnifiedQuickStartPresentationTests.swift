@@ -345,4 +345,24 @@ final class ATHLTHWatchDailyFormTransferTests: XCTestCase {
         XCTAssertNil(block.distanceMeters)
         XCTAssertNil(block.groupID)
     }
+
+    func testDisplayPulseToleratesWatchSamplingGapWithoutRelaxingCoachAlerts() {
+        let now = Date()
+        let sample = now.addingTimeInterval(-25)
+        XCTAssertTrue(ATHLTHCoachSensorFreshness.validDisplayHeartRate(145, sampledAt: sample, now: now))
+        XCTAssertFalse(ATHLTHCoachSensorFreshness.validHeartRate(145, sampledAt: sample, now: now))
+        XCTAssertFalse(ATHLTHCoachSensorFreshness.validDisplayHeartRate(145, sampledAt: now.addingTimeInterval(-46), now: now))
+        XCTAssertFalse(ATHLTHCoachSensorFreshness.validDisplayHeartRate(145, sampledAt: nil, now: now))
+    }
+
+    func testOpenQuickTreadmillSupportsLiveSummaryTransition() throws {
+        let blocks = ATHLTHRunningExercisePreset.treadmill.blocks(in: .main)
+        let workout = ATHLTHQuickRunTimelineAdapter.exerciseWorkout(from: blocks, environment: .indoor)
+        let transfer = try XCTUnwrap(ATHLTHQuickRunTimelineAdapter.transfer(
+            from: workout, title: workout.title, routeAlerts: WatchRouteAlertConfiguration(), autoPauseEnabled: false))
+        XCTAssertNil(transfer.sourceWorkoutID)
+        XCTAssertEqual(transfer.steps.first?.phase, "free")
+        XCTAssertTrue(ATHLTHRunningWorkoutAppendPolicy.canBeginLiveTransition(
+            steps: transfer.steps, index: 0, complete: false, awaitingStart: false))
+    }
 }
