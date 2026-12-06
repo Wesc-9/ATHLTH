@@ -116,6 +116,16 @@ final class ATHLTHRouteDetailsPolicyTests: XCTestCase {
         XCTAssertNil(ATHLTHRouteDetailsPolicy.kartverketSurfaceLabel(nil))
     }
 
+    func testKartverketSharesAndCompactOverview() {
+        XCTAssertEqual(ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages("asfalt/betong"), ["asphalt": 100])
+        XCTAssertEqual(ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages("grus 75%; asfalt/betong 25%"), ["gravel": 75, "asphalt": 25])
+        XCTAssertEqual(ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages("grus 60%; ukjent 40%"), ["gravel": 60])
+        XCTAssertEqual(ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages("grus; asfalt/betong"), [:])
+        XCTAssertEqual(ATHLTHRouteDetailsPolicy.compactSurfaceLabel(["asphalt": 25, "gravel": 75]),
+                       [ATHLTHRouteSurface.gravel.title, ATHLTHRouteSurface.asphalt.title].joined(separator: " / "))
+        XCTAssertEqual(ATHLTHRouteDetailsPolicy.compactSurfaceLabel(["asphalt": 100]), ATHLTHRouteSurface.asphalt.title)
+    }
+
     func testUnspecifiedSurfaceStaysUnknown() {
         XCTAssertEqual(ATHLTHRouteDetailsPolicy.cleanedSurfaces([:]), [:])
         XCTAssertEqual(ATHLTHRouteDetailsPolicy.unclassifiedPercent([:]), 100)
