@@ -98,4 +98,30 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
         XCTAssertEqual(ATHLTHRunningLibraryExerciseAdapter.adapt(
             grouped).kind, .exercise)
     }
+
+    func testWalkingLibraryEntryRemainsOpenEndedAndRetainsIdentity() {
+        for name in ["Walking", "Gå", "Gåing"] {
+            var original = libraryStep(name)
+            original.exerciseID = UUID()
+            original.setCount = 3
+            original.restBetweenSetsSeconds = 90
+            let converted = ATHLTHRunningLibraryExerciseAdapter.adapt(original)
+            XCTAssertEqual(converted.kind, .run)
+            XCTAssertEqual(converted.cardioActivity, .walking)
+            XCTAssertEqual(converted.exerciseID, original.exerciseID)
+            XCTAssertNil(converted.durationSeconds)
+            XCTAssertNil(converted.distanceMeters)
+            XCTAssertNil(converted.setCount)
+            XCTAssertNil(converted.repetitions)
+            XCTAssertNil(converted.restBetweenSetsSeconds)
+        }
+    }
+
+    func testActivityNamesNeverMatchStrengthVariants() {
+        XCTAssertNil(ATHLTHRunningLibraryExerciseAdapter.activity(named: "Walking lunge"))
+        XCTAssertNil(ATHLTHRunningLibraryExerciseAdapter.activity(named: "Running plank"))
+        XCTAssertEqual(ATHLTHRunningLibraryExerciseAdapter.activity(named: "Running (Treadmill)"), .treadmill)
+        XCTAssertEqual(ATHLTHRunningLibraryExerciseAdapter.activity(named: "Løping på tredemølle"), .treadmill)
+    }
+
 }
