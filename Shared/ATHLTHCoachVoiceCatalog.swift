@@ -1,6 +1,6 @@
 import Foundation
 
-/// A deliberately small, high-quality Apple voice selection for Audio Coach.
+/// All distinct high-quality installed system narrators for Audio Coach.
 /// The source of truth remains the voices actually installed on this device.
 struct ATHLTHCoachVoiceDescriptor: Identifiable, Hashable {
     let id: String
@@ -20,7 +20,6 @@ enum ATHLTHCoachVoiceCatalog {
         let code = languageCode.lowercased()
         let norwegian = ["nb", "nn", "no"].contains(code)
         let prefixes = norwegian ? ["nb", "nn", "no"] : [code]
-        let limit = norwegian ? 4 : 3
         var shownNames = Set<String>()
 
         let eligible = installed
@@ -39,21 +38,15 @@ enum ATHLTHCoachVoiceCatalog {
                 return lhs.id < rhs.id
             }
             .filter { voice in
-                shownNames.insert(voice.name.folding(
+                // Retain a manually selected quality variant as well as the best
+                // variant, without hiding different accents of the same name.
+                let isFirst = shownNames.insert(voice.name.folding(
                     options: [.caseInsensitive, .diacriticInsensitive],
                     locale: Locale(identifier: "en_US_POSIX")
-                )).inserted
+                ) + "|" + voice.language.lowercased()).inserted
+                return isFirst || voice.id == selectedIdentifier
             }
-        var featured = Array(eligible.prefix(limit))
-        // A previously selected high-quality speaker should stay visible even
-        // when new premium downloads would otherwise push it off the list.
-        if let selectedIdentifier,
-           !featured.contains(where: { $0.id == selectedIdentifier }),
-           let selected = eligible.first(where: { $0.id == selectedIdentifier }) {
-            if !featured.isEmpty { featured.removeLast() }
-            featured.append(selected)
-        }
-        return featured
+        return eligible
     }
 
     /// Apple also exposes character voices and sound effects as if they were

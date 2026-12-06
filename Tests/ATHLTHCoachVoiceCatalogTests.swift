@@ -48,7 +48,7 @@ final class ATHLTHCoachVoiceCatalogTests: XCTestCase {
         XCTAssertEqual(displayed.map(\.name), ["Nora", "Henrik", "Nynorsk"])
     }
 
-    func testEnglishKeepsSelectedEnhancedVoiceInShortList() {
+    func testAllHighQualityEnglishVoicesAreVisible() {
         let installed = [
             voice("One", "en-US", 3),
             voice("Two", "en-US", 3),
@@ -62,8 +62,26 @@ final class ATHLTHCoachVoiceCatalogTests: XCTestCase {
             selectedIdentifier: selected.id
         )
 
-        XCTAssertEqual(displayed.count, 3)
+        XCTAssertEqual(displayed.count, 5)
         XCTAssertTrue(displayed.contains { $0.id == selected.id })
+    }
+
+    func testAllHighQualityNorwegianVoicesAreVisible() {
+        let installed = (1...6).map { voice("Voice \($0)", "nb-NO", 2) }
+        XCTAssertEqual(ATHLTHCoachVoiceCatalog.featured(
+            from: installed, languageCode: "nb"
+        ).count, 6)
+    }
+
+    func testSameNameDifferentLocalesAndSelectedVariantRemainVisible() {
+        let installed = [
+            voice("Alex", "en-US", 3, id: "premium"),
+            voice("Alex", "en-US", 2, id: "selected"),
+            voice("Alex", "en-GB", 2, id: "british")
+        ]
+        XCTAssertEqual(Set(ATHLTHCoachVoiceCatalog.featured(
+            from: installed, languageCode: "en", selectedIdentifier: "selected"
+        ).map(\.id)), Set(["premium", "selected", "british"]))
     }
 
     func testBasicAndNoveltyAreNotReintroducedAsFallback() {

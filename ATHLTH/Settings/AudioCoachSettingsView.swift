@@ -227,10 +227,12 @@ struct ATHLTHAudioCoachSettingsView: View {
     }
 }
 
-/// Lists every compatible installed system voice, including improved-quality
-/// downloads of the same speaker. Never invents a voice that iOS cannot play.
+/// Lists installed high-quality system narrators. Never invents a voice
+/// that iOS cannot play.
 struct ATHLTHCoachVoiceChoices: View {
     @Binding var selectedIdentifier: String?
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var voiceCatalogRevision = 0
     let language: WatchAudioCoachLanguage
     let speechRate: Double
     let speechVolume: Double
@@ -238,6 +240,7 @@ struct ATHLTHCoachVoiceChoices: View {
     let speechStyle: ATHLTHCoachSpeechStyle
 
     private var voices: [ATHLTHCoachVoiceDescriptor] {
+        _ = voiceCatalogRevision
         let code: String
         switch language {
         case .norwegian: code = "nb"
@@ -333,11 +336,10 @@ struct ATHLTHCoachVoiceChoices: View {
                 .accessibilityIdentifier("athlth-coach-voice-apple")
             }
 
-            if voices.isEmpty {
-                Label(
+            Label(
                     ATHLTHLocalization.choose(
-                        english: "Install an Enhanced or Premium Apple voice in iOS Settings to see more natural options.",
-                        norwegian: "Last ned en forbedret Apple-stemme eller en Premium-stemme i iPhone-innstillingene for flere naturlige alternativer."
+                        english: "Download more voices in Settings → Accessibility → Read & Speak (or Spoken Content) → Voices. Choose your language and an Enhanced or Premium voice.",
+                        norwegian: "Last ned flere stemmer i Innstillinger → Tilgjengelighet → Les og snakk (eller Opplest innhold) → Stemmer. Velg norsk og en forbedret stemme eller Premium-stemme."
                     ),
                     systemImage: "info.circle"
                 )
@@ -345,10 +347,12 @@ struct ATHLTHCoachVoiceChoices: View {
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear(perform: removeObsoleteLocalSelection)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { voiceCatalogRevision += 1 }
+        }
     }
 }
 
