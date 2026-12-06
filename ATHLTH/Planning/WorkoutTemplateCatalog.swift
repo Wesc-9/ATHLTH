@@ -1187,6 +1187,9 @@ struct WorkoutTemplateLibraryView: View {
     var initialCategory: ATHLTHPlannedWorkoutType? = nil
     var activityScope: ATHLTHWorkoutLibraryActivityScope = .all
     var publicOnly = false
+    var unifiedScope: ATHLTHUnifiedLibraryScope? = nil
+    @State private var showingLibraryRunningBuilder = false
+    @State private var showingLibraryWorkoutBuilder = false
 
     @ObservedObject private var catalog = WorkoutTemplateCatalogStore.shared
     @State private var query = ""
@@ -1321,10 +1324,12 @@ struct WorkoutTemplateLibraryView: View {
         onSelectPlanned: ((PlannedSession) -> Void)? = nil,
         initialCategory: ATHLTHPlannedWorkoutType? = nil,
         activityScope: ATHLTHWorkoutLibraryActivityScope = .all,
-        publicOnly: Bool = false
+        publicOnly: Bool = false,
+        unifiedScope: ATHLTHUnifiedLibraryScope? = nil
     ) {
         self.activityScope = activityScope
         self.publicOnly = publicOnly
+        self.unifiedScope = unifiedScope
         self.onStartRunning = onStartRunning
         self.onSelectPlanned = onSelectPlanned
         self.initialCategory = initialCategory
@@ -1757,16 +1762,24 @@ struct WorkoutTemplateLibraryView: View {
         )).sorted()
     }
 
+    private var effectiveMineOnly: Bool {
+        unifiedScope.map { $0 == .mine } ?? mineOnly
+    }
+
+    private var effectiveFavoritesOnly: Bool {
+        unifiedScope.map { $0 == .favorites } ?? favoritesOnly
+    }
+
     private var sourceFilter: ATHLTHWorkoutLibrarySourceFilter {
         ATHLTHWorkoutLibrarySourceFilter(
-            favoritesOnly: favoritesOnly,
-            mineOnly: mineOnly
+            favoritesOnly: effectiveFavoritesOnly,
+            mineOnly: effectiveMineOnly
         )
     }
 
     private var builtInRunningTemplates: [RunningWorkoutTemplate] {
         // Standalone pickers may include personal templates, but the Public tab must not.
-        publicOnly ? RunningWorkoutLibraryStore.builtInTemplates : runningLibrary.allTemplates
+        (publicOnly || unifiedScope == .athlth) ? RunningWorkoutLibraryStore.builtInTemplates : runningLibrary.allTemplates
     }
 
     /// Built-in running workouts share the same search, category and favorite
@@ -1802,7 +1815,7 @@ struct WorkoutTemplateLibraryView: View {
         [WorkoutTemplateCatalogEntry] {
         // Published/catalog recipes never qualify as "Mine". Returning here
         // avoids scanning the catalog when the athlete wants personal copies.
-        guard !mineOnly else { return [] }
+        guard !effectiveMineOnly else { return [] }
         let key = CatalogResultsKey(
             contentRevision: catalog.contentRevision,
             query: committedQuery,
@@ -1820,7 +1833,7 @@ struct WorkoutTemplateLibraryView: View {
         )
         // Favorites are mutable outside this view. Recalculate while that
         // filter is active; otherwise source data + all predicates are keyed.
-        if !favoritesOnly, let cached = catalogResultsCache.lookup(key) {
+        if !effectiveFavoritesOnly, let cached = catalogResultsCache.lookup(key) {
             return cached
         }
         let signpost = ATHLTHPerformance.begin("LibraryFilterCatalog")
@@ -1856,14 +1869,15 @@ struct WorkoutTemplateLibraryView: View {
         let result = discoverySorted(matching, title: { $0.title }) {
             $0.estimatedDurationMinutes.map(Double.init)
         }
-        if !favoritesOnly {
+        if !effectiveFavoritesOnly {
             catalogResultsCache.store(result, key: key)
         }
         return result
     }
 
     private var filteredSavedWorkouts: [PlannedSession] {
-        guard !publicOnly, onSelectPlanned != nil,
+        guard !publicOnly, unifiedScope != .athlth,
+              unifiedScope != nil || onSelectPlanned != nil,
               !usesStrengthSourceTabs || strengthSource != .athlth else { return [] }
         let clean = committedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let filter = discoveryFilter
@@ -1914,7 +1928,7 @@ struct WorkoutTemplateLibraryView: View {
         // The dedicated strength picker puts the athlete's planned sessions
         // under Mine, separately from personal templates. Other library
         // entry points keep their existing source semantics.
-        guard !publicOnly, onSelectPlanned != nil,
+        guard unifiedScope == nil, !publicOnly, onSelectPlanned != nil,
               usesStrengthSourceTabs ? strengthSource != .athlth : !mineOnly else { return [] }
         let clean = committedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let filter = discoveryFilter
@@ -2007,7 +2021,7 @@ struct WorkoutTemplateLibraryView: View {
          selectedStrengthStyle.map { String(describing: $0) } ?? "",
          selectedExerciseName ?? "", selectedDiscoverySort.rawValue,
          String(favoritesOnly), String(mineOnly),
-         strengthSource.rawValue].joined(separator: "|")
+         strengthSource.rawValue, unifiedScope?.rawValue ?? ""].joined(separator: "|")
     }
 
     var body: some View {
@@ -2177,7 +2191,7 @@ struct WorkoutTemplateLibraryView: View {
                     }
                 }
 
-                if onSelectPlanned != nil && !visibleSavedWorkouts.isEmpty {
+                if unifiedScope == nil && onSelectPlanned != nil && !visibleSavedWorkouts.isEmpty {
                     Text(ATHLTHLocalization.choose(english: "My workouts", norwegian: "Mine økter"))
                         .font(.headline)
                     LazyVGrid(columns: libraryColumns, spacing: 10) {
@@ -2243,12 +2257,12 @@ struct WorkoutTemplateLibraryView: View {
                    visibleSavedWorkouts.isEmpty && visibleScheduledWorkouts.isEmpty {
                     VStack(spacing: 14) {
                         ContentUnavailableView(
-                            favoritesOnly
+                            effectiveFavoritesOnly
                                 ? ATHLTHLocalization.choose(
                                     english: "No favorite workouts",
                                     norwegian: "Ingen favorittøkter"
                                 )
-                                : mineOnly
+                                : effectiveMineOnly
                                     ? ATHLTHLocalization.choose(
                                         english: "No saved workouts",
                                         norwegian: "Ingen egne økter"
@@ -2257,16 +2271,16 @@ struct WorkoutTemplateLibraryView: View {
                                         english: "No matching workouts",
                                         norwegian: "Ingen økter passer filtrene"
                                     ),
-                            systemImage: favoritesOnly ? "star" :
-                                mineOnly ? "person.crop.circle" :
+                            systemImage: effectiveFavoritesOnly ? "star" :
+                                effectiveMineOnly ? "person.crop.circle" :
                                 "line.3.horizontal.decrease.circle",
                             description: Text(
-                                favoritesOnly
+                                effectiveFavoritesOnly
                                     ? ATHLTHLocalization.choose(
                                         english: "Mark a workout with the star to find it here. You can also turn off Favorites.",
                                         norwegian: "Merk økter med stjernen for å finne dem her. Du kan også slå av Favoritter."
                                     )
-                                    : mineOnly
+                                    : effectiveMineOnly
                                         ? ATHLTHLocalization.choose(
                                             english: "Save or create a workout in My Workouts, or turn off Mine.",
                                             norwegian: "Lagre eller opprett en økt i Mine økter, eller slå av Mine."
@@ -2277,10 +2291,14 @@ struct WorkoutTemplateLibraryView: View {
                                         )
                             )
                         )
-                        if hasDiscoveryFilters || favoritesOnly || mineOnly {
+                        if hasDiscoveryFilters || (unifiedScope == nil && (favoritesOnly || mineOnly)) || selectedCategory != "All" || !query.isEmpty {
                             Button(ATHLTHLocalization.choose(
                                 english: "Clear filters", norwegian: "Nullstill filtre"
                             )) {
+                                selectedCategory = initialCategory?.catalogCategory ?? "All"
+                                selectedMuscleFocus = "all"
+                                query = ""
+                                committedQuery = ""
                                 selectedStrengthMuscles = []
                                 selectedStrengthStyle = nil
                                 selectedRunningType = nil
@@ -2299,6 +2317,12 @@ struct WorkoutTemplateLibraryView: View {
                     .padding(.top, 25)
                 } else {
                     LazyVGrid(columns: libraryColumns, spacing: 10) {
+                    if unifiedScope != nil {
+                        ForEach(visibleSavedWorkouts) { workout in
+                            ownedWorkoutTile(workout)
+                                .id(workout.id)
+                        }
+                    }
                     ForEach(visibleEntries) { entry in
                         VStack(alignment: .leading, spacing: 0) {
                         if initialCategory != nil && displayMode == .list,
@@ -2513,6 +2537,26 @@ struct WorkoutTemplateLibraryView: View {
         ))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if unifiedScope != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button {
+                            showingLibraryRunningBuilder = true
+                        } label: {
+                            Label(ATHLTHLocalization.choose(english: "Running workout", norwegian: "Løpeøkt"), systemImage: "figure.run")
+                        }
+                        Button {
+                            showingLibraryWorkoutBuilder = true
+                        } label: {
+                            Label(ATHLTHLocalization.choose(english: "Strength / hybrid", norwegian: "Styrke / hybrid"), systemImage: "dumbbell")
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                    }
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Create workout", norwegian: "Lag treningsøkt"))
+                }
+            }
             if !usesStrengthSourceTabs {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -2542,12 +2586,26 @@ struct WorkoutTemplateLibraryView: View {
             }
             }
         }
+        .onChange(of: unifiedScope) { _, _ in
+            expandedWorkoutCardID = nil
+            visibleStartIndex = 0
+            visibleLimit = ATHLTHLibraryPagination.pageSize
+            alphabetJumpRevision += 1
+        }
         .onChange(of: pageFilterKey) { _, _ in
             // Filtering updates the rows but must NOT recreate their parent
             // ScrollView: its search TextField would resign first responder
             // after the first letter and dismiss the iOS keyboard.
             visibleStartIndex = 0
             visibleLimit = ATHLTHLibraryPagination.pageSize
+        }
+        .sheet(isPresented: $showingLibraryRunningBuilder) {
+            ATHLTHTrainIntervalComposerView { workout in
+                runningLibrary.save(workout)
+            }
+        }
+        .sheet(isPresented: $showingLibraryWorkoutBuilder) {
+            WorkoutTemplateBuilderView()
         }
         .sheet(isPresented: $showingExerciseFilter.keepingPresentedWhenInactive(scenePhase)) {
             ATHLTHWorkoutExerciseFilterSheet(
@@ -2838,7 +2896,7 @@ struct WorkoutTemplateLibraryView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
-                if initialCategory == .running && !publicOnly {
+                if initialCategory == .running && !publicOnly && unifiedScope == nil {
                     Button {
                         favoritesOnly.toggle()
                     } label: {
@@ -2906,7 +2964,7 @@ struct WorkoutTemplateLibraryView: View {
                 showsIndicators: false
             ) {
                 HStack(spacing: 8) {
-                    if !publicOnly && !usesStrengthSourceTabs {
+                    if unifiedScope == nil && !publicOnly && !usesStrengthSourceTabs {
                     Button {
                         favoritesOnly.toggle()
                     } label: {
@@ -3237,6 +3295,57 @@ struct WorkoutTemplateLibraryView: View {
             preferredMinimumCardWidth: usesStrengthSourceTabs ? 0 : (preferredColumns == 3 ? 104 : 145),
             preferredColumns: preferredColumns
         )
+    }
+
+    // Read-only presentation projection of the actual saved workout.
+    // Its original ID and authored targets remain in the account store.
+    private func ownedWorkoutPresentation(_ workout: PlannedSession) -> WorkoutTemplateCatalogEntry {
+        WorkoutTemplateCatalogEntry(
+            id: workout.id, slug: "personal-" + workout.id.uuidString,
+            title: workout.title, summary: workout.notes ?? "",
+            category: workout.workoutCategory ?? ATHLTHPlannedWorkoutType.from(workout).catalogCategory.lowercased(),
+            difficulty: "", estimatedDurationMinutes: workout.durationMinutes,
+            tags: [], sourceLabel: nil, sourceURL: nil,
+            blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout), sortOrder: 0
+        )
+    }
+
+    private func ownedWorkoutTile(_ workout: PlannedSession) -> some View {
+        let entry = ownedWorkoutPresentation(workout)
+        return ZStack(alignment: .topTrailing) {
+            NavigationLink {
+                ScrollView {
+                    ATHLTHWorkoutRecipePreview(
+                        title: workout.title, summary: workout.notes ?? "",
+                        category: entry.category, symbol: entry.systemImage,
+                        difficulty: entry.difficulty,
+                        durationMinutes: workout.durationMinutes,
+                        blocks: entry.blocks
+                    )
+                    .padding(18)
+                }
+                .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+                .navigationTitle(workout.title)
+                .navigationBarTitleDisplayMode(.inline)
+            } label: {
+                catalogTile(entry)
+            }
+            .buttonStyle(.plain)
+
+            LibraryFavoriteButton(
+                kind: .workout, itemID: workout.id.uuidString,
+                title: workout.title, subtitle: workout.kind.title,
+                icon: workout.kind.systemImage
+            )
+            .padding(12)
+        }
+        .contextMenu {
+            Button(role: .destructive) {
+                session.deleteSavedWorkoutTemplate(workout.id)
+            } label: {
+                Label(ATHLTHLocalization.choose(english: "Delete", norwegian: "Slett"), systemImage: "trash")
+            }
+        }
     }
 
     private func catalogTile(_ entry: WorkoutTemplateCatalogEntry) -> some View {
