@@ -194,6 +194,7 @@ struct ATHLTHCoachRouteSuggestion: Identifiable {
     let score: Double
     let variation: Int
     let shape: ATHLTHCoachRouteBrief.RouteShape
+    var sourceTrail: PublicTrailRecord? = nil
     /// Neither MapKit's walking directions nor an AI estimate verifies surface.
     let verifiedSurfaceKilometers: [String: Double] = [:]
     var unknownSurfaceKilometers: Double { distanceMeters / 1000 }
@@ -308,7 +309,8 @@ enum ATHLTHCoachRouteGenerator {
         brief: ATHLTHCoachRouteBrief,
         location: CLLocation,
         startRegion: MKCoordinateRegion? = nil,
-        requireSameCity: Bool = false
+        requireSameCity: Bool = false,
+        publicTrails: [PublicTrailRecord] = []
     ) async throws -> [ATHLTHCoachRouteSuggestion] {
         guard location.horizontalAccuracy >= 0,
               location.horizontalAccuracy <= 500,
@@ -317,6 +319,11 @@ enum ATHLTHCoachRouteGenerator {
         }
         guard brief.validationMessage == nil else {
             throw GeneratorError.noDistanceMatch
+        }
+        if brief.hikePreference != nil {
+            let existing = try await existingHikes(brief: brief, location: location, region: startRegion,
+                                                   requireSameCity: requireSameCity, trails: publicTrails)
+            if !existing.isEmpty { return existing }
         }
         let start = try await resolvedStart(brief: brief, location: location.coordinate, region: startRegion, requireSameCity: requireSameCity)
         let userDistance = location.distance(from: CLLocation(
@@ -446,6 +453,79 @@ enum ATHLTHCoachRouteGenerator {
                 ? GeneratorError.noDistanceMatch : GeneratorError.noWalkingRoute
         }
         return suggestions.sorted { $0.score < $1.score }
+    }
+
+    /// Prefer real published hiking geometries rather than synthesized routes.
+    /// Match route metadata conservatively; a name is not proof of trail conditions.
+    private static func existingHikes(brief: ATHLTHCoachRouteBrief, location: CLLocation,
+                                      region: MKCoordinateRegion?, requireSameCity: Bool,
+                                      trails: [PublicTrailRecord]) async throws -> [ATHLTHCoachRouteSuggestion] {
+        guard let preference = brief.hikePreference else { return [] }
+        let shapes: [ATHLTHCoachRouteBrief.RouteShape] = brief.routeShape == .automatic
+            ? [.oneWay, .outAndBack, .loop] : [brief.routeShape]
+        var matches: [ATHLTHCoachRouteSuggestion] = []
+        for trail in trails where trail.isUsable {
+            try Task.checkCancellation()
+            let kind = trail.routeKind.lowercased()
+            guard ["foot", "hiking", "walking", "walk"].contains(kind) else { continue }
+            let metadata = [trail.name, trail.osmDescription ?? ""].joined(separator: " ").lowercased()
+            let terms: [String]
+            switch preference {
+            case .any, .nature: terms = []
+            case .forest: terms = ["skog", "marka", "forest", "woodland"]
+            case .mountain: terms = ["fjell", "topp", "mountain", "summit"]
+            case .water: terms = ["vann", "vatn", "innsjø", "strand", "lake", "elv"]
+            case .cabin: terms = ["turisthytte", "markastue", "dnt-hytte", "fjellstue", "turisthytt", "mountain hut"]
+            }
+            guard terms.isEmpty || terms.contains(where: { metadata.contains($0) }) else { continue }
+            let route = trail.trainingRoute
+            let coordinates = ATHLTHRouteDetailsPolicy.ordered(route).map(\.coordinate)
+            guard let first = coordinates.first else { continue }
+            let shape: ATHLTHCoachRouteBrief.RouteShape
+            switch ATHLTHRouteDetailsPolicy.shape(route) {
+            case .loop: shape = .loop
+            case .outAndBack: shape = .outAndBack
+            case .pointToPoint: shape = .oneWay
+            }
+            guard shapes.contains(shape) else { continue }
+            let start = CLLocation(latitude: first.latitude, longitude: first.longitude)
+            let separation = location.distance(from: start)
+            // Current location must not be silently replaced with a remote trailhead.
+            guard brief.startMode == .nearby, separation <= brief.startRadiusKilometers * 1000 else { continue }
+            if let region {
+                let lon = abs(first.longitude - region.center.longitude)
+                guard abs(first.latitude - region.center.latitude) <= region.span.latitudeDelta / 2,
+                      min(lon, 360 - lon) <= region.span.longitudeDelta / 2 else { continue }
+            }
+            let distance = zip(coordinates, coordinates.dropFirst()).reduce(0.0) {
+                $0 + MKMapPoint($1.0).distance(to: MKMapPoint($1.1))
+            }
+            guard matchesRequestedDistance(actualMeters: distance, brief: brief) else { continue }
+            let time = distance / 1000 * brief.paceMinutesPerKilometer
+            let timePenalty = brief.useDuration ? abs(time - Double(brief.durationMinutes)) / Double(max(1, brief.durationMinutes)) : 0
+            let distancePenalty = brief.distanceRangeMeters == nil ? abs(distance - brief.targetMeters) / brief.targetMeters : 0
+            matches.append(ATHLTHCoachRouteSuggestion(coordinates: coordinates, start: first,
+                distanceMeters: distance, predictedRunMinutes: time, distanceFromUserMeters: separation,
+                score: distancePenalty + timePenalty * 0.15 + separation / 100_000,
+                variation: matches.count + 1, shape: shape, sourceTrail: trail))
+        }
+        matches.sort { $0.score < $1.score }
+        if requireSameCity, !matches.isEmpty {
+            let geocoder = CLGeocoder()
+            guard let city = try? await geocoder.reverseGeocodeLocation(location).first?.locality else { return [] }
+            var verified: [ATHLTHCoachRouteSuggestion] = []
+            for match in matches.prefix(5) {
+                try Task.checkCancellation()
+                let start = CLLocation(latitude: match.start.latitude, longitude: match.start.longitude)
+                if let locality = try? await geocoder.reverseGeocodeLocation(start).first?.locality,
+                   locality.localizedCaseInsensitiveCompare(city) == .orderedSame {
+                    verified.append(match)
+                }
+                if verified.count == 3 { break }
+            }
+            return verified
+        }
+        return Array(matches.prefix(3))
     }
 
     private static func routeWaypoints(

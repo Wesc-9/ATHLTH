@@ -367,6 +367,11 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                              ? tr("Coach recommendation", "Coach anbefaler")
                                              : tr("Alternative", "Alternativ") + " \(item.variation)")
                                             .font(.subheadline.weight(.semibold))
+                                        if let trail = item.sourceTrail {
+                                            Text(trail.name).font(.caption.weight(.medium))
+                                            Text(trail.source == "kartverket_turrutebasen" ? "Kartverket · Turrutebasen" : "Kartlagt turløype · OpenStreetMap")
+                                                .font(.caption2).foregroundStyle(.secondary)
+                                        }
                                         Text(item.shape.title)
                                             .font(.caption2.weight(.medium))
                                             .foregroundStyle(ATHLTHPlanDesign.accentInk)
@@ -654,7 +659,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 var results = try await ATHLTHCoachRouteGenerator.generate(
                     brief: selectedBrief, location: location,
                     startRegion: selectedScope == .map ? initialSearchRegion : nil,
-                    requireSameCity: selectedScope == .city
+                    requireSameCity: selectedScope == .city,
+                    publicTrails: publicTrails
                 )
                 var summaries: [UUID: ATHLTHRouteMiniElevationPolicy.Summary] = [:]
                 var labels: [UUID: String] = [:]
@@ -746,7 +752,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
             id: UUID(),
             ownerID: session.profile.userID,
             title: routeTitle.isEmpty
-                ? tr("ATHLTH Coach route", "Coach-rute") +
+                ? (selected.sourceTrail?.name ?? tr("ATHLTH Coach route", "Coach-rute")) +
                     String(format: " · %.1f km", selected.distanceMeters / 1000)
                 : routeTitle,
             visibility: .privateOnly,
@@ -767,7 +773,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 ? tr("Destination", "Mål")
                 : tr("Return to start", "Tilbake til start"),
             expectedTravelTimeSeconds: selected.predictedRunMinutes * 60,
-            routeSource: "athlth_coach_apple_walking"
+            routeSource: selected.sourceTrail?.source ?? "athlth_coach_apple_walking"
         )
         session.addImportedRoute(route)
         onRouteSaved?(route)
