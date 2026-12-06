@@ -41,7 +41,6 @@ struct RunRouteBuilderView: View {
     @State private var visibility: ProfileVisibility = .privateOnly
     @State private var hideSharedStartNearHome = false
     @State private var hideSharedEndNearHome = false
-    @State private var draftTags: [String] = []
     @State private var draftSurfaces: [String: Int] = [:]
     @State private var showingRouteMetadataEditor = false
     @State private var isCalculating = false
@@ -185,13 +184,12 @@ struct RunRouteBuilderView: View {
             NavigationStack {
                 ScrollView {
                     ATHLTHRouteMetadataForm(
-                        tags: $draftTags,
                         surfacePercentages: $draftSurfaces
                     )
                 }
                 .navigationTitle(ATHLTHLocalization.choose(
-                    english: "Surface and tags",
-                    norwegian: "Underlag og emneknagger"
+                    english: "Surface",
+                    norwegian: "Underlag"
                 ))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -381,23 +379,15 @@ struct RunRouteBuilderView: View {
                 showingRouteMetadataEditor = true
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "tag")
+                    Image(systemName: "road.lanes")
                         .foregroundStyle(ATHLTHPlanDesign.accentInk)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(ATHLTHLocalization.choose(
-                            english: "Tags and surface",
-                            norwegian: "Emneknagger og underlag"
+                            english: "Surface",
+                            norwegian: "Underlag"
                         ))
                         .font(.subheadline.weight(.semibold))
-                        Text(draftTags.isEmpty && draftSurfaces.isEmpty
-                            ? ATHLTHLocalization.choose(
-                                english: "Optional · Surface unknown",
-                                norwegian: "Valgfritt · Underlag ukjent"
-                            )
-                            : ATHLTHLocalization.choose(
-                                english: "\(draftTags.count) tags · \(ATHLTHRouteDetailsPolicy.unclassifiedPercent(draftSurfaces))% unknown",
-                                norwegian: "\(draftTags.count) emneknagger · \(ATHLTHRouteDetailsPolicy.unclassifiedPercent(draftSurfaces)) % ukjent"
-                            ))
+                        Text(ATHLTHExploreRouteMapPolicy.surfaceLabel(percentages: draftSurfaces))
                         .font(.caption)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
@@ -1596,7 +1586,7 @@ struct RunRouteBuilderView: View {
             expectedTravelTimeSeconds: selectedAlternative.expectedTravelTime,
             routeSource: returnOnSamePath
                 ? "apple_maps_walking_out_and_back" : "apple_maps_walking",
-            tags: ATHLTHRouteDetailsPolicy.cleanedTags(draftTags),
+            tags: [],
             surfacePercentages: ATHLTHRouteDetailsPolicy.cleanedSurfaces(draftSurfaces),
             hideSharedStartNearHome: hideSharedStartNearHome,
             hideSharedEndNearHome: hideSharedEndNearHome
