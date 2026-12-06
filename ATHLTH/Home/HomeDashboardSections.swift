@@ -3929,7 +3929,8 @@ private struct HomeWeeklyProgressDaySheet: View {
             intervalGhostConfiguration: recipe.compactMap(\.intervalGhostConfiguration).first
         )
         return WorkoutTemplateBuilderView(
-            initialTitle: workout.title,
+            initialTitle: workout.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? workout.kind.title : workout.title,
             initialBlocks: recipe,
             initialRouteID: workout.routeID,
             initialDurationOverrideMinutes: workout.durationMinutes,
@@ -3942,6 +3943,16 @@ private struct HomeWeeklyProgressDaySheet: View {
             onScheduledTimeChanged: { calendarEditDate = $0 },
             onAddStandalone: { edited in
                 saveCalendarEdit(edited, original: workout)
+            },
+            onValidateSave: { _ in
+                if HomeWeeklyProgressCalendar.containingPlanID(for: workout, in: plan) != nil,
+                   !Calendar.current.isDate(calendarEditDate, inSameDayAs: workout.scheduledStart ?? selection.date) {
+                    return ATHLTHLocalization.choose(
+                        english: "Use Move workout to change the day of a workout in a training plan.",
+                        norwegian: "Bruk Flytt økt for å endre dagen til en økt i treningsplanen."
+                    )
+                }
+                return nil
             },
             saveButtonTitle: ATHLTHLocalization.choose(
                 english: "Save changes", norwegian: "Lagre endringer"
@@ -3961,6 +3972,7 @@ private struct HomeWeeklyProgressDaySheet: View {
         guard let live = currentCalendarEditRecord(original),
               canModifyPlannedWorkout(live),
               !canResumeCalendarWorkout(live),
+              ATHLTHStructuredCaptureAdmission.activeWorkoutID != live.id,
               live == original else { return false }
 
         // Update the persisted identity, not the newly constructed builder
