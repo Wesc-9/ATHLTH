@@ -1431,10 +1431,16 @@ async function fetchKartverketTrails(
         firstUsefulValue(
           group.operators,
         );
-      const surface =
-        firstUsefulValue(
-          group.surfaces,
-        );
+      // The source classifies segments, not percentage coverage of an
+      // assembled route. Keep all documented categories, never just the
+      // first one or an inferred 100% share.
+      const surface = Array.from(new Set(group.surfaces.flatMap((value) => {
+        const key = value.trim().toLowerCase();
+        if (["1", "asfalt/betong", "asfalt", "betong"].includes(key)) return ["asfalt/betong"];
+        if (["2", "grus", "grusdekke"].includes(key)) return ["grus"];
+        if (["3", "naturlig grunn"].includes(key)) return ["naturlig grunn"];
+        return [];
+      }))).join("; ") || null;
       const grade =
         firstUsefulValue(
           group.grades,
