@@ -97,6 +97,9 @@ struct ATHLTHUnifiedPlansLibraryView: View {
 
 struct ATHLTHUnifiedWorkoutsLibraryView: View {
     var onStartRunning: ((RunningWorkoutTemplate) -> Void)? = nil
+    var onSelectPlanned: ((PlannedSession) -> Void)? = nil
+    var initialCategory: ATHLTHPlannedWorkoutType? = nil
+    var activityScope: ATHLTHWorkoutLibraryActivityScope = .all
     @State private var scope: ATHLTHUnifiedLibraryScope = .athlth
 
     var body: some View {
@@ -108,6 +111,9 @@ struct ATHLTHUnifiedWorkoutsLibraryView: View {
 
             WorkoutTemplateLibraryView(
                 onStartRunning: onStartRunning,
+                onSelectPlanned: onSelectPlanned,
+                initialCategory: initialCategory,
+                activityScope: activityScope,
                 unifiedScope: scope
             )
         }
