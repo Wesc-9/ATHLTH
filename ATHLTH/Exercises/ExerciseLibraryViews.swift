@@ -309,16 +309,53 @@ enum ATHLTHExerciseBrowseActivity: String, CaseIterable, Identifiable {
         return .strength
     }
 
-    /// Battle ropes are both conditioning and resistance/power work.
-    /// Keep the canonical activity classification for competition and
-    /// recording; allow overlapping categories only in library browsing.
-    static func matchesLibraryFilter(_ filter: Self, entry: ExerciseLibraryEntry) -> Bool {
-        if filter == .strength, entry.source != .custom,
-           let identifier = entry.sourceIdentifier,
-           ["battle-ropes", "battle-rope-double-slam"].contains(identifier) {
-            return true
+    /// Browse classification is deliberately independent of competition
+    /// eligibility and recording. An exercise can belong to several filters.
+    static func libraryActivities(name: String, category: String?, bodyPart: String?,
+                                  sourceIdentifier: String?, uses: [String]) -> Set<Self> {
+        let slug = sourceIdentifier ?? ""
+        let categoryKey = (category ?? "").lowercased().replacingOccurrences(of: "_", with: " ")
+        let primary = single(name: name, category: category, bodyPart: bodyPart)
+        if primary == .running || primary == .walking { return [primary] }
+        if ["incline-treadmill-walk", "treadmill-walking"].contains(slug) ||
+            ["incline treadmill walk", "gåing på tredemølle med stigning"].contains(name.lowercased()) {
+            return [.walking]
         }
-        return single(name: entry.name, category: entry.category, bodyPart: entry.bodyPart) == filter
+        let hybridStations: Set<String> = [
+            "battle-ropes", "battle-rope-double-slam", "burpees", "mountain-climbers",
+            "rowing-machine", "ski-erg", "athlth:rowing", "athlth:skierg",
+            "sled-push", "sled-row", "athlth:sled-push", "athlth:sled-pull",
+            "athlth-native-backward-sled-drag", "wall-ball", "athlth:wall-ball",
+            "athlth:burpee-broad-jump", "athlth:sandbag-walking-lunge"
+        ]
+        if hybridStations.contains(slug) { return [.strength, .other] }
+        if ["heel-flicks", "high-knees", "athlth-native-a-skip", "athlth-native-b-skip",
+            "athlth-native-ankling", "athlth-native-wall-knee-drive",
+            "athlth-native-straight-leg-bounds", "athlth-native-bounding",
+            "athlth-native-pogo-jumps"].contains(slug) {
+            return primary == .other ? [.running, .other] : [.running, .strength, .other]
+        }
+        if ["stretching", "stretch", "mobility", "yoga", "pilates", "recovery"].contains(categoryKey) {
+            return uses.contains(where: { ["strength", "hypertrophy", "power"].contains($0) })
+                ? [.strength, .other] : [.other]
+        }
+        if primary == .other { return [.other] }
+        // Resistance, Olympic lifts and plyometrics belong to Strength.
+        // Mobility, balance and conditioning are additional ways to find
+        // the same exercise, not alternative copies of it.
+        var activities: Set<Self> = [.strength]
+        if uses.contains(where: { ["mobility", "balance", "coordination", "endurance"].contains($0) }) ||
+            ["functional", "plyometric", "plyometrics"].contains(categoryKey) {
+            activities.insert(.other)
+        }
+        if uses.contains("running") { activities.insert(.running) }
+        return activities
+    }
+
+    static func matchesLibraryFilter(_ filter: Self, entry: ExerciseLibraryEntry) -> Bool {
+        libraryActivities(name: entry.name, category: entry.category, bodyPart: entry.bodyPart,
+                          sourceIdentifier: entry.source == .custom ? nil : entry.sourceIdentifier,
+                          uses: ExerciseLibraryStore.exerciseUseCases(entry)).contains(filter)
     }
 
     static func compound(_ item: ATHLTHCompoundExercise) -> Self {
