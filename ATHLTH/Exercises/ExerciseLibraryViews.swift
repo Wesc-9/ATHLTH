@@ -2228,6 +2228,7 @@ struct ExerciseDetailView: View {
     let selectionTitle: String?
     let onSelect: ((ExerciseLibraryEntry) -> Void)?
     var onDeleted: (() -> Void)? = nil
+    var selectionDisabled = false
 
     @State private var showingDelete = false
     @State private var showingEdit = false
@@ -2732,6 +2733,8 @@ struct ExerciseDetailView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .disabled(selectionDisabled)
+                    .opacity(selectionDisabled ? 0.45 : 1)
                     .padding(.horizontal, 16)
                     .padding(.top, 14)
                     .padding(.bottom, 10)
