@@ -269,16 +269,18 @@ enum ATHLTHCoachRouteGenerator {
         // Search real local destinations first (parks, trails, pedestrian
         // surroundings), then keep the previous directional fallback.
         // A point-of-interest is only a routing seed, never proof of surface.
-        let localBearings = await destinationBearings(brief: brief, start: start)
+        let localSeeds = await destinationSeeds(brief: brief, start: start)
         try Task.checkCancellation()
-        let bearings = Array((localBearings + [20, 105, 190, 275, 335]).prefix(7))
+        let seeds: [DestinationSeed] = localSeeds + [20.0, 105, 190, 275, 335].map {
+            DestinationSeed(bearing: $0, point: nil)
+        }
         var suggestions: [ATHLTHCoachRouteSuggestion] = []
         var obtainedWalkingDirections = false
 
         // One-way A–B is preferred. Automatic mode only tries A–B–A when
         // fewer than three A–B proposals satisfy the requested length.
         for shape in preferredShapes(for: brief.routeShape) {
-            for (index, bearing) in bearings.enumerated() {
+            for (index, seed) in seeds.enumerated() {
                 if suggestions.count >= 3 { break }
                 let divisor: Double
                 switch shape {
@@ -286,15 +288,23 @@ enum ATHLTHCoachRouteGenerator {
                 case .outAndBack: divisor = 2.6
                 case .loop: divisor = 4.25
                 }
-                var radius = max(120, min(22_000, target / divisor))
+                let idealRadius = max(120, min(22_000, target / divisor))
+                let localRadius = seed.point.map {
+                    CLLocation(latitude: start.latitude, longitude: start.longitude)
+                        .distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude))
+                }
+                let useSeed = localRadius.map { (idealRadius * 0.55...idealRadius * 1.65).contains($0) } ?? false
+                if seed.point != nil && !useSeed { continue }
+                var radius = useSeed ? (localRadius ?? idealRadius) : idealRadius
                 var lastMeasured = Double.infinity
 
                 // Adjust waypoints based on real pedestrian directions. A
                 // distance not within ±5% never appears as a route option.
-                for _ in 0..<4 {
+                for attempt in 0..<4 {
                     if Task.isCancelled { throw CancellationError() }
                     let points = routeWaypoints(
-                        from: start, radius: radius, bearing: bearing, shape: shape
+                        from: start, radius: radius, bearing: seed.bearing, shape: shape,
+                        destinationOverride: attempt == 0 && useSeed ? seed.point : nil
                     )
                     do {
                         let traced = try await tracedRoute(waypoints: points, shape: shape)
@@ -372,9 +382,10 @@ enum ATHLTHCoachRouteGenerator {
         from start: CLLocationCoordinate2D,
         radius: Double,
         bearing: Double,
-        shape: ATHLTHCoachRouteBrief.RouteShape
+        shape: ATHLTHCoachRouteBrief.RouteShape,
+        destinationOverride: CLLocationCoordinate2D? = nil
     ) -> [CLLocationCoordinate2D] {
-        let destination = offset(
+        let destination = destinationOverride ?? offset(
             from: start, distance: radius, bearing: bearing
         )
         if shape == .loop {
@@ -394,6 +405,11 @@ enum ATHLTHCoachRouteGenerator {
         var meters = 0.0
         for (from, to) in zip(waypoints, waypoints.dropFirst()) {
             let leg = try await walkingLeg(from: from, to: to)
+            // Never bridge disconnected walking legs with a fabricated line.
+            if let previous = coordinates.last, let next = leg.coordinates.first,
+               MKMapPoint(previous).distance(to: MKMapPoint(next)) > 25 {
+                throw GeneratorError.noWalkingRoute
+            }
             coordinates.append(contentsOf:
                 coordinates.isEmpty ? leg.coordinates : Array(leg.coordinates.dropFirst())
             )
@@ -412,12 +428,12 @@ enum ATHLTHCoachRouteGenerator {
 
     private static func searchQueries(for brief: ATHLTHCoachRouteBrief) -> [String] {
         if brief.surface == .path || brief.surface == .mountain || brief.setting == .quietNature {
-            return ["tursti", "park"]
+            return [ATHLTHLocalization.choose(english: "trailhead", norwegian: "tursti"), "park"]
         }
         if brief.setting == .central || brief.setting == .streets || brief.surface == .asphalt {
-            return ["gangvei", "park"]
+            return [ATHLTHLocalization.choose(english: "pedestrian path", norwegian: "gangvei"), "park"]
         }
-        return ["turområde", "park"]
+        return [ATHLTHLocalization.choose(english: "recreation area", norwegian: "turområde"), "park"]
     }
 
     private static func localPlaces(brief: ATHLTHCoachRouteBrief,
@@ -449,20 +465,25 @@ enum ATHLTHCoachRouteGenerator {
         return results
     }
 
-    private static func destinationBearings(brief: ATHLTHCoachRouteBrief,
-                                            start: CLLocationCoordinate2D) async -> [Double] {
+    private struct DestinationSeed {
+        let bearing: Double
+        let point: CLLocationCoordinate2D?
+    }
+
+    private static func destinationSeeds(brief: ATHLTHCoachRouteBrief,
+                                         start: CLLocationCoordinate2D) async -> [DestinationSeed] {
         let radius = max(500, min(brief.targetMeters, 15000))
         let candidates = await localPlaces(brief: brief, center: start, radius: radius)
-        var bearings: [Double] = []
+        var seeds: [DestinationSeed] = []
         for candidate in candidates {
             let dy = candidate.latitude - start.latitude
             let dx = (candidate.longitude - start.longitude) * cos(start.latitude * .pi / 180)
             let bearing = (atan2(dx, dy) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
-            guard !bearings.contains(where: { min(abs($0 - bearing), 360 - abs($0 - bearing)) < 30 }) else { continue }
-            bearings.append(bearing)
-            if bearings.count == 2 { break }
+            guard !seeds.contains(where: { min(abs($0.bearing - bearing), 360 - abs($0.bearing - bearing)) < 30 }) else { continue }
+            seeds.append(DestinationSeed(bearing: bearing, point: candidate))
+            if seeds.count == 4 { break }
         }
-        return bearings
+        return seeds
     }
 
     private static func resolvedStart(
@@ -511,6 +532,11 @@ enum ATHLTHCoachRouteGenerator {
         route.polyline.getCoordinates(
             &points, range: NSRange(location: 0, length: route.polyline.pointCount)
         )
+        guard let first = points.first, let last = points.last,
+              MKMapPoint(first).distance(to: MKMapPoint(start)) <= 100,
+              MKMapPoint(last).distance(to: MKMapPoint(end)) <= 100 else {
+            throw GeneratorError.noWalkingRoute
+        }
         return (points, route.distance)
     }
 }

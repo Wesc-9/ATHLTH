@@ -33,6 +33,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
         var initial = initialBrief
         if discoveryMode { initial.routeShape = .loop }
         _brief = State(initialValue: initial)
+        _allowTerrainLookup = State(initialValue: discoveryMode)
     }
     @State private var suggestions: [ATHLTHCoachRouteSuggestion] = []
     @State private var selectedID: UUID?
@@ -48,7 +49,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @State private var terrainFailureID: UUID?
     @State private var surfaceLabels: [UUID: String] = [:]
     @State private var generationTask: Task<Void, Never>?
-    @State private var allowTerrainLookup = true
+    @State private var allowTerrainLookup: Bool
 
     private var selected: ATHLTHCoachRouteSuggestion? {
         suggestions.first { $0.id == selectedID }
@@ -65,7 +66,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     Label(
                         tr("Choose what matters. ATHLTH Coach creates a route using real map data.",
                            "Velg det som er viktig for deg. ATHLTH Coach lager en rute med ekte kartdata."),
-                        systemImage: "figure.run"
+                        systemImage: brief.activity == .walking ? "figure.walk" : "figure.run"
                     )
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -531,7 +532,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             let ascent = summaries[item.id]?.ascentMeters.map { String(format: "%.0f m", $0) } ?? "unknown"
                             return "Distance: \(item.distanceMeters / 1000) km; elevation gain: \(ascent); surface: \(labels[item.id] ?? "unknown"); shape: \(item.shape.rawValue)"
                         }
-                        let context = "Choose a route for \(selectedBrief.activity.rawValue), target \(selectedBrief.targetMeters / 1000) km, surface \(selectedBrief.surface.rawValue), elevation \(selectedBrief.elevation.rawValue). Uphill effort increases with gradient (Minetti et al., 2002). Do not infer traffic, access, scenery, or missing surface."
+                        let context = "Choose a route for \(selectedBrief.activity.rawValue), target \(selectedBrief.targetMeters / 1000) km, surface \(selectedBrief.surface.rawValue), elevation \(selectedBrief.elevation.rawValue). Uphill energy cost increases with gradient (Minetti et al., 2002, doi:10.1152/japplphysiol.01177.2001). Surface compliance affects biomechanics, not a guaranteed injury outcome (doi:10.1080/14763141.2023.2236058). Prefer known evidence over unknowns. Do not infer traffic, access, scenery, or missing surface."
                         if let order = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: options, context: context),
                            let index = order.first, shortlist.indices.contains(index),
                            let actual = results.firstIndex(where: { $0.id == shortlist[index].id }) {

@@ -479,7 +479,7 @@ struct ExploreSelectedGeometry {
 }
 
 private enum ExploreCreationMode: String, Identifiable {
-    case manual, coach
+    case manual, coach, discover
     var id: String { rawValue }
 }
 
@@ -1792,8 +1792,8 @@ struct AroundYouExploreView: View {
             }
         }
         .athlthStudioEditor(item: $creationMode, useFullScreen: embeddedInStudio) { mode in
-            if mode == .coach {
-                ATHLTHCoachRouteGeneratorView(initialSearchCenter: visibleRegion?.center, discoveryMode: true, publicTrails: publicTrailDiscovery.trails, onRouteSaved: { route in
+            if mode == .coach || mode == .discover {
+                ATHLTHCoachRouteGeneratorView(initialSearchCenter: visibleRegion?.center, discoveryMode: mode == .discover, publicTrails: publicTrailDiscovery.trails, onRouteSaved: { route in
                     pendingCreatedRoute = route
                     creationMode = nil
                 })
@@ -2049,7 +2049,7 @@ struct AroundYouExploreView: View {
                     Picker(ATHLTHLocalization.choose(english: "Map layer", norwegian: "Kartlag"), selection: $mapLayer) {
                         ForEach(ExploreMapLayer.allCases) { Text($0.title).tag($0) }
                     }
-                    Button { creationMode = .coach } label: {
+                    Button { creationMode = .discover } label: {
                         Label(ATHLTHLocalization.choose(english: "Discover a route", norwegian: "Oppdag rute"), systemImage: "sparkles")
                     }
                     Button { showDiscoveryList = true } label: {
@@ -2174,7 +2174,7 @@ struct AroundYouExploreView: View {
             }
 
             if filter != .events && selectedRoute == nil && selectedEvent == nil && selectedPublicWorkout == nil {
-                Button { creationMode = .coach } label: {
+                Button { creationMode = .discover } label: {
                     Label(ATHLTHLocalization.choose(english: "Discover a route", norwegian: "Oppdag rute"), systemImage: "sparkles")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 12).frame(height: 32)
