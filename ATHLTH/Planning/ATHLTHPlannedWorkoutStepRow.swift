@@ -6,6 +6,7 @@ import SwiftUI
 struct ATHLTHPlannedWorkoutStepRow: View {
     @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     @Environment(\.locale) private var locale
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @AppStorage("settings.measurement") private var measurementRaw = "metric"
     let block: WorkoutTemplateBlock
     let position: Int
@@ -24,6 +25,8 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     var targetSummaryOverride: String? = nil
     var onDuplicate: (() -> Void)? = nil
     var stepAccessibilityID: String? = nil
+    var setsExpanded: Bool? = nil
+    var onToggleSets: (() -> Void)? = nil
 
     @State private var horizontalDrag: CGFloat = 0
     @State private var measuredRowWidth: CGFloat = 320
@@ -43,7 +46,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     }
     private var isPause: Bool { block.isRestOrActiveRecovery }
     // Recovery is visually secondary, but keeps a 44-point hit target.
-    private var rowHeight: CGFloat { isPause ? 44 : 58 }
+    private var rowHeight: CGFloat { isPause ? 44 : 68 }
     private var isActivePause: Bool { block.isActiveRecovery }
     private var displayedStepTitle: String {
         if let titleOverride { return titleOverride }
@@ -205,6 +208,27 @@ struct ATHLTHPlannedWorkoutStepRow: View {
             }
     }
 
+    private var artwork: some View {
+        let size: CGFloat = isPause ? 30 : 46
+        return Group {
+            if !isPause, let entry = ATHLTHExerciseReferenceResolver.resolve(
+                block, in: exerciseLibrary.selectableExercises
+            ), entry.imageStartURL != nil || entry.sourceIdentifier?.hasPrefix("athlth-core-") == true {
+                ExerciseArtwork(entry: entry, size: size).equatable()
+            } else {
+                Image(systemName: isActivePause ? "figure.walk" :
+                    isPause ? "pause.fill" :
+                    block.kind == .run && block.treadmillInclinePercent != nil ? "figure.run.treadmill" :
+                    block.cardioActivity == .walking ? "figure.walk" : block.kind.systemImage)
+                    .font(.system(size: isPause ? 14 : 21, weight: .medium))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .frame(width: size, height: size)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
     var body: some View {
         HStack(spacing: 4) {
             if allowsStructuralEditing {
@@ -235,70 +259,27 @@ struct ATHLTHPlannedWorkoutStepRow: View {
             HStack(spacing: 0) {
                     Button(action: onEdit) {
                         HStack(spacing: 8) {
-                            Text("\(position)")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(
-                                    isPause ? .secondary : (advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze)
-                                )
-                                .frame(width: 21)
-                            Image(systemName: isActivePause
-                                  ? "figure.walk"
-                                  : isPause ? "pause.fill"
-                                  : block.kind == .run &&
-                                    block.treadmillInclinePercent != nil
-                                        ? "figure.run.treadmill" : block.cardioActivity == .walking ? "figure.walk" : block.kind.systemImage)
-                                .font(.system(size: isPause ? 13 : 17))
-                                .foregroundStyle(
-                                    isPause ? .secondary : (advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink)
-                                )
-                                .frame(width: 23)
-                            if block.kind == .run && !isPause {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(displayedStepTitle)
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                                    Text(([durationSummary] + [paceSummary, inclineSummary].compactMap { $0 } +
-                                        (zoneSummary == "–" ? [] : [zoneSummary]) +
-                                        (block.manuallyAdvance == true ? [ATHLTHLocalization.choose(english: "Manual", norwegian: "Manuell")] : []))
-                                        .joined(separator: " · "))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            } else {
-                            Text(displayedStepTitle)
-                                .font(isPause
-                                      ? .caption.weight(.medium)
-                                      : .subheadline.weight(.semibold))
-                                .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                            Spacer(minLength: 0)
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text(durationSummary)
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
-                                if let paceSummary {
-                                    Text(
-                                        [paceSummary, inclineSummary]
-                                            .compactMap { $0 }.joined(separator: " · ")
-                                    )
-                                        .font(.system(size: 10, weight: .medium))
-                                        .foregroundStyle(.secondary)
-                                } else if let inclineSummary {
-                                    Text(inclineSummary)
-                                        .font(.system(size: 10, weight: .medium))
-                                        .foregroundStyle(.secondary)
-                                }
+                            if allowsStructuralEditing {
+                                Text("\(position)")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 17)
                             }
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            Text(zoneSummary)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
-                                .frame(minWidth: 26)
+                            artwork
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(displayedStepTitle)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                                    .lineLimit(2)
+                                Text(([durationSummary] + [paceSummary, inclineSummary].compactMap { $0 } +
+                                    (zoneSummary == "–" || isPause ? [] : [zoneSummary]) +
+                                    (block.manuallyAdvance == true ? [ATHLTHLocalization.choose(english: "Manual", norwegian: "Manuell")] : []))
+                                    .joined(separator: " · "))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(.leading, 9)
                         .padding(.trailing, 4)
@@ -311,6 +292,19 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                         english: allowsStructuralEditing ? "Edit step details. Swipe fully left to delete, or use options." : "Edit step details.",
                         norwegian: allowsStructuralEditing ? "Rediger deløkten. Sveip helt til venstre for å slette, eller bruk menyen." : "Rediger deløkten."
                     ))
+
+                    if let onToggleSets, let setsExpanded {
+                        Button(action: onToggleSets) {
+                            Image(systemName: setsExpanded ? "chevron.up" : "chevron.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                                .frame(width: 36, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(ATHLTHLocalization.choose(
+                            english: setsExpanded ? "Hide sets" : "Show sets",
+                            norwegian: setsExpanded ? "Skjul sett" : "Vis sett"))
+                    }
 
                     Menu {
                         Button(action: onEdit) {
