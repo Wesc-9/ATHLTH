@@ -60,6 +60,39 @@ struct ATHLTHCoachRouteBrief: Equatable {
         }
     }
 
+    enum Activity: String, CaseIterable, Identifiable {
+        case walking, running
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .walking: return ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå")
+            case .running: return ATHLTHLocalization.choose(english: "Run", norwegian: "Løp")
+            }
+        }
+        var defaultPace: Double { self == .walking ? 12 : 6 }
+    }
+
+    enum Elevation: String, CaseIterable, Identifiable {
+        case flat, any, hilly
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .flat: return ATHLTHLocalization.choose(english: "Mostly flat", norwegian: "Mest mulig flatt")
+            case .any: return ATHLTHLocalization.choose(english: "Any elevation", norwegian: "Ingen preferanse")
+            case .hilly: return ATHLTHLocalization.choose(english: "Hilly", norwegian: "Kupert")
+            }
+        }
+    }
+
+    var activity: Activity = .running
+    var elevation: Elevation = .flat
+
+    mutating func selectActivity(_ value: Activity) {
+        guard value != activity else { return }
+        activity = value
+        paceMinutesPerKilometer = value.defaultPace
+    }
+
     var useDistance = true
     var distanceKilometers = 5.0
     var useDuration = false
@@ -78,7 +111,10 @@ struct ATHLTHCoachRouteBrief: Equatable {
         set { routeShape = newValue ? .loop : .outAndBack }
     }
     var avoidBusyRoads = true
-    var preferLessClimbing = true
+    var preferLessClimbing: Bool {
+        get { elevation == .flat }
+        set { elevation = newValue ? .flat : .any }
+    }
 
     var targetMeters: Double {
         if useDistance { return distanceKilometers * 1000 }
@@ -185,6 +221,35 @@ enum ATHLTHCoachRouteGenerator {
         }
     }
 
+    /// A bounded ranking penalty based only on supplied evidence. Missing
+    /// terrain is not equivalent to flat terrain; a trail label is not a measured share.
+    static func preferencePenalty(brief: ATHLTHCoachRouteBrief,
+                                  ascentMeters: Double?, distanceMeters: Double,
+                                  surfaceCategories: Set<String>) -> Double {
+        var penalty = 0.0
+        if brief.elevation != .any {
+            if let ascentMeters, ascentMeters.isFinite, ascentMeters >= 0, distanceMeters > 0 {
+                let perKm = ascentMeters / (distanceMeters / 1000)
+                switch brief.elevation {
+                case .flat: penalty += min(1, max(0, perKm - 5) / 30)
+                case .hilly: penalty += min(1, max(0, 25 - perKm) / 25)
+                case .any: break
+                }
+            } else { penalty += 1 }
+        }
+        let wanted: String?
+        switch brief.surface {
+        case .asphalt: wanted = "asphalt"
+        case .gravel: wanted = "gravel"
+        case .path, .mountain: wanted = "trail"
+        case .mixed: wanted = nil
+        }
+        if let wanted {
+            penalty += surfaceCategories.contains(wanted) ? 0 : 1
+        }
+        return penalty
+    }
+
     static func generate(
         brief: ATHLTHCoachRouteBrief,
         location: CLLocation
@@ -201,7 +266,12 @@ enum ATHLTHCoachRouteGenerator {
         let userDistance = location.distance(from: CLLocation(
             latitude: start.latitude, longitude: start.longitude))
         let target = brief.targetMeters
-        let bearings: [Double] = [20, 105, 190, 275, 335]
+        // Search real local destinations first (parks, trails, pedestrian
+        // surroundings), then keep the previous directional fallback.
+        // A point-of-interest is only a routing seed, never proof of surface.
+        let localBearings = await destinationBearings(brief: brief, start: start)
+        try Task.checkCancellation()
+        let bearings = Array((localBearings + [20, 105, 190, 275, 335]).prefix(7))
         var suggestions: [ATHLTHCoachRouteSuggestion] = []
         var obtainedWalkingDirections = false
 
@@ -340,31 +410,73 @@ enum ATHLTHCoachRouteGenerator {
         return (coordinates, meters)
     }
 
+    private static func searchQueries(for brief: ATHLTHCoachRouteBrief) -> [String] {
+        if brief.surface == .path || brief.surface == .mountain || brief.setting == .quietNature {
+            return ["tursti", "park"]
+        }
+        if brief.setting == .central || brief.setting == .streets || brief.surface == .asphalt {
+            return ["gangvei", "park"]
+        }
+        return ["turområde", "park"]
+    }
+
+    private static func localPlaces(brief: ATHLTHCoachRouteBrief,
+                                    center: CLLocationCoordinate2D,
+                                    radius: Double) async -> [CLLocationCoordinate2D] {
+        var results: [CLLocationCoordinate2D] = []
+        let origin = CLLocation(latitude: center.latitude, longitude: center.longitude)
+        for query in searchQueries(for: brief) {
+            if Task.isCancelled { break }
+            let request = MKLocalSearch.Request()
+            request.naturalLanguageQuery = query
+            request.region = MKCoordinateRegion(center: center,
+                latitudinalMeters: max(radius * 2, 1000),
+                longitudinalMeters: max(radius * 2, 1000))
+            guard let response = try? await MKLocalSearch(request: request).start() else { continue }
+            for item in response.mapItems {
+                let point = item.placemark.coordinate
+                guard CLLocationCoordinate2DIsValid(point) else { continue }
+                let location = CLLocation(latitude: point.latitude, longitude: point.longitude)
+                let meters = origin.distance(from: location)
+                guard meters >= 150, meters <= radius,
+                      !results.contains(where: {
+                          location.distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude)) < 100
+                      }) else { continue }
+                results.append(point)
+                if results.count >= 12 { return results }
+            }
+        }
+        return results
+    }
+
+    private static func destinationBearings(brief: ATHLTHCoachRouteBrief,
+                                            start: CLLocationCoordinate2D) async -> [Double] {
+        let radius = max(500, min(brief.targetMeters, 15000))
+        let candidates = await localPlaces(brief: brief, center: start, radius: radius)
+        var bearings: [Double] = []
+        for candidate in candidates {
+            let dy = candidate.latitude - start.latitude
+            let dx = (candidate.longitude - start.longitude) * cos(start.latitude * .pi / 180)
+            let bearing = (atan2(dx, dy) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+            guard !bearings.contains(where: { min(abs($0 - bearing), 360 - abs($0 - bearing)) < 30 }) else { continue }
+            bearings.append(bearing)
+            if bearings.count == 2 { break }
+        }
+        return bearings
+    }
+
     private static func resolvedStart(
         brief: ATHLTHCoachRouteBrief,
         location: CLLocationCoordinate2D
     ) async throws -> CLLocationCoordinate2D {
         guard brief.startMode == .nearby else { return location }
         let radius = brief.startRadiusKilometers * 1000
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery =
-            brief.surface == .mountain || brief.surface == .path
-                ? "trailhead"
-                : "park entrance"
-        request.region = MKCoordinateRegion(
-            center: location, latitudinalMeters: max(radius * 2, 1000),
-            longitudinalMeters: max(radius * 2, 1000)
-        )
-        let response = try await MKLocalSearch(request: request).start()
         let current = CLLocation(latitude: location.latitude, longitude: location.longitude)
-        let matches = response.mapItems.compactMap { item -> (CLLocationCoordinate2D, Double)? in
-            let position = item.placemark.coordinate
-            guard CLLocationCoordinate2DIsValid(position) else { return nil }
-            let meters = current.distance(from: CLLocation(
-                latitude: position.latitude, longitude: position.longitude))
-            guard meters >= 150 && meters <= radius else { return nil }
-            return (position, meters)
-        }.sorted { $0.1 < $1.1 }
+        let matches = await localPlaces(brief: brief, center: location, radius: radius)
+            .map { position in
+                (position, current.distance(from: CLLocation(latitude: position.latitude, longitude: position.longitude)))
+            }.sorted { $0.1 < $1.1 }
+        try Task.checkCancellation()
         guard let candidate = matches.first else { throw GeneratorError.noNearbyStart }
         return candidate.0
     }

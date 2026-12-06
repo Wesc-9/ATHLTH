@@ -60,6 +60,33 @@ final class ATHLTHCoachRouteDistancePolicyTests: XCTestCase {
     }
 
     @MainActor
+    func testWalkingUsesWalkingPace() {
+        var brief = ATHLTHCoachRouteBrief()
+        brief.selectActivity(.walking)
+        brief.useDistance = false
+        brief.useDuration = true
+        brief.durationMinutes = 60
+        XCTAssertEqual(brief.targetMeters, 5000)
+    }
+
+    @MainActor
+    func testRouteRankingUsesKnownElevationAndSurface() {
+        var brief = ATHLTHCoachRouteBrief()
+        brief.surface = .gravel
+        brief.elevation = .flat
+        let flat = ATHLTHCoachRouteGenerator.preferencePenalty(brief: brief, ascentMeters: 20, distanceMeters: 5000, surfaceCategories: ["gravel"])
+        let hilly = ATHLTHCoachRouteGenerator.preferencePenalty(brief: brief, ascentMeters: 180, distanceMeters: 5000, surfaceCategories: ["asphalt"])
+        let unknown = ATHLTHCoachRouteGenerator.preferencePenalty(brief: brief, ascentMeters: nil, distanceMeters: 5000, surfaceCategories: [])
+        XCTAssertLessThan(flat, hilly)
+        XCTAssertLessThan(flat, unknown)
+        brief.elevation = .hilly
+        brief.surface = .mixed
+        XCTAssertLessThan(
+            ATHLTHCoachRouteGenerator.preferencePenalty(brief: brief, ascentMeters: 180, distanceMeters: 5000, surfaceCategories: []),
+            ATHLTHCoachRouteGenerator.preferencePenalty(brief: brief, ascentMeters: 20, distanceMeters: 5000, surfaceCategories: []))
+    }
+
+    @MainActor
     func testTimeOnlyStillProducesDistanceGoal() {
         var brief = ATHLTHCoachRouteBrief()
         brief.useDistance = false

@@ -19,6 +19,9 @@ enum ATHLTHCoachRouteIntent {
     static func initialBrief(from message: String) -> ATHLTHCoachRouteBrief {
         var brief = ATHLTHCoachRouteBrief()
         let lower = message.lowercased()
+        if lower.contains("gåtur") || lower.contains("gå ") || lower.contains("walking") || lower.contains("walk ") {
+            brief.selectActivity(.walking)
+        }
         let distance = number(in: lower, pattern: #"\d+(?:[,.]\d+)?\s*km"#)
         let time = number(in: lower, pattern: #"\d+\s*(?:minutter|min|minutes)"#)
         if let distance, (0.8...30).contains(distance) {
@@ -66,7 +69,7 @@ enum ATHLTHCoachRouteIntent {
             brief.routeShape = .oneWay
         }
         if lower.contains("kupert") || lower.contains("motbakke") || lower.contains("hilly") {
-            brief.preferLessClimbing = false
+            brief.elevation = .hilly
         } else if lower.contains("flat") || lower.contains("færre høydemeter") {
             brief.preferLessClimbing = true
         }

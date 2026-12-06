@@ -1793,7 +1793,7 @@ struct AroundYouExploreView: View {
         }
         .athlthStudioEditor(item: $creationMode, useFullScreen: embeddedInStudio) { mode in
             if mode == .coach {
-                ATHLTHCoachRouteGeneratorView(initialSearchCenter: visibleRegion?.center, onRouteSaved: { route in
+                ATHLTHCoachRouteGeneratorView(initialSearchCenter: visibleRegion?.center, discoveryMode: true, publicTrails: publicTrailDiscovery.trails, onRouteSaved: { route in
                     pendingCreatedRoute = route
                     creationMode = nil
                 })
@@ -2049,8 +2049,11 @@ struct AroundYouExploreView: View {
                     Picker(ATHLTHLocalization.choose(english: "Map layer", norwegian: "Kartlag"), selection: $mapLayer) {
                         ForEach(ExploreMapLayer.allCases) { Text($0.title).tag($0) }
                     }
+                    Button { creationMode = .coach } label: {
+                        Label(ATHLTHLocalization.choose(english: "Discover a route", norwegian: "Oppdag rute"), systemImage: "sparkles")
+                    }
                     Button { showDiscoveryList = true } label: {
-                        Label(ATHLTHLocalization.choose(english: "Discover routes", norwegian: "Oppdag ruter"), systemImage: "map")
+                        Label(ATHLTHLocalization.choose(english: "Browse routes", norwegian: "Se eksisterende ruter"), systemImage: "map")
                     }
                     Toggle("Vis treningssteder på kart", isOn: $showFacilityPins)
                     Button { showFacilities = true } label: {
@@ -2171,8 +2174,8 @@ struct AroundYouExploreView: View {
             }
 
             if filter != .events && selectedRoute == nil && selectedEvent == nil && selectedPublicWorkout == nil {
-                Button { showDiscoveryList = true } label: {
-                    Label(ATHLTHLocalization.choose(english: "Discover routes", norwegian: "Oppdag ruter"), systemImage: "map")
+                Button { creationMode = .coach } label: {
+                    Label(ATHLTHLocalization.choose(english: "Discover a route", norwegian: "Oppdag rute"), systemImage: "sparkles")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 12).frame(height: 32)
                         .background(.regularMaterial, in: Capsule())
@@ -3983,7 +3986,7 @@ struct AroundYouExploreView: View {
                 }
             }
         }
-        .navigationTitle("Oppdag ruter")
+        .navigationTitle(ATHLTHLocalization.choose(english: "Browse routes", norwegian: "Se eksisterende ruter"))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(session.profile.userID)-\(routes.map(\.id.uuidString).sorted().joined(separator: ","))") {
             await loadExplorePopularity(routes)
