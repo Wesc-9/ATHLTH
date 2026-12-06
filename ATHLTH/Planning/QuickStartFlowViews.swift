@@ -1738,8 +1738,6 @@ struct RunQuickStartSheet: View {
     @State private var captureDevice: WorkoutCaptureDevice
     @State private var watchStartMode: WatchWorkoutStartMode = .immediate
     @State private var environment: RunEnvironment = .outdoor
-    @State private var treadmillInitialSpeed: Double?
-    @State private var showingTreadmillQuickSpeeds = false
     // Last choice is remembered, but can be overridden before every launch.
     @AppStorage("athlth.watch.preferredQuickRunCompetition")
     private var watchCompetitionStart = false
@@ -1852,9 +1850,6 @@ struct RunQuickStartSheet: View {
         .sheet(isPresented: $showingDirectRunOptions) {
             NavigationStack {
                 directRunOptions
-                    .sheet(isPresented: $showingTreadmillQuickSpeeds) {
-                        runTreadmillSpeedEditor
-                    }
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")) {
@@ -2161,9 +2156,6 @@ struct RunQuickStartSheet: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             }
-            .sheet(isPresented: $showingTreadmillQuickSpeeds) {
-                runTreadmillSpeedEditor
-            }
             .sheet(isPresented: $showingSpotifyPicker) {
                 SpotifyPlaylistPickerView(
                     title:
@@ -2371,15 +2363,6 @@ struct RunQuickStartSheet: View {
         )
     }
 
-    private var runTreadmillSpeedEditor: some View {
-        TreadmillSpeedEditorView(
-            initialValue: treadmillInitialSpeed ?? 0,
-            onSave: { treadmillInitialSpeed = $0 },
-            onHistorySave: { treadmillInitialSpeed = $0 }
-        )
-        .presentationDetents([.large])
-    }
-
     private var directRunOptions: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -2422,42 +2405,6 @@ struct RunQuickStartSheet: View {
 
     /// Advanced reuses the Basic workout-details hierarchy, but keeps
     /// its full mode and coaching tools below the compact identity card.
-    private var treadmillQuickSpeedCard: some View {
-        ATHLTHPlanSurface(density: .compact) {
-            Button {
-                showingTreadmillQuickSpeeds = true
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "speedometer")
-                        .foregroundStyle(ATHLTHTheme.accentDeep)
-                        .frame(width: 29)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(ATHLTHLocalization.choose(
-                            english: "Current treadmill speed",
-                            norwegian: "Fart på tredemøllen"
-                        ))
-                        .font(.subheadline.weight(.semibold))
-                        Text(treadmillInitialSpeed.map {
-                            ATHLTHLocalization.format(
-                                english: "%.1f km/h", norwegian: "%.1f km/t", $0
-                            )
-                        } ?? ATHLTHLocalization.choose(
-                            english: "Choose quick speed or enter your own",
-                            norwegian: "Velg hurtigfart eller skriv egen verdi"
-                        ))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                }
-                .frame(minHeight: 49)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
     private var runSetupToolsRow: some View {
         ATHLTHQuickStartToolsRow(
             activity: .running,

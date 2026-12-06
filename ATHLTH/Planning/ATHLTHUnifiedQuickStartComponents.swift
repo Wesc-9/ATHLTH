@@ -403,7 +403,7 @@ struct ATHLTHSimpleWorkoutIdentityCard: View {
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
             if let environment {
-                ATHLTHQuickCardioEnvironmentRow(environment: environment, walking: activity == .walking)
+                ATHLTHQuickCardioEnvironmentRow(environment: environment, walking: symbol == "figure.walk")
             }
         }
         .padding(20)
