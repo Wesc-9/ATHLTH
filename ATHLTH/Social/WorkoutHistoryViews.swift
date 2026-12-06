@@ -366,6 +366,7 @@ struct WorkoutHistoryDetailView: View {
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     @EnvironmentObject private var ghostRace: GhostRaceStore
     @EnvironmentObject private var phoneRecorder: IPhoneWorkoutStore
+    @EnvironmentObject private var strengthWorkoutStore: StrengthWorkoutStore
 
     let workout: SocialPublishableWorkout
 
@@ -374,6 +375,7 @@ struct WorkoutHistoryDetailView: View {
     @State private var healthDetailLoaded = false
     @State private var replayContext: WorkoutAIInsightContext?
     @State private var exercisesExpanded = false
+    @State private var expandedStrengthLog: StrengthWorkoutLog?
     @State private var splitsExpanded = false
     @State private var splitsLoaded = false
     @State private var kilometerSplits: [ATHLTHRunningResultInsights.KilometerSplit] = []
@@ -607,11 +609,32 @@ struct WorkoutHistoryDetailView: View {
 
     @ViewBuilder
     private var strengthDetailsCard: some View {
-        if let exercises = workout.strengthPerformedExerciseSummaries, !exercises.isEmpty {
+        if workout.strengthPerformedExerciseSummaries?.isEmpty == false || workout.strengthExerciseCount != nil {
             ATHLTHUnifiedCard {
                 DisclosureGroup(isExpanded: $exercisesExpanded) {
                     if exercisesExpanded {
                         LazyVStack(alignment: .leading, spacing: 10) {
+                            if let log = expandedStrengthLog {
+                                ForEach(log.exercises.indices, id: \.self) { index in
+                                    let exercise = log.exercises[index]
+                                    let sets = exercise.sets.filter(\.isCompleted)
+                                    if !sets.isEmpty {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            Text(exercise.exercise.displayName).font(.subheadline.weight(.semibold))
+                                            ForEach(sets.indices, id: \.self) { setIndex in
+                                                let set = sets[setIndex]
+                                                HStack {
+                                                    Text("\(setIndex + 1).")
+                                                    if let reps = set.resolvedCompletedReps { Text("\(reps) reps") }
+                                                    if let weight = set.completedWeightKilograms, set.recordsWeight != false, set.resolvedTargetKind == .reps { Text(String(format: "%.1f kg", weight)) }
+                                                    if let seconds = set.resolvedCompletedDurationSeconds, seconds > 0 { Text(durationText(Double(seconds))) }
+                                                    Spacer(minLength: 0)
+                                                }.font(.caption).foregroundStyle(.secondary)
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if let exercises = workout.strengthPerformedExerciseSummaries {
                             ForEach(exercises.indices, id: \.self) { index in
                                 HStack(alignment: .top, spacing: 10) {
                                     Image(systemName: "dumbbell.fill")
@@ -621,12 +644,19 @@ struct WorkoutHistoryDetailView: View {
                                     Spacer(minLength: 0)
                                 }
                             }
+                            }
                         }
                         .padding(.top, 8)
                     }
                 } label: {
                     Label(ATHLTHLocalization.choose(english: "Completed exercises", norwegian: "Gjennomførte øvelser"), systemImage: "list.bullet")
                         .font(.headline)
+                }
+            }
+            .task(id: exercisesExpanded) {
+                guard exercisesExpanded, expandedStrengthLog == nil else { return }
+                expandedStrengthLog = strengthWorkoutStore.workoutHistory.first {
+                    $0.isFinished && ($0.id == workout.id || $0.healthMetrics.healthKitWorkoutUUID == workout.id)
                 }
             }
         }

@@ -790,7 +790,7 @@ struct ATHLTHiPadStudioRootView: View {
                         set: { if !$0 { recordedSummaryDestination = nil } }
                     )) {
                         if let workout = recordedSummaryDestination {
-                            WorkoutHistoryDetailView(workout: SocialPublishableWorkout(summary: workout))
+                            WorkoutHistoryDetailView(workout: resolvedRecordedSummary(workout))
                         }
                     }
                     // Keep the Overview scroll edge clean: a visible bar
@@ -2024,6 +2024,15 @@ struct ATHLTHiPadStudioRootView: View {
     private func planFromWeekDay(_ date: Date) {
         showingWorkoutDetail = false
         focusedPlanningDate = Calendar.current.startOfDay(for: date)
+    }
+
+    private func resolvedRecordedSummary(_ workout: WorkoutSummary) -> SocialPublishableWorkout {
+        if let log = strengthWorkout.workoutHistory.first(where: {
+            $0.isFinished && ($0.id == workout.id || $0.healthMetrics.healthKitWorkoutUUID == workout.id)
+        }) {
+            return SocialPublishableWorkout(strengthWorkout: log)
+        }
+        return SocialPublishableWorkout(summary: workout)
     }
 
     private func inspect(_ workout: WorkoutSummary) {
