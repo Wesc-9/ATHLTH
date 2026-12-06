@@ -152,13 +152,12 @@ struct ATHLTHPlannedRunStepEditor: View {
                     .frame(minHeight: 44)
                 } else {
                     Picker(tr("End goal", "Sluttmål"), selection: endGoal) {
-                        Text(tr("Open", "Uten sluttmål")).tag(EndGoal.open)
-                        Text(tr("Distance", "Distanse")).tag(EndGoal.distance)
                         Text(tr("Time", "Tid")).tag(EndGoal.time)
+                        Text(tr("Distance", "Distanse")).tag(EndGoal.distance)
+                        Text(tr("None", "Uten mål")).tag(EndGoal.open)
                     }
-                    .pickerStyle(.menu)
-                    .tint(ATHLTHTrainDesign.bronze)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("athlth-run-step-end-goal")
 
                     switch Self.endGoal(for: block) {
