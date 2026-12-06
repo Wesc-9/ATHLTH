@@ -1,4 +1,7 @@
 import AVFoundation
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
 import AVKit
 import SwiftUI
 import UIKit
@@ -376,6 +379,9 @@ final class ATHLTHCompletionRecapSpeaker: NSObject, AVSpeechSynthesizerDelegate 
     private let owner = "completion-recap"
     private var current: AVSpeechUtterance?
     private var timeout: Task<Void, Never>?
+    private var commentaryTask: Task<Void, Never>?
+    private var commentary: String?
+    private var commentaryConfiguration: WatchAudioCoachConfiguration?
     private var observers: [NSObjectProtocol] = []
 
     private override init() {
@@ -418,6 +424,7 @@ final class ATHLTHCompletionRecapSpeaker: NSObject, AVSpeechSynthesizerDelegate 
         }
         current = utterance
         synthesizer.speak(utterance)
+        prepareCommentary(phrase, configuration: configuration)
         let id = ObjectIdentifier(utterance)
         timeout = Task { @MainActor [weak self] in
             // A stalled start or a missing finish callback cannot retain audio.
@@ -436,6 +443,10 @@ final class ATHLTHCompletionRecapSpeaker: NSObject, AVSpeechSynthesizerDelegate 
     }
 
     func stop() {
+        commentaryTask?.cancel()
+        commentaryTask = nil
+        commentary = nil
+        commentaryConfiguration = nil
         timeout?.cancel()
         timeout = nil
         current = nil
@@ -444,17 +455,74 @@ final class ATHLTHCompletionRecapSpeaker: NSObject, AVSpeechSynthesizerDelegate 
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        finish(ObjectIdentifier(utterance))
+        finish(ObjectIdentifier(utterance), completed: true)
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        finish(ObjectIdentifier(utterance))
+        finish(ObjectIdentifier(utterance), completed: false)
     }
 
-    private nonisolated func finish(_ id: ObjectIdentifier) {
+    private nonisolated func finish(_ id: ObjectIdentifier, completed: Bool) {
         Task { @MainActor [weak self] in
             guard let self, self.current.map(ObjectIdentifier.init) == id else { return }
-            self.stop()
+            if completed, let commentary = self.commentary,
+               let configuration = self.commentaryConfiguration,
+               UIApplication.shared.applicationState == .active {
+                self.commentary = nil
+                self.commentaryConfiguration = nil
+                self.commentaryTask?.cancel()
+                self.commentaryTask = nil
+                let next = AVSpeechUtterance(string: commentary)
+                next.voice = ATHLTHCoachPreferredSystemVoice.resolve(
+                    selectedIdentifier: configuration.voiceIdentifier, language: configuration.language
+                )
+                next.rate = configuration.resolvedSpeechRate
+                next.volume = configuration.resolvedSpeechVolume
+                self.current = next
+                self.synthesizer.speak(next)
+                self.timeout?.cancel()
+                self.timeout = Task { @MainActor [weak self] in
+                    do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                    self?.stop()
+                }
+            } else {
+                self.stop()
+            }
         }
+    }
+
+    private func prepareCommentary(_ facts: String, configuration: WatchAudioCoachConfiguration) {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            let model = SystemLanguageModel.default
+            let voice = ATHLTHCoachPreferredSystemVoice.resolve(
+                selectedIdentifier: configuration.voiceIdentifier, language: configuration.language
+            )
+            let locale = Locale(identifier: voice?.language ?? Locale.current.identifier)
+            guard model.isAvailable, model.supportsLocale(locale) else { return }
+            let norwegian = ["nb", "nn", "no"].contains(locale.language.languageCode?.identifier ?? "")
+            let deadline = Date().addingTimeInterval(4)
+            commentaryTask = Task { @MainActor [weak self] in
+                let session = LanguageModelSession(instructions: """
+                    You are a concise fitness coach. Write one short encouraging sentence, at most 15 words.
+                    Use only the supplied workout facts as context. Do not repeat metrics, invent achievements,
+                    assess fitness or health, or prescribe training. No numbers, markdown or quotation marks.
+                    Respond in \(norwegian ? "Norwegian Bokmål" : "English").
+                    """)
+                do {
+                    let response = try await session.respond(to: facts)
+                    let line = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard let self, !Task.isCancelled, Date() <= deadline,
+                          self.current != nil, !line.isEmpty, line.count <= 120,
+                          line.split(whereSeparator: { $0.isWhitespace }).count <= 15,
+                          !line.contains(where: { $0.isNumber || $0.isNewline }) else { return }
+                    self.commentary = line
+                    self.commentaryConfiguration = configuration
+                } catch {
+                    // The verified metrics are already being spoken. Never retry or delay them.
+                }
+            }
+        }
+        #endif
     }
 }
