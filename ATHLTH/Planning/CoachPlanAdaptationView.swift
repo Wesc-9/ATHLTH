@@ -713,7 +713,10 @@ struct CoachPlanAdaptationView: View {
             let eligibleIDs = ATHLTHPlanReviewEligibility.editableIDs(
                 in: plan, store: session, healthWorkouts: health.workouts,
                 strengthHistory: strength.workoutHistory)
-            let generated = try await service.generate(request: request, plan: plan, eligibleIDs: eligibleIDs)
+            let evidence = CoachHistoryPermission.isEnabled(userID: requestOwner)
+                ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: health.workouts) : [:]
+            let generated = try await service.generate(request: request, plan: plan, eligibleIDs: eligibleIDs,
+                aerobicEvidence: evidence)
             guard session.signedIn, session.profile.userID == requestOwner else { return }
 
             guard !generated.changes.isEmpty else {

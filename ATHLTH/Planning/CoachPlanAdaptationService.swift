@@ -169,7 +169,8 @@ enum ATHLTHCoachAdaptationPolicy {
 
     static func candidates(in plan: TrainingPlan, eligibleIDs: Set<UUID>,
                            notes: String, now: Date = Date(),
-                           calendar: Calendar = .current) -> [CoachPlanChange] {
+                           calendar: Calendar = .current,
+                           aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:]) -> [CoachPlanChange] {
         func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
         guard let start = plan.startDate else { return [] }
         let text = notes.lowercased()
@@ -177,6 +178,8 @@ enum ATHLTHCoachAdaptationPolicy {
         let rest = ["recovery day", "rest day", "hviledag", "sykdom", "illness"].contains { text.contains($0) }
         let move = ["move ", "reschedule", "postpone", "flytt", "utsett", "busy", "travel", "travelt", "reise"].contains { text.contains($0) }
         let missed = ["missed", "skipped", "gikk glipp", "ikke gjennomført", "uteblitt", "hoppet over"].contains { text.contains($0) }
+        let evidenceReview = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+            ["review", "gjennomgå", "vurder", "oppdater"].contains { text.contains($0) }
         let today = calendar.startOfDay(for: now)
         let all: [Day] = plan.weeks.enumerated().flatMap { week, item in
             item.days.compactMap { day -> Day? in
@@ -211,6 +214,19 @@ enum ATHLTHCoachAdaptationPolicy {
                         sourceDate: day.date, title: workout.title,
                         summary: "\(duration) → \(shortened) min",
                         reason: tr("Shortens the actual continuous workout.", "Forkorter selve den sammenhengende økten."),
+                        durationMinutes: shortened))
+                }
+                if evidenceReview && !lighter && !rest && !move && !missed,
+                   workout.kind == .running, day.date <= (calendar.date(byAdding: .day, value: 2, to: today) ?? today),
+                   aerobicEvidence[.running]?.reviewBeforeExtending == true,
+                   let duration = workout.durationMinutes,
+                   let shortened = ATHLTHUniversalCoachPolicy.shorterReviewDuration(duration),
+                   shorter(workout, minutes: shortened) != nil {
+                    results.append(CoachPlanChange(kind: .adjustDuration, sessionID: workout.id,
+                        sourceDate: day.date, title: workout.title,
+                        summary: "\(duration) → \(shortened) min",
+                        reason: tr("Your latest recorded run exceeded previous comparable exposure. Consider a shorter easy run; this is a review prompt, not a recovery diagnosis.",
+                                   "Siste registrerte løpetur oversteg tidligere sammenlignbar løpsmengde. Vurder en kortere rolig økt; dette er et forslag, ikke en vurdering av medisinsk restitusjon."),
                         durationMinutes: shortened))
                 }
                 guard move || rest || missed else { continue }
@@ -264,11 +280,12 @@ final class CoachPlanAdaptationService {
     func generate(
         request: CoachPlanAdaptationRequest,
         plan: TrainingPlan? = nil,
-        eligibleIDs: Set<UUID> = []
+        eligibleIDs: Set<UUID> = [],
+        aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:]
     ) async throws -> CoachPlanChangeProposal {
         let candidates: [CoachPlanChange]
         if let plan, plan.id == request.planID, plan.version == request.planVersion {
-            candidates = ATHLTHCoachAdaptationPolicy.candidates(in: plan, eligibleIDs: eligibleIDs, notes: request.userNotes)
+            candidates = ATHLTHCoachAdaptationPolicy.candidates(in: plan, eligibleIDs: eligibleIDs, notes: request.userNotes, aerobicEvidence: aerobicEvidence)
         } else { candidates = [] }
         try Task.checkCancellation()
         return CoachPlanChangeProposal(

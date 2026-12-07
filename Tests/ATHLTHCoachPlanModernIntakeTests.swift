@@ -318,4 +318,33 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertEqual(P.strengthContinuityBonus(previous: ids, candidate: [], varyWeeks: false), 0)
     }
 
+    func testRaceGoalRecognitionAndReviewWindows() {
+        typealias P = ATHLTHUniversalCoachPolicy
+        XCTAssertEqual(P.raceDistance("Løpe 5 km"), .fiveK)
+        XCTAssertEqual(P.raceDistance("10K konkurranse"), .tenK)
+        XCTAssertEqual(P.raceDistance("Half marathon"), .halfMarathon)
+        XCTAssertEqual(P.raceDistance("Maraton"), .marathon)
+        XCTAssertNil(P.raceDistance("5 km og 10 km"))
+        XCTAssertNil(P.raceDistance("110 km"))
+        XCTAssertTrue(P.inTargetReviewWindow(remainingDays: 13, race: .marathon))
+        XCTAssertFalse(P.inTargetReviewWindow(remainingDays: 13, race: .fiveK))
+        XCTAssertFalse(P.inTargetReviewWindow(remainingDays: -1, race: .marathon))
+        XCTAssertEqual(P.raceQualityPurpose(.fiveK), .intervals)
+        XCTAssertEqual(P.raceQualityPurpose(.marathon), .steady)
+    }
+
+    func testHillRecipeRequiresConfirmedOutdoorSettingAndRecentExposure() {
+        typealias P = ATHLTHUniversalCoachPolicy
+        var evidence = P.AerobicEvidence()
+        for _ in 0..<8 { evidence.record(minutes: 40, distanceMeters: 6000) }
+        let hills = P.runningRecipe(requested: 30, evidence: evidence, speedFocus: false, purpose: .hills, outdoorsConfirmed: true)
+        XCTAssertEqual(hills.filter { $0.targetEffortRPE == 5 }.count, 3)
+        XCTAssertEqual(hills.compactMap(\.durationSeconds).reduce(0, +), 1800)
+        XCTAssertTrue(hills.allSatisfy { $0.isIndoor == false && $0.targetGradientPercent == nil && $0.treadmillInclinePercent == nil })
+        let unconfirmed = P.runningRecipe(requested: 30, evidence: evidence, speedFocus: false, purpose: .hills)
+        XCTAssertTrue(unconfirmed.allSatisfy { ($0.targetEffortRPE ?? 0) <= 3 })
+        let unknown = P.runningRecipe(requested: 30, evidence: nil, speedFocus: false, purpose: .hills, outdoorsConfirmed: true)
+        XCTAssertTrue(unknown.allSatisfy { ($0.targetEffortRPE ?? 0) <= 3 })
+    }
+
 }

@@ -82,7 +82,7 @@ struct AIProgramGoalInput: Codable, Hashable {
 /// the same deterministic decisions. Defaults are conservative product
 /// choices, not individualized medical prescriptions or research cutoffs.
 enum ATHLTHUniversalCoachPolicy {
-    static let evidenceVersion = "2026.12.v10"
+    static let evidenceVersion = "2026.12.v11"
 
     /// Shared coarse movement classification. Muscle metadata is a fallback,
     /// not proof of joint loading or a clinical biomechanical assessment.
@@ -635,15 +635,76 @@ enum ATHLTHUniversalCoachPolicy {
     /// Distinct session purposes, bounded by recorded exposure. The exact
     /// frequency and duration fractions are conservative product defaults,
     /// not a validated individualized endurance prescription.
+    /// Recognize explicit distance goals only. These profiles are planning
+    /// defaults; none establishes that a runner is ready for the event.
+    enum RaceDistance: String, Equatable {
+        case fiveK, tenK, halfMarathon, marathon
+        var meters: Double {
+            switch self {
+            case .fiveK: return 5000
+            case .tenK: return 10000
+            case .halfMarathon: return 21097.5
+            case .marathon: return 42195
+            }
+        }
+        var reviewDays: Int {
+            switch self {
+            case .fiveK, .tenK: return 7
+            case .halfMarathon: return 10
+            case .marathon: return 14
+            }
+        }
+        var title: String {
+            switch self {
+            case .fiveK: return "5 km"
+            case .tenK: return "10 km"
+            case .halfMarathon: return ATHLTHLocalization.choose(english: "Half marathon", norwegian: "Halvmaraton")
+            case .marathon: return ATHLTHLocalization.choose(english: "Marathon", norwegian: "Maraton")
+            }
+        }
+    }
+
+    static func raceDistance(_ text: String) -> RaceDistance? {
+        let key = text.lowercased()
+        let patterns: [(RaceDistance, String)] = [
+            (.fiveK, #"\b5\s*(?:km|k)\b"#),
+            (.tenK, #"\b10\s*(?:km|k)\b"#),
+            (.halfMarathon, #"\b(?:halvmaraton|halvmarathon|half[ -]?marathon|21[.,]1\s*km)\b"#),
+            (.marathon, #"\b(?:maraton|marathon|42[.,]2\s*km)\b"#)
+        ]
+        // Remove the full half-marathon phrase before checking marathon.
+        let halfPattern = patterns[2].1
+        let withoutHalf = key.replacingOccurrences(of: halfPattern, with: "", options: .regularExpression)
+        let matches = patterns.filter { item in
+            let source = item.0 == .marathon ? withoutHalf : key
+            return source.range(of: item.1, options: .regularExpression) != nil
+        }
+        return matches.count == 1 ? matches.first?.0 : nil
+    }
+
+    static func inTargetReviewWindow(remainingDays: Int, race: RaceDistance?) -> Bool {
+        (0..<(race?.reviewDays ?? 7)).contains(remainingDays)
+    }
+
+    static func raceQualityPurpose(_ race: RaceDistance) -> EndurancePreference {
+        switch race {
+        case .fiveK: return .intervals
+        case .tenK, .halfMarathon: return .threshold
+        case .marathon: return .steady
+        }
+    }
+
     static func plannedEndurancePurpose(ordinal: Int, phase: PlanWeekPhase,
                                         evidence: AerobicEvidence?, towardTarget: Bool,
-                                        extraRecovery: Bool, speedGoal: Bool) -> EndurancePreference {
+                                        extraRecovery: Bool, speedGoal: Bool,
+                                        race: RaceDistance? = nil) -> EndurancePreference {
         guard phase == .build, !towardTarget, !extraRecovery,
               evidence?.hasRegularExposure == true,
               evidence?.reviewBeforeExtending != true else { return .easy }
         // One controlled quality opportunity in a generated week; prefer
         // a familiar easy run first. Do not infer threshold pace from GPS.
         if ordinal == 1 {
+            if let race { return endurancePurpose(raceQualityPurpose(race), evidence: evidence) }
             return speedGoal && (evidence?.completed ?? 0) >= 8 ? .threshold : .steady
         }
         if ordinal >= 2 && ordinal.isMultiple(of: 2) { return .longEasy }
@@ -653,6 +714,7 @@ enum ATHLTHUniversalCoachPolicy {
     static func endurancePurpose(_ preference: EndurancePreference, evidence: AerobicEvidence?) -> EndurancePreference {
         guard evidence?.hasRegularExposure == true, evidence?.reviewBeforeExtending != true else { return .easy }
         if preference == .threshold && (evidence?.completed ?? 0) < 8 { return .steady }
+        if preference == .hills && (evidence?.completed ?? 0) < 8 { return .easy }
         return preference == .automatic ? .easy : preference
     }
 
@@ -701,6 +763,9 @@ enum ATHLTHUniversalCoachPolicy {
 
     static func runningRecipeTitle(_ blocks: [WorkoutTemplateBlock], purpose: EndurancePreference) -> String {
         let main = blocks.filter { $0.resolvedPhase == .main }
+        if purpose == .hills && main.contains(where: { $0.targetEffortRPE == 5 }) {
+            return ATHLTHLocalization.choose(english: "Controlled uphill intervals", norwegian: "Kontrollerte bakkedrag")
+        }
         if main.contains(where: { $0.targetEffortRPE == 6 && ($0.durationSeconds ?? 0) >= 240 }) {
             return ATHLTHLocalization.choose(english: "Controlled threshold-oriented run", norwegian: "Kontrollert terskelorientert økt")
         }
@@ -719,11 +784,13 @@ enum ATHLTHUniversalCoachPolicy {
     static func runningRecipe(requested: Int, evidence: AerobicEvidence?,
                               speedFocus: Bool, week: Int = 0,
                               steadyFocus: Bool = false,
-                              purpose: EndurancePreference = .automatic) -> [WorkoutTemplateBlock] {
+                              purpose: EndurancePreference = .automatic,
+                              outdoorsConfirmed: Bool = false) -> [WorkoutTemplateBlock] {
         let minutes = aerobicBudget(requested: requested, evidence: evidence, week: week)
         let experienced = evidence?.hasRegularExposure == true
         let requestedPurpose = purpose != .automatic ? purpose : (speedFocus ? .intervals : steadyFocus ? .steady : .easy)
-        let resolvedPurpose = endurancePurpose(requestedPurpose, evidence: evidence)
+        let eligiblePurpose = requestedPurpose == .hills && !outdoorsConfirmed ? .easy : requestedPurpose
+        let resolvedPurpose = endurancePurpose(eligiblePurpose, evidence: evidence)
         var blocks: [WorkoutTemplateBlock] = []
         func add(_ title: String, seconds: Int, phase: WorkoutPhaseKind, walking: Bool, rpe: Int) {
             guard seconds > 0 else { return }
@@ -740,7 +807,16 @@ enum ATHLTHUniversalCoachPolicy {
         let cooldown = minutes >= 12 ? 180 : 60
         let available = minutes * 60 - warmup - cooldown
         add(tr("Easy warm-up", "Rolig oppvarming"), seconds: warmup, phase: .warmup, walking: !experienced, rpe: 2)
-        if resolvedPurpose == .threshold && available >= 840 {
+        if resolvedPurpose == .hills && available >= 540 {
+            // A voluntary familiar gentle hill, not a mapped route or a
+            // fabricated grade. Walking down replaces fast downhill efforts.
+            for _ in 0..<3 {
+                add(tr("Controlled uphill effort", "Kontrollert motbakkedrag"), seconds: 60, phase: .main, walking: false, rpe: 5)
+                blocks[blocks.count - 1].notes = tr("Use a familiar gentle hill; keep effort controlled. Choose flat easy running if no suitable hill is available.", "Bruk en kjent, slak bakke og hold innsatsen kontrollert. Løp rolig på flatmark hvis egnet bakke mangler.")
+                add(tr("Easy recovery walk", "Rolig gåpause"), seconds: 120, phase: .recovery, walking: true, rpe: 2)
+            }
+            add(tr("Easy run", "Rolig løping"), seconds: available - 540, phase: .main, walking: false, rpe: 3)
+        } else if resolvedPurpose == .threshold && available >= 840 {
             // Controlled sustained work, not a measured lactate threshold.
             // No guessed HR zone, pace or laboratory-equivalent target.
             for _ in 0..<2 {
@@ -768,6 +844,9 @@ enum ATHLTHUniversalCoachPolicy {
                 seconds: available, phase: .main, walking: false, rpe: steady ? 4 : 3)
         }
         add(tr("Easy cooldown", "Rolig avslutning"), seconds: cooldown, phase: .cooldown, walking: true, rpe: 2)
+        if outdoorsConfirmed {
+            for index in blocks.indices { blocks[index].isIndoor = false }
+        }
         return blocks
     }
 
@@ -1110,6 +1189,14 @@ enum ATHLTHUniversalCoachPolicy {
             url: "https://doi.org/10.1136/bjsports-2024-109380",
             principle: "Review abrupt single-run distance increases against recent completed exposure; avoid assuming a safe increase.",
             limitation: "Observational association, not an individual injury prediction or guaranteed safe threshold."),
+        .init(id: "endurance-taper-2023", year: 2023, reference: "Wang et al., endurance taper systematic review and meta-analysis",
+            url: "https://pubmed.ncbi.nlm.nih.gov/37163550/",
+            principle: "Reduce training volume before a competition while individualizing frequency and intensity to prior training.",
+            limitation: "Studies include trained endurance athletes and mixed sports. ATHLTH review windows are product defaults, not validated optimal race tapers."),
+        .init(id: "uphill-running-2026", year: 2026, reference: "Uphill running systematic review and meta-analysis",
+            url: "https://pubmed.ncbi.nlm.nih.gov/42536523/",
+            principle: "Uphill running can be a useful sport-specific stimulus; introduce it according to experience and terrain availability.",
+            limitation: "Many protocols use maximal uphill sprints; the controlled submaximal ATHLTH recipe is an editorial alternative, not the studied protocol."),
         .init(id: "who-activity", year: 2020, reference: "WHO physical activity guidelines",
             url: "https://www.who.int/europe/news-room/fact-sheets/item/physical-activity",
             principle: "Match aerobic activity and effort to current capacity; regular activity matters. Walking is a valid aerobic activity.",
@@ -1123,9 +1210,12 @@ enum ATHLTHUniversalCoachPolicy {
     }
 
     enum EndurancePreference: String, CaseIterable, Identifiable {
-        case automatic, easy, steady, threshold, longEasy, intervals
-        static func choices(running: Bool) -> [Self] {
-            allCases.filter { running || $0 != .threshold }
+        case automatic, easy, steady, threshold, longEasy, intervals, hills
+        static func choices(running: Bool, outdoors: Bool = false) -> [Self] {
+            allCases.filter { choice in
+                if choice == .hills { return running && outdoors }
+                return running || choice != .threshold
+            }
         }
         var id: String { rawValue }
         var title: String {
@@ -1134,6 +1224,7 @@ enum ATHLTHUniversalCoachPolicy {
             case .easy: return ATHLTHLocalization.choose(english: "Easy / recovery", norwegian: "Rolig / restitusjon")
             case .steady: return ATHLTHLocalization.choose(english: "Steady endurance", norwegian: "Jevn utholdenhet")
             case .threshold: return ATHLTHLocalization.choose(english: "Threshold-oriented", norwegian: "Terskelorientert")
+            case .hills: return ATHLTHLocalization.choose(english: "Controlled hills", norwegian: "Kontrollerte bakkedrag")
             case .longEasy: return ATHLTHLocalization.choose(english: "Longer easy session", norwegian: "Lengre rolig økt")
             case .intervals: return ATHLTHLocalization.choose(english: "Controlled intervals", norwegian: "Kontrollerte intervaller")
             }
@@ -1144,6 +1235,7 @@ enum ATHLTHUniversalCoachPolicy {
             case .easy: return "leaf"
             case .steady: return "heart"
             case .threshold: return "speedometer"
+            case .hills: return "mountain.2"
             case .longEasy: return "clock"
             case .intervals: return "timer"
             }
@@ -2743,7 +2835,8 @@ final class AIProgramService {
                 (composeSingleWorkout && endurancePreference != .automatic ? endurancePreference :
                     (sessionFocus == .speed ? .intervals : .easy))
             let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: minutes,
-                evidence: evidence, speedFocus: false, purpose: purpose)
+                evidence: evidence, speedFocus: false, purpose: purpose,
+                outdoorsConfirmed: singleWorkoutIndoors == false)
             if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
                 let title = ATHLTHUniversalCoachPolicy.runningRecipeTitle(blocks, purpose: ATHLTHUniversalCoachPolicy.endurancePurpose(purpose, evidence: evidence))
                 var workout = PlannedSession(id: UUID(), title: title, kind: .running,
@@ -2972,6 +3065,8 @@ final class AIProgramService {
         var weeks: [AIProgramDraftWeek] = []
         var previousStrengthAnchors: [Int: Set<UUID>] = [:]
         var lastQualityPosition: Int? = nil
+        let raceGoal = isRunning || distributed[.running] != nil
+            ? ATHLTHUniversalCoachPolicy.raceDistance(([trainingGoal, sessionGoal] + request.goals.map(\.title)).joined(separator: " ")) : nil
         for week in 0..<request.weekCount {
             try await Task.sleep(nanoseconds: 1_000_000)
             let chosen = chosenByWeek[week]
@@ -3079,7 +3174,7 @@ final class AIProgramService {
                     // explicit routes, distance goals, and user-authored recipes.
                     let towardTarget = !composeSingleWorkout && targetOffset.map {
                         let remaining = $0 - datePosition
-                        return (0...6).contains(remaining)
+                        return ATHLTHUniversalCoachPolicy.inTargetReviewWindow(remainingDays: remaining, race: raceGoal)
                     } == true
                     if composedIDs.contains(source.id), [.running, .walking].contains(workout.kind),
                        !composeSingleWorkout || recoveryStart || request.extraRecovery {
@@ -3090,15 +3185,22 @@ final class AIProgramService {
                         let speedGoal = sessionFocus == .speed || ["race", "speed", "konkurranse", "fart", "terskel", "5 km", "10 km"].contains { goalText.contains($0) }
                         var purpose = ATHLTHUniversalCoachPolicy.plannedEndurancePurpose(
                             ordinal: ordinal, phase: phase, evidence: evidence, towardTarget: towardTarget,
-                            extraRecovery: request.extraRecovery || recoveryStart, speedGoal: speedGoal && running)
+                            extraRecovery: request.extraRecovery || recoveryStart, speedGoal: speedGoal && running,
+                            race: running ? raceGoal : nil)
+                        if running && !towardTarget && phase == .build && !request.extraRecovery &&
+                            singleWorkoutIndoors == false && ordinal == 1 &&
+                            ["bakke", "motbakke", "hill"].contains(where: { goalText.contains($0) }) {
+                            purpose = ATHLTHUniversalCoachPolicy.endurancePurpose(.hills, evidence: evidence)
+                        }
                         let nearQuality = lastQualityPosition.map { datePosition - $0 <= 1 } ?? false
                         let nearDemand = demandHistory.contains(datePosition - 1) || demandHistory.contains(datePosition + 1)
                         if (weekQualityCount > 0 || nearQuality || nearDemand) &&
-                            [.steady, .threshold, .intervals].contains(purpose) { purpose = .easy }
+                            [.steady, .threshold, .intervals, .hills].contains(purpose) { purpose = .easy }
                         let duration = ATHLTHUniversalCoachPolicy.enduranceMinutes(requested: minutes, evidence: evidence,
                             purpose: purpose, lighter: phase == .lighter || recoveryStart, towardTarget: towardTarget)
                         var blocks = running
-                            ? ATHLTHUniversalCoachPolicy.runningRecipe(requested: duration, evidence: evidence, speedFocus: false, purpose: purpose)
+                            ? ATHLTHUniversalCoachPolicy.runningRecipe(requested: duration, evidence: evidence, speedFocus: false, purpose: purpose,
+                                outdoorsConfirmed: singleWorkoutIndoors == false)
                             : ATHLTHUniversalCoachPolicy.walkingRecipe(requested: duration, evidence: evidence, preference: purpose)
                         if let indoors = singleWorkoutIndoors {
                             for i in blocks.indices where blocks[i].kind == .run {
@@ -3202,6 +3304,12 @@ final class AIProgramService {
                     }
                     if phase != .build && composedIDs.contains(source.id) && workout.kind == .strength {
                         reasons.append(ATHLTHLocalization.choose(english: "Working-set volume is reviewed for this plan phase.", norwegian: "Arbeidssettene vurderes for denne fasen av planen."))
+                    }
+                    if workout.kind == .running, let raceGoal, !composeSingleWorkout {
+                        reasons.append(ATHLTHLocalization.choose(english: "Training emphasis is adapted to the stated distance goal: ", norwegian: "Treningsfokuset er tilpasset oppgitt distansemål: ") + raceGoal.title + ".")
+                        if (aerobicEvidence[.running]?.longestDistanceMeters ?? 0) < raceGoal.meters {
+                            reasons.append(ATHLTHLocalization.choose(english: "Recorded distance alone does not establish event readiness. Review your preparation separately before racing.", norwegian: "Registrert distanse alene bekrefter ikke konkurranseform. Vurder forberedelsene særskilt før konkurransen."))
+                        }
                     }
                     if workout.kind == .running && aerobicEvidence[.running]?.reviewBeforeExtending == true {
                         reasons.append(ATHLTHLocalization.choose(english: "Recent recorded running exposure was considered before extending duration.", norwegian: "Nylig registrert løpsmengde er vurdert før eventuell økning av varighet."))

@@ -113,7 +113,8 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         case .general: break
         }
         if intake.focus == .running || intake.focus == .walking {
-            if intake.focus == .running && ["terskel", "threshold"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "threshold" }
+            if intake.focus == .running && ["bakke", "hill"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "hills" }
+            else if intake.focus == .running && ["terskel", "threshold"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "threshold" }
             else if ["langtur", "long run", "long walk", "lang gåtur"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "longEasy" }
             else if ["intervall", "interval", "vo2", "vo₂"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "intervals" }
             else if ["utholdenhet", "steady"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "steady" }
@@ -193,7 +194,8 @@ enum ATHLTHCoachChatWorkoutFactory {
             if kind == .running {
                 let purpose = ATHLTHUniversalCoachPolicy.EndurancePreference(rawValue: intake.enduranceGoal ?? "") ?? .automatic
                 let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: intake.minutes,
-                    evidence: aerobicEvidence[mode], speedFocus: false, purpose: purpose)
+                    evidence: aerobicEvidence[mode], speedFocus: false, purpose: purpose,
+                    outdoorsConfirmed: intake.place == .outdoors)
                 let title = ATHLTHUniversalCoachPolicy.runningRecipeTitle(blocks,
                     purpose: ATHLTHUniversalCoachPolicy.endurancePurpose(purpose, evidence: aerobicEvidence[mode]))
                 ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,

@@ -63,7 +63,7 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                 Picker(workoutText("Workout purpose", "Øktformål"), selection: Binding(
                     get: { intake.enduranceGoal ?? "automatic" },
                     set: { value in var updated = intake; updated.enduranceGoal = value == "automatic" ? nil : value; onChange(updated) })) {
-                    ForEach(ATHLTHUniversalCoachPolicy.EndurancePreference.choices(running: intake.focus == .running)) { choice in
+                    ForEach(ATHLTHUniversalCoachPolicy.EndurancePreference.choices(running: intake.focus == .running, outdoors: intake.place == .outdoors)) { choice in
                         Text(choice.title).tag(choice.rawValue)
                     }
                 }
