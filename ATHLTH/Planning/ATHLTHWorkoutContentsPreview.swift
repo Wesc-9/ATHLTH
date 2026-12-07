@@ -258,7 +258,7 @@ struct ATHLTHWorkoutContentsPreview: View {
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
-        layout {
+        return layout {
             Image(systemName: row.isPause
                   ? "pause.fill" : row.first.kind.systemImage)
                 .font(.system(size: 13, weight: .semibold))

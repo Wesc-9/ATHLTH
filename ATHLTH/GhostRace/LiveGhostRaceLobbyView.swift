@@ -19,7 +19,6 @@ private struct LiveGhostStartTrigger: Equatable {
 }
 
 struct LiveGhostRaceLobbyView: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
