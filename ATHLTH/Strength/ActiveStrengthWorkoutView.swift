@@ -827,6 +827,17 @@ struct ActiveStrengthWorkoutView: View {
                     return
                 }
 
+                // Refresh negotiated execution without ever interrupting a set.
+                if let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID),
+                   let actions = try? await SharedWorkoutActionAPI.load(context),
+                   let order = actions.first(where: { $0.isOrder && $0.status == "accepted" })?.payload.order,
+                   workout.captureDevice == .iPhone {
+                    strength.applySharedExecutionOrder(order, workoutID: workout.id)
+                } else {
+                    strength.clearSharedExecutionOrder()
+                }
+                guard !Task.isCancelled, social.recordingWorkoutSessionID == sessionID,
+                      strength.activeWorkout?.id == workout.id else { return }
                 await socialCompanion
                     .publishStrength(
                         sessionID:
@@ -11335,6 +11346,7 @@ private struct StrengthActiveExerciseQueueView: View {
     @EnvironmentObject private var strength: StrengthWorkoutStore
     @EnvironmentObject private var appSession: AppSessionStore
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    @EnvironmentObject private var social: SocialStore
 
     let onSingleSet: (UUID) -> Void
     let onContinuousTraining: () -> Void
@@ -11821,6 +11833,12 @@ private struct StrengthActiveExerciseQueueView: View {
                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
                                 .listRowBackground(Color.clear)
                                 .listRowSeparator(.hidden)
+                            if let id = social.recordingWorkoutSessionID,
+                               let context = SharedWorkoutActionContext.current(social: social, sessionID: id) {
+                                SharedWorkoutActionPanel(context: context)
+                                    .listRowBackground(Color.clear)
+                                    .listRowSeparator(.hidden)
+                            }
                             executionQueueCard(workout)
                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
                                 .listRowBackground(Color.clear)

@@ -205,6 +205,48 @@ final class StrengthWorkoutStore: ObservableObject {
             )
         }
     }
+    @Published private(set) var sharedExecutionOrder: [UUID] = []
+    private var sharedExecutionWorkoutID: UUID?
+
+    var isFollowingSharedOrder: Bool {
+        activeWorkout?.id == sharedExecutionWorkoutID && !sharedExecutionOrder.isEmpty
+    }
+
+    var nextSharedExercise: StrengthExerciseLog? {
+        guard isFollowingSharedOrder, let workout = activeWorkout else { return nil }
+        return sharedExecutionOrder.lazy.compactMap { occurrence in
+            workout.exercises.first { $0.sharedOccurrenceID == occurrence && !$0.isCompleted }
+        }.first
+    }
+
+    /// Ordinary strength sets only. Timed/grouped sessions retain their
+    /// independent execution engine until a group-aware sync is available.
+    func applySharedExecutionOrder(_ order: [UUID], workoutID: UUID) {
+        guard let workout = activeWorkout, workout.id == workoutID else { return }
+        let eligible = workout.exercises.filter {
+            $0.groupID == nil && $0.isEmbeddedRunningInterval != true &&
+            $0.sets.allSatisfy { $0.resolvedTargetKind == .reps }
+        }
+        guard !order.isEmpty, Set(order).count == order.count,
+              Set(order).isSubset(of: Set(eligible.compactMap(\.sharedOccurrenceID))) else {
+            clearSharedExecutionOrder()
+            return
+        }
+        if sharedExecutionWorkoutID != workoutID || sharedExecutionOrder != order {
+            sharedExecutionWorkoutID = workoutID
+            sharedExecutionOrder = order
+        }
+    }
+
+    func clearSharedExecutionOrder() {
+        if !sharedExecutionOrder.isEmpty { sharedExecutionOrder = [] }
+        sharedExecutionWorkoutID = nil
+    }
+
+    private func permitsSharedExerciseSelection(_ id: UUID) -> Bool {
+        !isFollowingSharedOrder || currentExercise?.id == id || nextSharedExercise?.id == id
+    }
+
     @Published private(set) var currentExerciseIndex = 0 {
         didSet {
             if !loadingAccount, oldValue != currentExerciseIndex {
@@ -1627,7 +1669,7 @@ final class StrengthWorkoutStore: ObservableObject {
 
     @discardableResult
     func selectExerciseForNow(_ exerciseID: UUID) -> Bool {
-        guard !isManuallyPaused, let existing = activeWorkout,
+        guard !isManuallyPaused, permitsSharedExerciseSelection(exerciseID), let existing = activeWorkout,
               let targetIndex = existing.exercises.firstIndex(where: {
                   $0.id == exerciseID && !$0.isCompleted
               }) else { return false }
@@ -1693,7 +1735,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// A completed set can be reviewed but is never implicitly repeated.
     @discardableResult
     func selectSetForNow(exerciseID: UUID, setID: UUID) -> Bool {
-        guard !isManuallyPaused, let initialWorkout = activeWorkout,
+        guard !isManuallyPaused, permitsSharedExerciseSelection(exerciseID), let initialWorkout = activeWorkout,
               let exerciseIndex = initialWorkout.exercises.firstIndex(where: {
                   $0.id == exerciseID
               }),
@@ -1770,7 +1812,7 @@ final class StrengthWorkoutStore: ObservableObject {
 
     @discardableResult
     func enqueueStrength(exerciseID: UUID, setID: UUID? = nil, next: Bool = false) -> Bool {
-        guard var workout = activeWorkout else { return false }
+        guard !isFollowingSharedOrder, var workout = activeWorkout else { return false }
         let exercise = workout.exercises.first { $0.id == exerciseID }
         let groupID = setID == nil ? exercise?.groupID : nil
         if groupID != nil, exercise?.groupStyle != .circuit && exercise?.groupStyle != .superset { return false }
@@ -1798,7 +1840,7 @@ final class StrengthWorkoutStore: ObservableObject {
 
     @discardableResult
     func enqueueStrengthSets(exerciseID: UUID, setIDs: Set<UUID>) -> Bool {
-        guard var workout = activeWorkout,
+        guard !isFollowingSharedOrder, var workout = activeWorkout,
               let exercise = workout.exercises.first(where: { $0.id == exerciseID && $0.groupID == nil })
         else { return false }
         var entries = pendingExecutionQueue
@@ -1834,7 +1876,7 @@ final class StrengthWorkoutStore: ObservableObject {
 
     @discardableResult
     func postponeStrengthExercise(_ id: UUID) -> Bool {
-        guard var workout = activeWorkout,
+        guard !isFollowingSharedOrder, var workout = activeWorkout,
               let index = workout.exercises.firstIndex(where: { $0.id == id && $0.groupID == nil && !$0.isCompleted }),
               workout.exercises.contains(where: { $0.id != id && !$0.isCompleted })
         else { return false }
@@ -2015,7 +2057,7 @@ final class StrengthWorkoutStore: ObservableObject {
 
     @discardableResult
     func replacePendingStrengthExercise(_ id: UUID, with replacement: Exercise) -> Bool {
-        guard var workout = activeWorkout,
+        guard !isFollowingSharedOrder, var workout = activeWorkout,
               let index = workout.exercises.firstIndex(where: { $0.id == id }),
               workout.exercises[index].groupID == nil,
               workout.exercises[index].isEmbeddedRunningInterval != true,
@@ -2061,6 +2103,7 @@ final class StrengthWorkoutStore: ObservableObject {
         workout: inout StrengthWorkoutLog,
         automaticRestTimer: Bool, restSeconds: Int, at date: Date
     ) -> Bool {
+        guard !isFollowingSharedOrder else { return false }
         let entries = (workout.liveExecutionQueue ?? []).filter {
             Self.queueTarget($0, in: workout) != nil
         }
@@ -2123,7 +2166,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// active set, or the underlying Watch recording.
     @discardableResult
     func moveActiveExercise(_ draggedID: UUID, before targetID: UUID) -> Bool {
-        guard var workout = activeWorkout,
+        guard !isFollowingSharedOrder, var workout = activeWorkout,
               draggedID != targetID,
               let from = workout.exercises.firstIndex(where: { $0.id == draggedID }),
               workout.exercises.contains(where: { $0.id == targetID })
@@ -2147,7 +2190,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// Completed sets are history evidence: never delete them from an
     /// in-progress workout. Active running timed sets must be ended first.
     func canRemoveActiveExercise(_ id: UUID) -> Bool {
-        guard let workout = activeWorkout,
+        guard !isFollowingSharedOrder, let workout = activeWorkout,
               let item = workout.exercises.first(where: { $0.id == id }),
               item.sets.allSatisfy({ !$0.isCompleted })
         else { return false }
@@ -3519,9 +3562,11 @@ final class StrengthWorkoutStore: ObservableObject {
         warmUpSets: Int = 0,
         recordsWeight: Bool? = nil,
         openEndedTime: Bool = false,
-        queuedWatchRequestID: UUID? = nil
+        queuedWatchRequestID: UUID? = nil,
+        sharedOccurrenceID: UUID? = nil
     ) {
         guard !isManuallyPaused else { return }
+        if let sharedOccurrenceID, activeWorkout?.exercises.contains(where: { $0.sharedOccurrenceID == sharedOccurrenceID }) == true { return }
         if queuedWatchRequestID == nil { finalizeActualRestIfNeeded() }
         guard var workout = activeWorkout else { return }
         if queuedWatchRequestID == nil || workout.exercises.isEmpty { isFreeTrainingBetweenExercises = false }
@@ -3623,6 +3668,7 @@ final class StrengthWorkoutStore: ObservableObject {
                 for: log.exercise.name, userID: accountID
             )
         }
+        log.sharedOccurrenceID = sharedOccurrenceID
         workout.exercises.append(log)
         activeWorkout = workout
 
@@ -6151,6 +6197,11 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     func moveToNextExercise(at date: Date = Date()) {
+        if isFollowingSharedOrder {
+            guard currentExerciseAllSetsCompleted, let next = nextSharedExercise else { return }
+            _ = selectExerciseForNow(next.id)
+            return
+        }
         // Invalid Next commands cannot zero an active rest period. Validate
         // against the authoritative workout before changing any timer.
         guard !isManuallyPaused, currentExerciseAllSetsCompleted, hasNextExercise else { return }

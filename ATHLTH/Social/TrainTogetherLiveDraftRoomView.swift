@@ -479,6 +479,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     var fallbackWorkout: PlannedSession? = nil
     var initiallyShowsChat = false
     var initiallyShowsApprovals = false
+    var initiallyShowsWorkout = false
     var onOpenReady: (() -> Void)? = nil
     var onStartSolo: ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
     var onResumeWorkout: (() -> Void)? = nil
@@ -604,6 +605,11 @@ struct TrainTogetherLiveDraftRoomView: View {
                         lobbyOverview(workout, draft: draft)
                         if isOwner || partnerAccepted(draft) {
                             SharedWorkoutDetailConsentCard(sourceID: sourceWorkoutID, userID: session.profile.userID)
+                        }
+                        if partnerAccepted(draft), matchingSession?.coordinatedStartAt == nil,
+                           draft.cancelledAt == nil {
+                            SharedWorkoutActionPanel(context: .init(sourceID: sourceWorkoutID, sessionID: nil,
+                                userID: session.profile.userID, partnerID: otherID(draft), partnerName: name(otherID(draft))))
                         }
                         if matchingSession?.resolvedWorkoutPhase != .completed {
                             Label(tr("Only recorded duration, distance and exercise count are shared with accepted participants in the recap. Heart rate and routes are not included in the result.",
@@ -877,6 +883,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             social.clearMinimizedPlannedLobby(sourceID: sourceWorkoutID)
             if initiallyShowsChat { selectedTab = .chat }
             else if initiallyShowsApprovals { selectedTab = .approvals }
+            else if initiallyShowsWorkout { selectedTab = .workout }
             await live.watch(sourceWorkoutID)
         }
         .task(id: live.draft?.id) {

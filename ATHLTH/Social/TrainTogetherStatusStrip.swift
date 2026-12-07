@@ -23,6 +23,7 @@ struct TrainTogetherStatusStrip: View {
     @EnvironmentObject private var social: SocialStore
     @StateObject private var companion = SocialWorkoutCompanionStore()
     @State private var showingCompanion = false
+    @State private var showingCollaboration = false
     @State private var showingChat = false
     @State private var sharedSourceID: UUID?
     @State private var chatLookupComplete = false
@@ -73,6 +74,9 @@ struct TrainTogetherStatusStrip: View {
                     Label(tr("Training together", "Trener sammen"), systemImage: "person.2.fill")
                         .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTheme.accentDeep)
                     Spacer()
+                    Button { showingCollaboration = true } label: {
+                        Image(systemName: "link.circle").font(.title3)
+                    }.buttonStyle(.plain).accessibilityLabel(tr("Collaborate", "Samarbeid"))
                     Button { showingCompanion = true } label: {
                         Label(tr("Overview", "Oversikt"), systemImage: "list.bullet.rectangle")
                             .font(.caption.weight(.medium))
@@ -164,10 +168,28 @@ struct TrainTogetherStatusStrip: View {
                     do { try await Task.sleep(for: .seconds(3)) } catch { break }
                 }
             }
+            .sheet(isPresented: $showingCollaboration) {
+                NavigationStack {
+                    ScrollView {
+                        if let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID) {
+                            SharedWorkoutActionPanel(context: context)
+                                .padding(16)
+                        }
+                    }
+                    .background(ATHLTHTrainTogetherDesign.canvas)
+                    .navigationTitle(tr("Collaborate", "Samarbeid"))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(tr("Close", "Lukk")) { showingCollaboration = false }
+                        }
+                    }
+                }.presentationDetents([.large]).presentationDragIndicator(.visible)
+            }
             .sheet(isPresented: $showingCompanion) {
                 if let source = sharedSourceID {
                     NavigationStack {
-                        TrainTogetherLiveDraftRoomView(sourceWorkoutID: source, showsClose: true)
+                        TrainTogetherLiveDraftRoomView(sourceWorkoutID: source, initiallyShowsWorkout: true, showsClose: true)
                     }
                     .presentationDetents([.large]).presentationDragIndicator(.visible)
                 } else {
@@ -1901,10 +1923,15 @@ struct SharedWorkoutDetailConsentCard: View {
 struct SharedWorkoutExerciseOverview: View {
     let states: [SocialWorkoutLiveStateRecord]
     let viewerID: UUID
+    private struct Entry: Identifiable {
+        let state: SocialWorkoutLiveStateRecord
+        let exercise: SocialWorkoutLiveExerciseSnapshot
+        var id: UUID { state.userID }
+    }
     private struct Row: Identifiable {
         let id: String
         let name: String
-        var entries: [(SocialWorkoutLiveStateRecord, SocialWorkoutLiveExerciseSnapshot)]
+        var entries: [Entry]
     }
     private var rows: [Row] {
         var result: [Row] = []
@@ -1913,9 +1940,11 @@ struct SharedWorkoutExerciseOverview: View {
                 let key = exercise.occurrenceID?.uuidString ?? state.userID.uuidString + ":" +
                     (exercise.localExerciseID?.uuidString ?? String(exercise.exerciseIndex))
                 if let index = result.firstIndex(where: { $0.id == key }) {
-                    result[index].entries.append((state, exercise))
+                    if !result[index].entries.contains(where: { $0.id == state.userID }) {
+                        result[index].entries.append(Entry(state: state, exercise: exercise))
+                    }
                 } else {
-                    result.append(Row(id: key, name: exercise.name, entries: [(state, exercise)]))
+                    result.append(Row(id: key, name: exercise.name, entries: [Entry(state: state, exercise: exercise)]))
                 }
             }
         }
@@ -1931,8 +1960,8 @@ struct SharedWorkoutExerciseOverview: View {
                 ForEach(rows) { row in
                     VStack(alignment: .leading, spacing: 9) {
                         Text(row.name).font(.subheadline.weight(.semibold))
-                        ForEach(row.entries, id: \.0.userID) { entry in
-                            let state = entry.0, exercise = entry.1
+                        ForEach(row.entries) { entry in
+                            let state = entry.state, exercise = entry.exercise
                             let stale = Date().timeIntervalSince(state.updatedAt) > 20
                             DisclosureGroup {
                                 ForEach(exercise.sets, id: \.number) { set in
@@ -1977,6 +2006,459 @@ struct SharedWorkoutExerciseOverview: View {
                     if row.id != rows.last?.id { Divider() }
                 }
             }
+        }
+    }
+}
+
+
+struct SharedWorkoutActionContext: Equatable {
+    let sourceID: UUID
+    let sessionID: UUID?
+    let userID: UUID
+    let partnerID: UUID
+    let partnerName: String
+
+    @MainActor static func current(social: SocialStore, sessionID: UUID) -> Self? {
+        guard let user = social.currentUserID,
+              let room = social.workoutSessions.first(where: { $0.id == sessionID }),
+              room.status == .active else { return nil }
+        let members = social.workoutParticipants.filter {
+            $0.sessionID == sessionID && ($0.state == .creator || $0.state == .accepted)
+        }
+        guard members.count == 2, members.contains(where: { $0.userID == user }),
+              let partner = members.first(where: { $0.userID != user }) else { return nil }
+        return Self(sourceID: room.invitePayload?.workout.id ?? sessionID, sessionID: sessionID,
+                    userID: user, partnerID: partner.userID, partnerName: partner.displayNameSnapshot)
+    }
+}
+
+struct SharedWorkoutActionPayload: Codable, Equatable {
+    var title: String
+    var order: [UUID]? = nil
+    var exerciseID: UUID? = nil
+    var sets: Int? = nil
+    var reps: Int? = nil
+    var targetKind: StrengthExerciseTargetKind? = nil
+    var duration: Int? = nil
+    var rest: Int? = nil
+    var warmUpSets: Int? = nil
+    var openEnded: Bool? = nil
+    var metric: String? = nil
+    var target: Double? = nil
+}
+
+struct SharedWorkoutAction: Codable, Equatable, Identifiable {
+    let id: UUID
+    let sourceID: UUID
+    let sessionID: UUID?
+    let senderID: UUID
+    let recipientID: UUID
+    let kind: String
+    let payload: SharedWorkoutActionPayload
+    let status: String
+    enum CodingKeys: String, CodingKey {
+        case id, kind, payload, status
+        case sourceID = "source_id", sessionID = "session_id", senderID = "sender_id", recipientID = "recipient_id"
+    }
+    var isOrder: Bool { kind == "sync" || kind == "station" }
+}
+
+@MainActor
+enum SharedWorkoutActionAPI {
+    private static var client: SupabaseClient { SupabaseEnvironment.client }
+
+    static func load(_ context: SharedWorkoutActionContext) async throws -> [SharedWorkoutAction] {
+        guard client.auth.currentUser?.id == context.userID else { throw CancellationError() }
+        let rows: [SharedWorkoutAction] = try await client.from("shared_workout_actions")
+            .select().eq("source_id", value: context.sourceID)
+            .order("created_at", ascending: false).limit(100).execute().value
+        guard !Task.isCancelled, client.auth.currentUser?.id == context.userID else { throw CancellationError() }
+        return rows.filter { $0.sessionID == context.sessionID || ($0.sessionID == nil && $0.kind == "competition") }
+    }
+
+    static func propose(_ context: SharedWorkoutActionContext, kind: String, payload: SharedWorkoutActionPayload,
+                        id: UUID = UUID()) async throws -> SharedWorkoutAction {
+        guard client.auth.currentUser?.id == context.userID else { throw CancellationError() }
+        let action = SharedWorkoutAction(id: id, sourceID: context.sourceID, sessionID: context.sessionID,
+            senderID: context.userID, recipientID: context.partnerID, kind: kind, payload: payload, status: "pending")
+        do {
+            try await client.from("shared_workout_actions").insert(action).execute()
+        } catch {
+            // Network retries keep the same request identity.
+            let existing = try await load(context)
+            guard existing.contains(where: { $0.id == id && $0.senderID == context.userID &&
+                $0.kind == kind && $0.payload == payload }) else { throw error }
+        }
+        guard !Task.isCancelled, client.auth.currentUser?.id == context.userID else { throw CancellationError() }
+        return action
+    }
+
+    static func respond(_ context: SharedWorkoutActionContext, action: SharedWorkoutAction, status: String) async throws {
+        guard client.auth.currentUser?.id == context.userID, action.sourceID == context.sourceID else { throw CancellationError() }
+        try await client.from("shared_workout_actions").update(["status": status])
+            .eq("id", value: action.id).eq("status", value: action.status).execute()
+        let latest = try await load(context)
+        guard latest.contains(where: { $0.id == action.id && $0.status == status }) else {
+            throw NSError(domain: "ATHLTH.SharedWorkout", code: 409,
+                userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(english: "The request changed. Refresh and try again.", norwegian: "Forespørselen er endret. Oppdater og prøv igjen.")])
+        }
+    }
+}
+
+// All mutations of the recorder still go through StrengthWorkoutStore.
+struct SharedWorkoutActionPanel: View {
+    @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    @EnvironmentObject private var social: SocialStore
+    @Environment(\.scenePhase) private var scenePhase
+    let context: SharedWorkoutActionContext
+    @State private var actions: [SharedWorkoutAction] = []
+    @State private var companion = SocialWorkoutCompanionStore()
+    @State private var working = false
+    @State private var error: String?
+    @State private var loaded = false
+    @State private var showingExercisePicker = false
+    @State private var pickedExercise: ExerciseLibraryEntry?
+    @State private var exerciseSets = 3
+    @State private var exerciseReps = 10
+    @State private var showingCompetition = false
+    @State private var competitionTitle = ""
+    @State private var competitionMetric = "reps"
+    @State private var competitionTarget = 10.0
+
+    private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+    private var ownWorkout: StrengthWorkoutLog? {
+        guard let id = context.sessionID, social.recordingWorkoutSessionID == id else { return nil }
+        return strength.activeWorkout
+    }
+    private var orderAction: SharedWorkoutAction? { actions.first { $0.isOrder && ["pending","accepted"].contains($0.status) } }
+    private var commonOrder: [UUID] {
+        guard let workout = ownWorkout, workout.captureDevice == .iPhone else { return [] }
+        let partner = companion.liveStates.first { $0.userID == context.partnerID && $0.sessionID == context.sessionID }
+        guard let partner, Date().timeIntervalSince(partner.updatedAt) <= 20 else { return [] }
+        let remaining = Set((partner.payload.exercises ?? []).filter { exercise in
+            exercise.sets.contains { !$0.completed }
+        }.compactMap(\.occurrenceID))
+        return workout.exercises.filter {
+            !$0.isCompleted && $0.groupID == nil && $0.isEmbeddedRunningInterval != true &&
+            $0.sets.allSatisfy { $0.resolvedTargetKind == .reps }
+        }.compactMap(\.sharedOccurrenceID).filter { remaining.contains($0) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if ownWorkout != nil {
+                ATHLTHTrainTogetherSurface {
+                    Label(tr("Training mode", "Gjennomføring"), systemImage: "link").font(.headline)
+                    if let action = orderAction {
+                        actionRow(action)
+                        if action.status == "accepted" && strength.isFollowingSharedOrder {
+                            if let next = strength.nextSharedExercise {
+                                Text(tr("Next shared exercise: ", "Neste fellesøvelse: ") + next.exercise.displayName)
+                                    .font(.subheadline)
+                                Button(tr("Go to shared exercise", "Gå til fellesøvelse")) {
+                                    if !strength.selectExerciseForNow(next.id) {
+                                        error = tr("Finish the current set before switching.", "Fullfør gjeldende sett før du bytter.")
+                                    }
+                                }.buttonStyle(.bordered)
+                            } else {
+                                Text(tr("Your shared exercises are done. End synchronization to continue freely.", "Dine fellesøvelser er ferdige. Avslutt synkronisering for å fortsette fritt."))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    } else {
+                        Label(tr("Free training", "Fri gjennomføring"), systemImage: "shuffle").font(.subheadline.weight(.medium))
+                        Text(tr("Keep your own weights, reps and rest. Both must accept a shared order.",
+                                "Behold egne vekter, repetisjoner og pauser. Begge må godta felles rekkefølge."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button {
+                            let order = commonOrder
+                            Task { await propose("sync", .init(title: tr("Follow workout together", "Følg økten sammen"), order: order)) }
+                        } label: {
+                            Label(tr("Follow workout together", "Følg økten sammen"), systemImage: "link")
+                                .frame(maxWidth: .infinity)
+                        }.buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
+                            .disabled(!loaded || working || commonOrder.isEmpty)
+                        Menu {
+                            ForEach(commonOrder, id: \.self) { id in
+                                if let exercise = ownWorkout?.exercises.first(where: { $0.sharedOccurrenceID == id }) {
+                                    Button(exercise.exercise.displayName) {
+                                        Task { await propose("station", .init(title: exercise.exercise.displayName, order: [id])) }
+                                    }
+                                }
+                            }
+                        } label: { Label(tr("Do one exercise together", "Ta én øvelse sammen"), systemImage: "arrow.left.arrow.right") }
+                            .disabled(!loaded || working || commonOrder.isEmpty)
+                        if commonOrder.isEmpty {
+                            Text(tr("Shared order requires fresh partner progress and matching unfinished repetition-based exercises on iPhone.",
+                                    "Felles rekkefølge krever fersk partnerfremdrift og felles uferdige repetisjonsøvelser på iPhone."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                ATHLTHTrainTogetherSurface {
+                    Label(tr("Exercise suggestions", "Øvelsesforslag"), systemImage: "plus.circle").font(.headline)
+                    Button { showingExercisePicker = true } label: {
+                        Label(tr("Suggest an exercise", "Foreslå øvelse"), systemImage: "person.2.badge.plus")
+                    }.buttonStyle(.bordered).disabled(!loaded || working)
+                    ForEach(actions.filter { $0.kind == "exercise" && ["pending","accepted"].contains($0.status) }) { action in
+                        actionRow(action)
+                        if action.status == "accepted" || action.senderID == context.userID {
+                            if ownWorkout?.exercises.contains(where: { $0.sharedOccurrenceID == action.id }) != true {
+                                Button(tr("Add to my workout", "Legg til i min økt")) { applyExercise(action) }
+                                    .buttonStyle(.bordered).disabled(working)
+                            }
+                        }
+                    }
+                }
+            }
+            ATHLTHTrainTogetherSurface {
+                Label(tr("Mini competitions", "Minikonkurranser"), systemImage: "trophy").font(.headline)
+                Text(tr("Optional friendly challenges, separate from workout recording.", "Frivillige vennskapelige utfordringer, uten et ekstra treningsopptak."))
+                    .font(.caption).foregroundStyle(.secondary)
+                Button { showingCompetition = true } label: {
+                    Label(tr("Suggest competition", "Foreslå konkurranse"), systemImage: "plus")
+                }.buttonStyle(.bordered).disabled(!loaded || working)
+                ForEach(actions.filter { $0.kind == "competition" && ["pending","accepted"].contains($0.status) }) { action in
+                    actionRow(action)
+                    if action.status == "accepted" {
+                        SharedWorkoutMiniScoreCard(action: action, userID: context.userID, mayReport: ownWorkout != nil || context.sessionID != nil)
+                    }
+                }
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
+            if !loaded && error == nil { ProgressView() }
+        }
+        .task(id: context.sourceID.uuidString + (context.sessionID?.uuidString ?? "")) {
+            while !Task.isCancelled {
+                if scenePhase == .active { await refresh() }
+                do { try await Task.sleep(for: .seconds(4)) } catch { break }
+            }
+        }
+        .sheet(isPresented: $showingExercisePicker) {
+            NavigationStack {
+                ExerciseLibraryView(selectionTitle: tr("Suggest exercise", "Foreslå øvelse")) { entry in
+                    pickedExercise = entry
+                    showingExercisePicker = false
+                }
+            }
+        }
+        .sheet(item: $pickedExercise) { entry in
+            FreestyleExercisePrescriptionView(entry: entry) { sets, reps, kind, duration, _, _, _, rest, warm, open in
+                Task {
+                    let payload = SharedWorkoutActionPayload(title: entry.name, exerciseID: entry.exercise.id,
+                        sets: sets, reps: reps, targetKind: kind, duration: duration, rest: rest, warmUpSets: warm, openEnded: open)
+                    if let action = await propose("exercise", payload) { applyExercise(action) }
+                }
+                pickedExercise = nil
+            }
+        }
+        .sheet(isPresented: $showingCompetition) {
+            NavigationStack {
+                Form {
+                    TextField(tr("Exercise or challenge", "Øvelse eller utfordring"), text: $competitionTitle)
+                    Picker(tr("Score", "Resultat"), selection: $competitionMetric) {
+                        Text(tr("Most repetitions", "Flest repetisjoner")).tag("reps")
+                        Text(tr("Longest hold (s)", "Lengst hold (sek)")).tag("time")
+                        Text(tr("Heaviest lift (kg)", "Tyngste løft (kg)")).tag("weight")
+                        Text(tr("Volume (kg)", "Volum (kg)")).tag("volume")
+                        Text(tr("Distance (m)", "Distanse (m)")).tag("distance")
+                        Text(tr("Closest to target", "Nærmest målet")).tag("precision")
+                        Text(tr("Shared target", "Felles mål")).tag("cooperative")
+                    }
+                    if ["precision","cooperative"].contains(competitionMetric) {
+                        TextField(tr("Target", "Mål"), value: $competitionTarget, format: .number).keyboardType(.decimalPad)
+                    }
+                    Text(tr("Both participants agree before competing. Use recorded or manually confirmed results; do not interrupt a normal set.",
+                            "Begge godkjenner før konkurransen. Bruk registrerte eller manuelt bekreftede resultater; ikke avbryt et vanlig sett."))
+                        .font(.caption)
+                }
+                .navigationTitle(tr("Mini competition", "Minikonkurranse"))
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel", "Avbryt")) { showingCompetition = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(tr("Send", "Send")) {
+                            let title = competitionTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                            Task {
+                                let result = await propose("competition", .init(title: title, metric: competitionMetric,
+                                    target: ["precision","cooperative"].contains(competitionMetric) ? competitionTarget : nil))
+                                if result != nil { showingCompetition = false; competitionTitle = "" }
+                            }
+                        }.disabled(working || competitionTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+        }
+    }
+
+    private func actionRow(_ action: SharedWorkoutAction) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(action.payload.title).font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(action.status == "accepted" ? tr("Accepted", "Godkjent") : tr("Pending", "Venter"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if action.status == "pending" && action.recipientID == context.userID {
+                HStack {
+                    Button(tr("Accept", "Godta")) { Task { await respond(action, status: "accepted") } }
+                        .buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
+                    Button(tr("Decline", "Avslå")) { Task { await respond(action, status: "declined") } }.buttonStyle(.bordered)
+                }.disabled(working)
+            } else if action.status == "pending" || action.isOrder {
+                Button(action.status == "accepted" ? tr("Return to free training", "Gå tilbake til fri gjennomføring")
+                       : tr("Withdraw request", "Trekk forespørsel"), role: .cancel) {
+                    Task { await respond(action, status: "cancelled") }
+                }.buttonStyle(.bordered).disabled(working)
+            }
+        }
+    }
+
+    @MainActor private func refresh() async {
+        do {
+            let rows = try await SharedWorkoutActionAPI.load(context)
+            if !Task.isCancelled {
+                actions = rows
+                loaded = true
+                if let id = context.sessionID { await companion.refresh(sessionID: id, includeChat: false) }
+            }
+        } catch is CancellationError { } catch { self.error = tr("Collaboration is temporarily unavailable.", "Samarbeid er midlertidig utilgjengelig.") }
+    }
+
+    @discardableResult @MainActor private func propose(_ kind: String, _ payload: SharedWorkoutActionPayload) async -> SharedWorkoutAction? {
+        guard !working else { return nil }
+        working = true
+        defer { working = false }
+        do {
+            let action = try await SharedWorkoutActionAPI.propose(context, kind: kind, payload: payload)
+            error = nil
+            await refresh()
+            return action
+        } catch { self.error = error.localizedDescription; return nil }
+    }
+
+    @MainActor private func respond(_ action: SharedWorkoutAction, status: String) async {
+        guard !working else { return }
+        if action.isOrder && status == "accepted" {
+            guard let order = action.payload.order, !order.isEmpty, Set(order).isSubset(of: Set(commonOrder)) else {
+                error = tr("The shared exercises have changed. Ask for a new order.", "Fellesøvelsene er endret. Be om ny rekkefølge.")
+                return
+            }
+        }
+        working = true
+        defer { working = false }
+        do {
+            try await SharedWorkoutActionAPI.respond(context, action: action, status: status)
+            if action.isOrder && status == "cancelled" { strength.clearSharedExecutionOrder() }
+            if action.kind == "exercise" && status == "accepted" { applyExercise(action) }
+            error = nil
+            await refresh()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    @MainActor private func applyExercise(_ action: SharedWorkoutAction) {
+        guard let workout = ownWorkout, workout.id == strength.activeWorkout?.id,
+              let id = action.payload.exerciseID, let entry = exerciseLibrary.entry(withID: id),
+              !strength.isManuallyPaused else {
+            error = tr("Exercise unavailable or workout paused. You can retry.", "Øvelsen er utilgjengelig eller økten er pauset. Du kan prøve igjen.")
+            return
+        }
+        strength.appendExercise(entry.exercise, sets: min(max(action.payload.sets ?? 3,1),50),
+            reps: action.payload.reps, targetKind: action.payload.targetKind,
+            targetDurationSeconds: action.payload.duration, restSeconds: action.payload.rest,
+            warmUpSets: action.payload.warmUpSets ?? 0, openEndedTime: action.payload.openEnded ?? false,
+            queuedWatchRequestID: action.id, sharedOccurrenceID: action.id)
+        if strength.activeWorkout?.exercises.contains(where: { $0.sharedOccurrenceID == action.id }) != true {
+            error = tr("Could not add the exercise. Try again.", "Kunne ikke legge til øvelsen. Prøv igjen.")
+        }
+    }
+}
+
+
+struct SharedWorkoutMiniScore: Codable, Equatable, Identifiable {
+    let actionID: UUID
+    let userID: UUID
+    let value: Double
+    var id: UUID { userID }
+    enum CodingKeys: String, CodingKey { case actionID = "action_id", userID = "user_id", value }
+}
+
+struct SharedWorkoutMiniScoreCard: View {
+    let action: SharedWorkoutAction
+    let userID: UUID
+    let mayReport: Bool
+    @State private var rows: [SharedWorkoutMiniScore] = []
+    @State private var raw = ""
+    @State private var saving = false
+    @State private var error: String?
+    private var client: SupabaseClient { SupabaseEnvironment.client }
+    private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+    private var own: SharedWorkoutMiniScore? { rows.first { $0.userID == userID } }
+    private var other: SharedWorkoutMiniScore? { rows.first { $0.userID != userID } }
+    private var value: Double? {
+        let number = Double(raw.replacingOccurrences(of: ",", with: "."))
+        guard let number, number.isFinite, (0...1_000_000).contains(number),
+              action.payload.metric != "reps" || number.rounded() == number else { return nil }
+        return number
+    }
+    private var outcome: String? {
+        guard let own, let other else { return nil }
+        let metric = action.payload.metric
+        if metric == "cooperative", let target = action.payload.target {
+            return own.value + other.value >= target ? tr("Shared target reached!", "Felles mål nådd!") : tr("Shared target not reached", "Felles mål ikke nådd")
+        }
+        let lhs = metric == "precision" ? -abs(own.value - (action.payload.target ?? 0)) : own.value
+        let rhs = metric == "precision" ? -abs(other.value - (action.payload.target ?? 0)) : other.value
+        return lhs == rhs ? tr("Draw", "Uavgjort") : lhs > rhs ? tr("You won", "Du vant") : tr("Partner won", "Partneren vant")
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tr("Manually confirmed results", "Manuelt bekreftede resultater")).font(.caption).foregroundStyle(.secondary)
+            if let own, let other, let outcome {
+                HStack {
+                    VStack { Text(tr("You", "Deg")).font(.caption); Text(own.value.formatted()).font(.title3.bold()) }
+                    Spacer()
+                    VStack { Text(tr("Partner", "Partner")).font(.caption); Text(other.value.formatted()).font(.title3.bold()) }
+                }
+                Label(outcome, systemImage: "trophy.fill").foregroundStyle(ATHLTHTrainTogetherDesign.accent).font(.subheadline.weight(.semibold))
+            } else if let own {
+                Text(tr("Your result: ", "Ditt resultat: ") + own.value.formatted()).font(.subheadline)
+                Text(tr("Waiting for the other result.", "Venter på den andres resultat.")).font(.caption).foregroundStyle(.secondary)
+            } else if mayReport {
+                HStack {
+                    TextField(tr("Your result", "Ditt resultat"), text: $raw).keyboardType(.decimalPad)
+                    Button(tr("Submit", "Registrer")) { Task { await submit() } }.buttonStyle(.bordered)
+                        .disabled(value == nil || saving)
+                }
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
+        }
+        .task(id: action.id) {
+            while !Task.isCancelled {
+                await refresh()
+                do { try await Task.sleep(for: .seconds(6)) } catch { break }
+            }
+        }
+    }
+    @MainActor private func refresh() async {
+        guard client.auth.currentUser?.id == userID else { return }
+        do {
+            let result: [SharedWorkoutMiniScore] = try await client.from("shared_workout_mini_scores")
+                .select().eq("action_id", value: action.id).execute().value
+            if !Task.isCancelled, client.auth.currentUser?.id == userID { rows = result }
+        } catch { }
+    }
+    @MainActor private func submit() async {
+        guard let value, mayReport, !saving, client.auth.currentUser?.id == userID else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            try await client.from("shared_workout_mini_scores")
+                .insert(SharedWorkoutMiniScore(actionID: action.id, userID: userID, value: value)).execute()
+            await refresh()
+        } catch {
+            await refresh()
+            if own == nil { self.error = error.localizedDescription }
         }
     }
 }
