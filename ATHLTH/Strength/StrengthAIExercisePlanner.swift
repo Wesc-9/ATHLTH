@@ -54,6 +54,9 @@ private struct StrengthAIExerciseCandidate:
     let category: String?
     let difficulty: String?
     let trainingUses: [String]
+    let family: String
+    let compound: Bool
+    let suitability: Int
 }
 
 private struct StrengthAIRecentExercise:
@@ -139,15 +142,66 @@ private final class StrengthAIExerciseService {
         guard request.exerciseCount > 0, eligible.count >= request.exerciseCount else {
             throw StrengthAIExercisePlannerError.invalidResult
         }
-        // Limit prompt size without excluding the requested number of choices.
-        let candidates = Array(eligible.prefix(max(24, request.exerciseCount)))
-        let labels = candidates.map { $0.name + " · " + $0.primaryMuscles.joined(separator: ", ") + " · " + $0.equipment.joined(separator: ", ") + " · " + $0.trainingUses.joined(separator: ", ") }
-        let context = "Goal: " + request.goal + ". Focus: " + (request.focusBodyParts ?? []).joined(separator: ", ") +
+        // Reserve shortlist capacity for each selected muscle group before
+        // the local model sees it; an alphabetical prefix can miss whole groups.
+        let focus = Set((request.focusBodyParts ?? []).map(ExerciseLibraryStore.canonicalMuscleFilter))
+        func coverage(_ candidate: StrengthAIExerciseCandidate) -> Set<String> {
+            Set(candidate.primaryMuscles.map(ExerciseLibraryStore.canonicalMuscleFilter)).intersection(focus)
+        }
+        let limit = max(24, request.exerciseCount)
+        var candidates: [StrengthAIExerciseCandidate] = []
+        var included = Set<UUID>()
+        for group in focus.sorted() {
+            let reservation = max(1, limit / max(1, focus.count))
+            for candidate in eligible.filter({ coverage($0).contains(group) }).prefix(reservation) {
+                if candidates.count < limit, included.insert(candidate.exerciseID).inserted { candidates.append(candidate) }
+            }
+        }
+        for candidate in eligible where candidates.count < limit {
+            if included.insert(candidate.exerciseID).inserted { candidates.append(candidate) }
+        }
+        let labels = candidates.map {
+            $0.name + " · " + $0.primaryMuscles.joined(separator: ", ") + " · " +
+                $0.equipment.joined(separator: ", ") + " · " + $0.trainingUses.joined(separator: ", ") + " · " + $0.family
+        }
+        let context = ATHLTHUniversalCoachPolicy.rankingContext + " Goal: " + request.goal +
+            ". Focus: " + (request.focusBodyParts ?? []).joined(separator: ", ") +
             ". Duration: " + String(request.durationMinutes) + " minutes."
         let ranked = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: labels, context: context)
-        let order = ranked ?? []
-        let used = Set(order)
-        let indices = (order + candidates.indices.filter { !used.contains($0) }).prefix(request.exerciseCount)
+        var valid = Set<Int>()
+        let order = (ranked ?? []).filter { candidates.indices.contains($0) && valid.insert($0).inserted }
+        let rankedIndices = order + candidates.indices.filter { !valid.contains($0) }
+        let priority = rankedIndices.enumerated().map { offset, index in
+            (offset: offset, index: index, score: candidates[index].suitability)
+        }.sorted {
+            $0.score == $1.score ? $0.offset < $1.offset : $0.score > $1.score
+        }.map(\.index)
+        var indices: [Int] = []
+        var uncovered = focus
+        var families = Set<String>()
+        while !uncovered.isEmpty && indices.count < request.exerciseCount {
+            let remaining = priority.filter { !indices.contains($0) }
+            let best = remaining.enumerated().max { lhs, rhs in
+                let l = coverage(candidates[lhs.element]).intersection(uncovered).count
+                let r = coverage(candidates[rhs.element]).intersection(uncovered).count
+                return l == r ? lhs.offset > rhs.offset : l < r
+            }?.element
+            guard let best, !coverage(candidates[best]).intersection(uncovered).isEmpty else { break }
+            indices.append(best)
+            uncovered.subtract(coverage(candidates[best]))
+            families.insert(candidates[best].family)
+        }
+        for index in priority where indices.count < request.exerciseCount {
+            if !indices.contains(index), families.insert(candidates[index].family).inserted { indices.append(index) }
+        }
+        for index in priority where indices.count < request.exerciseCount {
+            if !indices.contains(index) { indices.append(index) }
+        }
+        indices = indices.enumerated().sorted { lhs, rhs in
+            let l = candidates[lhs.element].compound
+            let r = candidates[rhs.element].compound
+            return l == r ? lhs.offset < rhs.offset : l && !r
+        }.map(\.element)
         let reps = request.goal == "strength" ? 6 : request.goal == "endurance" ? 12 : 10
         let sets = request.durationMinutes / max(1, request.exerciseCount) < 7 ? 2 : 3
         let suggestions = indices.map { index in
@@ -208,14 +262,30 @@ struct StrengthAIExercisePlannerView: View {
         Set(existingExercises.compactMap(\.exerciseID))
     }
 
+    private var coachStrengthIntent: ATHLTHUniversalCoachPolicy.StrengthIntent {
+        switch goal {
+        case .strength: return .maximalStrength
+        case .hypertrophy: return .hypertrophy
+        default: return .general
+        }
+    }
+
     private var candidateEntries: [ExerciseLibraryEntry] {
-        let available = StrengthAIExerciseSelectionPolicy.available(
+        let eligible = StrengthAIExerciseSelectionPolicy.available(
             from: exerciseLibrary.selectableExercises,
             excluding: existingIDs,
             source: sourceFilter,
             focuses: Array(focusBodyParts),
-            equipment: equipmentFilter
+            equipment: equipmentFilter,
+            additionalFilter: { ATHLTHUniversalCoachPolicy.suitableTraditionalStrength($0, requestedGoal: "") }
         )
+        let intent = coachStrengthIntent
+        let ranked = eligible.enumerated().map { offset, entry in
+            (offset: offset, entry: entry, score: ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: intent))
+        }
+        let available = ranked.sorted {
+            $0.score == $1.score ? $0.offset < $1.offset : $0.score > $1.score
+        }.map(\.entry)
         // With multiple focus groups, a plain alphabetical prefix can
         // accidentally fill all 80 AI candidates from just one muscle.
         // Reserve equal space for each selected group first, then fill any
@@ -1109,7 +1179,10 @@ struct StrengthAIExercisePlannerView: View {
                             entry.category,
                         difficulty:
                             entry.difficulty,
-                        trainingUses: ExerciseLibraryStore.exerciseUseCases(entry)
+                        trainingUses: ExerciseLibraryStore.exerciseUseCases(entry),
+                        family: ATHLTHUniversalCoachPolicy.strengthFamily(entry),
+                        compound: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry),
+                        suitability: ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: coachStrengthIntent)
                     )
                 }
 
