@@ -28,6 +28,9 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     var showsExerciseArtwork = true
     var setsExpanded = false
     var onToggleSets: (() -> Void)? = nil
+    var onQuickEdit: (() -> Void)? = nil
+    var onReplace: (() -> Void)? = nil
+    var onInfo: (() -> Void)? = nil
 
     @State private var horizontalDrag: CGFloat = 0
     @State private var measuredRowWidth: CGFloat = 320
@@ -367,6 +370,12 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                             Label(ATHLTHLocalization.choose(
                                 english: "Edit step", norwegian: "Rediger deløkt"
                             ), systemImage: "pencil")
+                        }
+                        if let onQuickEdit { Button(action: onQuickEdit) { Label("Hurtigjustering", systemImage: "slider.horizontal.3") } }
+                        if let onReplace { Button(action: onReplace) { Label("Bytt øvelse", systemImage: "arrow.left.arrow.right") } }
+                        if let onInfo { Button(action: onInfo) { Label("Om øvelsen", systemImage: "info.circle") } }
+                        if let exerciseID = block.exerciseID, !isPause {
+                            LibraryFavoriteButton(kind: .exercise, itemID: exerciseID.uuidString, title: displayedStepTitle, subtitle: "", icon: stepSymbol)
                         }
                         if allowsStructuralEditing {
                         if canMoveUp {
