@@ -134,7 +134,7 @@ enum ATHLTHUniversalCoachPolicy {
     static func movementPreferenceBonus(favorite: Bool, familiar: Bool, preference: ExercisePreference, variation: SessionVariation, historyAvailable: Bool) -> Int {
         let favoriteScore = favorite ? (preference == .favorites ? 24 : preference == .balanced ? 8 : 0) : 0
         guard historyAvailable else { return favoriteScore }
-        let familiarity = familiar ? (variation == .progression ? 28 : variation == .varied || preference == .novel ? -10 : 18) : 0
+        let familiarity = familiar ? (preference == .novel || variation == .varied ? -10 : variation == .progression ? 28 : 18) : 0
         return favoriteScore + familiarity
     }
 
@@ -2502,7 +2502,7 @@ final class AIProgramService {
             }
             if composeSingleWorkout, workout.kind == .strength, let effortCeiling {
                 for i in blocks.indices where blocks[i].kind == .exercise {
-                    if let effort = blocks[i].targetEffortRPE { blocks[i].targetEffortRPE = min(effort, effortCeiling) }
+                    blocks[i].targetEffortRPE = min(blocks[i].targetEffortRPE ?? effortCeiling, effortCeiling)
                     blocks[i].targetWeightKilograms = nil
                 }
                 ATHLTHUnifiedWorkout.apply(blocks: blocks, title: workout.title, routeID: workout.routeID,
@@ -3176,7 +3176,9 @@ final class AIProgramService {
         let familiarNames = Set(progressionSignals.filter { $0.completedSessions >= 2 }
             .map { ATHLTHExerciseReferenceResolver.key($0.exercise) })
         let familiarityBonuses = candidateNames.map { names in
-            min(12, names.filter { familiarNames.contains(ATHLTHExerciseReferenceResolver.key($0)) }.count * 4)
+            let count = names.filter { familiarNames.contains(ATHLTHExerciseReferenceResolver.key($0)) }.count
+            if composeSingleWorkout && (singleWorkoutVariation == .varied || singleWorkoutExercisePreference == .novel) { return -min(12, count * 4) }
+            return min(12, count * (composeSingleWorkout && singleWorkoutVariation == .progression ? 6 : 4))
         }
         let daysEN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
         let daysNO = ["Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag", "Lørdag", "Søndag"]
@@ -3217,6 +3219,9 @@ final class AIProgramService {
                             let phasePenalty = phase == .build ? 0 :
                                 (candidateDemand[index] ? 45 : 0) + (composedIDs.contains(workout.id) ? 0 : 12)
                             let initialRecoveryPenalty = recoveryStart && candidateDemand[index] ? 100 : 0
+                            // A demanding preference ranks eligible strength work higher,
+                            // but never overrides recovery or experience safeguards.
+                            let intensityPenalty = composeSingleWorkout && !request.extraRecovery && singleWorkoutIntensity == .demanding && workout.kind == .strength && !candidateDemand[index] ? 8 : 0
                             let aerobic = workout.kind == .running || workout.kind == .walking
                             // Favor Coach-composed cardio in multi-week plans
                             // so the weekly role can be adapted without editing
@@ -3236,7 +3241,7 @@ final class AIProgramService {
                                 sum + min(pair.value, weekVolume[pair.key, default: 0])
                             }
                             let volumePenalty = min(30, directOverlap + secondaryOverlap)
-                            return initialRecoveryPenalty + phasePenalty + adaptivePenalty + volumePenalty + index * 2 + runLoadPenalty[index] - continuity - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
+                            return intensityPenalty + initialRecoveryPenalty + phasePenalty + adaptivePenalty + volumePenalty + index * 2 + runLoadPenalty[index] - continuity - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
