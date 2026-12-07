@@ -307,7 +307,8 @@ extension PhoneWorkout {
               let plan = structuredRunningWorkout, let index = structuredStepIndex else { return nil }
         return SharedWorkoutCardioBoundary.ready(plan: plan, index: index,
             awaitingMain: awaitingMainStart == true,
-            elapsedInStep: max(0, elapsed(at: now) - (structuredStepStartElapsedTime ?? 0)))
+            elapsedInStep: max(0, elapsed(at: now) - (structuredStepStartElapsedTime ?? 0)),
+            distanceInStep: max(0, distanceMeters - (structuredStepStartDistanceMeters ?? 0)))
     }
 
     var currentLiveExerciseTransition: WatchRunningWorkoutStep? {

@@ -481,6 +481,22 @@ struct SocialWorkoutProgressItem: Codable, Hashable, Identifiable {
 
 /// Only a recipe boundary, never personal performance. Equal indices alone
 /// are insufficient when an athlete has edited their own interval recipe.
+struct SharedWorkoutCardioStageIdentity: Codable, Hashable {
+    let title: String
+    let phase: String?
+    let measure: WatchRunningStepMeasure
+    let duration: Double?
+    let distance: Double?
+
+    init(_ step: WatchRunningWorkoutStep) {
+        title = step.title
+        phase = step.phase
+        measure = step.measure
+        duration = step.durationSeconds
+        distance = step.distanceMeters
+    }
+}
+
 struct SharedWorkoutCardioBoundary: Codable, Hashable {
     let fromIndex: Int
     let toIndex: Int
@@ -491,21 +507,34 @@ struct SharedWorkoutCardioBoundary: Codable, Hashable {
     let nextMeasure: WatchRunningStepMeasure
     let nextDuration: Double?
     let nextDistance: Double?
+    // Optional for old live snapshots. Old clients cannot be assumed to
+    // agree on the completed stage merely because the next stage matches.
+    var completedStage: SharedWorkoutCardioStageIdentity? = nil
 
     static func ready(plan: WatchRunningWorkoutTransfer, index: Int, awaitingMain: Bool,
-                      elapsedInStep: Double) -> Self? {
+                      elapsedInStep: Double, distanceInStep: Double = 0) -> Self? {
         guard plan.steps.indices.contains(index), elapsedInStep.isFinite, elapsedInStep >= 0,
+              distanceInStep.isFinite, distanceInStep >= 0,
               plan.steps.count <= 150 else { return nil }
         let current = plan.steps[index]
         let nextIndex = awaitingMain ? index : index + 1
         guard plan.steps.indices.contains(nextIndex) else { return nil }
         if !awaitingMain {
-            guard current.phase != "cooldown", current.measure == .time,
-                  current.manuallyAdvance != true,
-                  let seconds = current.durationSeconds, seconds.isFinite, seconds > 0,
-                  elapsedInStep >= seconds,
-                  (current.phase == "warmup" ? plan.autoStartMainAfterWarmup != true : plan.autoAdvanceTimedSteps == false)
-            else { return nil }
+            guard current.phase != "cooldown", current.manuallyAdvance != true else { return nil }
+            // Distance-based work stages auto-advance in the native engine.
+            // Only a deliberately held warmup can expose a distance boundary.
+            let held = current.phase == "warmup" ? plan.autoStartMainAfterWarmup != true
+                : current.measure == .time && plan.autoAdvanceTimedSteps == false
+            guard held else { return nil }
+            switch current.measure {
+            case .time:
+                guard let target = current.durationSeconds, target.isFinite, target > 0,
+                      elapsedInStep >= target else { return nil }
+            case .distance:
+                guard let target = current.distanceMeters, target.isFinite, target > 0,
+                      distanceInStep >= target else { return nil }
+            case .open: return nil
+            }
         }
         let next = plan.steps[nextIndex]
         guard next.isLiveExerciseTransition != true, next.isLiveExercisePause != true,
@@ -514,7 +543,8 @@ struct SharedWorkoutCardioBoundary: Codable, Hashable {
               next.distanceMeters.map({ $0.isFinite && $0 > 0 }) ?? true else { return nil }
         return .init(fromIndex: index, toIndex: nextIndex, stageCount: plan.steps.count,
                      awaitingMain: awaitingMain, nextTitle: next.title, nextPhase: next.phase,
-                     nextMeasure: next.measure, nextDuration: next.durationSeconds, nextDistance: next.distanceMeters)
+                     nextMeasure: next.measure, nextDuration: next.durationSeconds, nextDistance: next.distanceMeters,
+                     completedStage: SharedWorkoutCardioStageIdentity(plan.steps[awaitingMain && index > 0 ? index - 1 : index]))
     }
 }
 
@@ -2562,7 +2592,7 @@ struct SharedWorkoutActionPanel: View {
         }
         guard let own = fresh.first(where: { $0.userID == context.userID })?.payload.readyCardioBoundary,
               let peer = fresh.first(where: { $0.userID == context.partnerID })?.payload.readyCardioBoundary,
-              own == peer else { return nil }
+              own.completedStage != nil, own == peer else { return nil }
         return own
     }
 
@@ -3089,7 +3119,9 @@ struct SharedWorkoutActionPanel: View {
     }
 
     @MainActor private func respond(_ action: SharedWorkoutAction, status: String) async {
-        guard !working else { return }
+        guard !working, social.currentUserID == context.userID else { return }
+        working = true
+        defer { working = false }
         if action.isClock && status == "accepted", let boundary = action.payload.cardioBoundary {
             if let id = context.sessionID { await companion.refresh(sessionID: id, includeChat: false) }
             guard !Task.isCancelled, social.currentUserID == context.userID,
@@ -3114,10 +3146,13 @@ struct SharedWorkoutActionPanel: View {
         if action.isOrder && status == "cancelled", let workout = ownWorkout {
             strength.leaveSharedExecutionOrder(actionID: action.id, workoutID: workout.id)
         }
-        working = true
-        defer { working = false }
         do {
             try await SharedWorkoutActionAPI.respond(context, action: action, status: status)
+            guard !Task.isCancelled, social.currentUserID == context.userID,
+                  context.sessionID == nil || social.recordingWorkoutSessionID == context.sessionID else {
+                await refresh()
+                return
+            }
             if action.isOrder && status == "accepted", let order = action.payload.order, let workout = ownWorkout {
                 strength.applySharedExecutionOrder(order, workoutID: workout.id)
             }

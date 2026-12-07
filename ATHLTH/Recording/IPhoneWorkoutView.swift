@@ -2514,14 +2514,25 @@ struct IPhoneWorkoutView: View {
                         readyCardioBoundary: workout.sharedCardioBoundary()
                     )
 
-                if scenePhase == .active, let boundary = recorder.active?.sharedCardioBoundary(),
-                   let current = recorder.active, current.id == workout.id {
-                    await followAgreedCardioBoundary(boundary, workoutID: current.id,
-                        sessionID: sessionID, userID: userID)
-                }
                 try? await Task.sleep(
                     for: .seconds(3)
                 )
+            }
+        }
+        // Keep publishing progress while a separate task waits for the agreed
+        // boundary. A countdown must not starve either athlete's live state.
+        .task(id: (social.recordingWorkoutSessionID?.uuidString ?? "") + ":" +
+                  (recorder.active?.id.uuidString ?? "") + ":" +
+                  (social.currentUserID?.uuidString ?? "")) {
+            guard let sessionID = social.recordingWorkoutSessionID,
+                  let userID = social.currentUserID, let workoutID = recorder.active?.id else { return }
+            while !Task.isCancelled, social.recordingWorkoutSessionID == sessionID,
+                  social.currentUserID == userID, recorder.active?.id == workoutID {
+                if scenePhase == .active, let boundary = recorder.active?.sharedCardioBoundary() {
+                    await followAgreedCardioBoundary(boundary, workoutID: workoutID,
+                        sessionID: sessionID, userID: userID)
+                }
+                do { try await Task.sleep(for: .seconds(1)) } catch { break }
             }
         }
         .onAppear {
@@ -3668,8 +3679,9 @@ struct IPhoneWorkoutView: View {
 
     @MainActor private func followAgreedCardioBoundary(_ boundary: SharedWorkoutCardioBoundary,
                                                       workoutID: UUID, sessionID: UUID, userID: UUID) async {
-        guard let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID),
+        guard boundary.completedStage != nil, let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID),
               context.userID == userID, recorder.recordingAccountID == userID,
+              recorder.active?.id == workoutID, recorder.active?.sharedCardioBoundary() == boundary,
               let rows = try? await SharedWorkoutActionAPI.load(context),
               let action = rows.first(where: { $0.isClock && $0.status == "accepted" && $0.payload.cardioBoundary == boundary }),
               let accepted = action.respondedAt, !SharedWorkoutClockExit.contains(action.id, context: context)
@@ -3681,7 +3693,9 @@ struct IPhoneWorkoutView: View {
         // scheduled boundary. A slow or failed request must not jump a stage.
         do {
             if delay > 1 { try await Task.sleep(for: .milliseconds(Int((delay - 1) * 1000))) }
-            guard let latest = try? await SharedWorkoutActionAPI.load(context),
+            guard !Task.isCancelled, scenePhase == .active,
+                  recorder.active?.id == workoutID, recorder.active?.sharedCardioBoundary() == boundary,
+                  let latest = try? await SharedWorkoutActionAPI.load(context),
                   latest.contains(where: { $0.id == action.id && $0.status == "accepted" &&
                       $0.respondedAt == accepted && $0.payload.cardioBoundary == boundary }) else { return }
             let remaining = start.timeIntervalSinceNow
@@ -3690,6 +3704,7 @@ struct IPhoneWorkoutView: View {
         guard !Task.isCancelled, scenePhase == .active,
               social.recordingWorkoutSessionID == sessionID, social.currentUserID == userID,
               recorder.recordingAccountID == userID,
+              SharedWorkoutActionContext.current(social: social, sessionID: sessionID) == context,
               !SharedWorkoutClockExit.contains(action.id, context: context) else { return }
         _ = recorder.advanceSharedCardioBoundary(workoutID: workoutID, boundary: boundary, startsAt: start)
     }
