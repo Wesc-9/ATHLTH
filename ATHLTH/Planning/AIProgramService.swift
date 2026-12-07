@@ -91,9 +91,10 @@ enum ATHLTHUniversalCoachPolicy {
         let muscles = ATHLTHExerciseReferenceResolver.key(primaryMuscles)
         if ["squat", "leg press", "lunge", "split squat", "step up", "knebøy", "utfall"].contains(where: { name.contains($0) }) { return "knee" }
         if ["deadlift", "hip thrust", "glute bridge", "hip hinge", "leg curl", "markløft"].contains(where: { name.contains($0) }) { return "hip" }
-        if ["row", "pulldown", "pull up", "chin up", "nedtrekk"].contains(where: { name.contains($0) }) { return "pull" }
+        // A dead bug with a pulldown is still a core exercise, not a back pull.
+        if ["plank", "crunch", "dead bug", "pallof", "bird dog", "sit up", "situp", "planke"].contains(where: { name.contains($0) }) { return "core" }
+        if ["row", "pulldown", "pull up", "chin up", "nedtrekk", "roing"].contains(where: { name.contains($0) }) { return "pull" }
         if ["press", "push up", "pushup", "chest fly", "armheving"].contains(where: { name.contains($0) }) { return "push" }
-        if ["plank", "crunch", "dead bug", "pallof", "bird dog"].contains(where: { name.contains($0) }) { return "core" }
         if muscles.contains("quadriceps") || muscles.contains("quads") { return "knee" }
         if muscles.contains("hamstring") || muscles.contains("glute") { return "hip" }
         if muscles.contains("back") || muscles.contains("latissimus") { return "pull" }
@@ -104,6 +105,35 @@ enum ATHLTHUniversalCoachPolicy {
 
     static func movementPattern(_ entry: ExerciseLibraryEntry) -> String {
         movementPattern(name: entry.canonicalName, primaryMuscles: entry.exercise.primaryMuscles.joined(separator: " "))
+    }
+
+    /// Controlled resistance exercises are the default for a dedicated
+    /// strength session. An explicitly requested movement can still be used.
+    static func isControlledStrengthMovement(name: String, requestedGoal: String) -> Bool {
+        let key = ATHLTHExerciseReferenceResolver.key(name)
+        guard !key.isEmpty else { return false }
+        let goal = ATHLTHExerciseReferenceResolver.key(requestedGoal)
+        if goal.contains(key) { return true }
+        return !["burpee", "length jump", "broad jump", "box jump", "jump squat",
+                 "jumping lunge", "lengdehopp", "spensthopp", "half moon",
+                 "halfmoon", "halvmåne", "halvmane", "yoga", "warrior pose",
+                 "downward dog", "tree pose", "stretch", "uttøying", "uttoying",
+                 "mobility", "jumping jack", "mountain climber"].contains { key.contains($0) }
+    }
+
+    /// Prefer recognizable, controlled work for each movement family over
+    /// obscure variants. Other compatible library exercises remain eligible.
+    static func singleStrengthPriority(name: String, primaryMuscles: String) -> Int {
+        let key = ATHLTHExerciseReferenceResolver.key(name)
+        let pattern = movementPattern(name: name, primaryMuscles: primaryMuscles)
+        let foundations: [String: [String]] = [
+            "knee": ["squat", "leg press", "split squat", "lunge", "knebøy", "kneb o y", "beinpress", "utfall"],
+            "hip": ["deadlift", "hip thrust", "glute bridge", "leg curl", "markløft", "markloft", "hofteløft"],
+            "push": ["bench press", "chest press", "shoulder press", "push up", "benkpress", "brystpress", "skulderpress", "armheving"],
+            "pull": ["row", "lat pulldown", "pull up", "chin up", "nedtrekk", "roing"],
+            "core": ["plank", "dead bug", "pallof", "crunch", "planke"]
+        ]
+        return foundations[pattern, default: []].contains(where: { key.contains($0) }) ? 1 : 0
     }
 
     /// Prefer coverage of distinct known patterns without inventing exercises.
@@ -1972,6 +2002,9 @@ final class AIProgramService {
                 let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
                 guard !excluded.contains(where: { !$0.isEmpty && name.contains($0) }),
                       acceptsGear(gear), !entry.exercise.primaryMuscles.isEmpty else { return false }
+                if composeSingleWorkout && distributed[.circuit] == nil &&
+                    !ATHLTHUniversalCoachPolicy.isControlledStrengthMovement(
+                        name: entry.canonicalName, requestedGoal: sessionGoal) { return false }
                 // Avoid advanced explosive/unstable movements as generic
                 // prescriptions when training experience is not verified.
                 return !["snatch", "clean and jerk", "muscle up", "handstand", "depth jump", "plyometric"].contains { name.contains($0) }
@@ -2034,7 +2067,9 @@ final class AIProgramService {
                     let name = ATHLTHExerciseReferenceResolver.key(item.canonicalName)
                     let base = movement(item) == "accessory" ? 0 : 12
                     let familiar = recentNames.contains(name) ? 18 : 0
-                    let score = base + familiar + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName])
+                    let foundation = composeSingleWorkout ? 24 * ATHLTHUniversalCoachPolicy.singleStrengthPriority(
+                        name: item.canonicalName, primaryMuscles: muscleText(item)) : 0
+                    let score = base + familiar + foundation + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName])
                     return (item, score)
                 }
                 var ordered = scored.sorted {
@@ -2070,9 +2105,21 @@ final class AIProgramService {
                         options: options, context: ATHLTHUniversalCoachPolicy.rankingContext +
                             "\nRank individual movements for this session; favor target muscles, relevant familiar exercises and complementary movement patterns. Goal: " +
                             trainingGoal + " " + sessionGoal + "\nSelected muscles: " + selectedMuscleGroups.sorted().joined(separator: ", ")) {
-                        let preferred = ranking.map { shortlist[$0] }
+                        let preferred = ranking.filter { shortlist.indices.contains($0) }.map { shortlist[$0] }
                         let ids = Set(preferred.map(\.id))
                         ordered = preferred + ordered.filter { !ids.contains($0.id) }
+                        // A model may reorder within a preference tier, but
+                        // should not displace foundational or explicitly requested work.
+                        ordered = ordered.enumerated().sorted { lhs, rhs in
+                            func priority(_ entry: ExerciseLibraryEntry) -> Int {
+                                let explicit = ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [entry.canonicalName])
+                                return explicit + 12 * ATHLTHUniversalCoachPolicy.singleStrengthPriority(
+                                    name: entry.canonicalName, primaryMuscles: muscleText(entry))
+                            }
+                            let l = priority(lhs.element)
+                            let r = priority(rhs.element)
+                            return l == r ? lhs.offset < rhs.offset : l > r
+                        }.map(\.element)
                     }
                 }
                 // Keep a familiar progression candidate plus a complementary
@@ -2109,7 +2156,11 @@ final class AIProgramService {
                         let matches = ordered.filter { movement($0) == pattern }
                         if !matches.isEmpty { add(matches[min(variant, matches.count - 1)]) }
                     }
-                    for entry in ordered where picked.count < maximumExercises { add(entry) }
+                    // A standalone full-body strength session should not
+                    // fill remaining time with several unrelated core variants.
+                    if !(composeSingleWorkout && profile == .fullBody) {
+                        for entry in ordered where picked.count < maximumExercises { add(entry) }
+                    }
                     guard !picked.isEmpty, (maximumExercises == 1 || picked.count >= 2) else { continue }
                     let exercises = picked.map { entry in
                         let prescription = ATHLTHUniversalCoachPolicy.strengthPrescription(
@@ -2120,7 +2171,17 @@ final class AIProgramService {
                             targetWeightKilograms: nil, targetRPE: request.extraRecovery ? min(6, prescription.rpe) : prescription.rpe, restSeconds: prescription.restSeconds,
                             notes: ATHLTHLocalization.choose(english: "Choose a controlled load. Increase only after comparable completed targets and good technique.", norwegian: "Velg kontrollert belastning. Øk først etter sammenlignbare, gjennomførte mål og god teknikk."))
                     }
-                    let title = profile.title + (variant == 0 ? " · A" : " · B")
+                    let title: String
+                    if explicitMuscles {
+                        let names = ["Legs": "Bein", "Glutes": "Sete", "Chest": "Bryst",
+                                     "Back": "Rygg", "Shoulders": "Skuldre", "Arms": "Armer", "Core": "Kjerne"]
+                        let focusTitle = requestedMuscles.sorted().map { group in
+                            ATHLTHLocalization.choose(english: group, norwegian: names[group] ?? group)
+                        }.joined(separator: " / ")
+                        title = profile.title + " · " + focusTitle + (variant == 0 ? "" : " · 2")
+                    } else {
+                        title = profile.title + (variant == 0 ? " · A" : " · B")
+                    }
                     var workout = PlannedSession(id: UUID(), title: title,
                         kind: .strength, scheduledStart: nil, durationMinutes: minutes,
                         targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
@@ -2653,7 +2714,9 @@ final class AIProgramService {
                 title: ATHLTHLocalization.choose(english: "Week \(week + 1)", norwegian: "Uke \(week + 1)"), days: days.sorted { $0.dayIndex < $1.dayIndex }))
         }
         let draft = AIProgramDraft(title: ATHLTHLocalization.choose(english: "Coach training plan", norwegian: "Treningsplan fra Coach"),
-            summary: ATHLTHLocalization.choose(english: "Library and Coach-composed workouts selected for your goals and time.", norwegian: "Bibliotekøkter og egenkomponerte økter valgt ut fra mål og tid."), weeks: weeks)
+            summary: composeSingleWorkout
+                ? ATHLTHLocalization.choose(english: "Composed from compatible exercises or activities for your selected goals, equipment and time.", norwegian: "Satt sammen av aktuelle øvelser eller aktiviteter ut fra dine valgte mål, utstyr og tid.")
+                : ATHLTHLocalization.choose(english: "Library and Coach-composed workouts selected for your goals and time.", norwegian: "Bibliotekøkter og egenkomponerte økter valgt ut fra mål og tid."), weeks: weeks)
         try await Task.sleep(nanoseconds: 1_000_000)
         let actualModes = draft.weeks.flatMap(\.days).flatMap(\.sessions).compactMap { $0.authoredWorkout }.map(quotaMode)
         let actualCounts = Dictionary(grouping: actualModes, by: { $0 }).mapValues(\.count)
