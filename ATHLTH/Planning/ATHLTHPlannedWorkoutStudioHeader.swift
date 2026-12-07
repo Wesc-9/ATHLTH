@@ -446,7 +446,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         Menu {
             ForEach([RunEnvironment.outdoor, .indoor], id: \.self) { value in
                 Button {
-                    if environment.wrappedValue != .treadmill { environment.wrappedValue = value }
+                    environment.wrappedValue = value
                 } label: {
                     HStack {
                         Label(environmentTitle(value), systemImage: environmentIcon(value))
@@ -455,7 +455,6 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                         }
                     }
                 }
-                .disabled(value == .outdoor && environment.wrappedValue == .treadmill)
             }
         } label: {
             metric(environmentIcon(environment.wrappedValue),
