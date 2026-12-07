@@ -22,7 +22,7 @@ struct ATHLTHTournamentInboxSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        LazyVStack(alignment: .leading, spacing: 7) {
             if !visible.isEmpty {
                 HStack {
                     Image(systemName: "trophy.fill")
@@ -66,8 +66,8 @@ struct ATHLTHTournamentInboxSection: View {
                             .foregroundStyle(ATHLTHTheme.mutedText)
                     }
                     .padding(12)
-                    .background(.regularMaterial,
-                                in: RoundedRectangle(cornerRadius: 17))
+                    .background(Color.white.opacity(0.88),
+                                in: RoundedRectangle(cornerRadius: 13))
                 }
                 .buttonStyle(.plain)
             }
@@ -76,16 +76,13 @@ struct ATHLTHTournamentInboxSection: View {
                 Text(error).font(.caption).foregroundStyle(.secondary)
             }
         }
-        .task(id: session.profile.userID) {
+        .task(id: "\(session.profile.userID)|\(filterKey)") {
+            onVisibleCountChanged(visible.count)
+            guard filterKey == "all" || filterKey == "groups" else { return }
             await reload()
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(30))
-                if !Task.isCancelled { await reload() }
-            }
-        }
-        .task(id: filterKey) {
-            onVisibleCountChanged(visible.count)
-            if filterKey == "all" || filterKey == "groups" {
+                do { try await Task.sleep(for: .seconds(30)) } catch { break }
+                guard !Task.isCancelled else { break }
                 await reload()
             }
         }
