@@ -4,6 +4,38 @@ import XCTest
 @testable import ATHLTH
 
 final class TrainTogetherLiveDraftTests: XCTestCase {
+    func testLegacyLiveSnapshotDecodesWithoutSharedIdentityOrDetails() throws {
+        let json = #"{"name":"Knebøy","exerciseIndex":2,"current":true,"sets":[{"number":1,"completed":true}]}"#
+        let old = try JSONDecoder().decode(SocialWorkoutLiveExerciseSnapshot.self, from: Data(json.utf8))
+        XCTAssertNil(old.occurrenceID)
+        XCTAssertNil(old.localExerciseID)
+        XCTAssertNil(old.sets.first?.weightKilograms)
+        XCTAssertNil(old.sets.first?.setID)
+        XCTAssertEqual(SocialWorkoutProgress.strength([old])?.completed, 1)
+    }
+
+    func testSharedSetSnapshotKeepsStableIdentityAndActualSeparateFromPlan() throws {
+        let occurrence = UUID(), local = UUID(), set = UUID()
+        let snapshot = SocialWorkoutLiveExerciseSnapshot(name: "Knebøy", exerciseIndex: 3, current: true,
+            sets: [.init(number: 1, reps: 9, weightKilograms: 115, completed: true,
+                         setID: set, plannedReps: 10, plannedWeightKilograms: 120)],
+            occurrenceID: occurrence, localExerciseID: local)
+        let decoded = try JSONDecoder().decode(SocialWorkoutLiveExerciseSnapshot.self, from: JSONEncoder().encode(snapshot))
+        XCTAssertEqual(decoded.occurrenceID, occurrence)
+        XCTAssertEqual(decoded.sets.first?.setID, set)
+        XCTAssertEqual(decoded.sets.first?.reps, 9)
+        XCTAssertEqual(decoded.sets.first?.plannedReps, 10)
+    }
+
+    func testSharedActionPayloadContainsNoPersonalWeightTargets() throws {
+        let payload = SharedWorkoutActionPayload(title: "Knebøy", exerciseID: UUID(), sets: 3,
+            reps: 10, targetKind: .reps, rest: 90)
+        let json = try XCTUnwrap(String(data: JSONEncoder().encode(payload), encoding: .utf8))
+        XCTAssertFalse(json.contains("weightKilograms"))
+        XCTAssertFalse(json.contains("plannedWeight"))
+        XCTAssertEqual(try JSONDecoder().decode(SharedWorkoutActionPayload.self, from: Data(json.utf8)), payload)
+    }
+
     @MainActor
     func testRepeatWeeklyKeepsLocalHourAcrossDaylightSavingChange() throws {
         var calendar = Calendar(identifier: .gregorian)

@@ -101,3 +101,19 @@ returns boolean language sql stable security invoker set search_path='' as $allo
 $allow$;
 revoke all on function public.shared_workout_details_allowed(uuid) from public,anon,authenticated;
 grant execute on function public.shared_workout_details_allowed(uuid) to authenticated;
+
+
+-- A block or removal from the room also revokes access to live data.
+create function private.shared_live_state_readable(sid uuid, owner_id uuid)
+returns boolean language sql stable security definer set search_path='' as $read$
+ select auth.uid() is not null and (auth.uid()=owner_id or not private.is_blocked(owner_id))
+ and exists(select 1 from public.social_workout_participants p where p.session_id=sid and p.user_id=auth.uid()
+   and p.state in ('creator','accepted'))
+ and exists(select 1 from public.social_workout_participants p where p.session_id=sid and p.user_id=owner_id
+   and p.state in ('creator','accepted'))
+$read$;
+revoke all on function private.shared_live_state_readable(uuid,uuid) from public,anon,authenticated;
+grant execute on function private.shared_live_state_readable(uuid,uuid) to authenticated;
+drop policy if exists social_workout_live_states_read on public.social_workout_live_states;
+create policy social_workout_live_states_read on public.social_workout_live_states for select to authenticated
+ using(private.shared_live_state_readable(session_id,user_id));

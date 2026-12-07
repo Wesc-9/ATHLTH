@@ -24,6 +24,7 @@ struct TrainTogetherStatusStrip: View {
     @StateObject private var companion = SocialWorkoutCompanionStore()
     @State private var showingCompanion = false
     @State private var showingCollaboration = false
+    @State private var incomingCollaboration = 0
     @State private var showingChat = false
     @State private var sharedSourceID: UUID?
     @State private var chatLookupComplete = false
@@ -75,8 +76,14 @@ struct TrainTogetherStatusStrip: View {
                         .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTheme.accentDeep)
                     Spacer()
                     Button { showingCollaboration = true } label: {
-                        Image(systemName: "link.circle").font(.title3)
-                    }.buttonStyle(.plain).accessibilityLabel(tr("Collaborate", "Samarbeid"))
+                        HStack(spacing: 4) {
+                            Image(systemName: "link.circle").font(.title3)
+                            if incomingCollaboration > 0 {
+                                Text("\(incomingCollaboration)").font(.caption2.bold())
+                                    .padding(4).background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
+                            }
+                        }
+                    }.buttonStyle(.plain).accessibilityLabel(tr("Collaborate", "Samarbeid") + " · \(incomingCollaboration)")
                     Button { showingCompanion = true } label: {
                         Label(tr("Overview", "Oversikt"), systemImage: "list.bullet.rectangle")
                             .font(.caption.weight(.medium))
@@ -146,10 +153,18 @@ struct TrainTogetherStatusStrip: View {
                 sharedSourceID = nil
                 chatLookupComplete = false
                 sharedRoomWithdrawn = false
+                incomingCollaboration = 0
+                var collaborationCycle = 0
                 while !Task.isCancelled {
                     if scenePhase == .active {
                         try? await social.refreshWorkoutLobby(sessionID: sessionID)
                         await companion.refresh(sessionID: sessionID, includeChat: false)
+                        if collaborationCycle.isMultiple(of: 2),
+                           let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID),
+                           let actions = try? await SharedWorkoutActionAPI.load(context), !Task.isCancelled {
+                            incomingCollaboration = actions.filter { $0.recipientID == context.userID && $0.status == "pending" }.count
+                        }
+                        collaborationCycle += 1
                         if !chatLookupComplete,
                            let active = social.workoutSessions.first(where: { $0.id == sessionID }) {
                             if let source = active.invitePayload?.workout.id {
@@ -2168,6 +2183,24 @@ struct SharedWorkoutActionPanel: View {
                     if let action = orderAction {
                         actionRow(action)
                         if action.status == "accepted" && strength.isFollowingSharedOrder {
+                            if action.kind == "station", let occurrence = action.payload.order?.first {
+                                let own = ownWorkout?.exercises.first { $0.sharedOccurrenceID == occurrence }
+                                let partner = companion.liveStates.first { $0.userID == context.partnerID }
+                                if let own, let partner, Date().timeIntervalSince(partner.updatedAt) <= 20,
+                                   let remote = partner.payload.exercises?.first(where: { $0.occurrenceID == occurrence }) {
+                                    let ownDone = own.sets.filter(\.isCompleted).count
+                                    let partnerDone = remote.sets.filter(\.completed).count
+                                    let myTurn = ownDone < partnerDone || (ownDone == partnerDone && action.senderID == context.userID)
+                                    if !own.isCompleted && remote.sets.contains(where: { !$0.completed }) {
+                                        Label(myTurn ? tr("Your turn", "Din tur") : tr("Partner’s turn", "Partnerens tur"),
+                                              systemImage: "arrow.left.arrow.right")
+                                            .font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                                        Text(tr("Suggested turn based on completed sets. Your own recording remains in control.",
+                                                "Anbefalt tur basert på fullførte sett. Du styrer fortsatt eget treningsopptak."))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
                             if let next = strength.nextSharedExercise {
                                 Text(tr("Next shared exercise: ", "Neste fellesøvelse: ") + next.exercise.displayName)
                                     .font(.subheadline)
@@ -2359,10 +2392,16 @@ struct SharedWorkoutActionPanel: View {
                 return
             }
         }
+        if action.isOrder && status == "cancelled", let workout = ownWorkout {
+            strength.leaveSharedExecutionOrder(actionID: action.id, workoutID: workout.id)
+        }
         working = true
         defer { working = false }
         do {
             try await SharedWorkoutActionAPI.respond(context, action: action, status: status)
+            if action.isOrder && status == "accepted", let order = action.payload.order, let workout = ownWorkout {
+                strength.applySharedExecutionOrder(order, workoutID: workout.id)
+            }
             if action.isOrder && status == "cancelled" { strength.clearSharedExecutionOrder() }
             if action.kind == "exercise" && status == "accepted" { applyExercise(action) }
             error = nil

@@ -837,9 +837,16 @@ struct ActiveStrengthWorkoutView: View {
                 // Refresh negotiated execution without ever interrupting a set.
                 if let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID),
                    let actions = try? await SharedWorkoutActionAPI.load(context),
-                   let order = actions.first(where: { $0.isOrder && $0.status == "accepted" })?.payload.order,
-                   workout.captureDevice == .iPhone {
-                    strength.applySharedExecutionOrder(order, workoutID: workout.id)
+                   let action = actions.first(where: { $0.isOrder && $0.status == "accepted" }),
+                   let order = action.payload.order, workout.captureDevice == .iPhone {
+                    if strength.hasLocallyExitedSharedOrder(actionID: action.id, workoutID: workout.id) {
+                        // An offline exit immediately releases this recorder.
+                        // Retry informing the partner without reactivating it.
+                        strength.clearSharedExecutionOrder()
+                        try? await SharedWorkoutActionAPI.respond(context, action: action, status: "cancelled")
+                    } else {
+                        strength.applySharedExecutionOrder(order, workoutID: workout.id)
+                    }
                 } else {
                     strength.clearSharedExecutionOrder()
                 }
@@ -11913,6 +11920,7 @@ private struct StrengthActiveExerciseQueueView: View {
                             if let id = social.recordingWorkoutSessionID,
                                let context = SharedWorkoutActionContext.current(social: social, sessionID: id) {
                                 SharedWorkoutActionPanel(context: context)
+                                    .athlthStablePresentationBoundary()
                                     .listRowBackground(Color.clear)
                                     .listRowSeparator(.hidden)
                             }

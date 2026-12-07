@@ -610,6 +610,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                            draft.cancelledAt == nil {
                             SharedWorkoutActionPanel(context: .init(sourceID: sourceWorkoutID, sessionID: nil,
                                 userID: session.profile.userID, partnerID: otherID(draft), partnerName: name(otherID(draft))))
+                                .athlthStablePresentationBoundary()
                         }
                         if matchingSession?.resolvedWorkoutPhase != .completed {
                             Label(tr("Only recorded duration, distance and exercise count are shared with accepted participants in the recap. Heart rate and routes are not included in the result.",

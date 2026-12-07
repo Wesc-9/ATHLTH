@@ -207,6 +207,16 @@ final class StrengthWorkoutStore: ObservableObject {
     }
     @Published private(set) var sharedExecutionOrder: [UUID] = []
     private var sharedExecutionWorkoutID: UUID?
+    private var locallyExitedSharedOrder: (actionID: UUID, workoutID: UUID)?
+
+    func leaveSharedExecutionOrder(actionID: UUID, workoutID: UUID) {
+        locallyExitedSharedOrder = (actionID, workoutID)
+        clearSharedExecutionOrder()
+    }
+
+    func hasLocallyExitedSharedOrder(actionID: UUID, workoutID: UUID) -> Bool {
+        locallyExitedSharedOrder?.actionID == actionID && locallyExitedSharedOrder?.workoutID == workoutID
+    }
 
     var isFollowingSharedOrder: Bool {
         activeWorkout?.id == sharedExecutionWorkoutID && !sharedExecutionOrder.isEmpty
