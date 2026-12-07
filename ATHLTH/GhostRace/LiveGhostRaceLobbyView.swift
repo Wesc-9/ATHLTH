@@ -19,6 +19,7 @@ private struct LiveGhostStartTrigger: Equatable {
 }
 
 struct LiveGhostRaceLobbyView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -381,15 +382,19 @@ struct LiveGhostRaceLobbyView: View {
 
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: 13) {
-            HStack(spacing: 9) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 9))
+            layout {
                 Label("ATHLTH · LIVE GHOST", systemImage: "figure.run")
                     .font(ATHLTHArenaLightStyle.eyebrow)
                     .tracking(1.7)
                     .foregroundStyle(ATHLTHArenaLightStyle.warmGold)
 
-                Spacer(minLength: 5)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 5) }
 
-                Text(String(format: "%.1f km", challenge.distanceMeters / 1_000))
+                Text(challenge.distanceMeters.isFinite && challenge.distanceMeters > 0
+                     ? (challenge.distanceMeters / 1_000).formatted(.number.precision(.fractionLength(1))) + " km" : "–")
                     .font(.subheadline.weight(.semibold).monospacedDigit())
                     .foregroundStyle(ATHLTHArenaLightStyle.ink)
                     .padding(.horizontal, 11)
@@ -398,8 +403,9 @@ struct LiveGhostRaceLobbyView: View {
             }
 
             Text(challenge.title)
-                .font(ATHLTHArenaLightStyle.editorialTitle(29))
-                .foregroundStyle(ATHLTHArenaLightStyle.ink)
+                .font(.system(.largeTitle, design: .serif))
+                .foregroundStyle(ATHLTHTheme.primaryText)
+                .accessibilityAddTraits(.isHeader)
                 .fixedSize(horizontal: false, vertical: true)
 
             Label(
@@ -436,7 +442,7 @@ struct LiveGhostRaceLobbyView: View {
         }
         .padding(19)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ATHLTHArenaLightStyle.card(22))
+        .athlthPremiumSurface(radius: 22)
     }
 
     private var participantCard: some View {

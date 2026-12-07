@@ -3,6 +3,40 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
+    func testRelativeKilometreSpeedAndInvalidDurations() {
+        XCTAssertEqual(ATHLTHRunningSplitDisplayPolicy.relativeSpeed(duration: 240, fastest: 240), 1)
+        XCTAssertEqual(ATHLTHRunningSplitDisplayPolicy.relativeSpeed(duration: 480, fastest: 240), 0.5)
+        XCTAssertEqual(ATHLTHRunningSplitDisplayPolicy.relativeSpeed(duration: .nan, fastest: 240), 0)
+        XCTAssertEqual(ATHLTHRunningSplitDisplayPolicy.relativeSpeed(duration: 240, fastest: nil), 0)
+    }
+
+    func testSideMenuWidthRejectsInvalidGeometry() {
+        XCTAssertEqual(ATHLTHSideMenuLayoutPolicy.width(for: .infinity), 0)
+        XCTAssertEqual(ATHLTHSideMenuLayoutPolicy.width(for: .nan), 0)
+        XCTAssertEqual(ATHLTHSideMenuLayoutPolicy.width(for: 390), 234, accuracy: 0.01)
+        XCTAssertGreaterThan(ATHLTHSideMenuLayoutPolicy.width(for: 390, accessibilitySize: true), 234)
+    }
+
+    @MainActor
+    func testLobbyMeasuredAndUnknownPositionsFitAccessibleWidths() {
+        let markers = [
+            ATHLTHLobbyTrackMarker(id: UUID(), name: "Første deltaker", profile: nil,
+                accepted: true, fraction: 0.4, metric: "2,4 km", status: "Trener"),
+            ATHLTHLobbyTrackMarker(id: UUID(), name: "Andre deltaker", profile: nil,
+                accepted: true, fraction: nil, metric: nil, status: "Trener")
+        ]
+        for width in [320.0, 390.0, 768.0] {
+            let content = ATHLTHLobbyStatusCard(phase: .training, total: 2, accepted: 2,
+                approved: 2, ready: 2, markers: markers)
+                .environment(\.dynamicTypeSize, .accessibility3)
+            let host = UIHostingController(rootView: content)
+            host.loadViewIfNeeded()
+            let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+            XCTAssertLessThanOrEqual(measured.width, width + 1)
+            XCTAssertGreaterThan(measured.height, 44)
+        }
+    }
+
     @MainActor
     func testWorkoutPreviewEmptyLayoutFitsAccessibilityWidths() {
         for width in [320.0, 390.0, 768.0] {

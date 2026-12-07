@@ -323,6 +323,7 @@ private struct GhostTargetSuggestion: Identifiable {
 }
 
 struct TargetGhostSetupView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss)
     private var dismiss
 
@@ -1148,19 +1149,23 @@ struct TargetGhostSetupView: View {
                     english: "Set your goal. Chase it.",
                     norwegian: "Sett et mål og jag det."
                 ))
-                .font(.system(size: 25, weight: .bold, design: .rounded))
+                .font(ATHLTHTrainDesign.sectionHeading)
                 .foregroundStyle(ATHLTHTheme.primaryText)
+                .accessibilityAddTraits(.isHeader)
 
-                HStack(alignment: .top, spacing: 12) {
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                layout {
                     RouteMapSnapshotThumbnail(route: route, height: 115)
-                        .frame(width: 124, height: 115)
+                        .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 124, height: 115)
                     VStack(alignment: .leading, spacing: 8) {
                         Text(challengeTitle ?? route.title)
                             .font(.subheadline.weight(.semibold))
-                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                             .foregroundStyle(ATHLTHTheme.primaryText)
                         Label(
-                            String(format: "%.1f km", routeGeometryKilometers),
+                            routeGeometryKilometers.formatted(.number.precision(.fractionLength(1))) + " km",
                             systemImage: "figure.run"
                         )
                         if let elevation = route.elevationGainMeters {

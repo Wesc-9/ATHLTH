@@ -384,8 +384,9 @@ struct GhostRaceHubView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     Text("GHOST RACE").font(.caption2.weight(.semibold)).tracking(2)
                     Text(selectedMode.headline)
-                        .font(.system(size: 28, weight: .medium, design: .serif))
+                        .font(.system(.largeTitle, design: .serif))
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
                     Text(selectedMode.introduction)
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.85))
@@ -423,14 +424,10 @@ struct GhostRaceHubView: View {
                 .font(.subheadline.weight(.medium))
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(ATHLTHTheme.featuredText)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(colors: [ATHLTHTrainDesign.bronze, ATHLTHTrainDesign.ink],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 24)
-        )
+        .athlthPremiumSurface(.featured)
         .accessibilityElement(children: .combine)
     }
 
@@ -646,7 +643,7 @@ struct GhostRaceHubView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(ATHLTHTheme.accentDeep)
                 .padding(14)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
+                .athlthPremiumSurface(.compact, radius: 18)
             }
 
         case .target:

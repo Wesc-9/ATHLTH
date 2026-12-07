@@ -1,6 +1,14 @@
 import Charts
 import SwiftUI
 
+enum ATHLTHRunningSplitDisplayPolicy {
+    static func relativeSpeed(duration: Double, fastest: Double?) -> Double {
+        guard duration.isFinite, duration > 0, let fastest,
+              fastest.isFinite, fastest > 0 else { return 0 }
+        return min(1, max(0, fastest / duration))
+    }
+}
+
 /// Small, separately typed summary sections keep the workout-detail view
 /// lightweight on iOS 27, and never invent values for incomplete GPS logs.
 struct ATHLTHRunningResultAnalysisCard: View {
@@ -182,8 +190,8 @@ struct ATHLTHRunningResultAnalysisCard: View {
                                 }
 
                                 GeometryReader { geometry in
-                                    let ratio = split.durationSeconds.isFinite && split.durationSeconds > 0
-                                        ? min(1, max(0, (fastest ?? split.durationSeconds) / split.durationSeconds)) : 0
+                                    let ratio = ATHLTHRunningSplitDisplayPolicy.relativeSpeed(
+                                        duration: split.durationSeconds, fastest: fastest)
                                     Capsule()
                                         .fill(ATHLTHPlanDesign.selectedSurface)
                                         .overlay(alignment: .leading) {

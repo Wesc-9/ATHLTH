@@ -103,7 +103,7 @@ struct ExploreDiscoveryHubView: View {
                     .foregroundStyle(ATHLTHInsightsStyle.accent)
                     .frame(width: 46, height: 46)
                     .background(
-                        ATHLTHTheme.champagneSoft,
+                        ATHLTHTheme.cardWarm,
                         in: RoundedRectangle(
                             cornerRadius: 14,
                             style: .continuous
@@ -111,11 +111,13 @@ struct ExploreDiscoveryHubView: View {
                     )
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("More than a map")
-                        .font(.headline)
+                    Text(ATHLTHLocalization.choose(english: "More than a map", norwegian: "Mer enn et kart"))
+                        .font(ATHLTHTrainDesign.cardTitle)
+                        .accessibilityAddTraits(.isHeader)
 
                     Text(
-                        "Explore connects places with people: routes and events stay on the map, while clubs, challenges and public activity live here."
+                        ATHLTHLocalization.choose(english: "Explore connects places with people: routes and events stay on the map, while clubs, challenges and public activity live here.",
+                            norwegian: "Finn ruter og arrangementer på kartet, og oppdag klubber, konkurranser og offentlig aktivitet her.")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -358,12 +360,12 @@ struct ExploreDiscoveryHubView: View {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHTheme.primaryText)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Text(subtitle)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: 0)
@@ -373,6 +375,8 @@ struct ExploreDiscoveryHubView: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 10)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
 
     private func emptyRow(

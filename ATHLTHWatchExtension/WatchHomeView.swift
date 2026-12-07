@@ -276,13 +276,13 @@ struct WatchHomeView: View {
                             .background(WatchTheme.planSelected, in: Capsule())
                             .accessibilityHidden(true)
                     }
-                }.foregroundStyle(WatchTheme.planAccent)
+                }.foregroundStyle(WatchTheme.metricAccent)
                 Text(title).font(.system(size: 11, weight: .semibold))
                     .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
             }
             .padding(.horizontal, 3)
             .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
+            .background(WatchTheme.card, in: RoundedRectangle(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(WatchTheme.planBorder, lineWidth: 0.7) }
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
@@ -302,11 +302,11 @@ struct WatchHomeView: View {
                               count: Int? = nil) -> some View {
         Button { shortcutPath.append(destination) } label: {
             HStack(spacing: 7) {
-                Image(systemName: icon).foregroundStyle(WatchTheme.planAccent).frame(width: 19)
+                Image(systemName: icon).foregroundStyle(WatchTheme.metricAccent).frame(width: 19)
                 Text(title).lineLimit(2)
                 Spacer(minLength: 0)
                 if let count {
-                    Text(String(count)).font(.caption.weight(.bold)).foregroundStyle(WatchTheme.planAccent)
+                    Text(String(count)).font(.caption.weight(.bold)).foregroundStyle(WatchTheme.metricAccent)
                 }
                 Image(systemName: "chevron.right").font(.caption2)
                     .foregroundStyle(WatchTheme.planSecondary).accessibilityHidden(true)
@@ -334,9 +334,9 @@ struct WatchHomeView: View {
                 Image(systemName: icon).font(.system(size: 18, weight: .semibold))
                 Text(title).font(.system(size: 10, weight: .semibold)).lineLimit(2)
                     .minimumScaleFactor(0.78).multilineTextAlignment(.center)
-            }.foregroundStyle(.black)
+            }.foregroundStyle(WatchTheme.textPrimary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
+                .background(WatchTheme.card, in: RoundedRectangle(cornerRadius: 12))
                 .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(WatchTheme.planBorder, lineWidth: 0.7) }
         }.buttonStyle(.plain)
     }

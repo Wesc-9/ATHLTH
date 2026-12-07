@@ -118,6 +118,7 @@ struct ProductRootTabView: View {
     @EnvironmentObject private var notifications:
         ATHLTHNotificationStore
     @State private var observedAppBadgeCount: Int?
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     @Environment(\.scenePhase)
     private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -315,7 +316,8 @@ struct ProductRootTabView: View {
     }
 
     private var rootTabs: some View {
-        TabView(selection: $selectedTab) {
+        let _ = appearanceTheme
+        return TabView(selection: $selectedTab) {
             ATHLTHHomeView(
                 onSelectTab: { tab in
                     selectedTab = tab
@@ -376,7 +378,7 @@ struct ProductRootTabView: View {
         // Preserve measured Watch intervals before their result queue is
         // acknowledged; recording eligibility is checked by the receiver.
         .modifier(ATHLTHRunningPerformanceReceiver())
-        .toolbarBackground(.ultraThinMaterial, for: .tabBar)
+        .toolbarBackground(ATHLTHTheme.canvasTop, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .toolbarColorScheme(.light, for: .tabBar)
         // TabView is already a complex generic container. Erase its type

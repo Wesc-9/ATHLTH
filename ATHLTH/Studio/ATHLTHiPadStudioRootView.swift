@@ -122,7 +122,7 @@ private struct ATHLTHStudioInboxSidebarButton: View {
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: 11)
-                        .fill(Color.white)
+                        .fill(ATHLTHTheme.primaryAction)
                 }
             }
             .contentShape(Rectangle())
@@ -241,7 +241,7 @@ struct ATHLTHiPadStudioRootView: View {
     @State private var showingPresentation = false
 
     private let resetNavigationOnLaunch: Bool
-    private let canvas = ATHLTHSidebarPalette.canvas
+    private var canvas: Color { ATHLTHSidebarPalette.canvas }
     private var ink: Color { ATHLTHTheme.primaryText }
     private var gold: Color { ATHLTHTheme.premiumGold }
 
@@ -1118,10 +1118,10 @@ struct ATHLTHiPadStudioRootView: View {
                     .frame(width: 24)
                 Text(title)
                     .font(.subheadline.weight(selected ? .semibold : .regular))
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(selected ? ink : ink.opacity(0.78))
+            .foregroundStyle(selected ? ATHLTHTheme.featuredText : ink)
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
             .background {
@@ -1764,7 +1764,7 @@ struct ATHLTHiPadStudioRootView: View {
                 Image(systemName: "chevron.right").foregroundStyle(gold)
             }
             .padding(12)
-            .background(.white, in: RoundedRectangle(cornerRadius: 15))
+            .athlthPremiumSurface(.compact, radius: 15)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

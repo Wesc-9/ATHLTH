@@ -8,7 +8,7 @@ enum ATHLTHSideMenuLayoutPolicy {
         for viewportWidth: CGFloat,
         accessibilitySize: Bool = false
     ) -> CGFloat {
-        guard viewportWidth > 0 else { return 0 }
+        guard viewportWidth.isFinite, viewportWidth > 0 else { return 0 }
         let ratio: CGFloat = accessibilitySize ? 0.78 : 0.60
         let maximum: CGFloat = accessibilitySize ? 350 : 280
         return min(viewportWidth * ratio, maximum)
@@ -71,13 +71,14 @@ enum ATHLTHSideMenuBadgePolicy {
 
 /// One palette for the phone drawer and native iPad Studio sidebar.
 enum ATHLTHSidebarPalette {
-    static let canvas = Color(red: 0.985, green: 0.979, blue: 0.965)
-    static let ink = Color(red: 0.19, green: 0.18, blue: 0.16)
-    static let gold = Color(red: 0.69, green: 0.54, blue: 0.32)
+    static var canvas: Color { ATHLTHTheme.canvasTop }
+    static var ink: Color { ATHLTHTheme.primaryText }
+    static var gold: Color { ATHLTHTheme.planGoldInk }
 }
 
 /// Subtle touch feedback with no permanent colored tiles around each item.
 private struct ATHLTHSideMenuPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(
@@ -86,7 +87,7 @@ private struct ATHLTHSideMenuPressStyle: ButtonStyle {
                         ? ATHLTHTheme.premiumGoldSoft.opacity(0.72)
                         : Color.clear)
             )
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
@@ -107,10 +108,11 @@ struct ATHLTHSideMenuView: View {
     let onSelect: (ATHLTHSideMenuDestination) -> Void
     let onDismiss: () -> Void
 
-    private let menuSurface = ATHLTHSidebarPalette.canvas
-    private let menuInk = ATHLTHSidebarPalette.ink
-    private let menuMuted = ATHLTHTrainDesign.secondary
-    private let menuBronze = ATHLTHSidebarPalette.gold
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+    private var menuSurface: Color { ATHLTHSidebarPalette.canvas }
+    private var menuInk: Color { ATHLTHSidebarPalette.ink }
+    private var menuMuted: Color { ATHLTHTheme.secondaryText }
+    private var menuBronze: Color { ATHLTHSidebarPalette.gold }
 
     private var badges: (inbox: Int, notifications: Int, total: Int) {
         ATHLTHSideMenuBadgePolicy.counts(
@@ -122,6 +124,7 @@ struct ATHLTHSideMenuView: View {
     }
 
     var body: some View {
+        let _ = appearanceTheme
         GeometryReader { geometry in
             VStack(alignment: .leading, spacing: 0) {
                 header
@@ -263,19 +266,19 @@ struct ATHLTHSideMenuView: View {
                 if count > 0 {
                     Text(count > 99 ? "99+" : "\(count)")
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(menuInk)
+                        .foregroundStyle(selected ? ATHLTHTheme.featuredText : menuInk)
                         .padding(.horizontal, 6)
                         .frame(minWidth: 22, minHeight: 22)
-                        .background(menuBronze.opacity(0.14), in: Capsule())
+                        .background(selected ? ATHLTHTheme.featuredText.opacity(0.16) : ATHLTHTheme.surfaceStone, in: Capsule())
                         .accessibilityHidden(true)
                 }
             }
-            .foregroundStyle(selected ? menuInk : menuInk.opacity(0.78))
+            .foregroundStyle(selected ? ATHLTHTheme.featuredText : menuInk)
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 64 : 46, alignment: .leading)
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: 11).fill(.white)
+                    RoundedRectangle(cornerRadius: 11).fill(ATHLTHTheme.primaryAction)
                 }
             }
             .contentShape(Rectangle())
