@@ -304,4 +304,18 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertFalse(P.EndurancePreference.choices(running: false).contains(.threshold))
     }
 
+    func testWeeklyExposureComparisonAndStrengthContinuityAreBounded() {
+        typealias P = ATHLTHUniversalCoachPolicy
+        var evidence = P.AerobicEvidence()
+        for _ in 0..<8 { evidence.record(minutes: 40, distanceMeters: nil) }
+        XCTAssertEqual(P.recordedWeeklyMinutes(evidence), 80)
+        XCTAssertFalse(P.exceedsRecordedWeeklyMinutes(80, evidence: evidence))
+        XCTAssertTrue(P.exceedsRecordedWeeklyMinutes(81, evidence: evidence))
+        XCTAssertFalse(P.exceedsRecordedWeeklyMinutes(200, evidence: nil))
+        let ids = Set((0..<4).map { _ in UUID() })
+        XCTAssertEqual(P.strengthContinuityBonus(previous: ids, candidate: ids, varyWeeks: false), 28)
+        XCTAssertEqual(P.strengthContinuityBonus(previous: ids, candidate: ids, varyWeeks: true), 12)
+        XCTAssertEqual(P.strengthContinuityBonus(previous: ids, candidate: [], varyWeeks: false), 0)
+    }
+
 }

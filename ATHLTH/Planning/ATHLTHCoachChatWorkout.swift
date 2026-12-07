@@ -202,7 +202,9 @@ enum ATHLTHCoachChatWorkoutFactory {
                 let preference = ATHLTHUniversalCoachPolicy.EndurancePreference(rawValue: intake.enduranceGoal ?? "") ?? .automatic
                 let blocks = ATHLTHUniversalCoachPolicy.walkingRecipe(requested: intake.minutes,
                     evidence: aerobicEvidence[mode], preference: preference)
-                ATHLTHUnifiedWorkout.apply(blocks: blocks, title: intake.focus.title, routeID: nil,
+                let title = ATHLTHUniversalCoachPolicy.walkingRecipeTitle(blocks,
+                    purpose: ATHLTHUniversalCoachPolicy.endurancePurpose(preference, evidence: aerobicEvidence[mode]))
+                ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,
                     estimatedMinutes: minutes, to: &workout)
             }
             guard ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: Set(library.map(\.id)),
