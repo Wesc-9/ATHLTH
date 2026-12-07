@@ -81,29 +81,40 @@ struct TrainTogetherStatusStrip: View {
         if let sessionID, let partner, participants.count > 1 {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label(tr("Training together", "Trener sammen"), systemImage: "person.2.fill")
+                    Label(participants.count > 2 ? tr("Group workout", "Gruppeøkt") : tr("Training together", "Trener sammen"), systemImage: "person.2.fill")
                         .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTheme.accentDeep)
                     Spacer()
-                    Button { roomDestination = .collaboration } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "link.circle").font(.title3)
-                            if incomingCollaboration > 0 {
-                                Text("\(incomingCollaboration)").font(.caption2.bold())
-                                    .padding(4).background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
+                    // Pair-only actions must never produce an empty sheet in
+                    // an existing multi-athlete recording.
+                    if participants.count == 2 {
+                        Button { roomDestination = .collaboration } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "link.circle").font(.title3)
+                                if incomingCollaboration > 0 {
+                                    Text("\(incomingCollaboration)").font(.caption2.bold())
+                                        .padding(4).background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
+                                }
                             }
-                        }
-                    }.buttonStyle(.plain).accessibilityLabel(tr("Collaborate", "Samarbeid") + " · \(incomingCollaboration)")
+                        }.buttonStyle(.plain).accessibilityLabel(tr("Collaborate", "Samarbeid") + " · \(incomingCollaboration)")
+                    }
                     Button { roomDestination = .overview } label: {
                         Label(tr("Overview", "Oversikt"), systemImage: "list.bullet.rectangle")
                             .font(.caption.weight(.medium))
                     }.buttonStyle(.plain)
                     Button { roomDestination = .chat } label: {
-                        avatar(partner, size: 34)
-                            .overlay(alignment: .bottomTrailing) {
-                                Image(systemName: "bubble.left.fill").font(.system(size: 9))
-                                    .foregroundStyle(.white).padding(3)
-                                    .background(ATHLTHTheme.accentDeep, in: Circle())
-                            }
+                        if participants.count > 2 {
+                            Image(systemName: "bubble.left.and.bubble.right")
+                                .font(.title3.weight(.medium))
+                                .frame(width: 34, height: 34)
+                                .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
+                        } else {
+                            avatar(partner, size: 34)
+                                .overlay(alignment: .bottomTrailing) {
+                                    Image(systemName: "bubble.left.fill").font(.system(size: 9))
+                                        .foregroundStyle(.white).padding(3)
+                                        .background(ATHLTHTheme.accentDeep, in: Circle())
+                                }
+                        }
                     }.buttonStyle(.plain).accessibilityLabel(tr("Open chat", "Åpne chat"))
                 }
                 if let clock = activeClock, let accepted = clock.respondedAt,
@@ -263,7 +274,7 @@ struct TrainTogetherStatusStrip: View {
                 reactionNotice = nil
             }
             .sheet(item: $roomDestination) { destination in
-                if let source = sharedSourceID, !sharedRoomWithdrawn {
+                if let source = sharedSourceID, !sharedRoomWithdrawn, participants.count == 2 {
                     NavigationStack {
                         TrainTogetherLiveDraftRoomView(sourceWorkoutID: source,
                             initiallyShowsChat: destination == .chat,
@@ -287,6 +298,17 @@ struct TrainTogetherStatusStrip: View {
                         ScrollView {
                             if let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID) {
                                 SharedWorkoutActionPanel(context: context).padding(16)
+                            } else {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    Label(tr("Group progress", "Gruppefremdrift"), systemImage: "person.3")
+                                        .font(.headline)
+                                    Text(tr("Exercise and set progress are available for the group. Agreed order and timers still require two participants.",
+                                            "Øvelses- og settfremdrift er tilgjengelig for gruppen. Avtalt rekkefølge og nedtelling krever foreløpig to deltakere."))
+                                        .font(.subheadline).foregroundStyle(.secondary)
+                                    if let user = social.currentUserID {
+                                        SharedWorkoutExerciseOverview(states: companion.liveStates.filter { $0.sessionID == sessionID }, viewerID: user)
+                                    }
+                                }.padding(16)
                             }
                         }
                         .background(ATHLTHTrainTogetherDesign.canvas)
@@ -310,8 +332,17 @@ struct TrainTogetherStatusStrip: View {
     @MainActor private func refreshIncomingCollaboration(_ id: UUID) async {
         clockRefreshGeneration += 1
         let generation = clockRefreshGeneration
-        guard let context = SharedWorkoutActionContext.current(social: social, sessionID: id),
-              let actions = try? await SharedWorkoutActionAPI.load(context),
+        guard let context = SharedWorkoutActionContext.current(social: social, sessionID: id) else {
+            // Membership can change during the recording. Do not leave a
+            // two-person timer visible when that collaboration is no longer valid.
+            if social.recordingWorkoutSessionID == id {
+                incomingCollaboration = 0
+                activeClock = nil
+                clockFetchedAt = nil
+            }
+            return
+        }
+        guard let actions = try? await SharedWorkoutActionAPI.load(context),
               !Task.isCancelled, generation == clockRefreshGeneration,
               social.currentUserID == context.userID, social.recordingWorkoutSessionID == id else { return }
         incomingCollaboration = actions.filter { $0.recipientID == context.userID && $0.status == "pending" }.count
@@ -1192,7 +1223,7 @@ struct SocialWorkoutCompanionSheet:
         .task(id: sessionID) {
             while !Task.isCancelled {
                 if scenePhase == .active {
-                    await companion.refresh(sessionID: sessionID)
+                    await companion.refresh(sessionID: sessionID, includeChat: !progressOnly)
                 }
                 do { try await Task.sleep(for: .seconds(3)) } catch { break }
             }
@@ -1246,10 +1277,13 @@ struct SocialWorkoutCompanionSheet:
                         return lhs.displayNameSnapshot.localizedCaseInsensitiveCompare(rhs.displayNameSnapshot) == .orderedAscending
                     }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: wide ? 2 : 1), spacing: 12) {
-                        ForEach(ordered) { state in
+                        ForEach(ordered.filter { $0.sessionID == sessionID }) { state in
                             liveStateCard(state)
                                 .frame(maxWidth: .infinity, alignment: .topLeading)
                         }
+                    }
+                    if let user = social.currentUserID {
+                        SharedWorkoutExerciseOverview(states: ordered.filter { $0.sessionID == sessionID }, viewerID: user)
                     }
                 }
             }
@@ -2735,7 +2769,7 @@ struct SharedWorkoutActionPanel: View {
                                             Button {
                                                 replacingClockID = action.id
                                                 clockTitle = isCardio ? tr("Interval", "Intervall") : tr("Round", "Runde")
-                                                clockSeconds = seconds
+                                                clockSeconds = [15,30,45,60,90,120,180,240,300,600,900,1200,1800,3600].contains(seconds) ? seconds : 60
                                                 showingClockEditor = true
                                             } label: {
                                                 Label(tr("New countdown", "Ny nedtelling"), systemImage: "timer")
