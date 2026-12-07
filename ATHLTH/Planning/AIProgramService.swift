@@ -2602,6 +2602,8 @@ final class AIProgramService {
             }
             let evidence = request.coachStrengthContext?.exerciseSignals ?? []
             let recentNames = Set(evidence.filter { $0.completedSessions >= 2 }.map { ATHLTHExerciseReferenceResolver.key($0.exercise) })
+            let recordedNames = Set(recentCompletedSessions.flatMap { $0.sessions }.map(ATHLTHExerciseReferenceResolver.key))
+            let familiarForPreference = recentNames.union(recordedNames)
             let provenExperience = (request.coachStrengthContext?.completedStrengthSessions ?? 0) >= 8
             let intent = ATHLTHUniversalCoachPolicy.intent(goal: trainingGoal + " " + sessionGoal)
             let basePrescription = ATHLTHUniversalCoachPolicy.strengthPrescription(
@@ -2635,9 +2637,9 @@ final class AIProgramService {
                     let name = ATHLTHExerciseReferenceResolver.key(item.canonicalName)
                     let base = movement(item) == "accessory" ? 0 : 12
                     let preferenceScore = composeSingleWorkout ? ATHLTHUniversalCoachPolicy.movementPreferenceBonus(
-                        favorite: favoriteExerciseIDs.contains(item.id), familiar: recentNames.contains(name),
+                        favorite: favoriteExerciseIDs.contains(item.id), familiar: familiarForPreference.contains(name),
                         preference: singleWorkoutExercisePreference, variation: singleWorkoutVariation,
-                        historyAvailable: !strengthHistory.isEmpty || !evidence.isEmpty) :
+                        historyAvailable: !familiarForPreference.isEmpty) :
                         (recentNames.contains(name) ? 18 : 0) + ATHLTHUniversalCoachPolicy.favoriteBonus(id: item.id, favorites: favoriteExerciseIDs)
                     let suitability = ATHLTHUniversalCoachPolicy.exerciseSuitability(item, intent: intent)
                     let foundation = 8 * ATHLTHUniversalCoachPolicy.singleStrengthPriority(
@@ -3174,7 +3176,7 @@ final class AIProgramService {
         }
         let progressionSignals = request.coachStrengthContext?.exerciseSignals ?? []
         let familiarNames = Set(progressionSignals.filter { $0.completedSessions >= 2 }
-            .map { ATHLTHExerciseReferenceResolver.key($0.exercise) })
+            .map { ATHLTHExerciseReferenceResolver.key($0.exercise) }).union(composeSingleWorkout ? Set(recentCompletedSessions.flatMap { $0.sessions }.map(ATHLTHExerciseReferenceResolver.key)) : [])
         let familiarityBonuses = candidateNames.map { names in
             let count = names.filter { familiarNames.contains(ATHLTHExerciseReferenceResolver.key($0)) }.count
             if composeSingleWorkout && (singleWorkoutVariation == .varied || singleWorkoutExercisePreference == .novel) { return -min(12, count * 4) }
