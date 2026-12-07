@@ -2627,6 +2627,7 @@ private enum HomeRecentCardFormat {
 }
 
 private struct HomeRecentCardMetric: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let icon: String
     let value: String
     let title: String
@@ -2635,19 +2636,20 @@ private struct HomeRecentCardMetric: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.caption.weight(.medium))
+                    .accessibilityHidden(true)
                 Text(value)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.caption.weight(.semibold))
                     .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.77)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(ATHLTHTheme.primaryText)
             Text(title)
-                .font(.system(size: 9, weight: .regular))
-                .foregroundStyle(ATHLTHTheme.mutedText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .font(.caption2)
+                .foregroundStyle(ATHLTHTheme.secondaryText)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

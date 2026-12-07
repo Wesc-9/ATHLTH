@@ -3,6 +3,13 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
+    func testRecentActivityLayoutHandlesInvalidWidth() {
+        XCTAssertFalse(ATHLTHRecentActivityLayoutPolicy.isHorizontal(availableWidth: .infinity))
+        XCTAssertFalse(ATHLTHRecentActivityLayoutPolicy.isHorizontal(availableWidth: .nan))
+        XCTAssertEqual(ATHLTHRecentActivityLayoutPolicy.artworkWidth(for: .nan, horizontal: true), 0)
+        XCTAssertEqual(ATHLTHRecentActivityLayoutPolicy.artworkWidth(for: -20, horizontal: false), 0)
+    }
+
     @MainActor
     func testLivePulseGaugeAndControlsFitAccessibleLayouts() {
         for width in [320.0, 390.0, 768.0] {

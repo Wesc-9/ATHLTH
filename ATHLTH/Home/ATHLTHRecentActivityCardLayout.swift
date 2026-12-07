@@ -7,7 +7,7 @@ enum ATHLTHRecentActivityLayoutPolicy {
         availableWidth: CGFloat,
         accessibilityText: Bool = false
     ) -> Bool {
-        availableWidth >= 650 && !accessibilityText
+        availableWidth.isFinite && availableWidth >= 650 && !accessibilityText
     }
 
     /// Full history uses a single height for own and friends' artwork.
@@ -18,7 +18,8 @@ enum ATHLTHRecentActivityLayoutPolicy {
     }
 
     static func artworkWidth(for width: CGFloat, horizontal: Bool) -> CGFloat {
-        horizontal ? width * 0.39 : width
+        guard width.isFinite, width > 0 else { return 0 }
+        return horizontal ? width * 0.39 : width
     }
 }
 
@@ -78,7 +79,7 @@ struct ATHLTHRecentActivityCardLayout<Artwork: View, Details: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            Color.white.opacity(0.98),
+            ATHLTHTheme.card,
             in: RoundedRectangle(cornerRadius: 19, style: .continuous)
         )
         .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
@@ -87,7 +88,7 @@ struct ATHLTHRecentActivityCardLayout<Artwork: View, Details: View>: View {
         .contentShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 19, style: .continuous)
-                .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.35), lineWidth: 0.8)
+                .strokeBorder(ATHLTHTheme.neutralCardOutline, lineWidth: 0.75)
                 .allowsHitTesting(false)
         }
     }

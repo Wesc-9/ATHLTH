@@ -33,6 +33,7 @@ Do not run remote install commands, add executable third-party skills to CI or i
 - iPhone: primary actions reachable, minimum 44-point hit region; compact lists must still be readable.
 - iPad: adapt by available space and size class; preserve selection across resizing, use list/detail or columns where useful, never lose functionality in split view.
 - Watch: glanceable key metrics, short labels, large actions, native navigation, Always On and workout lifecycle respected.
+- Digital Crown is a required adjustment path for editable numeric workout fields (reps, weight/plates, resistance, time, rest, RPE/RIR, treadmill speed and incline where available). Tap the value to focus it, visibly mark the focused field, keep +/- or native accessible alternatives, honor bounds and haptic detents, and release focus when leaving the field or changing workout/set. Do not interpret a rotation as completion, change recording ownership, or send edits to a stale set. Respect iPhone-only input mode. Keep user-reported treadmill values separate from physical hardware control and actual sensor readings. Verify Crown rotation, rapid turns, switching fields, remote changes, navigation, and small Watch sizes on hardware before sign-off.
 - VoiceOver labels and selected traits, meaningful progress descriptions, no color-only status, no fabricated metric values. For large text prefer flexible heights and stacked controls.
 - Loading, no-data, offline, errors and disabled states are part of each design. Keep existing account/consent rules and honest metric provenance.
 
