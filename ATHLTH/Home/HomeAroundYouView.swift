@@ -1856,7 +1856,7 @@ struct AroundYouExploreView: View {
         }
         .athlthStudioEditor(item: $creationMode, useFullScreen: embeddedInStudio) { mode in
             if mode == .coach || mode == .discover {
-                ATHLTHCoachRouteGeneratorView(initialSearchCenter: visibleRegion?.center, initialSearchRegion: visibleRegion, discoveryMode: mode == .discover, publicTrails: publicTrailDiscovery.trails, onRouteSaved: { route in
+                ATHLTHCoachRouteGeneratorView(initialSearchCenter: visibleRegion?.center, initialSearchRegion: visibleRegion, discoveryMode: mode == .discover, publicTrails: publicTrailDiscovery.trails, completedRouteIDs: exploreCoachCompletedRouteIDs, onRouteSaved: { route in
                     pendingCreatedRoute = route
                     creationMode = nil
                 })
@@ -3809,6 +3809,13 @@ struct AroundYouExploreView: View {
         Set(exploreOwnHistory.compactMap { $0.plannedComparisonRouteID ?? $0.plannedRouteID })
     }
 
+    private var exploreCoachCompletedRouteIDs: Set<UUID> {
+        let linked = exploreLinkedRouteIDs
+        return linked.union(session.savedRoutes.compactMap { route in
+            linked.contains(route.id) ? route.sharedSourceRouteID : nil
+        })
+    }
+
     private var hasExploreFilters: Bool {
         routeLengthFilter != .any || routeSort != .nearest || showOwnedRoutesOnly ||
         surfaceFilter != "any" || shapeFilter != "any" || visibilityFilter != "any" ||
@@ -3830,7 +3837,8 @@ struct AroundYouExploreView: View {
     private func matchesExploreFilters(_ item: AroundYouRouteItem, trail: PublicTrailRecord?, linkedIDs: Set<UUID>) -> Bool {
         let route = item.trainingRoute
         if visibilityFilter != "any" && route.visibility.rawValue != visibilityFilter { return false }
-        if historyFilter != "any" {
+        if historyFilter == "saved" && !item.isSaved { return false }
+        if historyFilter == "linked" || historyFilter == "unlinked" {
             let linked = linkedIDs.contains(route.id) || route.sharedSourceRouteID.map { linkedIDs.contains($0) } == true
             if linked != (historyFilter == "linked") { return false }
         }
@@ -3912,8 +3920,8 @@ struct AroundYouExploreView: View {
             Section("Utforsk") {
                 Button("Finn treningssteder") { showAdvancedFilters = false; showFacilities = true }
                 Button("Se eksisterende ruter") { showAdvancedFilters = false; showDiscoveryList = true }
-                Button("Mitt aktivitetskart") { showAdvancedFilters = false; showPersonalMap = true }
-                Button("ATHLTH Heatmap") { showAdvancedFilters = false; showHeatmap = true }
+                Button("Mitt private aktivitetskart") { showAdvancedFilters = false; showPersonalMap = true }
+                Button("Offentlig popularitetskart") { showAdvancedFilters = false; showHeatmap = true }
                 Button("Oppdag rute") { showAdvancedFilters = false; creationMode = .discover }
             }
             Section(ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse")) {
@@ -3954,7 +3962,7 @@ struct AroundYouExploreView: View {
                 exploreChoice("Synlighet", selection: $visibilityFilter,
                     options: [("any","Alle"),("public","Offentlig"),("friends","Følgere"),("private","Privat")])
                 exploreChoice("Økter knyttet til ruten", selection: $historyFilter,
-                    options: [("any","Alle"),("linked","Registrert"),("unlinked","Ikke registrert")])
+                    options: [("any","Alle"),("linked","Gjennomført med koblet økt"),("unlinked","Ingen koblet økt"),("saved","Lagrede ruter")])
                 Text("Historikkfilteret bruker ferdige ATHLTH-økter på iPhone med koblet rute-ID.")
                     .font(.caption).foregroundStyle(.secondary)
                 Picker("Sorter", selection: $routeSort) {
