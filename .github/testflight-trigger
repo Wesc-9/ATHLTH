@@ -434,3 +434,5 @@ ATHLTH 3.1.5 — authorized retry after iPad safe-startup failure: isolate produ
 ATHLTH 3.1.5 build 155 — explicitly authorized single internal-only TestFlight exception; do not wait for full CI on this one push. Keep archive compilation, signing, validation, internal-only Apple export and duplicate-upload prevention. Normal exact-commit release gates remain mandatory on every subsequent push or rerun.
 
 Correct shallow-checkout parent verification for the same one-time internal build 155; both superseded runs must have stopped before upload.
+
+ATHLTH 3.1.7 build 157 — explicitly authorized single internal-only TestFlight exception for physical design verification. Fix known SwiftUI compile failure in weekly progress heading. Preserve archive compilation, signing, signed IPA validation, version and internal-only export checks, and exact-head verification. Ordinary CI continues independently and remains required on future releases; no public distribution.

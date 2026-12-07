@@ -2421,7 +2421,7 @@ struct HomeWeeklyProgressStrip:
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
             : AnyLayout(HStackLayout(spacing: 7))
-        layout {
+        return layout {
             Text("Ukens fremdrift")
                 .font(.headline)
                 .foregroundStyle(ATHLTHTheme.primaryText)
