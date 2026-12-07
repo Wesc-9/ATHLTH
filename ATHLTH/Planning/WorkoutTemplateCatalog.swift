@@ -4974,6 +4974,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var selectedRouteID: UUID?
     @State private var showingExercisePicker = false
     @State private var showingRunningExercisePicker = false
+    @State private var cardioPickerWalking: Bool? = nil
     @State private var resumeExercisePickerAfterWake = false
     @State private var resumeRunningPickerAfterWake = false
     @State private var resumeAuxiliarySheetAfterWake: String?
@@ -6670,8 +6671,14 @@ struct WorkoutTemplateBuilderView: View {
                 scheduleReadOnly: onSaveSharedRevision != nil,
                 compactScheduleEditing: usesDirectTrainTogetherSetup,
                 simpleMetrics: !studioAdvanced,
-                runningEnvironment: (initialActivity == .running || initialActivity == .walking) && !usesDirectTrainTogetherSetup
-                    ? $studioBasicRunEnvironment : nil,
+                runningEnvironment: !usesDirectTrainTogetherSetup
+                    ? Binding(get: { studioBasicRunEnvironment }, set: { value in
+                        studioBasicRunEnvironment = value
+                        for index in blocks.indices where blocks[index].kind == .run {
+                            blocks[index] = ATHLTHPlannedRunStepEditor.applyingIndoor(value != .outdoor, to: blocks[index])
+                        }
+                        if value != .outdoor { selectedRouteID = nil }
+                    }) : nil,
                 sharedTrainingEnvironment: usesDirectTrainTogetherSetup ? studioBasicRunEnvironment : nil,
                 trainingPartnerName: collaborationPartnerName,
                 collaborationInviteSent: collaborationInviteSent,
@@ -7947,7 +7954,7 @@ struct WorkoutTemplateBuilderView: View {
                 NavigationStack {
                     ATHLTHRunningExercisePickerView(
                         userID: session.profile.userID,
-                        phase: selectedPhase, walkingOnly: initialActivity == .walking
+                        phase: selectedPhase, walkingOnly: cardioPickerWalking ?? (initialActivity == .walking)
                     ) { selected in
                         appendRunningExerciseBlocks(selected)
                         showingRunningExercisePicker = false
@@ -9391,11 +9398,8 @@ struct WorkoutTemplateBuilderView: View {
         selectedPhase = phase
         switch initialActivity {
         case nil, .running, .walking, .strength:
-            var block = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
-            block.title = tr("Running", "Løping")
-            block.phase = phase
-            insertBlock(block, toGroup: nil)
-            synchronizeRunningEnvironment()
+            cardioPickerWalking = false
+            showingRunningExercisePicker = true
         case .cycling:
             addCyclingBlock()
         case .mobility:
@@ -9408,7 +9412,9 @@ struct WorkoutTemplateBuilderView: View {
 
     @inline(never)
     private func studioActionAddWalk(_ phase: WorkoutPhaseKind) {
-        appendOpenWalkingStep(in: phase)
+        selectedPhase = phase
+        cardioPickerWalking = true
+        showingRunningExercisePicker = true
 
     }
 
@@ -10807,6 +10813,14 @@ struct WorkoutTemplateBuilderView: View {
                     routeDistanceMeters: routeForRunBlock(index).flatMap { route in
                         route.distanceKilometers.isFinite && route.distanceKilometers > 0
                             ? route.distanceKilometers * 1_000 : nil
+                    },
+                    onEnvironmentChange: { indoor in
+                        if indoor && !blocks.contains(where: { $0.kind == .run && $0.isIndoor != true }) {
+                            selectedRouteID = nil
+                        }
+                        let cardio = blocks.filter { $0.kind == .run }
+                        if cardio.allSatisfy({ $0.isIndoor == true }) { studioBasicRunEnvironment = .indoor }
+                        else if cardio.allSatisfy({ $0.isIndoor != true }) { studioBasicRunEnvironment = .outdoor }
                     }
                 )
                 if !isPlannedWorkout && blocks[index].isIndoor != true {
@@ -11598,6 +11612,7 @@ struct WorkoutTemplateBuilderView: View {
         }
         // A running workout must never open the strength/equipment catalog.
         if groupID == nil && (initialActivity == .running || initialActivity == .walking) {
+            cardioPickerWalking = nil
             showingRunningExercisePicker = true
         } else {
             showingExercisePicker = true
@@ -11622,8 +11637,15 @@ struct WorkoutTemplateBuilderView: View {
         // The picker already returns an ordered, editable recipe. Insert
         // every effort and its recovery as one atomic sequence in the
         // selected section, irrespective of each block's source phase.
+        let inserted = selected.map { block -> WorkoutTemplateBlock in
+            guard block.kind == .run, block.isIndoor == nil else { return block }
+            return ATHLTHPlannedRunStepEditor.applyingIndoor(studioBasicRunEnvironment != .outdoor, to: block)
+        }
+        if !blocks.contains(where: { $0.kind == .run }) && inserted.contains(where: { $0.kind == .run && $0.isIndoor == true && $0.treadmillInclinePercent != nil }) {
+            studioBasicRunEnvironment = .indoor
+        }
         blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(
-            selected, into: blocks, destination: destination
+            inserted, into: blocks, destination: destination
         )
         persistWorkoutDraft()
     }
@@ -11934,27 +11956,21 @@ struct WorkoutTemplateBuilderView: View {
     /// treadmill inclines instead of resetting every selection to 0%.
     private func synchronizeRunningEnvironment() {
         guard isPlannedWorkout, initialActivity == .running || initialActivity == .walking || usesDirectTrainTogetherSetup else { return }
-        let hasTreadmill = blocks.contains { $0.kind == .run && $0.treadmillInclinePercent != nil }
-        if !usesDirectTrainTogetherSetup {
-            // Explicit treadmill exercises set the indoor recording venue;
-            // the venue must never turn every other exercise into a treadmill.
-            if hasTreadmill && studioBasicRunEnvironment != .treadmill { studioBasicRunEnvironment = .treadmill }
-            if !hasTreadmill && studioBasicRunEnvironment == .treadmill { studioBasicRunEnvironment = .indoor }
-        }
+        // Only fill unassigned environments. Explicit per-step choices survive
+        // all later recipe edits, including adding a treadmill to another phase.
         let place = studioBasicRunEnvironment
         for index in blocks.indices where blocks[index].kind == .run {
             var updated = blocks[index]
             if usesDirectTrainTogetherSetup {
                 updated = ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(updated, environment: place)
-            } else {
-                updated.isIndoor = place != .outdoor
-                if place != .outdoor { updated.routeID = nil }
+            } else if updated.isIndoor == nil {
+                updated = ATHLTHPlannedRunStepEditor.applyingIndoor(place != .outdoor, to: updated)
             }
             if blocks[index] != updated {
                 blocks[index] = updated
             }
         }
-        if place != .outdoor {
+        if place != .outdoor && (usesDirectTrainTogetherSetup || !blocks.contains(where: { $0.kind == .run && $0.isIndoor != true })) {
             if selectedRouteID != nil { selectedRouteID = nil }
             if studioBasicRunMode == .route { studioBasicRunMode = .free }
         }
@@ -12047,10 +12063,11 @@ struct WorkoutTemplateBuilderView: View {
             : nil
         if isPlannedWorkout, initialActivity == .running,
            category == "running" || category == "treadmill" || (blocks.isEmpty && !studioAdvanced) {
-            switch studioBasicRunEnvironment {
-            case .outdoor: workout.workoutCategory = "running"
-            case .indoor: workout.workoutCategory = "indoor"
-            case .treadmill: workout.workoutCategory = "treadmill"
+            let cardio = snapshotBlocks.filter { $0.kind == .run }
+            if cardio.isEmpty || cardio.contains(where: { $0.isIndoor != true }) {
+                workout.workoutCategory = "running"
+            } else {
+                workout.workoutCategory = cardio.allSatisfy { $0.treadmillInclinePercent != nil } ? "treadmill" : "indoor"
             }
         } else {
             workout.workoutCategory = category
