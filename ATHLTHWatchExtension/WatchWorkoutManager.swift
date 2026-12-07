@@ -28,7 +28,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     func leaveSharedClock(_ clock: WatchSharedClockNotice) {
         guard let clockID = clock.clockID, let roomID = clock.roomID,
               sharedClockNotice?.clockID == clockID,
-              clock.matches(owner: workoutOwnerID, workout: universalWorkoutID, start: startedAt),
+              clock.matches(owner: workoutOwnerID, workout: universalWorkoutID, start: startedAt, now: clock.sentAt),
               clock.visible(at: Date()) else { return }
         let request = WatchSharedClockExitRequest(ownerID: clock.ownerID, workoutID: clock.workoutID,
             roomID: roomID, clockID: clockID, sentAt: Date())
