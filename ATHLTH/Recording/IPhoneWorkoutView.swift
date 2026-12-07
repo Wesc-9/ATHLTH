@@ -3708,7 +3708,9 @@ struct IPhoneWorkoutView: View {
               recorder.active?.id == workoutID, recorder.active?.sharedCardioBoundary() == boundary,
               let rows = try? await SharedWorkoutActionAPI.load(context),
               let action = rows.first(where: { $0.isClock && $0.status == "accepted" && $0.payload.cardioBoundary == boundary }),
-              let accepted = action.respondedAt, !SharedWorkoutClockExit.contains(action.id, context: context)
+              let accepted = action.respondedAt,
+              recorder.active?.sharedCardioLastExitAt.map({ accepted > $0 }) ?? true,
+              !SharedWorkoutClockExit.contains(action.id, context: context)
         else { return }
         let start = accepted.addingTimeInterval(8)
         let delay = start.timeIntervalSinceNow
@@ -3728,6 +3730,7 @@ struct IPhoneWorkoutView: View {
         guard !Task.isCancelled, scenePhase == .active,
               social.recordingWorkoutSessionID == sessionID, social.currentUserID == userID,
               recorder.recordingAccountID == userID,
+              recorder.active?.sharedCardioLastExitAt.map({ accepted > $0 }) ?? true,
               SharedWorkoutActionContext.current(social: social, sessionID: sessionID) == context,
               !SharedWorkoutClockExit.contains(action.id, context: context) else { return }
         _ = recorder.advanceSharedCardioBoundary(workoutID: workoutID, boundary: boundary, startsAt: start)

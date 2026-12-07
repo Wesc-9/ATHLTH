@@ -221,7 +221,10 @@ struct PhoneWorkout: Codable, Identifiable {
     // The same structured running model is used by Apple Watch.
     var structuredRunningWorkout: WatchRunningWorkoutTransfer? = nil
     // Opt-in belongs only to this recording, not the saved plan.
+    // nil preserves existing individually agreed manual boundaries;
+    // false explicitly leaves shared boundary execution.
     var sharedCardioHoldAtBoundaries: Bool? = nil
+    var sharedCardioLastExitAt: Date? = nil
     var structuredStepIndex: Int? = nil
     var structuredStepStartElapsedTime: TimeInterval? = nil
     var structuredStepStartDistanceMeters: Double? = nil
@@ -317,6 +320,7 @@ extension PhoneWorkout {
 
     func sharedCardioBoundary(at now: Date = Date()) -> SharedWorkoutCardioBoundary? {
         guard end == nil, resumedAt != nil, structuredWorkoutComplete != true,
+              sharedCardioHoldAtBoundaries != false,
               !hasLiveExerciseTransitions, competitionCapture == nil,
               let plan = effectiveSharedCardioPlan, let index = structuredStepIndex else { return nil }
         return SharedWorkoutCardioBoundary.ready(plan: plan, index: index,
@@ -3118,7 +3122,8 @@ final class IPhoneWorkoutStore:
     func setSharedCardioWaiting(_ enabled: Bool, workoutID: UUID, userID: UUID) -> Bool {
         guard var workout = active, workout.id == workoutID, recordingAccountID == userID,
               !saving, !enabled || workout.supportsSharedCardioWaiting else { return false }
-        workout.sharedCardioHoldAtBoundaries = enabled ? true : nil
+        workout.sharedCardioHoldAtBoundaries = enabled
+        if !enabled { workout.sharedCardioLastExitAt = Date() }
         active = workout
         // Never resume, pause, or skip a stage from this setting. The native
         // evaluator handles the next eligible tick using the effective plan.

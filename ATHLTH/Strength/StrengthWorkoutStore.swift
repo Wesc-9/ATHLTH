@@ -3883,7 +3883,7 @@ final class StrengthWorkoutStore: ObservableObject {
     // Block.id is a stable recipe string, not a UUID. Hash the original
     // occurrence rather than inventing a different random ID on each device.
     // Include the ordinal so repeated identical blocks do not collide.
-    static func sharedBlockOccurrenceID(blockKey: String, ordinal: Int) -> UUID {
+    nonisolated static func sharedBlockOccurrenceID(blockKey: String, ordinal: Int) -> UUID {
         let digest = Array(SHA256.hash(data: Data("athlth-strength-occurrence-v1|\(ordinal)|\(blockKey)".utf8)))
         return UUID(uuid: (digest[0], digest[1], digest[2], digest[3],
             digest[4], digest[5], (digest[6] & 0x0f) | 0x80, digest[7],
