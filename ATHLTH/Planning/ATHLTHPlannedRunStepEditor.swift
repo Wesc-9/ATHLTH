@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// The workout-level environment is the only authority for running steps.
-/// This preserves per-step speed, duration and existing treadmill inclines,
-/// while keeping indoor/outdoor mode consistent across the entire workout.
+/// Explicit shared-workout environment conversion, used when a whole workout
+/// must record in one environment. Ordinary editor steps retain their own choice.
 enum ATHLTHWorkoutRunEnvironmentSync {
     static func applying(
         _ environment: RunEnvironment,
@@ -77,9 +76,16 @@ struct ATHLTHPlannedRunStepEditor: View {
     static func applyingIndoor(_ indoor: Bool, to block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
         var updated = block
         updated.isIndoor = indoor
-        if indoor { updated.routeID = nil }
-        else { updated.treadmillInclinePercent = nil }
+        if indoor {
+            updated.routeID = nil
+            if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) { updated.treadmillInclinePercent = block.treadmillInclinePercent ?? 0 }
+        } else { updated.treadmillInclinePercent = nil }
         return updated
+    }
+
+    static func inheritingIndoor(_ indoor: Bool, to block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
+        guard block.kind == .run, block.isIndoor == nil else { return block }
+        return applyingIndoor(indoor, to: block)
     }
 
     private var environmentMenu: some View {
