@@ -4,6 +4,25 @@ import XCTest
 @testable import ATHLTH
 
 final class TrainTogetherLiveDraftTests: XCTestCase {
+    func testLateJoinRequiresOpenIndependentWorkoutAndUnstartedParticipant() {
+        func permits(independent: Bool = true, active: Bool = true, hostStarted: Bool = true,
+                     cancelled: Bool = false, state: SocialWorkoutParticipantState = .accepted,
+                     started: Bool = false, finished: Bool = false, failed: Bool = false) -> Bool {
+            ATHLTHLateSharedJoinPolicy.permits(independent: independent, active: active, hostStarted: hostStarted,
+                cancelled: cancelled, state: state, started: started, finished: finished, failed: failed)
+        }
+        XCTAssertTrue(permits())
+        XCTAssertTrue(permits(state: .invited))
+        XCTAssertFalse(permits(independent: false))
+        XCTAssertFalse(permits(active: false))
+        XCTAssertFalse(permits(hostStarted: false))
+        XCTAssertFalse(permits(cancelled: true))
+        XCTAssertFalse(permits(state: .declined))
+        XCTAssertFalse(permits(started: true))
+        XCTAssertFalse(permits(finished: true))
+        XCTAssertFalse(permits(failed: true))
+    }
+
     func testLegacyLiveSnapshotDecodesWithoutSharedIdentityOrDetails() throws {
         let json = #"{"name":"Knebøy","exerciseIndex":2,"current":true,"sets":[{"number":1,"completed":true}]}"#
         let old = try JSONDecoder().decode(SocialWorkoutLiveExerciseSnapshot.self, from: Data(json.utf8))

@@ -4117,8 +4117,8 @@ struct WorkoutInviteLaunchSheet: View {
                             } label: {
                                 Label(
                                     ATHLTHLocalization.choose(
-                                        english: "Start my workout alone",
-                                        norwegian: "Start min økt alene"
+                                        english: "Start my recording",
+                                        norwegian: "Start mitt treningsopptak"
                                     ),
                                     systemImage: "figure.run"
                                 )
@@ -4210,14 +4210,17 @@ struct WorkoutInviteLaunchSheet: View {
         }
         .confirmationDialog(
             ATHLTHLocalization.choose(
-                english: "Start independently?", norwegian: "Starte alene?"
+                english: "Start your recording in the shared workout?", norwegian: "Starte ditt opptak i fellesøkten?"
             ),
             isPresented: $confirmingIndependentStart,
             titleVisibility: .visible
         ) {
             Button(ATHLTHLocalization.choose(
-                english: "Start alone", norwegian: "Start alene"
-            ), role: .destructive) {
+                english: "Start recording", norwegian: "Start opptak"
+            )) {
+                guard ownParticipant?.workoutStartedAt == nil,
+                      ownParticipant?.workoutFinishedAt == nil, ownParticipant?.launchFailedAt == nil,
+                      resolvedSession.status == .active else { return }
                 social.requestParticipantIndependentStart(sessionID: invite.session.id)
                 if !isStarting, let copiedWorkout {
                     readyAndWait(copiedWorkout)

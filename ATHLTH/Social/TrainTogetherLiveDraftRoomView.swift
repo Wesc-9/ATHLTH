@@ -3,6 +3,15 @@ import Foundation
 import SwiftUI
 import Supabase
 
+// Late joining is limited to the explicitly independent start mode.
+enum ATHLTHLateSharedJoinPolicy {
+    static func permits(independent: Bool, active: Bool, hostStarted: Bool, cancelled: Bool,
+                        state: SocialWorkoutParticipantState, started: Bool, finished: Bool, failed: Bool) -> Bool {
+        independent && active && hostStarted && !cancelled &&
+        (state == .invited || state == .accepted) && !started && !finished && !failed
+    }
+}
+
 /// One server-owned workout document shared by both participants. This is
 /// planning data only: it never creates a recording or HealthKit workout.
 struct TrainTogetherLiveDraft: Decodable, Identifiable, Equatable {
@@ -575,6 +584,22 @@ struct TrainTogetherLiveDraftRoomView: View {
             (paceLoaded && !paceGate.permitsCoordinatedStart && (paceProposal?.needsResponse(from: session.profile.userID) == true || paceMode == "hidden"))
     }
 
+    private var canJoinStartedWorkout: Bool {
+        guard !isOwner, let draft = live.draft, let room = matchingSession,
+              let invite = matchingInvite, draft.partnerID == session.profile.userID,
+              partnerAccepted(draft), !live.isWithdrawn(sourceWorkoutID),
+              social.recordingWorkoutSessionID == nil, social.currentJoinedWorkoutSessionID == nil else { return false }
+        let hostStarted = (social.workoutParticipants + social.activeWorkoutParticipants).contains {
+            $0.sessionID == room.id && $0.userID == draft.ownerID && $0.isTraining
+        }
+        return ATHLTHLateSharedJoinPolicy.permits(
+            independent: room.invitePayload?.startIndependently == true,
+            active: room.status == .active && room.resolvedWorkoutPhase != .completed,
+            hostStarted: hostStarted, cancelled: draft.cancelledAt != nil,
+            state: invite.participant.state, started: invite.participant.workoutStartedAt != nil,
+            finished: invite.participant.workoutFinishedAt != nil, failed: invite.participant.launchFailedAt != nil)
+    }
+
     private var canTrainSolo: Bool {
         isOwner && live.draft?.cancelledAt == nil && !live.isWithdrawn(sourceWorkoutID) &&
         live.errorMessage == nil && matchingSession == nil && social.coordinatedLobbySessionID == nil &&
@@ -679,7 +704,30 @@ struct TrainTogetherLiveDraftRoomView: View {
                                     .frame(maxWidth: .infinity, minHeight: 44)
                             }.buttonStyle(.borderedProminent).tint(accent)
                         } else if canTrainSolo { soloAction }
-                        if matchingSession?.coordinatedStartAt == nil && matchingSession?.resolvedWorkoutPhase != .completed {
+                        if canJoinStartedWorkout {
+                            ATHLTHTrainTogetherSurface {
+                                Label(tr("Your partner has started", "Treningspartneren har startet"), systemImage: "person.2.fill")
+                                    .font(.headline)
+                                Text(tr("Join when you are ready. Your recording starts only when you confirm.",
+                                        "Bli med når du er klar. Ditt eget opptak starter først når du bekrefter."))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                if draft.partnerApproved {
+                                    Button { Task { await openGuestLobby() } } label: {
+                                        Label(tr("Join ongoing workout", "Bli med på pågående økt"), systemImage: "play.circle.fill")
+                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                    }.buttonStyle(.borderedProminent).tint(accent).disabled(joiningGuestLobby)
+                                } else {
+                                    Button {
+                                        selectedTab = .approvals
+                                        proxy.scrollTo("shared-lobby-navigation", anchor: .top)
+                                    } label: {
+                                        Label(tr("Review workout", "Godkjenn økten først"), systemImage: "checkmark.seal")
+                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                    }.buttonStyle(.borderedProminent).tint(accent)
+                                }
+                            }
+                        }
+                        if !canJoinStartedWorkout && matchingSession?.coordinatedStartAt == nil && matchingSession?.resolvedWorkoutPhase != .completed {
                         ATHLTHTrainTogetherSurface {
                             HStack {
                                 Text(tr("Overview", "Oversikt")).font(.headline)
@@ -2155,7 +2203,10 @@ struct TrainTogetherLiveDraftRoomView: View {
               draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID),
               session.profile.userID == draft.partnerID,
               partnerAccepted(draft), let invite = matchingInvite,
-              invite.participant.state != .declined else { return }
+              invite.participant.state != .declined,
+              invite.participant.workoutStartedAt == nil, invite.participant.workoutFinishedAt == nil,
+              invite.participant.launchFailedAt == nil, matchingSession?.status == .active,
+              social.recordingWorkoutSessionID == nil, social.currentJoinedWorkoutSessionID == nil else { return }
         if !draft.partnerApproved {
             selectedTab = .approvals
             roomDataError = tr("Approve the exact workout before joining.", "Godkjenn den avtalte økten før du blir med.")
@@ -2171,8 +2222,13 @@ struct TrainTogetherLiveDraftRoomView: View {
             }
         }
         guard !Task.isCancelled, session.signedIn, session.profile.userID == user,
+              live.draft?.revision == draft.revision, live.draft?.partnerApproved == true,
+              !live.isWithdrawn(sourceWorkoutID), social.recordingWorkoutSessionID == nil,
+              social.currentJoinedWorkoutSessionID == nil,
               let accepted = social.workoutInvites.first(where: {
-                  $0.id == invite.id && $0.participant.state == .accepted
+                  $0.id == invite.id && $0.participant.state == .accepted &&
+                  $0.session.status == .active && $0.participant.workoutStartedAt == nil &&
+                  $0.participant.workoutFinishedAt == nil && $0.participant.launchFailedAt == nil
               }) else {
             roomDataError = tr("The start room is unavailable. Refresh and try again.", "Oppstarten er ikke tilgjengelig. Oppdater og prøv igjen.")
             return
