@@ -5,6 +5,7 @@ import SwiftUI
 /// prescription; pulse comes only from a fresh sensor measurement.
 /// Never fill missing pulse with a planned or historical value.
 struct ATHLTHRunningPulseZoneGauge: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let heartRateBPM: Double?
     let maximumHeartRateBPM: Double?
     let targetHeartRateZone: Int?
@@ -83,7 +84,8 @@ struct ATHLTHRunningPulseZoneGauge: View {
         guard let highlighted = highlightedZones.min(),
               let last = highlightedZones.max()
         else { return tr("No zone target", "Ingen målsone") }
-        return highlighted == last ? "Z\(highlighted)" : "Z\(highlighted)–Z\(last)"
+        let prefix = tr("Z", "S")
+        return highlighted == last ? "\(prefix)\(highlighted)" : "\(prefix)\(highlighted)–\(prefix)\(last)"
     }
 
     private var feedback: String {
@@ -116,7 +118,10 @@ struct ATHLTHRunningPulseZoneGauge: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 10 : 14) {
-            HStack(alignment: .center, spacing: 12) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+            layout {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(tr("YOUR PULSE", "DIN PULS"))
                         .font(.caption2.weight(.bold))
@@ -132,17 +137,17 @@ struct ATHLTHRunningPulseZoneGauge: View {
                             .font(.caption.weight(.medium))
                             .foregroundStyle(muted)
                     }
-                    Text(currentZone.map { "Z\($0)" } ??
-                         (maximum == nil
-                            ? tr("Set HRmax", "Sett makspuls")
-                            : measured == nil
-                                ? tr("Waiting", "Venter")
-                                : tr("Below Z1", "Under Z1")))
+                    Text(currentZone.map { tr("Z", "S") + String($0) } ??
+                         (measured == nil
+                            ? tr("Waiting", "Venter")
+                            : maximum == nil && appleLiveHeartRateZones == nil
+                                ? tr("Set HRmax", "Sett makspuls")
+                                : tr("Zone unavailable", "Sone ikke tilgjengelig")))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(gold)
                 }
-                Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 4) {
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 8) }
+                VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 4) {
                     Text(tr("TARGET", "MÅL"))
                         .font(.caption2.weight(.bold))
                         .tracking(1.1)
@@ -153,7 +158,7 @@ struct ATHLTHRunningPulseZoneGauge: View {
                         .monospacedDigit()
                         .foregroundStyle(ink)
                         .minimumScaleFactor(0.7)
-                    Text("\(targetTitle) · bpm")
+                    Text(band == nil ? targetTitle : "\(targetTitle) · bpm")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(gold)
                 }
@@ -198,10 +203,10 @@ struct ATHLTHRunningPulseZoneGauge: View {
             HStack(spacing: 4) {
                 ForEach(ATHLTHLiveZonePolicy.zoneNumbers(appleLiveHeartRateZones), id: \.self) { zone in
                     VStack(spacing: 2) {
-                        Text("Z\(zone)")
+                        Text(tr("Z", "S") + String(zone))
                             .font(.caption2.weight(currentZone == zone ? .bold : .medium))
                             .foregroundStyle(currentZone == zone ? ink : muted)
-                        if !compact, appleLiveHeartRateZones == nil,
+                        if !compact, !dynamicTypeSize.isAccessibilitySize, appleLiveHeartRateZones == nil,
                            let zoneBPM = ATHLTHHeartRateZones.range(
                             for: zone, maximumBPM: maximum
                            ) {
@@ -217,10 +222,9 @@ struct ATHLTHRunningPulseZoneGauge: View {
                 }
             }
 
-            HStack(spacing: 6) {
-                Image(systemName: feedbackSymbol)
-                Text(feedback)
-                Spacer(minLength: 0)
+            layout {
+                Label(feedback, systemImage: feedbackSymbol)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 if appleLiveHeartRateZones != nil {
                     Text(tr("Apple Health", "Apple Helse")).foregroundStyle(muted)
                 } else if let maximum {
@@ -232,10 +236,7 @@ struct ATHLTHRunningPulseZoneGauge: View {
             .foregroundStyle(gold)
         }
         .padding(compact ? 12 : 17)
-        .background(
-            ATHLTHPlanDesign.surface,
-            in: RoundedRectangle(cornerRadius: compact ? 16 : 22)
-        )
+        .athlthPremiumSurface(radius: compact ? 16 : 22)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             tr("Heart rate", "Puls") + ": " +

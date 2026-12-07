@@ -224,6 +224,7 @@ enum StructuredWorkoutCompletionStore {
 struct StructuredWorkoutSessionView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var spotify: SpotifyPlaybackStore
@@ -843,7 +844,10 @@ struct StructuredWorkoutSessionView: View {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let date = context.date
                 let remaining = timeRemaining(for: block, at: date, ordinal: index)
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+                layout {
                     if kind.usesGroupClock, let remaining {
                         Text(Self.clockText(remaining))
                             .font(.system(size: 43, weight: .bold, design: .rounded))
@@ -861,8 +865,8 @@ struct StructuredWorkoutSessionView: View {
                             .font(.headline)
                             .foregroundStyle(.secondary)
                     }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 3) {
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                    VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 3) {
                         Text(kind == .emom
                              ? ATHLTHLocalization.choose(english: "Next minute", norwegian: "Neste minutt")
                              : kind == .amrap
@@ -875,7 +879,7 @@ struct StructuredWorkoutSessionView: View {
                             : block.title)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(ATHLTHTheme.primaryText)
-                            .multilineTextAlignment(.trailing)
+                            .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
                     }
                 }
                 .onChange(of: date) { _, next in
@@ -917,14 +921,7 @@ struct StructuredWorkoutSessionView: View {
             }
         }
         .padding(17)
-        .background(
-            Color.white.opacity(0.94),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(ATHLTHTheme.accent.opacity(0.20), lineWidth: 1)
-        }
+        .athlthPremiumSurface(radius: 22)
     }
 
     private func actualSetInputs(_ block: WorkoutTemplateBlock) -> some View {
@@ -1132,28 +1129,7 @@ struct StructuredWorkoutSessionView: View {
             .tint(.white)
         }
         .padding(20)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color(
-                        red: 0.07,
-                        green: 0.08,
-                        blue: 0.11
-                    ),
-                    Color(
-                        red: 0.16,
-                        green: 0.18,
-                        blue: 0.24
-                    )
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(
-                cornerRadius: 28,
-                style: .continuous
-            )
-        )
+        .athlthPremiumSurface(.featured, radius: 28)
     }
 
     /// Use the same plan-only target policy for every sport. Never expose

@@ -70,7 +70,7 @@ struct WatchStrengthTimedSetPage: View {
                         HStack(spacing: 5) {
                             Image(systemName: isRunning
                                 ? "figure.run" : "timer")
-                                .foregroundStyle(WatchTheme.premiumGold)
+                                .foregroundStyle(WatchTheme.metricAccent)
                             Text(isRunning
                                  ? runningPhaseLabel(session.embeddedRunningPhaseKind)
                                  : session.isWarmUp == true
@@ -88,10 +88,10 @@ struct WatchStrengthTimedSetPage: View {
 
                         Text(session.embeddedRunningPhaseTitle ??
                              session.exerciseName ?? session.title)
-                            .font(.system(size: compact ? 11 : 12, weight: .semibold))
+                            .font(.system(size: compact ? 12 : 14, weight: .semibold))
                             .foregroundStyle(WatchTheme.textPrimary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                            .lineLimit(compact ? 1 : 2)
+                            .minimumScaleFactor(0.8)
 
                         HStack(alignment: .center, spacing: 5) {
                             Text(clock(remaining))
@@ -107,7 +107,7 @@ struct WatchStrengthTimedSetPage: View {
                             Spacer(minLength: 0)
 
                             VStack(alignment: .trailing, spacing: 2) {
-                                Label(workout.hasFreshHeartRate && workout.heartRate > 0
+                                Label(workout.hasFreshHeartRate && workout.heartRate.isFinite && (25...250).contains(workout.heartRate)
                                     ? "\(Int(workout.heartRate.rounded()))"
                                     : "—",
                                       systemImage: "heart.fill")
@@ -187,7 +187,7 @@ struct WatchStrengthTimedSetPage: View {
                                     } label: {
                                         Image(systemName: running ? "pause.fill" : "play.fill")
                                             .font(.system(size: 12, weight: .bold))
-                                            .frame(width: 38, height: compact ? 32 : 36)
+                                            .frame(width: 44, height: 44)
                                     }
                                     .buttonStyle(.bordered)
                                     .tint(WatchTheme.accentDeep)
@@ -205,7 +205,7 @@ struct WatchStrengthTimedSetPage: View {
                                         Label(tr("Start running", "Start løping"), systemImage: "play.fill")
                                             .font(.system(size: 11, weight: .bold))
                                             .frame(maxWidth: .infinity)
-                                            .frame(height: compact ? 32 : 36)
+                                            .frame(minHeight: 44)
                                     }
                                     .buttonStyle(.borderedProminent)
                                     .tint(WatchTheme.accentDeep)
@@ -222,7 +222,7 @@ struct WatchStrengthTimedSetPage: View {
                                         )
                                         .font(.system(size: 11, weight: .bold))
                                         .frame(maxWidth: .infinity)
-                                        .frame(height: compact ? 32 : 36)
+                                        .frame(minHeight: 44)
                                     }
                                     .buttonStyle(.borderedProminent)
                                     .tint(WatchTheme.accentDeep)
@@ -247,7 +247,7 @@ struct WatchStrengthTimedSetPage: View {
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: compact ? 32 : 36)
+                                    .frame(minHeight: 44)
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .tint(WatchTheme.accentDeep)

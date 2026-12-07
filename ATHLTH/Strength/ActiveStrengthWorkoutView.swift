@@ -3553,16 +3553,15 @@ struct ActiveStrengthWorkoutView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     Text(seconds.clockDuration)
-                        .font(.title2.weight(.bold).monospacedDigit())
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(ATHLTHTheme.primaryText)
                 }
                 Spacer()
             }
             .padding(14)
-            .background(
-                ATHLTHPlanDesign.warmSurface,
-                in: RoundedRectangle(cornerRadius: 17)
-            )
+            .background(ATHLTHTheme.cardWarm, in: RoundedRectangle(cornerRadius: 17))
+            .accessibilityElement(children: .combine)
         }
     }
 

@@ -44,11 +44,11 @@ struct ATHLTHLiveWorkoutControlButton: View {
                 ))
                 .foregroundStyle(kind == .finish ? Color.red :
                     ATHLTHTheme.accentDeep)
-                .frame(width: 43, height: 43)
+                .frame(width: 44, height: 44)
                 .background(
                     kind == .finish
                         ? Color.red.opacity(0.09)
-                        : Color.white.opacity(0.90),
+                        : ATHLTHTheme.card,
                     in: RoundedRectangle(cornerRadius: 14)
                 )
                 .overlay {
@@ -56,7 +56,7 @@ struct ATHLTHLiveWorkoutControlButton: View {
                         .strokeBorder(
                             kind == .finish
                                 ? Color.red.opacity(0.26)
-                                : Color.black.opacity(0.05),
+                                : ATHLTHTheme.neutralCardOutline,
                             lineWidth: 0.8
                         )
                 }
@@ -64,6 +64,7 @@ struct ATHLTHLiveWorkoutControlButton: View {
         }
         .buttonStyle(.plain)
         .disabled(disabled)
+        .opacity(disabled ? 0.5 : 1)
         .accessibilityLabel(kind.label)
     }
 }

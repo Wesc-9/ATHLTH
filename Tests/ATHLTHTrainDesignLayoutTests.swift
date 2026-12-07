@@ -3,6 +3,26 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
+    @MainActor
+    func testLivePulseGaugeAndControlsFitAccessibleLayouts() {
+        for width in [320.0, 390.0, 768.0] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let content = VStack {
+                    ATHLTHRunningPulseZoneGauge(heartRateBPM: nil,
+                        maximumHeartRateBPM: 190, targetHeartRateZone: 3,
+                        targetMinimumBPM: nil, targetMaximumBPM: nil)
+                    ATHLTHLiveWorkoutControlButton(kind: .finish, action: {})
+                }
+                .environment(\.dynamicTypeSize, size)
+                let host = UIHostingController(rootView: content)
+                host.loadViewIfNeeded()
+                let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+                XCTAssertLessThanOrEqual(measured.width, width + 1)
+                XCTAssertGreaterThan(measured.height, 44)
+            }
+        }
+    }
+
     func testStudioWorkspaceRejectsInvalidGeometryAndPreferences() {
         XCTAssertEqual(ATHLTHStudioWorkspaceLayout.planWidth(totalWidth: .nan, fraction: 0.32), 0)
         XCTAssertEqual(ATHLTHStudioWorkspaceLayout.planWidth(totalWidth: 0, fraction: 0.32), 0)

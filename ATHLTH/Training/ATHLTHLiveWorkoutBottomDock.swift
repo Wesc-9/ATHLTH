@@ -6,6 +6,7 @@ import SwiftUI
 /// the content slot provides context without duplicating action buttons.
 /// No additional model, timer or HealthKit recording is created here.
 struct ATHLTHLiveWorkoutBottomDock<Details: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let mode: ATHLTHLiveWorkoutBottomMode
     let subtitle: String?
     let primaryDisabled: Bool
@@ -48,7 +49,7 @@ struct ATHLTHLiveWorkoutBottomDock<Details: View>: View {
                 HStack(spacing: 9) {
                     Image(systemName: mode.primarySymbol)
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(ATHLTHTheme.premiumGold)
+                        .foregroundStyle(ATHLTHTheme.planGoldInk)
                         .frame(width: 28, height: 28)
                         .background(
                             ATHLTHTheme.premiumGold.opacity(0.12),
@@ -58,15 +59,14 @@ struct ATHLTHLiveWorkoutBottomDock<Details: View>: View {
     
                     VStack(alignment: .leading, spacing: 2) {
                         Text(mode.phaseTitle)
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.caption2.weight(.semibold))
                             .tracking(0.85)
                             .foregroundStyle(ATHLTHTrainDesign.secondary)
                         if let subtitle, !subtitle.isEmpty {
                             Text(subtitle)
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(ATHLTHTrainDesign.ink)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer(minLength: 0)
@@ -92,15 +92,12 @@ struct ATHLTHLiveWorkoutBottomDock<Details: View>: View {
                     ? "athlth-strength-dock-expand" : "athlth-strength-dock-collapse")
             }
 
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 9) {
-                    primaryButton
-                    secondaryButton
-                }
-                VStack(spacing: 8) {
-                    primaryButton
-                    secondaryButton
-                }
+            let actionLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 9))
+            actionLayout {
+                primaryButton
+                secondaryButton
             }
         }
         .padding(.horizontal, 16)
@@ -115,11 +112,11 @@ struct ATHLTHLiveWorkoutBottomDock<Details: View>: View {
             )
             .fill(ATHLTHTrainDesign.paper)
             .ignoresSafeArea(edges: .bottom)
-            .shadow(color: .black.opacity(0.10), radius: 16, y: -4)
+            .shadow(color: ATHLTHTheme.primaryText.opacity(0.06), radius: 8, y: -2)
         }
         .overlay(alignment: .top) {
             Rectangle()
-                .fill(ATHLTHTheme.premiumGold.opacity(0.22))
+                .fill(ATHLTHTheme.neutralCardOutline)
                 .frame(height: 1)
         }
         .accessibilityIdentifier("athlth-shared-live-bottom-dock")
@@ -128,13 +125,15 @@ struct ATHLTHLiveWorkoutBottomDock<Details: View>: View {
     private var primaryButton: some View {
         Button(action: onPrimary) {
             Label(mode.primaryTitle, systemImage: mode.primarySymbol)
-                .font(.subheadline.weight(.bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 54)
-                .foregroundStyle(ATHLTHTrainDesign.ink)
+                .foregroundStyle(ATHLTHTheme.featuredText)
                 .background(
-                    ATHLTHTheme.premiumGold,
+                    ATHLTHTheme.primaryAction,
                     in: RoundedRectangle(cornerRadius: 17)
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 17))
@@ -165,13 +164,14 @@ struct ATHLTHLiveWorkoutBottomDock<Details: View>: View {
             Button(action: onSecondary) {
                 Label(title, systemImage: symbol)
                     .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .frame(minWidth: 103, minHeight: 54)
-                    .padding(.horizontal, 6)
-                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .frame(minWidth: 103, maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, minHeight: 54)
+                    .foregroundStyle(ATHLTHTheme.primaryText)
                     .background(
-                        ATHLTHTrainDesign.rule.opacity(0.22),
+                        ATHLTHTheme.surfaceStone,
                         in: RoundedRectangle(cornerRadius: 17)
                     )
             }
