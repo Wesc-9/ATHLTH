@@ -54,7 +54,7 @@ struct WatchExerciseArtworkButton: View {
                     RoundedRectangle(cornerRadius: 7)
                         .strokeBorder(WatchTheme.border, lineWidth: 1)
                 }
-                .frame(minWidth: compact ? 32 : 40, minHeight: compact ? 32 : 40)
+                .frame(minWidth: 40, minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -66,16 +66,17 @@ struct WatchExerciseArtworkButton: View {
                 if loadedKey == requested, thumbnail != nil { return }
                 loadedKey = nil
                 thumbnail = nil
+                guard requested.library != nil else { return }
                 let frames = await workout.requestCurrentExerciseArtwork(expanded: false)
                 guard !Task.isCancelled, requested == key,
                       requested.owner == workout.exerciseArtworkOwnerID else { return }
                 thumbnail = frames?.first.flatMap { UIImage(data: $0) }
                 loadedKey = requested
             }
+            // The task owns thumbnail state. Resetting it here as well could
+            // erase a newly loaded cache hit during an exercise transition.
             .onChange(of: key) { _, _ in
                 showing = false
-                loadedKey = nil
-                thumbnail = nil
             }
             .sheet(isPresented: $showing) {
                 WatchExerciseArtworkDetail(
@@ -125,6 +126,7 @@ private struct WatchExerciseArtworkDetail: View {
 
     var body: some View {
         ScrollView {
+            if isCurrent {
             VStack(alignment: .leading, spacing: 8) {
                 Text(title).font(.headline)
                     .foregroundStyle(WatchTheme.textPrimary)
@@ -170,8 +172,8 @@ private struct WatchExerciseArtworkDetail: View {
                 }
                 if loading {
                     ProgressView().frame(maxWidth: .infinity)
-                } else if images.isEmpty {
-                    Text(ATHLTHLocalization.choose(english: "Larger images unavailable. Connect to iPhone to retry.", norwegian: "Større bilder er ikke tilgjengelige. Koble til iPhone og prøv igjen."))
+                } else if images.isEmpty && libraryID != nil {
+                    Text(ATHLTHLocalization.choose(english: "No larger images available. You can retry when connected to iPhone.", norwegian: "Ingen større bilder tilgjengelig. Du kan prøve igjen når klokken er koblet til iPhone."))
                         .font(.caption2).foregroundStyle(WatchTheme.textSecondary)
                     Button(ATHLTHLocalization.choose(english: "Retry", norwegian: "Prøv igjen")) {
                         retry += 1
@@ -188,8 +190,10 @@ private struct WatchExerciseArtworkDetail: View {
                 .buttonStyle(.borderedProminent).tint(WatchTheme.accentDeep)
             }
             .padding(6)
+            }
         }
         .background(WatchTheme.canvas)
+        .onAppear { if !isCurrent { dismiss() } }
         .task(id: LoadRequest(reachable: connection.companionLinked, retry: retry)) {
             guard images.isEmpty, isCurrent else { return }
             await load()
@@ -204,6 +208,7 @@ private struct WatchExerciseArtworkDetail: View {
 
     @MainActor
     private func load() async {
+        guard libraryID != nil else { loading = false; return }
         loading = true
         let frames = await workout.requestCurrentExerciseArtwork(expanded: true)
         guard !Task.isCancelled, isCurrent else { return }

@@ -158,24 +158,32 @@ struct ATHLTHTrainHeaderRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            if !dynamicTypeSize.isAccessibilitySize {
-                HStack(alignment: .center, spacing: 8) {
-                    eyebrow
-                    Spacer(minLength: 2)
-                    capsule
-                        .fixedSize(horizontal: true, vertical: false)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                stackedHeader
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 8) {
+                        eyebrow
+                        Spacer(minLength: 2)
+                        capsule
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    stackedHeader
                 }
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                eyebrow
-                capsule
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(ATHLTHLocalization.choose(
             english: "Training sections", norwegian: "Treningsfaner"))
+    }
+
+    private var stackedHeader: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            eyebrow
+            capsule
+        }
     }
 
     private var eyebrow: some View {
@@ -187,7 +195,10 @@ struct ATHLTHTrainHeaderRow: View {
     }
 
     private var capsule: some View {
-        HStack(spacing: 1) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 3))
+            : AnyLayout(HStackLayout(spacing: 1))
+        return layout {
             tab(.today, title: ATHLTHLocalization.choose(
                 english: "Today", norwegian: "I dag"))
             tab(.plan, title: "Plan")
@@ -242,9 +253,15 @@ struct ATHLTHTrainNavigation: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        let compactLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 3))
+            : AnyLayout(HStackLayout(spacing: 2))
+        let regularLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 3))
+            : AnyLayout(HStackLayout(spacing: 4))
         Group {
             if compact {
-                HStack(spacing: 2) {
+                compactLayout {
                     compactTab(.today, title: tr("Today", "I dag"), icon: "figure.run")
                     compactTab(.plan, title: tr("Plan", "Plan"), icon: "calendar")
                     compactTab(.progress, title: tr("Progress", "Fremgang"), icon: "chart.bar.fill")
@@ -252,7 +269,7 @@ struct ATHLTHTrainNavigation: View {
                 .padding(5)
                 .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 20))
             } else {
-                HStack(spacing: 4) {
+                regularLayout {
                     tab(.today, title: tr("Today", "I dag"), icon: "sun.horizon")
                     tab(.plan, title: tr("Plan", "Plan"), icon: "calendar")
                     tab(.progress, title: tr("Progress", "Fremgang"), icon: "chart.xyaxis.line")
@@ -275,7 +292,10 @@ struct ATHLTHTrainNavigation: View {
     private func compactTab(_ section: ATHLTHTrainSection, title: String, icon: String) -> some View {
         let selected = selection == section
         return Button { selection = section } label: {
-            VStack(spacing: 4) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(HStackLayout(spacing: 8))
+                : AnyLayout(VStackLayout(spacing: 4))
+            layout {
                 Image(systemName: icon)
                     .font(.body.weight(.semibold))
                     .accessibilityHidden(true)

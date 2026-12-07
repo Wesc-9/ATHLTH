@@ -79,10 +79,12 @@ struct WatchSurfaceModifier: ViewModifier {
                     cornerRadius: radius,
                     style: .continuous
                 )
-                .stroke(
+                .strokeBorder(
                     WatchTheme.border,
                     lineWidth: 0.75
                 )
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
     }
 }

@@ -4,6 +4,24 @@ import XCTest
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
     @MainActor
+    func testTrainHeaderAndNavigationKeepAllActionsAtAccessibilitySize() {
+        for width in [320.0, 390.0, 768.0] {
+            for section in [ATHLTHTrainSection.today, .plan, .progress] {
+                let content = VStack(spacing: 8) {
+                    ATHLTHTrainHeaderRow(selection: .constant(section))
+                    ATHLTHTrainNavigation(selection: .constant(section), compact: true)
+                }
+                .environment(\.dynamicTypeSize, .accessibility3)
+                let host = UIHostingController(rootView: content)
+                host.loadViewIfNeeded()
+                let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+                XCTAssertLessThanOrEqual(measured.width, width + 1)
+                XCTAssertGreaterThanOrEqual(measured.height, 6 * 44)
+            }
+        }
+    }
+
+    @MainActor
     func testInsightsNavigationFitsLargeTextAndKeepsSelection() {
         for width in [320.0, 390.0, 768.0] {
             let content = ATHLTHInsightsNavigation(selection: .constant(.development))

@@ -102,6 +102,7 @@ struct ATHLTHStudioDashboardView: View {
     }
 
     var body: some View {
+        let _ = appearanceTheme
         GeometryReader { geometry in
             if let focusedPlanningDate {
                 ATHLTHStudioFocusedWeekPlannerView(

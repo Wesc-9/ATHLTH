@@ -188,6 +188,8 @@ enum ATHLTHProfileHighlights {
 
 struct ATHLTHProfileCompetitionCard: View {
     @EnvironmentObject private var challenges: ChallengeStore
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     let userID: UUID
     /// Another athlete's statistics are limited to competitions loaded for
     /// the current viewer, not their complete private challenge history.
@@ -218,26 +220,31 @@ struct ATHLTHProfileCompetitionCard: View {
             challenges, athleteID: userID, since: period.startDate
         )
     }
-    private let gold = ATHLTHPlanDesign.accentInk
-    private let ink = ATHLTHPlanDesign.ink
-    private let dim = ATHLTHPlanDesign.secondaryInk
+    private var gold: Color { ATHLTHTheme.planGoldInk }
+    private var ink: Color { ATHLTHTheme.primaryText }
+    private var dim: Color { ATHLTHTheme.secondaryText }
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
     var body: some View {
+        let _ = appearanceTheme
         let snapshot = stats
         return VStack(alignment: .leading, spacing: 15) {
-            HStack(spacing: 8) {
+            let headerLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 8))
+            headerLayout {
                 Image(systemName: "trophy.fill")
                     .foregroundStyle(gold)
                     .font(.subheadline)
+                    .accessibilityHidden(true)
                 Text(tr("Competition statistics", "Konkurransestatistikk"))
-                    .font(.system(size: 18, weight: .medium, design: .serif))
+                    .font(ATHLTHTrainDesign.cardTitle)
                     .foregroundStyle(ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Spacer(minLength: 5)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 5) }
                 Menu {
                     ForEach(Period.allCases) { p in
                         Button {
@@ -255,11 +262,16 @@ struct ATHLTHProfileCompetitionCard: View {
                     }
                     .font(.caption.weight(.medium))
                     .foregroundStyle(dim)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .accessibilityIdentifier("athlth-profile-competition-period")
             }
 
-            HStack(alignment: .center, spacing: 5) {
+            let resultLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 5))
+            resultLayout {
                 ring(value: snapshot.wins, label: tr("Wins", "Seire"),
                      fraction: Double(snapshot.wins) / Double(max(snapshot.finished, 1)),
                      tint: Color(red: 0.20, green: 0.62, blue: 0.42))
@@ -286,32 +298,55 @@ struct ATHLTHProfileCompetitionCard: View {
             }
 
             Rectangle().fill(ATHLTHPlanDesign.warmDivider).frame(height: 0.7)
-            HStack(spacing: 6) {
+            let totalsLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 6))
+            totalsLayout {
                 metric(icon: "bolt.fill", value: "\(snapshot.finished)",
                        label: tr("Finished", "Fullførte"))
-                Rectangle().fill(ATHLTHPlanDesign.warmDivider).frame(width: 1, height: 34)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Rectangle().fill(ATHLTHTheme.neutralCardOutline).frame(width: 1, height: 34)
+                }
                 metric(icon: "person.2.fill", value: "\(snapshot.uniqueOpponents)",
                        label: tr("Opponents", "Konkurrenter"))
-                Rectangle().fill(ATHLTHPlanDesign.warmDivider).frame(width: 1, height: 34)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Rectangle().fill(ATHLTHTheme.neutralCardOutline).frame(width: 1, height: 34)
+                }
                 metric(icon: "star.fill", value: "—",
                        label: tr("App ranking", "Rangering"))
             }
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .athlthTrainPaper()
+        .athlthPremiumSurface()
         .accessibilityIdentifier("athlth-profile-competition-statistics")
     }
 
     private func ring(value: Int, label: String, fraction: Double,
                       tint: Color, percent: Bool = false) -> some View {
-        VStack(spacing: 5) {
+        let safeFraction = fraction.isFinite ? min(1, max(0, fraction)) : 0
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(label).font(.subheadline)
+                        Spacer(minLength: 4)
+                        Text(percent ? "\(value)%" : "\(value)")
+                            .font(.headline.monospacedDigit())
+                    }
+                    .foregroundStyle(ink)
+                    ProgressView(value: safeFraction)
+                        .tint(tint)
+                        .accessibilityHidden(true)
+                }
+            } else {
+            VStack(spacing: 5) {
             GeometryReader { geo in
                 let diameter = min(geo.size.width, 84.0)
                 ZStack {
                     Circle().stroke(tint.opacity(0.14), lineWidth: 5)
                     Circle()
-                        .trim(from: 0, to: min(max(fraction, 0), 1))
+                        .trim(from: 0, to: safeFraction)
                         .stroke(tint, style: StrokeStyle(lineWidth: 5,
                                                           lineCap: .round))
                         .rotationEffect(.degrees(-90))
@@ -334,6 +369,8 @@ struct ATHLTHProfileCompetitionCard: View {
                 .frame(maxWidth: .infinity)
             }
             .frame(height: 84)
+            }
+            }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
@@ -351,10 +388,9 @@ struct ATHLTHProfileCompetitionCard: View {
                     .monospacedDigit()
             }
             Text(label)
-                .font(.system(size: 10))
+                .font(.caption)
                 .foregroundStyle(dim)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
