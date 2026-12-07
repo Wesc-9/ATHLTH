@@ -134,6 +134,8 @@ struct ATHLTHWorkoutInvitationSection: View {
     var showsEmptyState = false
     var searchText = ""
     var highlightedSessionID: UUID? = nil
+    // Inbox is a lightweight index. Keep full cards in Train Together.
+    var compactInbox = false
 
     @State private var respondingToID: UUID?
     @State private var openedInvite: SocialWorkoutInviteDisplay?
@@ -170,7 +172,10 @@ struct ATHLTHWorkoutInvitationSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let matches = matchingInvites
+        let pendingInvites = matches.filter { $0.participant.state == .invited }
+        let acceptedInvites = showsAccepted ? matches.filter { $0.participant.state == .accepted } : []
+        LazyVStack(alignment: .leading, spacing: compactInbox ? 6 : 12) {
             if !pendingInvites.isEmpty {
                 ATHLTHTrainTogetherSectionTitle(
                     title: ATHLTHLocalization.choose(
@@ -182,7 +187,8 @@ struct ATHLTHWorkoutInvitationSection: View {
                     )
                 )
                 ForEach(pendingInvites) { invite in
-                    invitationCard(invite)
+                    if compactInbox { compactInvitationRow(invite) }
+                    else { invitationCard(invite) }
                 }
             }
 
@@ -197,7 +203,8 @@ struct ATHLTHWorkoutInvitationSection: View {
                     )
                 )
                 ForEach(acceptedInvites) { invite in
-                    invitationCard(invite)
+                    if compactInbox { compactInvitationRow(invite) }
+                    else { invitationCard(invite) }
                 }
             }
 
@@ -222,12 +229,63 @@ struct ATHLTHWorkoutInvitationSection: View {
             }
         }
         .sheet(item: $openedInvite) { invite in
-            WorkoutInviteLaunchSheet(
-                invite: social.workoutInvites.first(where: {
-                    $0.participant.id == invite.participant.id
-                }) ?? invite
-            )
+            let current = social.workoutInvites.first(where: { $0.participant.id == invite.participant.id }) ?? invite
+            if compactInbox && current.participant.state == .invited {
+                NavigationStack {
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            invitationCard(current)
+                            if let responseError {
+                                Text(responseError).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }.padding(20)
+                    }
+                    .navigationTitle("Treningsinvitasjon")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { openedInvite = nil } } }
+                }
+            } else {
+                WorkoutInviteLaunchSheet(invite: current)
+            }
         }
+    }
+
+    private func compactInvitationRow(_ invite: SocialWorkoutInviteDisplay) -> some View {
+        let accepted = invite.participant.state == .accepted
+        return Button {
+            responseError = nil
+            openedInvite = invite
+        } label: {
+            HStack(spacing: 11) {
+                if let creator = invite.creator {
+                    SocialAvatar(profile: creator, size: 40)
+                } else {
+                    Image(systemName: "person.2.fill")
+                        .font(.subheadline).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                        .frame(width: 40, height: 40)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(invite.creator?.resolvedName ?? "ATHLTH-utøver")
+                        .font(.subheadline.weight(.semibold)).lineLimit(1)
+                        .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+                    Text(invite.session.title).font(.caption).lineLimit(1)
+                        .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
+                    Text(accepted ? "Godtatt" : "Invitasjon · krever svar")
+                        .font(.caption2).foregroundStyle(accepted ? ATHLTHTrainTogetherDesign.secondary : ATHLTHTrainTogetherDesign.accent)
+                }
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(invite.session.startedAt.formatted(date: .abbreviated, time: .shortened))
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(minHeight: 60)
+            .background(Color.white.opacity(0.88), in: RoundedRectangle(cornerRadius: 13))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-workout-invite-\(invite.participant.id)")
     }
 
     private func invitationCard(_ invite: SocialWorkoutInviteDisplay) -> some View {
@@ -350,6 +408,8 @@ struct ATHLTHWorkoutInvitationSection: View {
                     openedInvite = social.workoutInvites.first(where: {
                         $0.participant.id == invite.participant.id
                     }) ?? invite
+                } else if openedInvite?.participant.id == invite.participant.id {
+                    openedInvite = nil
                 }
             } else {
                 responseError = social.errorMessage ??
