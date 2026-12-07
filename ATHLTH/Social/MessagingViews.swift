@@ -1819,12 +1819,17 @@ struct MessageInboxView: View {
             return []
         }
 
+        // Build the profile lookup once; avoid three linear searches for every inbox row.
+        var profiles: [UUID: SocialProfileCard] = [:]
+        for profile in social.discoverResults { profiles[profile.userID] = profile }
+        for profile in social.visibleProfiles { profiles[profile.userID] = profile }
+        for profile in social.mutualFollows { profiles[profile.userID] = profile }
         return conversations.compactMap { conversation in
             guard let otherID =
                     conversation.otherUserID(
                         for: currentUserID
                     ),
-                  let profile = profile(for: otherID)
+                  let profile = profiles[otherID]
             else {
                 return nil
             }
