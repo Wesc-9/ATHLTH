@@ -55,7 +55,7 @@ required = [
 # release evidence and must not replace or invalidate the automatic baseline.
 # Never use this internal-only policy for an external distribution.
 internal_314 = os.environ["GITHUB_REF_NAME"] == "release/v3.1.4"
-strict_315 = os.environ["GITHUB_REF_NAME"] in ("release/v3.1.5", "release/v3.1.6")
+strict_315 = os.environ["GITHUB_REF_NAME"] in ("release/v3.1.5", "release/v3.1.6", "release/v3.1.7")
 if strict_315:
     required.append("ATHLTH Home and Library Scroll Performance")
 if internal_314:
@@ -99,7 +99,7 @@ if branch["object"]["sha"] != sha:
     print("::error::Release branch advanced during acceptance checks.")
     sys.exit(1)
 
-if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "release/v3.0.9", "release/v3.1.0", "release/v3.1.2", "release/v3.1.3", "release/v3.1.4", "release/v3.1.5", "release/v3.1.6"):
+if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "release/v3.0.9", "release/v3.1.0", "release/v3.1.2", "release/v3.1.3", "release/v3.1.4", "release/v3.1.5", "release/v3.1.6", "release/v3.1.7"):
     build_id = selected["Build ATHLTH"]["id"]
 
     def paged(run_id, resource):
