@@ -515,6 +515,22 @@ struct SharedWorkoutCardioBoundary: Codable, Hashable {
     // agree on the completed stage merely because the next stage matches.
     var completedStage: SharedWorkoutCardioStageIdentity? = nil
 
+    /// A local presentation/execution override, never a mutation of the
+    /// prescribed workout. Leave the terminal stage and hybrid recipes alone.
+    static func planForSharedWaiting(_ plan: WatchRunningWorkoutTransfer, index: Int,
+                                     enabled: Bool) -> WatchRunningWorkoutTransfer {
+        guard enabled, plan.steps.indices.contains(index), index + 1 < plan.steps.count,
+              !plan.steps.contains(where: { $0.isLiveExerciseTransition == true || $0.isLiveExercisePause == true }),
+              plan.steps[index].phase != "cooldown" else { return plan }
+        var effective = plan
+        if plan.steps[index].phase == "warmup" {
+            effective.autoStartMainAfterWarmup = false
+        } else if plan.steps[index].measure == .time {
+            effective.autoAdvanceTimedSteps = false
+        }
+        return effective
+    }
+
     static func ready(plan: WatchRunningWorkoutTransfer, index: Int, awaitingMain: Bool,
                       elapsedInStep: Double, distanceInStep: Double = 0) -> Self? {
         guard plan.steps.indices.contains(index), elapsedInStep.isFinite, elapsedInStep >= 0,
@@ -2602,6 +2618,7 @@ enum SharedWorkoutRealtime {
 // All mutations of the recorder still go through StrengthWorkoutStore.
 struct SharedWorkoutActionPanel: View {
     @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var phoneWorkout: IPhoneWorkoutStore
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @EnvironmentObject private var social: SocialStore
     @Environment(\.scenePhase) private var scenePhase
@@ -2641,6 +2658,13 @@ struct SharedWorkoutActionPanel: View {
 
     private var currentClock: SharedWorkoutAction? {
         actions.first { $0.isClock && ["pending","accepted"].contains($0.status) }
+    }
+
+    private var ownCardioWorkout: PhoneWorkout? {
+        guard let room = context.sessionID, social.recordingWorkoutSessionID == room,
+              phoneWorkout.recordingAccountID == context.userID,
+              let workout = phoneWorkout.active, workout.supportsSharedCardioWaiting else { return nil }
+        return workout
     }
 
     private var commonCardioBoundary: SharedWorkoutCardioBoundary? {
@@ -2823,6 +2847,38 @@ struct SharedWorkoutActionPanel: View {
                     Text(tr("Agree on a countdown for a round, interval or rest. Your recording and its own timers stay independent.",
                             "Avtal en felles nedtelling for en runde, et intervall eller en pause. Treningsopptaket og egne klokker fortsetter uavhengig."))
                         .font(.caption).foregroundStyle(.secondary)
+                    if let workout = ownCardioWorkout {
+                        Toggle(isOn: Binding(get: {
+                            phoneWorkout.active?.id == workout.id &&
+                                phoneWorkout.active?.sharedCardioHoldAtBoundaries == true
+                        }, set: { enabled in
+                            guard social.currentUserID == context.userID,
+                                  social.recordingWorkoutSessionID == context.sessionID else { return }
+                            if !enabled, let clock = currentClock, clock.payload.cardioBoundary != nil {
+                                SharedWorkoutClockExit.record(clock.id, context: context)
+                                locallyStoppedClocks.insert(clock.id)
+                                Task {
+                                    if clock.status == "accepted" || clock.senderID == context.userID {
+                                        try? await SharedWorkoutActionAPI.respond(context, action: clock, status: "cancelled")
+                                    } else {
+                                        try? await SharedWorkoutActionAPI.respond(context, action: clock, status: "declined")
+                                    }
+                                    await refresh()
+                                }
+                            }
+                            if !phoneWorkout.setSharedCardioWaiting(enabled, workoutID: workout.id, userID: context.userID) {
+                                error = tr("The workout changed. Try again.", "Økten er endret. Prøv igjen.")
+                            }
+                        })) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(tr("Wait at interval boundaries", "Vent ved intervallgrensene"))
+                                    .font(.subheadline.weight(.medium))
+                                Text(tr("Hold completed timed stages and warm-up for an agreed next start. Both must choose this if their plans advance automatically. Turn off to restore your own plan.",
+                                        "Vent etter tidsstyrte drag og oppvarming til dere avtaler neste start. Begge må velge dette hvis øktene går videre automatisk. Slå av for å gå tilbake til egen plan."))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }.tint(ATHLTHTrainTogetherDesign.accent).disabled(working)
+                    }
                     if let action = currentClock {
                         if action.status == "accepted", let accepted = action.respondedAt,
                            let seconds = action.payload.duration, (5...7200).contains(seconds),

@@ -45,6 +45,23 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(SharedWorkoutCardioBoundary.self, from: JSONEncoder().encode(boundary)), boundary)
     }
 
+    func testSharedWaitingDoesNotChangeSavedPlanOrHoldTerminalStage() throws {
+        let work = WatchRunningWorkoutStep(id: UUID(), title: "Interval", measure: .time,
+            distanceMeters: nil, durationSeconds: 30, intensityText: nil, phase: "work")
+        let rest = WatchRunningWorkoutStep(id: UUID(), title: "Recovery", measure: .time,
+            distanceMeters: nil, durationSeconds: 20, intensityText: nil, phase: "recovery")
+        var plan = WatchRunningWorkoutTransfer(title: "Intervals", steps: [work, rest])
+        plan.autoAdvanceTimedSteps = true
+        let held = SharedWorkoutCardioBoundary.planForSharedWaiting(plan, index: 0, enabled: true)
+        XCTAssertEqual(held.autoAdvanceTimedSteps, false)
+        XCTAssertEqual(plan.autoAdvanceTimedSteps, true)
+        XCTAssertEqual(held.steps, plan.steps)
+        XCTAssertNil(SharedWorkoutCardioBoundary.ready(plan: held, index: 0, awaitingMain: false, elapsedInStep: 29))
+        XCTAssertNotNil(SharedWorkoutCardioBoundary.ready(plan: held, index: 0, awaitingMain: false, elapsedInStep: 30))
+        XCTAssertEqual(SharedWorkoutCardioBoundary.planForSharedWaiting(plan, index: 1, enabled: true), plan)
+        XCTAssertEqual(SharedWorkoutCardioBoundary.planForSharedWaiting(plan, index: 0, enabled: false), plan)
+    }
+
     func testSharedCardioBoundaryNeverSkipsUnfinishedOrAutomaticStage() throws {
         let warm = WatchRunningWorkoutStep(id: UUID(), title: "Warmup", measure: .time,
             distanceMeters: nil, durationSeconds: 60, intensityText: nil, phase: "warmup")

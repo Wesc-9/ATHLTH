@@ -220,6 +220,8 @@ struct PhoneWorkout: Codable, Identifiable {
 
     // The same structured running model is used by Apple Watch.
     var structuredRunningWorkout: WatchRunningWorkoutTransfer? = nil
+    // Opt-in belongs only to this recording, not the saved plan.
+    var sharedCardioHoldAtBoundaries: Bool? = nil
     var structuredStepIndex: Int? = nil
     var structuredStepStartElapsedTime: TimeInterval? = nil
     var structuredStepStartDistanceMeters: Double? = nil
@@ -301,10 +303,22 @@ struct PhoneWorkout: Codable, Identifiable {
 // Keep the journal on the original PhoneWorkout. The plan marker and elapsed
 // offsets are already Codable and survive a checkpoint without a new timer.
 extension PhoneWorkout {
+    var supportsSharedCardioWaiting: Bool {
+        guard end == nil, structuredWorkoutComplete != true, competitionCapture == nil,
+              let plan = structuredRunningWorkout, plan.steps.count > 1 else { return false }
+        return !plan.steps.contains { $0.isLiveExerciseTransition == true || $0.isLiveExercisePause == true }
+    }
+
+    var effectiveSharedCardioPlan: WatchRunningWorkoutTransfer? {
+        guard let plan = structuredRunningWorkout else { return nil }
+        return SharedWorkoutCardioBoundary.planForSharedWaiting(plan, index: structuredStepIndex ?? 0,
+            enabled: sharedCardioHoldAtBoundaries == true && supportsSharedCardioWaiting)
+    }
+
     func sharedCardioBoundary(at now: Date = Date()) -> SharedWorkoutCardioBoundary? {
         guard end == nil, resumedAt != nil, structuredWorkoutComplete != true,
               !hasLiveExerciseTransitions, competitionCapture == nil,
-              let plan = structuredRunningWorkout, let index = structuredStepIndex else { return nil }
+              let plan = effectiveSharedCardioPlan, let index = structuredStepIndex else { return nil }
         return SharedWorkoutCardioBoundary.ready(plan: plan, index: index,
             awaitingMain: awaitingMainStart == true,
             elapsedInStep: max(0, elapsed(at: now) - (structuredStepStartElapsedTime ?? 0)),
@@ -2900,14 +2914,14 @@ final class IPhoneWorkoutStore:
                 }
                 if step.phase == "cooldown" ||
                    (step.phase == "warmup" &&
-                    current.structuredRunningWorkout?.autoStartMainAfterWarmup != true) {
+                    current.effectiveSharedCardioPlan?.autoStartMainAfterWarmup != true) {
                     continue
                 }
                 // Use authoritative active time, not a second timer.
                 if step.measure == .time,
                    (step.phase == "warmup"
-                      ? current.structuredRunningWorkout?.autoStartMainAfterWarmup == true
-                      : (current.structuredRunningWorkout?.autoAdvanceTimedSteps ?? true)),
+                      ? current.effectiveSharedCardioPlan?.autoStartMainAfterWarmup == true
+                      : (current.effectiveSharedCardioPlan?.autoAdvanceTimedSteps ?? true)),
                    let duration = step.durationSeconds,
                    elapsed - (current.structuredStepStartElapsedTime ?? 0) >= duration {
                     self.checkpoint(force: true)
@@ -3095,6 +3109,19 @@ final class IPhoneWorkoutStore:
         workout.structuredRunningWorkout = plan
         active = workout
         phoneAdaptiveCoach.reset()
+        persistActiveCheckpoint(force: true)
+        syncLiveActivity()
+        return true
+    }
+
+    @discardableResult
+    func setSharedCardioWaiting(_ enabled: Bool, workoutID: UUID, userID: UUID) -> Bool {
+        guard var workout = active, workout.id == workoutID, recordingAccountID == userID,
+              !saving, !enabled || workout.supportsSharedCardioWaiting else { return false }
+        workout.sharedCardioHoldAtBoundaries = enabled ? true : nil
+        active = workout
+        // Never resume, pause, or skip a stage from this setting. The native
+        // evaluator handles the next eligible tick using the effective plan.
         persistActiveCheckpoint(force: true)
         syncLiveActivity()
         return true
@@ -4908,7 +4935,7 @@ final class IPhoneWorkoutStore:
         guard workout.structuredWorkoutComplete != true,
               workout.awaitingMainStart != true,
               let plan =
-                workout.structuredRunningWorkout,
+                workout.effectiveSharedCardioPlan,
               plan.steps.indices.contains(
                 workout.structuredStepIndex ?? 0
               )
@@ -6675,10 +6702,10 @@ final class IPhoneWorkoutStore:
                     currentStep.map { step in
                         workout.awaitingMainStart == true ||
                         (step.phase == "warmup" &&
-                         workout.structuredRunningWorkout?.autoStartMainAfterWarmup != true) ||
+                         workout.effectiveSharedCardioPlan?.autoStartMainAfterWarmup != true) ||
                         step.phase == "cooldown" ||
                         step.measure == .open || step.manuallyAdvance == true ||
-                        workout.structuredRunningWorkout?.autoAdvanceTimedSteps == false
+                        (step.measure == .time && workout.effectiveSharedCardioPlan?.autoAdvanceTimedSteps == false)
                     },
                 runningAwaitingMainStart: workout.awaitingMainStart == true,
                 runningNextStepTitle:
