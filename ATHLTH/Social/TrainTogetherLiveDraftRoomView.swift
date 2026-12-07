@@ -480,6 +480,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     var initiallyShowsChat = false
     var initiallyShowsApprovals = false
     var initiallyShowsWorkout = false
+    var initiallyShowsCollaboration = false
     var onOpenReady: (() -> Void)? = nil
     var onStartSolo: ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
     var onResumeWorkout: (() -> Void)? = nil
@@ -492,7 +493,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         let revision: Int
         var id: Int { revision }
     }
-    private enum RoomTab: String, CaseIterable { case overview, approvals, workout, participants, chat, history, recap }
+    private enum RoomTab: String, CaseIterable { case overview, approvals, workout, participants, collaboration, chat, history, recap }
     private struct EditorSelection: Identifiable {
         let workout: PlannedSession
         let revision: Int
@@ -546,6 +547,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         case .approvals: return tr("Approval", "Godkjenning")
         case .workout: return tr("Workout", "Økten")
         case .participants: return tr("Participants", "Deltakere")
+        case .collaboration: return tr("Collaborate", "Samarbeid")
         case .chat: return tr("Chat", "Chat")
         case .history: return tr("History", "Historikk")
         case .recap: return tr("Results", "Resultater")
@@ -557,6 +559,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         case .approvals: return "checkmark.seal"
         case .workout: return "list.bullet.rectangle"
         case .participants: return "person.2"
+        case .collaboration: return "link"
         case .chat: return "bubble.left.and.bubble.right"
         case .history: return "clock.arrow.circlepath"
         case .recap: return "chart.bar"
@@ -607,12 +610,27 @@ struct TrainTogetherLiveDraftRoomView: View {
                         if isOwner || partnerAccepted(draft) {
                             SharedWorkoutDetailConsentCard(sourceID: sourceWorkoutID, userID: session.profile.userID)
                         }
-                        if partnerAccepted(draft), matchingSession?.coordinatedStartAt == nil,
-                           draft.cancelledAt == nil {
-                            SharedWorkoutActionPanel(context: .init(sourceID: sourceWorkoutID, sessionID: nil,
-                                userID: session.profile.userID, partnerID: otherID(draft), partnerName: name(otherID(draft))),
-                                plannedCardio: workout.kind == .running || workout.kind == .walking)
-                                .athlthStablePresentationBoundary()
+                        if partnerAccepted(draft), draft.cancelledAt == nil {
+                            Button {
+                                selectedTab = .collaboration
+                                proxy.scrollTo("shared-lobby-navigation", anchor: .top)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "link").font(.title3.weight(.medium))
+                                        .frame(width: 40, height: 40)
+                                        .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 12))
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(tr("Collaborate", "Samarbeid")).font(.subheadline.weight(.semibold))
+                                        Text(tr("Shared order, timer and mini competitions", "Felles rekkefølge, klokke og minikonkurranser"))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                                }
+                                .padding(12)
+                                .foregroundStyle(accent)
+                                .athlthTrainTogetherCard(radius: 16, subtle: true)
+                            }.buttonStyle(.plain)
                         }
                         if matchingSession?.resolvedWorkoutPhase != .completed {
                             Label(tr("Only recorded duration, distance and exercise count are shared with accepted participants in the recap. Heart rate and routes are not included in the result.",
@@ -744,6 +762,22 @@ struct TrainTogetherLiveDraftRoomView: View {
                         } else {
                             approvalCard(draft)
                         }
+                    } else if selectedTab == .collaboration {
+                        if partnerAccepted(draft), draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID) {
+                            let active = matchingSession
+                            let recordingID = active?.coordinatedStartAt != nil ? active?.id : nil
+                            SharedWorkoutActionPanel(context: .init(sourceID: sourceWorkoutID, sessionID: recordingID,
+                                userID: session.profile.userID, partnerID: otherID(draft), partnerName: name(otherID(draft))),
+                                plannedCardio: workout.kind == .running || workout.kind == .walking,
+                                resultsOnly: active?.resolvedWorkoutPhase == .completed)
+                                .id(recordingID?.uuidString ?? sourceWorkoutID.uuidString)
+                                .athlthStablePresentationBoundary()
+                        } else {
+                            ATHLTHTrainTogetherSurface {
+                                Label(tr("Collaboration is available after the invitation is accepted.", "Samarbeid blir tilgjengelig når invitasjonen er godtatt."), systemImage: "lock")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
                     } else if selectedTab == .history {
                         historyCard
                     } else if selectedTab == .recap {
@@ -792,7 +826,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         .safeAreaInset(edge: .leading, spacing: 0) {
             if showsLobbyRail && live.draft != nil && live.workout != nil {
                 ATHLTHLobbyNavigationRail(
-                    tabs: [.overview, .workout, .participants, .chat, .approvals, .history, .recap],
+                    tabs: [.overview, .workout, .participants, .collaboration, .chat, .approvals, .history, .recap],
                     selection: $selectedTab, title: tabTitle, icon: tabIcon,
                     onNavigate: { proxy.scrollTo("shared-lobby-navigation", anchor: .top) }
                 )
@@ -895,6 +929,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             if initiallyShowsChat { selectedTab = .chat }
             else if initiallyShowsApprovals { selectedTab = .approvals }
             else if initiallyShowsWorkout { selectedTab = .workout }
+            else if initiallyShowsCollaboration { selectedTab = .collaboration }
             await live.watch(sourceWorkoutID)
         }
         .task(id: live.draft?.id) {
@@ -1850,11 +1885,12 @@ struct TrainTogetherLiveDraftRoomView: View {
             ATHLTHLobbyTabs(tabs: [RoomTab.overview, .workout, .participants, .chat], selection: $selectedTab,
                             title: tabTitle, icon: { tabIcon($0) })
             Menu {
+                Button(tabTitle(.collaboration), systemImage: tabIcon(.collaboration)) { selectedTab = .collaboration }
                 Button(tabTitle(.approvals), systemImage: tabIcon(.approvals)) { selectedTab = .approvals }
                 Button(tabTitle(.history), systemImage: tabIcon(.history)) { selectedTab = .history }
                 Button(tabTitle(.recap), systemImage: tabIcon(.recap)) { selectedTab = .recap }
             } label: {
-                Label(selectedTab == .history || selectedTab == .recap || selectedTab == .approvals ? tabTitle(selectedTab) : tr("More", "Mer"),
+                Label([RoomTab.history, .recap, .approvals, .collaboration].contains(selectedTab) ? tabTitle(selectedTab) : tr("More", "Mer"),
                       systemImage: "ellipsis.circle")
                     .font(.caption.weight(.medium)).foregroundStyle(accent)
                     .frame(minHeight: 44)

@@ -17,6 +17,9 @@ final class SocialActivityReactionTests: XCTestCase {
             startedAt: started, sentAt: now, clockID: nil, startAt: nil, endAt: nil, title: nil)
         XCTAssertTrue(cancelled.matches(owner: owner, workout: workout, start: started, now: now))
         XCTAssertFalse(cancelled.visible(at: now))
+        let reaction = WatchSharedReactionNotice(id: UUID(), ownerID: owner,
+            workoutID: workout, startedAt: started, sentAt: now, emoji: "🔥")
+        XCTAssertThrowsError(try JSONDecoder().decode(WatchSharedClockNotice.self, from: JSONEncoder().encode(reaction)))
     }
 
     func testWatchReactionNoticeIsBoundToFreshOriginalRecording() {

@@ -26,13 +26,15 @@ struct TrainTogetherStatusStrip: View {
     @StateObject private var reactionNotifications = WorkoutSocialReactionStore()
     @State private var reactionNotice: WorkoutSocialReaction?
     @State private var lastNoticeAt: Date?
-    @State private var showingCompanion = false
-    @State private var showingCollaboration = false
+    private enum RoomDestination: String, Identifiable {
+        case overview, collaboration, chat
+        var id: String { rawValue }
+    }
+    @State private var roomDestination: RoomDestination?
     @State private var incomingCollaboration = 0
     @State private var activeClock: SharedWorkoutAction?
     @State private var clockFetchedAt: Date?
     @State private var clockRefreshGeneration = 0
-    @State private var showingChat = false
     @State private var sharedSourceID: UUID?
     @State private var chatLookupComplete = false
     @State private var sharedRoomWithdrawn = false
@@ -82,7 +84,7 @@ struct TrainTogetherStatusStrip: View {
                     Label(tr("Training together", "Trener sammen"), systemImage: "person.2.fill")
                         .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTheme.accentDeep)
                     Spacer()
-                    Button { showingCollaboration = true } label: {
+                    Button { roomDestination = .collaboration } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "link.circle").font(.title3)
                             if incomingCollaboration > 0 {
@@ -91,11 +93,11 @@ struct TrainTogetherStatusStrip: View {
                             }
                         }
                     }.buttonStyle(.plain).accessibilityLabel(tr("Collaborate", "Samarbeid") + " · \(incomingCollaboration)")
-                    Button { showingCompanion = true } label: {
+                    Button { roomDestination = .overview } label: {
                         Label(tr("Overview", "Oversikt"), systemImage: "list.bullet.rectangle")
                             .font(.caption.weight(.medium))
                     }.buttonStyle(.plain)
-                    Button { showingChat = true } label: {
+                    Button { roomDestination = .chat } label: {
                         avatar(partner, size: 34)
                             .overlay(alignment: .bottomTrailing) {
                                 Image(systemName: "bubble.left.fill").font(.system(size: 9))
@@ -110,7 +112,7 @@ struct TrainTogetherStatusStrip: View {
                         let start = accepted.addingTimeInterval(8)
                         let end = start.addingTimeInterval(Double(duration))
                         if tick.date.timeIntervalSince(fetched) <= 25 && tick.date <= end {
-                            Button { showingCollaboration = true } label: {
+                            Button { roomDestination = .collaboration } label: {
                                 HStack(spacing: 8) {
                                     Image(systemName: "timer").foregroundStyle(ATHLTHTrainTogetherDesign.accent)
                                     Text(clock.payload.title).font(.caption.weight(.medium)).lineLimit(1)
@@ -149,8 +151,8 @@ struct TrainTogetherStatusStrip: View {
                             ForEach(Array(participants.enumerated()), id: \.element.id) { index, person in
                                 if let p = progress(person) {
                                     Button {
-                                        if person.userID == social.currentUserID { showingCompanion = true }
-                                        else { showingChat = true }
+                                        if person.userID == social.currentUserID { roomDestination = .overview }
+                                        else { roomDestination = .chat }
                                     } label: { avatar(person, size: 28) }
                                     .buttonStyle(.plain)
                                     .offset(x: 2 + width * CGFloat(p.fraction), y: CGFloat(index) * 25)
@@ -260,52 +262,46 @@ struct TrainTogetherStatusStrip: View {
                 do { try await Task.sleep(for: .seconds(4)) } catch { return }
                 reactionNotice = nil
             }
-            .sheet(isPresented: $showingCollaboration) {
-                NavigationStack {
-                    ScrollView {
-                        if let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID) {
-                            SharedWorkoutActionPanel(context: context)
-                                .padding(16)
-                        }
-                    }
-                    .background(ATHLTHTrainTogetherDesign.canvas)
-                    .navigationTitle(tr("Collaborate", "Samarbeid"))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(tr("Close", "Lukk")) { showingCollaboration = false }
-                        }
-                    }
-                }.presentationDetents([.large]).presentationDragIndicator(.visible)
-            }
-            .sheet(isPresented: $showingCompanion) {
-                if let source = sharedSourceID {
+            .sheet(item: $roomDestination) { destination in
+                if let source = sharedSourceID, !sharedRoomWithdrawn {
                     NavigationStack {
-                        TrainTogetherLiveDraftRoomView(sourceWorkoutID: source, initiallyShowsWorkout: true, showsClose: true)
-                    }
-                    .presentationDetents([.large]).presentationDragIndicator(.visible)
-                } else {
-                    SocialWorkoutCompanionSheet(sessionID: sessionID, progressOnly: true)
-                        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
-                }
-            }
-            .sheet(isPresented: $showingChat) {
-                if let source = sharedSourceID {
-                    NavigationStack {
-                        TrainTogetherLiveDraftRoomView(sourceWorkoutID: source, initiallyShowsChat: true, showsClose: true)
+                        TrainTogetherLiveDraftRoomView(sourceWorkoutID: source,
+                            initiallyShowsChat: destination == .chat,
+                            initiallyShowsWorkout: destination == .overview,
+                            initiallyShowsCollaboration: destination == .collaboration,
+                            showsClose: true)
                     }
                     .presentationDetents([.large]).presentationDragIndicator(.visible)
                 } else if !chatLookupComplete || sharedRoomWithdrawn {
                     VStack(spacing: 12) {
                         if !chatLookupComplete { ProgressView() }
-                        Text(sharedRoomWithdrawn ? tr("Shared chat is no longer available.", "Felleschatten er ikke lenger tilgjengelig.")
-                             : tr("Finding the shared chat…", "Henter felleschatten…"))
+                        Text(sharedRoomWithdrawn ? tr("Shared room is no longer available.", "Felleslobbyen er ikke lenger tilgjengelig.")
+                             : tr("Finding shared room…", "Henter felleslobby…"))
                             .font(.subheadline).foregroundStyle(.secondary)
+                        Button(tr("Close", "Lukk")) { roomDestination = nil }
+                            .buttonStyle(.bordered)
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .presentationDetents([.medium]).presentationDragIndicator(.visible)
+                        .presentationDetents([.large]).presentationDragIndicator(.visible)
+                } else if destination == .collaboration {
+                    NavigationStack {
+                        ScrollView {
+                            if let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID) {
+                                SharedWorkoutActionPanel(context: context).padding(16)
+                            }
+                        }
+                        .background(ATHLTHTrainTogetherDesign.canvas)
+                        .navigationTitle(tr("Collaborate", "Samarbeid"))
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(tr("Close", "Lukk")) { roomDestination = nil }
+                            }
+                        }
+                    }.presentationDetents([.large]).presentationDragIndicator(.visible)
                 } else {
-                    SocialWorkoutCompanionSheet(sessionID: sessionID, chatOnly: true)
-                        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+                    SocialWorkoutCompanionSheet(sessionID: sessionID,
+                        progressOnly: destination == .overview, chatOnly: destination == .chat)
+                        .presentationDetents([.large]).presentationDragIndicator(.visible)
                 }
             }
         }

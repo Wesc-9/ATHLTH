@@ -2922,6 +2922,9 @@ struct WatchSharedReactionNotice: Codable, Hashable {
 /// A leased presentation of an agreed shared timer. It must never be
 /// interpreted as a command to advance, pause or finish the recording.
 struct WatchSharedClockNotice: Codable, Hashable {
+    // Required on decode: a reaction packet shares the recording identity
+    // fields but must never be mistaken for a timer cancellation.
+    var messageKind: String = "sharedClock"
     let ownerID: UUID
     let workoutID: UUID
     let startedAt: Date
@@ -2932,7 +2935,7 @@ struct WatchSharedClockNotice: Codable, Hashable {
     let title: String?
 
     func matches(owner: UUID?, workout: UUID?, start: Date?, now: Date = Date()) -> Bool {
-        guard owner == ownerID, workout == workoutID, let start,
+        guard messageKind == "sharedClock", owner == ownerID, workout == workoutID, let start,
               abs(start.timeIntervalSince(startedAt)) < 5,
               (-5...10).contains(now.timeIntervalSince(sentAt)) else { return false }
         if clockID == nil { return startAt == nil && endAt == nil }
