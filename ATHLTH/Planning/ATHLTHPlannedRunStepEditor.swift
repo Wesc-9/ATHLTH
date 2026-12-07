@@ -23,6 +23,7 @@ struct ATHLTHPlannedRunStepEditor: View {
     @Binding var block: WorkoutTemplateBlock
     var routeDistanceMeters: Double? = nil
     @Environment(\.locale) private var locale
+    var onEnvironmentChange: ((Bool) -> Void)? = nil
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -73,6 +74,35 @@ struct ATHLTHPlannedRunStepEditor: View {
         )
     }
 
+    static func applyingIndoor(_ indoor: Bool, to block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
+        var updated = block
+        updated.isIndoor = indoor
+        if indoor { updated.routeID = nil }
+        else { updated.treadmillInclinePercent = nil }
+        return updated
+    }
+
+    private var environmentMenu: some View {
+        Menu {
+            ForEach([false, true], id: \.self) { indoor in
+                Button {
+                    block = Self.applyingIndoor(indoor, to: block)
+                    onEnvironmentChange?(indoor)
+                } label: {
+                    Label(indoor ? tr("Indoor", "Inne") : tr("Outdoor", "Ute"), systemImage: (block.isIndoor == true) == indoor ? "checkmark" : indoor ? "house" : "tree")
+                }
+            }
+        } label: {
+            Label(block.isIndoor == true ? tr("Indoor", "Inne") : tr("Outdoor", "Ute"), systemImage: block.isIndoor == true ? "house" : "tree")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
+        }.buttonStyle(.plain)
+        .accessibilityLabel(tr("Environment", "Miljø"))
+        .accessibilityIdentifier("athlth-run-step-environment")
+    }
+
     static func readOnlyRouteDistance(_ meters: Double) -> String {
         guard meters.isFinite, meters > 0 else { return "–" }
         if meters >= 1_000 {
@@ -91,6 +121,7 @@ struct ATHLTHPlannedRunStepEditor: View {
             // engine. One readable editable title, not the old duplicated
             // heading followed by an ellipsized second title field.
             VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .center, spacing: 8) {
                 TextField(
                     tr("Step name", "Navn på deløkt"),
                     text: $block.title,
@@ -101,6 +132,8 @@ struct ATHLTHPlannedRunStepEditor: View {
                 .lineLimit(1...4)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("athlth-run-step-name")
+                environmentMenu
+                }
 
                 if let notes = block.notes?.trimmingCharacters(
                     in: .whitespacesAndNewlines
@@ -134,7 +167,7 @@ struct ATHLTHPlannedRunStepEditor: View {
                     .tracking(1.1)
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
                     .accessibilityAddTraits(.isHeader)
-                Label(tr("End goal", "Sluttmål"), systemImage: "flag.checkered")
+                Label(tr("Step goal", "Delmål"), systemImage: "flag.checkered")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                 if let routeDistanceMeters {
@@ -152,13 +185,13 @@ struct ATHLTHPlannedRunStepEditor: View {
                     .frame(minHeight: 44)
                 } else {
                     Picker(tr("End goal", "Sluttmål"), selection: endGoal) {
-                        Text(tr("Open", "Uten sluttmål")).tag(EndGoal.open)
-                        Text(tr("Distance", "Distanse")).tag(EndGoal.distance)
+                        Text(tr("Open", "Uten delmål")).tag(EndGoal.open)
                         Text(tr("Time", "Tid")).tag(EndGoal.time)
+                        Text(tr("Distance", "Distanse")).tag(EndGoal.distance)
                     }
-                    .pickerStyle(.menu)
+                    .pickerStyle(.segmented)
                     .tint(ATHLTHTrainDesign.bronze)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("athlth-run-step-end-goal")
 
                     switch Self.endGoal(for: block) {
@@ -201,11 +234,10 @@ struct ATHLTHPlannedRunStepEditor: View {
 
             Divider()
 
-            // Indoor/outdoor/treadmill is selected once for the whole
-            // workout in Workout Details. This step edits only its own pace
-            // and, when the workout is on a treadmill, the incline.
+            // Environment is persisted on the same executable step.
+            // Only indoor treadmill steps display the incline controls.
             VStack(alignment: .leading, spacing: 11) {
-                if block.treadmillInclinePercent != nil {
+                if block.isIndoor == true && block.treadmillInclinePercent != nil {
                     ATHLTHPlannedTreadmillTargetsView(block: $block)
                 } else {
                     ATHLTHPlannedPaceTargetView(
