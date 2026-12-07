@@ -302,8 +302,8 @@ enum ATHLTHMuscleRecoveryPresentation {
 
     static func tint(_ percent: Int) -> Color {
         switch percent {
-        case readyPercent...: return Color(red: 0.68, green: 0.53, blue: 0.34)
-        case 70..<readyPercent: return Color(red: 0.78, green: 0.64, blue: 0.40)
+        case readyPercent...: return ATHLTHInsightsStyle.accent
+        case 70..<readyPercent: return ATHLTHAppearance.current == .midnightNavy ? ATHLTHTheme.recoveryBlue : Color(red: 0.78, green: 0.64, blue: 0.40)
         case 40..<70: return Color(red: 0.86, green: 0.52, blue: 0.22)
         default: return Color(red: 0.79, green: 0.29, blue: 0.26)
         }
