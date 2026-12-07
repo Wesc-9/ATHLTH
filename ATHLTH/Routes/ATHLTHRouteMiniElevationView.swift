@@ -244,6 +244,7 @@ enum ATHLTHRouteTerrainElevation {
 /// Small, airy cartographic elevation preview for the Explore route card.
 /// The large route-detail elevation view remains unchanged.
 struct ATHLTHRouteMiniElevationView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let summary: ATHLTHRouteMiniElevationPolicy.Summary
     var compact = false
 
@@ -259,7 +260,7 @@ struct ATHLTHRouteMiniElevationView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHTheme.primaryText)
                 Spacer(minLength: 0)
-                if compact {
+                if compact && !dynamicTypeSize.isAccessibilitySize {
                     HStack(spacing: 8) {
                         if let ascent = summary.ascentMeters {
                             Label("\(Int(ascent.rounded())) m", systemImage: "arrow.up.right")
@@ -318,14 +319,17 @@ struct ATHLTHRouteMiniElevationView: View {
                         Spacer()
                         Text("\(Int(highest.rounded())) m")
                     }
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.caption2.weight(.medium))
                     .foregroundStyle(ATHLTHTheme.mutedText)
                     .monospacedDigit()
                 }
             }
 
-            if !compact && (summary.ascentMeters != nil || summary.descentMeters != nil) {
-                HStack(spacing: 15) {
+            if (!compact || dynamicTypeSize.isAccessibilitySize) && (summary.ascentMeters != nil || summary.descentMeters != nil) {
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+                    : AnyLayout(HStackLayout(spacing: 15))
+                layout {
                     if let ascent = summary.ascentMeters {
                         Label(
                             ATHLTHLocalization.choose(
@@ -342,11 +346,11 @@ struct ATHLTHRouteMiniElevationView: View {
                             systemImage: "arrow.down.right"
                         )
                     }
-                    Spacer(minLength: 0)
                 }
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(ATHLTHTheme.primaryText.opacity(0.82))
-                .minimumScaleFactor(0.82)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(ATHLTHTheme.primaryText)
+                .monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             if let difficulty = summary.difficulty {
@@ -363,14 +367,7 @@ struct ATHLTHRouteMiniElevationView: View {
         }
         .padding(.horizontal, 11)
         .padding(.vertical, compact ? 6 : 10)
-        .background(
-            Color.white.opacity(0.42),
-            in: RoundedRectangle(cornerRadius: 15, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .stroke(.white.opacity(0.55), lineWidth: 0.7)
-        }
+        .background(ATHLTHTheme.cardWarm, in: RoundedRectangle(cornerRadius: 15))
         .accessibilityIdentifier("athlth-explore-route-mini-elevation")
     }
 }

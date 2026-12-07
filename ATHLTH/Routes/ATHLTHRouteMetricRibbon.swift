@@ -1,61 +1,49 @@
 import SwiftUI
 
-/// One compact, readable metric surface for both Routes and My Routes.
-/// Estimates are based on the calling screen's existing pace calculation.
-/// This view does not calculate, save or change the underlying route.
+/// Shared route metrics. Estimates are supplied by the caller; no route
+/// data or pace calculation is changed by this view.
 struct ATHLTHRouteMetricRibbon: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.locale) private var locale
     let kilometers: Double
     let estimatedWalk: String
     let estimatedRun: String
 
     var body: some View {
-        HStack(spacing: 0) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+        layout {
             metric(
-                title: ATHLTHLocalization.choose(
-                    english: "DISTANCE", norwegian: "DISTANSE"
-                ),
-                value: String(format: "%.1f km", kilometers),
-                symbol: "point.topleft.down.to.point.bottomright.curvepath"
-            )
-            Divider()
-                .frame(height: 34)
+                title: ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"),
+                value: kilometers.isFinite && kilometers >= 0
+                    ? kilometers.formatted(.number.precision(.fractionLength(1)).locale(locale)) + " km" : "–",
+                symbol: "point.topleft.down.to.point.bottomright.curvepath")
             metric(
-                title: ATHLTHLocalization.choose(
-                    english: "EST. WALK", norwegian: "EST. GANGE"
-                ),
-                value: estimatedWalk, symbol: "figure.walk"
-            )
-            Divider()
-                .frame(height: 34)
+                title: ATHLTHLocalization.choose(english: "Est. walk", norwegian: "Est. gange"),
+                value: estimatedWalk, symbol: "figure.walk")
             metric(
-                title: ATHLTHLocalization.choose(
-                    english: "EST. RUN", norwegian: "EST. LØPING"
-                ),
-                value: estimatedRun, symbol: "figure.run"
-            )
+                title: ATHLTHLocalization.choose(english: "Est. run", norwegian: "Est. løping"),
+                value: estimatedRun, symbol: "figure.run")
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 3)
-        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65),
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .padding(12)
+        .background(ATHLTHTheme.cardWarm, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .contain)
     }
 
     private func metric(title: String, value: String, symbol: String) -> some View {
-        VStack(spacing: 5) {
+        VStack(alignment: .leading, spacing: 5) {
             Label(title, systemImage: symbol)
-                .font(.system(size: 9, weight: .semibold))
-                .tracking(0.1)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(ATHLTHTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
             Text(value)
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(ATHLTHPlanDesign.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .foregroundStyle(ATHLTHTheme.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }

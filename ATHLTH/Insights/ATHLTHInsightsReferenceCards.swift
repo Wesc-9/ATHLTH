@@ -3,6 +3,7 @@ import Charts
 
 /// Active Insight training distribution and wellness check-in views.
 struct ATHLTHInsightsReferenceDistributionCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let load: RecoveryTrainingLoadSummary
     let sessionCount: Int
 
@@ -27,7 +28,7 @@ struct ATHLTHInsightsReferenceDistributionCard: View {
             Slice(title: ATHLTHLocalization.choose(english: "Other", norwegian: "Annet"),
                   minutes: load.otherMinutes,
                   color: Color(red: 0.66, green: 0.72, blue: 0.73))
-        ].filter { $0.minutes > 0 }
+        ].filter { $0.minutes.isFinite && $0.minutes > 0 }
     }
 
     var body: some View {
@@ -35,7 +36,8 @@ struct ATHLTHInsightsReferenceDistributionCard: View {
             HStack {
                 Text(ATHLTHLocalization.choose(
                     english: "Training distribution", norwegian: "Treningsfordeling"))
-                    .font(.system(size: 20, weight: .semibold, design: .serif))
+                    .font(ATHLTHTrainDesign.cardTitle)
+                    .accessibilityAddTraits(.isHeader)
                     .foregroundStyle(ATHLTHTrainDesign.ink)
                 Spacer()
                 Text(ATHLTHLocalization.choose(
@@ -50,7 +52,10 @@ struct ATHLTHInsightsReferenceDistributionCard: View {
                     .font(.caption)
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
             } else {
-                HStack(spacing: 22) {
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .center, spacing: 16))
+                    : AnyLayout(HStackLayout(spacing: 14))
+                layout {
                     Chart(segments) { slice in
                         SectorMark(
                             angle: .value("Minutes", slice.minutes),
@@ -60,11 +65,12 @@ struct ATHLTHInsightsReferenceDistributionCard: View {
                         .foregroundStyle(slice.color)
                     }
                     .chartLegend(.hidden)
-                    .frame(width: 150, height: 150)
+                    .frame(width: dynamicTypeSize.isAccessibilitySize ? 180 : 118,
+                           height: dynamicTypeSize.isAccessibilitySize ? 180 : 118)
                     .overlay {
                         VStack(spacing: 1) {
                             Text("\(sessionCount)")
-                                .font(.title2.bold())
+                                .font(.title2.bold().monospacedDigit())
                             Text(ATHLTHLocalization.choose(english: "workouts", norwegian: "økter"))
                                 .font(.caption2)
                                 .foregroundStyle(ATHLTHTrainDesign.secondary)
@@ -74,10 +80,12 @@ struct ATHLTHInsightsReferenceDistributionCard: View {
                         ForEach(segments) { slice in
                             HStack(spacing: 7) {
                                 Circle().fill(slice.color).frame(width: 8, height: 8)
+                                    .accessibilityHidden(true)
                                 Text(slice.title).font(.caption)
                                 Spacer(minLength: 0)
-                                Text("\(Int(slice.minutes.rounded())) min")
+                                Text(slice.minutes.formatted(.number.precision(.fractionLength(0))) + " min")
                                     .font(.caption.weight(.semibold))
+                                    .monospacedDigit()
                             }
                         }
                     }
@@ -115,7 +123,8 @@ struct ATHLTHInsightsDailyCheckInCard: View {
                     .foregroundStyle(ATHLTHInsightsStyle.accent)
                 Text(ATHLTHLocalization.choose(
                     english: "How you've been feeling", norwegian: "Hvordan du har hatt det"))
-                    .font(.system(size: 19, weight: .semibold, design: .serif))
+                    .font(ATHLTHTrainDesign.cardTitle)
+                    .accessibilityAddTraits(.isHeader)
                     .foregroundStyle(ATHLTHTrainDesign.ink)
                 Spacer(minLength: 0)
                 Button(action: onCheckIn) {
@@ -124,7 +133,11 @@ struct ATHLTHInsightsDailyCheckInCard: View {
                         : ATHLTHLocalization.choose(english: "Check in", norwegian: "Registrer"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ATHLTHInsightsStyle.accent)
+                        .frame(minHeight: 44)
+                        .padding(.horizontal, 8)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
             if let today = store.todayEnergy {
                 Text(ATHLTHLocalization.choose(
@@ -139,7 +152,7 @@ struct ATHLTHInsightsDailyCheckInCard: View {
                             x: .value("Day", entry.date, unit: .day),
                             y: .value("Energy", energy)
                         )
-                        .interpolationMethod(.catmullRom)
+                        .interpolationMethod(.linear)
                         .foregroundStyle(ATHLTHInsightsStyle.accent)
                         PointMark(
                             x: .value("Day", entry.date, unit: .day),

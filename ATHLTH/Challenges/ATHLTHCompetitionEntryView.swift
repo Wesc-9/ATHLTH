@@ -486,12 +486,13 @@ struct ATHLTHCompetitionEntryView: View {
                             Text(tab.rawValue).font(.subheadline.weight(.semibold))
                             Text(String(tabCount(tab))).font(.caption.monospacedDigit())
                         }
-                        .foregroundStyle(hubTab == tab ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
+                        .foregroundStyle(hubTab == tab ? ATHLTHTheme.featuredText : ATHLTHTrainDesign.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .padding(.vertical, 8)
+                        .contentShape(Rectangle())
                         .background {
                             if hubTab == tab {
-                                RoundedRectangle(cornerRadius: 14).fill(Color.white)
+                                RoundedRectangle(cornerRadius: 14).fill(ATHLTHTheme.primaryAction)
                             }
                         }
                     }
@@ -500,14 +501,7 @@ struct ATHLTHCompetitionEntryView: View {
                 }
             }
             .padding(4)
-            .background(isStudioHub ? ATHLTHTrainDesign.canvas : ATHLTHTrainDesign.paleGold, in: RoundedRectangle(cornerRadius: 18))
-            .overlay {
-                if isStudioHub {
-                    RoundedRectangle(cornerRadius: 18)
-                        .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.55), lineWidth: 0.8)
-                        .allowsHitTesting(false)
-                }
-            }
+            .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 18))
             if loading && tournaments.isEmpty { ProgressView("Henter konkurranser…") }
             if let errorMessage {
                 Text(errorMessage).font(.caption).foregroundStyle(.red)
@@ -570,7 +564,7 @@ struct ATHLTHCompetitionEntryView: View {
                     Text("DIN KONKURRANSEARENA")
                         .font(.caption2.weight(.semibold)).tracking(1.6)
                     Text("Utfordre deg selv.\nKonkurrer sammen.")
-                        .font(.system(size: 27, design: .serif))
+                        .font(.system(.title, design: .serif))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
@@ -591,25 +585,22 @@ struct ATHLTHCompetitionEntryView: View {
                         Spacer()
                         Image(systemName: "plus.circle")
                     }
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .foregroundStyle(ATHLTHTheme.featuredActionInk)
                     .padding(14)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                    .frame(minHeight: 44)
+                    .background(ATHLTHTheme.featuredActionFill, in: RoundedRectangle(cornerRadius: 14))
                 }.buttonStyle(.plain)
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(ATHLTHTheme.featuredText)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(colors: [ATHLTHTrainDesign.bronze, ATHLTHTrainDesign.ink],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 24)
-        )
+        .athlthPremiumSurface(.featured)
     }
 
     private func dashboardMetric(_ label: String, _ count: Int) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(String(count)).font(.system(size: 25, design: .serif)).monospacedDigit()
+            Text(String(count)).font(.system(.title, design: .serif)).monospacedDigit()
             Text(label).font(.caption)
                 .foregroundStyle(isStudioHub ? ATHLTHTrainDesign.secondary : Color.white.opacity(0.8))
         }

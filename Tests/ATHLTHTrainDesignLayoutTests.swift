@@ -4,6 +4,23 @@ import XCTest
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
     @MainActor
+    func testRouteMetricRibbonFitsCompactAndLargeText() {
+        for width in [320.0, 390.0, 768.0] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let content = ATHLTHRouteMetricRibbon(kilometers: 12.4,
+                    estimatedWalk: "2 t 24 min", estimatedRun: "1 t 12 min")
+                    .environment(\.dynamicTypeSize, size)
+                    .environment(\.locale, Locale(identifier: "nb_NO"))
+                let host = UIHostingController(rootView: content)
+                host.loadViewIfNeeded()
+                let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+                XCTAssertLessThanOrEqual(measured.width, width + 1)
+                XCTAssertGreaterThan(measured.height, 0)
+            }
+        }
+    }
+
+    @MainActor
     func testSharedLobbyTabsAndParticipantRowFitAccessibleWidths() {
         for width in [320.0, 390.0, 768.0] {
             for size in [DynamicTypeSize.large, .accessibility3] {
