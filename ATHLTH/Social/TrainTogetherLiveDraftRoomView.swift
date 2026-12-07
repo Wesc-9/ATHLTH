@@ -602,6 +602,9 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .id("shared-lobby-navigation")
                     if selectedTab == .overview {
                         lobbyOverview(workout, draft: draft)
+                        if isOwner || partnerAccepted(draft) {
+                            SharedWorkoutDetailConsentCard(sourceID: sourceWorkoutID, userID: session.profile.userID)
+                        }
                         if matchingSession?.resolvedWorkoutPhase != .completed {
                             Label(tr("Only recorded duration, distance and exercise count are shared with accepted participants in the recap. Heart rate and routes are not included in the result.",
                                      "Kun registrert tid, distanse og antall øvelser deles med godkjente deltakere i sammendraget. Puls og GPS-spor inngår ikke i sluttresultatet."),
@@ -720,6 +723,10 @@ struct TrainTogetherLiveDraftRoomView: View {
                         }
                     } else if selectedTab == .workout {
                         if canEdit { presenceStrip(draft) }
+                        if let active = matchingSession, active.coordinatedStartAt != nil {
+                            SharedWorkoutExerciseOverview(states: lobbyCompanion.liveStates.filter { $0.sessionID == active.id },
+                                                          viewerID: session.profile.userID)
+                        }
                         workoutContent(workout, draft: draft)
                     } else if selectedTab == .participants {
                         ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
@@ -892,7 +899,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         .task(id: matchingSession?.id) {
             guard let id = matchingSession?.id else { return }
             while !Task.isCancelled {
-                if scenePhase == .active, selectedTab == .overview,
+                if scenePhase == .active, [.overview, .workout, .participants].contains(selectedTab),
                    matchingSession?.resolvedWorkoutPhase == .active {
                     await lobbyCompanion.refresh(sessionID: id, includeChat: false)
                 }

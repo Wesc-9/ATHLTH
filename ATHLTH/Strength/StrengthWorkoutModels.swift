@@ -679,6 +679,8 @@ struct StrengthExerciseLog: Identifiable, Codable, Hashable {
     /// the total planned and completed set weight. Never add it again to
     /// volume or personal-record calculations. Nil means unspecified.
     var barWeightKilograms: Double? = nil
+    // Stable shared recipe occurrence, distinct from the local journal ID or library exercise ID.
+    var sharedOccurrenceID: UUID? = nil
 
     var isCompleted: Bool {
         completedAt != nil

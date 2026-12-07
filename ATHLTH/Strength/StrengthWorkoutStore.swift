@@ -3732,6 +3732,7 @@ final class StrengthWorkoutStore: ObservableObject {
                 targetHeartRateZone:
                     planned.targetHeartRateZone
             )
+            log.sharedOccurrenceID = planned.id
             // Apply account-specific bar defaults after converting the plan.
             return log
         }
@@ -3845,7 +3846,8 @@ final class StrengthWorkoutStore: ObservableObject {
                 groupStyle: style,
                 groupClockSeconds: style == .emom ?
                     (block.groupClockSeconds ?? 60) :
-                    (style == .amrap ? (block.groupClockSeconds ?? 720) : nil)
+                    (style == .amrap ? (block.groupClockSeconds ?? 720) : nil),
+                sharedOccurrenceID: block.id
             ))
         }
         return queue

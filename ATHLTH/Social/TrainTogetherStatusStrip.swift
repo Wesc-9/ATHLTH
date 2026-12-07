@@ -47,7 +47,7 @@ struct TrainTogetherStatusStrip: View {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
     private func progress(_ person: SocialWorkoutParticipantRecord) -> SocialWorkoutProgress? {
-        guard let state = companion.liveStates.first(where: { $0.userID == person.userID }) else { return nil }
+        guard let state = companion.liveStates.first(where: { $0.userID == person.userID && $0.sessionID == sessionID }) else { return nil }
         return state.payload.progress ?? state.payload.exercises.flatMap(SocialWorkoutProgress.strength)
     }
     private func avatar(_ person: SocialWorkoutParticipantRecord, size: CGFloat) -> some View {
@@ -271,6 +271,11 @@ struct SocialWorkoutLiveSetSnapshot:
     let reps: Int?
     let weightKilograms: Double?
     let completed: Bool
+    var setID: UUID? = nil
+    var current: Bool? = nil
+    var plannedReps: Int? = nil
+    var plannedWeightKilograms: Double? = nil
+    var durationSeconds: Int? = nil
 }
 
 struct SocialWorkoutLiveExerciseSnapshot:
@@ -282,6 +287,9 @@ struct SocialWorkoutLiveExerciseSnapshot:
     let current: Bool
     let sets:
         [SocialWorkoutLiveSetSnapshot]
+    var occurrenceID: UUID? = nil
+    var localExerciseID: UUID? = nil
+    var libraryExerciseID: UUID? = nil
 }
 
 struct SocialWorkoutProgressItem: Codable, Hashable, Identifiable {
@@ -520,6 +528,9 @@ final class SocialWorkoutCompanionStore:
         currentSetIndex: Int,
         isResting: Bool
     ) async {
+        guard client.auth.currentUser?.id == userID else { return }
+        let allowed = await SharedWorkoutDetailConsentStore.canShare(sessionID: sessionID, userID: userID)
+        guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
         let exercises =
             workout
                 .exercises
@@ -541,19 +552,26 @@ final class SocialWorkoutCompanionStore:
                         sets:
                             exercise
                                 .sets
-                                .map {
-                                    set in
+                                .enumerated().map {
+                                    setIndex, set in
                                     SocialWorkoutLiveSetSnapshot(
                                         number:
                                             set.setNumber,
                                         reps:
-                                            set.completedReps,
+                                            allowed ? set.completedReps : nil,
                                         weightKilograms:
-                                            set.completedWeightKilograms,
-                                        completed:
-                                            set.isCompleted
+                                            allowed ? set.completedWeightKilograms : nil,
+                                        completed: set.isCompleted,
+                                        setID: set.id,
+                                        current: index == currentExerciseIndex && setIndex == currentSetIndex && !set.isCompleted,
+                                        plannedReps: allowed ? set.plannedReps : nil,
+                                        plannedWeightKilograms: allowed ? set.plannedWeightKilograms : nil,
+                                        durationSeconds: allowed ? set.completedDurationSeconds : nil
                                     )
-                                }
+                                },
+                        occurrenceID: exercise.sharedOccurrenceID,
+                        localExerciseID: exercise.id,
+                        libraryExerciseID: exercise.exercise.libraryExerciseID
                     )
                 }
 
@@ -1784,5 +1802,181 @@ enum ATHLTHSharedWatchProgressRelay {
         guard let meters, let kilometers, meters.isFinite, kilometers.isFinite,
               kilometers > 0, meters >= 0 else { return nil }
         return min(1, meters / (kilometers * 1000))
+    }
+}
+
+
+// The same preference follows the planned source into its recording room.
+// No device-local default can grant permission on another device.
+struct SharedWorkoutDetailConsent: Codable, Equatable {
+    let sourceID: UUID
+    let userID: UUID
+    var shareDetails: Bool
+    enum CodingKeys: String, CodingKey {
+        case sourceID = "source_id", userID = "user_id", shareDetails = "share_details"
+    }
+}
+
+@MainActor
+enum SharedWorkoutDetailConsentStore {
+    private struct SessionSource: Decodable {
+        let sourceID: UUID?
+        enum CodingKeys: String, CodingKey { case sourceID = "source_id" }
+    }
+    private struct SourceParameters: Encodable { let p_session_id: UUID }
+
+    static func canShare(sessionID: UUID, userID: UUID) async -> Bool {
+        let client = SupabaseEnvironment.client
+        guard client.auth.currentUser?.id == userID else { return false }
+        do {
+            let source: UUID = try await client.rpc("shared_workout_consent_source",
+                params: SourceParameters(p_session_id: sessionID)).execute().value
+            let rows: [SharedWorkoutDetailConsent] = try await client
+                .from("shared_workout_detail_consents").select()
+                .eq("source_id", value: source).eq("user_id", value: userID).limit(1).execute().value
+            return !Task.isCancelled && client.auth.currentUser?.id == userID && rows.first?.shareDetails == true
+        } catch { return false }
+    }
+}
+
+struct SharedWorkoutDetailConsentCard: View {
+    let sourceID: UUID
+    let userID: UUID
+    @State private var enabled = false
+    @State private var loaded = false
+    @State private var saving = false
+    @State private var error: String?
+    private var client: SupabaseClient { SupabaseEnvironment.client }
+    private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+
+    var body: some View {
+        ATHLTHTrainTogetherSurface(spacing: 8) {
+            Label(tr("Sharing in this workout", "Deling i fellesøkten"), systemImage: "lock.shield")
+                .font(.headline)
+            Toggle(isOn: Binding(get: { enabled }, set: { value in
+                Task { await save(value) }
+            })) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tr("Share my training details", "Del mine treningsdetaljer")).font(.subheadline.weight(.medium))
+                    Text(tr("Weights, repetitions and set results. Exercise and set progress is shared regardless.",
+                            "Vekt, repetisjoner og settresultater. Fremdrift per øvelse og sett deles uansett."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }.tint(ATHLTHTrainTogetherDesign.accent).disabled(!loaded || saving)
+            if !loaded && error == nil { ProgressView().controlSize(.small) }
+            if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
+        }
+        .task(id: sourceID.uuidString + userID.uuidString) { await load() }
+    }
+
+    @MainActor private func load() async {
+        guard client.auth.currentUser?.id == userID else { return }
+        do {
+            let rows: [SharedWorkoutDetailConsent] = try await client.from("shared_workout_detail_consents")
+                .select().eq("source_id", value: sourceID).eq("user_id", value: userID).limit(1).execute().value
+            guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
+            enabled = rows.first?.shareDetails ?? false
+            loaded = true
+            error = nil
+        } catch { self.error = tr("Sharing settings are unavailable.", "Delingsinnstillinger er ikke tilgjengelige.") }
+    }
+
+    @MainActor private func save(_ value: Bool) async {
+        guard loaded, !saving, client.auth.currentUser?.id == userID else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            try await client.from("shared_workout_detail_consents")
+                .upsert(SharedWorkoutDetailConsent(sourceID: sourceID, userID: userID, shareDetails: value),
+                        onConflict: "source_id,user_id").execute()
+            guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
+            enabled = value
+            error = nil
+        } catch { self.error = tr("Could not change sharing. Try again.", "Kunne ikke endre deling. Prøv igjen.") }
+    }
+}
+
+// Match across participants by recipe occurrence, not name or reordered index.
+// Unknown/locally added occurrences are intentionally displayed separately.
+struct SharedWorkoutExerciseOverview: View {
+    let states: [SocialWorkoutLiveStateRecord]
+    let viewerID: UUID
+    private struct Row: Identifiable {
+        let id: String
+        let name: String
+        var entries: [(SocialWorkoutLiveStateRecord, SocialWorkoutLiveExerciseSnapshot)]
+    }
+    private var rows: [Row] {
+        var result: [Row] = []
+        for state in states.sorted(by: { ($0.userID == viewerID ? 0 : 1, $0.userID.uuidString) < ($1.userID == viewerID ? 0 : 1, $1.userID.uuidString) }) {
+            for exercise in state.payload.exercises ?? [] {
+                let key = exercise.occurrenceID?.uuidString ?? state.userID.uuidString + ":" +
+                    (exercise.localExerciseID?.uuidString ?? String(exercise.exerciseIndex))
+                if let index = result.firstIndex(where: { $0.id == key }) {
+                    result[index].entries.append((state, exercise))
+                } else {
+                    result.append(Row(id: key, name: exercise.name, entries: [(state, exercise)]))
+                }
+            }
+        }
+        return result
+    }
+    private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+
+    var body: some View {
+        if !rows.isEmpty {
+            ATHLTHTrainTogetherSurface(spacing: 12) {
+                Label(tr("Exercise progress", "Øktoversikt sammen"), systemImage: "list.bullet.rectangle")
+                    .font(.headline)
+                ForEach(rows) { row in
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text(row.name).font(.subheadline.weight(.semibold))
+                        ForEach(row.entries, id: \.0.userID) { entry in
+                            let state = entry.0, exercise = entry.1
+                            let stale = Date().timeIntervalSince(state.updatedAt) > 20
+                            DisclosureGroup {
+                                ForEach(exercise.sets, id: \.number) { set in
+                                    HStack(spacing: 8) {
+                                        Image(systemName: set.completed ? "checkmark.circle.fill" : set.current == true && !stale ? "play.circle.fill" : "circle")
+                                            .foregroundStyle(set.completed || set.current == true ? ATHLTHTrainTogetherDesign.accent : .secondary)
+                                        Text(tr("Set", "Sett") + " \(set.number)")
+                                        Spacer()
+                                        if let weight = set.weightKilograms ?? set.plannedWeightKilograms {
+                                            Text(weight.formatted(.number.precision(.fractionLength(0...2))) + " kg")
+                                        }
+                                        if let reps = set.reps ?? set.plannedReps { Text("\(reps) reps") }
+                                        if let duration = set.durationSeconds { Text("\(duration) s") }
+                                        if set.current == true && !set.completed && !stale {
+                                            Text(tr("Current", "Pågår")).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                                        }
+                                    }.font(.caption.monospacedDigit())
+                                }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    HStack {
+                                        Text(state.userID == viewerID ? tr("You", "Deg") : state.displayNameSnapshot)
+                                        Spacer()
+                                        if stale { Text(tr("Last known", "Sist kjent")) }
+                                        else if exercise.current {
+                                            Text(state.payload.isResting == true ? tr("Resting", "Hviler") : tr("Current", "Pågår"))
+                                                .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                                        }
+                                        Text("\(exercise.sets.filter(\.completed).count)/\(exercise.sets.count)")
+                                            .monospacedDigit()
+                                    }.font(.caption)
+                                    HStack(spacing: 3) {
+                                        ForEach(exercise.sets.prefix(24), id: \.number) { set in
+                                            Capsule().fill(set.completed ? ATHLTHTrainTogetherDesign.accent : Color.secondary.opacity(0.16))
+                                                .frame(height: 5)
+                                        }
+                                    }
+                                }
+                            }.tint(ATHLTHTrainTogetherDesign.accent)
+                        }
+                    }
+                    if row.id != rows.last?.id { Divider() }
+                }
+            }
+        }
     }
 }
