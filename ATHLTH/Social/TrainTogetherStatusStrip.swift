@@ -316,7 +316,13 @@ struct TrainTogetherStatusStrip: View {
               social.currentUserID == context.userID, social.recordingWorkoutSessionID == id else { return }
         incomingCollaboration = actions.filter { $0.recipientID == context.userID && $0.status == "pending" }.count
         let previous = activeClock
-        activeClock = actions.first { $0.isClock && $0.status == "accepted" }
+        let candidate = actions.first { $0.isClock && $0.status == "accepted" }
+        let bothRecording = [context.userID, context.partnerID].allSatisfy { user in
+            participants.contains { $0.userID == user && $0.workoutStartedAt != nil &&
+                $0.workoutFinishedAt == nil && $0.launchFailedAt == nil }
+        }
+        let locallyClosed = candidate.map { SharedWorkoutClockExit.contains($0.id, context: context) } ?? false
+        activeClock = bothRecording && !locallyClosed ? candidate : nil
         clockFetchedAt = Date()
         if let athlete = participants.first(where: { $0.userID == context.userID }),
            let startedAt = athlete.workoutStartedAt, athlete.workoutFinishedAt == nil,
@@ -326,6 +332,11 @@ struct TrainTogetherStatusStrip: View {
             let end = start.flatMap { date in duration.map { date.addingTimeInterval(Double($0)) } }
             mirroring.sendSharedClockNotice(clockID: activeClock?.id, startAt: start, endAt: end,
                 title: activeClock?.payload.title, ownerID: context.userID, participantStartedAt: startedAt)
+        }
+        if locallyClosed, let candidate {
+            // A participant can always dismiss their own clock offline.
+            // Retry cancellation only for the exact original room/action.
+            try? await SharedWorkoutActionAPI.respond(context, action: candidate, status: "cancelled")
         }
     }
 
@@ -2205,8 +2216,11 @@ struct SharedWorkoutExerciseOverview: View {
                             DisclosureGroup {
                                 ForEach(exercise.sets, id: \.number) { set in
                                     HStack(spacing: 8) {
-                                        Image(systemName: set.completed ? "checkmark.circle.fill" : set.current == true && !stale ? "play.circle.fill" : "circle")
-                                            .foregroundStyle(set.completed || set.current == true ? ATHLTHTrainTogetherDesign.accent : .secondary)
+                                        let skipped = set.resolved == true && !set.completed
+                                        Image(systemName: set.completed ? "checkmark.circle.fill" : skipped ? "minus.circle" :
+                                              set.current == true && !stale ? "play.circle.fill" : "circle")
+                                            .foregroundStyle(set.completed || (set.current == true && !stale && !skipped) ?
+                                                ATHLTHTrainTogetherDesign.accent : .secondary)
                                         Text(tr("Set", "Sett") + " \(set.number)")
                                         Spacer()
                                         if let weight = set.weightKilograms ?? set.plannedWeightKilograms {
@@ -2214,7 +2228,9 @@ struct SharedWorkoutExerciseOverview: View {
                                         }
                                         if let reps = set.reps ?? set.plannedReps { Text("\(reps) reps") }
                                         if let duration = set.durationSeconds { Text("\(duration) s") }
-                                        if set.current == true && !set.completed && !stale {
+                                        if skipped {
+                                            Text(tr("Skipped", "Hoppet over")).foregroundStyle(.secondary)
+                                        } else if set.current == true && !set.completed && !stale {
                                             Text(tr("Current", "Pågår")).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
                                         }
                                     }.font(.caption.monospacedDigit())
@@ -2238,8 +2254,11 @@ struct SharedWorkoutExerciseOverview: View {
                                     }.font(.caption)
                                     HStack(spacing: 3) {
                                         ForEach(exercise.sets.prefix(24), id: \.number) { set in
-                                            Capsule().fill(set.completed ? ATHLTHTrainTogetherDesign.accent : Color.secondary.opacity(0.16))
-                                                .frame(height: 5)
+                                            Capsule().fill(set.completed ? ATHLTHTrainTogetherDesign.accent :
+                                                set.resolved == true ? Color.secondary.opacity(0.36) :
+                                                set.current == true && !stale ? ATHLTHTrainTogetherDesign.accent.opacity(0.45) :
+                                                Color.secondary.opacity(0.16))
+                                                .frame(height: 6)
                                         }
                                     }
                                 }
@@ -2279,6 +2298,22 @@ struct SharedWorkoutActionContext: Equatable {
               let partner = members.first(where: { $0.userID != user }) else { return nil }
         return Self(sourceID: room.invitePayload?.workout.id ?? sessionID, sessionID: sessionID,
                     userID: user, partnerID: partner.userID, partnerName: partner.displayNameSnapshot)
+    }
+}
+
+// Account- and room-scoped local exit, independent of sheet lifetime.
+@MainActor
+enum SharedWorkoutClockExit {
+    private static func key(_ context: SharedWorkoutActionContext) -> String {
+        "sharedWorkoutClockExit." + context.userID.uuidString.lowercased()
+    }
+    static func contains(_ id: UUID, context: SharedWorkoutActionContext) -> Bool {
+        guard let room = context.sessionID else { return false }
+        return UserDefaults.standard.string(forKey: key(context)) == room.uuidString + ":" + id.uuidString
+    }
+    static func record(_ id: UUID, context: SharedWorkoutActionContext) {
+        guard let room = context.sessionID else { return }
+        UserDefaults.standard.set(room.uuidString + ":" + id.uuidString, forKey: key(context))
     }
 }
 
@@ -2414,6 +2449,15 @@ struct SharedWorkoutActionPanel: View {
     @State private var clockSeconds = 60
     @State private var showingClockEditor = false
     @State private var locallyStoppedClocks: Set<UUID> = []
+    @State private var lastActionFetchAt: Date?
+
+    private var bothRecording: Bool {
+        guard let room = context.sessionID else { return false }
+        return [context.userID, context.partnerID].allSatisfy { user in
+            social.workoutParticipants.contains { $0.sessionID == room && $0.userID == user &&
+                $0.workoutStartedAt != nil && $0.workoutFinishedAt == nil && $0.launchFailedAt == nil }
+        }
+    }
 
     private var currentClock: SharedWorkoutAction? {
         actions.first { $0.isClock && ["pending","accepted"].contains($0.status) }
@@ -2590,21 +2634,28 @@ struct SharedWorkoutActionPanel: View {
                     if let action = currentClock {
                         if action.status == "accepted", let accepted = action.respondedAt,
                            let seconds = action.payload.duration, (5...7200).contains(seconds),
-                           !locallyStoppedClocks.contains(action.id) {
+                           !locallyStoppedClocks.contains(action.id),
+                           !SharedWorkoutClockExit.contains(action.id, context: context),
+                           bothRecording, let fetched = lastActionFetchAt {
                             TimelineView(.periodic(from: .now, by: 1)) { timeline in
                                 let start = accepted.addingTimeInterval(8)
                                 let remaining = max(0, Int(ceil(start.addingTimeInterval(Double(seconds)).timeIntervalSince(timeline.date))))
                                 let waiting = max(0, Int(ceil(start.timeIntervalSince(timeline.date))))
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(action.payload.title).font(.subheadline.weight(.semibold))
-                                    Text(waiting > 0 ? tr("Starts in", "Starter om") :
-                                         remaining > 0 ? tr("Remaining", "Gjenstår") : tr("Clock complete", "Nedtelling ferdig"))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                    Text(Duration.seconds(waiting > 0 ? waiting : remaining).formatted(.time(pattern: .minuteSecond)))
-                                        .font(.system(size: 38, weight: .semibold, design: .rounded))
-                                        .monospacedDigit().foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-                                    ProgressView(value: min(1, max(0, 1 - Double(remaining) / Double(seconds))))
-                                        .tint(ATHLTHTrainTogetherDesign.accent)
+                                    if timeline.date.timeIntervalSince(fetched) <= 30 {
+                                        Text(waiting > 0 ? tr("Starts in", "Starter om") :
+                                             remaining > 0 ? tr("Remaining", "Gjenstår") : tr("Clock complete", "Nedtelling ferdig"))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                        Text(Duration.seconds(waiting > 0 ? waiting : remaining).formatted(.time(pattern: .minuteSecond)))
+                                            .font(.system(size: 38, weight: .semibold, design: .rounded))
+                                            .monospacedDigit().foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                                        ProgressView(value: min(1, max(0, 1 - Double(remaining) / Double(seconds))))
+                                            .tint(ATHLTHTrainTogetherDesign.accent)
+                                    } else {
+                                        Label(tr("Clock connection interrupted", "Klokkeforbindelsen er brutt"), systemImage: "wifi.slash")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                         }
@@ -2618,7 +2669,11 @@ struct SharedWorkoutActionPanel: View {
                             Label(tr("Suggest shared countdown", "Foreslå felles nedtelling"), systemImage: "timer")
                                 .frame(maxWidth: .infinity, minHeight: 36)
                         }.buttonStyle(.bordered).tint(ATHLTHTrainTogetherDesign.accent)
-                            .disabled(!loaded || working)
+                            .disabled(!loaded || working || !bothRecording)
+                        if !bothRecording {
+                            Text(tr("Both participants must be recording.", "Begge deltakerne må ha startet treningsopptaket."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
@@ -2848,6 +2903,7 @@ struct SharedWorkoutActionPanel: View {
             guard !Task.isCancelled, generation == actionRefreshGeneration,
                   social.currentUserID == context.userID else { return }
             actions = rows
+            lastActionFetchAt = Date()
             loaded = true
         } catch is CancellationError { } catch {
             guard !Task.isCancelled, generation == actionRefreshGeneration,
@@ -2878,7 +2934,10 @@ struct SharedWorkoutActionPanel: View {
                 return
             }
         }
-        if action.isClock && status == "cancelled" { locallyStoppedClocks.insert(action.id) }
+        if action.isClock && status == "cancelled" {
+            locallyStoppedClocks.insert(action.id)
+            SharedWorkoutClockExit.record(action.id, context: context)
+        }
         if action.isOrder && status == "cancelled", let workout = ownWorkout {
             strength.leaveSharedExecutionOrder(actionID: action.id, workoutID: workout.id)
         }
