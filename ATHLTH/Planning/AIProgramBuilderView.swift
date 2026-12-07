@@ -83,6 +83,7 @@ struct AIProgramBuilderView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var goalStore: GoalStore
     @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var coachFavorites: LibraryFavoritesStore
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
 
@@ -4383,7 +4384,10 @@ struct AIProgramBuilderView: View {
                         ? (standaloneIntake.locations.count == 1 ? false : nil) : true)
                     : nil,
                 outdoorSharePercent: isStandaloneCoachJourney && !isSingleWorkout
-                    ? standaloneIntake.outdoorSharePercent : nil)
+                    ? standaloneIntake.outdoorSharePercent : nil,
+                favoriteExerciseIDs: ATHLTHUniversalCoachPolicy.favoriteExerciseIDs(
+                    coachFavorites.favorites.filter { $0.itemType == .exercise }.map(\.itemID)),
+                strengthHistory: history)
             try Task.checkCancellation()
             guard session.signedIn, session.profile.userID == requestOwnerID else {
                 throw AIProgramError.sessionExpired

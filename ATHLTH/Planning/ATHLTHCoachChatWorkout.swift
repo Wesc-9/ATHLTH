@@ -153,7 +153,8 @@ enum ATHLTHCoachChatWorkoutFactory {
     }
 
     static func makeDrafts(_ intake: ATHLTHCoachChatWorkoutIntake, library: [ExerciseLibraryEntry], history: [StrengthWorkoutLog] = [],
-                           aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:]) -> [ATHLTHCoachChatWorkoutDraft] {
+                           aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:],
+                           favoriteExerciseIDs: Set<UUID> = []) -> [ATHLTHCoachChatWorkoutDraft] {
         guard (1...3).contains(intake.alternatives), (15...60).contains(intake.minutes),
               intake.date >= Calendar.current.startOfDay(for: Date()) else { return [] }
         // A shared recipe may be accepted by an athlete whose experience,
@@ -161,6 +162,7 @@ enum ATHLTHCoachChatWorkoutFactory {
         // the initiating account or disclose personal prescribed loads.
         let shared = intake.forTogether == true
         let history = shared ? [] : history
+        let favoriteExerciseIDs = shared ? Set<UUID>() : favoriteExerciseIDs
         let aerobicEvidence = shared ? [:] : aerobicEvidence
         let library = shared ? library.filter { $0.exercise.origin == .publicCatalog } : library
         if intake.focus == .running || intake.focus == .walking {
@@ -213,7 +215,8 @@ enum ATHLTHCoachChatWorkoutFactory {
                 return true
             })
         let ranked = eligible.enumerated().map { offset, entry in
-            (offset: offset, entry: entry, score: ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: intent))
+            (offset: offset, entry: entry, score: ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: intent) +
+                ATHLTHUniversalCoachPolicy.favoriteBonus(id: entry.id, favorites: favoriteExerciseIDs))
         }
         let candidates = ranked.sorted {
             $0.score == $1.score ? $0.offset < $1.offset : $0.score > $1.score
@@ -235,9 +238,7 @@ enum ATHLTHCoachChatWorkoutFactory {
         }.sorted { ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt) }
         let experienced = intake.experience != .beginner && Set(recent.map(\.id)).count >= 2
         if (method == .emom || method == .amrap) && !experienced { return [] }
-        var weightCache: [UUID: Double] = [:]
-        var checkedWeights = Set<UUID>()
-        var drafts: [ATHLTHCoachChatWorkoutDraft] = []
+         var drafts: [ATHLTHCoachChatWorkoutDraft] = []
         for variant in 0..<intake.alternatives {
             let start = min(variant * count, candidates.count - count - (intake.alternatives - 1 - variant))
             let ordered = Array(candidates[start...]) + Array(candidates[..<start])
@@ -282,26 +283,20 @@ enum ATHLTHCoachChatWorkoutFactory {
             }.map(\.entry) : entries
             let exercises = orderedEntries.map { entry in
                 let snapshot = entry.exercise.snapshot
-                if checkedWeights.insert(entry.id).inserted && !isStaticCore(entry) {
-                    for log in recent {
-                        let matches = log.exercises.filter { ATHLTHCoachStrengthComparableHistory.isSameExercise(snapshot, $0.exercise) }
-                        guard !matches.isEmpty else { continue }
-                        if matches.count == 1, let evidence = ATHLTHCoachStrengthComparableHistory.targetEvidence(for: matches[0]), evidence.metAllTargets {
-                            weightCache[entry.id] = evidence.minimumRecordedWeightKg
-                        }
-                        break
-                    }
-                }
-                let prescription = ATHLTHUniversalCoachPolicy.strengthPrescription(intent: intent,
+                 let prescription = ATHLTHUniversalCoachPolicy.strengthPrescription(intent: intent,
                     hasRecordedExperience: intake.experience != .beginner && recent.count >= 2,
                     compound: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry),
                     minutes: intake.minutes)
+                let progression = method == .traditional && !isStaticCore(entry)
+                    ? ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(for: snapshot,
+                        history: recent, sets: prescription.sets, reps: prescription.reps,
+                        allowAdditionalRep: intent != .maximalStrength) : nil
                 return PlannedExercise(id: UUID(), exerciseID: entry.id, embeddedExercise: snapshot,
-                    // Grouped and timed methods use one station per movement.
-                    // Their own round/clock metadata controls repetitions of the group.
-                    sets: method == .traditional ? prescription.sets : 1, reps: prescription.reps,
-                    targetWeightKilograms: weightCache[entry.id], targetRPE: prescription.rpe,
-                    restSeconds: prescription.restSeconds, notes: nil)
+                    sets: method == .traditional ? prescription.sets : 1, reps: progression?.reps ?? prescription.reps,
+                    targetWeightKilograms: progression?.weightKg, targetRPE: prescription.rpe,
+                    restSeconds: prescription.restSeconds,
+                    notes: progression?.addedRep == true ? ATHLTHLocalization.choose(
+                        english: "Review one additional repetition at the same recorded load.", norwegian: "Vurder én ekstra repetisjon med samme registrerte belastning.") : nil)
             }
             let title = (method == .traditional ? intake.focus.title : intake.focus.title + " · " + method.title)
                 + (intake.alternatives > 1 ? " · \(variant + 1)" : "")
@@ -354,7 +349,8 @@ enum ATHLTHCoachChatWorkoutFactory {
                 estimatedMinutes: Int(ceil(seconds / 60)), to: &workout)
             guard !drafts.contains(where: { Set($0.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)) == Set(blocks.compactMap(\.exerciseID)) }),
                   ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady,
-                  ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, ids: libraryIDs) else { return [] }
+                  ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: libraryIDs,
+                    maximumMinutes: intake.minutes) else { return [] }
             drafts.append(ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether))
         }
         return drafts

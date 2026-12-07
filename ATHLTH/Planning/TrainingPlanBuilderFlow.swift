@@ -30,6 +30,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var goalStore: GoalStore
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    @EnvironmentObject private var coachFavorites: LibraryFavoritesStore
     @EnvironmentObject private var coachStrengthStore: StrengthWorkoutStore
     @EnvironmentObject private var coachHealthStore: HealthKitManager
 

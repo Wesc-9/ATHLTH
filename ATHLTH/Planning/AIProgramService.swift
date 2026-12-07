@@ -193,6 +193,32 @@ enum ATHLTHUniversalCoachPolicy {
         return strengthProfile(sourceIdentifier: entry.sourceIdentifier)
     }
 
+    static func favoriteBonus(id: UUID, favorites: Set<UUID>) -> Int {
+        favorites.contains(id) ? 10 : 0
+    }
+
+    /// Soft preferences never expand the eligibility allow-list.
+    static func favoriteExerciseIDs(_ itemIDs: [String]) -> Set<UUID> {
+        Set(itemIDs.compactMap { UUID(uuidString: $0) })
+    }
+
+    /// The same final gate for all newly authored recipes. Do not impose
+    /// arbitrary physiological thresholds or reject deliberate group repeats.
+    static func passesRecipeQualityGate(_ workout: PlannedSession, libraryIDs: Set<UUID>,
+                                       maximumMinutes: Int?) -> Bool {
+        let blocks = workout.resolvedWorkoutBlocks
+        guard !blocks.isEmpty,
+              ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, ids: libraryIDs),
+              ATHLTHPlanDraftValidator.nativeBlockIssues(blocks).isEmpty,
+              ATHLTHPlanDraftValidator.timedGroupIssues(blocks).isEmpty else { return false }
+        if let maximumMinutes {
+            guard let estimate = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks,
+                defaultActivity: workout.kind == .walking ? .walking : .running),
+                estimate.isFinite, estimate > 0, estimate <= Double(maximumMinutes * 60) else { return false }
+        }
+        return true
+    }
+
     static func strengthFamily(_ entry: ExerciseLibraryEntry) -> String {
         if let profile = strengthProfile(entry) { return profile.family }
         // Unknown catalog entries remain usable; coarse pattern diversity
@@ -1826,7 +1852,9 @@ final class AIProgramService {
         selectedMuscleGroups: Set<String> = [],
         endurancePreference: ATHLTHUniversalCoachPolicy.EndurancePreference = .automatic,
         singleWorkoutIndoors: Bool? = nil,
-        outdoorSharePercent: Int? = nil
+        outdoorSharePercent: Int? = nil,
+        favoriteExerciseIDs: Set<UUID> = [],
+        strengthHistory: [StrengthWorkoutLog] = []
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
               (1...7).contains(request.sessionsPerWeek),
@@ -1973,14 +2001,8 @@ final class AIProgramService {
                 }
                 guard requested.isSubset(of: coverage) else { return false }
             }
-            guard !blocks.isEmpty,
-                  ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, ids: availableIDs),
-                  ATHLTHPlanDraftValidator.nativeBlockIssues(blocks).isEmpty else { return false }
-            if !request.aiChoosesDuration {
-                guard let estimate = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks,
-                    defaultActivity: kind == .walking ? .walking : .running),
-                    estimate <= Double(minutes * 60) else { return false }
-            }
+            guard ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: availableIDs,
+                maximumMinutes: request.aiChoosesDuration ? nil : minutes) else { return false }
             for block in blocks {
                 let name = ATHLTHExerciseReferenceResolver.key(block.title)
                 if excluded.contains(where: { !$0.isEmpty && name.contains($0) }) { return false }
@@ -2223,7 +2245,8 @@ final class AIProgramService {
                     let suitability = ATHLTHUniversalCoachPolicy.exerciseSuitability(item, intent: intent)
                     let foundation = 8 * ATHLTHUniversalCoachPolicy.singleStrengthPriority(
                         name: item.canonicalName, primaryMuscles: muscleText(item))
-                    let score = base + familiar + suitability + foundation + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName])
+                    let preference = ATHLTHUniversalCoachPolicy.favoriteBonus(id: item.id, favorites: favoriteExerciseIDs)
+                    let score = base + familiar + suitability + foundation + preference + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName])
                     return (item, score)
                 }
                 let suitabilityByID = Dictionary(scored.map { ($0.entry.id, $0.score) }, uniquingKeysWith: max)
@@ -2346,10 +2369,17 @@ final class AIProgramService {
                         let prescription = ATHLTHUniversalCoachPolicy.strengthPrescription(
                             intent: intent, hasRecordedExperience: provenExperience,
                             compound: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry), minutes: minutes)
+                        let snapshot = entry.exercise.snapshot
+                        let progression = composeSingleWorkout && !request.extraRecovery && !request.initialRecovery
+                            ? ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(for: snapshot,
+                                history: strengthHistory, sets: prescription.sets, reps: prescription.reps,
+                                allowAdditionalRep: intent != .maximalStrength) : nil
                         return PlannedExercise(id: UUID(), exerciseID: entry.id,
-                            embeddedExercise: entry.exercise.snapshot, sets: prescription.sets, reps: prescription.reps,
-                            targetWeightKilograms: nil, targetRPE: request.extraRecovery ? min(6, prescription.rpe) : prescription.rpe, restSeconds: prescription.restSeconds,
-                            notes: ATHLTHLocalization.choose(english: "Choose a controlled load. Increase only after comparable completed targets and good technique.", norwegian: "Velg kontrollert belastning. Øk først etter sammenlignbare, gjennomførte mål og god teknikk."))
+                            embeddedExercise: snapshot, sets: prescription.sets, reps: progression?.reps ?? prescription.reps,
+                            targetWeightKilograms: progression?.weightKg, targetRPE: request.extraRecovery ? min(6, prescription.rpe) : prescription.rpe, restSeconds: prescription.restSeconds,
+                            notes: progression?.addedRep == true
+                                ? ATHLTHLocalization.choose(english: "Review one more repetition at the same recorded load; both comparable sessions already met this target.", norwegian: "Vurder én ekstra repetisjon med samme registrerte belastning; begge sammenlignbare økter oppfylte allerede dette målet.")
+                                : ATHLTHLocalization.choose(english: "Choose a controlled load. Increase only after comparable completed targets and good technique.", norwegian: "Velg kontrollert belastning. Øk først etter sammenlignbare, gjennomførte mål og god teknikk."))
                     }
                     let title: String
                     if explicitMuscles {
@@ -2704,6 +2734,9 @@ final class AIProgramService {
         }
         let libraryByID = Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let candidateVolumes = selected.map { ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [$0]).setsByMuscle }
+        let favoriteBonuses = selected.map { workout in
+            min(15, Set(workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)).intersection(favoriteExerciseIDs).count * 5)
+        }
         let candidateModes = selected.map(quotaMode)
         let candidateMethods = selected.map { $0.resolvedWorkoutBlocks.compactMap(\.groupKind).first }
         let candidateDemand = selected.map { ATHLTHUniversalCoachPolicy.isDemanding($0.resolvedWorkoutBlocks) }
@@ -2772,7 +2805,7 @@ final class AIProgramService {
                             let volumePenalty = min(30, candidateVolumes[index].reduce(0) { sum, pair in
                                 sum + min(pair.value, weekVolume[pair.key, default: 0]) * 2
                             })
-                            return initialRecoveryPenalty + phasePenalty + volumePenalty + index * 2 + runLoadPenalty[index] - goalBonuses[index] - familiarityBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
+                            return initialRecoveryPenalty + phasePenalty + volumePenalty + index * 2 + runLoadPenalty[index] - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
@@ -2880,6 +2913,9 @@ final class AIProgramService {
                     var reasons = [composedIDs.contains(source.id)
                         ? ATHLTHLocalization.choose(english: "Composed from eligible library exercises or activities.", norwegian: "Satt sammen av aktuelle øvelser eller aktiviteter fra biblioteket.")
                         : ATHLTHLocalization.choose(english: "Selected an existing compatible library recipe.", norwegian: "Valgt blant kompatible treningsøkter i biblioteket.")]
+                    if !Set(workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)).isDisjoint(with: favoriteExerciseIDs) {
+                        reasons.append(ATHLTHLocalization.choose(english: "Includes compatible exercises from your favourites.", norwegian: "Inneholder passende øvelser fra Favoritter."))
+                    }
                     if strengthIntent == .hypertrophy && workout.kind == .strength {
                         let evidenceIDs = Set(workout.resolvedWorkoutBlocks.compactMap { block -> String? in
                             guard block.kind == .exercise, let id = block.exerciseID,

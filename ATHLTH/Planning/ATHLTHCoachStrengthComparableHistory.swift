@@ -164,6 +164,52 @@ enum ATHLTHCoachStrengthComparableHistory {
         )
     }
 
+    struct RepetitionTarget: Equatable {
+        let weightKg: Double
+        let reps: Int
+        let addedRep: Bool
+    }
+
+    /// Exact comparison only. The latest two independent sessions must
+    /// contain the same working-set count, load basis, prescribed reps and
+    /// recorded load. No stale fallback after a missed or ambiguous session.
+    static func nextRepetitionTarget(for snapshot: ExerciseSnapshot,
+                                     history: [StrengthWorkoutLog], sets: Int, reps: Int,
+                                     allowAdditionalRep: Bool, now: Date = Date()) -> RepetitionTarget? {
+        guard (2...5).contains(sets), (1...30).contains(reps),
+              identityKey(for: snapshot) != nil else { return nil }
+        var seen = Set<UUID>()
+        let recent = history.filter {
+            $0.isFinished && $0.startedAt <= now &&
+            ($0.endedAt ?? $0.startedAt) <= now &&
+            ($0.endedAt ?? $0.startedAt) >= now.addingTimeInterval(-56 * 86_400)
+        }.sorted { ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt) }
+        var matched: [[StrengthSetLog]] = []
+        for workout in recent where seen.insert(workout.id).inserted {
+            let exercises = workout.exercises.filter { isSameExercise(snapshot, $0.exercise) }
+            guard !exercises.isEmpty else { continue }
+            guard exercises.count == 1, let exercise = exercises.first,
+                  let evidence = targetEvidence(for: exercise), evidence.metAllTargets else { return nil }
+            let work = exercise.sets.filter(\.countsTowardTrainingLoad)
+            guard work.count == sets, work.allSatisfy({ $0.plannedReps == reps }) else { return nil }
+            matched.append(work)
+            if matched.count == 2 { break }
+        }
+        guard matched.count == 2 else { return nil }
+        let work = matched.flatMap { $0 }
+        guard let weight = work.first?.completedWeightKilograms, weight.isFinite, weight > 0,
+              work.allSatisfy({ set in
+                  guard let actual = set.completedWeightKilograms,
+                        let planned = set.plannedWeightKilograms else { return false }
+                  return abs(actual - weight) <= 0.01 && abs(planned - weight) <= 0.01
+              }) else { return nil }
+        let add = allowAdditionalRep && reps < 30 && work.allSatisfy {
+            ($0.resolvedCompletedReps ?? 0) >= reps + 1 &&
+            ($0.rir.map { $0.isFinite && $0 >= 2 } ?? false)
+        }
+        return RepetitionTarget(weightKg: weight, reps: reps + (add ? 1 : 0), addedRep: add)
+    }
+
     /// A logged working set is eligible for weight-based progression evidence
     /// only if actual repetitions and an actual external load are recorded.
     /// Timed stations, bodyweight-only, resistance levels, skipped/warm-up

@@ -1054,6 +1054,7 @@ struct RecoveryCoachView: View {
     @EnvironmentObject private var strengthWorkout: StrengthWorkoutStore
     @EnvironmentObject private var goalStore: GoalStore
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    @EnvironmentObject private var coachFavorites: LibraryFavoritesStore
     @EnvironmentObject private var health: HealthKitManager
 
     let context: RecoveryAIContext
@@ -3219,7 +3220,9 @@ struct RecoveryCoachView: View {
         let historyAllowed = CoachHistoryPermission.isEnabled(userID: session.profile.userID)
         let evidence = historyAllowed ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: health.workouts) : [:]
         let drafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: exerciseLibrary.selectableExercises,
-            history: historyAllowed ? strengthWorkout.workoutHistory : [], aerobicEvidence: evidence)
+            history: historyAllowed ? strengthWorkout.workoutHistory : [], aerobicEvidence: evidence,
+            favoriteExerciseIDs: ATHLTHUniversalCoachPolicy.favoriteExerciseIDs(
+                coachFavorites.favorites.filter { $0.itemType == .exercise }.map(\.itemID)))
         guard drafts.count == intake.alternatives else {
             errorMessage = recoveryAIText("Not enough distinct suitable library workouts. Change the choices and try again.",
                 "Fant ikke nok forskjellige økter med passende bibliotekøvelser. Juster valgene og prøv igjen.")
