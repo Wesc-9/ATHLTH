@@ -2139,6 +2139,21 @@ final class StrengthWorkoutStore: ObservableObject {
         return true
     }
 
+    /// Preserve the set prescription but never transfer a load target from
+    /// one movement or machine to a different movement or machine.
+    static func clearedReplacementSet(_ set: StrengthSetLog, for replacement: ExerciseSnapshot) -> StrengthSetLog? {
+        guard !set.isResolved, set.hybridPhaseKind == nil,
+              set.resolvedTargetKind == replacement.defaultStrengthTargetKind else { return nil }
+        var result = set
+        result.plannedWeightKilograms = nil
+        result.plannedResistanceLevel = nil
+        result.plannedNote = nil
+        result.plannedTempo = nil
+        result.loadKind = replacement.defaultStrengthLoadKind
+        result.recordsWeight = replacement.defaultStrengthLoadKind == .weightKilograms
+        return result
+    }
+
     @discardableResult
     func replacePendingStrengthExercise(_ id: UUID, with replacement: Exercise) -> Bool {
         guard !isFollowingSharedOrder, var workout = activeWorkout,
@@ -2148,6 +2163,10 @@ final class StrengthWorkoutStore: ObservableObject {
               workout.exercises[index].sets.allSatisfy({ !$0.isResolved }),
               !(currentExercise?.id == id && (currentSetEffortClock != nil || currentTimedSetCountdown != nil))
         else { return false }
+        let sets = workout.exercises[index].sets
+        let replacementSets = sets.compactMap { Self.clearedReplacementSet($0, for: replacement.snapshot) }
+        guard !sets.isEmpty, sets.count == replacementSets.count else { return false }
+        workout.exercises[index].sets = replacementSets
         workout.exercises[index].substitutedFromExerciseName = workout.exercises[index].exercise.name
         workout.exercises[index].exercise = replacement.snapshot
         // A personal substitution is not the same shared exercise.
@@ -5252,47 +5271,30 @@ final class StrengthWorkoutStore: ObservableObject {
         persistCheckpointNow()
     }
 
+    @discardableResult
     func substituteCurrentExercise(
         with exercise: Exercise
-    ) {
-        guard var workout = activeWorkout,
+    ) -> Bool {
+        guard !isFollowingSharedOrder, currentSetEffortClock == nil,
+              currentTimedSetCountdown == nil, var workout = activeWorkout,
               workout.exercises.indices
                 .contains(
                     currentExerciseIndex
                 )
-        else {
-            return
-        }
+        else { return false }
 
-        let source =
-            workout.exercises[
-                currentExerciseIndex
-            ]
-        let previous =
-            source.exercise.name
-        let completedSets =
-            source.sets.filter(\.isCompleted)
-        let remainingSets =
-            source.sets.filter {
-                !$0.isCompleted
-            }
+        let source = workout.exercises[currentExerciseIndex]
+        guard source.groupID == nil, source.isEmbeddedRunningInterval != true else { return false }
+        let previous = source.exercise.name
+        // Keep resolved sets, including explicitly skipped sets, in the
+        // original history; only unresolved sets may move to a replacement.
+        let completedSets = source.sets.filter(\.isResolved)
+        let remainingSets = source.sets.filter { !$0.isResolved }
+        let cleared = remainingSets.compactMap { Self.clearedReplacementSet($0, for: exercise.snapshot) }
+        guard !remainingSets.isEmpty, cleared.count == remainingSets.count else { return false }
 
         if completedSets.isEmpty {
-            workout.exercises[
-                currentExerciseIndex
-            ].exercise = exercise.snapshot
-            workout.exercises[
-                currentExerciseIndex
-            ].substitutedFromExerciseName =
-                previous
-
-            activeWorkout = workout
-            reloadDraftFromCurrentSet()
-            return
-        }
-
-        guard !remainingSets.isEmpty else {
-            return
+            return replacePendingStrengthExercise(source.id, with: exercise)
         }
 
         workout.exercises[
@@ -5303,7 +5305,7 @@ final class StrengthWorkoutStore: ObservableObject {
         ].completedAt = Date()
 
         let replacementSets =
-            remainingSets
+            cleared
                 .enumerated()
                 .map {
                     offset,
@@ -5315,8 +5317,7 @@ final class StrengthWorkoutStore: ObservableObject {
                             offset + 1,
                         plannedReps:
                             set.plannedReps,
-                        plannedWeightKilograms:
-                            set.plannedWeightKilograms,
+                        plannedWeightKilograms: nil,
                         completedReps: nil,
                         completedWeightKilograms:
                             nil,
@@ -5331,10 +5332,9 @@ final class StrengthWorkoutStore: ObservableObject {
                             set.targetKind,
                         plannedDurationSeconds:
                             set.plannedDurationSeconds,
-                        loadKind:
-                            set.loadKind,
-                        plannedResistanceLevel:
-                            set.plannedResistanceLevel
+                        recordsWeight: set.recordsWeight,
+                        loadKind: set.loadKind,
+                        plannedResistanceLevel: nil
                     )
                 }
 
@@ -5371,6 +5371,8 @@ final class StrengthWorkoutStore: ObservableObject {
         restStartedAt = nil
         activeWorkout = workout
         reloadDraftFromCurrentSet()
+        persistCheckpointNow()
+        return true
     }
 
     func progressionSuggestion(

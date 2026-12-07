@@ -473,13 +473,9 @@ struct ActiveStrengthWorkoutView: View {
                             exerciseLibrary
                                 .allExercises
                     ) { selected in
-                        strength
-                            .substituteCurrentExercise(
-                                with:
-                                    selected.exercise
-                            )
-                        showingExerciseSwap =
-                            false
+                        let changed = strength.substituteCurrentExercise(with: selected.exercise)
+                        if changed { showingExerciseSwap = false }
+                        return changed
                     }
                 }
             }
@@ -10432,12 +10428,15 @@ struct StrengthSetResultEditorView: View {
 
 private struct StrengthExerciseSwapView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var favorites: LibraryFavoritesStore
 
     let current: StrengthExerciseLog
     let entries: [ExerciseLibraryEntry]
-    let onSelect: (ExerciseLibraryEntry) -> Void
+    let onSelect: (ExerciseLibraryEntry) -> Bool
 
     @State private var searchText = ""
+    @State private var changeFailed = false
 
     private var currentMuscles: Set<String> {
         Set(
@@ -10453,8 +10452,18 @@ private struct StrengthExerciseSwapView: View {
     }
 
     private var candidates: [ExerciseLibraryEntry] {
-        entries
+        let favoriteIDs = favorites.coachExerciseIDs(for: session.profile.userID)
+        let excludedIDs = ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID)
+        let original = entries.first {
+            ATHLTHCoachStrengthComparableHistory.isSameExercise(current.exercise, $0.exercise.snapshot)
+        }
+        let pending = current.sets.filter { !$0.isResolved }
+        return entries
             .filter { entry in
+                guard !excludedIDs.contains(ATHLTHCoachPreferences.canonicalExerciseID(entry.id)),
+                      !pending.isEmpty,
+                      pending.allSatisfy({ $0.resolvedTargetKind == entry.exercise.snapshot.defaultStrengthTargetKind }),
+                      ATHLTHUniversalCoachPolicy.suitableTraditionalStrength(entry, requestedGoal: "") else { return false }
                 guard entry.canonicalName
                     .localizedCaseInsensitiveCompare(
                         current.exercise.name
@@ -10514,14 +10523,20 @@ private struct StrengthExerciseSwapView: View {
                     .intersection(currentMuscles)
                     .count
 
-                if lhsOverlap == rhsOverlap {
+                let lhsScore = original.map {
+                    ATHLTHUniversalCoachPolicy.substitutionScore(original: $0, candidate: lhs, favoriteIDs: favoriteIDs)
+                } ?? (lhsOverlap * 5 + ATHLTHUniversalCoachPolicy.favoriteBonus(id: lhs.id, favorites: favoriteIDs))
+                let rhsScore = original.map {
+                    ATHLTHUniversalCoachPolicy.substitutionScore(original: $0, candidate: rhs, favoriteIDs: favoriteIDs)
+                } ?? (rhsOverlap * 5 + ATHLTHUniversalCoachPolicy.favoriteBonus(id: rhs.id, favorites: favoriteIDs))
+                if lhsScore == rhsScore {
                     return lhs.name
                         .localizedCaseInsensitiveCompare(
                             rhs.name
                         ) == .orderedAscending
                 }
 
-                return lhsOverlap > rhsOverlap
+                return lhsScore > rhsScore
             }
     }
 
@@ -10555,12 +10570,14 @@ private struct StrengthExerciseSwapView: View {
                         ) {
                             ForEach(candidates) { entry in
                                 Button {
-                                    onSelect(entry)
+                                    if !onSelect(entry) { changeFailed = true }
                                 } label: {
-                                    VStack(
-                                        alignment: .leading,
-                                        spacing: 3
-                                    ) {
+                                    HStack(spacing: 12) {
+                                        ExerciseArtwork(entry: entry, size: 48).equatable()
+                                        VStack(
+                                            alignment: .leading,
+                                            spacing: 3
+                                        ) {
                                         Text(entry.name)
                                             .font(
                                                 .subheadline
@@ -10585,12 +10602,18 @@ private struct StrengthExerciseSwapView: View {
                                         .foregroundStyle(
                                             .secondary
                                         )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
+            .alert(ATHLTHLocalization.choose(english: "Cannot change this exercise now", norwegian: "Kan ikke bytte denne øvelsen nå"), isPresented: $changeFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(ATHLTHLocalization.choose(english: "Finish the active set or leave synchronized training before replacing an exercise. Choose a new load after replacing.", norwegian: "Avslutt aktivt sett eller gå ut av synkronisert trening før du bytter. Velg ny belastning etter byttet."))
             }
             .searchable(
                 text: $searchText,
@@ -12500,8 +12523,9 @@ private struct StrengthActiveExerciseQueueView: View {
         }
         .sheet(item: $replacementExercise) { exercise in
             StrengthExerciseSwapView(current: exercise, entries: exerciseLibrary.allExercises) { selected in
-                if !strength.replacePendingStrengthExercise(exercise.id, with: selected.exercise) { showingEditFailure = true }
-                replacementExercise = nil
+                let changed = strength.replacePendingStrengthExercise(exercise.id, with: selected.exercise)
+                if changed { replacementExercise = nil }
+                return changed
             }
         }
         .sheet(item: $pendingSetEditor) { target in

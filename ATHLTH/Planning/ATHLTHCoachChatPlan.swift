@@ -247,16 +247,17 @@ enum ATHLTHCoachChatPlanFactory {
                                 let originalID = blocks[index].exerciseID
                                 let mustReplace = originalID.map { blocked.contains(ATHLTHCoachPreferences.canonicalExerciseID($0)) } ?? false
                                 if !mustReplace, originalID.map(favoriteExerciseIDs.contains) == true { continue }
-                                let original = library.first { $0.id == originalID }
+                                let original = originalID.flatMap { id in library.first { $0.id == id } }
                                 let pool = mustReplace ? (eligibleLibrary ?? []) : (favorites + custom)
-                                guard let own = pool.first(where: {
-                                    !used.contains($0.id) &&
-                                    (mustReplace || $0.source == .custom ||
-                                     (original.flatMap { ATHLTHUniversalCoachPolicy.strengthProfile($0)?.family } != nil &&
-                                      original.flatMap { ATHLTHUniversalCoachPolicy.strengthProfile($0)?.family } == ATHLTHUniversalCoachPolicy.strengthProfile($0)?.family)) &&
-                                    $0.exercise.snapshot.defaultStrengthTargetKind == .reps &&
-                                    Set($0.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key)) == muscleKeys &&
-                                    Set($0.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key)) == equipmentKeys
+                                let originalFamily = original.flatMap { ATHLTHUniversalCoachPolicy.strengthProfile($0)?.family }
+                                guard let own = pool.first(where: { candidate in
+                                    let sameReviewedFamily = originalFamily != nil &&
+                                        originalFamily == ATHLTHUniversalCoachPolicy.strengthProfile(candidate)?.family
+                                    return !used.contains(candidate.id) &&
+                                        (sameReviewedFamily || (!mustReplace && candidate.source == .custom)) &&
+                                        candidate.exercise.snapshot.defaultStrengthTargetKind == .reps &&
+                                        Set(candidate.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key)) == muscleKeys &&
+                                        Set(candidate.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key)) == equipmentKeys
                                 }) else {
                                     if mustReplace { return nil }
                                     continue
