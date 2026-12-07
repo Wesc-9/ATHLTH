@@ -4,6 +4,31 @@ import XCTest
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
     @MainActor
+    func testPlanOverviewNormalizesInvalidProgressAndFitsLargeText() {
+        typealias Card = ATHLTHTrainPlanOverviewCard<EmptyView>
+        XCTAssertEqual(Card.normalizedCompletion(.nan), 0)
+        XCTAssertEqual(Card.normalizedCompletion(.infinity), 0)
+        XCTAssertEqual(Card.normalizedCompletion(-0.2), 0)
+        XCTAssertEqual(Card.normalizedCompletion(1.2), 1)
+        XCTAssertEqual(Card.normalizedCompletion(0.65), 0.65)
+        for width in [320.0, 390.0, 768.0] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let content = Card(title: "Lang treningsplan for løping og styrke",
+                    status: "Aktiv treningsplan", currentWeek: 2, weekCount: 12,
+                    startDate: nil, completionFraction: 0.65, workoutCount: 5,
+                    completedCount: 2, remainingCount: 3, restDays: 2,
+                    onOpenMyPlans: {}) { EmptyView() }
+                    .environment(\.dynamicTypeSize, size)
+                let host = UIHostingController(rootView: content)
+                host.loadViewIfNeeded()
+                let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+                XCTAssertLessThanOrEqual(measured.width, width + 1)
+                XCTAssertGreaterThan(measured.height, 0)
+            }
+        }
+    }
+
+    @MainActor
     func testLiveReadoutFitsNarrowAndLargeText() {
         for width in [160.0, 320.0, 390.0, 768.0] {
             for size in [DynamicTypeSize.large, .accessibility3] {

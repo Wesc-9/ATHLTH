@@ -16,12 +16,25 @@ struct ATHLTHTrainPlanOverviewCard<Actions: View>: View {
     let onOpenMyPlans: () -> Void
     @ViewBuilder let actions: Actions
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+
+    static func normalizedCompletion(_ fraction: Double) -> Double {
+        guard fraction.isFinite else { return 0 }
+        return min(max(fraction, 0), 1)
+    }
+
     private var gold: Color { ATHLTHTrainDesign.gold }
     private var ink: Color { ATHLTHTrainDesign.ink }
     private var secondary: Color { ATHLTHTrainDesign.secondary }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let _ = appearanceTheme
+        let completion = Self.normalizedCompletion(completionFraction)
+        let summaryLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 9) {
                 Button(action: onOpenMyPlans) {
                     HStack(alignment: .top, spacing: 13) {
@@ -90,27 +103,27 @@ struct ATHLTHTrainPlanOverviewCard<Actions: View>: View {
                         .font(.caption)
                         .foregroundStyle(secondary)
                     Spacer()
-                    Text("\(Int((min(max(completionFraction, 0), 1) * 100).rounded())) %")
+                    Text(completion.formatted(.percent.precision(.fractionLength(0))))
                         .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(ink)
                 }
-                ProgressView(value: min(max(completionFraction, 0), 1))
+                ProgressView(value: completion)
                     .tint(gold)
                     .accessibilityLabel(tr("Program completion", "Gjennomført av planen"))
             }
 
-            HStack(spacing: 9) {
+            summaryLayout {
                 Label(tr("\(completedCount) completed", "\(completedCount) fullført"),
                       systemImage: "checkmark.circle")
-                Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Label(tr("\(remainingCount) remaining", "\(remainingCount) gjenstår"),
                       systemImage: "clock")
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.caption.weight(.medium))
+            .font(.subheadline.weight(.medium))
             .foregroundStyle(secondary)
-            .lineLimit(2)
-            .minimumScaleFactor(0.85)
+            .fixedSize(horizontal: false, vertical: true)
 
             Text(tr(
                 "\(workoutCount) workouts · \(restDays) days without workouts this week",
@@ -120,15 +133,7 @@ struct ATHLTHTrainPlanOverviewCard<Actions: View>: View {
             .foregroundStyle(secondary)
         }
         .padding(16)
-        .background(
-            ATHLTHTrainDesign.paper,
-            in: RoundedRectangle(cornerRadius: ATHLTHTrainDesign.radius)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: ATHLTHTrainDesign.radius)
-                .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.7), lineWidth: 0.8)
-                .allowsHitTesting(false)
-        }
+        .athlthPremiumSurface(radius: ATHLTHTrainDesign.radius)
     }
 
     private func tr(_ english: String, _ norwegian: String) -> String {

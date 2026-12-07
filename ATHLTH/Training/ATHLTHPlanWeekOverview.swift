@@ -9,11 +9,12 @@ struct ATHLTHPlanWeekOverview: View {
     let planDayDate: (Int) -> Date
     let isCompleted: (PlannedSession) -> Bool
     let onSelectDay: (UUID) -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
 
-    private let graphite = ATHLTHTrainDesign.ink
-    private let secondaryInk = ATHLTHTrainDesign.secondary
-    private let warmGold = ATHLTHTrainDesign.bronze
-    private let soft = ATHLTHTrainDesign.paleGold.opacity(0.25)
+    private var graphite: Color { ATHLTHTrainDesign.ink }
+    private var secondaryInk: Color { ATHLTHTrainDesign.secondary }
+    private var warmGold: Color { ATHLTHTrainDesign.bronze }
 
     private func localized(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -25,95 +26,116 @@ struct ATHLTHPlanWeekOverview: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack {
+        let _ = appearanceTheme
+        let days = week.days.sorted(by: { $0.dayIndex < $1.dayIndex })
+        let headerLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        VStack(alignment: .leading, spacing: 12) {
+            headerLayout {
                 Text(localized("Week overview", "Ukeoversikt"))
-                    .font(.system(.title3, design: .serif, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-                    .accessibilityAddTraits(.isHeader)
+                    .font(ATHLTHTrainDesign.cardTitle)
                     .foregroundStyle(graphite)
-                Spacer()
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text(plan.builderProfile?.mode == .advanced
                      ? localized("Advanced plan", "Avansert plan")
                      : localized("Simple plan", "Enkel plan"))
-                    .font(.caption2.weight(.medium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(secondaryInk)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
             }
-
-            ForEach(week.days.sorted(by: { $0.dayIndex < $1.dayIndex })) { day in
-                let workouts = day.sessions.filter { !$0.isExplicitRestDay }
-                Button {
-                    onSelectDay(day.id)
-                } label: {
-                    HStack(alignment: .top, spacing: 12) {
-                        VStack(spacing: 3) {
-                            Text(weekday(day.dayIndex))
-                                .font(.caption2.weight(.semibold))
-                            Text(planDayDate(day.dayIndex)
-                                .formatted(.dateTime.day()))
-                                .font(.system(.title3, design: .serif, weight: .semibold))
-                        }
-                        .foregroundStyle(graphite)
-                        .frame(width: 43)
-
-                        VStack(alignment: .leading, spacing: 7) {
-                            if workouts.isEmpty {
-                                Label(
-                                    day.sessions.contains(where: \.isExplicitRestDay)
-                                        ? localized("Rest and recovery", "Hvile og restitusjon")
-                                        : localized("No workout planned", "Ingen økt planlagt"),
-                                    systemImage: "leaf"
-                                )
-                                .font(.subheadline)
-                                .foregroundStyle(secondaryInk)
-                            } else {
-                                ForEach(workouts) { workout in
-                                    HStack(spacing: 7) {
-                                        Image(systemName: workout.kind.systemImage)
-                                            .foregroundStyle(warmGold)
-                                            .frame(width: 18)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(workout.title)
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundStyle(graphite)
-                                                .lineLimit(2)
-                                            Text(workoutSubtitle(workout))
-                                                .font(.caption2)
-                                                .foregroundStyle(secondaryInk)
-                                                .lineLimit(2)
-                                                .fixedSize(horizontal: false, vertical: true)
-                                        }
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        Spacer(minLength: 0)
-                                        if isCompleted(workout) {
-                                            Image(systemName: "checkmark.circle.fill")
-                                                .foregroundStyle(warmGold)
+            VStack(spacing: 0) {
+                ForEach(days) { day in
+                    let workouts = day.sessions.filter { !$0.isExplicitRestDay }
+                    let dayLayout = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                        : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                    Button {
+                        onSelectDay(day.id)
+                    } label: {
+                        HStack(alignment: .center, spacing: 10) {
+                            dayLayout {
+                                dateLabel(index: day.dayIndex)
+                                VStack(alignment: .leading, spacing: 9) {
+                                    if workouts.isEmpty {
+                                        Label(
+                                            day.sessions.contains(where: \.isExplicitRestDay)
+                                                ? localized("Rest and recovery", "Hvile og restitusjon")
+                                                : localized("No workout planned", "Ingen økt planlagt"),
+                                            systemImage: "leaf"
+                                        )
+                                        .font(.subheadline)
+                                        .foregroundStyle(secondaryInk)
+                                    } else {
+                                        ForEach(workouts) { workout in
+                                            workoutRow(workout)
                                         }
                                     }
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(secondaryInk)
+                                .accessibilityHidden(true)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(secondaryInk)
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(
-                        Color.white,
-                        in: RoundedRectangle(cornerRadius: 16)
-                    )
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityHint(localized("Open day details", "Åpne dagsdetaljer"))
+                    if day.id != days.last?.id {
+                        Divider().accessibilityHidden(true)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint(localized("Open day details", "Åpne dagsdetaljer"))
             }
         }
-        .padding(13)
-        .background(soft.opacity(0.65), in: RoundedRectangle(cornerRadius: 20))
+        .padding(16)
+        .athlthPremiumSurface()
+    }
+
+    private func dateLabel(index: Int) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+            : AnyLayout(VStackLayout(alignment: .center, spacing: 3))
+        return layout {
+            Text(weekday(index))
+                .font(.caption.weight(.semibold))
+            Text(planDayDate(index).formatted(.dateTime.day()))
+                .font(.system(.title3, design: .serif, weight: .semibold))
+                .monospacedDigit()
+        }
+        .foregroundStyle(graphite)
+        .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 48)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(planDayDate(index).formatted(date: .complete, time: .omitted))
+    }
+
+    private func workoutRow(_ workout: PlannedSession) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: workout.kind.systemImage)
+                .foregroundStyle(warmGold)
+                .frame(minWidth: 20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(workout.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(graphite)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(workoutSubtitle(workout))
+                    .font(.caption)
+                    .foregroundStyle(secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                if isCompleted(workout) {
+                    Label(localized("Completed", "Fullført"), systemImage: "checkmark.circle.fill")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(warmGold)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }

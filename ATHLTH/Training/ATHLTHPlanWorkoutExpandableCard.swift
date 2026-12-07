@@ -168,10 +168,13 @@ struct ATHLTHPlanWorkoutExpandableCard: View {
         let groupStepIndex: Int?
     }
 
-    private let ink = ATHLTHTrainDesign.ink
-    private let secondary = ATHLTHTrainDesign.secondary
-    private let bronze = ATHLTHTrainDesign.bronze
-    private let paper = ATHLTHTrainDesign.canvas
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+
+    private var ink: Color { ATHLTHTrainDesign.ink }
+    private var secondary: Color { ATHLTHTrainDesign.secondary }
+    private var bronze: Color { ATHLTHTrainDesign.bronze }
+    private var paper: Color { ATHLTHTheme.cardWarm }
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -186,6 +189,7 @@ struct ATHLTHPlanWorkoutExpandableCard: View {
     }
 
     var body: some View {
+        let _ = appearanceTheme
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
@@ -205,7 +209,8 @@ struct ATHLTHPlanWorkoutExpandableCard: View {
                         Text(workout.title)
                             .font(ATHLTHTrainDesign.rowTitle)
                             .foregroundStyle(ink)
-                            .lineLimit(2)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                            .fixedSize(horizontal: false, vertical: true)
                             .multilineTextAlignment(.leading)
                         Text([
                             ATHLTHPlannedWorkoutPresentation.duration(for: workout),
@@ -213,15 +218,14 @@ struct ATHLTHPlanWorkoutExpandableCard: View {
                         ].compactMap { $0 }.joined(separator: " · "))
                         .font(ATHLTHTrainDesign.cardDetail)
                         .foregroundStyle(secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.80)
+                        .fixedSize(horizontal: false, vertical: true)
                         Text(completed ? tr("Completed", "Fullført") :
                              skipped ? tr("Skipped", "Hoppet over") :
-                             expanded ? tr("Tap to collapse", "Trykk for å lukke") :
-                             tr("Tap for all exercise details", "Trykk for alle øktdetaljer"))
-                            .font(.system(size: 10))
-                            .foregroundStyle(completed ? Color.green : secondary)
-                            .lineLimit(2)
+                             expanded ? tr("Details open", "Detaljer åpne") :
+                             tr("Workout details", "Øktdetaljer"))
+                            .font(.caption)
+                            .foregroundStyle(completed ? bronze : secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .layoutPriority(1)
@@ -240,6 +244,7 @@ struct ATHLTHPlanWorkoutExpandableCard: View {
                 "Expand or collapse workout steps", "Utvid eller lukk øktens detaljer"
             ))
             if expanded {
+                let sections = ATHLTHPlanWorkoutCardPresentation.sections(for: sourceBlocks)
                 // Virtualize large mixed strength / interval timelines while
                 // preserving the complete ordered list for the user.
                 LazyVStack(alignment: .leading, spacing: 11) {
@@ -252,17 +257,17 @@ struct ATHLTHPlanWorkoutExpandableCard: View {
                             Text(tr("Workout timeline", "Øktens tidslinje"))
                                 .font(.subheadline.weight(.semibold))
                             Spacer(minLength: 0)
-                            Text("\(timeline.count) " + tr("steps", "steg"))
+                            Text("\(sections.reduce(0) { $0 + $1.entries.count }) " + tr("steps", "steg"))
                                 .font(.caption).foregroundStyle(secondary)
                         }
-                        ForEach(ATHLTHPlanWorkoutCardPresentation.sections(for: sourceBlocks)) { section in
+                        ForEach(sections) { section in
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack(spacing: 7) {
                                     Image(systemName: section.phase.symbol)
                                     Text(section.phase.title)
                                     Text("(\(section.activityCount))").foregroundStyle(secondary)
                                 }
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(ink)
                                 ForEach(section.entries) { entry in
                                     Button {
@@ -293,20 +298,20 @@ struct ATHLTHPlanWorkoutExpandableCard: View {
                                                     workoutTitle: workout.title,
                                                     compact: false
                                                 ))
-                                                    .font(.system(size: 12, weight: .semibold))
+                                                    .font(.subheadline.weight(.semibold))
                                                     .foregroundStyle(ink)
                                                 let facts = ATHLTHPlanWorkoutCardPresentation.facts(
                                                     for: entry.block, workoutTitle: workout.title)
                                                 if !facts.isEmpty {
                                                     Text(facts.joined(separator: " · "))
-                                                        .font(.system(size: 10))
+                                                        .font(.caption)
                                                         .foregroundStyle(secondary)
                                                         .fixedSize(horizontal: false, vertical: true)
                                                 }
                                                 if entry.groupTitle != nil {
                                                     Text(tr("Open entire interval group",
                                                             "Åpne hele intervallserien"))
-                                                        .font(.system(size: 9))
+                                                        .font(.caption)
                                                         .foregroundStyle(bronze)
                                                 }
                                             }
@@ -317,6 +322,8 @@ struct ATHLTHPlanWorkoutExpandableCard: View {
                                                 .foregroundStyle(secondary)
                                         }
                                         .padding(10)
+                                        .frame(minHeight: 44)
+                                        .contentShape(Rectangle())
                                         .background(entry.block.kind == .rest
                                             ? ATHLTHTrainDesign.paleGold.opacity(0.35)
                                             : paper.opacity(0.72),
@@ -338,13 +345,13 @@ struct ATHLTHPlanWorkoutExpandableCard: View {
                             )
                         } label: {
                             Label(tr("Entire workout", "Hele økten"), systemImage: "list.bullet")
-                                .frame(maxWidth: .infinity, minHeight: 42)
+                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
                         Button { onEditBlock(nil, nil) } label: {
                             Label(tr("Edit workout", "Rediger økt"),
                                   systemImage: "slider.horizontal.3")
-                                .frame(maxWidth: .infinity, minHeight: 42)
+                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
                     }
@@ -390,7 +397,7 @@ struct ATHLTHPlanWorkoutExpandableCard: View {
                                 systemImage: viewingEntireInterval
                                     ? "chevron.up" : "list.number"
                             )
-                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
                         Text("\(allSteps.count) " + tr("steps in the series", "deler i serien"))
