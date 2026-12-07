@@ -116,8 +116,8 @@ struct ATHLTHWorkoutSpotifyOptionsSheet: View {
                             .font(.subheadline)
                         }
                         Text(tr(
-                            "Optional: repeat one song or choose from your saved favorites by duration and intensity. iPhone playback is best-effort; Apple Watch is unchanged.",
-                            "Valgfritt: gjenta én sang, eller velg blant egne favoritter etter varighet og intensitet. Avspilling på iPhone kan bli forsinket. Apple Watch er uendret."
+                            "Repeat one song or choose from your saved favorites by duration and intensity. iPhone playback is best-effort; Apple Watch is unchanged.",
+                            "Gjenta én sang, eller velg blant egne favoritter etter varighet og intensitet. Avspilling på iPhone kan bli forsinket. Apple Watch er uendret."
                         ))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -137,8 +137,6 @@ struct ATHLTHWorkoutSpotifyOptionsSheet: View {
                             }
                         }
                     }
-                } header: {
-                    Text(tr("Optional", "Valgfritt"))
                 }
                 }
 
