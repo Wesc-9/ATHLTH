@@ -17,6 +17,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
     private let initialSearchRegion: MKCoordinateRegion?
     private let discoveryMode: Bool
     private let publicTrails: [PublicTrailRecord]
+    private let completedRouteIDs: Set<UUID>
+    @State private var preferNewRoutes = false
     private enum StartScope: String, CaseIterable, Identifiable {
         case current, nearby, city, map
         var id: String { rawValue }
@@ -46,6 +48,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
         initialSearchRegion: MKCoordinateRegion? = nil,
         discoveryMode: Bool = false,
         publicTrails: [PublicTrailRecord] = [],
+        completedRouteIDs: Set<UUID> = [],
         onRouteSaved: ((TrainingRoute) -> Void)? = nil
     ) {
         self.onRouteSaved = onRouteSaved
@@ -53,6 +56,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
         self.initialSearchRegion = initialSearchRegion
         self.discoveryMode = discoveryMode
         self.publicTrails = publicTrails
+        self.completedRouteIDs = completedRouteIDs
         _startScope = State(initialValue: initialSearchCenter != nil && !discoveryMode ? .map : (initialBrief.startMode == .nearby ? .nearby : .current))
         var initial = initialBrief
         if discoveryMode {
@@ -329,6 +333,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                 .lineLimit(2).foregroundStyle(.secondary)
                         }
                     }
+                    if !completedRouteIDs.isEmpty {
+                        Toggle("Prioriter ruter jeg ikke har gjennomført", isOn: $preferNewRoutes)
+                    }
                     Toggle(tr("Prefer quiet roads", "Foretrekk lite trafikk"),
                            isOn: $brief.avoidBusyRoads)
                     Picker(tr("Elevation", "Høydeprofil"), selection: $brief.elevation) {
@@ -511,6 +518,11 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 suggestions = []
                 selectedID = nil
             }
+            .onChange(of: preferNewRoutes) { _, _ in
+                generationTask?.cancel()
+                suggestions = []
+                selectedID = nil
+            }
             .onChange(of: allowTerrainLookup) { _, _ in
                 generationTask?.cancel()
                 suggestions = []
@@ -541,6 +553,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
             Button("Mer sti og mindre asfalt") { brief.surface = .path }.buttonStyle(.borderless)
             Button("Roligere omgivelser") { brief.setting = .quietNature; brief.avoidBusyRoads = true }.buttonStyle(.borderless)
             Button("Mindre stigning") { brief.elevation = .flat }.buttonStyle(.borderless)
+            if !completedRouteIDs.isEmpty && !preferNewRoutes {
+                Button("Finn en ny rute") { preferNewRoutes = true }.buttonStyle(.borderless)
+            }
         }.padding(.vertical, 6)
     }
 
@@ -548,8 +563,11 @@ struct ATHLTHCoachRouteGeneratorView: View {
         VStack(alignment: .leading, spacing: 6) {
             Label("Derfor foreslår Coach ruten", systemImage: "sparkles").font(.subheadline.weight(.semibold))
             Label("Rutens lengde og form passer valgene dine", systemImage: "checkmark.circle").font(.caption)
-            if item.sourceTrail != nil {
+            if let trail = item.sourceTrail {
                 Label("Bygger på en kartlagt turrute", systemImage: "map").font(.caption)
+                if !completedRouteIDs.isEmpty && !completedRouteIDs.contains(trail.id) {
+                    Label("Ikke funnet i din koblede økthistorikk", systemImage: "sparkle").font(.caption)
+                }
             }
             if startScope != .current {
                 Text(String(format: "%.1f km i luftlinje til startstedet", item.distanceFromUserMeters / 1000)).font(.caption)
@@ -704,6 +722,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
         let originalBrief = brief
         let selectedScope = startScope
         let checkTerrain = allowTerrainLookup
+        let newRoutes = preferNewRoutes
         let account = session.profile.userID
         surfaceLabels = [:]
         terrainRequestedID = nil
@@ -732,7 +751,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     brief: selectedBrief, location: location,
                     startRegion: selectedScope == .map ? initialSearchRegion : nil,
                     requireSameCity: selectedScope == .city,
-                    publicTrails: availableTrails
+                    publicTrails: availableTrails,
+                    deprioritizedTrailIDs: newRoutes ? completedRouteIDs : []
                 )
                 var summaries: [UUID: ATHLTHRouteMiniElevationPolicy.Summary] = [:]
                 var labels: [UUID: String] = [:]
@@ -780,7 +800,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 }
                 try Task.checkCancellation()
                 guard brief == originalBrief, startScope == selectedScope,
-                      checkTerrain == allowTerrainLookup, session.profile.userID == account else { return }
+                      checkTerrain == allowTerrainLookup, newRoutes == preferNewRoutes, session.profile.userID == account else { return }
                 terrainResults = summaries
                 surfaceLabels = labels
                 suggestions = results
