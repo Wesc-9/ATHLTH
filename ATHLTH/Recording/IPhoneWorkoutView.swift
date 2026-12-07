@@ -1399,6 +1399,32 @@ struct IPhoneWorkoutView: View {
                     ) {
                         premiumWorkoutHeader(workout)
                         TrainTogetherStatusStrip()
+                        if workout.sharedCardioHoldAtBoundaries == true,
+                           let user = recorder.recordingAccountID {
+                            Button {
+                                if let room = social.recordingWorkoutSessionID,
+                                   let context = SharedWorkoutActionContext.current(social: social, sessionID: room) {
+                                    // First restore local control. Best-effort cancellation
+                                    // affects only the exact shared interval request.
+                                    Task {
+                                        guard let actions = try? await SharedWorkoutActionAPI.load(context),
+                                              social.currentUserID == user,
+                                              social.recordingWorkoutSessionID == room,
+                                              recorder.active?.id == workout.id,
+                                              recorder.active?.sharedCardioHoldAtBoundaries != true,
+                                              let clock = actions.first(where: { $0.isClock && $0.payload.cardioBoundary != nil && ["pending","accepted"].contains($0.status) })
+                                        else { return }
+                                        SharedWorkoutClockExit.record(clock.id, context: context)
+                                        let status = clock.status == "pending" && clock.recipientID == user ? "declined" : "cancelled"
+                                        try? await SharedWorkoutActionAPI.respond(context, action: clock, status: status)
+                                    }
+                                }
+                                _ = recorder.setSharedCardioWaiting(false, workoutID: workout.id, userID: user)
+                            } label: {
+                                Label(ATHLTHLocalization.choose(english: "Return to own interval plan", norwegian: "Tilbake til egen intervallplan"), systemImage: "link.badge.minus")
+                                    .font(.caption.weight(.medium))
+                            }.buttonStyle(.bordered).tint(ATHLTHTrainTogetherDesign.accent)
+                        }
 
                         IPhoneWorkoutLiveMetricsPanel(
                             workout: workout,
@@ -2424,22 +2450,20 @@ struct IPhoneWorkoutView: View {
             }
         }
         .task(
-            id:
-                social.recordingWorkoutSessionID
+            id: (social.recordingWorkoutSessionID?.uuidString ?? "") + ":" +
+                (recorder.active?.id.uuidString ?? "") + ":" +
+                (social.currentUserID?.uuidString ?? "")
         ) {
-            guard
-                let sessionID =
-                    social.recordingWorkoutSessionID,
-                let userID =
-                    social.currentUserID
-            else {
-                return
-            }
+            guard let sessionID = social.recordingWorkoutSessionID,
+                  let userID = social.currentUserID,
+                  recorder.recordingAccountID == userID,
+                  let workoutID = recorder.active?.id else { return }
 
             while !Task.isCancelled {
-                guard let workout =
-                        recorder.active
-                else {
+                guard let workout = recorder.active, workout.id == workoutID,
+                      recorder.recordingAccountID == userID,
+                      social.recordingWorkoutSessionID == sessionID,
+                      social.currentUserID == userID else {
                     return
                 }
 

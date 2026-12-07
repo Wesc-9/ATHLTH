@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 enum StrengthDraftMutationOrigin {
     case iPhone
@@ -1725,7 +1726,7 @@ final class StrengthWorkoutStore: ObservableObject {
                    $0.groupID == group && !$0.isCompleted && $0.id != currentExercise?.id
                }) { return member }
             return sharedExecutionOrder.lazy.compactMap { occurrence in
-                workout.exercises.first { $0.sharedOccurrenceID == occurrence && !$0.isCompleted && $0.id != currentExercise?.id }
+                workout.exercises.first { $0.sharedOccurrenceID == occurrence && !$0.isCompleted && $0.id != self.currentExercise?.id }
             }.first
         }
         guard let workout = activeWorkout else {
@@ -3879,6 +3880,17 @@ final class StrengthWorkoutStore: ObservableObject {
     /// strength log used by the live iPhone screen and Watch mirror.
     /// Each group member has its own planned sets, but shares group identity
     /// so completion cycles stations in order before the next round.
+    // Block.id is a stable recipe string, not a UUID. Hash the original
+    // occurrence rather than inventing a different random ID on each device.
+    // Include the ordinal so repeated identical blocks do not collide.
+    static func sharedBlockOccurrenceID(blockKey: String, ordinal: Int) -> UUID {
+        let digest = Array(SHA256.hash(data: Data("athlth-strength-occurrence-v1|\(ordinal)|\(blockKey)".utf8)))
+        return UUID(uuid: (digest[0], digest[1], digest[2], digest[3],
+            digest[4], digest[5], (digest[6] & 0x0f) | 0x80, digest[7],
+            (digest[8] & 0x3f) | 0x80, digest[9], digest[10], digest[11],
+            digest[12], digest[13], digest[14], digest[15]))
+    }
+
     static func strengthExerciseLogsFromBlocks(
         _ source: [WorkoutTemplateBlock]
     ) -> [StrengthExerciseLog] {
@@ -3983,7 +3995,7 @@ final class StrengthWorkoutStore: ObservableObject {
                 groupClockSeconds: style == .emom ?
                     (block.groupClockSeconds ?? 60) :
                     (style == .amrap ? (block.groupClockSeconds ?? 720) : nil),
-                sharedOccurrenceID: block.id
+                sharedOccurrenceID: sharedBlockOccurrenceID(blockKey: block.id, ordinal: queue.count)
             ))
         }
         return queue

@@ -3,6 +3,13 @@ import XCTest
 @testable import ATHLTH
 
 final class StrengthActiveExerciseQueueTests: XCTestCase {
+    func testGroupedBlockIdentityIsStableAndDistinguishesRepeatedExercises() {
+        let first = StrengthWorkoutStore.sharedBlockOccurrenceID(blockKey: "0|exercise|Squat", ordinal: 0)
+        XCTAssertEqual(first, StrengthWorkoutStore.sharedBlockOccurrenceID(blockKey: "0|exercise|Squat", ordinal: 0))
+        XCTAssertNotEqual(first, StrengthWorkoutStore.sharedBlockOccurrenceID(blockKey: "0|exercise|Squat", ordinal: 1))
+        XCTAssertNotEqual(first, StrengthWorkoutStore.sharedBlockOccurrenceID(blockKey: "0|exercise|Row", ordinal: 0))
+    }
+
     func testCardioCompetitionUsesCompletedTotalsOnly() {
         XCTAssertEqual(SharedWorkoutRecordedScore.cardioResult(basis: "distance", duration: 1800, distance: 5000), 5000)
         XCTAssertEqual(SharedWorkoutRecordedScore.cardioResult(basis: "duration", duration: 1800, distance: nil), 1800)
