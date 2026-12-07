@@ -82,7 +82,7 @@ struct AIProgramGoalInput: Codable, Hashable {
 /// the same deterministic decisions. Defaults are conservative product
 /// choices, not individualized medical prescriptions or research cutoffs.
 enum ATHLTHUniversalCoachPolicy {
-    static let evidenceVersion = "2026.12.v9"
+    static let evidenceVersion = "2026.12.v10"
 
     /// Shared coarse movement classification. Muscle metadata is a fallback,
     /// not proof of joint loading or a clinical biomechanical assessment.
@@ -134,6 +134,110 @@ enum ATHLTHUniversalCoachPolicy {
             "core": ["plank", "dead bug", "pallof", "crunch", "planke"]
         ]
         return foundations[pattern, default: []].contains(where: { key.contains($0) }) ? 1 : 0
+    }
+
+    /// Reviewed movement families are editorial programming metadata, not
+    /// efficacy scores. Match permanent catalog identifiers, never localized
+    /// display names or private exercises with coincidentally similar names.
+    struct StrengthExerciseProfile: Equatable {
+        let family: String
+        let compound: Bool
+        let evidenceID: String?
+    }
+
+    private static let strengthFamilies: [String: StrengthExerciseProfile] = {
+        var result: [String: StrengthExerciseProfile] = [:]
+        func add(_ family: String, _ compound: Bool, _ ids: [String], evidence: String? = nil) {
+            for id in ids {
+                result[id] = StrengthExerciseProfile(family: family, compound: compound, evidenceID: evidence)
+            }
+        }
+        add("horizontal-push", true, ["bench-press", "db-bench-press", "dumbbell-bench-press", "chest-press-machine", "smith-machine-bench-press", "push-ups"])
+        add("incline-push", true, ["incline-bench-press", "incline-dumbbell-bench-press", "smith-machine-incline-bench-press"])
+        add("chest-fly", false, ["cable-fly"])
+        add("vertical-pull", true, ["lat-pulldown", "pull-ups", "assisted-pull-ups"])
+        add("horizontal-pull", true, ["seated-cable-row", "chest-supported-row", "chest-supported-db-row", "chest-supported-machine-row", "seal-row"])
+        add("vertical-push", true, ["shoulder-press", "arnold-press", "landmine-press"])
+        add("lateral-deltoid", false, ["lateral-raise"])
+        add("rear-deltoid", false, ["rear-delt-fly", "cable-reverse-fly"])
+        add("elbow-flexion", false, ["barbell-curl", "dumbbell-curl", "bayesian-curl"])
+        add("neutral-elbow-flexion", false, ["hammer-curl"])
+        add("overhead-elbow-extension", false, ["overhead-triceps-extension", "overhead-tricep-extension", "barbell-overhead-extension"])
+        add("overhead-elbow-extension", false, ["cable-overhead-tricep-extension"], evidence: "overhead-triceps-2023")
+        add("elbow-extension", false, ["triceps-pushdown", "tricep-pushdown"])
+        add("knee-squat", true, ["back-squat", "front-squat", "belt-squat", "pendulum-squat", "safety-bar-squat", "leg-press"])
+        add("unilateral-knee", true, ["bulgarian-split-squat"])
+        add("knee-extension", false, ["leg-extension"], evidence: "knee-extension-2026")
+        add("hip-hinge", true, ["romanian-deadlift", "b-stance-barbell-deadlift"])
+        add("knee-flexion", false, ["lying-leg-curl", "nordic-hamstring-curl", "assisted-nordic-curl"])
+        add("knee-flexion", false, ["seated-leg-curl"], evidence: "seated-leg-curl-2021")
+        add("hip-extension", true, ["hip-thrust"], evidence: "glute-hypertrophy-2025")
+        add("hip-extension", true, ["smith-machine-hip-thrust", "dumbbell-hip-thrust"])
+        add("hip-abduction", false, ["hip-abduction"])
+        add("straight-knee-calf", false, ["standing-calf-raise"], evidence: "standing-calf-2023")
+        add("bent-knee-calf", false, ["seated-calf-raise", "bent-knee-calf-raise"])
+        add("trunk-flexion", false, ["cable-crunch", "ab-mat-crunch"])
+        add("anti-extension", false, ["plank", "dead-bug", "ab-wheel-rollout"])
+        add("anti-rotation", false, ["pallof-press"])
+        return result
+    }()
+
+    static func strengthProfile(sourceIdentifier: String?) -> StrengthExerciseProfile? {
+        guard let id = sourceIdentifier?.lowercased() else { return nil }
+        let slug = id.hasPrefix("athlth-native-") ? String(id.dropFirst("athlth-native-".count)) : id
+        return strengthFamilies[slug]
+    }
+
+    static func strengthProfile(_ entry: ExerciseLibraryEntry) -> StrengthExerciseProfile? {
+        guard entry.source != .custom else { return nil }
+        return strengthProfile(sourceIdentifier: entry.sourceIdentifier)
+    }
+
+    static func strengthFamily(_ entry: ExerciseLibraryEntry) -> String {
+        if let profile = strengthProfile(entry) { return profile.family }
+        // Unknown catalog entries remain usable; coarse pattern diversity
+        // is only a fallback and does not establish anatomical equivalence.
+        return movementPattern(entry)
+    }
+
+    static func compoundStrengthMovement(_ entry: ExerciseLibraryEntry) -> Bool {
+        strengthProfile(entry)?.compound ?? ["knee", "hip", "push", "pull"].contains(movementPattern(entry))
+    }
+
+    static func strengthEvidenceBonus(sourceIdentifier: String?, intent: StrengthIntent) -> Int {
+        guard intent == .hypertrophy, strengthProfile(sourceIdentifier: sourceIdentifier)?.evidenceID != nil else { return 0 }
+        return 6 // small preference, not an estimate of effect size
+    }
+
+    @MainActor
+    static func exerciseSuitability(_ entry: ExerciseLibraryEntry, intent: StrengthIntent) -> Int {
+        let uses = Set(ExerciseLibraryStore.exerciseUseCases(entry))
+        let category = entry.category?.lowercased() ?? ""
+        var score = strengthProfile(entry) == nil ? 0 : 12
+        if uses.contains("strength") || category == "strength" { score += 8 }
+        switch intent {
+        case .hypertrophy:
+            if uses.contains("hypertrophy") { score += 8 }
+            if entry.source != .custom {
+                score += strengthEvidenceBonus(sourceIdentifier: entry.sourceIdentifier, intent: intent)
+            }
+        case .maximalStrength:
+            if compoundStrengthMovement(entry) { score += 10 }
+        case .general: break
+        }
+        if ["mobility", "stretch", "stretching", "yoga", "cardio", "plyometric", "plyometrics"].contains(category) { score -= 24 }
+        if entry.difficulty?.lowercased() == "advanced" { score -= 8 }
+        return score
+    }
+
+    @MainActor
+    static func suitableTraditionalStrength(_ entry: ExerciseLibraryEntry, requestedGoal: String) -> Bool {
+        let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
+        let goal = ATHLTHExerciseReferenceResolver.key(requestedGoal)
+        if !name.isEmpty && goal.contains(name) { return true }
+        let category = entry.category?.lowercased() ?? ""
+        guard !["mobility", "stretch", "stretching", "yoga", "cardio", "plyometric", "plyometrics"].contains(category) else { return false }
+        return isControlledStrengthMovement(name: entry.canonicalName, requestedGoal: requestedGoal)
     }
 
     /// Prefer coverage of distinct known patterns without inventing exercises.
@@ -749,7 +853,7 @@ enum ATHLTHUniversalCoachPolicy {
         let limitation: String
     }
 
-    static let evidenceReviewedOn = "2026-12-05"
+    static let evidenceReviewedOn = "2026-12-07"
     static let evidenceSources: [EvidenceSource] = [
         .init(id: "acsm-rt-2026", year: 2026, reference: "ACSM resistance training position stand",
             url: "https://doi.org/10.1249/MSS.0000000000003897",
@@ -759,6 +863,34 @@ enum ATHLTHUniversalCoachPolicy {
             url: "https://doi.org/10.1007/s40279-026-02428-1",
             principle: "Advanced methods are not consistently superior for hypertrophy. Choose them for goal, experience and time rather than novelty.",
             limitation: "Heterogeneous methods; limited direct evidence for specific formats, including supersets."),
+        .init(id: "exercise-variation-2022", year: 2022, reference: "Kassiano et al., systematic review",
+            url: "https://pubmed.ncbi.nlm.nih.gov/35438660/",
+            principle: "Use systematic complementary exercise variation rather than random rotation or redundant variants.",
+            limitation: "Small and heterogeneous evidence base; no universal exercise ranking."),
+        .init(id: "exercise-order-2021", year: 2021, reference: "Nunes et al., systematic review and meta-analysis",
+            url: "https://pubmed.ncbi.nlm.nih.gov/32077380/",
+            principle: "Place the priority strength exercise early; exercise order is not established as a major hypertrophy determinant.",
+            limitation: "Strength gains are exercise-specific; order depends on the athlete's goal."),
+        .init(id: "seated-leg-curl-2021", year: 2021, reference: "Maeo et al., seated versus prone leg curl",
+            url: "https://doi.org/10.1249/MSS.0000000000002523",
+            principle: "For hamstring hypertrophy, consider seated leg curl when appropriate; complement knee flexion with hip-hinge work.",
+            limitation: "Direct comparison in a small sample; does not establish superiority over all hamstring exercises."),
+        .init(id: "overhead-triceps-2023", year: 2023, reference: "Maeo et al., overhead versus neutral cable elbow extension",
+            url: "https://pubmed.ncbi.nlm.nih.gov/35819335/",
+            principle: "For triceps hypertrophy, consider overhead cable extension when tolerated and available.",
+            limitation: "Specific cable protocol; not a universal shoulder position or clinical recommendation."),
+        .init(id: "knee-extension-2026", year: 2026, reference: "Knee extension versus leg press comparative study",
+            url: "https://pubmed.ncbi.nlm.nih.gov/41630124/",
+            principle: "Knee extension can complement leg press for rectus femoris development; both train the quadriceps.",
+            limitation: "Single comparative study; do not replace all multi-joint leg work."),
+        .init(id: "glute-hypertrophy-2025", year: 2025, reference: "Gluteus maximus hypertrophy systematic review and meta-analysis",
+            url: "https://doi.org/10.3389/fphys.2025.1542334",
+            principle: "Hip thrust and squat/leg press are compatible glute training options; choose according to desired muscle emphasis.",
+            limitation: "Heterogeneous protocols; not a universal ranking of hip exercises."),
+        .init(id: "standing-calf-2023", year: 2023, reference: "Standing versus seated calf-raise training",
+            url: "https://pubmed.ncbi.nlm.nih.gov/38156065/",
+            principle: "Standing calf raises may preferentially develop gastrocnemius; seated raises remain an alternative.",
+            limitation: "Small direct comparison; similar soleus changes in that study."),
         .init(id: "running-exposure-2025", year: 2025, reference: "BJSM prospective cohort, 5205 runners",
             url: "https://doi.org/10.1136/bjsports-2024-109380",
             principle: "Review abrupt single-run distance increases against recent completed exposure; avoid assuming a safe increase.",
@@ -2002,9 +2134,10 @@ final class AIProgramService {
                 let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
                 guard !excluded.contains(where: { !$0.isEmpty && name.contains($0) }),
                       acceptsGear(gear), !entry.exercise.primaryMuscles.isEmpty else { return false }
-                if composeSingleWorkout && distributed[.circuit] == nil &&
-                    !ATHLTHUniversalCoachPolicy.isControlledStrengthMovement(
-                        name: entry.canonicalName, requestedGoal: sessionGoal) { return false }
+                if distributed[.circuit] == nil &&
+                    !ATHLTHUniversalCoachPolicy.suitableTraditionalStrength(entry, requestedGoal: sessionGoal) { return false }
+                if (request.coachStrengthContext?.completedStrengthSessions ?? 0) < 8,
+                   entry.difficulty?.lowercased() == "advanced" { return false }
                 // Avoid advanced explosive/unstable movements as generic
                 // prescriptions when training experience is not verified.
                 return !["snatch", "clean and jerk", "muscle up", "handstand", "depth jump", "plyometric"].contains { name.contains($0) }
@@ -2067,11 +2200,13 @@ final class AIProgramService {
                     let name = ATHLTHExerciseReferenceResolver.key(item.canonicalName)
                     let base = movement(item) == "accessory" ? 0 : 12
                     let familiar = recentNames.contains(name) ? 18 : 0
-                    let foundation = composeSingleWorkout ? 24 * ATHLTHUniversalCoachPolicy.singleStrengthPriority(
-                        name: item.canonicalName, primaryMuscles: muscleText(item)) : 0
-                    let score = base + familiar + foundation + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName])
+                    let suitability = ATHLTHUniversalCoachPolicy.exerciseSuitability(item, intent: intent)
+                    let foundation = 8 * ATHLTHUniversalCoachPolicy.singleStrengthPriority(
+                        name: item.canonicalName, primaryMuscles: muscleText(item))
+                    let score = base + familiar + suitability + foundation + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName])
                     return (item, score)
                 }
+                let suitabilityByID = Dictionary(scored.map { ($0.entry.id, $0.score) }, uniquingKeysWith: max)
                 var ordered = scored.sorted {
                     $0.score == $1.score ? $0.entry.canonicalName < $1.entry.canonicalName : $0.score > $1.score
                 }.map(\.entry)
@@ -2099,7 +2234,10 @@ final class AIProgramService {
                     shortlist = Array(shortlist.prefix(24))
                     let options = shortlist.map { entry in
                         entry.canonicalName + " | " + entry.exercise.primaryMuscles.joined(separator: ", ") +
-                            " | " + entry.exercise.equipment.joined(separator: ", ")
+                            " | " + entry.exercise.equipment.joined(separator: ", ") +
+                            " | family: " + ATHLTHUniversalCoachPolicy.strengthFamily(entry) +
+                            " | uses: " + ExerciseLibraryStore.exerciseUseCases(entry).joined(separator: ", ") +
+                            " | secondary: " + entry.exercise.secondaryMuscles.joined(separator: ", ")
                     }
                     if let ranking = try await ATHLTHIntelligenceEngine.localPlanningOrder(
                         options: options, context: ATHLTHUniversalCoachPolicy.rankingContext +
@@ -2111,9 +2249,7 @@ final class AIProgramService {
                         // A model may reorder within a preference tier, but
                         // should not displace foundational or explicitly requested work.
                         let prioritized = ordered.enumerated().map { offset, entry in
-                            let explicit = ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [entry.canonicalName])
-                            let score = explicit + 12 * ATHLTHUniversalCoachPolicy.singleStrengthPriority(
-                                name: entry.canonicalName, primaryMuscles: muscleText(entry))
+                            let score = suitabilityByID[entry.id, default: 0]
                             return (offset: offset, entry: entry, score: score)
                         }
                         ordered = prioritized.sorted {
@@ -2151,20 +2287,45 @@ final class AIProgramService {
                         }
                         guard uncovered.isEmpty else { continue }
                     }
+                    // Preserve primary coverage; prefer a different movement
+                    // family before adding another variant of the same exercise.
                     for pattern in patterns {
-                        let matches = ordered.filter { movement($0) == pattern }
+                        if picked.contains(where: { movement($0) == pattern }) { continue }
+                        let matches = ordered.filter { movement($0) == pattern && !seen.contains($0.id) }
                         if !matches.isEmpty { add(matches[min(variant, matches.count - 1)]) }
                     }
-                    // A standalone full-body strength session should not
-                    // fill remaining time with several unrelated core variants.
+                    var families = Set(picked.map { ATHLTHUniversalCoachPolicy.strengthFamily($0) })
                     if !(composeSingleWorkout && profile == .fullBody) {
-                        for entry in ordered where picked.count < maximumExercises { add(entry) }
+                        for entry in ordered where picked.count < maximumExercises {
+                            let family = ATHLTHUniversalCoachPolicy.strengthFamily(entry)
+                            if !families.contains(family) && !seen.contains(entry.id) {
+                                let before = picked.count
+                                add(entry)
+                                if picked.count > before { families.insert(family) }
+                            }
+                        }
+                        // A narrow focus or limited equipment may genuinely
+                        // require two variants; retain the compatible fallback.
+                        if picked.count < min(2, maximumExercises) {
+                            for entry in ordered where picked.count < min(2, maximumExercises) { add(entry) }
+                        }
                     }
+                    // Put a requested strength lift first, then compound
+                    // movements, preserving the original order within tiers.
+                    let sequenced = picked.enumerated().map { offset, entry in
+                        let named = intent == .maximalStrength &&
+                            ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [entry.canonicalName]) > 0
+                        let tier = named ? 0 : (ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry) ? 1 : 2)
+                        return (offset: offset, entry: entry, tier: tier)
+                    }
+                    picked = sequenced.sorted {
+                        $0.tier == $1.tier ? $0.offset < $1.offset : $0.tier < $1.tier
+                    }.map(\.entry)
                     guard !picked.isEmpty, (maximumExercises == 1 || picked.count >= 2) else { continue }
                     let exercises = picked.map { entry in
                         let prescription = ATHLTHUniversalCoachPolicy.strengthPrescription(
                             intent: intent, hasRecordedExperience: provenExperience,
-                            compound: ["knee", "hip", "push", "pull"].contains(movement(entry)), minutes: minutes)
+                            compound: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry), minutes: minutes)
                         return PlannedExercise(id: UUID(), exerciseID: entry.id,
                             embeddedExercise: entry.exercise.snapshot, sets: prescription.sets, reps: prescription.reps,
                             targetWeightKilograms: nil, targetRPE: request.extraRecovery ? min(6, prescription.rpe) : prescription.rpe, restSeconds: prescription.restSeconds,
