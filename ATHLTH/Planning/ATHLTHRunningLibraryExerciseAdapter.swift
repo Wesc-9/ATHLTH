@@ -5,9 +5,18 @@ import Foundation
 /// an older Running row when the athlete explicitly opens it for editing.
 enum ATHLTHRunningLibraryExerciseAdapter {
     static func isBasicTreadmillRunTitle(_ title: String) -> Bool {
-        ["løping på tredemølle", "løp på tredemølle", "treadmill running",
+        ["løping på tredemølle", "løp på tredemølle", "løping på mølle", "løp på mølle", "treadmill running",
          "treadmill run", "running on a treadmill", "running (treadmill)", "tredemølle", "treadmill"]
             .contains(title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
+    static func isWalkingTreadmill(_ title: String, slug: String?) -> Bool {
+        let normalized = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return ["walking on a treadmill", "treadmill walking", "gå på mølle", "gå på tredemølle", "gåing på tredemølle", "gange på tredemølle", "gåing på tredemølle med stigning", "incline treadmill walk"].contains(normalized) || ["incline-treadmill-walk", "treadmill-walking", "athlth-native-treadmill-walking"].contains(slug ?? "")
+    }
+
+    static func isTreadmill(_ block: WorkoutTemplateBlock) -> Bool {
+        isBasicTreadmillRunTitle(block.title) || isWalkingTreadmill(block.title, slug: block.exerciseSlug) || ["treadmill-running", "athlth-native-treadmill-running", "treadmill-run"].contains(block.exerciseSlug ?? "")
     }
 
     @MainActor
@@ -31,15 +40,11 @@ enum ATHLTHRunningLibraryExerciseAdapter {
         guard source.kind == .exercise, source.groupID == nil else { return source }
         let normalized = source.title.trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
-        let isTreadmill = [
-            "treadmill", "treadmill running", "treadmill run",
-            "running on a treadmill", "running (treadmill)",
-            "løping på tredemølle", "løp på tredemølle", "tredemølle"
-        ].contains(normalized)
+        let walkingTreadmill = isWalkingTreadmill(source.title, slug: source.exerciseSlug)
+        let isTreadmill = Self.isTreadmill(source) && !walkingTreadmill
         let isRunning = [
             "running", "run", "løping", "løp", "jogging", "jogg"
         ].contains(normalized)
-        let walkingTreadmill = ["walking on a treadmill", "treadmill walking", "gå på tredemølle", "gåing på tredemølle", "gange på tredemølle", "gåing på tredemølle med stigning", "incline treadmill walk"].contains(normalized) || ["incline-treadmill-walk", "treadmill-walking", "athlth-native-treadmill-walking"].contains(source.exerciseSlug ?? "")
         let isWalking = ["walking", "walk", "gå", "gåing", "gange"].contains(normalized) || walkingTreadmill
         guard isRunning || isTreadmill || isWalking else { return source }
 
@@ -52,8 +57,9 @@ enum ATHLTHRunningLibraryExerciseAdapter {
             )
             : ATHLTHLocalization.choose(english: "Running", norwegian: "Løping")
         if isTreadmill || walkingTreadmill {
-            block.isIndoor = true
-            block.treadmillInclinePercent = block.treadmillInclinePercent ?? 0
+            if block.isIndoor == nil { block.isIndoor = true }
+            if block.isIndoor == true { block.treadmillInclinePercent = block.treadmillInclinePercent ?? 0 }
+            else { block.treadmillInclinePercent = nil }
         }
         block.setCount = nil
         block.restBetweenSetsSeconds = nil
