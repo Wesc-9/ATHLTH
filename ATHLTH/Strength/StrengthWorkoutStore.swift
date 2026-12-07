@@ -207,11 +207,19 @@ final class StrengthWorkoutStore: ObservableObject {
     }
     @Published private(set) var sharedExecutionOrder: [UUID] = []
     private var sharedExecutionWorkoutID: UUID?
-    private var locallyExitedSharedOrder: (actionID: UUID, workoutID: UUID)?
+    private struct SharedOrderExit: Codable {
+        let actionID: UUID
+        let workoutID: UUID
+    }
+    private var locallyExitedSharedOrder: SharedOrderExit?
 
     func leaveSharedExecutionOrder(actionID: UUID, workoutID: UUID) {
-        locallyExitedSharedOrder = (actionID, workoutID)
+        guard activeWorkout?.id == workoutID else { return }
+        locallyExitedSharedOrder = SharedOrderExit(actionID: actionID, workoutID: workoutID)
         clearSharedExecutionOrder()
+        // Opting out while offline must survive a crash/relaunch. Do not
+        // restore a previously negotiated order before the cancellation retries.
+        persistCheckpointNow()
     }
 
     func hasLocallyExitedSharedOrder(actionID: UUID, workoutID: UUID) -> Bool {
@@ -427,6 +435,7 @@ final class StrengthWorkoutStore: ObservableObject {
         var cardioWatchCaptures: [UUID: StrengthWatchCardioCapture]? = nil
         var savedAt: Date? = nil
         var ghostReferences: [UUID: ATHLTHExerciseProgress.GhostReference]? = nil
+        var sharedOrderExit: SharedOrderExit? = nil
     }
 
     init() {
@@ -446,6 +455,8 @@ final class StrengthWorkoutStore: ObservableObject {
         loadingAccount = true
         defer { loadingAccount = false }
         accountID = userID
+        clearSharedExecutionOrder()
+        locallyExitedSharedOrder = nil
         activeGhostReferences = [:]
         cardioWatchCaptures = [:]
         watchCaptureNeedsBaseline = []
@@ -493,6 +504,9 @@ final class StrengthWorkoutStore: ObservableObject {
             activeWorkout = nil
         }
         if let workout = activeWorkout {
+            if let exit = checkpoint?.sharedOrderExit, exit.workoutID == workout.id {
+                locallyExitedSharedOrder = exit
+            }
             activeGhostReferences = (checkpoint?.ghostReferences ?? [:]).filter { _, reference in
                 reference.workoutID == workout.id &&
                     workout.exercises.contains(where: { reference.applies(to: workout.id, exercise: $0) }) &&
@@ -704,6 +718,9 @@ final class StrengthWorkoutStore: ObservableObject {
                 savedAt: recoveredCheckpointSavedAt ?? Date(),
                 ghostReferences: activeWorkout.map { workout in
                     activeGhostReferences.filter { $0.value.workoutID == workout.id }
+                },
+                sharedOrderExit: locallyExitedSharedOrder.flatMap {
+                    $0.workoutID == activeWorkout?.id ? $0 : nil
                 }
             ),
             name: "strengthActive",

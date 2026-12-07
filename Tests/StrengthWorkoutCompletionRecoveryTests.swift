@@ -4,6 +4,39 @@ import XCTest
 
 final class StrengthWorkoutCompletionRecoveryTests: XCTestCase {
     @MainActor
+    func testLeavingSharedOrderSurvivesAccountCheckpointRecovery() throws {
+        let owner = UUID(), other = UUID(), action = UUID(), occurrence = UUID()
+        defer {
+            for user in [owner, other] {
+                UserDefaults.standard.removeObject(forKey: AccountLocalStorage.key("strengthActive", userID: user))
+                UserDefaults.standard.removeObject(forKey: AccountLocalStorage.key("strengthHistory", userID: user))
+                StrengthWorkoutCompletionJournal.remove(userID: user)
+            }
+        }
+        let store = StrengthWorkoutStore()
+        store.switchAccount(owner)
+        store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
+        store.appendExercise(Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
+            name: "Shared squat", instructions: [], primaryMuscles: [], secondaryMuscles: [],
+            equipment: [], imageURL: nil, isVisibleOutsideOwnerLibrary: true),
+            sets: 2, reps: 8, sharedOccurrenceID: occurrence)
+        let original = try XCTUnwrap(store.activeWorkout)
+        store.applySharedExecutionOrder([occurrence], workoutID: original.id)
+        XCTAssertTrue(store.isFollowingSharedOrder)
+        store.leaveSharedExecutionOrder(actionID: action, workoutID: original.id)
+        XCTAssertFalse(store.isFollowingSharedOrder)
+        store.switchAccount(other)
+        XCTAssertFalse(store.hasLocallyExitedSharedOrder(actionID: action, workoutID: original.id))
+        store.switchAccount(owner)
+        XCTAssertEqual(store.activeWorkout?.id, original.id)
+        XCTAssertTrue(store.hasLocallyExitedSharedOrder(actionID: action, workoutID: original.id))
+        XCTAssertFalse(store.hasLocallyExitedSharedOrder(actionID: UUID(), workoutID: original.id))
+        XCTAssertFalse(store.isFollowingSharedOrder)
+        XCTAssertEqual(store.activeWorkout?.exercises.first?.sets.map(\.id), original.exercises.first?.sets.map(\.id))
+        store.discardActiveWorkout()
+    }
+
+    @MainActor
     func testManualStrengthPauseExcludesOnlyExplicitPauseAndKeepsWorkoutIdentity() throws {
         let owner = UUID()
         defer {

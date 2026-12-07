@@ -834,14 +834,18 @@ struct ActiveStrengthWorkoutView: View {
                     return
                 }
 
-                // Refresh negotiated execution without ever interrupting a set.
-                if let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID),
-                   let actions = try? await SharedWorkoutActionAPI.load(context),
-                   let action = actions.first(where: { $0.isOrder && $0.status == "accepted" }),
+                // Resolve network state first, then revalidate the exact
+                // recording/account before modifying the execution cursor.
+                let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID)
+                let actions: [SharedWorkoutAction]?
+                if let context { actions = try? await SharedWorkoutActionAPI.load(context) }
+                else { actions = nil }
+                guard !Task.isCancelled, social.currentUserID == userID,
+                      social.recordingWorkoutSessionID == sessionID,
+                      strength.activeWorkout?.id == workout.id else { return }
+                if let context, let action = actions?.first(where: { $0.isOrder && $0.status == "accepted" }),
                    let order = action.payload.order, workout.captureDevice == .iPhone {
                     if strength.hasLocallyExitedSharedOrder(actionID: action.id, workoutID: workout.id) {
-                        // An offline exit immediately releases this recorder.
-                        // Retry informing the partner without reactivating it.
                         strength.clearSharedExecutionOrder()
                         try? await SharedWorkoutActionAPI.respond(context, action: action, status: "cancelled")
                     } else {
@@ -850,8 +854,11 @@ struct ActiveStrengthWorkoutView: View {
                 } else {
                     strength.clearSharedExecutionOrder()
                 }
-                guard !Task.isCancelled, social.recordingWorkoutSessionID == sessionID,
-                      strength.activeWorkout?.id == workout.id else { return }
+                guard !Task.isCancelled, social.currentUserID == userID,
+                      social.recordingWorkoutSessionID == sessionID,
+                      let latestWorkout = strength.activeWorkout, latestWorkout.id == workout.id else { return }
+                // Publish a coherent latest snapshot, not the exercise array
+                // captured before the request plus post-request cursor indices.
                 await socialCompanion
                     .publishStrength(
                         sessionID:
@@ -863,7 +870,7 @@ struct ActiveStrengthWorkoutView: View {
                                 .profile
                                 .displayName,
                         workout:
-                            workout,
+                            latestWorkout,
                         currentExerciseIndex:
                             strength
                                 .currentExerciseIndex,
