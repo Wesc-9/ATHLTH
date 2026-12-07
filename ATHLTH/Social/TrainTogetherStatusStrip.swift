@@ -2082,6 +2082,7 @@ struct SharedWorkoutActionPayload: Codable, Equatable {
     var openEnded: Bool? = nil
     var metric: String? = nil
     var target: Double? = nil
+    var competitionOccurrenceID: UUID? = nil
 }
 
 struct SharedWorkoutAction: Codable, Equatable, Identifiable {
@@ -2188,11 +2189,22 @@ struct SharedWorkoutActionPanel: View {
     @State private var competitionTitle = ""
     @State private var competitionMetric = "reps"
     @State private var competitionTarget = 10.0
+    @State private var competitionOccurrenceID: UUID?
 
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
     private var ownWorkout: StrengthWorkoutLog? {
         guard let id = context.sessionID, social.recordingWorkoutSessionID == id else { return nil }
         return strength.activeWorkout
+    }
+    private var competitionExercises: [StrengthExerciseLog] {
+        guard let ownWorkout, let partner = companion.liveStates.first(where: {
+            $0.sessionID == context.sessionID && $0.userID == context.partnerID
+        }), Date().timeIntervalSince(partner.updatedAt) <= 20 else { return [] }
+        let occurrences = Set((partner.payload.exercises ?? []).compactMap(\.occurrenceID))
+        return ownWorkout.exercises.filter {
+            $0.groupID == nil && $0.isEmbeddedRunningInterval != true &&
+            $0.sharedOccurrenceID.map { occurrences.contains($0) } == true
+        }
     }
     private var orderAction: SharedWorkoutAction? { actions.first { $0.isOrder && ["pending","accepted"].contains($0.status) } }
     private var commonOrder: [UUID] {
@@ -2302,13 +2314,18 @@ struct SharedWorkoutActionPanel: View {
                 Label(tr("Mini competitions", "Minikonkurranser"), systemImage: "trophy").font(.headline)
                 Text(tr("Optional friendly challenges, separate from workout recording.", "Frivillige vennskapelige utfordringer, uten et ekstra treningsopptak."))
                     .font(.caption).foregroundStyle(.secondary)
-                Button { showingCompetition = true } label: {
+                Button {
+                    competitionOccurrenceID = nil
+                    showingCompetition = true
+                } label: {
                     Label(tr("Suggest competition", "Foreslå konkurranse"), systemImage: "plus")
                 }.buttonStyle(.bordered).disabled(!loaded || working)
                 ForEach(actions.filter { $0.kind == "competition" && ["pending","accepted"].contains($0.status) }) { action in
                     actionRow(action)
                     if action.status == "accepted" {
-                        SharedWorkoutMiniScoreCard(action: action, userID: context.userID, mayReport: ownWorkout != nil || context.sessionID != nil)
+                        SharedWorkoutMiniScoreCard(action: action, userID: context.userID,
+                            mayReport: ownWorkout != nil || context.sessionID != nil,
+                            recordedSuggestion: recordedScore(action))
                     }
                 }
             }
@@ -2355,6 +2372,25 @@ struct SharedWorkoutActionPanel: View {
             NavigationStack {
                 Form {
                     TextField(tr("Exercise or challenge", "Øvelse eller utfordring"), text: $competitionTitle)
+                    if !competitionExercises.isEmpty && SharedWorkoutRecordedScore.supports(competitionMetric) {
+                        Picker(tr("Result source", "Resultatkilde"), selection: $competitionOccurrenceID) {
+                            Text(tr("Manual entry", "Manuell registrering")).tag(nil as UUID?)
+                            ForEach(competitionExercises) { exercise in
+                                if let id = exercise.sharedOccurrenceID {
+                                    Text(exercise.exercise.displayName).tag(Optional(id))
+                                }
+                            }
+                        }
+                        .onChange(of: competitionOccurrenceID) { _, id in
+                            if let item = competitionExercises.first(where: { $0.sharedOccurrenceID == id }),
+                               id != nil { competitionTitle = item.exercise.displayName }
+                        }
+                        if competitionOccurrenceID != nil {
+                            Text(tr("Uses all completed working sets in this exercise, including sets completed before the challenge. Warm-up and skipped sets do not count.",
+                                    "Bruker alle fullførte arbeidssett i øvelsen, også sett fra før konkurransen. Oppvarmingssett og hoppede sett teller ikke."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     Picker(tr("Score", "Resultat"), selection: $competitionMetric) {
                         Text(tr("Most repetitions", "Flest repetisjoner")).tag("reps")
                         Text(tr("Longest hold (s)", "Lengst hold (sek)")).tag("time")
@@ -2363,6 +2399,9 @@ struct SharedWorkoutActionPanel: View {
                         Text(tr("Distance (m)", "Distanse (m)")).tag("distance")
                         Text(tr("Closest to target", "Nærmest målet")).tag("precision")
                         Text(tr("Shared target", "Felles mål")).tag("cooperative")
+                    }
+                    .onChange(of: competitionMetric) { _, metric in
+                        if !SharedWorkoutRecordedScore.supports(metric) { competitionOccurrenceID = nil }
                     }
                     if ["precision","cooperative"].contains(competitionMetric) {
                         TextField(tr("Target", "Mål"), value: $competitionTarget, format: .number).keyboardType(.decimalPad)
@@ -2379,14 +2418,23 @@ struct SharedWorkoutActionPanel: View {
                             let title = competitionTitle.trimmingCharacters(in: .whitespacesAndNewlines)
                             Task {
                                 let result = await propose("competition", .init(title: title, metric: competitionMetric,
-                                    target: ["precision","cooperative"].contains(competitionMetric) ? competitionTarget : nil))
+                                    target: ["precision","cooperative"].contains(competitionMetric) ? competitionTarget : nil,
+                                    competitionOccurrenceID: competitionOccurrenceID))
                                 if result != nil { showingCompetition = false; competitionTitle = "" }
                             }
-                        }.disabled(working || competitionTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }.disabled(working || competitionTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                            (competitionOccurrenceID != nil && !competitionExercises.contains { $0.sharedOccurrenceID == competitionOccurrenceID }))
                     }
                 }
             }
         }
+    }
+
+    private func recordedScore(_ action: SharedWorkoutAction) -> Double? {
+        guard let occurrence = action.payload.competitionOccurrenceID, let metric = action.payload.metric,
+              let exercise = ownWorkout?.exercises.first(where: { $0.sharedOccurrenceID == occurrence }),
+              !exercise.sets.isEmpty, exercise.sets.allSatisfy(\.isResolved) else { return nil }
+        return SharedWorkoutRecordedScore.result(metric: metric, sets: exercise.sets)
     }
 
     private func actionRow(_ action: SharedWorkoutAction) -> some View {
@@ -2395,6 +2443,11 @@ struct SharedWorkoutActionPanel: View {
                 Text(action.payload.title).font(.subheadline.weight(.semibold))
                 Spacer()
                 Text(action.status == "accepted" ? tr("Accepted", "Godkjent") : tr("Pending", "Venter"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if action.kind == "competition", action.payload.competitionOccurrenceID != nil {
+                Text(tr("Scoring: all recorded working sets in the linked exercise, including earlier sets.",
+                        "Poengberegning: alle registrerte arbeidssett i den tilknyttede øvelsen, også tidligere sett."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if action.status == "pending" && action.recipientID == context.userID {
@@ -2489,6 +2542,41 @@ struct SharedWorkoutActionPanel: View {
 }
 
 
+// Derive suggestions from the athlete's own journal, not a partner's
+// shared payload. Confirming the score is an explicit act of sharing.
+enum SharedWorkoutRecordedScore {
+    static func supports(_ metric: String) -> Bool {
+        ["reps", "time", "weight", "volume"].contains(metric)
+    }
+    static func result(metric: String, sets: [StrengthSetLog]) -> Double? {
+        let completed = sets.filter(\.countsTowardTrainingLoad)
+        guard !completed.isEmpty else { return nil }
+        let weights = completed.filter { $0.resolvedLoadKind == .weightKilograms && $0.recordsWeight != false }
+        let value: Double?
+        switch metric {
+        case "reps":
+            let reps = completed.compactMap(\.resolvedCompletedReps)
+            value = reps.isEmpty ? nil : Double(reps.reduce(0, +))
+        case "time":
+            value = completed.filter { $0.resolvedTargetKind == .time }
+                .compactMap(\.resolvedCompletedDurationSeconds).max().map(Double.init)
+        case "weight":
+            value = weights.flatMap { set -> [Double] in
+                if let segments = set.effortSegments, !segments.isEmpty {
+                    return segments.compactMap(\.weightKilograms)
+                }
+                return set.completedWeightKilograms.map { [$0] } ?? []
+            }.filter { $0.isFinite && $0 > 0 }.max()
+        case "volume":
+            let total = weights.reduce(0) { $0 + $1.volumeKilograms }
+            value = total > 0 ? total : nil
+        default: value = nil
+        }
+        guard let value, value.isFinite, (0...1_000_000).contains(value) else { return nil }
+        return value
+    }
+}
+
 struct SharedWorkoutMiniScore: Codable, Equatable, Identifiable {
     let actionID: UUID
     let userID: UUID
@@ -2501,6 +2589,7 @@ struct SharedWorkoutMiniScoreCard: View {
     let action: SharedWorkoutAction
     let userID: UUID
     let mayReport: Bool
+    var recordedSuggestion: Double? = nil
     @State private var rows: [SharedWorkoutMiniScore] = []
     @State private var raw = ""
     @State private var saving = false
@@ -2539,6 +2628,20 @@ struct SharedWorkoutMiniScoreCard: View {
                 Text(tr("Your result: ", "Ditt resultat: ") + own.value.formatted()).font(.subheadline)
                 Text(tr("Waiting for the other result.", "Venter på den andres resultat.")).font(.caption).foregroundStyle(.secondary)
             } else if mayReport {
+                if let recordedSuggestion {
+                    Button {
+                        raw = String(recordedSuggestion)
+                    } label: {
+                        Label(tr("Use recorded sets", "Bruk registrerte sett") + " · " +
+                            recordedSuggestion.formatted(.number.precision(.fractionLength(0...2))),
+                            systemImage: "checklist")
+                    }.buttonStyle(.bordered).tint(ATHLTHTrainTogetherDesign.accent)
+                    .disabled(saving)
+                } else if action.payload.competitionOccurrenceID != nil {
+                    Text(tr("A suggested score appears when the linked exercise is completed. You can also confirm a result manually.",
+                            "Et beregnet resultat vises når den tilknyttede øvelsen er ferdig. Du kan også bekrefte et resultat manuelt."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 HStack {
                     TextField(tr("Your result", "Ditt resultat"), text: $raw).keyboardType(.decimalPad)
                     Button(tr("Submit", "Registrer")) { Task { await submit() } }.buttonStyle(.bordered)

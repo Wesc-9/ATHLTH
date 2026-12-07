@@ -3,6 +3,26 @@ import XCTest
 @testable import ATHLTH
 
 final class StrengthActiveExerciseQueueTests: XCTestCase {
+    func testMiniCompetitionDerivesOnlyActualWorkingSetResults() {
+        var first = StrengthSetLog(id: UUID(), setNumber: 1, plannedReps: 12,
+            plannedWeightKilograms: 120, completedReps: 10, completedWeightKilograms: 115,
+            rpe: nil, completedAt: Date(), restSeconds: nil)
+        var warm = first
+        warm.isWarmUp = true
+        var skipped = first
+        skipped.completedAt = nil
+        skipped.skippedAt = Date()
+        var incomplete = first
+        incomplete.completedAt = nil
+        first.completedReps = 8
+        let sets = [first, warm, skipped, incomplete]
+        XCTAssertEqual(SharedWorkoutRecordedScore.result(metric: "reps", sets: sets), 8)
+        XCTAssertEqual(SharedWorkoutRecordedScore.result(metric: "weight", sets: sets), 115)
+        XCTAssertEqual(SharedWorkoutRecordedScore.result(metric: "volume", sets: sets), 920)
+        XCTAssertNil(SharedWorkoutRecordedScore.result(metric: "time", sets: sets))
+        XCTAssertNil(SharedWorkoutRecordedScore.result(metric: "reps", sets: [warm, skipped, incomplete]))
+    }
+
     private func exercise(_ title: String, equipment: [String] = ["Barbell"]) -> Exercise {
         Exercise(
             id: UUID(),
