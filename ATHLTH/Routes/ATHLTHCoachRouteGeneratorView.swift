@@ -11,6 +11,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @StateObject private var locationStore = HomeLocationStore()
     // Independent lookup so changing the route brief does not replace the map's viewport cache.
     @StateObject private var coachTrailDiscovery = PublicTrailDiscoveryStore()
+    @StateObject private var routeWeather = CommunityEventWeatherStore()
+    @State private var weatherRouteID: UUID?
 
     var onRouteSaved: ((TrainingRoute) -> Void)? = nil
     private let initialSearchCenter: CLLocationCoordinate2D?
@@ -465,6 +467,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             surfaceSummary(for: selected)
                             terrainCheck(for: selected)
                             recommendationDetails(for: selected)
+                            weatherDetails(for: selected)
                             refinementControls
 
                             TextField(tr("Route name (optional)", "Rutenavn (valgfritt)"),
@@ -492,7 +495,11 @@ struct ATHLTHCoachRouteGeneratorView: View {
             }
             .task { locationStore.start() }
             .onDisappear { generationTask?.cancel(); locationStore.stop() }
-            .onChange(of: selectedID) { _, _ in terrainRequestedID = nil }
+            .onChange(of: selectedID) { _, _ in terrainRequestedID = nil; weatherRouteID = nil }
+            .task(id: weatherRouteID) {
+                guard let id = weatherRouteID, let item = selected, item.id == id else { return }
+                await routeWeather.load(latitude: item.start.latitude, longitude: item.start.longitude, startsAt: Date())
+            }
             .task(id: terrainRequestedID) {
                 guard let id = terrainRequestedID, let item = selected, item.id == id else { return }
                 let account = session.profile.userID
@@ -540,6 +547,25 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 selectedID = nil
             }
         }
+    }
+
+    private func weatherDetails(for item: ATHLTHCoachRouteSuggestion) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Vær ved startstedet", systemImage: "cloud.sun").font(.subheadline.weight(.semibold))
+            if weatherRouteID == item.id {
+                if routeWeather.isLoading { ProgressView("Henter prognose…").font(.caption) }
+                else if !routeWeather.forecastUnavailable, let weather = routeWeather.snapshot {
+                    Label(String(format: "%.0f °C", weather.temperatureCelsius), systemImage: weather.symbolName).font(.caption.weight(.semibold))
+                    if let wind = weather.windSpeedKilometersPerHour { Text(String(format: "Vind: %.0f km/t", wind)).font(.caption) }
+                    if let rain = weather.precipitationProbabilityPercent { Text("Sannsynlighet for nedbør: \(rain) %").font(.caption) }
+                    Text(weather.forecastAt.formatted(date: .abbreviated, time: .shortened)).font(.caption2)
+                    Text("Prognose fra Open-Meteo, ikke bekreftede forhold langs ruten. Vurder is, snø og dagslys før avreise.").font(.caption2).foregroundStyle(.secondary)
+                } else { Text("Værprognosen er ikke tilgjengelig.").font(.caption).foregroundStyle(.secondary) }
+            } else {
+                Button("Sjekk vær nå") { weatherRouteID = item.id }.buttonStyle(.borderless)
+                Text("Startstedets koordinater sendes til værtjenesten ved aktivt valg.").font(.caption2).foregroundStyle(.secondary)
+            }
+        }.padding(.vertical, 5)
     }
 
     private var refinementControls: some View {
