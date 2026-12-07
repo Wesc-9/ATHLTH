@@ -113,8 +113,10 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         case .general: break
         }
         if intake.focus == .running || intake.focus == .walking {
-            if ["intervall", "interval", "vo2", "vo₂"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "intervals" }
-            else if ["terskel", "threshold", "utholdenhet", "steady"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "steady" }
+            if intake.focus == .running && ["terskel", "threshold"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "threshold" }
+            else if ["langtur", "long run", "long walk", "lang gåtur"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "longEasy" }
+            else if ["intervall", "interval", "vo2", "vo₂"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "intervals" }
+            else if ["utholdenhet", "steady"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "steady" }
             else if ["rolig", "restitusjon", "easy", "recovery"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "easy" }
         }
         if text.contains("emom") { intake.method = .emom }
@@ -189,10 +191,12 @@ enum ATHLTHCoachChatWorkoutFactory {
                 scheduledStart: nil, durationMinutes: minutes, targetDistanceKilometers: nil,
                 targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
             if kind == .running {
+                let purpose = ATHLTHUniversalCoachPolicy.EndurancePreference(rawValue: intake.enduranceGoal ?? "") ?? .automatic
                 let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: intake.minutes,
-                    evidence: aerobicEvidence[mode], speedFocus: intake.enduranceGoal == "intervals",
-                    steadyFocus: intake.enduranceGoal == "steady")
-                ATHLTHUnifiedWorkout.apply(blocks: blocks, title: intake.focus.title, routeID: nil,
+                    evidence: aerobicEvidence[mode], speedFocus: false, purpose: purpose)
+                let title = ATHLTHUniversalCoachPolicy.runningRecipeTitle(blocks,
+                    purpose: ATHLTHUniversalCoachPolicy.endurancePurpose(purpose, evidence: aerobicEvidence[mode]))
+                ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,
                     estimatedMinutes: minutes, to: &workout)
             } else {
                 let preference = ATHLTHUniversalCoachPolicy.EndurancePreference(rawValue: intake.enduranceGoal ?? "") ?? .automatic

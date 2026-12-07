@@ -1240,7 +1240,7 @@ struct AIProgramBuilderView: View {
                     expandedCompactSection = nil
                 }
             } else {
-                ForEach(ATHLTHUniversalCoachPolicy.EndurancePreference.allCases) { preference in
+                ForEach(ATHLTHUniversalCoachPolicy.EndurancePreference.choices(running: standaloneIntake.modeWeights[.running] != nil)) { preference in
                     coachEditorialRow(preference.title, detail: enduranceDetail(preference), icon: preference.symbol,
                         selected: endurancePreference == preference) {
                         endurancePreference = preference
@@ -1513,7 +1513,7 @@ struct AIProgramBuilderView: View {
                     Text(ATHLTHLocalization.choose(english: "Coach adapts effort to your recent training.", norwegian: "Coach tilpasser belastningen til treningshistorikken din."))
                         .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                     VStack(spacing: 0) {
-                        ForEach(ATHLTHUniversalCoachPolicy.EndurancePreference.allCases) { preference in
+                        ForEach(ATHLTHUniversalCoachPolicy.EndurancePreference.choices(running: standaloneIntake.modeWeights[.running] != nil)) { preference in
                             coachEditorialRow(preference.title, detail: enduranceDetail(preference),
                                 icon: preference.symbol, selected: endurancePreference == preference) {
                                 endurancePreference = preference
@@ -2487,6 +2487,8 @@ struct AIProgramBuilderView: View {
         case .automatic: return ATHLTHLocalization.choose(english: "Adapted to recent training and goals", norwegian: "Tilpasset treningsgrunnlag og mål")
         case .easy: return ATHLTHLocalization.choose(english: "Comfortable, light effort", norwegian: "Lett og komfortabel innsats")
         case .steady: return ATHLTHLocalization.choose(english: "Controlled, continuous effort", norwegian: "Jevn, kontrollert innsats")
+        case .threshold: return ATHLTHLocalization.choose(english: "Controlled sustained efforts, if recent training supports them", norwegian: "Kontrollerte lengre drag dersom treningsgrunnlaget tilsier det")
+        case .longEasy: return ATHLTHLocalization.choose(english: "Easy effort within familiar duration", norwegian: "Rolig innsats innenfor kjent varighet")
         case .intervals: return ATHLTHLocalization.choose(english: "Alternate effort and recovery", norwegian: "Veksle mellom drag og aktiv pause")
         }
     }

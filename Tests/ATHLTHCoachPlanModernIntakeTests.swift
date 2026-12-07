@@ -277,4 +277,31 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertNil(ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "face-pull")?.evidenceID)
     }
 
+    func testPlannedEnduranceRolesDoNotAssumeFutureTrainingSuccess() {
+        typealias P = ATHLTHUniversalCoachPolicy
+        var evidence = P.AerobicEvidence()
+        for _ in 0..<8 { evidence.record(minutes: 40, distanceMeters: 6000) }
+        XCTAssertEqual(P.plannedEndurancePurpose(ordinal: 0, phase: .build, evidence: evidence, towardTarget: false, extraRecovery: false, speedGoal: true), .easy)
+        XCTAssertEqual(P.plannedEndurancePurpose(ordinal: 1, phase: .build, evidence: evidence, towardTarget: false, extraRecovery: false, speedGoal: true), .threshold)
+        XCTAssertEqual(P.plannedEndurancePurpose(ordinal: 2, phase: .build, evidence: evidence, towardTarget: false, extraRecovery: false, speedGoal: true), .longEasy)
+        XCTAssertEqual(P.plannedEndurancePurpose(ordinal: 1, phase: .lighter, evidence: evidence, towardTarget: false, extraRecovery: false, speedGoal: true), .easy)
+        XCTAssertEqual(P.plannedEndurancePurpose(ordinal: 1, phase: .build, evidence: evidence, towardTarget: true, extraRecovery: false, speedGoal: true), .easy)
+        XCTAssertEqual(P.plannedEndurancePurpose(ordinal: 1, phase: .build, evidence: nil, towardTarget: false, extraRecovery: false, speedGoal: true), .easy)
+        XCTAssertEqual(P.enduranceMinutes(requested: 90, evidence: evidence, purpose: .longEasy), 40)
+        XCTAssertEqual(P.enduranceMinutes(requested: 90, evidence: evidence, purpose: .easy, towardTarget: true), 30)
+    }
+
+    func testThresholdRecipeRequiresExposureAndDoesNotInventPace() {
+        typealias P = ATHLTHUniversalCoachPolicy
+        var evidence = P.AerobicEvidence()
+        for _ in 0..<8 { evidence.record(minutes: 40, distanceMeters: 6000) }
+        let trained = P.runningRecipe(requested: 40, evidence: evidence, speedFocus: false, purpose: .threshold)
+        XCTAssertEqual(trained.filter { $0.targetEffortRPE == 6 }.count, 2)
+        XCTAssertEqual(trained.compactMap(\.durationSeconds).reduce(0, +), 2400)
+        XCTAssertTrue(trained.allSatisfy { $0.targetPaceSecondsPerKilometer == nil && $0.targetHeartRateZone == nil })
+        let unknown = P.runningRecipe(requested: 40, evidence: nil, speedFocus: false, purpose: .threshold)
+        XCTAssertTrue(unknown.allSatisfy { ($0.targetEffortRPE ?? 0) <= 3 })
+        XCTAssertFalse(P.EndurancePreference.choices(running: false).contains(.threshold))
+    }
+
 }

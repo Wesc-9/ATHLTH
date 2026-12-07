@@ -65,3 +65,8 @@ Remaining: review all licensed/native exercise records for muscle and movement m
 - Cardio chat distinguishes easy/steady/interval requests and reuses the existing exposure-bounded running and walking recipes. No inferred threshold pace, hill gradient, VO2max or individual injury risk.
 
 Remaining: individual catalog metadata review, richer regional muscle taxonomy, robust progression for other load types and over multiple weeks, live-session replacement, explicit negative exercise preferences, and independent exercise-professional/device validation. Test completion must be checked before distribution.
+
+
+## Coach endurance follow-up
+
+The generator differentiates easy, steady, longer easy and controlled threshold-oriented sessions. Threshold-oriented work is an RPE-based controlled session, not an estimate of lactate threshold, threshold pace or VO2max. It requires at least eight recent recorded runs and adequate familiar duration, with fallback to steady or easy when evidence is insufficient. Automatic multi-week composition uses a familiar easy session before a quality opportunity, with at most one such opportunity per generated week in the Coach-composed cardio path. Foundation/recovery weeks are easy. A selected target date permits shorter easy sessions during the preceding week; this is not a race-specific taper model. The duration fractions and session-count limits are conservative editorial heuristics, not study-derived individualized prescriptions. Future planned workouts are not treated as completed evidence. Original route and saved library prescriptions are preserved. Device and full Swift regression validation remain necessary.

@@ -632,11 +632,66 @@ enum ATHLTHUniversalCoachPolicy {
         return (week + 1).isMultiple(of: 4) && base >= 20 ? max(15, base * 4 / 5) : base
     }
 
+    /// Distinct session purposes, bounded by recorded exposure. The exact
+    /// frequency and duration fractions are conservative product defaults,
+    /// not a validated individualized endurance prescription.
+    static func plannedEndurancePurpose(ordinal: Int, phase: PlanWeekPhase,
+                                        evidence: AerobicEvidence?, towardTarget: Bool,
+                                        extraRecovery: Bool, speedGoal: Bool) -> EndurancePreference {
+        guard phase == .build, !towardTarget, !extraRecovery,
+              evidence?.hasRegularExposure == true,
+              evidence?.reviewBeforeExtending != true else { return .easy }
+        // One controlled quality opportunity in a generated week; prefer
+        // a familiar easy run first. Do not infer threshold pace from GPS.
+        if ordinal == 1 {
+            return speedGoal && (evidence?.completed ?? 0) >= 8 ? .threshold : .steady
+        }
+        if ordinal >= 2 && ordinal.isMultiple(of: 2) { return .longEasy }
+        return .easy
+    }
+
+    static func endurancePurpose(_ preference: EndurancePreference, evidence: AerobicEvidence?) -> EndurancePreference {
+        guard evidence?.hasRegularExposure == true, evidence?.reviewBeforeExtending != true else { return .easy }
+        if preference == .threshold && (evidence?.completed ?? 0) < 8 { return .steady }
+        return preference == .automatic ? .easy : preference
+    }
+
+    static func enduranceMinutes(requested: Int, evidence: AerobicEvidence?, purpose: EndurancePreference,
+                                 lighter: Bool = false, towardTarget: Bool = false) -> Int {
+        let base = aerobicBudget(requested: requested, evidence: evidence)
+        if towardTarget { return max(5, base * 3 / 4) }
+        if lighter { return max(5, base * 4 / 5) }
+        // Easy sessions leave room for a longer easy session, but even
+        // that session stays within the most recent verified duration.
+        if purpose == .easy && evidence?.hasRegularExposure == true { return max(5, base * 3 / 4) }
+        return base
+    }
+
+    static func runningRecipeTitle(_ blocks: [WorkoutTemplateBlock], purpose: EndurancePreference) -> String {
+        let main = blocks.filter { $0.resolvedPhase == .main }
+        if main.contains(where: { $0.targetEffortRPE == 6 && ($0.durationSeconds ?? 0) >= 240 }) {
+            return ATHLTHLocalization.choose(english: "Controlled threshold-oriented run", norwegian: "Kontrollert terskelorientert økt")
+        }
+        if main.contains(where: { $0.targetEffortRPE == 6 }) {
+            return ATHLTHLocalization.choose(english: "Controlled speed intervals", norwegian: "Kontrollerte fartsintervaller")
+        }
+        if main.contains(where: { $0.targetEffortRPE == 4 }) {
+            return ATHLTHLocalization.choose(english: "Steady endurance run", norwegian: "Jevn utholdenhetsløping")
+        }
+        if purpose == .longEasy && !blocks.contains(where: { $0.resolvedPhase == .recovery }) {
+            return ATHLTHLocalization.choose(english: "Longer easy run", norwegian: "Lengre rolig løpetur")
+        }
+        return ATHLTHLocalization.choose(english: "Easy personalised run", norwegian: "Tilpasset rolig løpeøkt")
+    }
+
     static func runningRecipe(requested: Int, evidence: AerobicEvidence?,
                               speedFocus: Bool, week: Int = 0,
-                              steadyFocus: Bool = false) -> [WorkoutTemplateBlock] {
+                              steadyFocus: Bool = false,
+                              purpose: EndurancePreference = .automatic) -> [WorkoutTemplateBlock] {
         let minutes = aerobicBudget(requested: requested, evidence: evidence, week: week)
         let experienced = evidence?.hasRegularExposure == true
+        let requestedPurpose = purpose != .automatic ? purpose : (speedFocus ? .intervals : steadyFocus ? .steady : .easy)
+        let resolvedPurpose = endurancePurpose(requestedPurpose, evidence: evidence)
         var blocks: [WorkoutTemplateBlock] = []
         func add(_ title: String, seconds: Int, phase: WorkoutPhaseKind, walking: Bool, rpe: Int) {
             guard seconds > 0 else { return }
@@ -653,7 +708,15 @@ enum ATHLTHUniversalCoachPolicy {
         let cooldown = minutes >= 12 ? 180 : 60
         let available = minutes * 60 - warmup - cooldown
         add(tr("Easy warm-up", "Rolig oppvarming"), seconds: warmup, phase: .warmup, walking: !experienced, rpe: 2)
-        if speedFocus && experienced && evidence?.reviewBeforeExtending != true && available >= 480 {
+        if resolvedPurpose == .threshold && available >= 840 {
+            // Controlled sustained work, not a measured lactate threshold.
+            // No guessed HR zone, pace or laboratory-equivalent target.
+            for _ in 0..<2 {
+                add(tr("Controlled sustained effort", "Kontrollert terskelorientert drag"), seconds: 300, phase: .main, walking: false, rpe: 6)
+                add(tr("Easy recovery", "Rolig aktiv pause"), seconds: 120, phase: .recovery, walking: false, rpe: 2)
+            }
+            add(tr("Easy run", "Rolig løping"), seconds: available - 840, phase: .main, walking: false, rpe: 3)
+        } else if resolvedPurpose == .intervals && available >= 480 {
             let repeats = min(4, available / 180)
             for _ in 0..<repeats {
                 add(tr("Controlled faster running", "Kontrollert fartsdrag"), seconds: 60, phase: .main, walking: false, rpe: 6)
@@ -668,7 +731,7 @@ enum ATHLTHUniversalCoachPolicy {
             }
             add(tr("Comfortable jog", "Komfortabel jogg"), seconds: available % 120, phase: .main, walking: false, rpe: 3)
         } else {
-            let steady = steadyFocus && evidence?.reviewBeforeExtending != true
+            let steady = resolvedPurpose == .steady || resolvedPurpose == .threshold
             add(steady ? tr("Steady aerobic run", "Jevn utholdenhetsløping") : tr("Easy run", "Rolig løping"),
                 seconds: available, phase: .main, walking: false, rpe: steady ? 4 : 3)
         }
@@ -1028,13 +1091,18 @@ enum ATHLTHUniversalCoachPolicy {
     }
 
     enum EndurancePreference: String, CaseIterable, Identifiable {
-        case automatic, easy, steady, intervals
+        case automatic, easy, steady, threshold, longEasy, intervals
+        static func choices(running: Bool) -> [Self] {
+            allCases.filter { running || $0 != .threshold }
+        }
         var id: String { rawValue }
         var title: String {
             switch self {
             case .automatic: return ATHLTHLocalization.choose(english: "Coach chooses", norwegian: "La Coach velge")
             case .easy: return ATHLTHLocalization.choose(english: "Easy / recovery", norwegian: "Rolig / restitusjon")
             case .steady: return ATHLTHLocalization.choose(english: "Steady endurance", norwegian: "Jevn utholdenhet")
+            case .threshold: return ATHLTHLocalization.choose(english: "Threshold-oriented", norwegian: "Terskelorientert")
+            case .longEasy: return ATHLTHLocalization.choose(english: "Longer easy session", norwegian: "Lengre rolig økt")
             case .intervals: return ATHLTHLocalization.choose(english: "Controlled intervals", norwegian: "Kontrollerte intervaller")
             }
         }
@@ -1043,6 +1111,8 @@ enum ATHLTHUniversalCoachPolicy {
             case .automatic: return "sparkles"
             case .easy: return "leaf"
             case .steady: return "heart"
+            case .threshold: return "speedometer"
+            case .longEasy: return "clock"
             case .intervals: return "timer"
             }
         }
@@ -1067,7 +1137,8 @@ enum ATHLTHUniversalCoachPolicy {
         let cool = min(120, minutes * 60 / 4)
         let main = minutes * 60 - warm - cool
         add("Easy warm-up walk", "Rolig oppvarmingsgåing", warm, .warmup, 2)
-        if preference == .intervals && evidence?.hasRegularExposure == true && main >= 360 {
+        let resolved = endurancePurpose(preference, evidence: evidence)
+        if resolved == .intervals && main >= 360 {
             let rounds = min(5, main / 180)
             for _ in 0..<rounds {
                 add("Brisk walk", "Rask gange", 120, .main, 5)
@@ -1076,7 +1147,7 @@ enum ATHLTHUniversalCoachPolicy {
             add("Steady walk", "Jevn gange", main - rounds * 180, .main, 3)
         } else {
             add("Steady walk", "Jevn gange", main, .main,
-                preference == .steady && evidence?.hasRegularExposure == true ? 4 : 3)
+                resolved == .steady ? 4 : 3)
         }
         add("Easy cooldown walk", "Rolig avslutning", cool, .cooldown, 2)
         return result
@@ -2636,14 +2707,13 @@ final class AIProgramService {
         // library recipes. User duration is an upper budget, not a mandate.
         if cardioKinds.contains(.running), excluded.isEmpty {
             let evidence = aerobicEvidence[.running]
+            let purpose: ATHLTHUniversalCoachPolicy.EndurancePreference = request.extraRecovery ? .easy :
+                (composeSingleWorkout && endurancePreference != .automatic ? endurancePreference :
+                    (sessionFocus == .speed ? .intervals : .easy))
             let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: minutes,
-                evidence: evidence, speedFocus: !request.extraRecovery && (sessionFocus == .speed ||
-                    (composeSingleWorkout && endurancePreference == .intervals)),
-                steadyFocus: !request.extraRecovery && composeSingleWorkout && endurancePreference == .steady)
+                evidence: evidence, speedFocus: false, purpose: purpose)
             if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
-                let title = blocks.contains { $0.targetEffortRPE == 6 }
-                    ? ATHLTHLocalization.choose(english: "Controlled speed intervals", norwegian: "Kontrollerte fartsintervaller")
-                    : ATHLTHLocalization.choose(english: "Easy personalised run", norwegian: "Tilpasset rolig løpeøkt")
+                let title = ATHLTHUniversalCoachPolicy.runningRecipeTitle(blocks, purpose: ATHLTHUniversalCoachPolicy.endurancePurpose(purpose, evidence: evidence))
                 var workout = PlannedSession(id: UUID(), title: title, kind: .running,
                     scheduledStart: nil, durationMinutes: Int(ceil(seconds / 60)),
                     targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
@@ -2672,9 +2742,9 @@ final class AIProgramService {
                 append(workout, composed: true)
             }
         }
-        if composeSingleWorkout && cardioKinds.contains(.walking) && excluded.isEmpty {
+        if cardioKinds.contains(.walking) && excluded.isEmpty {
             let blocks = ATHLTHUniversalCoachPolicy.walkingRecipe(requested: minutes,
-                evidence: aerobicEvidence[.walking], preference: endurancePreference)
+                evidence: aerobicEvidence[.walking], preference: request.extraRecovery ? .easy : endurancePreference)
             if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
                 let title = ATHLTHLocalization.choose(english: "Personalised walk", norwegian: "Tilpasset gåøkt")
                 var workout = PlannedSession(id: UUID(), title: title, kind: .walking,
@@ -2863,6 +2933,8 @@ final class AIProgramService {
             let chosen = chosenByWeek[week]
             var weekVolume: [String: Int] = [:]
             var weekSecondaryVolume: [String: Int] = [:]
+            var weekEnduranceCount: [ATHLTHCoachMode: Int] = [:]
+            var weekQualityCount = 0
             let recoveryStart = request.initialRecovery && week == 0
             let phase = recoveryStart ? ATHLTHUniversalCoachPolicy.PlanWeekPhase.foundation :
                 ATHLTHUniversalCoachPolicy.phase(week: week, totalWeeks: request.weekCount)
@@ -2882,6 +2954,11 @@ final class AIProgramService {
                             let phasePenalty = phase == .build ? 0 :
                                 (candidateDemand[index] ? 45 : 0) + (composedIDs.contains(workout.id) ? 0 : 12)
                             let initialRecoveryPenalty = recoveryStart && candidateDemand[index] ? 100 : 0
+                            let aerobic = workout.kind == .running || workout.kind == .walking
+                            // Favor Coach-composed cardio in multi-week plans
+                            // so the weekly role can be adapted without editing
+                            // the original library workout or route.
+                            let adaptivePenalty = !composeSingleWorkout && aerobic && !composedIDs.contains(workout.id) ? 45 : 0
                             // Prefer distributing comparable primary working
                             // sets across the week; not a hard volume cap or
                             // a physiological recovery prediction.
@@ -2893,7 +2970,7 @@ final class AIProgramService {
                                 sum + min(pair.value, weekVolume[pair.key, default: 0])
                             }
                             let volumePenalty = min(30, directOverlap + secondaryOverlap)
-                            return initialRecoveryPenalty + phasePenalty + volumePenalty + index * 2 + runLoadPenalty[index] - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
+                            return initialRecoveryPenalty + phasePenalty + adaptivePenalty + volumePenalty + index * 2 + runLoadPenalty[index] - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
@@ -2949,13 +3026,28 @@ final class AIProgramService {
                                 ? ATHLTHLocalization.choose(english: "Foundation week: fewer working sets or rounds.", norwegian: "Grunnlagsuke: færre arbeidssett eller runder.")
                                 : ATHLTHLocalization.choose(english: "Recovery week: reduce sets and keep loads comfortable.", norwegian: "Roligere uke: færre sett og komfortabel belastning.")))
                     }
-                    // Never inflate a continuous workout to fill the requested
-                    // time. Rebuild only Coach's own running recipe on lighter
-                    // weeks; preserve library intervals and distance targets.
-                    if composedIDs.contains(source.id), workout.kind == .running,
-                       (recoveryStart || (week + 1).isMultiple(of: 4)) {
-                        var blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: minutes,
-                            evidence: aerobicEvidence[.running], speedFocus: false, week: week)
+                    // Rebuild only Coach's own plain cardio recipe. Preserve
+                    // explicit routes, distance goals, and user-authored recipes.
+                    let towardTarget = !composeSingleWorkout && targetOffset.map {
+                        let remaining = $0 - datePosition
+                        return (0...6).contains(remaining)
+                    } == true
+                    if composedIDs.contains(source.id), [.running, .walking].contains(workout.kind),
+                       !composeSingleWorkout || recoveryStart || request.extraRecovery {
+                        let running = workout.kind == .running
+                        let evidence = aerobicEvidence[running ? .running : .walking]
+                        let ordinal = weekEnduranceCount[selectedMode, default: 0]
+                        let goalText = (trainingGoal + " " + sessionGoal).lowercased()
+                        let speedGoal = sessionFocus == .speed || ["race", "speed", "konkurranse", "fart", "terskel", "5 km", "10 km"].contains { goalText.contains($0) }
+                        var purpose = ATHLTHUniversalCoachPolicy.plannedEndurancePurpose(
+                            ordinal: ordinal, phase: phase, evidence: evidence, towardTarget: towardTarget,
+                            extraRecovery: request.extraRecovery || recoveryStart, speedGoal: speedGoal && running)
+                        if weekQualityCount > 0 && [.steady, .threshold, .intervals].contains(purpose) { purpose = .easy }
+                        let duration = ATHLTHUniversalCoachPolicy.enduranceMinutes(requested: minutes, evidence: evidence,
+                            purpose: purpose, lighter: phase == .lighter || recoveryStart, towardTarget: towardTarget)
+                        var blocks = running
+                            ? ATHLTHUniversalCoachPolicy.runningRecipe(requested: duration, evidence: evidence, speedFocus: false, purpose: purpose)
+                            : ATHLTHUniversalCoachPolicy.walkingRecipe(requested: duration, evidence: evidence, preference: purpose)
                         if let indoors = singleWorkoutIndoors {
                             for i in blocks.indices where blocks[i].kind == .run {
                                 blocks[i].isIndoor = indoors
@@ -2963,9 +3055,15 @@ final class AIProgramService {
                             }
                         }
                         if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
-                            let title = ATHLTHLocalization.choose(english: "Easy recovery-week run", norwegian: "Rolig løpeøkt · lettere uke")
+                            let title = running ? ATHLTHUniversalCoachPolicy.runningRecipeTitle(blocks, purpose: purpose)
+                                : ATHLTHLocalization.choose(english: "Personalised walk", norwegian: "Tilpasset gåøkt")
                             ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,
                                 estimatedMinutes: Int(ceil(seconds / 60)), to: &workout)
+                            if towardTarget {
+                                workout.notes = (workout.notes ?? "") + "\n" + ATHLTHLocalization.choose(
+                                    english: "Reduced training before your target date; confirm the event-specific plan separately.",
+                                    norwegian: "Redusert treningsmengde frem mot måldatoen. Vurder konkurransespesifikk plan separat.")
+                            }
                         }
                     } else if !request.aiChoosesDuration, var blocks = workout.workoutBlocks,
                        blocks.count == 1, blocks[0].kind == .run,
@@ -2995,6 +3093,12 @@ final class AIProgramService {
                     if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: workout.resolvedWorkoutBlocks,
                         defaultActivity: workout.kind == .walking ? .walking : .running) {
                         workout.durationMinutes = Int(ceil(seconds / 60))
+                    }
+                    if [.running, .walking].contains(workout.kind) {
+                        weekEnduranceCount[selectedMode, default: 0] += 1
+                        if workout.resolvedWorkoutBlocks.contains(where: {
+                            $0.resolvedPhase == .main && (($0.targetEffortRPE ?? 0) >= 4 || ($0.targetHeartRateZone ?? 0) >= 4)
+                        }) { weekQualityCount += 1 }
                     }
                     let actualVolume = ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [workout])
                     for (muscle, sets) in actualVolume.setsByMuscle { weekVolume[muscle, default: 0] += sets }
