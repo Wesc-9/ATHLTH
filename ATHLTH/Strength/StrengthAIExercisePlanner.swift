@@ -144,9 +144,9 @@ private final class StrengthAIExerciseService {
         }
         // Reserve shortlist capacity for each selected muscle group before
         // the local model sees it; an alphabetical prefix can miss whole groups.
-        let focus = Set((request.focusBodyParts ?? []).map(ExerciseLibraryStore.canonicalMuscleFilter))
+        let focus = Set((request.focusBodyParts ?? []).map { ExerciseLibraryStore.canonicalMuscleFilter($0) })
         func coverage(_ candidate: StrengthAIExerciseCandidate) -> Set<String> {
-            Set(candidate.primaryMuscles.map(ExerciseLibraryStore.canonicalMuscleFilter)).intersection(focus)
+            Set(candidate.primaryMuscles.map { ExerciseLibraryStore.canonicalMuscleFilter($0) }).intersection(focus)
         }
         let limit = max(24, request.exerciseCount)
         var candidates: [StrengthAIExerciseCandidate] = []
@@ -160,9 +160,10 @@ private final class StrengthAIExerciseService {
         for candidate in eligible where candidates.count < limit {
             if included.insert(candidate.exerciseID).inserted { candidates.append(candidate) }
         }
-        let labels = candidates.map {
-            $0.name + " · " + $0.primaryMuscles.joined(separator: ", ") + " · " +
-                $0.equipment.joined(separator: ", ") + " · " + $0.trainingUses.joined(separator: ", ") + " · " + $0.family
+        let labels = candidates.map { candidate in
+            [candidate.name, candidate.primaryMuscles.joined(separator: ", "),
+             candidate.equipment.joined(separator: ", "), candidate.trainingUses.joined(separator: ", "),
+             candidate.family].joined(separator: " · ")
         }
         let context = ATHLTHUniversalCoachPolicy.rankingContext + " Goal: " + request.goal +
             ". Focus: " + (request.focusBodyParts ?? []).joined(separator: ", ") +
