@@ -8277,8 +8277,7 @@ struct WorkoutTemplateBuilderView: View {
                             )
                             VStack(alignment: .leading, spacing: 15) {
                                 ATHLTHWorkoutDetailsCard(
-                                    activityTitle: title.isEmpty
-                                        ? tr("Workout", "Treningsøkt") : title,
+                                    activityTitle: localizedBlockTitle(blocks[index]),
                                     symbol: blocks[index].isActiveRecovery
                                         ? "figure.walk" : blocks[index].kind.systemImage,
                                     showsTimingLabel: false
@@ -8313,6 +8312,13 @@ struct WorkoutTemplateBuilderView: View {
                                             .accessibilityIdentifier(
                                                 "athlth-step-exercise-instructions"
                                             )
+                                        if blocks[index].kind == .run {
+                                            HStack(spacing: 10) {
+                                                Label(blocks[index].isIndoor == true ? tr("Indoor", "Inne") : tr("Outdoor", "Ute"), systemImage: blocks[index].isIndoor == true ? "house" : "tree")
+                                                if let seconds = blocks[index].durationSeconds { Label(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds), systemImage: "clock") }
+                                                if let meters = blocks[index].distanceMeters { Label(ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(meters), systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
+                                            }.font(.caption).foregroundStyle(studioInk.opacity(0.75))
+                                        }
                                         if let zone = guidance.zone {
                                             Label(
                                                 tr("Heart-rate target: ",
@@ -10786,8 +10792,18 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     @ViewBuilder
+    private func compactExerciseInformation(_ block: WorkoutTemplateBlock) -> some View {
+        if let entry = exerciseLibrary.entryForWorkoutArtwork(block) {
+            ATHLTHStudioExerciseInfoRow(entry: entry)
+        }
+    }
+
+    @ViewBuilder
     private func blockDetails(_ index: Int) -> some View {
         let block = blocks[index]
+        if !block.isRestOrActiveRecovery {
+            compactExerciseInformation(block)
+        }
         if block.isRestOrActiveRecovery {
             Picker(tr("Recovery type", "Pausetype"), selection: Binding<Bool>(
                 get: { blocks[index].isActiveRecovery },
@@ -10815,6 +10831,10 @@ struct WorkoutTemplateBuilderView: View {
                             ? route.distanceKilometers * 1_000 : nil
                     },
                     onEnvironmentChange: { indoor in
+                        if usesDirectTrainTogetherSetup {
+                            studioBasicRunEnvironment = indoor ? .indoor : .outdoor
+                            synchronizeRunningEnvironment()
+                        }
                         if indoor && !blocks.contains(where: { $0.kind == .run && $0.isIndoor != true }) {
                             selectedRouteID = nil
                         }
@@ -12560,5 +12580,48 @@ private struct ATHLTHPlannedStudioContentLayout: View {
                 timeline
             }
         }
+    }
+}
+
+
+/// Lightweight library reference. Full instructions are only built when expanded.
+private struct ATHLTHStudioExerciseInfoRow: View {
+    @EnvironmentObject private var library: ExerciseLibraryStore
+    let entry: ExerciseLibraryEntry
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 10) {
+                    ExerciseArtwork(entry: entry, size: 48).equatable()
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(library.localizedExerciseName(entry)).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink).lineLimit(1)
+                        Text(ATHLTHLocalization.choose(english: "Exercise information", norwegian: "Om øvelsen · Slik gjør du")).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.bronze)
+                }.frame(minHeight: 48).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if expanded {
+                if let summary = library.localizedExerciseSummary(entry), !summary.isEmpty {
+                    Text(summary).font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                let instructions = library.localizedExerciseInstructions(entry)
+                if !instructions.isEmpty {
+                    Text(ATHLTHLocalization.choose(english: "How to perform", norwegian: "Slik utføres øvelsen")).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
+                    ForEach(Array(instructions.enumerated()), id: \.offset) { index, instruction in
+                        HStack(alignment: .top, spacing: 6) {
+                            Text("\(index + 1).").monospacedDigit().foregroundStyle(ATHLTHTrainDesign.bronze)
+                            Text(instruction).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }.font(.caption)
+                    }
+                }
+            }
+        }.padding(10)
+        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityIdentifier("athlth-studio-exercise-library-information")
     }
 }
