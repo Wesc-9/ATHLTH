@@ -159,10 +159,8 @@ struct TrainTogetherStatusStrip: View {
                     if scenePhase == .active {
                         try? await social.refreshWorkoutLobby(sessionID: sessionID)
                         await companion.refresh(sessionID: sessionID, includeChat: false)
-                        if collaborationCycle.isMultiple(of: 2),
-                           let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID),
-                           let actions = try? await SharedWorkoutActionAPI.load(context), !Task.isCancelled {
-                            incomingCollaboration = actions.filter { $0.recipientID == context.userID && $0.status == "pending" }.count
+                        if collaborationCycle.isMultiple(of: 5) {
+                            await refreshIncomingCollaboration(sessionID)
                         }
                         collaborationCycle += 1
                         if !chatLookupComplete,
@@ -181,6 +179,12 @@ struct TrainTogetherStatusStrip: View {
                         }
                     }
                     do { try await Task.sleep(for: .seconds(3)) } catch { break }
+                }
+            }
+            .task(id: sessionID) {
+                guard let user = social.currentUserID else { return }
+                await SharedWorkoutRealtime.watch(table: "shared_workout_actions", viewerID: user) {
+                    if scenePhase == .active { await refreshIncomingCollaboration(sessionID) }
                 }
             }
             .sheet(isPresented: $showingCollaboration) {
@@ -232,6 +236,14 @@ struct TrainTogetherStatusStrip: View {
                 }
             }
         }
+    }
+
+    @MainActor private func refreshIncomingCollaboration(_ id: UUID) async {
+        guard let context = SharedWorkoutActionContext.current(social: social, sessionID: id),
+              let actions = try? await SharedWorkoutActionAPI.load(context),
+              !Task.isCancelled, social.currentUserID == context.userID,
+              social.recordingWorkoutSessionID == id else { return }
+        incomingCollaboration = actions.filter { $0.recipientID == context.userID && $0.status == "pending" }.count
     }
 
     private func statusText(
@@ -2130,6 +2142,26 @@ enum SharedWorkoutActionAPI {
     }
 }
 
+// Postgres Changes supplies only an invalidation hint. Each refresh still
+// reads the exact room under RLS. Separate subscriber IDs prevent a sheet
+// from unsubscribing another surface that is watching the same table.
+@MainActor
+enum SharedWorkoutRealtime {
+    static func watch(table: String, viewerID: UUID, onChange: @escaping @MainActor () async -> Void) async {
+        let client = SupabaseEnvironment.client
+        guard client.auth.currentUser?.id == viewerID, !Task.isCancelled else { return }
+        let channel = await client.channel("shared-workout-\(table)-\(UUID().uuidString.lowercased())")
+        let changes = await channel.postgresChange(AnyAction.self, schema: "public", table: table)
+        await channel.subscribe()
+        if !Task.isCancelled, client.auth.currentUser?.id == viewerID { await onChange() }
+        for await _ in changes {
+            guard !Task.isCancelled, client.auth.currentUser?.id == viewerID else { break }
+            await onChange()
+        }
+        await channel.unsubscribe()
+    }
+}
+
 // All mutations of the recorder still go through StrengthWorkoutStore.
 struct SharedWorkoutActionPanel: View {
     @EnvironmentObject private var strength: StrengthWorkoutStore
@@ -2142,6 +2174,7 @@ struct SharedWorkoutActionPanel: View {
     @State private var working = false
     @State private var error: String?
     @State private var loaded = false
+    @State private var actionRefreshGeneration = 0
     @State private var showingExercisePicker = false
     @State private var pickedExercise: ExerciseLibraryEntry?
     @State private var exerciseSets = 3
@@ -2278,10 +2311,23 @@ struct SharedWorkoutActionPanel: View {
             if !loaded && error == nil { ProgressView() }
         }
         .task(id: context.sourceID.uuidString + (context.sessionID?.uuidString ?? "") + context.userID.uuidString) {
+            var cycle = 0
             while !Task.isCancelled {
-                if scenePhase == .active { await refresh() }
+                if scenePhase == .active {
+                    if cycle.isMultiple(of: 5) { await refreshActions() }
+                    if let id = context.sessionID { await companion.refresh(sessionID: id, includeChat: false) }
+                    cycle += 1
+                }
                 do { try await Task.sleep(for: .seconds(4)) } catch { break }
             }
+        }
+        .task(id: context.sourceID.uuidString + (context.sessionID?.uuidString ?? "") + context.userID.uuidString) {
+            await SharedWorkoutRealtime.watch(table: "shared_workout_actions", viewerID: context.userID) {
+                if scenePhase == .active { await refreshActions() }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await refresh() } }
         }
         .sheet(isPresented: $showingExercisePicker) {
             NavigationStack {
@@ -2362,14 +2408,24 @@ struct SharedWorkoutActionPanel: View {
     }
 
     @MainActor private func refresh() async {
+        await refreshActions()
+        if let id = context.sessionID { await companion.refresh(sessionID: id, includeChat: false) }
+    }
+
+    @MainActor private func refreshActions() async {
+        actionRefreshGeneration += 1
+        let generation = actionRefreshGeneration
         do {
             let rows = try await SharedWorkoutActionAPI.load(context)
-            if !Task.isCancelled {
-                actions = rows
-                loaded = true
-                if let id = context.sessionID { await companion.refresh(sessionID: id, includeChat: false) }
-            }
-        } catch is CancellationError { } catch { self.error = tr("Collaboration is temporarily unavailable.", "Samarbeid er midlertidig utilgjengelig.") }
+            guard !Task.isCancelled, generation == actionRefreshGeneration,
+                  social.currentUserID == context.userID else { return }
+            actions = rows
+            loaded = true
+        } catch is CancellationError { } catch {
+            guard !Task.isCancelled, generation == actionRefreshGeneration,
+                  social.currentUserID == context.userID else { return }
+            self.error = tr("Collaboration is temporarily unavailable.", "Samarbeid er midlertidig utilgjengelig.")
+        }
     }
 
     @discardableResult @MainActor private func propose(_ kind: String, _ payload: SharedWorkoutActionPayload) async -> SharedWorkoutAction? {
@@ -2542,25 +2598,35 @@ final class WorkoutSocialReactionStore: ObservableObject {
     @Published private(set) var busy: Set<String> = []
     @Published private(set) var error: String?
     private var activeKey: String?
+    private var refreshGeneration = 0
     private var client: SupabaseClient { SupabaseEnvironment.client }
 
     func watch(scope: String, contextID: UUID, viewerID: UUID) async {
         let key = scope + contextID.uuidString + viewerID.uuidString
-        if activeKey != key { rows = []; activeKey = key }
+        if activeKey != key { rows = []; error = nil; activeKey = key }
+        let listener = Task { @MainActor [weak self] in
+            await SharedWorkoutRealtime.watch(table: "workout_social_reactions", viewerID: viewerID) {
+                await self?.refresh(scope: scope, contextID: contextID, viewerID: viewerID)
+            }
+        }
+        defer { listener.cancel() }
         while !Task.isCancelled && client.auth.currentUser?.id == viewerID && activeKey == key {
             await refresh(scope: scope, contextID: contextID, viewerID: viewerID)
-            do { try await Task.sleep(for: .seconds(5)) } catch { break }
+            do { try await Task.sleep(for: .seconds(20)) } catch { break }
         }
     }
 
     func refresh(scope: String, contextID: UUID, viewerID: UUID) async {
         let key = scope + contextID.uuidString + viewerID.uuidString
         guard client.auth.currentUser?.id == viewerID, activeKey == key else { return }
+        refreshGeneration += 1
+        let generation = refreshGeneration
         do {
             let result: [WorkoutSocialReaction] = try await client.from("workout_social_reactions")
                 .select().eq("scope", value: scope).eq("context_id", value: contextID)
                 .limit(1000).execute().value
-            guard !Task.isCancelled, client.auth.currentUser?.id == viewerID, activeKey == key else { return }
+            guard !Task.isCancelled, client.auth.currentUser?.id == viewerID, activeKey == key,
+                  generation == refreshGeneration else { return }
             if rows != result { rows = result }
         } catch { }
     }
