@@ -4978,6 +4978,8 @@ struct WorkoutTemplateBuilderView: View {
     @State private var resumeExercisePickerAfterWake = false
     @State private var resumeRunningPickerAfterWake = false
     @State private var resumeAuxiliarySheetAfterWake: String?
+    @State private var quickStepDraft: WorkoutTemplateBlock?
+    @State private var showingWorkoutReviewCoach = false
     @State private var selectedExerciseInfo: WorkoutTemplateBlock?
     @State private var selectedExerciseReplacement: WorkoutTemplateBlock?
     @State private var selectedPhase: WorkoutPhaseKind = .main
@@ -7885,6 +7887,14 @@ struct WorkoutTemplateBuilderView: View {
                    onDismiss: discardDismissedIntervalFormat) { draft in
                 intervalFormatEditor(draft)
             }
+            .sheet(item: $quickStepDraft) { original in
+                ATHLTHStudioQuickStepSheet(original: original) { revised in
+                    guard let index = blocks.firstIndex(where: { $0.editorDragID == original.editorDragID }), blocks[index] == original else { return }
+                    blocks[index] = revised
+                    persistWorkoutDraft()
+                }
+                .presentationDetents([.medium, .large])
+            }
             .sheet(item: $selectedExerciseInfo.keepingPresentedItemWhenInactive(scenePhase)) { block in
                 ATHLTHLinkedExerciseDetailView(block: block)
             }
@@ -8778,14 +8788,16 @@ struct WorkoutTemplateBuilderView: View {
                         }
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: isFourByFour
-                                  ? "figure.run" : item.symbol)
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                .frame(width: 46, height: 46)
-                                .background(ATHLTHPlanDesign.surface,
-                                            in: RoundedRectangle(cornerRadius: 13))
-                                .accessibilityHidden(true)
+                            if let first = portion.first, portion.count == 1 {
+                                blockArtwork(first, size: 46).accessibilityHidden(true)
+                            } else {
+                                Image(systemName: isFourByFour ? "figure.run" : item.symbol)
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                    .frame(width: 46, height: 46)
+                                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 13))
+                                    .accessibilityHidden(true)
+                            }
 
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(displayName)
@@ -8799,6 +8811,9 @@ struct WorkoutTemplateBuilderView: View {
                                         .lineLimit(2)
                                 }
                                 HStack(spacing: 9) {
+                                    if let first = portion.first, portion.count == 1, first.kind == .run {
+                                        Label(first.isIndoor == true ? "Inne" : "Ute", systemImage: first.isIndoor == true ? "house" : "tree")
+                                    }
                                     if let seconds, seconds > 0 {
                                         Label("~\(Int((seconds / 60).rounded())) min",
                                               systemImage: "clock")
@@ -8828,21 +8843,37 @@ struct WorkoutTemplateBuilderView: View {
                     .accessibilityIdentifier("athlth-basic-selected-exercise")
                     .accessibilityHint(tr("Edit workout targets", "Rediger øktmål"))
 
-                    if portion.count == 1, let first = portion.first, supportsCompatibleReplacement(first) {
+                    if portion.count == 1, let first = portion.first {
+                        if first.groupID == nil && !first.isRestOrActiveRecovery && first.assessmentMethod == nil && (first.kind == .run || first.kind == .exercise) {
+                            Button { openQuickStep(first.editorDragID) } label: {
+                                Image(systemName: "slider.horizontal.3").font(.caption.weight(.semibold))
+                                    .foregroundStyle(ATHLTHTrainDesign.bronze).frame(width: 36, height: 44)
+                            }.buttonStyle(.plain).accessibilityLabel("Hurtigjustering")
+                        }
                         Menu {
-                            Button {
-                                selectedExerciseInfo = first
-                            } label: {
-                                Label(tr("Exercise details", "Øvelsesdetaljer"), systemImage: "info.circle")
+                            Button { openStudioStepEditor(blockID: first.editorDragID) } label: { Label("Rediger", systemImage: "pencil") }
+                            if supportsCompatibleReplacement(first) {
+                                Button { selectedExerciseReplacement = first } label: { Label("Bytt øvelse", systemImage: "arrow.left.arrow.right") }
                             }
-                            Button {
-                                selectedExerciseReplacement = first
-                            } label: {
-                                Label(tr("Find alternatives", "Finn alternativer"), systemImage: "arrow.left.arrow.right")
+                            if first.exerciseID != nil || first.exerciseSlug != nil {
+                                Button { selectedExerciseInfo = first } label: { Label("Om øvelsen", systemImage: "info.circle") }
                             }
+                            if let exerciseID = first.exerciseID {
+                                LibraryFavoriteButton(kind: .exercise, itemID: exerciseID.uuidString, title: displayName, subtitle: "", icon: item.symbol)
+                            }
+                            if first.groupID == nil && first.compoundExerciseID == nil && first.assessmentMethod == nil && !first.isRestOrActiveRecovery && (first.kind == .run || first.kind == .exercise) {
+                                Button { studioActionDuplicate(first.editorDragID) } label: { Label("Dupliser", systemImage: "plus.square.on.square") }
+                            }
+                            if first.groupID == nil {
+                                Menu {
+                                    ForEach(WorkoutPhaseKind.allCases.filter { $0 != .recovery }) { phase in
+                                        Button(phase.title) { studioActionMove(first.editorDragID, phase, nil) }
+                                    }
+                                } label: { Label("Flytt til øktdel", systemImage: "arrow.up.arrow.down") }
+                            }
+                            Button(role: .destructive) { removeBasicContent(startingAt: item.id, representedSteps: item.representedSteps) } label: { Label("Fjern", systemImage: "trash") }
                         } label: {
-                            Image(systemName: "ellipsis")
-                                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            Image(systemName: "ellipsis").foregroundStyle(ATHLTHTrainDesign.bronze)
                                 .frame(minWidth: 28, minHeight: 44)
                         }
                     }
@@ -8983,6 +9014,13 @@ struct WorkoutTemplateBuilderView: View {
         .padding(12)
         .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65),
                     in: RoundedRectangle(cornerRadius: 17))
+    }
+
+    private func openQuickStep(_ id: UUID) {
+        guard let step = blocks.first(where: { $0.editorDragID == id }), step.groupID == nil,
+              !step.isRestOrActiveRecovery, step.assessmentMethod == nil,
+              step.kind == .run || step.kind == .exercise else { return }
+        quickStepDraft = step
     }
 
     private func supportsCompatibleReplacement(_ block: WorkoutTemplateBlock) -> Bool {
@@ -9366,6 +9404,15 @@ struct WorkoutTemplateBuilderView: View {
         case .edit(let id):
             studioActionEdit(id)
             return true
+        case .quickEdit(let id):
+            openQuickStep(id)
+            return true
+        case .exerciseInfo(let id):
+            selectedExerciseInfo = blocks.first { $0.editorDragID == id }
+            return true
+        case .replaceExercise(let id):
+            selectedExerciseReplacement = blocks.first { $0.editorDragID == id && supportsCompatibleReplacement($0) }
+            return true
         case .inspectInterval(let id, let recovery):
             studioActionInspectInterval(id, recovery)
             return true
@@ -9707,9 +9754,10 @@ struct WorkoutTemplateBuilderView: View {
     @inline(never)
     private func studioActionDuplicate(_ id: UUID) {
         guard let index = blocks.firstIndex(where: { $0.editorDragID == id }),
-              blocks[index].kind == .run,
+              (blocks[index].kind == .run || blocks[index].kind == .exercise),
               blocks[index].groupID == nil,
               !blocks[index].isRestOrActiveRecovery,
+              blocks[index].compoundExerciseID == nil,
               blocks[index].assessmentMethod == nil else { return }
         var copy = blocks[index]
         copy.editorDragID = UUID()
@@ -12622,5 +12670,61 @@ private struct ATHLTHStudioExerciseInfoRow: View {
         }.padding(10)
         .background(ATHLTHPlanDesign.selectedSurface.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
         .accessibilityIdentifier("athlth-studio-exercise-library-information")
+    }
+}
+
+
+/// A local draft: Cancel has no side effects, Save updates only the original block.
+private struct ATHLTHStudioQuickStepSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: WorkoutTemplateBlock
+    let onSave: (WorkoutTemplateBlock) -> Void
+    init(original: WorkoutTemplateBlock, onSave: @escaping (WorkoutTemplateBlock) -> Void) {
+        _draft = State(initialValue: original); self.onSave = onSave
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                if draft.kind == .run {
+                    if draft.routeID == nil && draft.assessmentMethod == nil {
+                        Picker("Delmål", selection: Binding(get: { ATHLTHPlannedRunStepEditor.endGoal(for: draft) }, set: { draft = ATHLTHPlannedRunStepEditor.applying($0, to: draft) })) {
+                            Text("Uten delmål").tag(ATHLTHPlannedRunStepEditor.EndGoal.open)
+                            Text("Tid").tag(ATHLTHPlannedRunStepEditor.EndGoal.time)
+                            Text("Distanse").tag(ATHLTHPlannedRunStepEditor.EndGoal.distance)
+                        }.pickerStyle(.segmented)
+                        if draft.durationSeconds != nil { ATHLTHPlannedDurationEditor(durationSeconds: $draft.durationSeconds) }
+                        if draft.distanceMeters != nil {
+                            Stepper(ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(draft.distanceMeters ?? 1000), value: Binding(get: { draft.distanceMeters ?? 1000 }, set: { draft.distanceMeters = $0 }), in: 100...100_000, step: 100)
+                        }
+                    }
+                    Picker("Pulssone", selection: Binding(get: { draft.targetHeartRateZone ?? 0 }, set: { draft.targetHeartRateZone = $0 == 0 ? nil : $0 })) {
+                        Text("Ingen").tag(0)
+                        ForEach(1...5, id: \.self) { Text("Sone \($0)").tag($0) }
+                    }
+                    if draft.targetPaceMaxSecondsPerKilometer == nil {
+                        Toggle("Måltempo", isOn: Binding(get: { draft.targetPaceSecondsPerKilometer != nil }, set: { draft.targetPaceSecondsPerKilometer = $0 ? 360 : nil }))
+                        if let pace = draft.targetPaceSecondsPerKilometer {
+                            Stepper(String(format: "%d:%02d min/km", Int(pace) / 60, Int(pace) % 60), value: Binding(get: { draft.targetPaceSecondsPerKilometer ?? 360 }, set: { draft.targetPaceSecondsPerKilometer = $0 }), in: 120...1800, step: 5)
+                        }
+                    }
+                } else if draft.kind == .exercise {
+                    if draft.individualSetTargets?.isEmpty != false && draft.compoundExerciseID == nil && draft.sourceLoadAlternativesKilograms?.isEmpty != false {
+                        Stepper("\(draft.setCount ?? 1) sett", value: Binding(get: { draft.setCount ?? 1 }, set: { draft.setCount = $0 }), in: 1...20)
+                        if draft.durationSeconds != nil { ATHLTHPlannedDurationEditor(durationSeconds: $draft.durationSeconds) }
+                        else if draft.targetRepetitionsMaximum == nil {
+                            Stepper("\(draft.repetitions ?? 10) reps", value: Binding(get: { draft.repetitions ?? 10 }, set: { draft.repetitions = $0 }), in: 1...100)
+                        }
+                        Toggle("Vektmål", isOn: Binding(get: { draft.targetWeightKilograms != nil }, set: { draft.targetWeightKilograms = $0 ? 0 : nil }))
+                        if let weight = draft.targetWeightKilograms {
+                            Stepper(weight.formatted(.number.precision(.fractionLength(0...1))) + " kg", value: Binding(get: { draft.targetWeightKilograms ?? 0 }, set: { draft.targetWeightKilograms = $0 }), in: 0...500, step: 0.5)
+                        }
+                    } else { Text("Individuelle sett og sammensatte øvelser redigeres i full detaljvisning.") }
+                }
+            }.navigationTitle("Hurtigjustering").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { onSave(draft); dismiss() } }
+                }
+        }
     }
 }
