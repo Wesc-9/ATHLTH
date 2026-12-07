@@ -1,33 +1,35 @@
 import SwiftUI
 
-/// Studio styling intentionally stays independent of the existing iPhone cards.
+/// Studio shares the brand palette with iPhone; layout remains iPad-specific.
 enum ATHLTHStudioStyle {
-    static let canvas = Color(red: 0.985, green: 0.979, blue: 0.965)
-    static let paper = Color.white
-    static let ink = Color(red: 0.19, green: 0.18, blue: 0.16)
-    static let gold = Color(red: 0.69, green: 0.54, blue: 0.32)
-    static let outline = Color(red: 0.88, green: 0.85, blue: 0.80)
+    static var canvas: Color { ATHLTHTheme.canvasTop }
+    static var paper: Color { ATHLTHTheme.card }
+    static var ink: Color { ATHLTHTheme.primaryText }
+    static var gold: Color { ATHLTHTheme.planGoldInk }
+    static var outline: Color { ATHLTHTheme.neutralCardOutline }
 }
 
 struct ATHLTHStudioMetricCard: View {
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     let title: String
     let value: String
     let note: String
     var body: some View {
+        let _ = appearanceTheme
         VStack(alignment: .leading, spacing: 9) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.caption).foregroundStyle(ATHLTHTheme.secondaryText)
             Text(value)
-                .font(.system(size: 27, weight: .semibold, design: .rounded))
+                .font(.system(.title, design: .rounded, weight: .semibold))
+                .monospacedDigit()
                 .foregroundStyle(ATHLTHStudioStyle.ink)
-                .minimumScaleFactor(0.6)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
             Text(note)
                 .font(.caption2)
                 .foregroundStyle(ATHLTHStudioStyle.gold)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
-        .background(ATHLTHStudioStyle.paper, in: RoundedRectangle(cornerRadius: 19))
-        .overlay(RoundedRectangle(cornerRadius: 19).stroke(ATHLTHStudioStyle.outline.opacity(0.45)))
+        .athlthPremiumSurface(radius: 19)
+        .accessibilityElement(children: .combine)
     }
 }

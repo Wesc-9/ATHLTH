@@ -117,9 +117,9 @@ struct WatchRunHeartRateDetailPage: View {
                         .minimumScaleFactor(0.7)
                     Text("bpm").font(.system(size: 10, weight: .bold))
                     Spacer(minLength: 0)
-                    Text(liveZone.map { "Z\($0)" } ?? "—")
+                    Text(liveZone.map { (spokenNorwegian ? "S" : "Z") + String($0) } ?? "—")
                         .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundStyle(WatchTheme.premiumGold)
+                        .foregroundStyle(WatchTheme.metricAccent)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(ATHLTHLocalization.choose(
@@ -130,6 +130,7 @@ struct WatchRunHeartRateDetailPage: View {
                     isFresh: workout.hasFreshHeartRate,
                     norwegian: spokenNorwegian
                 ))
+                .accessibilityHint(liveZone.map { (spokenNorwegian ? "Pulssone " : "Heart rate zone ") + String($0) } ?? "")
                 .accessibilityIdentifier("athlth-watch-five-zone-live-pulse")
 
                 if workout.effectiveAppleLiveHeartRateZones != nil {
@@ -150,8 +151,8 @@ struct WatchRunHeartRateDetailPage: View {
                                                 lineWidth: 2)
                                 }
                                 .frame(height: compact ? 10 : 13)
-                            Text("Z\(zone)")
-                                .font(.system(size: 9, weight: .semibold))
+                            Text((spokenNorwegian ? "S" : "Z") + String(zone))
+                                .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(WatchTheme.textSecondary)
                         }
                         .frame(maxWidth: .infinity)
@@ -162,19 +163,21 @@ struct WatchRunHeartRateDetailPage: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(ATHLTHLocalization.choose(
                             english: "AVERAGE", norwegian: "SNITT"
-                        )).font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(WatchTheme.muted)
+                        )).font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(WatchTheme.textSecondary)
                         Text(bpm(workout.averageHeartRate))
                             .font(.system(size: 19, weight: .bold, design: .rounded))
+                            .monospacedDigit()
                     }
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(ATHLTHLocalization.choose(
                             english: "MAX", norwegian: "MAKS"
-                        )).font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(WatchTheme.muted)
+                        )).font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(WatchTheme.textSecondary)
                         Text(bpm(workout.maxHeartRate))
                             .font(.system(size: 19, weight: .bold, design: .rounded))
+                            .monospacedDigit()
                     }
                 }
 
@@ -182,7 +185,7 @@ struct WatchRunHeartRateDetailPage: View {
                     Label("\(targetBand.lowerBound)–\(targetBand.upperBound) bpm",
                           systemImage: "target")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(WatchTheme.premiumGold)
+                        .foregroundStyle(WatchTheme.metricAccent)
                         .lineLimit(1)
                 } else if !workout.hasFreshHeartRate {
                     Text(ATHLTHLocalization.choose(

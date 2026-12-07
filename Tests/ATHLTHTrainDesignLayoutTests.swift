@@ -3,6 +3,31 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
+    func testStudioWorkspaceRejectsInvalidGeometryAndPreferences() {
+        XCTAssertEqual(ATHLTHStudioWorkspaceLayout.planWidth(totalWidth: .nan, fraction: 0.32), 0)
+        XCTAssertEqual(ATHLTHStudioWorkspaceLayout.planWidth(totalWidth: 0, fraction: 0.32), 0)
+        XCTAssertEqual(ATHLTHStudioWorkspaceLayout.planWidth(totalWidth: 100, fraction: 0.32), 86)
+        XCTAssertEqual(ATHLTHStudioWorkspaceLayout.planWidth(totalWidth: 1024, fraction: .nan),
+                       ATHLTHStudioWorkspaceLayout.planWidth(totalWidth: 1024, fraction: 0.32))
+        XCTAssertEqual(ATHLTHStudioWorkspaceLayout.persistedFraction(totalWidth: 1024, currentFraction: .nan, dragDelta: .infinity), 0.32)
+    }
+
+    @MainActor
+    func testStudioMetricCardFitsNarrowAndWideWindows() {
+        for width in [160.0, 320.0, 768.0] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let card = ATHLTHStudioMetricCard(title: "Registrert treningstid",
+                    value: "12 t 45 min", note: "Siste 7 dager")
+                    .environment(\.dynamicTypeSize, size)
+                let host = UIHostingController(rootView: card)
+                host.loadViewIfNeeded()
+                let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+                XCTAssertLessThanOrEqual(measured.width, width + 1)
+                XCTAssertGreaterThan(measured.height, 0)
+            }
+        }
+    }
+
     @MainActor
     func testSharedSettingsRowsAndPrimaryActionFitLargeText() {
         for width in [320.0, 390.0, 768.0] {

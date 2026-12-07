@@ -60,14 +60,16 @@ enum ATHLTHStudioQuickActivityCatalog {
 /// workspace after dismissal so two modal presentations never overlap.
 struct ATHLTHStudioQuickActivityPicker: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
 
     let onSelect: (ATHLTHTrainNavigationRequest) -> Void
 
-    private let ink = Color(red: 0.19, green: 0.18, blue: 0.16)
-    private let gold = Color(red: 0.68, green: 0.53, blue: 0.32)
-    private let outline = Color(red: 0.88, green: 0.85, blue: 0.80)
+    private var ink: Color { ATHLTHStudioStyle.ink }
+    private var gold: Color { ATHLTHStudioStyle.gold }
 
     var body: some View {
+        let _ = appearanceTheme
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -76,7 +78,8 @@ struct ATHLTHStudioQuickActivityPicker: View {
                             english: "What would you like to train?",
                             norwegian: "Hva vil du trene?"
                         ))
-                        .font(.system(size: 30, weight: .regular, design: .serif))
+                        .font(.system(.largeTitle, design: .serif))
+                        .accessibilityAddTraits(.isHeader)
                         .foregroundStyle(ink)
 
                         Text(ATHLTHLocalization.choose(
@@ -89,7 +92,9 @@ struct ATHLTHStudioQuickActivityPicker: View {
                     }
 
                     LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 174), spacing: 11)],
+                        columns: dynamicTypeSize.isAccessibilitySize
+                            ? [GridItem(.flexible())]
+                            : [GridItem(.adaptive(minimum: 174), spacing: 11)],
                         spacing: 11
                     ) {
                         ForEach(ATHLTHStudioQuickActivityCatalog.entries) { choice in
@@ -118,12 +123,7 @@ struct ATHLTHStudioQuickActivityPicker: View {
                                 .frame(maxWidth: .infinity, minHeight: 79,
                                        alignment: .topLeading)
                                 .padding(12)
-                                .background(.white,
-                                            in: RoundedRectangle(cornerRadius: 17))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 17)
-                                        .strokeBorder(outline.opacity(0.75), lineWidth: 0.8)
-                                }
+                                .athlthPremiumSurface(.compact, radius: 17)
                                 .contentShape(RoundedRectangle(cornerRadius: 17))
                             }
                             .buttonStyle(.plain)
@@ -142,7 +142,7 @@ struct ATHLTHStudioQuickActivityPicker: View {
                 .frame(maxWidth: 760, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
-            .background(Color(red: 0.986, green: 0.980, blue: 0.970))
+            .background(ATHLTHStudioStyle.canvas)
             .navigationTitle(ATHLTHLocalization.choose(
                 english: "Train now", norwegian: "Tren nå"
             ))

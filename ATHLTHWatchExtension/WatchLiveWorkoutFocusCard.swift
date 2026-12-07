@@ -72,7 +72,9 @@ struct WatchLiveWorkoutFocusCard: View {
 
         return VStack(alignment: .leading, spacing: 6) {
             Label(
-                offRoute ? "OFF ROUTE" : "ROUTE GUARDIAN",
+                offRoute
+                    ? ATHLTHLocalization.choose(english: "OFF ROUTE", norwegian: "UTENFOR RUTEN")
+                    : ATHLTHLocalization.choose(english: "ROUTE GUARDIAN", norwegian: "RUTEVEILEDNING"),
                 systemImage:
                     offRoute
                         ? "exclamationmark.triangle.fill"
@@ -98,9 +100,11 @@ struct WatchLiveWorkoutFocusCard: View {
 
                 Spacer()
 
-                Text(offRoute ? "RETURN" : "REMAINING")
-                    .font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(WatchTheme.muted)
+                Text(offRoute
+                     ? ATHLTHLocalization.choose(english: "RETURN", norwegian: "TILBAKE")
+                     : ATHLTHLocalization.choose(english: "REMAINING", norwegian: "GJENSTÅR"))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(WatchTheme.textSecondary)
             }
 
             if let progress = workoutManager.routeProgressPercent {
@@ -122,7 +126,7 @@ struct WatchLiveWorkoutFocusCard: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Label(
-                    target?.heartRateZone.map { "ZONE \($0)" } ??
+                    target?.heartRateZone.map { ATHLTHLocalization.choose(english: "ZONE", norwegian: "SONE") + " " + String($0) } ??
                         ATHLTHLocalization.choose(
                             english: "HEART RATE",
                             norwegian: "PULS"
@@ -155,7 +159,7 @@ struct WatchLiveWorkoutFocusCard: View {
 
             HStack(alignment: .firstTextBaseline) {
                 Text(
-                    workoutManager.heartRate > 0
+                    workoutManager.hasFreshHeartRate && workoutManager.heartRate.isFinite && (25...250).contains(workoutManager.heartRate)
                         ? "\(Int(workoutManager.heartRate.rounded()))"
                         : "—"
                 )
@@ -167,8 +171,8 @@ struct WatchLiveWorkoutFocusCard: View {
                 .monospacedDigit()
 
                 Text("BPM")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(WatchTheme.muted)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(WatchTheme.textSecondary)
 
                 Spacer()
 

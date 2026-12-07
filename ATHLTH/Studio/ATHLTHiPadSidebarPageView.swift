@@ -7,11 +7,14 @@ struct ATHLTHiPadSidebarPageView: View {
     let destination: ATHLTHSideMenuDestination
     let onBack: () -> Void
 
-    private let ink = ATHLTHStudioStyle.ink
-    private let gold = ATHLTHStudioStyle.gold
-    private let canvas = ATHLTHStudioStyle.canvas
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+    private var ink: Color { ATHLTHStudioStyle.ink }
+    private var gold: Color { ATHLTHStudioStyle.gold }
+    private var canvas: Color { ATHLTHStudioStyle.canvas }
 
     var body: some View {
+        let _ = appearanceTheme
         Group {
             if destination == .profile {
                 // The profile hero fills the detail column without a
@@ -22,7 +25,10 @@ struct ATHLTHiPadSidebarPageView: View {
                     .ignoresSafeArea(.container, edges: .top)
             } else {
                 VStack(spacing: 0) {
-                    HStack(spacing: 15) {
+                    let headerLayout = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                        : AnyLayout(HStackLayout(spacing: 15))
+                    headerLayout {
                         Button(action: onBack) {
                             Label(
                                 ATHLTHLocalization.choose(
@@ -37,19 +43,20 @@ struct ATHLTHiPadSidebarPageView: View {
                         }
                         .buttonStyle(.plain)
 
-                        Spacer(minLength: 8)
+                        if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 8) }
 
                         Label(title, systemImage: symbol)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(gold)
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
                     }
                     .padding(.horizontal, 22)
                     // The native Studio toolbar already provides the top
                     // inset. Keep a full 44pt tap target, but remove the
                     // redundant vertical padding so both Back and the
                     // destination title sit one step higher on every page.
-                    .background(Color.white.opacity(0.72))
+                    .background(ATHLTHStudioStyle.paper)
 
                     Rectangle()
                         .fill(ATHLTHStudioStyle.outline.opacity(0.55))

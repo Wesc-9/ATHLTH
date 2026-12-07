@@ -4,6 +4,8 @@ import SwiftUI
 /// from the source engine, never from guessed elapsed-time percentages.
 struct ATHLTHiPadLiveTimelinePanel: View {
     let snapshot: ATHLTHCrossDeviceWorkoutSnapshot
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showingAll = false
 
     private func tr(_ en: String, _ no: String) -> String {
@@ -37,29 +39,32 @@ struct ATHLTHiPadLiveTimelinePanel: View {
 
                 if !showingAll && visible.count < stages.count {
                     Button {
-                        withAnimation(.easeInOut(duration: 0.18)) {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                             showingAll = true
                         }
                     } label: {
                         Label(tr("View all phases", "Vis alle deløkter"),
                               systemImage: "chevron.down")
                             .font(.subheadline.weight(.medium))
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .tint(ATHLTHPlanDesign.accentInk)
                 } else if showingAll && stages.count > 5 {
                     Button(tr("Show current section", "Vis aktiv del")) {
-                        withAnimation(.easeInOut(duration: 0.18)) {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                             showingAll = false
                         }
                     }
                     .font(.caption.weight(.medium))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                     .tint(ATHLTHPlanDesign.accentInk)
                 }
             }
             .padding(21)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ATHLTHPlanDesign.surface,
-                        in: RoundedRectangle(cornerRadius: 24))
+            .athlthPremiumSurface(radius: 24)
             .accessibilityIdentifier("athlth-ipad-live-workout-timeline")
         } else if let count = snapshot.runningStepCount, count > 0,
                   let index = snapshot.runningStepIndex {
@@ -84,8 +89,7 @@ struct ATHLTHiPadLiveTimelinePanel: View {
             }
             .padding(21)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ATHLTHPlanDesign.surface,
-                        in: RoundedRectangle(cornerRadius: 24))
+            .athlthPremiumSurface(radius: 24)
         }
     }
 
@@ -94,7 +98,10 @@ struct ATHLTHiPadLiveTimelinePanel: View {
     ) -> some View {
         let active = stage.index == current
         let complete = stage.index < current
-        return HStack(alignment: .center, spacing: 12) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return layout {
             Image(systemName: active ? "circle.inset.filled" :
                 complete ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(active ? ATHLTHPlanDesign.accentInk :
@@ -111,7 +118,7 @@ struct ATHLTHiPadLiveTimelinePanel: View {
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
 
-            Spacer(minLength: 4)
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 4) }
             if let seconds = stage.durationSeconds, seconds > 0 {
                 Text(ATHLTHiPadLiveMetrics.duration(seconds))
                     .font(.caption.monospacedDigit())
@@ -129,9 +136,10 @@ struct ATHLTHiPadLiveTimelinePanel: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(active ? ATHLTHPlanDesign.selectedSurface :
-            ATHLTHPlanDesign.surface.opacity(0.45),
-            in: RoundedRectangle(cornerRadius: 13))
+        .athlthPremiumSurface(active ? .selected : .compact, radius: 13)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(active ? tr("Current phase", "Aktiv del") :
+            complete ? tr("Completed", "Fullført") : tr("Upcoming", "Gjenstår"))
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
@@ -298,8 +306,7 @@ struct ATHLTHiPadLiveRouteProgressPanel: View {
             .foregroundStyle(ATHLTHPlanDesign.ink)
             .padding(21)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ATHLTHPlanDesign.surface,
-                        in: RoundedRectangle(cornerRadius: 24))
+            .athlthPremiumSurface(radius: 24)
         }
     }
 }

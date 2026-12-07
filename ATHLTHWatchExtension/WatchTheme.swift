@@ -36,6 +36,9 @@ enum WatchTheme {
     static var accentDeep: Color { themed(0x202224, 0x171E28, 0x2E384F) }
     static var accentSoft: Color { themed(0xF4F1EA, 0xEAF0F5, 0xF9F4EB) }
     static var premiumGold: Color { planAccent }
+    // Readable accent for text on light workout surfaces, not the lighter
+    // decorative gold used for chart fills and selected markers.
+    static var metricAccent: Color { themed(0x795A38, 0x26374A, 0x795A38) }
 
     static let slate = Color(red: 0.36, green: 0.39, blue: 0.46)
     static let slateSoft = Color(red: 0.947, green: 0.940, blue: 0.928)

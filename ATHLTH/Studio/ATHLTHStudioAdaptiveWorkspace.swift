@@ -14,10 +14,13 @@ enum ATHLTHStudioWorkspaceLayout {
         fraction: Double,
         dragging: CGFloat = 0
     ) -> CGFloat {
-        let available = max(0, totalWidth - 14)
-        let desired = available * CGFloat(fraction) + dragging
-        let maximum = max(275, available - 530)
-        return min(maximum, max(275, desired))
+        guard totalWidth.isFinite, totalWidth > 14 else { return 0 }
+        let available = totalWidth - 14
+        let safeFraction = fraction.isFinite ? min(0.53, max(0.26, fraction)) : 0.32
+        let desired = available * CGFloat(safeFraction) + (dragging.isFinite ? dragging : 0)
+        let minimum = min(275, available)
+        let maximum = max(minimum, available - 530)
+        return min(maximum, max(minimum, desired))
     }
 
     static func persistedFraction(
@@ -25,8 +28,9 @@ enum ATHLTHStudioWorkspaceLayout {
         currentFraction: Double,
         dragDelta: CGFloat
     ) -> Double {
-        guard totalWidth > 0 else { return currentFraction }
-        let next = currentFraction + Double(dragDelta / totalWidth)
+        let fraction = currentFraction.isFinite ? min(0.53, max(0.26, currentFraction)) : 0.32
+        guard totalWidth.isFinite, totalWidth > 0, dragDelta.isFinite else { return fraction }
+        let next = fraction + Double(dragDelta / totalWidth)
         return min(0.53, max(0.26, next))
     }
 }
@@ -37,6 +41,7 @@ enum ATHLTHStudioWorkspaceLayout {
 struct ATHLTHStudioAdaptiveWorkspace<Plan: View, Editor: View, FocusRail: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
 
     /// Per-window visual preference. Resuming a scene or rotating the iPad
     /// must not undo the user's column resize.
@@ -64,6 +69,7 @@ struct ATHLTHStudioAdaptiveWorkspace<Plan: View, Editor: View, FocusRail: View>:
     }
 
     var body: some View {
+        let _ = appearanceTheme
         GeometryReader { geometry in
             if geometry.size.width >= minimumSideBySideWidth && !dynamicTypeSize.isAccessibilitySize {
                 HStack(spacing: 0) {
@@ -154,7 +160,10 @@ struct ATHLTHStudioAdaptiveWorkspace<Plan: View, Editor: View, FocusRail: View>:
     }
 
     private func header(canFocus: Bool, compact: Bool) -> some View {
-        HStack(spacing: 10) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
             Label(
                 ATHLTHLocalization.choose(
                     english: "Workout builder",
@@ -165,7 +174,8 @@ struct ATHLTHStudioAdaptiveWorkspace<Plan: View, Editor: View, FocusRail: View>:
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(ATHLTHStudioStyle.ink)
 
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
 
             if compact {
                 Button {
@@ -183,9 +193,11 @@ struct ATHLTHStudioAdaptiveWorkspace<Plan: View, Editor: View, FocusRail: View>:
                             ),
                         systemImage: compactShowsPlan ? "square.and.pencil" : "calendar"
                     )
-                    .font(.caption.weight(.medium))
+                    .font(.subheadline.weight(.medium))
+                    .frame(minHeight: 44)
                 }
                 .buttonStyle(.bordered)
+                .tint(ATHLTHTheme.primaryAction)
             } else if canFocus {
                 Button {
                     focusOnWorkout.toggle()
@@ -201,9 +213,11 @@ struct ATHLTHStudioAdaptiveWorkspace<Plan: View, Editor: View, FocusRail: View>:
                         systemImage: focusOnWorkout ? "rectangle.split.2x1"
                             : "arrow.up.left.and.arrow.down.right"
                     )
-                    .font(.caption.weight(.medium))
+                    .font(.subheadline.weight(.medium))
+                    .frame(minHeight: 44)
                 }
                 .buttonStyle(.bordered)
+                .tint(ATHLTHTheme.primaryAction)
                 .accessibilityHint(ATHLTHLocalization.choose(
                     english: "Expand or restore the workout editor without closing your plan",
                     norwegian: "Utvid eller gjenopprett øktbyggeren uten å lukke planen"
@@ -212,7 +226,7 @@ struct ATHLTHStudioAdaptiveWorkspace<Plan: View, Editor: View, FocusRail: View>:
         }
         .padding(.horizontal, 15)
         .frame(minHeight: 48)
-        .background(.regularMaterial)
+        .background(ATHLTHStudioStyle.paper)
         .overlay(alignment: .bottom) {
             ATHLTHStudioStyle.outline.opacity(0.5).frame(height: 1)
         }
