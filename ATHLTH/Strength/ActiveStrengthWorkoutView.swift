@@ -879,7 +879,8 @@ struct ActiveStrengthWorkoutView: View {
                                 .currentSetIndex,
                         isResting:
                             strength
-                                .isResting
+                                .isResting,
+                        heartRateBPM: sharedLivePulse(for: latestWorkout, userID: userID)
                     )
 
                 try? await Task.sleep(
@@ -5050,6 +5051,15 @@ struct ActiveStrengthWorkoutView: View {
 
     /// Pulse zone is always measured automatically from Watch heart rate.
     /// A workout target is a separate, optional pre-workout preference.
+    private func sharedLivePulse(for workout: StrengthWorkoutLog, userID: UUID) -> Double? {
+        if workout.captureDevice != .appleWatch { return strength.freshPhoneHeartRate() }
+        guard let snapshot = strengthWatchSnapshot, snapshot.accountOwnerID == userID,
+              ATHLTHCoachSensorFreshness.validDisplayHeartRate(snapshot.heartRate,
+                                                               sampledAt: snapshot.coachHeartRateSampleAt)
+        else { return nil }
+        return snapshot.heartRate
+    }
+
     private func liveHeartRateAndZoneRow(_ workout: StrengthWorkoutLog) -> some View {
         let pulse = workout.captureDevice == .appleWatch
             ? strengthWatchSnapshot?.heartRate : strength.freshPhoneHeartRate()

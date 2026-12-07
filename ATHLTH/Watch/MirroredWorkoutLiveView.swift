@@ -243,7 +243,8 @@ struct MirroredWorkoutLiveView: View {
                                             completed: done.contains(stage.index), current: stage.index == snapshot.runningStepIndex && !done.contains(stage.index))
                                     }
                                 }
-                            })
+                            }, heartRateBPM: ATHLTHCoachSensorFreshness.validDisplayHeartRate(
+                                snapshot.heartRate, sampledAt: snapshot.coachHeartRateSampleAt) ? snapshot.heartRate : nil)
                     } else if snapshot.kind == .strength, strength.activeWorkout == nil,
                               let done = snapshot.socialCompletedStrengthExerciseCount,
                               let total = snapshot.strengthExerciseCount, total > 0 {
@@ -255,7 +256,8 @@ struct MirroredWorkoutLiveView: View {
                                 SocialWorkoutProgressItem(id: String(exercise.index), title: exercise.name,
                                     completed: exercise.isCompleted == true && (exercise.skippedSets ?? 0) == 0,
                                     current: exercise.index == snapshot.strengthExerciseIndex)
-                            })
+                            }, heartRateBPM: ATHLTHCoachSensorFreshness.validDisplayHeartRate(
+                                snapshot.heartRate, sampledAt: snapshot.coachHeartRateSampleAt) ? snapshot.heartRate : nil)
                     }
                 }
                 do { try await Task.sleep(for: .seconds(3)) } catch { break }

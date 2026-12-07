@@ -884,6 +884,10 @@ struct ATHLTHLobbyLiveAthleteRow: View {
                     if let elapsed = sample.payload.elapsedSeconds, elapsed.isFinite, elapsed >= 0, elapsed <= 86400 {
                         Label("\(Int(elapsed / 60)) min", systemImage: "clock")
                     }
+                    if participant?.isTraining == true, Date().timeIntervalSince(sample.updatedAt) <= 20,
+                       let pulse = sample.payload.heartRateBPM, pulse.isFinite, (25...250).contains(pulse) {
+                        Label("\(Int(pulse.rounded())) bpm", systemImage: "heart")
+                    }
                     Spacer(minLength: 0)
                     if participant?.isTraining == true, Date().timeIntervalSince(sample.updatedAt) > 20 {
                         Text(ATHLTHLocalization.choose(english: "Last known", norwegian: "Sist kjent"))

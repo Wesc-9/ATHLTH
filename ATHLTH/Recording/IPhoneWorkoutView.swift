@@ -2509,7 +2509,8 @@ struct IPhoneWorkoutView: View {
                                 return SocialWorkoutProgressItem(id: String(index), title: step.title,
                                     completed: done.contains(index), current: index == workout.structuredStepIndex && !done.contains(index))
                             }
-                        }
+                        },
+                        heartRateBPM: recorder.freshWorkoutHeartRate(at: Date())
                     )
 
                 try? await Task.sleep(

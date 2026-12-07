@@ -139,7 +139,14 @@ struct TrainTogetherStatusStrip: View {
                             Text("\(Int(max(0, elapsed) / 60)) min" + (state.payload.distanceMeters.map { String(format: " · %.2f km", $0 / 1000) } ?? ""))
                                 .font(.caption2.monospacedDigit())
                         } else { Text(statusText(person)).font(.caption2) }
-                        if let state = companion.liveStates.first(where: { $0.userID == person.userID }),
+                        if let state = companion.liveStates.first(where: { $0.userID == person.userID && $0.sessionID == sessionID }),
+                           person.workoutFinishedAt == nil,
+                           Date().timeIntervalSince(state.updatedAt) <= 20,
+                           let pulse = state.payload.heartRateBPM, pulse.isFinite, (25...250).contains(pulse) {
+                            Label("\(Int(pulse.rounded())) bpm", systemImage: "heart")
+                                .font(.caption2.monospacedDigit())
+                        }
+                        if let state = companion.liveStates.first(where: { $0.userID == person.userID && $0.sessionID == sessionID }),
                            Date().timeIntervalSince(state.updatedAt) > 20, person.workoutFinishedAt == nil {
                             Image(systemName: "clock.badge.exclamationmark").font(.caption2)
                                 .accessibilityLabel(tr("Last known progress", "Sist kjente fremdrift"))
@@ -366,6 +373,7 @@ struct SocialWorkoutLivePayload:
         Double?
     var exercises:
         [SocialWorkoutLiveExerciseSnapshot]?
+    var heartRateBPM: Double? = nil
 }
 
 struct SocialWorkoutLiveStateRecord:
@@ -575,10 +583,13 @@ final class SocialWorkoutCompanionStore:
         workout: StrengthWorkoutLog,
         currentExerciseIndex: Int,
         currentSetIndex: Int,
-        isResting: Bool
+        isResting: Bool,
+        heartRateBPM: Double? = nil
     ) async {
         guard client.auth.currentUser?.id == userID else { return }
-        let allowed = await SharedWorkoutDetailConsentStore.canShare(sessionID: sessionID, userID: userID)
+        async let detailConsent = SharedWorkoutDetailConsentStore.canShare(sessionID: sessionID, userID: userID)
+        async let pulseConsent = SharedWorkoutDetailConsentStore.canSharePulse(sessionID: sessionID, userID: userID)
+        let (allowed, pulseAllowed) = await (detailConsent, pulseConsent)
         guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
         let exercises =
             workout
@@ -693,9 +704,15 @@ final class SocialWorkoutCompanionStore:
                     paceSecondsPerKilometer:
                         nil,
                     exercises:
-                        exercises
+                        exercises,
+                    heartRateBPM: pulseAllowed ? Self.validPulse(heartRateBPM) : nil
                 )
         )
+    }
+
+    private static func validPulse(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, (25...250).contains(value) else { return nil }
+        return value
     }
 
     func publishCardio(
@@ -710,8 +727,12 @@ final class SocialWorkoutCompanionStore:
         paceSecondsPerKilometer:
             TimeInterval?,
         progress: SocialWorkoutProgress? = nil,
-        progressItems: [SocialWorkoutProgressItem]? = nil
+        progressItems: [SocialWorkoutProgressItem]? = nil,
+        heartRateBPM: Double? = nil
     ) async {
+        guard client.auth.currentUser?.id == userID else { return }
+        let pulseAllowed = await SharedWorkoutDetailConsentStore.canSharePulse(sessionID: sessionID, userID: userID)
+        guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
         await upsert(
             sessionID:
                 sessionID,
@@ -757,7 +778,8 @@ final class SocialWorkoutCompanionStore:
                         elapsedSeconds,
                     paceSecondsPerKilometer:
                         paceSecondsPerKilometer,
-                    exercises: nil
+                    exercises: nil,
+                    heartRateBPM: pulseAllowed ? Self.validPulse(heartRateBPM) : nil
                 )
         )
     }
@@ -766,14 +788,18 @@ final class SocialWorkoutCompanionStore:
                          kind: String, title: String?, progress: SocialWorkoutProgress?,
                          elapsed: TimeInterval, distance: Double? = nil,
                          exercises: [SocialWorkoutLiveExerciseSnapshot]? = nil,
-                         progressItems: [SocialWorkoutProgressItem]? = nil) async {
+                         progressItems: [SocialWorkoutProgressItem]? = nil,
+                         heartRateBPM: Double? = nil) async {
+        guard client.auth.currentUser?.id == userID else { return }
+        let pulseAllowed = await SharedWorkoutDetailConsentStore.canSharePulse(sessionID: sessionID, userID: userID)
+        guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
         await upsert(sessionID: sessionID, userID: userID, displayName: displayName,
                      workoutKind: kind, payload: SocialWorkoutLivePayload(
                         currentTitle: title, progress: progress, progressItems: progressItems,
                         exerciseIndex: nil, exerciseCount: progress?.total,
                         currentSetNumber: nil, currentSetCount: nil, isResting: nil,
                         distanceMeters: distance, elapsedSeconds: elapsed, paceSecondsPerKilometer: nil,
-                        exercises: exercises))
+                        exercises: exercises, heartRateBPM: pulseAllowed ? Self.validPulse(heartRateBPM) : nil))
     }
 
     func sendText(
@@ -1861,8 +1887,9 @@ struct SharedWorkoutDetailConsent: Codable, Equatable {
     let sourceID: UUID
     let userID: UUID
     var shareDetails: Bool
+    var sharePulse: Bool? = nil
     enum CodingKeys: String, CodingKey {
-        case sourceID = "source_id", userID = "user_id", shareDetails = "share_details"
+        case sourceID = "source_id", userID = "user_id", shareDetails = "share_details", sharePulse = "share_pulse"
     }
 }
 
@@ -1873,6 +1900,16 @@ enum SharedWorkoutDetailConsentStore {
         enum CodingKeys: String, CodingKey { case sourceID = "source_id" }
     }
     private struct SourceParameters: Encodable { let p_session_id: UUID }
+
+    static func canSharePulse(sessionID: UUID, userID: UUID) async -> Bool {
+        let client = SupabaseEnvironment.client
+        guard client.auth.currentUser?.id == userID else { return false }
+        do {
+            let allowed: Bool = try await client.rpc("shared_workout_pulse_allowed",
+                params: SourceParameters(p_session_id: sessionID)).execute().value
+            return !Task.isCancelled && client.auth.currentUser?.id == userID && allowed
+        } catch { return false }
+    }
 
     static func canShare(sessionID: UUID, userID: UUID) async -> Bool {
         let client = SupabaseEnvironment.client
@@ -1889,6 +1926,7 @@ struct SharedWorkoutDetailConsentCard: View {
     let sourceID: UUID
     let userID: UUID
     @State private var enabled = false
+    @State private var pulseEnabled = false
     @State private var loaded = false
     @State private var saving = false
     @State private var error: String?
@@ -1900,12 +1938,22 @@ struct SharedWorkoutDetailConsentCard: View {
             Label(tr("Sharing in this workout", "Deling i fellesøkten"), systemImage: "lock.shield")
                 .font(.headline)
             Toggle(isOn: Binding(get: { enabled }, set: { value in
-                Task { await save(value) }
+                Task { await save(details: value, pulse: nil) }
             })) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(tr("Share my training details", "Del mine treningsdetaljer")).font(.subheadline.weight(.medium))
                     Text(tr("Weights, repetitions and set results. Exercise and set progress is shared regardless.",
                             "Vekt, repetisjoner og settresultater. Fremdrift per øvelse og sett deles uansett."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }.tint(ATHLTHTrainTogetherDesign.accent).disabled(!loaded || saving)
+            Toggle(isOn: Binding(get: { pulseEnabled }, set: { value in
+                Task { await save(details: nil, pulse: value) }
+            })) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tr("Share my live heart rate", "Del min livepuls")).font(.subheadline.weight(.medium))
+                    Text(tr("Only current sensor readings with accepted workout participants. Off by default.",
+                            "Kun ferske sensormålinger med godkjente deltakere. Av som standard."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }.tint(ATHLTHTrainTogetherDesign.accent).disabled(!loaded || saving)
@@ -1922,22 +1970,34 @@ struct SharedWorkoutDetailConsentCard: View {
                 .select().eq("source_id", value: sourceID).eq("user_id", value: userID).limit(1).execute().value
             guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
             enabled = rows.first?.shareDetails ?? false
+            pulseEnabled = rows.first?.sharePulse ?? false
             loaded = true
             error = nil
         } catch { self.error = tr("Sharing settings are unavailable.", "Delingsinnstillinger er ikke tilgjengelige.") }
     }
 
-    @MainActor private func save(_ value: Bool) async {
+    private struct PreferenceWrite: Encodable {
+        let p_source_id: UUID
+        let p_details: Bool?
+        let p_pulse: Bool?
+        enum CodingKeys: String, CodingKey { case p_source_id, p_details, p_pulse }
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(p_source_id, forKey: .p_source_id)
+            try c.encode(p_details, forKey: .p_details)
+            try c.encode(p_pulse, forKey: .p_pulse)
+        }
+    }
+
+    @MainActor private func save(details: Bool?, pulse: Bool?) async {
         guard loaded, !saving, client.auth.currentUser?.id == userID else { return }
         saving = true
         defer { saving = false }
         do {
-            try await client.from("shared_workout_detail_consents")
-                .upsert(SharedWorkoutDetailConsent(sourceID: sourceID, userID: userID, shareDetails: value),
-                        onConflict: "source_id,user_id").execute()
+            try await client.rpc("set_shared_workout_detail_preferences",
+                params: PreferenceWrite(p_source_id: sourceID, p_details: details, p_pulse: pulse)).execute()
             guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
-            enabled = value
-            error = nil
+            await load()
         } catch { self.error = tr("Could not change sharing. Try again.", "Kunne ikke endre deling. Prøv igjen.") }
     }
 }
