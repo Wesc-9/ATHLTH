@@ -99,6 +99,31 @@ struct ATHLTHCoachRouteBrief: Equatable {
         }
     }
 
+    enum Surrounding: String, CaseIterable, Identifiable {
+        case forest, coast, mountain, water, park, city
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .forest: "Skog og mark"
+            case .coast: "Langs sjøen"
+            case .mountain: "Fjell og utsikt"
+            case .water: "Ved vann"
+            case .park: "Park og grøntområder"
+            case .city: "By og sentrum"
+            }
+        }
+        var terms: [String] {
+            switch self {
+            case .forest: ["skog", "marka", "forest", "woodland"]
+            case .coast: ["kyst", "sjø", "fjord", "coast", "seaside"]
+            case .mountain: ["fjell", "topp", "mountain", "summit"]
+            case .water: ["vann", "vatn", "innsjø", "lake", "elv", "river"]
+            case .park: ["park", "grøntområde", "greenway"]
+            case .city: ["sentrum", "byvandring", "city centre", "urban"]
+            }
+        }
+    }
+    var surroundings: Set<Surrounding> = []
     var hikePreference: HikePreference? = nil
     var activity: Activity = .running
     var elevation: Elevation = .flat
@@ -129,7 +154,8 @@ struct ATHLTHCoachRouteBrief: Equatable {
         set { routeShape = newValue ? .loop : .outAndBack }
     }
     var prefersNatureRoute: Bool {
-        setting == .quietNature || surface == .path || surface == .mountain
+        setting == .quietNature || surface == .path || surface == .mountain ||
+            (!surroundings.isEmpty && !surroundings.contains(.city))
     }
     var avoidBusyRoads = true
     var preferLessClimbing: Bool {
@@ -313,6 +339,26 @@ enum ATHLTHCoachRouteGenerator {
         return penalty
     }
 
+    static func mappedPreferencePenalty(brief: ATHLTHCoachRouteBrief, trail: PublicTrailRecord) -> Double {
+        let surface = ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(trail.surfaceSummary)
+        var penalty = preferencePenalty(brief: brief, ascentMeters: trail.elevationGainMeters,
+            distanceMeters: trail.distanceKilometers * 1000, surfaceCategories: Set(surface.keys))
+        if brief.avoidBusyRoads {
+            // Road exposure proxy only, not measured traffic: unknown is not quiet.
+            let paved = surface["asphalt"].map(Double.init)
+            penalty += (paved ?? 50) / 100 * 0.35
+        }
+        let wanted: String?
+        switch brief.surface {
+        case .path, .mountain: wanted = "trail"
+        case .gravel: wanted = "gravel"
+        case .asphalt: wanted = "asphalt"
+        case .mixed: wanted = nil
+        }
+        if let wanted { penalty += (100 - Double(surface[wanted] ?? 0)) / 100 * 0.75 }
+        return penalty
+    }
+
     static func generate(
         brief: ATHLTHCoachRouteBrief,
         location: CLLocation,
@@ -328,13 +374,13 @@ enum ATHLTHCoachRouteGenerator {
         guard brief.validationMessage == nil else {
             throw GeneratorError.noDistanceMatch
         }
-        if brief.hikePreference != nil || brief.prefersNatureRoute {
+        if brief.hikePreference != nil || brief.prefersNatureRoute || !brief.surroundings.isEmpty {
             let existing = try await existingHikes(brief: brief, location: location, region: startRegion,
                                                    requireSameCity: requireSameCity, trails: publicTrails)
             if !existing.isEmpty { return existing }
             // A remote nature start must be a documented route, not a city park
             // or an arbitrary walking direction with an unknown surface.
-            if brief.prefersNatureRoute && brief.startMode == .nearby {
+            if (brief.prefersNatureRoute || !brief.surroundings.isEmpty) && brief.startMode == .nearby {
                 throw GeneratorError.noNatureMatch
             }
         }
@@ -483,6 +529,9 @@ enum ATHLTHCoachRouteGenerator {
             let kind = trail.routeKind.lowercased()
             guard ["foot", "hiking", "walking", "walk"].contains(kind) else { continue }
             let metadata = [trail.name, trail.osmDescription ?? ""].joined(separator: " ").lowercased()
+            if !brief.surroundings.isEmpty && !brief.surroundings.contains(where: { choice in
+                choice.terms.contains(where: { metadata.contains($0) })
+            }) { continue }
             if brief.prefersNatureRoute {
                 let surface = ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(trail.surfaceSummary)
                 let trailEvidence = (surface["trail"] ?? 0) > 0
@@ -530,7 +579,8 @@ enum ATHLTHCoachRouteGenerator {
             let distancePenalty = brief.distanceRangeMeters == nil ? abs(distance - brief.targetMeters) / brief.targetMeters : 0
             matches.append(ATHLTHCoachRouteSuggestion(coordinates: coordinates, start: first,
                 distanceMeters: distance, predictedRunMinutes: time, distanceFromUserMeters: separation,
-                score: distancePenalty + timePenalty * 0.15 + separation / 100_000,
+                score: distancePenalty + timePenalty * 0.15 + separation / 100_000 +
+                    mappedPreferencePenalty(brief: brief, trail: trail),
                 variation: matches.count + 1, shape: shape, sourceTrail: trail))
         }
         matches.sort { $0.score < $1.score }
@@ -601,6 +651,9 @@ enum ATHLTHCoachRouteGenerator {
     }
 
     private static func searchQueries(for brief: ATHLTHCoachRouteBrief) -> [String] {
+        if !brief.surroundings.isEmpty {
+            return ATHLTHCoachRouteBrief.Surrounding.allCases.filter { brief.surroundings.contains($0) }.map { $0.title + " tursti" }
+        }
         if let hike = brief.hikePreference {
             switch hike {
             case .any: return ["tursti", "turområde", "turparkering"]
