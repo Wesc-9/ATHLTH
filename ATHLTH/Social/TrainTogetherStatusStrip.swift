@@ -58,7 +58,9 @@ struct TrainTogetherStatusStrip: View {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
     private func progress(_ person: SocialWorkoutParticipantRecord) -> SocialWorkoutProgress? {
-        guard let state = companion.liveStates.first(where: { $0.userID == person.userID && $0.sessionID == sessionID }) else { return nil }
+        guard let started = person.workoutStartedAt,
+              let state = companion.liveStates.first(where: { $0.userID == person.userID && $0.sessionID == sessionID }),
+              state.updatedAt >= started else { return nil }
         return state.payload.progress ?? state.payload.exercises.flatMap(SocialWorkoutProgress.strength)
     }
     private func avatar(_ person: SocialWorkoutParticipantRecord, size: CGFloat) -> some View {
@@ -186,7 +188,9 @@ struct TrainTogetherStatusStrip: View {
                         if let p = progress(person) {
                             Text("\(p.completed)/\(p.total) " + tr("completed", "fullført"))
                                 .font(.caption2.monospacedDigit())
-                        } else if let state = companion.liveStates.first(where: { $0.userID == person.userID }),
+                        } else if let started = person.workoutStartedAt,
+                                  let state = companion.liveStates.first(where: { $0.userID == person.userID && $0.sessionID == sessionID }),
+                                  state.updatedAt >= started,
                                   let elapsed = state.payload.elapsedSeconds, elapsed.isFinite {
                             Text("\(Int(max(0, elapsed) / 60)) min" + (state.payload.distanceMeters.map { String(format: " · %.2f km", $0 / 1000) } ?? ""))
                                 .font(.caption2.monospacedDigit())
@@ -2235,7 +2239,22 @@ struct SharedWorkoutExerciseOverview: View {
     let states: [SocialWorkoutLiveStateRecord]
     let viewerID: UUID
     @StateObject private var reactions = WorkoutSocialReactionStore()
+    @State private var selectedAthleteID: UUID?
     private var contextID: UUID? { states.first?.sessionID }
+    private var roomStates: [SocialWorkoutLiveStateRecord] {
+        states.filter { $0.sessionID == contextID }
+    }
+    private var visibleStates: [SocialWorkoutLiveStateRecord] {
+        guard let selectedAthleteID, roomStates.contains(where: { $0.userID == selectedAthleteID }) else { return roomStates }
+        return roomStates.filter { $0.userID == selectedAthleteID }
+    }
+    private var athleteOptions: [SocialWorkoutLiveStateRecord] {
+        roomStates.sorted { lhs, rhs in
+            if lhs.userID == viewerID { return rhs.userID != viewerID }
+            if rhs.userID == viewerID { return false }
+            return lhs.displayNameSnapshot.localizedCaseInsensitiveCompare(rhs.displayNameSnapshot) == .orderedAscending
+        }
+    }
     private struct Entry: Identifiable {
         let state: SocialWorkoutLiveStateRecord
         let exercise: SocialWorkoutLiveExerciseSnapshot
@@ -2248,7 +2267,7 @@ struct SharedWorkoutExerciseOverview: View {
     }
     private var rows: [Row] {
         var result: [Row] = []
-        for state in states.sorted(by: { ($0.userID == viewerID ? 0 : 1, $0.userID.uuidString) < ($1.userID == viewerID ? 0 : 1, $1.userID.uuidString) }) {
+        for state in visibleStates.sorted(by: { ($0.userID == viewerID ? 0 : 1, $0.userID.uuidString) < ($1.userID == viewerID ? 0 : 1, $1.userID.uuidString) }) {
             for exercise in state.payload.exercises ?? [] {
                 let key = exercise.occurrenceID?.uuidString ?? state.userID.uuidString + ":" +
                     (exercise.localExerciseID?.uuidString ?? String(exercise.exerciseIndex))
@@ -2266,13 +2285,40 @@ struct SharedWorkoutExerciseOverview: View {
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
 
     var body: some View {
-        let stageStates = states.filter {
+        let stageStates = visibleStates.filter {
             ($0.payload.exercises ?? []).isEmpty && !($0.payload.progressItems ?? []).isEmpty
         }
         if !rows.isEmpty || !stageStates.isEmpty {
             ATHLTHTrainTogetherSurface(spacing: 12) {
-                Label(tr("Exercise progress", "Øktoversikt sammen"), systemImage: "list.bullet.rectangle")
-                    .font(.headline)
+                HStack(alignment: .firstTextBaseline) {
+                    Label(tr("Exercise progress", "Øktoversikt sammen"), systemImage: "list.bullet.rectangle")
+                        .font(.headline)
+                    Spacer(minLength: 4)
+                    if athleteOptions.count > 1 {
+                        Menu {
+                            Button { selectedAthleteID = nil } label: {
+                                if selectedAthleteID == nil {
+                                    Label(tr("All", "Alle"), systemImage: "checkmark")
+                                } else { Text(tr("All", "Alle")) }
+                            }
+                            ForEach(athleteOptions) { athlete in
+                                Button { selectedAthleteID = athlete.userID } label: {
+                                    let name = athlete.userID == viewerID ? tr("You", "Deg") : athlete.displayNameSnapshot
+                                    if selectedAthleteID == athlete.userID { Label(name, systemImage: "checkmark") }
+                                    else { Text(name) }
+                                }
+                            }
+                        } label: {
+                            Label(tr("Athletes", "Deltakere"), systemImage: "line.3.horizontal.decrease")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                        }
+                    }
+                }
+                if let athlete = athleteOptions.first(where: { $0.userID == selectedAthleteID }) {
+                    Text(athlete.userID == viewerID ? tr("Showing your progress", "Viser din fremdrift") : athlete.displayNameSnapshot)
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 // Interval indices are local to each timeline. Never match
                 // two stages by index when athletes may edit their own plans.
                 ForEach(stageStates) { state in
@@ -2330,11 +2376,22 @@ struct SharedWorkoutExerciseOverview: View {
                                                 ATHLTHTrainTogetherDesign.accent : .secondary)
                                         Text(tr("Set", "Sett") + " \(set.number)")
                                         Spacer()
-                                        if let weight = set.weightKilograms ?? set.plannedWeightKilograms {
-                                            Text(weight.formatted(.number.precision(.fractionLength(0...2))) + " kg")
+                                        // Never present a planned load as an actual result.
+                                        if set.completed {
+                                            if let weight = set.weightKilograms {
+                                                Text(weight.formatted(.number.precision(.fractionLength(0...2))) + " kg")
+                                            }
+                                            if let reps = set.reps { Text("\(reps) reps") }
+                                            if let duration = set.durationSeconds { Text("\(duration) s") }
+                                        } else if !skipped {
+                                            if set.plannedWeightKilograms != nil || set.plannedReps != nil {
+                                                Text(tr("Plan", "Plan")).foregroundStyle(.secondary)
+                                            }
+                                            if let weight = set.plannedWeightKilograms {
+                                                Text(weight.formatted(.number.precision(.fractionLength(0...2))) + " kg")
+                                            }
+                                            if let reps = set.plannedReps { Text("\(reps) reps") }
                                         }
-                                        if let reps = set.reps ?? set.plannedReps { Text("\(reps) reps") }
-                                        if let duration = set.durationSeconds { Text("\(duration) s") }
                                         if skipped {
                                             Text(tr("Skipped", "Hoppet over")).foregroundStyle(.secondary)
                                         } else if set.current == true && !set.completed && !stale {
@@ -2380,8 +2437,10 @@ struct SharedWorkoutExerciseOverview: View {
                 }
             }
             .task(id: contextID?.uuidString.appending(viewerID.uuidString)) {
-                if !rows.isEmpty, let contextID { await reactions.watch(scope: "shared", contextID: contextID, viewerID: viewerID) }
+                if let contextID { await reactions.watch(scope: "shared", contextID: contextID, viewerID: viewerID) }
             }
+            .onChange(of: contextID) { _, _ in selectedAthleteID = nil }
+            .onChange(of: viewerID) { _, _ in selectedAthleteID = nil }
         }
     }
 }
