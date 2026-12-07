@@ -99,6 +99,10 @@ private struct ATHLTHSystemAudioRoutePicker:
 /// restoration. React only when hardware or the selected route changed;
 /// otherwise .notifyOthersOnDeactivation can trigger a restore loop.
 enum ATHLTHCoachMusicRouteRestorePolicy {
+    static func canRestore(hasOwners: Bool, restorationPending: Bool, interrupted: Bool, externalVoiceActive: Bool) -> Bool {
+        !hasOwners && restorationPending && !interrupted && !externalVoiceActive
+    }
+
     static func shouldRetryAfterRouteChange(
         _ reason: AVAudioSession.RouteChangeReason?
     ) -> Bool {
@@ -167,7 +171,7 @@ enum ATHLTHSpokenAudioSession {
             ) { event in
                 guard let raw = event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                       let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
-                Task { @MainActor in
+                MainActor.assumeIsolated {
                     interrupted = type == .began
                     if interrupted {
                         delayedRestoreTask?.cancel(); delayedRestoreTask = nil
@@ -323,7 +327,7 @@ enum ATHLTHSpokenAudioSession {
     }
 
     private static func restoreIfIdle(generation: Int) {
-        guard owners.isEmpty, restorationPending, !interrupted, !externalVoiceActive, generation == revision else { return }
+        guard generation == revision, ATHLTHCoachMusicRouteRestorePolicy.canRestore(hasOwners: !owners.isEmpty, restorationPending: restorationPending, interrupted: interrupted, externalVoiceActive: externalVoiceActive) else { return }
         delayedRestoreTask?.cancel()
         delayedRestoreTask = nil
 
