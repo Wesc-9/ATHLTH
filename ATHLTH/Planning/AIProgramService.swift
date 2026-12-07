@@ -152,33 +152,39 @@ enum ATHLTHUniversalCoachPolicy {
                 result[id] = StrengthExerciseProfile(family: family, compound: compound, evidenceID: evidence)
             }
         }
-        add("horizontal-push", true, ["bench-press", "db-bench-press", "dumbbell-bench-press", "chest-press-machine", "smith-machine-bench-press", "push-up"])
-        add("incline-push", true, ["incline-bench-press", "incline-dumbbell-bench-press", "smith-machine-incline-bench-press"])
-        add("chest-fly", false, ["cable-fly"])
-        add("vertical-pull", true, ["lat-pulldown", "pull-up", "assisted-pull-ups"])
-        add("horizontal-pull", true, ["seated-cable-row", "chest-supported-row", "chest-supported-db-row", "chest-supported-machine-row", "seal-row"])
-        add("vertical-push", true, ["dumbbell-shoulder-press", "overhead-press", "seated-dumbbell-press", "arnold-press", "landmine-press"])
-        add("lateral-deltoid", false, ["lateral-raise"])
-        add("rear-deltoid", false, ["rear-delt-fly", "cable-reverse-fly"])
-        add("elbow-flexion", false, ["barbell-curl", "dumbbell-curl", "bayesian-curl"])
-        add("neutral-elbow-flexion", false, ["hammer-curl"])
-        add("overhead-elbow-extension", false, ["overhead-triceps-extension", "overhead-tricep-extension", "barbell-overhead-extension"])
+        add("horizontal-push", true, ["bench-press", "db-bench-press", "dumbbell-bench-press", "chest-press-machine", "smith-machine-bench-press", "push-up", "wide-grip-bench-press", "wide-grip-push-ups", "single-arm-dumbbell-bench-press", "incline-push-ups"])
+        add("incline-push", true, ["incline-bench-press", "incline-dumbbell-bench-press", "smith-machine-incline-bench-press", "incline-db-press", "incline-bench-ez-bar-press", "decline-push-up"])
+        add("decline-push", true, ["decline-bench-press", "decline-bench-press-barbell", "decline-bench-press-ez-bar"])
+        add("chest-fly", false, ["cable-fly", "pec-deck", "decline-db-fly"])
+        add("incline-fly", false, ["incline-dumbbell-fly"])
+        add("vertical-pull", true, ["lat-pulldown", "pull-up", "assisted-pull-ups", "neutral-grip-pull-ups", "wide-grip-pull-ups", "reverse-grip-lat-pulldown"])
+        add("horizontal-pull", true, ["seated-cable-row", "chest-supported-row", "chest-supported-db-row", "chest-supported-machine-row", "seal-row", "barbell-row", "reverse-grip-bent-over-row", "t-bar-row", "single-arm-db-row", "single-arm-chest-supported-dumbbell-row", "wide-grip-seated-cable-row"])
+        add("vertical-push", true, ["dumbbell-shoulder-press", "overhead-press", "seated-dumbbell-press", "arnold-press", "landmine-press", "single-arm-machine-shoulder-press"])
+        add("lateral-deltoid", false, ["lateral-raise", "single-arm-plate-loaded-lateral-raise"])
+        add("rear-deltoid", false, ["rear-delt-fly", "cable-reverse-fly", "face-pull"])
+        add("elbow-flexion", false, ["barbell-curl", "dumbbell-curl", "bayesian-curl", "incline-db-curl", "preacher-curl"])
+        add("pronated-elbow-flexion", false, ["reverse-curl"])
+        add("neutral-elbow-flexion", false, ["hammer-curl", "incline-hammer-curl", "single-arm-hammer-curl"])
+        add("overhead-elbow-extension", false, ["overhead-triceps-extension", "overhead-tricep-extension", "barbell-overhead-extension", "single-arm-dumbbell-overhead-tricep-extension"])
         add("overhead-elbow-extension", false, ["cable-overhead-tricep-extension"], evidence: "overhead-triceps-2023")
-        add("elbow-extension", false, ["triceps-pushdown", "tricep-pushdown"])
-        add("knee-squat", true, ["back-squat", "front-squat", "belt-squat", "pendulum-squat", "safety-bar-squat", "leg-press"])
-        add("unilateral-knee", true, ["bulgarian-split-squat"])
+        add("elbow-extension", false, ["triceps-pushdown", "tricep-pushdown", "single-arm-tricep-pushdown", "tricep-kickback"])
+        add("knee-squat", true, ["back-squat", "front-squat", "belt-squat", "pendulum-squat", "safety-bar-squat", "leg-press", "goblet-squat", "hack-squat"])
+        add("unilateral-knee", true, ["bulgarian-split-squat", "reverse-lunge", "walking-lunge", "step-up", "step-ups"])
         add("knee-extension", false, ["leg-extension"], evidence: "knee-extension-2026")
-        add("hip-hinge", true, ["romanian-deadlift", "b-stance-barbell-deadlift"])
-        add("knee-flexion", false, ["lying-leg-curl", "nordic-hamstring-curl", "assisted-nordic-curl"])
+        add("hip-hinge", true, ["romanian-deadlift", "b-stance-barbell-deadlift", "deadlift"])
+        add("trunk-hip-extension", true, ["back-extension", "reverse-hyperextension"])
+        add("knee-flexion", false, ["lying-leg-curl", "nordic-hamstring-curl", "assisted-nordic-curl", "leg-curl"])
         add("knee-flexion", false, ["seated-leg-curl"], evidence: "seated-leg-curl-2021")
         add("hip-extension", true, ["hip-thrust"], evidence: "glute-hypertrophy-2025")
-        add("hip-extension", true, ["smith-machine-hip-thrust", "dumbbell-hip-thrust"])
+        add("hip-extension", true, ["smith-machine-hip-thrust", "dumbbell-hip-thrust", "glute-bridge"])
         add("hip-abduction", false, ["hip-abduction"])
+        add("hip-adduction", false, ["hip-adduction"])
         add("straight-knee-calf", false, ["standing-calf-raise"], evidence: "standing-calf-2023")
         add("bent-knee-calf", false, ["seated-calf-raise", "bent-knee-calf-raise"])
-        add("trunk-flexion", false, ["cable-crunch"])
+        add("trunk-flexion", false, ["cable-crunch", "decline-crunch", "reverse-crunches", "hanging-leg-raise"])
         add("anti-extension", false, ["plank", "dead-bug", "ab-wheel-rollout"])
         add("anti-rotation", false, ["pallof-press"])
+        add("lateral-trunk-stability", false, ["side-plank"])
         return result
     }()
 
@@ -232,6 +238,59 @@ enum ATHLTHUniversalCoachPolicy {
         return (sameFamily ? 50 : 0) + (primary == candidatePrimary ? 25 : 0)
             + primary.intersection(candidatePrimary).count * 5
             + favoriteBonus(id: candidate.id, favorites: favoriteIDs)
+    }
+
+    /// Qualitative emphasis hints, not measured activation or isolation.
+    /// Do not synthesize regional metadata for unreviewed catalog IDs.
+    static func regionalEmphasis(sourceIdentifier: String?) -> Set<String> {
+        guard let family = strengthProfile(sourceIdentifier: sourceIdentifier)?.family else { return [] }
+        switch family {
+        case "incline-push", "incline-fly": return ["clavicular-pectoralis"]
+        case "horizontal-push", "decline-push", "chest-fly": return ["pectoralis"]
+        case "vertical-pull": return ["latissimus"]
+        case "horizontal-pull": return ["upper-back"]
+        case "vertical-push": return ["anterior-deltoid"]
+        case "lateral-deltoid": return ["lateral-deltoid"]
+        case "rear-deltoid": return ["posterior-deltoid"]
+        case "overhead-elbow-extension": return ["triceps-long-head"]
+        case "knee-extension": return ["quadriceps", "rectus-femoris"]
+        case "knee-squat", "unilateral-knee": return ["quadriceps", "gluteus-maximus"]
+        case "knee-flexion", "hip-hinge": return ["hamstrings"]
+        case "hip-extension": return ["gluteus-maximus"]
+        case "hip-abduction": return ["hip-abductors"]
+        case "hip-adduction": return ["hip-adductors"]
+        case "straight-knee-calf": return ["gastrocnemius", "soleus"]
+        case "bent-knee-calf": return ["soleus"]
+        default: return []
+        }
+    }
+
+    static func regionalEmphasis(_ entry: ExerciseLibraryEntry) -> Set<String> {
+        guard entry.source != .custom else { return [] }
+        return regionalEmphasis(sourceIdentifier: entry.sourceIdentifier)
+    }
+
+    static func regionalGoalBonus(_ goal: String, entry: ExerciseLibraryEntry) -> Int {
+        let query = goal.lowercased()
+        let aliases: [String: [String]] = [
+            "clavicular-pectoralis": ["upper chest", "øvre bryst"],
+            "latissimus": ["lats", "latissimus", "brede rygg"],
+            "upper-back": ["upper back", "øvre rygg"],
+            "anterior-deltoid": ["front delt", "fremre skulder"],
+            "lateral-deltoid": ["side delt", "side shoulder", "midtre skulder", "side skulder"],
+            "posterior-deltoid": ["rear delt", "bakre skulder"],
+            "triceps-long-head": ["long head of triceps", "triceps lange hode", "lange tricepshodet"],
+            "rectus-femoris": ["rectus femoris"],
+            "hamstrings": ["hamstrings", "bakside lår"],
+            "gluteus-maximus": ["gluteus maximus"],
+            "hip-abductors": ["hip abductors", "hofteabduktorer", "side sete"],
+            "hip-adductors": ["hip adductors", "innside lår"],
+            "gastrocnemius": ["gastrocnemius"],
+            "soleus": ["soleus"]
+        ]
+        return regionalEmphasis(entry).contains { region in
+            aliases[region, default: []].contains { query.contains($0) }
+        } ? 12 : 0
     }
 
     static func strengthFamily(_ entry: ExerciseLibraryEntry) -> String {
@@ -2266,7 +2325,8 @@ final class AIProgramService {
                     let foundation = 8 * ATHLTHUniversalCoachPolicy.singleStrengthPriority(
                         name: item.canonicalName, primaryMuscles: muscleText(item))
                     let preference = ATHLTHUniversalCoachPolicy.favoriteBonus(id: item.id, favorites: favoriteExerciseIDs)
-                    let score = base + familiar + suitability + foundation + preference + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName])
+                    let region = ATHLTHUniversalCoachPolicy.regionalGoalBonus(sessionGoal + " " + trainingGoal, entry: item)
+                    let score = base + familiar + suitability + foundation + preference + region + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName])
                     return (item, score)
                 }
                 let suitabilityByID = Dictionary(scored.map { ($0.entry.id, $0.score) }, uniquingKeysWith: max)
@@ -2296,11 +2356,13 @@ final class AIProgramService {
                     }
                     shortlist = Array(shortlist.prefix(24))
                     let options = shortlist.map { entry in
-                        entry.canonicalName + " | " + entry.exercise.primaryMuscles.joined(separator: ", ") +
-                            " | " + entry.exercise.equipment.joined(separator: ", ") +
-                            " | family: " + ATHLTHUniversalCoachPolicy.strengthFamily(entry) +
-                            " | uses: " + ExerciseLibraryStore.exerciseUseCases(entry).joined(separator: ", ") +
-                            " | secondary: " + entry.exercise.secondaryMuscles.joined(separator: ", ")
+                        [entry.canonicalName, entry.exercise.primaryMuscles.joined(separator: ", "),
+                         entry.exercise.equipment.joined(separator: ", "),
+                         "family: " + ATHLTHUniversalCoachPolicy.strengthFamily(entry),
+                         "uses: " + ExerciseLibraryStore.exerciseUseCases(entry).joined(separator: ", "),
+                         "secondary: " + entry.exercise.secondaryMuscles.joined(separator: ", "),
+                         "regional emphasis: " + ATHLTHUniversalCoachPolicy.regionalEmphasis(entry).sorted().joined(separator: ", ")
+                        ].joined(separator: " | ")
                     }
                     if let ranking = try await ATHLTHIntelligenceEngine.localPlanningOrder(
                         options: options, context: ATHLTHUniversalCoachPolicy.rankingContext +

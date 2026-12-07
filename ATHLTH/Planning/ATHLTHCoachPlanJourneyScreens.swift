@@ -303,19 +303,26 @@ struct ATHLTHCoachPlanDraftScreen: View {
                 summary(tr("Minutes", "Minutter"),
                     minutes.count == sessions.count ? "\(minutes.reduce(0, +))" : "–", "clock")
             }
-            if !volume.setsByMuscle.isEmpty {
+            if !volume.setsByMuscle.isEmpty || !volume.secondarySetsByMuscle.isEmpty {
                 DisclosureGroup {
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(volume.setsByMuscle.keys.sorted(), id: \.self) { muscle in
+                        HStack {
+                            Spacer()
+                            Text(tr("Direct", "Direkte")).frame(width: 60, alignment: .trailing)
+                            Text(tr("Indirect", "Indirekte")).frame(width: 65, alignment: .trailing)
+                        }.font(.caption2).foregroundStyle(muted)
+                        ForEach(Set(volume.setsByMuscle.keys).union(volume.secondarySetsByMuscle.keys).sorted(), id: \.self) { muscle in
                             HStack {
                                 Text(muscle.capitalized)
                                 Spacer()
                                 Text("\(volume.setsByMuscle[muscle, default: 0])")
-                                    .monospacedDigit()
+                                    .monospacedDigit().frame(width: 60, alignment: .trailing)
+                                Text("\(volume.secondarySetsByMuscle[muscle, default: 0])")
+                                    .monospacedDigit().frame(width: 65, alignment: .trailing)
                             }.font(.caption)
                         }
-                        Text(tr("Planned working sets by primary muscle. A set can count for multiple muscles. Timed or unknown targets are not converted to sets.",
-                                "Planlagte arbeidssett per primærmuskel. Ett sett kan telle for flere muskler. Tidsstyrte eller ukjente mål regnes ikke om til sett."))
+                        Text(tr("Planned sets based on recorded muscle tags; indirect sets are not equivalent to direct sets. Timed or unknown targets are excluded.",
+                                "Planlagte sett basert på registrerte muskelgrupper. Indirekte sett er ikke likestilt med direkte sett. Tidsstyrte eller ukjente mål er utelatt."))
                             .font(.caption2).foregroundStyle(muted)
                         if volume.unclassifiedExercises + volume.nonComparableExercises > 0 {
                             Text(tr("Some exercise targets are not included.", "Noen øvelsesmål er ikke medregnet."))

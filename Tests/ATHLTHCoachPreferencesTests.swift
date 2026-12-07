@@ -23,4 +23,24 @@ final class ATHLTHCoachPreferencesTests: XCTestCase {
         let profile = try JSONDecoder().decode(ATHLTHTrainingProfile.self, from: Data(old.utf8))
         XCTAssertNil(profile.coachPreferences)
     }
+    func testExclusionOverridesFavoriteAndCanBeUndone() throws {
+        let id = UUID()
+        var preferences = ATHLTHCoachPreferences()
+        preferences.setExcluded(true, id: id)
+        XCTAssertTrue(preferences.excludedIDs.contains(id))
+        let decoded = try JSONDecoder().decode(ATHLTHCoachPreferences.self, from: JSONEncoder().encode(preferences))
+        XCTAssertEqual(decoded.excludedIDs, [id])
+        preferences.setExcluded(false, id: id)
+        XCTAssertTrue(preferences.excludedIDs.isEmpty)
+    }
+
+    func testExplicitWorkoutMethodOverridesRememberedMethod() {
+        var preferences = ATHLTHCoachPreferences()
+        var prior = ATHLTHCoachChatWorkoutIntake()
+        prior.method = .circuit
+        preferences.remember(prior)
+        XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en økt", preferences: preferences).method, .circuit)
+        XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en EMOM-økt", preferences: preferences).method, .emom)
+    }
+
 }

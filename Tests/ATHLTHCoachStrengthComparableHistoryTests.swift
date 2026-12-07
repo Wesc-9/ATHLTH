@@ -320,4 +320,18 @@ final class ATHLTHCoachStrengthComparableHistoryTests: XCTestCase {
             allowAdditionalRep: true, now: now))
     }
 
+    @MainActor func testReplacementDoesNotTransferWeightOrMachineResistance() throws {
+        var old = workingSet()
+        old.completedAt = nil
+        old.completedReps = nil
+        old.completedWeightKilograms = nil
+        old.plannedResistanceLevel = 6
+        let replacement = exercise(name: "Dumbbell press", equipment: ["dumbbell"]).exercise
+        let next = try XCTUnwrap(StrengthWorkoutStore.clearedReplacementSet(old, for: replacement))
+        XCTAssertNil(next.plannedWeightKilograms)
+        XCTAssertNil(next.plannedResistanceLevel)
+        XCTAssertEqual(next.plannedReps, old.plannedReps)
+        XCTAssertNil(StrengthWorkoutStore.clearedReplacementSet(workingSet(), for: replacement))
+    }
+
 }

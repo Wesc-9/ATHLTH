@@ -269,4 +269,12 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en rolig gåtur").enduranceGoal, "easy")
     }
 
+    func testReviewedRegionalEmphasisUsesStableIDsWithoutInventedEvidence() {
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.regionalEmphasis(sourceIdentifier: "athlth-native-incline-bench-press").contains("clavicular-pectoralis"))
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.regionalEmphasis(sourceIdentifier: "face-pull").contains("posterior-deltoid"))
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.regionalEmphasis(sourceIdentifier: "hip-adduction").contains("hip-adductors"))
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.regionalEmphasis(sourceIdentifier: "unknown").isEmpty)
+        XCTAssertNil(ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "face-pull")?.evidenceID)
+    }
+
 }
