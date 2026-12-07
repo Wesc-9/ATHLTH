@@ -6,6 +6,7 @@ import SwiftUI
 /// A changed reading does not silently overwrite Apple Health body mass.
 struct ATHLTHPrivateProfileDetailsView: View {
     @EnvironmentObject private var session: AppSessionStore
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @StateObject private var checkInStore = RecoverySorenessStore()
     @State private var showingDailyCheckIn = false
     @State private var profile = ATHLTHTrainingProfile()
@@ -107,7 +108,8 @@ struct ATHLTHPrivateProfileDetailsView: View {
             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
 
             if checkInStore.hasTodayCheckIn {
-                HStack(spacing: 8) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8),
+                                         count: dynamicTypeSize.isAccessibilitySize ? 2 : 4), spacing: 8) {
                     checkInMetric(localized("Energy", "Energi"), checkInStore.todayEnergy)
                     checkInMetric(localized("Stress", "Stress"), checkInStore.todayStress)
                     checkInMetric(localized("Soreness", "Ømhet"), checkInStore.todayOverallSoreness)
@@ -139,11 +141,10 @@ struct ATHLTHPrivateProfileDetailsView: View {
                 )
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(ATHLTHPlanDesign.accentInk)
+            .buttonStyle(ATHLTHTrainPrimaryButtonStyle())
         }
         .padding(16)
-        .athlthPlanCard(radius: 19)
+        .athlthPremiumSurface(radius: 19)
     }
 
     private func checkInMetric(_ label: String, _ value: Int?) -> some View {
@@ -201,10 +202,8 @@ struct ATHLTHPrivateProfileDetailsView: View {
             )
             .lineLimit(2...4)
             .padding(8)
-            .background(ATHLTHPlanDesign.selectedSurface,
+            .background(ATHLTHTheme.cardWarm,
                         in: RoundedRectangle(cornerRadius: 13))
-                .background(ATHLTHPlanDesign.selectedSurface,
-                            in: RoundedRectangle(cornerRadius: 13))
 
             Button {
                 profile.trainingNotes = String(profile.trainingNotes.prefix(1_500))

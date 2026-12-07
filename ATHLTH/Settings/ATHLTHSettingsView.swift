@@ -3149,7 +3149,9 @@ struct ATHLTHSettingsScreen<Content: View>: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(.system(size: 32, design: .serif)).foregroundStyle(ATHLTHTheme.primaryText)
+                    Text(title).font(.system(.largeTitle, design: .serif))
+                        .foregroundStyle(ATHLTHTheme.primaryText)
+                        .accessibilityAddTraits(.isHeader)
                     Text(subtitle).font(.subheadline).foregroundStyle(ATHLTHTheme.mutedText)
                 }
                 content
@@ -3158,8 +3160,7 @@ struct ATHLTHSettingsScreen<Content: View>: View {
             .frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
         .background {
-            LinearGradient(colors: [ATHLTHTheme.canvasTop, .white, ATHLTHTheme.canvasBottom],
-                           startPoint: .top, endPoint: .bottomTrailing).ignoresSafeArea()
+            ATHLTHTheme.canvasTop.ignoresSafeArea()
         }
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
     }
@@ -3184,30 +3185,12 @@ struct PremiumSettingsCard<Content: View>: View {
         VStack(spacing: 0) {
             content
         }
-        .background(
-            LinearGradient(
-                colors: [
-                    Color.white,
-                    ATHLTHTheme.cardWarm.opacity(0.27)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 23, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 23, style: .continuous)
-                .stroke(ATHLTHTheme.border.opacity(0.75), lineWidth: 0.8)
-        }
-        .shadow(
-            color: ATHLTHTheme.accentDeep.opacity(0.04),
-            radius: 15,
-            x: 0, y: 7
-        )
+        .athlthPremiumSurface(radius: 23)
     }
 }
 
 struct PremiumSettingsRow<Trailing: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let icon: String
     var iconTint: Color = ATHLTHTheme.primaryText
     var iconBackground: Color = ATHLTHTheme.accentSoft
@@ -3235,7 +3218,10 @@ struct PremiumSettingsRow<Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 14) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 14))
+        layout {
             Image(systemName: icon)
                 .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(iconTint)
@@ -3249,7 +3235,8 @@ struct PremiumSettingsRow<Trailing: View>: View {
                 Text(
                     LocalizedStringKey(title)
                 )
-                    .font(.system(size: 16.5, weight: .medium))
+                    .font(.body.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(titleColor)
 
                 if let subtitle {
@@ -3259,17 +3246,19 @@ struct PremiumSettingsRow<Trailing: View>: View {
                         )
                     )
                         .font(.caption)
-                        .foregroundStyle(ATHLTHTheme.mutedText)
-                        .lineLimit(2)
+                        .foregroundStyle(ATHLTHTheme.secondaryText)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            Spacer(minLength: 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             trailing
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 13)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
     }
 }

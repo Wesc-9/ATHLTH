@@ -29,6 +29,7 @@ struct HomeDailyRecommendedWorkoutHero: View {
                     Text(workout.title)
                         .font(.system(.title2, design: .serif, weight: .semibold))
                         .foregroundStyle(ATHLTHTrainDesign.ink)
+                        .accessibilityAddTraits(.isHeader)
                         .fixedSize(horizontal: false, vertical: true)
 
                     if isCalendarWorkout, let date = workout.scheduledStart {
@@ -57,13 +58,6 @@ struct HomeDailyRecommendedWorkoutHero: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            ATHLTHPlanDesign.surface,
-            in: RoundedRectangle(cornerRadius: 21)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 21)
-                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
-        }
+        .athlthPremiumSurface(radius: 21)
     }
 }

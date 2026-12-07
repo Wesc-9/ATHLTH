@@ -4,6 +4,30 @@ import XCTest
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
     @MainActor
+    func testSharedSettingsRowsAndPrimaryActionFitLargeText() {
+        for width in [320.0, 390.0, 768.0] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let content = VStack(spacing: 12) {
+                    PremiumSettingsCard {
+                        PremiumSettingsRow(icon: "heart", title: "Treningsinnstillinger",
+                                           subtitle: "Tilpass innstillinger for registrering og veiledning") {
+                            Image(systemName: "chevron.right")
+                        }
+                    }
+                    Button("Lagre treningsopplysninger") {}
+                        .buttonStyle(ATHLTHTrainPrimaryButtonStyle())
+                }
+                .environment(\.dynamicTypeSize, size)
+                let host = UIHostingController(rootView: content)
+                host.loadViewIfNeeded()
+                let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+                XCTAssertLessThanOrEqual(measured.width, width + 1)
+                XCTAssertGreaterThan(measured.height, 98)
+            }
+        }
+    }
+
+    @MainActor
     func testRouteMetricRibbonFitsCompactAndLargeText() {
         for width in [320.0, 390.0, 768.0] {
             for size in [DynamicTypeSize.large, .accessibility3] {

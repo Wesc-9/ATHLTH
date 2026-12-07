@@ -155,13 +155,17 @@ struct ATHLTHTrainHeaderRow: View {
     @Binding var selection: ATHLTHTrainSection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var activeCapsule
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 8) {
-                eyebrow
-                Spacer(minLength: 2)
-                capsule
+            if !dynamicTypeSize.isAccessibilitySize {
+                HStack(alignment: .center, spacing: 8) {
+                    eyebrow
+                    Spacer(minLength: 2)
+                    capsule
+                        .fixedSize(horizontal: true, vertical: false)
+                }
             }
             VStack(alignment: .leading, spacing: 8) {
                 eyebrow
@@ -191,15 +195,7 @@ struct ATHLTHTrainHeaderRow: View {
                 english: "Progress", norwegian: "Fremdrift"))
         }
         .padding(4)
-        .background(
-            ATHLTHTrainDesign.paper.opacity(0.97),
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.42), lineWidth: 0.8)
-                .allowsHitTesting(false)
-        }
-        .shadow(color: ATHLTHTrainDesign.ink.opacity(0.08), radius: 9, y: 3)
+        .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func tab(_ section: ATHLTHTrainSection, title: String) -> some View {
@@ -211,18 +207,20 @@ struct ATHLTHTrainHeaderRow: View {
             }
         } label: {
             Text(title)
-                .font(.system(.caption, design: .default,
-                              weight: active ? .semibold : .medium))
-                .lineLimit(1)
-                .minimumScaleFactor(0.76)
-                .foregroundStyle(active ? ATHLTHTrainDesign.ink
-                                        : ATHLTHTrainDesign.secondary)
-                .frame(width: section == .progress ? 82 : 62, height: 44)
+                .font(.caption.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(active ? ATHLTHTheme.featuredText
+                                        : ATHLTHTheme.secondaryText)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 7)
+                .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? 44 : (section == .progress ? 82 : 62),
+                       maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : (section == .progress ? 82 : 62),
+                       minHeight: 44)
                 .background {
                     if active {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(.white)
-                            .shadow(color: .black.opacity(0.075), radius: 4, y: 2)
+                            .fill(ATHLTHTheme.primaryAction)
                             .matchedGeometryEffect(id: "train-header-active",
                                                    in: activeCapsule)
                     }
@@ -241,6 +239,7 @@ struct ATHLTHTrainNavigation: View {
     var compact = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var highlight
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Group {
@@ -251,13 +250,7 @@ struct ATHLTHTrainNavigation: View {
                     compactTab(.progress, title: tr("Progress", "Fremgang"), icon: "chart.bar.fill")
                 }
                 .padding(5)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24)
-                        .strokeBorder(Color.white.opacity(0.75), lineWidth: 0.8)
-                        .allowsHitTesting(false)
-                }
-                .shadow(color: .black.opacity(0.08), radius: 13, y: 5)
+                .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 20))
             } else {
                 HStack(spacing: 4) {
                     tab(.today, title: tr("Today", "I dag"), icon: "sun.horizon")
@@ -265,7 +258,7 @@ struct ATHLTHTrainNavigation: View {
                     tab(.progress, title: tr("Progress", "Fremgang"), icon: "chart.xyaxis.line")
                 }
                 .padding(5)
-                .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 19))
+                .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 19))
                 .overlay {
                     RoundedRectangle(cornerRadius: 19)
                         .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.65), lineWidth: 0.8)
@@ -284,20 +277,20 @@ struct ATHLTHTrainNavigation: View {
         return Button { selection = section } label: {
             VStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .semibold))
-                    .frame(height: 20)
+                    .font(.body.weight(.semibold))
                     .accessibilityHidden(true)
                 Text(title)
-                    .font(.system(size: 10, weight: selected ? .semibold : .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .font(.caption2.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .foregroundStyle(selected ? Color.white : ATHLTHTrainDesign.ink)
-            .frame(width: 59, height: 48)
+            .foregroundStyle(selected ? ATHLTHTheme.featuredText : ATHLTHTheme.primaryText)
+            .padding(.vertical, 6)
+            .frame(minWidth: 59, maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 72, minHeight: 48)
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(ATHLTHTrainDesign.gold)
+                        .fill(ATHLTHTheme.primaryAction)
                         .matchedGeometryEffect(id: "train-compact-selection", in: highlight)
                 }
             }
@@ -323,24 +316,18 @@ struct ATHLTHTrainNavigation: View {
             }
             .font(.subheadline.weight(selected ? .semibold : .medium))
             .multilineTextAlignment(.center)
-            .foregroundStyle(selected ? Color.white : ATHLTHTrainDesign.secondary)
+            .foregroundStyle(selected ? ATHLTHTheme.featuredText : ATHLTHTheme.secondaryText)
             .padding(.horizontal, 6)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 48)
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: 15)
-                        .fill(ATHLTHTrainDesign.ink)
+                        .fill(ATHLTHTheme.primaryAction)
                         .matchedGeometryEffect(id: "train-selection", in: highlight)
                 }
             }
-            .overlay(alignment: .bottom) {
-                if selected {
-                    Capsule().fill(ATHLTHTrainDesign.gold)
-                        .frame(width: 22, height: 2).padding(.bottom, 6)
-                        .accessibilityHidden(true)
-                }
-            }
+
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -373,7 +360,7 @@ struct ATHLTHTrainMasthead: View {
                         .font(.body.weight(.medium))
                         .foregroundStyle(ATHLTHTrainDesign.ink)
                         .frame(width: 48, height: 48)
-                        .background(.white.opacity(0.7), in: Circle())
+                        .background(ATHLTHTheme.card, in: Circle())
                         .overlay(Circle().strokeBorder(ATHLTHTrainDesign.rule, lineWidth: 0.7))
                 }
                 .buttonStyle(.plain)
@@ -401,18 +388,13 @@ struct ATHLTHTrainPrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
-            .foregroundStyle(Color.white)
-            .frame(maxWidth: .infinity, minHeight: 54)
+            .foregroundStyle(ATHLTHTheme.featuredText)
+            .multilineTextAlignment(.center)
             .padding(.horizontal, 16)
-            .padding(.vertical, 4)
-            .background(LinearGradient(
-                colors: ATHLTHTheme.usesFlatSurfaces ? [ATHLTHTheme.primaryAction, ATHLTHTheme.primaryAction] : [ATHLTHTrainDesign.ink, ATHLTHTrainDesign.inkLift],
-                startPoint: .topLeading, endPoint: .bottomTrailing),
-                in: RoundedRectangle(cornerRadius: 17))
-            .overlay(alignment: .bottom) {
-                Capsule().fill(ATHLTHTrainDesign.gold.opacity(ATHLTHTheme.usesFlatSurfaces ? 0 : 0.8))
-                    .frame(width: 42, height: 2).padding(.bottom, 7)
-            }
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 17))
+            .contentShape(RoundedRectangle(cornerRadius: 17))
             .opacity(isEnabled ? 1 : 0.5)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: configuration.isPressed)
