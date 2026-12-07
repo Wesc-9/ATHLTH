@@ -517,7 +517,7 @@ struct ATHLTHInsightsView: View {
     // Retain the existing readiness icon shade when Train adopts the
     // Insights editorial accent. This screen's palette is the reference.
     private var readinessIconGold: Color {
-        Color(red: 0.72, green: 0.59, blue: 0.36)
+        ATHLTHAppearance.current == .midnightNavy ? ATHLTHTheme.planGoldInk : Color(red: 0.72, green: 0.59, blue: 0.36)
     }
 
     private var readinessOverviewCard: some View {
@@ -547,7 +547,7 @@ struct ATHLTHInsightsView: View {
                               to: 0.10 + 0.80 * CGFloat(assessment.displayScore ?? 0) / 100)
                         .stroke(
                             AngularGradient(
-                                colors: [Color(red: 0.89, green: 0.84, blue: 0.76),
+                                colors: [ATHLTHAppearance.current == .midnightNavy ? ATHLTHTheme.planGoldRule : Color(red: 0.89, green: 0.84, blue: 0.76),
                                          ATHLTHInsightsStyle.accent],
                                 center: .center
                             ),
