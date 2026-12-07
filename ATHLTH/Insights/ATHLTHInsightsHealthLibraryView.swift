@@ -14,7 +14,8 @@ struct ATHLTHInsightsHealthLibraryView: View {
                     Text(ATHLTHLocalization.choose(
                         english: "Your measurements", norwegian: "Dine helsemålinger"
                     ))
-                    .font(.system(size: 32, weight: .regular, design: .serif))
+                    .font(.system(.largeTitle, design: .serif))
+                    .accessibilityAddTraits(.isHeader)
                     Text(ATHLTHLocalization.choose(
                         english: "Recorded health measurements. Open a metric for its history and source.",
                         norwegian: "Registrerte helsemålinger. Trykk på en måling for historikk og kilde."
@@ -150,7 +151,8 @@ struct ATHLTHInsightsHealthAreaView: View {
                         .font(.title2)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(area.title)
-                            .font(.system(size: 28, weight: .regular, design: .serif))
+                            .font(.system(.title, design: .serif))
+                        .accessibilityAddTraits(.isHeader)
                             .foregroundStyle(ATHLTHInsightsStyle.ink)
                         Text(area.detail)
                             .font(.caption)
@@ -281,10 +283,13 @@ struct ATHLTHInsightsHealthMetricDetailView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ATHLTHInsightsStyle.accent)
                     Text(metric.title)
-                        .font(.system(size: 28, weight: .regular, design: .serif))
+                        .font(.system(.title, design: .serif))
+                        .accessibilityAddTraits(.isHeader)
                         .foregroundStyle(ATHLTHInsightsStyle.ink)
                     Text(metric.formatted(latest))
-                        .font(.system(size: 32, weight: .semibold, design: .rounded))
+                        .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+                        .monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(ATHLTHInsightsStyle.ink)
                         .accessibilityLabel(metric.title + ": " + metric.formatted(latest))
                     if let reading = garminReading {

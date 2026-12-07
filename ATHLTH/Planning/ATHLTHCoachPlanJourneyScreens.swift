@@ -4,18 +4,38 @@ import SwiftUI
 /// The real data, AI request, validation, draft editor and commit stay in
 /// AIProgramBuilderView / AIProgramService; none of these screens fabricate a plan.
 struct ATHLTHCoachPlanWelcomeScreen: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     var singleWorkout = false
     let onContinue: () -> Void
-    private let ink = ATHLTHTrainDesign.ink
-    private let muted = ATHLTHTrainDesign.secondary
-    private let bronze = ATHLTHTrainDesign.bronze
+    private var ink: Color { ATHLTHTrainDesign.ink }
+    private var muted: Color { ATHLTHTrainDesign.secondary }
+    private var bronze: Color { ATHLTHTrainDesign.bronze }
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
     var body: some View {
+        let _ = appearanceTheme
         VStack(alignment: .leading, spacing: 13) {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 12) {
+                    Image("PlanGoalHero")
+                        .resizable().scaledToFit()
+                        .frame(maxHeight: 180)
+                        .accessibilityHidden(true)
+                    Text(singleWorkout ? tr("A workout built for you", "En økt laget for deg") : tr("A plan built for you", "En plan bygget for deg"))
+                        .font(.system(.largeTitle, design: .serif))
+                        .foregroundStyle(ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(singleWorkout ? tr("Review a workout tailored to your goals, time and equipment.", "Gjennomgå en økt tilpasset mål, tid og utstyr.") : tr("Review a training plan based on your goals and preferences before saving.", "Gjennomgå en treningsplan basert på dine mål og preferanser før lagring."))
+                        .font(.body)
+                        .foregroundStyle(muted)
+                }
+                .padding(16)
+                .athlthPremiumSurface()
+            } else {
             ZStack(alignment: .bottomLeading) {
                 GeometryReader { bounds in
                     Image("PlanGoalHero")
@@ -43,7 +63,7 @@ struct ATHLTHCoachPlanWelcomeScreen: View {
                         singleWorkout ? "Tell ATHLTH Coach about your goals, time and equipment. Review a workout tailored to your choices." : "Tell us about your training, everyday life and preferences. ATHLTH Coach creates a plan you can inspect and change before saving.",
                         singleWorkout ? "Fortell ATHLTH Coach om mål, tid og utstyr. Gjennomgå en økt tilpasset valgene dine." : "Fortell om dine mål, din hverdag og dine preferanser. ATHLTH Coach lager en plan du kan gjennomgå og endre før lagring."
                     ))
-                    .font(.system(size: 12.5))
+                    .font(.subheadline)
                     .foregroundStyle(muted)
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -52,6 +72,7 @@ struct ATHLTHCoachPlanWelcomeScreen: View {
             .frame(height: 360)
             .clipped()
             .background(ATHLTHTrainDesign.canvas)
+            }
 
             benefit("person.crop.circle", tr("Personal and realistic", "Personlig og realistisk"),
                     tr(singleWorkout ? "Built around your goals, experience and time" : "Built around your goals, experience and availability",
@@ -76,49 +97,50 @@ struct ATHLTHCoachPlanWelcomeScreen: View {
                 .frame(width: 40, height: 40)
                 .background(ATHLTHTrainDesign.paleGold.opacity(0.7), in: Circle())
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 12, weight: .semibold))
+                Text(title).font(.subheadline.weight(.semibold))
                     .foregroundStyle(ink)
-                Text(subtitle).font(.system(size: 10.5))
+                Text(subtitle).font(.caption)
                     .foregroundStyle(muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
         .padding(12)
-        .background(.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 15))
+        .athlthPremiumSurface(.compact, radius: 15)
     }
 }
 
 struct ATHLTHCoachPlanGeneratingScreen: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     var singleWorkout = false
-    private let bronze = ATHLTHTrainDesign.bronze
-    private let muted = ATHLTHTrainDesign.secondary
+    private var bronze: Color { ATHLTHTrainDesign.bronze }
+    private var muted: Color { ATHLTHTrainDesign.secondary }
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
     var body: some View {
+        let _ = appearanceTheme
         VStack(spacing: 22) {
             Spacer(minLength: 24)
             Text(singleWorkout ? tr("ATHLTH Coach is finding\nyour workout", "ATHLTH Coach finner\ntreningsøkten din") : tr("ATHLTH Coach is building\nyour plan", "ATHLTH Coach lager\ntreningsplanen din"))
-                .font(.system(size: 32, weight: .regular, design: .serif))
+                .font(.system(.largeTitle, design: .serif))
+                .accessibilityAddTraits(.isHeader)
                 .multilineTextAlignment(.center)
             Text(tr(
                 singleWorkout ? "Review the workout before anything is saved." : "Review the plan before anything is saved.",
                 singleWorkout ? "Du godkjenner økten før noe lagres." : "Du godkjenner planen før noe lagres."
             ))
-                .font(.system(size: 12.5))
+                .font(.subheadline)
                 .foregroundStyle(muted)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 19)
 
             ZStack {
                 Circle()
-                    .fill(RadialGradient(
-                        colors: [Color(red: 0.99, green: 0.92, blue: 0.72),
-                                 Color(red: 0.79, green: 0.57, blue: 0.29), .clear],
-                        center: .center, startRadius: 7, endRadius: 115))
+                    .fill(ATHLTHTheme.cardWarm)
                     .frame(width: 230, height: 230)
                 Circle()
                     .strokeBorder(bronze.opacity(0.25), lineWidth: 1)
@@ -127,7 +149,7 @@ struct ATHLTHCoachPlanGeneratingScreen: View {
                 // sparkle. Shared mark artwork is also used by onboarding,
                 // headers and the Apple Watch, with a lighter stroke here.
                 ATHLTHMarkShape(strokeScale: 0.74)
-                    .fill(Color.white.opacity(0.97))
+                    .fill(ATHLTHTheme.primaryAction)
                     .frame(width: 91, height: 67)
                     .accessibilityLabel("ATHLTH")
                     .accessibilityAddTraits(.isImage)
@@ -144,7 +166,7 @@ struct ATHLTHCoachPlanGeneratingScreen: View {
                 status("leaf", tr("Recovery", "Restitusjon"))
             }
             .padding(15)
-            .background(.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 19))
+            .athlthPremiumSurface(radius: 19)
             .accessibilityLabel(tr("ATHLTH Coach is preparing the draft", "ATHLTH Coach utarbeider planforslaget"))
             Spacer(minLength: 10)
         }
@@ -169,6 +191,8 @@ struct ATHLTHCoachPlanGeneratingScreen: View {
 
 /// A read-only projection of the ACTUAL validated AI draft.
 struct ATHLTHCoachPlanDraftScreen: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     let draft: AIProgramDraft
     let startDate: Date
     @Binding var selectedWeek: Int
@@ -182,10 +206,10 @@ struct ATHLTHCoachPlanDraftScreen: View {
     }
     @State private var selectedExercise: ExerciseSelection?
 
-    private let ink = ATHLTHTrainDesign.ink
-    private let muted = ATHLTHTrainDesign.secondary
-    private let bronze = ATHLTHTrainDesign.bronze
-    private let canvas = ATHLTHTrainDesign.canvas
+    private var ink: Color { ATHLTHTrainDesign.ink }
+    private var muted: Color { ATHLTHTrainDesign.secondary }
+    private var bronze: Color { ATHLTHTrainDesign.bronze }
+    private var canvas: Color { ATHLTHTrainDesign.canvas }
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -196,6 +220,7 @@ struct ATHLTHCoachPlanDraftScreen: View {
     }
 
     var body: some View {
+        let _ = appearanceTheme
         VStack(alignment: .leading, spacing: 13) {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
@@ -203,7 +228,8 @@ struct ATHLTHCoachPlanDraftScreen: View {
                         .font(.system(size: 10, weight: .semibold))
                         .tracking(2).foregroundStyle(muted)
                     Text(tr("Your training plan", "Din treningsplan"))
-                        .font(.system(size: 29, weight: .regular, design: .serif))
+                        .font(.system(.title, design: .serif))
+                        .accessibilityAddTraits(.isHeader)
                         .foregroundStyle(ink)
                 }
                 Spacer()
@@ -216,7 +242,10 @@ struct ATHLTHCoachPlanDraftScreen: View {
                 .foregroundStyle(muted)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 7) {
+            let summaryLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 7))
+                : AnyLayout(HStackLayout(spacing: 7))
+            summaryLayout {
                 summary(tr("Weeks", "Uker"), "\(draft.weeks.count)", "calendar")
                 summary(tr("Workouts", "Økter"), "\(draft.sessionCount)", "dumbbell")
                 summary(tr("First day", "Første dag"),
@@ -228,13 +257,13 @@ struct ATHLTHCoachPlanDraftScreen: View {
                     .foregroundStyle(ink)
                 Spacer()
                 Button { selectedWeek = max(1, selectedWeek - 1) } label: {
-                    Image(systemName: "chevron.left").frame(width: 29, height: 32)
+                    Image(systemName: "chevron.left").frame(width: 44, height: 44)
                 }
                 .disabled(selectedWeek <= 1)
                 Text("\(selectedWeek) / \(draft.weeks.count)")
                     .font(.caption.monospacedDigit())
                 Button { selectedWeek = min(draft.weeks.count, selectedWeek + 1) } label: {
-                    Image(systemName: "chevron.right").frame(width: 29, height: 32)
+                    Image(systemName: "chevron.right").frame(width: 44, height: 44)
                 }
                 .disabled(selectedWeek >= draft.weeks.count)
             }
@@ -254,17 +283,20 @@ struct ATHLTHCoachPlanDraftScreen: View {
 
             Text(tr("Check each week and change any workout before approving. ATHLTH Coach never activates a plan without your confirmation.",
                     "Se gjennom ukene og rediger øktene før du godkjenner. ATHLTH Coach aktiverer aldri en plan uten bekreftelse."))
-                .font(.system(size: 10.5))
+                .font(.caption)
                 .foregroundStyle(muted)
                 .padding(.vertical, 3)
 
-            HStack(spacing: 9) {
+            let actions = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 9))
+                : AnyLayout(HStackLayout(spacing: 9))
+            actions {
                 Button(action: onRegenerate) {
                     Label(tr("Regenerate", "Generer på nytt"), systemImage: "arrow.clockwise")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(bronze)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 15))
+                        .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 15))
                 }
                 .buttonStyle(.plain)
 
@@ -281,13 +313,14 @@ struct ATHLTHCoachPlanDraftScreen: View {
         VStack(spacing: 5) {
             Image(systemName: icon).foregroundStyle(bronze)
                 .font(.system(size: 17))
-            Text(value).font(.system(size: 13, weight: .semibold))
+            Text(value).font(.subheadline.weight(.semibold))
                 .foregroundStyle(ink)
-                .lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(.system(size: 10)).foregroundStyle(muted)
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+            Text(label).font(.caption).foregroundStyle(muted)
         }
         .frame(maxWidth: .infinity, minHeight: 75)
-        .background(.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 14))
+        .background(ATHLTHTheme.cardWarm, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func weekOverview(_ week: AIProgramDraftWeek) -> some View {
@@ -330,7 +363,7 @@ struct ATHLTHCoachPlanDraftScreen: View {
             }
         }
         .padding(10)
-        .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 14))
+        .athlthPremiumSurface(.compact, radius: 14)
     }
 
     private func dayCard(_ day: AIProgramDraftDay, week: Int) -> some View {
@@ -366,7 +399,7 @@ struct ATHLTHCoachPlanDraftScreen: View {
                                         in: RoundedRectangle(cornerRadius: 9))
                         VStack(alignment: .leading, spacing: 3) {
                             Text(workout.title)
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(ink)
                             Text([
                                 workout.authoredWorkout.flatMap {
@@ -385,7 +418,8 @@ struct ATHLTHCoachPlanDraftScreen: View {
                             .font(.system(size: 12)).foregroundStyle(bronze)
                     }
                     .padding(8)
-                    .background(canvas.opacity(0.85), in: RoundedRectangle(cornerRadius: 11))
+                    .frame(minHeight: 44)
+                    .background(ATHLTHTheme.cardWarm, in: RoundedRectangle(cornerRadius: 11))
                 }
                 .buttonStyle(.plain)
                 if let authored = workout.authoredWorkout {
@@ -397,7 +431,7 @@ struct ATHLTHCoachPlanDraftScreen: View {
             }
         }
         .padding(11)
-        .background(.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 14))
+        .athlthPremiumSurface(.compact, radius: 14)
     }
 
     private func workoutContents(_ blocks: [WorkoutTemplateBlock]) -> some View {
@@ -463,26 +497,25 @@ struct ATHLTHCoachPlanDraftScreen: View {
 
 /// Only shown after the existing session store accepts the generated plan.
 struct ATHLTHCoachPlanReadyScreen: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     let plan: TrainingPlan
     let onOpenPlan: () -> Void
 
-    private let bronze = ATHLTHTrainDesign.bronze
-    private let muted = ATHLTHTrainDesign.secondary
-    private let ink = ATHLTHTrainDesign.ink
+    private var bronze: Color { ATHLTHTrainDesign.bronze }
+    private var muted: Color { ATHLTHTrainDesign.secondary }
+    private var ink: Color { ATHLTHTrainDesign.ink }
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
     var body: some View {
+        let _ = appearanceTheme
         VStack(spacing: 17) {
             Spacer(minLength: 27)
             ZStack {
-                Circle().fill(RadialGradient(
-                    colors: [Color(red: 1.0, green: 0.94, blue: 0.78),
-                             Color(red: 0.75, green: 0.53, blue: 0.27),
-                             .clear],
-                    center: .center, startRadius: 0, endRadius: 94))
+                Circle().fill(ATHLTHTheme.primaryAction)
                     .frame(width: 192, height: 192)
                 Image(systemName: "checkmark")
                     .font(.system(size: 37, weight: .medium))
@@ -493,7 +526,7 @@ struct ATHLTHCoachPlanReadyScreen: View {
                 .foregroundStyle(ink)
             Text(tr("The plan has been saved. You can open it and make changes at any time.",
                     "Treningsplanen er lagret. Du kan åpne den og gjøre endringer når du ønsker."))
-                .font(.system(size: 12.5))
+                .font(.subheadline)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(muted)
             VStack(alignment: .leading, spacing: 14) {
@@ -508,7 +541,7 @@ struct ATHLTHCoachPlanReadyScreen: View {
                 }
             }
             .padding(15)
-            .background(.white, in: RoundedRectangle(cornerRadius: 19))
+            .athlthPremiumSurface(radius: 19)
             Spacer(minLength: 16)
             bronzeButton(tr("Open your plan", "Se hele planen"),
                          systemImage: "arrow.right", action: onOpenPlan)
@@ -523,7 +556,7 @@ struct ATHLTHCoachPlanReadyScreen: View {
                 .frame(width: 30)
             VStack(alignment: .leading, spacing: 3) {
                 Text(label).font(.system(size: 10)).foregroundStyle(muted)
-                Text(value).font(.system(size: 12, weight: .semibold))
+                Text(value).font(.subheadline.weight(.semibold))
                     .foregroundStyle(ink)
             }
             Spacer()
@@ -536,20 +569,18 @@ private func bronzeButton(_ title: String, systemImage: String,
     Button(action: action) {
         HStack {
             Spacer(minLength: 0)
-            Text(title).font(.system(size: 13.5, weight: .semibold))
+            Text(title).font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Image(systemName: systemImage)
                 .font(.system(size: 13, weight: .semibold))
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(ATHLTHTheme.featuredText)
         .padding(.horizontal, 15)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: 50)
-        .background(
-            LinearGradient(
-                colors: [ATHLTHTrainDesign.bronze,
-                         Color(red: 0.68, green: 0.49, blue: 0.26)],
-                startPoint: .leading, endPoint: .trailing),
-            in: RoundedRectangle(cornerRadius: 17))
+        .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 17))
     }
     .buttonStyle(.plain)
 }

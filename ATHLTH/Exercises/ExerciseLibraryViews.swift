@@ -223,13 +223,14 @@ private struct ATHLTHEquipmentFilterDropdown: View {
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("exercise-equipment-filter-list")
         }
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 20))
+        .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 20))
         .clipShape(RoundedRectangle(cornerRadius: 20))
         .overlay {
             RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 1)
+                .strokeBorder(ATHLTHTheme.neutralCardOutline, lineWidth: 1)
+                .allowsHitTesting(false)
         }
-        .shadow(color: .black.opacity(0.16), radius: 14, x: 0, y: 6)
+        .shadow(color: ATHLTHTheme.primaryText.opacity(0.12), radius: 10, y: 4)
         .accessibilityAction(.escape, onClose)
     }
 
@@ -2317,6 +2318,9 @@ struct ExerciseLibraryView: View {
 
 struct ExerciseDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     @EnvironmentObject private var library: ExerciseLibraryStore
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var favorites: LibraryFavoritesStore
@@ -2392,13 +2396,15 @@ struct ExerciseDetailView: View {
     }
 
     var body: some View {
+        let _ = appearanceTheme
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 artwork
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(library.localizedExerciseName(currentEntry))
-                         .font(.system(size: 31, weight: .semibold, design: .serif))
+                         .font(.system(.largeTitle, design: .serif, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
                         .foregroundStyle(ATHLTHTrainDesign.ink)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -2482,7 +2488,10 @@ struct ExerciseDetailView: View {
                         english: "How to perform",
                         norwegian: "Slik utfører du øvelsen"
                     )) {
-                        HStack(spacing: 12) {
+                        let instructionControls = dynamicTypeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                            : AnyLayout(HStackLayout(spacing: 12))
+                        instructionControls {
                             if ATHLTHLocalization.isNorwegian,
                                currentEntry.source == .repDB {
                                 Button(showOriginalEnglish ? "Vis norsk" : "Vis original (EN)") {
@@ -2490,11 +2499,12 @@ struct ExerciseDetailView: View {
                                 }
                                 .font(.caption2.weight(.medium))
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                .frame(minHeight: 44)
                                 .accessibilityIdentifier("athlth-exercise-language-toggle")
                             }
-                            Spacer(minLength: 0)
+                            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                             Button {
-                                withAnimation(.easeInOut(duration: 0.2)) {
+                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                                     instructionsAsList.toggle()
                                 }
                             } label: {
@@ -2513,12 +2523,16 @@ struct ExerciseDetailView: View {
                                 )
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                .frame(minHeight: 44)
                             }
                             .buttonStyle(.plain)
                         }
                         ForEach(Array(displayedInstructions.enumerated()), id: \.offset) {
                             index, instruction in
-                            HStack(alignment: .top, spacing: 12) {
+                            let layout = dynamicTypeSize.isAccessibilitySize
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                            layout {
                                 Text("\(index + 1)")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(ATHLTHTrainDesign.bronze)

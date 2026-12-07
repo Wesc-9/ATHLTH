@@ -7,6 +7,7 @@ import Charts
 struct ATHLTHStudioDashboardView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var strength: StrengthWorkoutStore
@@ -285,7 +286,7 @@ struct ATHLTHStudioDashboardView: View {
                         .font(.title2)
                         .foregroundStyle(ATHLTHStudioStyle.gold)
                         .frame(width: 37, height: 37)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 11))
+                        .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 11))
 
                     Text(next.workout.title)
                         .font(.system(.title, design: .rounded, weight: .semibold))
@@ -803,11 +804,7 @@ struct ATHLTHStudioDashboardView: View {
             }
         }
         .padding(20)
-        .background(ATHLTHStudioStyle.paper, in: RoundedRectangle(cornerRadius: 22))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22)
-                .stroke(ATHLTHStudioStyle.outline.opacity(0.55))
-        }
+        .athlthPremiumSurface(radius: 22)
     }
 
     private func canStartFromStudio(
@@ -1049,11 +1046,7 @@ struct ATHLTHStudioDashboardView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ATHLTHStudioStyle.paper, in: RoundedRectangle(cornerRadius: 22))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22)
-                .stroke(ATHLTHStudioStyle.outline.opacity(0.55))
-        }
+        .athlthPremiumSurface(radius: 22)
     }
 
     private var activeProgram: some View {
@@ -1152,11 +1145,7 @@ struct ATHLTHStudioDashboardView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, minHeight: 260, alignment: .leading)
-        .background(ATHLTHStudioStyle.paper, in: RoundedRectangle(cornerRadius: 22))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22)
-                .stroke(ATHLTHStudioStyle.outline.opacity(0.55))
-        }
+        .athlthPremiumSurface(radius: 22)
     }
 
     private func weekLabel(for plan: TrainingPlan) -> String {
@@ -1232,11 +1221,7 @@ struct ATHLTHStudioDashboardView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ATHLTHStudioStyle.paper, in: RoundedRectangle(cornerRadius: 22))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22)
-                .stroke(ATHLTHStudioStyle.outline.opacity(0.55))
-        }
+        .athlthPremiumSurface(radius: 22)
     }
 
     private func activityIcon(_ activity: WorkoutActivity) -> String {

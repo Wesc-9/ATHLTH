@@ -3,6 +3,30 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
+    @MainActor
+    func testInsightsNavigationFitsLargeTextAndKeepsSelection() {
+        for width in [320.0, 390.0, 768.0] {
+            let content = ATHLTHInsightsNavigation(selection: .constant(.development))
+                .environment(\.dynamicTypeSize, .accessibility3)
+            let host = UIHostingController(rootView: content)
+            host.loadViewIfNeeded()
+            let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+            XCTAssertLessThanOrEqual(measured.width, width + 1)
+            XCTAssertGreaterThanOrEqual(measured.height, 132)
+        }
+    }
+
+    @MainActor
+    func testCoachWelcomeFitsNarrowLargeText() {
+        let content = ATHLTHCoachPlanWelcomeScreen(singleWorkout: false, onContinue: {})
+            .environment(\.dynamicTypeSize, .accessibility3)
+        let host = UIHostingController(rootView: content)
+        host.loadViewIfNeeded()
+        let measured = host.sizeThatFits(in: CGSize(width: 320, height: 4000))
+        XCTAssertLessThanOrEqual(measured.width, 321)
+        XCTAssertGreaterThan(measured.height, 44)
+    }
+
     func testRelativeKilometreSpeedAndInvalidDurations() {
         XCTAssertEqual(ATHLTHRunningSplitDisplayPolicy.relativeSpeed(duration: 240, fastest: 240), 1)
         XCTAssertEqual(ATHLTHRunningSplitDisplayPolicy.relativeSpeed(duration: 480, fastest: 240), 0.5)

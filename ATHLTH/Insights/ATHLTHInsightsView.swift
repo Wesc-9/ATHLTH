@@ -29,6 +29,7 @@ struct ATHLTHInsightsView: View {
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     @State private var selectedSection: ATHLTHInsightsSection = .overview
     @StateObject private var checkInStore = RecoverySorenessStore()
     @State private var dailyFormHistory: [ATHLTHDailyFormPolicy.Day] = []
@@ -63,6 +64,7 @@ struct ATHLTHInsightsView: View {
     @State private var muscleProjectionGate = ATHLTHProjectionChangeGate<ProjectionInput<StrengthWorkoutLog>>()
 
     var body: some View {
+        let _ = appearanceTheme
         NavigationStack {
             // Match Train's single vertically scrolling editorial cover.
             // This ScrollView expands behind the status bar; the cover alone

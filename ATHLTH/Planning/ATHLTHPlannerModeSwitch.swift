@@ -11,6 +11,7 @@ enum ATHLTHWorkoutHeaderMetrics {
 /// Small, low-contrast plan mode selector, with full-sized hit areas.
 struct ATHLTHPlannerModeSwitch: View {
     @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Binding var advanced: Bool
 
     var body: some View {
@@ -25,7 +26,8 @@ struct ATHLTHPlannerModeSwitch: View {
             ) { advanced = true }
         }
         .padding(.horizontal, 2)
-        .frame(width: ATHLTHWorkoutHeaderMetrics.modeWidth, height: ATHLTHWorkoutHeaderMetrics.hitHeight)
+        .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : ATHLTHWorkoutHeaderMetrics.modeWidth)
+        .frame(minHeight: ATHLTHWorkoutHeaderMetrics.hitHeight)
         .background {
             Capsule()
                 .fill(advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas)
@@ -48,20 +50,22 @@ struct ATHLTHPlannerModeSwitch: View {
     ) -> some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                .font(.caption2.weight(selected ? .semibold : .regular))
                 .foregroundStyle(selected ? ATHLTHTheme.featuredText :
                     (advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.8)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
                 .frame(maxWidth: .infinity)
-                .frame(height: 22)
+                .frame(minHeight: 22)
                 .background {
                     if selected {
                         Capsule()
                             .fill(ATHLTHTheme.primaryAction)
                     }
                 }
-                .frame(height: ATHLTHWorkoutHeaderMetrics.hitHeight)
+                .frame(minHeight: ATHLTHWorkoutHeaderMetrics.hitHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

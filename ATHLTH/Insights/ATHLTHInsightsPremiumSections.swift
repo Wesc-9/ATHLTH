@@ -1,25 +1,17 @@
 import SwiftUI
 
 enum ATHLTHInsightsStyle {
-    static let ink = Color(red: 0.11, green: 0.13, blue: 0.16)
-    static let muted = Color(red: 0.41, green: 0.43, blue: 0.46)
-    static let accent = Color(red: 0.68, green: 0.53, blue: 0.34)
-    static let subtleAccent = Color(red: 0.77, green: 0.77, blue: 0.72)
-    static let track = Color(red: 0.92, green: 0.92, blue: 0.90)
-    static let canvas = Color(red: 0.985, green: 0.984, blue: 0.977)
+    static var ink: Color { ATHLTHTheme.primaryText }
+    static var muted: Color { ATHLTHTheme.secondaryText }
+    static var accent: Color { ATHLTHTheme.planGoldInk }
+    static var subtleAccent: Color { ATHLTHTheme.neutralCardOutline }
+    static var track: Color { ATHLTHTheme.surfaceStone }
+    static var canvas: Color { ATHLTHTheme.canvasTop }
 }
 
 private struct ATHLTHInsightsSurfaceModifier: ViewModifier {
     func body(content: Content) -> some View {
-        content
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 24,
-                                                        style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(ATHLTHInsightsStyle.track, lineWidth: 0.8)
-            }
-            .shadow(color: ATHLTHInsightsStyle.ink.opacity(0.035),
-                    radius: 15, y: 5)
+        content.athlthPremiumSurface(radius: 24)
     }
 }
 
@@ -50,9 +42,15 @@ enum ATHLTHInsightsSection: String, CaseIterable, Identifiable {
 struct ATHLTHInsightsNavigation: View {
     @Binding var selection: ATHLTHInsightsSection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
 
     var body: some View {
-        HStack(spacing: 1) {
+        let _ = appearanceTheme
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 3))
+            : AnyLayout(HStackLayout(spacing: 2))
+        layout {
             ForEach(ATHLTHInsightsSection.allCases) { section in
                 let active = selection == section
                 Button {
@@ -61,20 +59,18 @@ struct ATHLTHInsightsNavigation: View {
                     }
                 } label: {
                     Text(section.title)
-                        .font(.system(size: 11,
-                                      weight: active ? .semibold : .medium))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.78)
-                        .foregroundStyle(active ? ATHLTHInsightsStyle.ink :
-                                         ATHLTHInsightsStyle.ink.opacity(0.76))
+                        .font(.caption.weight(active ? .semibold : .medium))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(active ? ATHLTHTheme.featuredText : ATHLTHTheme.secondaryText)
                         .padding(.horizontal, 7)
-                        .frame(minHeight: 43)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, minHeight: 44)
                         .background {
                             if active {
                                 RoundedRectangle(cornerRadius: 12,
                                                 style: .continuous)
-                                    .fill(Color.white.opacity(0.96))
-                                    .shadow(color: .black.opacity(0.07), radius: 3, y: 2)
+                                    .fill(ATHLTHTheme.primaryAction)
                             }
                         }
                         .contentShape(RoundedRectangle(cornerRadius: 12))
@@ -85,13 +81,7 @@ struct ATHLTHInsightsNavigation: View {
             }
         }
         .padding(4)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(.white.opacity(0.78), lineWidth: 0.7)
-                .allowsHitTesting(false)
-        }
-        .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
+        .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(ATHLTHLocalization.choose(
             english: "Insights sections", norwegian: "Innsiktfaner"))
