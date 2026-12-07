@@ -1058,7 +1058,7 @@ final class SocialWorkoutCompanionStore:
     }
 }
 
-private struct SocialWorkoutCompanionSheet:
+struct SocialWorkoutCompanionSheet:
     View
 {
     @EnvironmentObject private var social:
