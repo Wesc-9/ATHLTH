@@ -2270,11 +2270,14 @@ struct SharedWorkoutAction: Codable, Equatable, Identifiable {
     let kind: String
     let payload: SharedWorkoutActionPayload
     let status: String
+    var respondedAt: Date? = nil
     enum CodingKeys: String, CodingKey {
         case id, kind, payload, status
         case sourceID = "source_id", sessionID = "session_id", senderID = "sender_id", recipientID = "recipient_id"
+        case respondedAt = "responded_at"
     }
     var isOrder: Bool { kind == "sync" || kind == "station" }
+    var isClock: Bool { kind == "clock" }
 }
 
 @MainActor
@@ -2369,6 +2372,14 @@ struct SharedWorkoutActionPanel: View {
     @State private var competitionTarget = 10.0
     @State private var competitionOccurrenceID: UUID?
     @State private var useCardioTotals = false
+    @State private var clockTitle = ""
+    @State private var clockSeconds = 60
+    @State private var showingClockEditor = false
+    @State private var locallyStoppedClocks: Set<UUID> = []
+
+    private var currentClock: SharedWorkoutAction? {
+        actions.first { $0.isClock && ["pending","accepted"].contains($0.status) }
+    }
 
     private var isCardio: Bool {
         if plannedCardio { return true }
@@ -2532,6 +2543,47 @@ struct SharedWorkoutActionPanel: View {
                     }
                 }
             }
+            if context.sessionID != nil && !resultsOnly {
+                ATHLTHTrainTogetherSurface {
+                    Label(tr("Shared interval clock", "Felles intervallklokke"), systemImage: "timer").font(.headline)
+                    Text(tr("Agree on a countdown for a round, interval or rest. Your recording and its own timers stay independent.",
+                            "Avtal en felles nedtelling for en runde, et intervall eller en pause. Treningsopptaket og egne klokker fortsetter uavhengig."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    if let action = currentClock {
+                        if action.status == "accepted", let accepted = action.respondedAt,
+                           let seconds = action.payload.duration, (5...7200).contains(seconds),
+                           !locallyStoppedClocks.contains(action.id) {
+                            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                                let start = accepted.addingTimeInterval(8)
+                                let remaining = max(0, Int(ceil(start.addingTimeInterval(Double(seconds)).timeIntervalSince(timeline.date))))
+                                let waiting = max(0, Int(ceil(start.timeIntervalSince(timeline.date))))
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(action.payload.title).font(.subheadline.weight(.semibold))
+                                    Text(waiting > 0 ? tr("Starts in", "Starter om") :
+                                         remaining > 0 ? tr("Remaining", "Gjenstår") : tr("Clock complete", "Nedtelling ferdig"))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    Text(Duration.seconds(waiting > 0 ? waiting : remaining).formatted(.time(pattern: .minuteSecond)))
+                                        .font(.system(size: 38, weight: .semibold, design: .rounded))
+                                        .monospacedDigit().foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                                    ProgressView(value: min(1, max(0, 1 - Double(remaining) / Double(seconds))))
+                                        .tint(ATHLTHTrainTogetherDesign.accent)
+                                }
+                            }
+                        }
+                        actionRow(action)
+                    } else {
+                        Button {
+                            clockTitle = isCardio ? tr("Interval", "Intervall") : tr("Round", "Runde")
+                            clockSeconds = 60
+                            showingClockEditor = true
+                        } label: {
+                            Label(tr("Suggest shared countdown", "Foreslå felles nedtelling"), systemImage: "timer")
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                        }.buttonStyle(.bordered).tint(ATHLTHTrainTogetherDesign.accent)
+                            .disabled(!loaded || working)
+                    }
+                }
+            }
             ATHLTHTrainTogetherSurface {
                 Label(tr("Mini competitions", "Minikonkurranser"), systemImage: "trophy").font(.headline)
                 Text(tr("Optional friendly challenges, separate from workout recording.", "Frivillige vennskapelige utfordringer, uten et ekstra treningsopptak."))
@@ -2578,6 +2630,37 @@ struct SharedWorkoutActionPanel: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await refresh() } }
+        }
+        .sheet(isPresented: $showingClockEditor) {
+            NavigationStack {
+                Form {
+                    TextField(tr("Name", "Navn"), text: $clockTitle)
+                    Picker(tr("Duration", "Varighet"), selection: $clockSeconds) {
+                        ForEach([15,30,45,60,90,120,180,240,300,600,900,1200,1800,3600], id: \.self) { seconds in
+                            Text(Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))).tag(seconds)
+                        }
+                    }
+                    Text(tr("The clock starts eight seconds after your partner accepts. It does not start or stop any workout.",
+                            "Klokken starter åtte sekunder etter at partneren godtar. Den starter eller stopper ingen treningsopptak."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .navigationTitle(tr("Shared clock", "Felles klokke"))
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(tr("Cancel", "Avbryt")) { showingClockEditor = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(tr("Send", "Send")) {
+                            Task {
+                                if await propose("clock", .init(title: clockTitle, duration: clockSeconds)) != nil {
+                                    showingClockEditor = false
+                                }
+                            }
+                        }.disabled(working || clockTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                    clockTitle.count > 120)
+                    }
+                }
+            }.presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showingExercisePicker) {
             NavigationStack {
@@ -2703,8 +2786,10 @@ struct SharedWorkoutActionPanel: View {
                         .buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
                     Button(tr("Decline", "Avslå")) { Task { await respond(action, status: "declined") } }.buttonStyle(.bordered)
                 }.disabled(working)
-            } else if !resultsOnly && (action.status == "pending" || action.isOrder) {
-                Button(action.status == "accepted" ? tr("Return to free training", "Gå tilbake til fri gjennomføring")
+            } else if !resultsOnly && (action.status == "pending" || action.isOrder || action.isClock) {
+                Button(action.status == "accepted" ?
+                       (action.isClock ? tr("Close shared clock", "Avslutt felles klokke") :
+                        tr("Return to free training", "Gå tilbake til fri gjennomføring"))
                        : tr("Withdraw request", "Trekk forespørsel"), role: .cancel) {
                     Task { await respond(action, status: "cancelled") }
                 }.buttonStyle(.bordered).disabled(working)
@@ -2755,6 +2840,7 @@ struct SharedWorkoutActionPanel: View {
                 return
             }
         }
+        if action.isClock && status == "cancelled" { locallyStoppedClocks.insert(action.id) }
         if action.isOrder && status == "cancelled", let workout = ownWorkout {
             strength.leaveSharedExecutionOrder(actionID: action.id, workoutID: workout.id)
         }

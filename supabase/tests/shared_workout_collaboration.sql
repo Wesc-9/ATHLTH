@@ -100,6 +100,24 @@ do $test$ begin
  if (select count(*) from public.shared_workout_mini_scores)<>2 then raise exception 'Results did not reveal after both submissions'; end if;
  if not exists(select 1 from public.workout_social_reactions where target_user_id=auth.uid()) then raise exception 'Received reaction missing'; end if;
 end $test$;
+insert into public.shared_workout_actions(id,source_id,session_id,sender_id,recipient_id,kind,payload)
+values('31710000-0000-0000-0000-000000000051','31710000-0000-0000-0000-000000000011','31710000-0000-0000-0000-000000000011',
+ auth.uid(),'31710000-0000-0000-0000-000000000002','clock','{"title":"Round","duration":60}');
+do $clock$ begin
+ begin
+ update public.shared_workout_actions set status='accepted' where id='31710000-0000-0000-0000-000000000051';
+ raise exception 'TEST FAILED: sender accepted own clock';
+ exception when insufficient_privilege then null; end;
+end $clock$;
+set local request.jwt.claim.sub='31710000-0000-0000-0000-000000000002';
+update public.shared_workout_actions set status='accepted' where id='31710000-0000-0000-0000-000000000051';
+do $clock$ begin
+ if not exists(select 1 from public.shared_workout_actions
+ where id='31710000-0000-0000-0000-000000000051' and responded_at is not null and status='accepted')
+ then raise exception 'Clock has no authoritative timestamp'; end if;
+end $clock$;
+update public.shared_workout_actions set status='cancelled' where id='31710000-0000-0000-0000-000000000051';
+set local request.jwt.claim.sub='31710000-0000-0000-0000-000000000001';
 insert into public.social_workout_messages(session_id,sender_id,sender_display_name,body)
 values('31710000-0000-0000-0000-000000000011',auth.uid(),'Owner','Test message');
 set local request.jwt.claim.sub='31710000-0000-0000-0000-000000000002';
