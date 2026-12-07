@@ -1,6 +1,6 @@
 # ATHLTH Coach — evidence governance
 
-Runtime registry: `ATHLTHUniversalCoachPolicy.evidenceSources` in `ATHLTH/Planning/AIProgramService.swift`. Version 2026.12.v9, reviewed 2026-12-05. The app uses reviewed principles, not raw literature or remote instructions.
+Runtime registry: `ATHLTHUniversalCoachPolicy.evidenceSources` in `ATHLTH/Planning/AIProgramService.swift`. Version 2026.12.v10, reviewed 2026-12-07. The app uses reviewed principles, not raw literature or remote instructions.
 
 ## Reviewed starting set
 - ACSM position stand (2026), overview of 137 systematic reviews: https://doi.org/10.1249/MSS.0000000000003897 — strength/hypertrophy/power; healthy adults. Progressive goal-specific training, no mandatory failure.
@@ -34,3 +34,21 @@ A scheduled ChatGPT research watch may surface proposals; this is not a remote a
 ### Session-RPE (self-reported internal load)
 - Haddad et al. 2017, PMID 29163016 (https://pubmed.ncbi.nlm.nih.gov/29163016/) reviews validity and limitations across sports; Halson 2014 (https://doi.org/10.1007/s40279-014-0253-z) discusses session-RPE as session duration in minutes multiplied by perceived effort. These support monitoring, not an individualized injury-risk threshold.
 - Use only a separate voluntary whole-session 0–10 rating attached to a completed recording and its recorded duration. Keep planned RPE and actual set RIR separate. Account-scoped, device-local data. No upload, automatic treatment or plan changes. Show rated count alongside the partial sum; no zero imputation. The 24-hour input window is a product limit, not a validated recall interval; delayed retrospective ratings may be less reliable than standardized post-session collection. Future work: timely collection in all completion flows and independent validation of workload-driven adaptation.
+
+
+## v10 exercise selection and muscle emphasis (2026-12-07)
+
+Reviewed against ACSM 2026, the Kassiano exercise-variation review (PMID 35438660), and the Nunes exercise-order meta-analysis (PMID 32077380). The latter supports putting the lift for which strength is a priority earlier in a workout; it does not establish a universal hypertrophy order.
+
+Exercise-specific preference register (direct comparisons or systematic reviews; no universal ranking):
+- Seated leg curl vs prone: Maeo et al. (2021), DOI 10.1249/MSS.0000000000002523. Greater growth of biarticular hamstrings in the seated group; specific training protocol and small study.
+- Overhead vs neutral cable elbow extension: Maeo et al. (2023), PMID 35819335. Greater triceps growth in the overhead condition; not a blanket recommendation for people with shoulder limitations. Only the reviewed cable exercise identifier receives the direct-study bonus.
+- Knee extension vs leg press: 2026, PMID 41630124. Greater rectus femoris growth in knee extension, comparable overall quadriceps gains in this comparison. Complementary knee-extension and multi-joint work, not replacement of leg presses.
+- Gluteus maximus hypertrophy: 2025 systematic review, DOI 10.3389/fphys.2025.1542334; Plotkin et al. 2023, DOI 10.3389/fphys.2023.1279170. Multiple viable hip extension exercises, with different ancillary muscle emphasis.
+- Standing vs seated calf raise: 2023, PMID 38156065. Greater gastrocnemius growth with standing raises, similar soleus changes; neither variant is prohibited.
+
+Runtime: the shared policy uses stable catalog slugs, existing primary/secondary muscle and equipment metadata, difficulty, and existing exercise-use labels. Reviewed movement families distinguish, for example, knee flexion vs hip hinge, horizontal vs vertical pull, and lateral vs rear deltoid work. Unknown and private exercises remain eligible through the existing metadata/fallback; no invented source citation or efficacy rating. The six-point hypertrophy preference and other scores are editorial heuristics, not effect sizes or proof of superiority. The model may rank eligible choices within deterministic tiers; no browsing or medical judgment.
+
+Plan/single-workout generator, chat/Quick Train workout factory and dedicated strength suggestion planner reuse these selection helpers. The full plan considers comparable weekly primary-muscle sets as a bounded overlap penalty, not an individualized volume target or recovery prediction. Traditional strength preparation is added only when the actual executable estimate leaves room; no reduction in prescribed set rest to force a warmup. Source-specific rationale is shown when applicable to a hypertrophy proposal. Study registry and catalog mappings require normal release review; never deploy discoveries automatically.
+
+Remaining: review all licensed/native exercise records for muscle and movement metadata individually, improve regional and secondary-muscle dose validation, independently review with a qualified exercise professional, and verify the new rules with iPhone/iPad and executable timeline tests. Current review is based on accessible published articles/abstracts and catalog names, not an exhaustive independent systematic review. All numeric ranking weights are provisional product heuristics.
