@@ -113,10 +113,14 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     Button {
                         let text = routeRequest.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !text.isEmpty else { return }
-                        brief = ATHLTHCoachRouteIntent.initialBrief(from: text)
-                        paceText = ""
-                        startScope = brief.startMode == .nearby ? .nearby : .current
-                        selectedPlanTitle = nil
+                        let previous = brief
+                        let updated = ATHLTHCoachRouteIntent.initialBrief(from: text, preserving: previous)
+                        brief = updated
+                        if updated.activity != previous.activity { paceText = "" }
+                        if updated.startMode != previous.startMode {
+                            startScope = updated.startMode == .nearby ? .nearby : .current
+                        }
+                        if updated.distanceKilometers != previous.distanceKilometers || updated.durationMinutes != previous.durationMinutes || updated.activity != previous.activity { selectedPlanTitle = nil }
                         requestMessage = tr("Review the interpreted settings before generating.", "Kontroller innstillingene før Coach lager ruteforslag.")
                     } label: {
                         Label(tr("Interpret request", "Bruk ønskene mine"), systemImage: "sparkles")
@@ -553,6 +557,15 @@ struct ATHLTHCoachRouteGeneratorView: View {
             Button("Mer sti og mindre asfalt") { brief.surface = .path }.buttonStyle(.borderless)
             Button("Roligere omgivelser") { brief.setting = .quietNature; brief.avoidBusyRoads = true }.buttonStyle(.borderless)
             Button("Mindre stigning") { brief.elevation = .flat }.buttonStyle(.borderless)
+            TextField("Beskriv ønsket endring", text: $routeRequest, axis: .vertical)
+                .lineLimit(1...3)
+            Button("Bruk endringen") {
+                let previous = brief
+                brief = ATHLTHCoachRouteIntent.initialBrief(from: routeRequest, preserving: previous)
+                if brief.startMode != previous.startMode { startScope = brief.startMode == .nearby ? .nearby : .current }
+                if brief.activity != previous.activity { paceText = "" }
+                routeRequest = ""
+            }.buttonStyle(.borderless).disabled(routeRequest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             if !completedRouteIDs.isEmpty && !preferNewRoutes {
                 Button("Finn en ny rute") { preferNewRoutes = true }.buttonStyle(.borderless)
             }
@@ -736,7 +749,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
             defer { isGenerating = false }
             do {
                 var availableTrails = publicTrails
-                if selectedBrief.prefersNatureRoute || selectedBrief.hikePreference != nil || !selectedBrief.surroundings.isEmpty {
+                if selectedBrief.prefersNatureRoute || selectedBrief.hikePreference != nil || !selectedBrief.surroundings.isEmpty || newRoutes {
                     if selectedScope == .map, let region = initialSearchRegion {
                         await coachTrailDiscovery.refresh(in: region)
                     } else {
@@ -764,7 +777,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             RouteCoordinate(latitude: $0.element.latitude, longitude: $0.element.longitude, altitude: nil, sequence: $0.offset)
                         }, distanceKilometers: item.distanceMeters / 1000, elevationGainMeters: nil,
                         importedFilename: nil, createdAt: Date())
-                    let raw = ATHLTHRouteDetailsPolicy.kartverketSurfaceRaw(for: route, candidates: availableTrails)
+                    let raw = item.sourceTrail?.source == "kartverket_turrutebasen" ? item.sourceTrail?.surfaceSummary : ATHLTHRouteDetailsPolicy.kartverketSurfaceRaw(for: route, candidates: availableTrails)
                     let categories = Set(ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(raw).keys)
                     labels[item.id] = ATHLTHRouteDetailsPolicy.kartverketSurfaceLabel(raw)
                     if checkTerrain, let heights = await ATHLTHRouteTerrainElevation.load(route),
@@ -782,7 +795,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 results.sort { rank($0) < rank($1) }
                 // Apple Intelligence can choose among similarly scored real candidates.
                 // It gets only anonymous route facts, not coordinates or profile data.
-                if let best = results.first {
+                if !newRoutes, let best = results.first {
                     let shortlist = results.filter { rank($0) <= rank(best) + 0.08 }
                     if shortlist.count > 1 {
                         let options = shortlist.map { item in
