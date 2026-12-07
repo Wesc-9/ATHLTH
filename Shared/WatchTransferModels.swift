@@ -2919,6 +2919,34 @@ struct WatchSharedReactionNotice: Codable, Hashable {
     }
 }
 
+/// A leased presentation of an agreed shared timer. It must never be
+/// interpreted as a command to advance, pause or finish the recording.
+struct WatchSharedClockNotice: Codable, Hashable {
+    let ownerID: UUID
+    let workoutID: UUID
+    let startedAt: Date
+    let sentAt: Date
+    let clockID: UUID?
+    let startAt: Date?
+    let endAt: Date?
+    let title: String?
+
+    func matches(owner: UUID?, workout: UUID?, start: Date?, now: Date = Date()) -> Bool {
+        guard owner == ownerID, workout == workoutID, let start,
+              abs(start.timeIntervalSince(startedAt)) < 5,
+              (-5...10).contains(now.timeIntervalSince(sentAt)) else { return false }
+        if clockID == nil { return startAt == nil && endAt == nil }
+        guard let startAt, let endAt, let title, !title.isEmpty, title.count <= 120,
+              (5...7200).contains(endAt.timeIntervalSince(startAt)),
+              startAt.timeIntervalSince(now) <= 20 else { return false }
+        return true
+    }
+    func visible(at now: Date) -> Bool {
+        clockID != nil && startAt != nil && (endAt.map { now <= $0 } ?? false) &&
+        (-5...25).contains(now.timeIntervalSince(sentAt))
+    }
+}
+
 enum WatchWorkoutCommand: String, Codable, Hashable {
     case end
     case pause

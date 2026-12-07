@@ -21,6 +21,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
     @Published private(set) var state: WatchWorkoutState = .idle
     @Published private(set) var sharedReactionNotice: WatchSharedReactionNotice?
+    @Published private(set) var sharedClockNotice: WatchSharedClockNotice?
+    private var lastSharedClockNotice: WatchSharedClockNotice?
     private var lastSharedReactionNoticeID: UUID?
     private var lastSharedReactionNoticeAt: Date?
 
@@ -11124,6 +11126,15 @@ extension WatchWorkoutManager:
                   ) else { return }
 
             for payload in data {
+                if let clock = try? JSONDecoder().decode(WatchSharedClockNotice.self, from: payload) {
+                    if (self.state == .running || self.state == .paused),
+                       clock.matches(owner: self.workoutOwnerID, workout: self.universalWorkoutID, start: self.startedAt),
+                       self.lastSharedClockNotice.map({ $0.workoutID != clock.workoutID || $0.sentAt < clock.sentAt }) ?? true {
+                        self.lastSharedClockNotice = clock
+                        self.sharedClockNotice = clock.clockID == nil ? nil : clock
+                    }
+                    continue
+                }
                 if let notice = try? JSONDecoder().decode(WatchSharedReactionNotice.self, from: payload) {
                     if (self.state == .running || self.state == .paused),
                        notice.matches(owner: self.workoutOwnerID, workout: self.universalWorkoutID, start: self.startedAt),

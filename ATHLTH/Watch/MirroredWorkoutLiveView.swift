@@ -238,9 +238,10 @@ struct MirroredWorkoutLiveView: View {
                             progressItems: snapshot.runningStageSummaries.flatMap { stages in
                                 snapshot.socialCompletedRunningStepIndices.map { indices in
                                     let done = Set(indices)
-                                    return stages.filter { $0.phase != "recovery" && $0.phase != "rest" }.map { stage in
+                                    return stages.map { stage in
                                         SocialWorkoutProgressItem(id: String(stage.index), title: stage.title,
-                                            completed: done.contains(stage.index), current: stage.index == snapshot.runningStepIndex && !done.contains(stage.index))
+                                            completed: done.contains(stage.index), current: stage.index == snapshot.runningStepIndex && !done.contains(stage.index),
+                                            phase: stage.phase)
                                     }
                                 }
                             }, heartRateBPM: ATHLTHCoachSensorFreshness.validDisplayHeartRate(

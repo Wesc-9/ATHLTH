@@ -2504,10 +2504,10 @@ struct IPhoneWorkoutView: View {
                         },
                         progressItems: workout.structuredRunningWorkout.map { plan in
                             let done = Set((workout.recordedRunningSteps ?? []).map(\.index))
-                            return plan.steps.enumerated().compactMap { index, step in
-                                guard step.phase != "recovery" && step.phase != "rest" else { return nil }
-                                return SocialWorkoutProgressItem(id: String(index), title: step.title,
-                                    completed: done.contains(index), current: index == workout.structuredStepIndex && !done.contains(index))
+                            return plan.steps.enumerated().map { index, step in
+                                SocialWorkoutProgressItem(id: String(index), title: step.title,
+                                    completed: done.contains(index), current: index == workout.structuredStepIndex && !done.contains(index),
+                                    phase: step.phase)
                             }
                         },
                         heartRateBPM: recorder.freshWorkoutHeartRate(at: Date())

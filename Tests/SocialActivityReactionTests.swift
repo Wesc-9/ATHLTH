@@ -3,6 +3,22 @@ import XCTest
 @testable import ATHLTH
 
 final class SocialActivityReactionTests: XCTestCase {
+    func testSharedClockLeaseExpiresAndCannotCrossRecordingIdentity() {
+        let owner = UUID(), workout = UUID(), now = Date()
+        let started = now.addingTimeInterval(-120)
+        let clock = WatchSharedClockNotice(ownerID: owner, workoutID: workout,
+            startedAt: started, sentAt: now, clockID: UUID(),
+            startAt: now.addingTimeInterval(8), endAt: now.addingTimeInterval(68), title: "Round")
+        XCTAssertTrue(clock.matches(owner: owner, workout: workout, start: started, now: now))
+        XCTAssertFalse(clock.matches(owner: owner, workout: UUID(), start: started, now: now))
+        XCTAssertTrue(clock.visible(at: now.addingTimeInterval(20)))
+        XCTAssertFalse(clock.visible(at: now.addingTimeInterval(26)))
+        let cancelled = WatchSharedClockNotice(ownerID: owner, workoutID: workout,
+            startedAt: started, sentAt: now, clockID: nil, startAt: nil, endAt: nil, title: nil)
+        XCTAssertTrue(cancelled.matches(owner: owner, workout: workout, start: started, now: now))
+        XCTAssertFalse(cancelled.visible(at: now))
+    }
+
     func testWatchReactionNoticeIsBoundToFreshOriginalRecording() {
         let owner = UUID(), workout = UUID(), now = Date()
         let started = now.addingTimeInterval(-300)

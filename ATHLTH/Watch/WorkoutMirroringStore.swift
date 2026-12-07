@@ -363,6 +363,23 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
         }
     }
 
+    func sendSharedClockNotice(clockID: UUID?, startAt: Date?, endAt: Date?,
+                               title: String?, ownerID: UUID, participantStartedAt: Date) {
+        guard let mirroredSession, let snapshot, snapshot.accountOwnerID == ownerID,
+              let startedAt = snapshot.startedAt, let workoutID = snapshot.universalWorkoutID,
+              abs(startedAt.timeIntervalSince(participantStartedAt)) <= 90,
+              Date().timeIntervalSince(snapshot.capturedAt) <= 20,
+              snapshot.state == .running || snapshot.state == .paused else { return }
+        let notice = WatchSharedClockNotice(ownerID: ownerID, workoutID: workoutID,
+            startedAt: startedAt, sentAt: Date(), clockID: clockID, startAt: startAt,
+            endAt: endAt, title: title)
+        guard let data = try? JSONEncoder().encode(notice) else { return }
+        Task { @MainActor [weak self] in
+            guard let self, self.mirroredSession === mirroredSession else { return }
+            try? await mirroredSession.sendToRemoteWorkoutSession(data: data)
+        }
+    }
+
     // Best effort only. Never enqueue a reaction or present a connection error
     // for this optional UI effect.
     func sendSharedReactionNotice(emoji: String, ownerID: UUID, participantStartedAt: Date) {

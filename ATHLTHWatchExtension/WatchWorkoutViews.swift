@@ -260,8 +260,26 @@ struct WatchActiveWorkoutView: View {
             .ignoresSafeArea()
         )
         .safeAreaInset(edge: .top, spacing: 0) {
-            if !isLuminanceReduced, let sharedProgress {
-                WatchSharedWorkoutTrack(snapshot: sharedProgress)
+            VStack(spacing: 2) {
+                if !isLuminanceReduced, let sharedProgress {
+                    WatchSharedWorkoutTrack(snapshot: sharedProgress)
+                }
+                if !isLuminanceReduced, let clock = workoutManager.sharedClockNotice,
+                   clock.workoutID == workoutManager.activeWorkoutIdentity,
+                   workoutManager.state == .running || workoutManager.state == .paused {
+                    TimelineView(.periodic(from: .now, by: 1)) { tick in
+                        if clock.visible(at: tick.date), let start = clock.startAt, let end = clock.endAt {
+                            HStack(spacing: 4) {
+                                Image(systemName: "timer")
+                                Text(clock.title ?? "").lineLimit(1)
+                                Spacer(minLength: 2)
+                                Text(Duration.seconds(max(0, Int(ceil((tick.date < start ? start : end).timeIntervalSince(tick.date))))).formatted(.time(pattern: .minuteSecond)))
+                                    .monospacedDigit().fontWeight(.semibold)
+                            }.font(.caption2).foregroundStyle(WatchTheme.accentDeep)
+                                .padding(.horizontal, 6)
+                        }
+                    }
+                }
             }
         }
         .overlay(alignment: .topTrailing) {

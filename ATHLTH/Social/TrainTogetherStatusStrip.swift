@@ -29,6 +29,9 @@ struct TrainTogetherStatusStrip: View {
     @State private var showingCompanion = false
     @State private var showingCollaboration = false
     @State private var incomingCollaboration = 0
+    @State private var activeClock: SharedWorkoutAction?
+    @State private var clockFetchedAt: Date?
+    @State private var clockRefreshGeneration = 0
     @State private var showingChat = false
     @State private var sharedSourceID: UUID?
     @State private var chatLookupComplete = false
@@ -100,6 +103,26 @@ struct TrainTogetherStatusStrip: View {
                                     .background(ATHLTHTheme.accentDeep, in: Circle())
                             }
                     }.buttonStyle(.plain).accessibilityLabel(tr("Open chat", "Åpne chat"))
+                }
+                if let clock = activeClock, let accepted = clock.respondedAt,
+                   let duration = clock.payload.duration, (5...7200).contains(duration), let fetched = clockFetchedAt {
+                    TimelineView(.periodic(from: .now, by: 1)) { tick in
+                        let start = accepted.addingTimeInterval(8)
+                        let end = start.addingTimeInterval(Double(duration))
+                        if tick.date.timeIntervalSince(fetched) <= 25 && tick.date <= end {
+                            Button { showingCollaboration = true } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "timer").foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                                    Text(clock.payload.title).font(.caption.weight(.medium)).lineLimit(1)
+                                    Spacer()
+                                    Text(Duration.seconds(max(0, Int(ceil((tick.date < start ? start : end).timeIntervalSince(tick.date))))).formatted(.time(pattern: .minuteSecond)))
+                                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                                    if tick.date < start { Text(tr("Start in", "Start om")).font(.caption2) }
+                                }.padding(8)
+                                    .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 10))
+                            }.buttonStyle(.plain)
+                        }
+                    }
                 }
                 if let reactionNotice {
                     HStack(spacing: 8) {
@@ -177,6 +200,8 @@ struct TrainTogetherStatusStrip: View {
                 chatLookupComplete = false
                 sharedRoomWithdrawn = false
                 incomingCollaboration = 0
+                activeClock = nil
+                clockFetchedAt = nil
                 var collaborationCycle = 0
                 while !Task.isCancelled {
                     if scenePhase == .active {
@@ -287,11 +312,25 @@ struct TrainTogetherStatusStrip: View {
     }
 
     @MainActor private func refreshIncomingCollaboration(_ id: UUID) async {
+        clockRefreshGeneration += 1
+        let generation = clockRefreshGeneration
         guard let context = SharedWorkoutActionContext.current(social: social, sessionID: id),
               let actions = try? await SharedWorkoutActionAPI.load(context),
-              !Task.isCancelled, social.currentUserID == context.userID,
-              social.recordingWorkoutSessionID == id else { return }
+              !Task.isCancelled, generation == clockRefreshGeneration,
+              social.currentUserID == context.userID, social.recordingWorkoutSessionID == id else { return }
         incomingCollaboration = actions.filter { $0.recipientID == context.userID && $0.status == "pending" }.count
+        let previous = activeClock
+        activeClock = actions.first { $0.isClock && $0.status == "accepted" }
+        clockFetchedAt = Date()
+        if let athlete = participants.first(where: { $0.userID == context.userID }),
+           let startedAt = athlete.workoutStartedAt, athlete.workoutFinishedAt == nil,
+           previous != nil || activeClock != nil {
+            let start = activeClock?.respondedAt?.addingTimeInterval(8)
+            let duration = activeClock?.payload.duration
+            let end = start.flatMap { date in duration.map { date.addingTimeInterval(Double($0)) } }
+            mirroring.sendSharedClockNotice(clockID: activeClock?.id, startAt: start, endAt: end,
+                title: activeClock?.payload.title, ownerID: context.userID, participantStartedAt: startedAt)
+        }
     }
 
     private func statusText(
@@ -398,6 +437,7 @@ struct SocialWorkoutProgressItem: Codable, Hashable, Identifiable {
     let title: String
     let completed: Bool
     let current: Bool
+    var phase: String? = nil
 }
 
 struct SocialWorkoutLivePayload:
@@ -2133,7 +2173,8 @@ struct SharedWorkoutExerciseOverview: View {
                                 Label(tr("Last known", "Sist kjent"), systemImage: "clock")
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
-                            Text("\(items.filter(\.completed).count)/\(items.count)")
+                            let work = items.filter { $0.phase != "recovery" && $0.phase != "rest" }
+                            Text("\(work.filter(\.completed).count)/\(work.count)")
                                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
                         if let current = items.first(where: { $0.current }), !stale {
@@ -2142,14 +2183,15 @@ struct SharedWorkoutExerciseOverview: View {
                         }
                         ForEach(items) { item in
                             HStack(spacing: 8) {
+                                let pause = item.phase == "recovery" || item.phase == "rest"
                                 Image(systemName: item.completed ? "checkmark.circle.fill" :
-                                      item.current && !stale ? "play.circle.fill" : "circle")
+                                      item.current && !stale ? (pause ? "pause.circle.fill" : "play.circle.fill") : "circle")
                                     .foregroundStyle(item.completed || (item.current && !stale) ?
                                         ATHLTHTrainTogetherDesign.accent : Color.secondary)
                                 Text(item.title).font(.caption)
                                 Spacer()
                                 Text(item.completed ? tr("Completed", "Fullført") :
-                                     item.current && !stale ? tr("Current", "Pågår") : tr("Not completed", "Ikke fullført"))
+                                     item.current && !stale ? (pause ? tr("Recovery", "Pause") : tr("Current", "Pågår")) : tr("Not completed", "Ikke fullført"))
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                         }
