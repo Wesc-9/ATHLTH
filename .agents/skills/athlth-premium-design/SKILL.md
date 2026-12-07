@@ -13,8 +13,8 @@ Read the existing repository-pinned `../swiftui-pro/SKILL.md` and its design, ac
 
 External references (reviewed 2026-12-07):
 - SwiftUI Pro: https://github.com/twostraws/SwiftUI-Agent-Skill
-- Anthropic Frontend Design: https://github.com/anthropics/skills/tree/main/skills/frontend-design — use its design reasoning, not web code or web-first patterns.
-- SwiftUI Performance Audit: https://github.com/Dimillian/Skills — additional reference to evaluate before adopting; use repository-pinned SwiftUI Pro and existing performance tests in the meantime.
+- Anthropic Frontend Design: https://github.com/anthropics/skills/tree/main/skills/frontend-design — pinned locally in `../frontend-design/`; use its design reasoning, not web code or web-first patterns.
+- SwiftUI Performance Audit: https://github.com/Dimillian/Skills — pinned locally in `../swiftui-performance-audit/`; read its code-smells and profiling references during performance reviews.
 - Apple HIG: https://developer.apple.com/design/human-interface-guidelines/ — primary platform authority.
 
 Do not run remote install commands, add executable third-party skills to CI or include them in the shipped application. Inspect source and licensing before vendoring any external materials.
