@@ -1321,6 +1321,13 @@ struct SocialWorkoutSessionRecord: Identifiable, Codable, Hashable {
         }
     }
 
+    /// A scheduled start or an actual independent recording freezes the
+    /// recipe. Actual recording can exist without a coordinated countdown.
+    func hasEnteredWorkoutExecution(participantStarted: Bool = false) -> Bool {
+        coordinatedStartAt != nil || resolvedWorkoutPhase == .active ||
+            resolvedWorkoutPhase == .completed || participantStarted
+    }
+
     enum CodingKeys: String, CodingKey {
         case id
         case creatorID = "creator_id"

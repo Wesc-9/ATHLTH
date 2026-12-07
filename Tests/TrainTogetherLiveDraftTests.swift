@@ -4,6 +4,32 @@ import XCTest
 @testable import ATHLTH
 
 final class TrainTogetherLiveDraftTests: XCTestCase {
+    func testIndependentRecordingEntersExecutionWithoutCoordinatedStart() {
+        let now = Date()
+        var room = SocialWorkoutSessionRecord(id: UUID(), creatorID: UUID(), title: "Shared",
+            workoutKind: "running", status: .active, startedAt: now, createdAt: now, workoutPhase: .planned)
+        XCTAssertFalse(room.hasEnteredWorkoutExecution())
+        XCTAssertTrue(room.hasEnteredWorkoutExecution(participantStarted: true))
+        room.workoutPhase = .active
+        XCTAssertTrue(room.hasEnteredWorkoutExecution())
+        XCTAssertNil(room.coordinatedStartAt)
+        room.workoutPhase = .completed
+        XCTAssertTrue(room.hasEnteredWorkoutExecution())
+    }
+
+    func testClockReplacementRequiresAcceptedAndExpiredOriginalClock() {
+        let now = Date()
+        let action = SharedWorkoutAction(id: UUID(), sourceID: UUID(), sessionID: UUID(),
+            senderID: UUID(), recipientID: UUID(), kind: "clock", payload: .init(title: "Round", duration: 30),
+            status: "accepted", respondedAt: now)
+        XCTAssertFalse(action.clockCanBeReplaced(at: now.addingTimeInterval(38)))
+        XCTAssertTrue(action.clockCanBeReplaced(at: now.addingTimeInterval(41)))
+        let pending = SharedWorkoutAction(id: UUID(), sourceID: action.sourceID, sessionID: action.sessionID,
+            senderID: action.senderID, recipientID: action.recipientID, kind: "clock", payload: action.payload, status: "pending")
+        XCTAssertFalse(pending.clockCanBeReplaced(at: now.addingTimeInterval(100)))
+    }
+
+
     func testSharedCardioBoundaryNeverSkipsUnfinishedOrAutomaticStage() throws {
         let warm = WatchRunningWorkoutStep(id: UUID(), title: "Warmup", measure: .time,
             distanceMeters: nil, durationSeconds: 60, intensityText: nil, phase: "warmup")

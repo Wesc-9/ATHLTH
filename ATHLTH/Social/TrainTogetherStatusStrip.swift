@@ -2399,6 +2399,14 @@ struct SharedWorkoutAction: Codable, Equatable, Identifiable {
     }
     var isOrder: Bool { kind == "sync" || kind == "station" }
     var isClock: Bool { kind == "clock" }
+
+    // Include the eight-second agreed start and a grace period for the last
+    // in-flight boundary check. A new request still needs partner consent.
+    func clockCanBeReplaced(at now: Date) -> Bool {
+        guard isClock, status == "accepted", let accepted = respondedAt,
+              let duration = payload.duration, (5...7200).contains(duration) else { return false }
+        return now.timeIntervalSince(accepted) >= Double(duration + 11)
+    }
 }
 
 @MainActor
@@ -2496,6 +2504,7 @@ struct SharedWorkoutActionPanel: View {
     @State private var clockTitle = ""
     @State private var clockSeconds = 60
     @State private var showingClockEditor = false
+    @State private var replacingClockID: UUID?
     @State private var locallyStoppedClocks: Set<UUID> = []
     @State private var lastActionFetchAt: Date?
 
@@ -2712,6 +2721,26 @@ struct SharedWorkoutActionPanel: View {
                                             .monospacedDigit().foregroundStyle(ATHLTHTrainTogetherDesign.accent)
                                         ProgressView(value: min(1, max(0, 1 - Double(remaining) / Double(seconds))))
                                             .tint(ATHLTHTrainTogetherDesign.accent)
+                                        if action.clockCanBeReplaced(at: timeline.date) && bothRecording {
+                                            if let boundary = commonCardioBoundary {
+                                                Button {
+                                                    Task { await propose("clock", .init(
+                                                        title: tr("Start together", "Start sammen") + ": " + boundary.nextTitle,
+                                                        duration: 5, cardioBoundary: boundary), replacing: action.id) }
+                                                } label: {
+                                                    Label(tr("Start next interval together", "Start neste intervall sammen"), systemImage: "play.circle")
+                                                }.buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
+                                                    .disabled(working)
+                                            }
+                                            Button {
+                                                replacingClockID = action.id
+                                                clockTitle = isCardio ? tr("Interval", "Intervall") : tr("Round", "Runde")
+                                                clockSeconds = seconds
+                                                showingClockEditor = true
+                                            } label: {
+                                                Label(tr("New countdown", "Ny nedtelling"), systemImage: "timer")
+                                            }.buttonStyle(.bordered).disabled(working)
+                                        }
                                     } else {
                                         Label(tr("Clock connection interrupted", "Klokkeforbindelsen er brutt"), systemImage: "wifi.slash")
                                             .font(.caption).foregroundStyle(.secondary)
@@ -2736,6 +2765,7 @@ struct SharedWorkoutActionPanel: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Button {
+                            replacingClockID = nil
                             clockTitle = isCardio ? tr("Interval", "Intervall") : tr("Round", "Runde")
                             clockSeconds = 60
                             showingClockEditor = true
@@ -2819,7 +2849,7 @@ struct SharedWorkoutActionPanel: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(tr("Send", "Send")) {
                             Task {
-                                if await propose("clock", .init(title: clockTitle, duration: clockSeconds)) != nil {
+                                if await propose("clock", .init(title: clockTitle, duration: clockSeconds), replacing: replacingClockID) != nil {
                                     showingClockEditor = false
                                 }
                             }
@@ -2990,11 +3020,33 @@ struct SharedWorkoutActionPanel: View {
         }
     }
 
-    @discardableResult @MainActor private func propose(_ kind: String, _ payload: SharedWorkoutActionPayload) async -> SharedWorkoutAction? {
+    @discardableResult @MainActor private func propose(_ kind: String, _ payload: SharedWorkoutActionPayload,
+                                                       replacing previousClockID: UUID? = nil) async -> SharedWorkoutAction? {
         guard !working else { return nil }
         working = true
         defer { working = false }
         do {
+            if let previousClockID {
+                guard kind == "clock", bothRecording, let room = context.sessionID else { return nil }
+                let latest = try await SharedWorkoutActionAPI.load(context)
+                guard let previous = latest.first(where: { $0.id == previousClockID && $0.sessionID == room }),
+                      previous.clockCanBeReplaced(at: Date()),
+                      !latest.contains(where: { $0.id != previousClockID && $0.isClock && ["accepted","pending"].contains($0.status) }) else {
+                    await refresh()
+                    error = tr("The clock changed. Review the current request.", "Klokken er endret. Se den gjeldende forespørselen.")
+                    return nil
+                }
+                try await SharedWorkoutActionAPI.respond(context, action: previous, status: "cancelled")
+            }
+            if let boundary = payload.cardioBoundary, let id = context.sessionID {
+                await companion.refresh(sessionID: id, includeChat: false)
+                guard commonCardioBoundary == boundary else {
+                    await refresh()
+                    error = tr("The interval boundary changed.", "Intervallgrensen er endret.")
+                    return nil
+                }
+            }
+            guard !Task.isCancelled, social.currentUserID == context.userID else { return nil }
             let action = try await SharedWorkoutActionAPI.propose(context, kind: kind, payload: payload)
             error = nil
             await refresh()

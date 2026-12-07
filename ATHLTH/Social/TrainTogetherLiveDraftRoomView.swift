@@ -536,8 +536,9 @@ struct TrainTogetherLiveDraftRoomView: View {
               let draft = live.draft, draft.cancelledAt == nil,
               !live.isWithdrawn(sourceWorkoutID),
               draft.ownerID == session.profile.userID || draft.partnerID == session.profile.userID else { return false }
-        guard matchingSession?.coordinatedStartAt == nil,
-              matchingSession?.resolvedWorkoutPhase != .completed else { return false }
+        // The start room has a frozen copy of the approved recipe. Do not
+        // edit the draft behind it, even before its countdown is scheduled.
+        guard matchingSession == nil else { return false }
         return isOwner || draft.isCollaborative
     }
 
@@ -547,6 +548,14 @@ struct TrainTogetherLiveDraftRoomView: View {
                 $0.creatorID == live.draft?.ownerID && $0.resolvedWorkoutPhase != .cancelled
         }.max { $0.createdAt < $1.createdAt }
     }
+    private var hasEnteredWorkoutExecution: Bool {
+        guard let room = matchingSession else { return false }
+        let started = (social.activeWorkoutParticipants + social.workoutParticipants).contains {
+            $0.sessionID == room.id && $0.workoutStartedAt != nil
+        }
+        return room.hasEnteredWorkoutExecution(participantStarted: started)
+    }
+
     private var matchingInvite: SocialWorkoutInviteDisplay? {
         social.workoutInvites.first {
             $0.session.id == matchingSession?.id && $0.participant.userID == session.profile.userID
@@ -579,9 +588,10 @@ struct TrainTogetherLiveDraftRoomView: View {
 
     private var needsApprovalAction: Bool {
         guard let draft = live.draft, draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID),
-              matchingSession?.coordinatedStartAt == nil, matchingSession?.resolvedWorkoutPhase != .completed,
+              matchingSession?.resolvedWorkoutPhase != .completed,
               draft.ownerID == session.profile.userID || draft.partnerID == session.profile.userID else { return false }
         let mineApproved = isOwner ? draft.ownerApproved : draft.partnerApproved
+        if hasEnteredWorkoutExecution { return canJoinStartedWorkout && !mineApproved }
         return !mineApproved || (draft.proposedStart != nil && draft.proposedStartBy != session.profile.userID) ||
             (paceLoaded && !paceGate.permitsCoordinatedStart && (paceProposal?.needsResponse(from: session.profile.userID) == true || paceMode == "hidden"))
     }
@@ -683,7 +693,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                             )
                             .id("\(sourceWorkoutID.uuidString)-\(draft.meetingCheckInRevision)-\(session.profile.userID.uuidString)")
                         }
-                        if let active = matchingSession, active.coordinatedStartAt != nil || active.resolvedWorkoutPhase == .completed {
+                        if let active = matchingSession, hasEnteredWorkoutExecution {
                             liveOverview(draft, active: active)
                         } else {
                             ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
@@ -729,7 +739,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                 }
                             }
                         }
-                        if !openedFromReady && !canJoinStartedWorkout && matchingSession?.coordinatedStartAt == nil && matchingSession?.resolvedWorkoutPhase != .completed {
+                        if !openedFromReady && !canJoinStartedWorkout && !hasEnteredWorkoutExecution {
                         ATHLTHTrainTogetherSurface {
                             HStack {
                                 Text(tr("Overview", "Oversikt")).font(.headline)
@@ -800,14 +810,14 @@ struct TrainTogetherLiveDraftRoomView: View {
                         }
                     } else if selectedTab == .workout {
                         if canEdit { presenceStrip(draft) }
-                        if let active = matchingSession, active.coordinatedStartAt != nil {
+                        if let active = matchingSession, hasEnteredWorkoutExecution {
                             SharedWorkoutExerciseOverview(states: lobbyCompanion.liveStates.filter { $0.sessionID == active.id },
                                                           viewerID: session.profile.userID)
                         }
                         workoutContent(workout, draft: draft)
                     } else if selectedTab == .participants {
                         ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
-                        if let active = matchingSession, active.coordinatedStartAt != nil || active.resolvedWorkoutPhase == .completed {
+                        if let active = matchingSession, hasEnteredWorkoutExecution {
                             liveOverview(draft, active: active)
                         } else {
                             approvalCard(draft)
@@ -815,7 +825,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                     } else if selectedTab == .collaboration {
                         if partnerAccepted(draft), draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID) {
                             let active = matchingSession
-                            let recordingID = active?.coordinatedStartAt != nil ? active?.id : nil
+                            let recordingID = hasEnteredWorkoutExecution ? active?.id : nil
                             SharedWorkoutActionPanel(context: .init(sourceID: sourceWorkoutID, sessionID: recordingID,
                                 userID: session.profile.userID, partnerID: otherID(draft), partnerName: name(otherID(draft))),
                                 plannedCardio: workout.kind == .running || workout.kind == .walking,
@@ -832,7 +842,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                         historyCard
                     } else if selectedTab == .recap {
                         recapCard(draft)
-                        if let active = matchingSession, active.coordinatedStartAt != nil,
+                        if let active = matchingSession, hasEnteredWorkoutExecution,
                            partnerAccepted(draft), draft.cancelledAt == nil {
                             SharedWorkoutActionPanel(context: .init(sourceID: sourceWorkoutID, sessionID: active.id,
                                 userID: session.profile.userID, partnerID: otherID(draft), partnerName: name(otherID(draft))),
@@ -915,8 +925,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 if !openedFromReady, isOwner, live.draft != nil,
-                   matchingSession?.coordinatedStartAt == nil,
-                   matchingSession?.resolvedWorkoutPhase != .completed {
+                   !hasEnteredWorkoutExecution {
                     Button(tr("Cancel", "Avlys"), role: .destructive) {
                         confirmingLobbyCancellation = true
                     }
@@ -989,7 +998,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 if scenePhase == .active {
                     await updateRoomPresence(editor == nil ? "viewing" : "editing")
                     await refreshRoomData()
-                    if matchingSession?.coordinatedStartAt == nil || selectedTab == .recap {
+                    if !hasEnteredWorkoutExecution || selectedTab == .recap {
                         await refreshPace()
                     }
                 }
@@ -1229,7 +1238,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             proposal: paceProposal,
             userID: session.profile.userID,
             proposerName: paceProposal.map { name($0.proposerID) },
-            canEdit: paceLoaded && !paceSaving && matchingSession?.coordinatedStartAt == nil &&
+            canEdit: paceLoaded && !paceSaving && !hasEnteredWorkoutExecution &&
                 matchingSession?.resolvedWorkoutPhase != .completed &&
                 !(matchingSession?.resolvedWorkoutPhase == .cancelled),
             onRespond: { action in
@@ -1249,7 +1258,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     @discardableResult @MainActor
     private func submitPaceProposal(action: String, seconds: Double, expectedRevision: Int) async -> Bool {
         guard paceMode == "shared", paceLoaded, !paceSaving, live.draft != nil,
-              matchingSession?.coordinatedStartAt == nil,
+              !hasEnteredWorkoutExecution,
               matchingSession?.resolvedWorkoutPhase != .completed else { return false }
         paceSaving = true
         defer { paceSaving = false }
@@ -1279,7 +1288,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                         .font(.subheadline.weight(.medium))
                 }
             }
-            if matchingSession?.coordinatedStartAt == nil && matchingSession?.resolvedWorkoutPhase != .completed {
+            if !hasEnteredWorkoutExecution && matchingSession?.resolvedWorkoutPhase != .completed {
                 Menu {
                     Button(tr("Choose my own pace", "Sett eget måltempo")) {
                         let own = paceGoals.first { $0.userID == session.profile.userID }?.secondsPerKm
@@ -1319,7 +1328,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                         Image(systemName: "chevron.down").font(.caption)
                     }.font(.subheadline)
                 }
-                .disabled(paceSaving || matchingSession?.coordinatedStartAt != nil)
+                .disabled(paceSaving || hasEnteredWorkoutExecution)
                 if workout.trainTogetherIndoor != true {
                     let route = lobbyRoute(workout.routeID)
                     Toggle(isOn: Binding(
@@ -1336,7 +1345,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .disabled(paceSaving || matchingSession?.coordinatedStartAt != nil)
+                    .disabled(paceSaving || hasEnteredWorkoutExecution)
                 } else {
                     Text(tr("Ghost is available for outdoor runs.", "Ghost er tilgjengelig for utendørsløping."))
                         .font(.caption).foregroundStyle(.secondary)
@@ -1420,7 +1429,7 @@ struct TrainTogetherLiveDraftRoomView: View {
 
     @discardableResult @MainActor private func savePace(choice: String, seconds: Double?, ghostEnabled: Bool? = nil, visibility: String? = nil) async -> Bool {
         guard paceLoaded, !paceSaving, live.draft != nil,
-              matchingSession?.coordinatedStartAt == nil,
+              !hasEnteredWorkoutExecution,
               matchingSession?.resolvedWorkoutPhase != .completed else { return false }
         paceSaving = true
         defer { paceSaving = false }
@@ -1453,7 +1462,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             ? approvals : min(approvals, 1)
         let phase = ATHLTHLobbyPhase.resolve(
             total: 2, accepted: accepted, approved: effectiveApprovals,
-            ready: ready, started: current?.coordinatedStartAt != nil,
+            ready: ready, started: hasEnteredWorkoutExecution,
             training: people.contains(where: \.isTraining),
             completed: current?.resolvedWorkoutPhase == .completed || (people.count == 2 && people.allSatisfy { $0.workoutFinishedAt != nil }),
             cancelled: draft.cancelledAt != nil
@@ -2082,7 +2091,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         let me = session.profile.userID
         guard draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID),
               me == draft.ownerID || me == draft.partnerID,
-              matchingSession?.coordinatedStartAt == nil,
+              !hasEnteredWorkoutExecution,
               matchingSession?.resolvedWorkoutPhase != .completed,
               paceMode == "shared", paceLoaded, proposal.needsResponse(from: me) else { return false }
         if draft.proposedStart != nil {
@@ -2157,6 +2166,15 @@ struct TrainTogetherLiveDraftRoomView: View {
                 Label(paceGate.detail ?? tr("Checking pace choices…", "Kontrollerer tempovalg…"),
                       systemImage: "clock")
                     .font(.subheadline).foregroundStyle(.secondary)
+            } else if draft.bothApproved && hasEnteredWorkoutExecution {
+                Label(tr("Both have approved the workout.", "Begge har godkjent økten."), systemImage: "checkmark.seal.fill")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(accent)
+                if canJoinStartedWorkout {
+                    Button { Task { await openGuestLobby() } } label: {
+                        Label(tr("Join ongoing workout", "Bli med på pågående økt"), systemImage: "play.circle.fill")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }.buttonStyle(.borderedProminent).tint(accent).disabled(joiningGuestLobby)
+                }
             } else if draft.bothApproved {
                 Label(tr("Both have approved. Ready lobby can be opened.",
                          "Begge har godkjent. Klar-lobbyen kan åpnes."),
