@@ -95,7 +95,7 @@ enum ATHLTHUniversalCoachPolicy {
             case .demanding: ATHLTHLocalization.choose(english: "Demanding", norwegian: "Krevende")
             }
         }
-        var effortCeiling: Double? {
+        var effortCeiling: Int? {
             switch self { case .easy: 6; case .moderate: 7; case .automatic, .demanding: nil }
         }
         func endurance(_ selected: EndurancePreference, recovery: Bool) -> EndurancePreference {
@@ -2250,7 +2250,7 @@ final class AIProgramService {
         let minutes = min(180, max(5, request.sessionDurationMinutes))
         let minuteCeiling = ATHLTHUniversalCoachPolicy.sessionMinuteCeiling(minutes, flexible: composeSingleWorkout && singleWorkoutFlexibleDuration)
         let selectedEndurance = singleWorkoutIntensity.endurance(endurancePreference, recovery: request.extraRecovery)
-        let effortCeiling = request.extraRecovery ? 6.0 : singleWorkoutIntensity.effortCeiling
+        let effortCeiling = request.extraRecovery ? 6 : singleWorkoutIntensity.effortCeiling
         let focusKey = sessionFocus.resolvedFocus(focus).rawValue.lowercased()
         let isRunning = focusKey == "running"
         let isWalking = focusKey == "walking"
