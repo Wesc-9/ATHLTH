@@ -987,7 +987,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 english: "Add category", norwegian: "Legg til kategori"
             ), systemImage: "plus.circle.fill")
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(ATHLTHTheme.primaryText)
+            .foregroundStyle(ATHLTHTheme.onPremiumAccent)
             .padding(.horizontal, 13)
             .frame(minHeight: 44)
             .background(ATHLTHTheme.premiumGold, in: Capsule())
