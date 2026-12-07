@@ -20,10 +20,10 @@ struct ATHLTHInsightsReferenceDistributionCard: View {
                   color: ATHLTHInsightsStyle.accent),
             Slice(title: ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke"),
                   minutes: load.strengthMinutes,
-                  color: Color(red: 0.46, green: 0.42, blue: 0.37)),
+                  color: ATHLTHAppearance.current == .midnightNavy ? ATHLTHTheme.recoveryBlue : Color(red: 0.46, green: 0.42, blue: 0.37)),
             Slice(title: ATHLTHLocalization.choose(english: "Walking", norwegian: "Gå"),
                   minutes: load.walkingMinutes,
-                  color: Color(red: 0.80, green: 0.80, blue: 0.73)),
+                  color: ATHLTHAppearance.current == .midnightNavy ? ATHLTHTheme.planGoldRule : Color(red: 0.80, green: 0.80, blue: 0.73)),
             Slice(title: ATHLTHLocalization.choose(english: "Other", norwegian: "Annet"),
                   minutes: load.otherMinutes,
                   color: Color(red: 0.66, green: 0.72, blue: 0.73))
