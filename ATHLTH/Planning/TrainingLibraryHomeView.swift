@@ -858,6 +858,14 @@ final class LibraryFavoritesStore: ObservableObject {
     private var favoriteCounts: [LibraryFavoriteKind: Int] = [:]
     @Published private(set) var favorites: [LibraryFavoriteRecord] = []
 
+    /// Coach reads the same canonical, account-scoped favorites as the library.
+    /// Do not refresh or create another store just to rank an exercise.
+    func coachExerciseIDs(for userID: UUID) -> Set<UUID> {
+        guard activeUserID == userID else { return [] }
+        return ATHLTHUniversalCoachPolicy.favoriteExerciseIDs(
+            favorites.filter { $0.userID == userID && $0.itemType == .exercise }.map(\.itemID))
+    }
+
     private static func canonicalItemID(_ kind: LibraryFavoriteKind, _ itemID: String) -> String {
         guard kind == .exercise, let id = UUID(uuidString: itemID) else { return itemID }
         return ATHLTHExerciseReferenceResolver.canonicalReviewedID(id).uuidString

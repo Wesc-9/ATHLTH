@@ -290,4 +290,34 @@ final class ATHLTHCoachStrengthComparableHistoryTests: XCTestCase {
             )
         }
     }
+    func testNextTargetUsesTwoComparableSessionsAndNeverIncreasesWeight() {
+        var successful = workingSet()
+        successful.completedReps = 9
+        successful.rir = 2
+        let entry = exercise(sets: [successful, successful])
+        let first = workout(daysAgo: 7, exercises: [entry])
+        let second = workout(daysAgo: 2, exercises: [entry])
+        let history = [first, second]
+        let target = ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(
+            for: entry.exercise, history: history, sets: 2, reps: 8,
+            allowAdditionalRep: true, now: now)
+        XCTAssertEqual(target?.weightKg, 60)
+        XCTAssertEqual(target?.reps, 9)
+        XCTAssertEqual(target?.addedRep, true)
+        let unchanged = ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(
+            for: entry.exercise, history: history, sets: 2, reps: 8,
+            allowAdditionalRep: false, now: now)
+        XCTAssertEqual(unchanged?.reps, 8)
+        XCTAssertNil(ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(
+            for: entry.exercise, history: [first, first], sets: 2, reps: 8,
+            allowAdditionalRep: true, now: now))
+        var skipped = workingSet()
+        skipped.completedAt = nil
+        skipped.skippedAt = now
+        let latest = workout(daysAgo: 1, exercises: [exercise(sets: [skipped, skipped])])
+        XCTAssertNil(ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(
+            for: entry.exercise, history: history + [latest], sets: 2, reps: 8,
+            allowAdditionalRep: true, now: now))
+    }
+
 }

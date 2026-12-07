@@ -265,8 +265,7 @@ struct StrengthAIExercisePlannerView: View {
     }
 
     private var coachFavoriteIDs: Set<UUID> {
-        ATHLTHUniversalCoachPolicy.favoriteExerciseIDs(
-            coachFavorites.favorites.filter { $0.itemType == .exercise }.map(\.itemID))
+        coachFavorites.coachExerciseIDs(for: session.profile.userID)
     }
 
     private var coachStrengthIntent: ATHLTHUniversalCoachPolicy.StrengthIntent {

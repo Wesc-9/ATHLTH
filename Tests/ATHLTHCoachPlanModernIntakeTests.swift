@@ -255,4 +255,18 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertEqual(intake.focus, .chest)
     }
 
+    func testFavoritePreferenceUsesOnlyValidExerciseIDs() {
+        let first = UUID()
+        let second = UUID()
+        let favorites = ATHLTHUniversalCoachPolicy.favoriteExerciseIDs([first.uuidString, "not-an-id", first.uuidString])
+        XCTAssertEqual(favorites, [first])
+        XCTAssertGreaterThan(ATHLTHUniversalCoachPolicy.favoriteBonus(id: first, favorites: favorites), 0)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.favoriteBonus(id: second, favorites: favorites), 0)
+    }
+
+    func testCardioChatPreservesExplicitWorkoutPurpose() {
+        XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en løpeøkt med intervaller").enduranceGoal, "intervals")
+        XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en rolig gåtur").enduranceGoal, "easy")
+    }
+
 }

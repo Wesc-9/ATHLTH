@@ -4402,8 +4402,7 @@ struct AIProgramBuilderView: View {
                     : nil,
                 outdoorSharePercent: isStandaloneCoachJourney && !isSingleWorkout
                     ? standaloneIntake.outdoorSharePercent : nil,
-                favoriteExerciseIDs: ATHLTHUniversalCoachPolicy.favoriteExerciseIDs(
-                    coachFavorites.favorites.filter { $0.itemType == .exercise }.map(\.itemID)),
+                favoriteExerciseIDs: coachFavorites.coachExerciseIDs(for: session.profile.userID),
                 strengthHistory: history)
             try Task.checkCancellation()
             guard session.signedIn, session.profile.userID == requestOwnerID else {

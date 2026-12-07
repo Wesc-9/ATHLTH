@@ -54,6 +54,8 @@ final class ATHLTHPlanWeekBalanceAdvisorTests: XCTestCase {
         let report = ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [workout])
         XCTAssertEqual(report.setsByMuscle["quads"], 9)
         XCTAssertNil(report.setsByMuscle["glutes"])
+        XCTAssertEqual(report.secondarySetsByMuscle["glutes"], 9)
+        XCTAssertNil(report.secondarySetsByMuscle["quads"])
         XCTAssertEqual(report.unclassifiedExercises, 0)
         let reduced = ATHLTHCoachAdaptationPolicy.reducedStrength(workout)
         XCTAssertNotNil(reduced)
