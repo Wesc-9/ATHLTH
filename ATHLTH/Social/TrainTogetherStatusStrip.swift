@@ -447,6 +447,45 @@ struct SocialWorkoutProgressItem: Codable, Hashable, Identifiable {
     var phase: String? = nil
 }
 
+/// Only a recipe boundary, never personal performance. Equal indices alone
+/// are insufficient when an athlete has edited their own interval recipe.
+struct SharedWorkoutCardioBoundary: Codable, Hashable {
+    let fromIndex: Int
+    let toIndex: Int
+    let stageCount: Int
+    let awaitingMain: Bool
+    let nextTitle: String
+    let nextPhase: String?
+    let nextMeasure: WatchRunningStepMeasure
+    let nextDuration: Double?
+    let nextDistance: Double?
+
+    static func ready(plan: WatchRunningWorkoutTransfer, index: Int, awaitingMain: Bool,
+                      elapsedInStep: Double) -> Self? {
+        guard plan.steps.indices.contains(index), elapsedInStep.isFinite, elapsedInStep >= 0,
+              plan.steps.count <= 150 else { return nil }
+        let current = plan.steps[index]
+        let nextIndex = awaitingMain ? index : index + 1
+        guard plan.steps.indices.contains(nextIndex) else { return nil }
+        if !awaitingMain {
+            guard current.phase != "cooldown", current.measure == .time,
+                  current.manuallyAdvance != true,
+                  let seconds = current.durationSeconds, seconds.isFinite, seconds > 0,
+                  elapsedInStep >= seconds,
+                  (current.phase == "warmup" ? plan.autoStartMainAfterWarmup != true : plan.autoAdvanceTimedSteps == false)
+            else { return nil }
+        }
+        let next = plan.steps[nextIndex]
+        guard next.isLiveExerciseTransition != true, next.isLiveExercisePause != true,
+              !next.title.isEmpty, next.title.count <= 120,
+              next.durationSeconds.map({ $0.isFinite && $0 > 0 }) ?? true,
+              next.distanceMeters.map({ $0.isFinite && $0 > 0 }) ?? true else { return nil }
+        return .init(fromIndex: index, toIndex: nextIndex, stageCount: plan.steps.count,
+                     awaitingMain: awaitingMain, nextTitle: next.title, nextPhase: next.phase,
+                     nextMeasure: next.measure, nextDuration: next.durationSeconds, nextDistance: next.distanceMeters)
+    }
+}
+
 struct SocialWorkoutLivePayload:
     Codable,
     Hashable
@@ -466,6 +505,7 @@ struct SocialWorkoutLivePayload:
     var exercises:
         [SocialWorkoutLiveExerciseSnapshot]?
     var heartRateBPM: Double? = nil
+    var readyCardioBoundary: SharedWorkoutCardioBoundary? = nil
 }
 
 struct SocialWorkoutLiveStateRecord:
@@ -826,7 +866,8 @@ final class SocialWorkoutCompanionStore:
             TimeInterval?,
         progress: SocialWorkoutProgress? = nil,
         progressItems: [SocialWorkoutProgressItem]? = nil,
-        heartRateBPM: Double? = nil
+        heartRateBPM: Double? = nil,
+        readyCardioBoundary: SharedWorkoutCardioBoundary? = nil
     ) async {
         guard client.auth.currentUser?.id == userID else { return }
         let pulseAllowed = await SharedWorkoutDetailConsentStore.canSharePulse(sessionID: sessionID, userID: userID)
@@ -877,7 +918,8 @@ final class SocialWorkoutCompanionStore:
                     paceSecondsPerKilometer:
                         paceSecondsPerKilometer,
                     exercises: nil,
-                    heartRateBPM: pulseAllowed ? Self.validPulse(heartRateBPM) : nil
+                    heartRateBPM: pulseAllowed ? Self.validPulse(heartRateBPM) : nil,
+                    readyCardioBoundary: readyCardioBoundary
                 )
         )
     }
@@ -2332,6 +2374,7 @@ struct SharedWorkoutActionPayload: Codable, Equatable {
     var target: Double? = nil
     var competitionOccurrenceID: UUID? = nil
     var competitionCardioBasis: String? = nil
+    var cardioBoundary: SharedWorkoutCardioBoundary? = nil
 }
 
 struct SharedWorkoutAction: Codable, Equatable, Identifiable {
@@ -2461,6 +2504,18 @@ struct SharedWorkoutActionPanel: View {
 
     private var currentClock: SharedWorkoutAction? {
         actions.first { $0.isClock && ["pending","accepted"].contains($0.status) }
+    }
+
+    private var commonCardioBoundary: SharedWorkoutCardioBoundary? {
+        guard let room = context.sessionID, social.recordingWorkoutSessionID == room,
+              bothRecording else { return nil }
+        let fresh = companion.liveStates.filter {
+            $0.sessionID == room && Date().timeIntervalSince($0.updatedAt) <= 12
+        }
+        guard let own = fresh.first(where: { $0.userID == context.userID })?.payload.readyCardioBoundary,
+              let peer = fresh.first(where: { $0.userID == context.partnerID })?.payload.readyCardioBoundary,
+              own == peer else { return nil }
+        return own
     }
 
     private var isCardio: Bool {
@@ -2661,6 +2716,20 @@ struct SharedWorkoutActionPanel: View {
                         }
                         actionRow(action)
                     } else {
+                        if let boundary = commonCardioBoundary {
+                            Button {
+                                Task { await propose("clock", .init(
+                                    title: tr("Start together", "Start sammen") + ": " + boundary.nextTitle,
+                                    duration: 5, cardioBoundary: boundary)) }
+                            } label: {
+                                Label(tr("Start next interval together", "Start neste intervall sammen"), systemImage: "play.circle")
+                                    .frame(maxWidth: .infinity, minHeight: 38)
+                            }.buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
+                                .disabled(!loaded || working)
+                            Text(tr("Both have finished the same manually controlled stage. Accept to start the next stage on the same countdown. If your stage or connection changes, continue manually.",
+                                    "Begge er ferdige med samme manuelt styrte del. Godta for å starte neste del på samme nedtelling. Hvis økten eller forbindelsen endres, fortsetter du manuelt."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         Button {
                             clockTitle = isCardio ? tr("Interval", "Intervall") : tr("Round", "Runde")
                             clockSeconds = 60
@@ -2862,6 +2931,10 @@ struct SharedWorkoutActionPanel: View {
                 Text(action.status == "accepted" ? tr("Accepted", "Godkjent") : tr("Pending", "Venter"))
                     .font(.caption).foregroundStyle(.secondary)
             }
+            if let boundary = action.payload.cardioBoundary, action.isClock {
+                Label(tr("Starts next stage: ", "Starter neste del: ") + boundary.nextTitle, systemImage: "play.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if action.kind == "competition", action.payload.competitionOccurrenceID != nil {
                 Text(tr("Scoring: all recorded working sets in the linked exercise, including earlier sets.",
                         "Poengberegning: alle registrerte arbeidssett i den tilknyttede øvelsen, også tidligere sett."))
@@ -2926,6 +2999,15 @@ struct SharedWorkoutActionPanel: View {
 
     @MainActor private func respond(_ action: SharedWorkoutAction, status: String) async {
         guard !working else { return }
+        if action.isClock && status == "accepted", let boundary = action.payload.cardioBoundary {
+            if let id = context.sessionID { await companion.refresh(sessionID: id, includeChat: false) }
+            guard !Task.isCancelled, social.currentUserID == context.userID,
+                  commonCardioBoundary == boundary else {
+                error = tr("The interval boundary changed. Ask again when both are ready.",
+                           "Intervallet er endret. Send en ny forespørsel når begge er klare.")
+                return
+            }
+        }
         if action.isOrder && status == "accepted" {
             guard let order = action.payload.order, let workout = ownWorkout,
                   StrengthWorkoutStore.validSharedExecutionOrder(order, exercises: workout.exercises),

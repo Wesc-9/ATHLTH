@@ -301,6 +301,15 @@ struct PhoneWorkout: Codable, Identifiable {
 // Keep the journal on the original PhoneWorkout. The plan marker and elapsed
 // offsets are already Codable and survive a checkpoint without a new timer.
 extension PhoneWorkout {
+    func sharedCardioBoundary(at now: Date = Date()) -> SharedWorkoutCardioBoundary? {
+        guard end == nil, resumedAt != nil, structuredWorkoutComplete != true,
+              !hasLiveExerciseTransitions, competitionCapture == nil,
+              let plan = structuredRunningWorkout, let index = structuredStepIndex else { return nil }
+        return SharedWorkoutCardioBoundary.ready(plan: plan, index: index,
+            awaitingMain: awaitingMainStart == true,
+            elapsedInStep: max(0, elapsed(at: now) - (structuredStepStartElapsedTime ?? 0)))
+    }
+
     var currentLiveExerciseTransition: WatchRunningWorkoutStep? {
         guard structuredWorkoutComplete != true, awaitingMainStart != true,
               let index = structuredStepIndex, let steps = structuredRunningWorkout?.steps,
@@ -3088,6 +3097,19 @@ final class IPhoneWorkoutStore:
         persistActiveCheckpoint(force: true)
         syncLiveActivity()
         return true
+    }
+
+    /// No remote command may skip an unfinished step or resume a paused
+    /// recorder. Use the existing journal transition only at a valid boundary.
+    @discardableResult
+    func advanceSharedCardioBoundary(workoutID: UUID, boundary: SharedWorkoutCardioBoundary,
+                                    startsAt: Date, now: Date = Date()) -> Bool {
+        guard !saving, !automaticPauseActive, recoveredWorkoutLastCheckpoint == nil,
+              (0...2).contains(now.timeIntervalSince(startsAt)),
+              let workout = active, workout.id == workoutID,
+              workout.sharedCardioBoundary(at: now) == boundary else { return false }
+        advanceStructuredStepManually()
+        return active?.sharedCardioBoundary(at: now) != boundary
     }
 
     func advanceStructuredStepManually() {

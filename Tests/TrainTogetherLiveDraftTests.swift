@@ -4,6 +4,27 @@ import XCTest
 @testable import ATHLTH
 
 final class TrainTogetherLiveDraftTests: XCTestCase {
+    func testSharedCardioBoundaryNeverSkipsUnfinishedOrAutomaticStage() throws {
+        let warm = WatchRunningWorkoutStep(id: UUID(), title: "Warmup", measure: .time,
+            distanceMeters: nil, durationSeconds: 60, intensityText: nil, phase: "warmup")
+        let work = WatchRunningWorkoutStep(id: UUID(), title: "Interval", measure: .time,
+            distanceMeters: nil, durationSeconds: 30, intensityText: nil, phase: "work")
+        let rest = WatchRunningWorkoutStep(id: UUID(), title: "Recovery", measure: .time,
+            distanceMeters: nil, durationSeconds: 30, intensityText: nil, phase: "recovery")
+        var plan = WatchRunningWorkoutTransfer(title: "Intervals", steps: [warm, work, rest])
+        XCTAssertNil(SharedWorkoutCardioBoundary.ready(plan: plan, index: 0, awaitingMain: false, elapsedInStep: 59))
+        let boundary = try XCTUnwrap(SharedWorkoutCardioBoundary.ready(plan: plan, index: 0, awaitingMain: false, elapsedInStep: 60))
+        XCTAssertEqual(boundary.toIndex, 1)
+        XCTAssertNil(SharedWorkoutCardioBoundary.ready(plan: plan, index: 1, awaitingMain: false, elapsedInStep: 31))
+        plan.autoAdvanceTimedSteps = false
+        XCTAssertEqual(SharedWorkoutCardioBoundary.ready(plan: plan, index: 1, awaitingMain: false, elapsedInStep: 31)?.toIndex, 2)
+        XCTAssertNil(SharedWorkoutCardioBoundary.ready(plan: plan, index: 2, awaitingMain: false, elapsedInStep: 90))
+        plan.steps[1].durationSeconds = 45
+        XCTAssertNotEqual(SharedWorkoutCardioBoundary.ready(plan: plan, index: 0, awaitingMain: false, elapsedInStep: 60), boundary)
+        plan.autoStartMainAfterWarmup = true
+        XCTAssertNil(SharedWorkoutCardioBoundary.ready(plan: plan, index: 0, awaitingMain: false, elapsedInStep: 60))
+    }
+
     func testLateJoinRequiresOpenIndependentWorkoutAndUnstartedParticipant() {
         func permits(independent: Bool = true, active: Bool = true, hostStarted: Bool = true,
                      cancelled: Bool = false, state: SocialWorkoutParticipantState = .accepted,

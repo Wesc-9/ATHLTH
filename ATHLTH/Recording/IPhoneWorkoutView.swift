@@ -2510,9 +2510,15 @@ struct IPhoneWorkoutView: View {
                                     phase: step.phase)
                             }
                         },
-                        heartRateBPM: recorder.freshWorkoutHeartRate(at: Date())
+                        heartRateBPM: recorder.freshWorkoutHeartRate(at: Date()),
+                        readyCardioBoundary: workout.sharedCardioBoundary()
                     )
 
+                if scenePhase == .active, let boundary = recorder.active?.sharedCardioBoundary(),
+                   let current = recorder.active, current.id == workout.id {
+                    await followAgreedCardioBoundary(boundary, workoutID: current.id,
+                        sessionID: sessionID, userID: userID)
+                }
                 try? await Task.sleep(
                     for: .seconds(3)
                 )
@@ -3661,6 +3667,34 @@ struct IPhoneWorkoutView: View {
 
 
     @MainActor
+    @MainActor private func followAgreedCardioBoundary(_ boundary: SharedWorkoutCardioBoundary,
+                                                      workoutID: UUID, sessionID: UUID, userID: UUID) async {
+        guard let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID),
+              context.userID == userID, recorder.recordingAccountID == userID,
+              let rows = try? await SharedWorkoutActionAPI.load(context),
+              let action = rows.first(where: { $0.isClock && $0.status == "accepted" && $0.payload.cardioBoundary == boundary }),
+              let accepted = action.respondedAt, !SharedWorkoutClockExit.contains(action.id, context: context)
+        else { return }
+        let start = accepted.addingTimeInterval(8)
+        let delay = start.timeIntervalSinceNow
+        guard (-2...9).contains(delay), !Task.isCancelled else { return }
+        // Revalidate the accepted immutable action shortly before its
+        // scheduled boundary. A slow or failed request must not jump a stage.
+        do {
+            if delay > 1 { try await Task.sleep(for: .milliseconds(Int((delay - 1) * 1000))) }
+            guard let latest = try? await SharedWorkoutActionAPI.load(context),
+                  latest.contains(where: { $0.id == action.id && $0.status == "accepted" &&
+                      $0.respondedAt == accepted && $0.payload.cardioBoundary == boundary }) else { return }
+            let remaining = start.timeIntervalSinceNow
+            if remaining > 0 { try await Task.sleep(for: .milliseconds(Int(ceil(remaining * 1000)))) }
+        } catch { return }
+        guard !Task.isCancelled, scenePhase == .active,
+              social.recordingWorkoutSessionID == sessionID, social.currentUserID == userID,
+              recorder.recordingAccountID == userID,
+              !SharedWorkoutClockExit.contains(action.id, context: context) else { return }
+        _ = recorder.advanceSharedCardioBoundary(workoutID: workoutID, boundary: boundary, startsAt: start)
+    }
+
     private func publishLivePointIfNeeded() async {
         guard let workout = recorder.active,
               workout.resumedAt != nil,
