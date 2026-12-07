@@ -126,6 +126,40 @@ final class ATHLTHCoachRouteDistancePolicyTests: XCTestCase {
         XCTAssertFalse(ATHLTHCoachRouteGenerator.matchesRequestedDistance(actualMeters: 0, brief: brief))
     }
 
+    @MainActor
+    func testNearbyQuietTrailDoesNotFallBackToArbitraryRoads() async {
+        var brief = ATHLTHCoachRouteBrief()
+        brief.startMode = .nearby
+        brief.surface = .path
+        brief.setting = .quietNature
+        let location = CLLocation(coordinate: CLLocationCoordinate2D(latitude: 63.43, longitude: 10.39),
+                                  altitude: 0, horizontalAccuracy: 10, verticalAccuracy: 10, timestamp: Date())
+        XCTAssertTrue(brief.prefersNatureRoute)
+        do {
+            _ = try await ATHLTHCoachRouteGenerator.generate(brief: brief, location: location, publicTrails: [])
+            XCTFail("Missing trail evidence must not produce an unrelated road route")
+        } catch ATHLTHCoachRouteGenerator.GeneratorError.noNatureMatch {
+            // Expected: do not invoke MapKit's arbitrary waypoint fallback.
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    @MainActor
+    func testNaturePreferenceIncludesPathMountainAndQuietSetting() {
+        var brief = ATHLTHCoachRouteBrief()
+        XCTAssertFalse(brief.prefersNatureRoute)
+        brief.surface = .path
+        XCTAssertTrue(brief.prefersNatureRoute)
+        brief.surface = .mountain
+        XCTAssertTrue(brief.prefersNatureRoute)
+        brief.surface = .mixed
+        brief.setting = .quietNature
+        XCTAssertTrue(brief.prefersNatureRoute)
+        brief.setting = .central
+        XCTAssertFalse(brief.prefersNatureRoute)
+    }
+
     func testOptionalPaceParsing() {
         XCTAssertNil(ATHLTHCoachRouteBrief.parsePace(""))
         XCTAssertEqual(ATHLTHCoachRouteBrief.parsePace("5:30"), 5.5)
