@@ -48,6 +48,38 @@ final class ATHLTHAIProgramWorkoutStepsTests: XCTestCase {
     }
 
     @MainActor
+    func testIntensityRespectsRecoveryAndDoesNotOverrideExistingEnduranceFormat() {
+        typealias Intensity = ATHLTHUniversalCoachPolicy.SessionIntensity
+        XCTAssertEqual(Intensity.demanding.endurance(.automatic, recovery: true), .easy)
+        XCTAssertEqual(Intensity.demanding.endurance(.automatic, recovery: false), .intervals)
+        XCTAssertEqual(Intensity.demanding.endurance(.hills, recovery: false), .hills)
+        XCTAssertEqual(Intensity.moderate.endurance(.automatic, recovery: false), .steady)
+        XCTAssertEqual(Intensity.easy.effortCeiling, 6)
+        XCTAssertEqual(Intensity.moderate.effortCeiling, 7)
+        XCTAssertNil(Intensity.demanding.effortCeiling)
+    }
+
+    @MainActor
+    func testFlexibleDurationHasAnExplicitBound() {
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.sessionMinuteCeiling(30, flexible: false), 30)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.sessionMinuteCeiling(30, flexible: true), 33)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.sessionMinuteCeiling(90, flexible: true), 95)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.sessionMinuteCeiling(180, flexible: true), 180)
+    }
+
+    @MainActor
+    func testExercisePreferenceChangesRankingWithoutFabricatingHistory() {
+        typealias Policy = ATHLTHUniversalCoachPolicy
+        XCTAssertGreaterThan(
+            Policy.movementPreferenceBonus(favorite: true, familiar: false, preference: .favorites, variation: .automatic, historyAvailable: true),
+            Policy.movementPreferenceBonus(favorite: false, familiar: false, preference: .favorites, variation: .automatic, historyAvailable: true))
+        XCTAssertGreaterThan(
+            Policy.movementPreferenceBonus(favorite: false, familiar: true, preference: .balanced, variation: .progression, historyAvailable: true),
+            Policy.movementPreferenceBonus(favorite: false, familiar: true, preference: .balanced, variation: .varied, historyAvailable: true))
+        XCTAssertEqual(Policy.movementPreferenceBonus(favorite: false, familiar: true, preference: .novel, variation: .varied, historyAvailable: false), 0)
+    }
+
+    @MainActor
     func testExplicitWarmupFitsWithinTotalDurationAndDoesNotDuplicate() throws {
         let main = session(blocks: [step("Easy run", kind: "run", phase: "main", seconds: 600)]).makePlannedSession().resolvedWorkoutBlocks
         let prepared = try XCTUnwrap(ATHLTHUniversalCoachPolicy.explicitSingleWorkoutWarmup(main, kind: .running, maximumMinutes: 10))
