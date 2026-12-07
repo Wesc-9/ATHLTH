@@ -1,3 +1,11 @@
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-07 — 3.1.8)
+
+- Current active development: `release/v3.1.8` (build 158). User explicitly rejected 3.1.7 and requested a clean restart from 3.1.6. The sole source parent is `2577b37bd7b7e7b0c9cd2fb8f5b0d13e2401c106`, the exact 3.1.6 application snapshot. Do not merge, cherry-pick, or automatically reapply 3.1.7 changes.
+- Preserve `release/v3.1.6` and `release/v3.1.7` unchanged as historical references. All new work belongs exclusively to 3.1.8.
+- No TestFlight upload without fresh explicit user authorization. Do not inherit prior one-time exceptions. Keep all six exact-commit CI gates, release archive and signing validation, account isolation and the universal workout engine with single recording ownership. Branch creation must not initiate a TestFlight upload.
+
+---
+
 # ACTIVE ATHLTH DEVELOPMENT (2026-12-06 — 3.1.6)
 
 - Current active development: `release/v3.1.6` (build 156). All new code, tests, fixes and workflows belong exclusively here. This section supersedes historical active-version guidance below.

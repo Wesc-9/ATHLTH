@@ -18,7 +18,7 @@ on:
         options: [Release, Debug]
         default: Release
   push:
-    branches: [release/v3.0.9, release/v3.1.2, release/v3.1.3, release/v3.1.4, release/v3.1.5, release/v3.1.6]
+    branches: [release/v3.0.9, release/v3.1.2, release/v3.1.3, release/v3.1.4, release/v3.1.5, release/v3.1.6, release/v3.1.8]
     paths:
       - UITests/**
       - Tests/**
@@ -49,7 +49,7 @@ on:
 concurrency:
   # Internal release acceptance and explicitly requested profiling must
   # not cancel each other. Other release branches retain their policy.
-  group: athlth-home-scroll-${{ github.ref }}${{ (github.ref == 'refs/heads/release/v3.1.4' || github.ref == 'refs/heads/release/v3.1.5' || github.ref == 'refs/heads/release/v3.1.6') && github.event_name == 'workflow_dispatch' && '-manual' || '' }}
+  group: athlth-home-scroll-${{ github.ref }}${{ (github.ref == 'refs/heads/release/v3.1.4' || github.ref == 'refs/heads/release/v3.1.5' || github.ref == 'refs/heads/release/v3.1.6' || github.ref == 'refs/heads/release/v3.1.8') && github.event_name == 'workflow_dispatch' && '-manual' || '' }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -111,7 +111,7 @@ jobs:
           # 3.1.4 is exported internal-only. Automatic acceptance retains
           # the full Release XCTest baseline, metrics and ProMotion checks.
           # Explicit manual traces still fail on capture/workload errors.
-          INSTRUMENTS_PROFILE: ${{ inputs.instruments_profile || ((github.ref == 'refs/heads/release/v3.1.4' || github.ref == 'refs/heads/release/v3.1.5' || github.ref == 'refs/heads/release/v3.1.6') && 'none' || 'time-profiler') }}
+          INSTRUMENTS_PROFILE: ${{ inputs.instruments_profile || ((github.ref == 'refs/heads/release/v3.1.4' || github.ref == 'refs/heads/release/v3.1.5' || github.ref == 'refs/heads/release/v3.1.6' || github.ref == 'refs/heads/release/v3.1.8') && 'none' || 'time-profiler') }}
           BUILD_CONFIGURATION: ${{ inputs.build_configuration || 'Release' }}
           INSTRUMENTS_AREA: ${{ inputs.instruments_area || 'home' }}
         shell: bash
@@ -327,7 +327,7 @@ jobs:
           name: performance-report-${{ matrix.device }}
           path: ${{ runner.temp }}/ATHLTHPerformanceReport
       - uses: actions/upload-artifact@v4
-        if: always() && ((github.event_name == 'push' && github.ref != 'refs/heads/release/v3.1.4' && github.ref != 'refs/heads/release/v3.1.5' && github.ref != 'refs/heads/release/v3.1.6') || (github.event_name == 'workflow_dispatch' && inputs.instruments_profile != 'none'))
+        if: always() && ((github.event_name == 'push' && github.ref != 'refs/heads/release/v3.1.4' && github.ref != 'refs/heads/release/v3.1.5' && github.ref != 'refs/heads/release/v3.1.6' && github.ref != 'refs/heads/release/v3.1.8') || (github.event_name == 'workflow_dispatch' && inputs.instruments_profile != 'none'))
         with:
           name: instruments-${{ matrix.device }}-${{ inputs.instruments_profile || 'time-profiler' }}-${{ inputs.instruments_area || 'home' }}
           path: ${{ runner.temp }}/ATHLTHInstruments
