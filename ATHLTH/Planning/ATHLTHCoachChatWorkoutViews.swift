@@ -59,6 +59,15 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
             Picker(workoutText("Focus", "Fokus"), selection: binding(\.focus)) {
                 ForEach(ATHLTHCoachChatWorkoutIntake.Focus.allCases, id: \.self) { Text($0.title).tag($0) }
             }
+            if intake.focus != .running && intake.focus != .walking {
+                Picker(workoutText("Goal", "Treningsmål"), selection: Binding(
+                    get: { intake.strengthGoal ?? "general" },
+                    set: { goal in var updated = intake; updated.strengthGoal = goal == "general" ? nil : goal; onChange(updated) })) {
+                    Text(workoutText("Balanced strength", "Balansert styrke")).tag("general")
+                    Text(workoutText("Muscle growth", "Muskelvekst")).tag("hypertrophy")
+                    Text(workoutText("Maximal strength", "Maksimal styrke")).tag("maximal strength")
+                }
+            }
             if intake.focus == .fullBody {
                 Picker(workoutText("Method", "Treningsmetode"), selection: Binding(
                     get: { intake.method ?? .traditional },
