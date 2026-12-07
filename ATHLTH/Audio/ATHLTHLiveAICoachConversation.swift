@@ -37,9 +37,6 @@ final class ATHLTHLiveAICoachConversation: ObservableObject {
     private var senderTask: Task<Void, Never>?
     private var generation = UUID()
     private var ownsAudioSession = false
-    private var previousAudioCategory: AVAudioSession.Category?
-    private var previousAudioMode: AVAudioSession.Mode?
-    private var previousAudioOptions: AVAudioSession.CategoryOptions?
     private var interruptionObserver: NSObjectProtocol?
     private var routeChangeObserver: NSObjectProtocol?
 
@@ -302,10 +299,8 @@ final class ATHLTHLiveAICoachConversation: ObservableObject {
     }
 
     private func configureAudio() throws {
+        try ATHLTHSpokenAudioSession.beginExternalVoice()
         let session = AVAudioSession.sharedInstance()
-        let previousCategory = session.category
-        let previousMode = session.mode
-        let previousOptions = session.categoryOptions
         do {
             try session.setCategory(
                 .playAndRecord,
@@ -316,14 +311,9 @@ final class ATHLTHLiveAICoachConversation: ObservableObject {
         } catch {
             // Do not strand the existing Audio Coach/music audio category
             // if setting up the AI session fails partway through.
-            try? session.setCategory(
-                previousCategory, mode: previousMode, options: previousOptions
-            )
+            ATHLTHSpokenAudioSession.endExternalVoice()
             throw error
         }
-        previousAudioCategory = previousCategory
-        previousAudioMode = previousMode
-        previousAudioOptions = previousOptions
         ownsAudioSession = true
 
         let engine = AVAudioEngine()
@@ -541,19 +531,8 @@ final class ATHLTHLiveAICoachConversation: ObservableObject {
         audioEngine = nil
         if ownsAudioSession {
             ownsAudioSession = false
-            let session = AVAudioSession.sharedInstance()
-            try? session.setActive(
-                false, options: .notifyOthersOnDeactivation
-            )
-            if let category = previousAudioCategory,
-               let mode = previousAudioMode,
-               let options = previousAudioOptions {
-                try? session.setCategory(category, mode: mode, options: options)
-            }
+            ATHLTHSpokenAudioSession.endExternalVoice()
         }
-        previousAudioCategory = nil
-        previousAudioMode = nil
-        previousAudioOptions = nil
         lastTranscript = nil
         state = .idle
     }
