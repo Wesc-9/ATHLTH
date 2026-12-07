@@ -7410,8 +7410,8 @@ struct WorkoutTemplateBuilderView: View {
     private var editorWithPresentation: AnyView {
         AnyView(editorScrollContent
             .sheet(isPresented: $showingWorkoutReviewCoach) {
-                ATHLTHStudioWorkoutReviewCoach(source: blocks, kind: resolvedWorkoutKind, plannedDay: plannedDate, library: exerciseLibrary.allExercises) { original, revised in
-                    guard blocks == original, session.signedIn, collaborationWorkoutID == nil else { return false }
+                ATHLTHStudioWorkoutReviewCoach(source: blocks, kind: resolvedWorkoutKind, plannedDay: plannedDate, alternatives: compatibleAlternatives, replacement: compatibleReplacement) { original, revised in
+                    guard blocks == original, blocks.map(\.editorDragID) == original.map(\.editorDragID), session.signedIn, collaborationWorkoutID == nil else { return false }
                     let previous = blocks
                     blocks = revised
                     if let issue = onValidateSave?(workoutSnapshot()) {
@@ -8988,9 +8988,11 @@ struct WorkoutTemplateBuilderView: View {
                         openStudioStepEditor(blockID: member.editorDragID)
                     } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: member.isRestOrActiveRecovery ? "pause.circle" : "dumbbell")
-                                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                .frame(width: 24)
+                            if member.isRestOrActiveRecovery {
+                                Image(systemName: "pause.circle").foregroundStyle(ATHLTHTrainDesign.bronze).frame(width: 40)
+                            } else {
+                                blockArtwork(member, size: 40).accessibilityHidden(true)
+                            }
                             Text(member.isRestOrActiveRecovery && index == members.count - 1 &&
                                  (kind == .circuit || kind == .superset)
                                  ? tr("Rest between rounds", "Pause mellom rundene") : member.title)
@@ -9072,7 +9074,12 @@ struct WorkoutTemplateBuilderView: View {
     private func replaceCompatibleExercise(_ original: WorkoutTemplateBlock, with entry: ExerciseLibraryEntry) {
         guard let index = blocks.firstIndex(where: { $0.editorDragID == original.editorDragID }),
               compatibleAlternatives(for: blocks[index]).contains(where: { $0.id == entry.id }) else { return }
-        var replacement = blocks[index]
+        blocks[index] = compatibleReplacement(blocks[index], entry)
+        persistWorkoutDraft()
+    }
+
+    private func compatibleReplacement(_ block: WorkoutTemplateBlock, _ entry: ExerciseLibraryEntry) -> WorkoutTemplateBlock {
+        var replacement = block
         replacement.title = entry.canonicalName
         replacement.exerciseID = entry.id
         replacement.exerciseSlug = entry.sourceIdentifier
@@ -9083,8 +9090,7 @@ struct WorkoutTemplateBuilderView: View {
         replacement.targetMovementTempo = nil
         replacement.targetRepsInReserve = nil
         replacement.assessmentMethod = ATHLTHAssessmentMethod.normalized(entry.exercise.assessmentMethod, for: replacement)
-        blocks[index] = replacement
-        persistWorkoutDraft()
+        return replacement
     }
 
     private func removeBasicContent(
@@ -12757,7 +12763,8 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
     let source: [WorkoutTemplateBlock]
     let kind: WorkoutKind
     let plannedDay: Date?
-    let library: [ExerciseLibraryEntry]
+    let alternatives: (WorkoutTemplateBlock) -> [ExerciseLibraryEntry]
+    let replacement: (WorkoutTemplateBlock, ExerciseLibraryEntry) -> WorkoutTemplateBlock
     let onApply: ([WorkoutTemplateBlock], [WorkoutTemplateBlock]) -> Bool
     @State private var timeLimit = 45
     @State private var analyzed = false
@@ -12832,7 +12839,14 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
         if !shortRests.isEmpty {
             result.append(Proposal(title: "Pauser mellom sett", reason: "\(shortRests.count) øvelse(r) har under ett minutts pause. Vurder lengre pauser ved krevende arbeidssett; sirkeltrening og intervaller beholdes.", revised: nil))
         }
-        result.append(Proposal(title: "Alternative øvelser", reason: "Bruk Bytt øvelse i øvelsesmenyen for kompatible alternativer. Coach beholder sett og repetisjoner, men overfører ikke gammel vekt.", revised: nil))
+        // Evaluate alternatives only during the requested analysis, never while scrolling.
+        for index in source.indices where ordinaryStrength(source[index]) && source[index].resolvedPhase == .main {
+            guard let entry = alternatives(source[index]).first else { continue }
+            var revised = source
+            revised[index] = replacement(source[index], entry)
+            result.append(Proposal(title: "Alternativ: " + source[index].title, reason: "Forslag: " + entry.canonicalName + ". Samme utstyr, bevegelsesmønster og overlappende primærmuskler. Sett og repetisjoner beholdes; vekt må velges på nytt.", revised: revised))
+            break
+        }
         proposals = result; analyzed = true
     }
     var body: some View {
@@ -12869,6 +12883,11 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                 }
                 if let notice { Text(notice).foregroundStyle(.secondary) }
             }.navigationTitle("Forbedre økten").navigationBarTitleDisplayMode(.inline)
+                .onAppear {
+                    if !analyzed, let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: source) {
+                        timeLimit = min(180, max(5, Int(ceil(seconds / 300)) * 5))
+                    }
+                }
                 .onChange(of: timeLimit) { _, _ in analyzed = false; proposals = [] }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
         }
