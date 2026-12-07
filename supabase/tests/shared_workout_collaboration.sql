@@ -28,10 +28,22 @@ insert into public.shared_workout_detail_consents(source_id,user_id,share_detail
 values('31710000-0000-0000-0000-000000000011',auth.uid(),true);
 update public.social_workout_live_states set payload=jsonb_set(payload,'{exercises,0,sets,0,weightKilograms}','115')
 where user_id=auth.uid();
+-- Pulse must remain private even when weights are already shared.
+update public.social_workout_live_states set payload=payload||'{"heartRateBPM":142}'::jsonb where user_id=auth.uid();
+do $pulse$ begin
+ if public.shared_workout_pulse_allowed('31710000-0000-0000-0000-000000000011')
+ or exists(select 1 from public.social_workout_live_states where user_id=auth.uid() and payload?'heartRateBPM')
+ then raise exception 'Pulse leaked without separate consent'; end if;
+end $pulse$;
+select public.set_shared_workout_detail_preferences('31710000-0000-0000-0000-000000000011',null,true);
+update public.social_workout_live_states set payload=payload||'{"heartRateBPM":142}'::jsonb where user_id=auth.uid();
 set local request.jwt.claim.sub='31710000-0000-0000-0000-000000000002';
 do $test$ begin
  if (select payload#>>'{exercises,0,sets,0,weightKilograms}' from public.social_workout_live_states
  where user_id='31710000-0000-0000-0000-000000000001') is distinct from '115' then raise exception 'Opt-in details unavailable'; end if;
+ if (select payload->>'heartRateBPM' from public.social_workout_live_states
+ where user_id='31710000-0000-0000-0000-000000000001') is distinct from '142'
+ then raise exception 'Opt-in pulse unavailable'; end if;
  if exists(select 1 from public.shared_workout_detail_consents) then raise exception 'Read another consent'; end if;
 end $test$;
 insert into public.social_workout_live_states(session_id,user_id,display_name_snapshot,workout_kind,payload)
@@ -49,6 +61,12 @@ do $test$ begin
  exception when raise_exception then if SQLERRM like 'TEST FAILED:%' then raise; end if; end;
 end $test$;
 set local request.jwt.claim.sub='31710000-0000-0000-0000-000000000001';
+select public.set_shared_workout_detail_preferences('31710000-0000-0000-0000-000000000011',null,false);
+do $pulse$ begin
+ if not public.shared_workout_details_allowed('31710000-0000-0000-0000-000000000011')
+ or exists(select 1 from public.social_workout_live_states where user_id=auth.uid() and payload?'heartRateBPM')
+ then raise exception 'Pulse revocation did not preserve detail consent or scrub pulse'; end if;
+end $pulse$;
 update public.shared_workout_detail_consents set share_details=false where user_id=auth.uid();
 insert into public.shared_workout_actions(id,source_id,session_id,sender_id,recipient_id,kind,payload)
 values('31710000-0000-0000-0000-000000000041','31710000-0000-0000-0000-000000000011','31710000-0000-0000-0000-000000000011',

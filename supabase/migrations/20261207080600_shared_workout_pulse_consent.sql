@@ -36,6 +36,10 @@ begin
  where source_id=src and user_id=new.user_id;
  if not coalesce(allowed,false) then new.payload:=private.redact_shared_strength_details(new.payload); end if;
  if not coalesce(pulse_allowed,false)
+    or not exists(select 1 from public.social_workout_participants p
+       where p.session_id=new.session_id and p.user_id=new.user_id
+         and p.state in ('creator','accepted') and p.workout_started_at is not null
+         and p.workout_finished_at is null and p.launch_failed_at is null)
     or jsonb_typeof(new.payload->'heartRateBPM') is distinct from 'number'
  then new.payload:=new.payload-'heartRateBPM';
  elsif (new.payload->>'heartRateBPM')::numeric not between 25 and 250
