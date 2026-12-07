@@ -471,7 +471,7 @@ struct AIProgramBuilderView: View {
             !intake.injuries.isEmpty || intake.injuryStatus != nil ||
             !intake.injuryNotes.isEmpty || !intake.excludedMovements.isEmpty ||
             !coachFocusNotes.isEmpty || !selectedGoalIDs.isEmpty ||
-            confirmsCurrentWeeklySessions || planExtraRecovery || planUsesReadiness || planHasTargetDate || primaryPlanOutcome != nil ||
+            confirmsCurrentWeeklySessions || planExtraRecovery || (isSingleWorkout ? !planUsesReadiness : planUsesReadiness) || singleIntensity != .automatic || singleExercisePreference != .balanced || singleVariation != .automatic || singleFlexibleDuration || singleTrainingPlace != nil || !singleGymEquipment.isEmpty || planHasTargetDate || primaryPlanOutcome != nil ||
             !intake.targetExerciseName.isEmpty ||
             intake.targetLiftKilograms != nil || currentSessionsPerWeek > 0 ||
             coachDateEdited || preview != nil
@@ -1162,7 +1162,8 @@ struct AIProgramBuilderView: View {
         guard planUsesReadiness else { return "Av" }
         guard let date = singleWorkoutDate, Calendar.current.isDateInToday(date) else { return "Kun dagens økt" }
         guard let readiness = planFreshReadiness else { return "Ikke nok ferske data" }
-        return readiness.state == .recover || readiness.state == .takeItEasy ? "Roligere økt anbefales" : "Data tilgjengelig"
+        let score = readiness.score.map { "\($0)/100 · " } ?? ""
+        return score + (readiness.state == .recover || readiness.state == .takeItEasy ? "Ta det roligere" : "Data tilgjengelig")
     }
 
     private var singleReadinessExplanation: String {
@@ -4517,7 +4518,7 @@ struct AIProgramBuilderView: View {
                 library: exerciseLibrary.allExercises,
                 savedWorkouts: session.savedWorkoutTemplates,
                 focus: trainingFocus,
-                gymAvailable: gym == "yes" || gym.contains("gym") || gym.contains("treningssenter"),
+                gymAvailable: (gym == "yes" || gym.contains("gym") || gym.contains("treningssenter")) && !(isSingleWorkout && standaloneIntake.locations.contains(.gym) && !singleGymEquipment.isEmpty),
                 allowedEquipment: isSingleWorkout && standaloneIntake.locations.contains(.gym) ? singleGymEquipment.subtracting(standaloneIntake.unavailableEquipment) : homeEquipment,
                 sessionFocus: selectedFocus,
                 sessionGoal: sessionGoal,
