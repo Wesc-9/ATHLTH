@@ -2900,6 +2900,24 @@ struct WatchWorkoutMirrorCommand: Codable, Hashable {
     var universalWorkoutID: UUID? = nil
 }
 
+// Ephemeral social UI event; not a workout mutation or a queued transfer.
+struct WatchSharedReactionNotice: Codable, Hashable {
+    let id: UUID
+    let ownerID: UUID
+    let workoutID: UUID
+    let startedAt: Date
+    let sentAt: Date
+    let emoji: String
+
+    func matches(owner: UUID?, workout: UUID?, start: Date?, now: Date = Date()) -> Bool {
+        guard owner == ownerID, workout == workoutID, let start,
+              abs(start.timeIntervalSince(startedAt)) < 5,
+              now.timeIntervalSince(sentAt) >= -5, now.timeIntervalSince(sentAt) <= 10
+        else { return false }
+        return ["👍","🔥","💪","👏","😮","🏆"].contains(emoji)
+    }
+}
+
 enum WatchWorkoutCommand: String, Codable, Hashable {
     case end
     case pause

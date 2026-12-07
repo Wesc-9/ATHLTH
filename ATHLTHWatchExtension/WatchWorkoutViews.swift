@@ -264,6 +264,22 @@ struct WatchActiveWorkoutView: View {
                 WatchSharedWorkoutTrack(snapshot: sharedProgress)
             }
         }
+        .overlay(alignment: .topTrailing) {
+            if !isLuminanceReduced, let notice = workoutManager.sharedReactionNotice,
+               notice.workoutID == workoutManager.activeWorkoutIdentity,
+               workoutManager.state == .running || workoutManager.state == .paused {
+                Text(notice.emoji)
+                    .font(.title2)
+                    .padding(7)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Partner reaction", norwegian: "Reaksjon fra partner"))
+                    .allowsHitTesting(false)
+                    .task(id: notice.id) {
+                        do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                        workoutManager.dismissSharedReactionNotice(notice.id)
+                    }
+            }
+        }
         // Never expose the system's ambiguous X/back affordance while
         // HealthKit is recording. Finish is an explicit, confirmed action
         // on the metrics and controls pages instead.

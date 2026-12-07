@@ -21,7 +21,11 @@ struct SocialWorkoutProgress: Codable, Hashable {
 
 struct TrainTogetherStatusStrip: View {
     @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var mirroring: WorkoutMirroringStore
     @StateObject private var companion = SocialWorkoutCompanionStore()
+    @StateObject private var reactionNotifications = WorkoutSocialReactionStore()
+    @State private var reactionNotice: WorkoutSocialReaction?
+    @State private var lastNoticeAt: Date?
     @State private var showingCompanion = false
     @State private var showingCollaboration = false
     @State private var incomingCollaboration = 0
@@ -96,6 +100,18 @@ struct TrainTogetherStatusStrip: View {
                                     .background(ATHLTHTheme.accentDeep, in: Circle())
                             }
                     }.buttonStyle(.plain).accessibilityLabel(tr("Open chat", "Åpne chat"))
+                }
+                if let reactionNotice {
+                    HStack(spacing: 8) {
+                        Text(reactionNotice.emoji).font(.title3)
+                        Text(tr("Reaction from your training partner", "Reaksjon fra treningspartneren"))
+                            .font(.caption.weight(.medium))
+                        Spacer()
+                        Button { self.reactionNotice = nil } label: {
+                            Image(systemName: "xmark").font(.caption)
+                        }.buttonStyle(.plain).accessibilityLabel(tr("Dismiss", "Lukk"))
+                    }
+                    .padding(8).background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 10))
                 }
                 if let total = participants.compactMap({ progress($0)?.total }).max(), total > 0 {
                     GeometryReader { geometry in
@@ -193,6 +209,31 @@ struct TrainTogetherStatusStrip: View {
                 await SharedWorkoutRealtime.watch(kind: "actions-strip", contextID: context.sourceID, viewerID: context.userID) {
                     if scenePhase == .active { await refreshIncomingCollaboration(sessionID) }
                 }
+            }
+            .task(id: sessionID.uuidString + (social.currentUserID?.uuidString ?? "")) {
+                reactionNotice = nil
+                lastNoticeAt = nil
+                guard let user = social.currentUserID else { return }
+                // Poll this lightweight recipient-only view independently of
+                // the interactive reaction bar's private Realtime subscription.
+                await reactionNotifications.watchIncoming(contextID: sessionID, viewerID: user) { incoming in
+                    guard scenePhase == .active, social.currentUserID == user,
+                          social.recordingWorkoutSessionID == sessionID,
+                          SharedWorkoutReactionNotificationPreference.enabled(userID: user),
+                          let person = participants.first(where: { $0.userID == user }),
+                          let startedAt = person.workoutStartedAt, person.workoutFinishedAt == nil,
+                          lastNoticeAt.map({ Date().timeIntervalSince($0) >= 5 }) ?? true,
+                          let reaction = incoming.last else { return }
+                    reactionNotice = reaction
+                    lastNoticeAt = Date()
+                    mirroring.sendSharedReactionNotice(emoji: reaction.emoji, ownerID: user,
+                                                       participantStartedAt: startedAt)
+                }
+            }
+            .task(id: reactionNotice.map { $0.id + $0.emoji }) {
+                guard reactionNotice != nil else { return }
+                do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                reactionNotice = nil
             }
             .sheet(isPresented: $showingCollaboration) {
                 NavigationStack {
@@ -1922,11 +1963,18 @@ enum SharedWorkoutDetailConsentStore {
     }
 }
 
+enum SharedWorkoutReactionNotificationPreference {
+    static func key(_ userID: UUID) -> String { "sharedReactionNotifications." + userID.uuidString.lowercased() }
+    static func enabled(userID: UUID) -> Bool { UserDefaults.standard.bool(forKey: key(userID)) }
+    static func set(_ enabled: Bool, userID: UUID) { UserDefaults.standard.set(enabled, forKey: key(userID)) }
+}
+
 struct SharedWorkoutDetailConsentCard: View {
     let sourceID: UUID
     let userID: UUID
     @State private var enabled = false
     @State private var pulseEnabled = false
+    @State private var reactionNotificationsEnabled = false
     @State private var loaded = false
     @State private var saving = false
     @State private var error: String?
@@ -1957,10 +2005,25 @@ struct SharedWorkoutDetailConsentCard: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }.tint(ATHLTHTrainTogetherDesign.accent).disabled(!loaded || saving)
+            Toggle(isOn: Binding(get: { reactionNotificationsEnabled }, set: { value in
+                guard client.auth.currentUser?.id == userID else { return }
+                SharedWorkoutReactionNotificationPreference.set(value, userID: userID)
+                reactionNotificationsEnabled = value
+            })) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tr("Reaction notifications", "Reaksjonsvarsler")).font(.subheadline.weight(.medium))
+                    Text(tr("Show a brief emoji while training, with a discreet haptic on a connected Watch. Applies on this device.",
+                            "Vis en kort emoji under trening, med diskret vibrasjon på tilkoblet klokke. Gjelder denne enheten."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }.tint(ATHLTHTrainTogetherDesign.accent)
             if !loaded && error == nil { ProgressView().controlSize(.small) }
             if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
         }
-        .task(id: sourceID.uuidString + userID.uuidString) { await load() }
+        .task(id: sourceID.uuidString + userID.uuidString) {
+            reactionNotificationsEnabled = SharedWorkoutReactionNotificationPreference.enabled(userID: userID)
+            await load()
+        }
     }
 
     @MainActor private func load() async {
@@ -2852,6 +2915,31 @@ final class WorkoutSocialReactionStore: ObservableObject {
     private var activeKey: String?
     private var refreshGeneration = 0
     private var client: SupabaseClient { SupabaseEnvironment.client }
+
+    // Baseline the first successful read. Old reactions are not replayed
+    // on opening a workout or after re-enabling notifications.
+    func watchIncoming(contextID: UUID, viewerID: UUID,
+                       onIncoming: @escaping @MainActor ([WorkoutSocialReaction]) -> Void) async {
+        var previous: [String: String]?
+        while !Task.isCancelled, client.auth.currentUser?.id == viewerID {
+            if SharedWorkoutReactionNotificationPreference.enabled(userID: viewerID) {
+                do {
+                    let result: [WorkoutSocialReaction] = try await client.from("workout_social_reactions")
+                        .select().eq("scope", value: "shared").eq("context_id", value: contextID)
+                        .eq("target_user_id", value: viewerID).limit(1000).execute().value
+                    guard !Task.isCancelled, client.auth.currentUser?.id == viewerID else { return }
+                    let incoming = result.filter { $0.actorID != viewerID && Self.emojis.contains($0.emoji) }
+                    let current = Dictionary(incoming.map { ($0.id, $0.emoji) }, uniquingKeysWith: { _, new in new })
+                    if let previous {
+                        let changed = incoming.filter { previous[$0.id] != $0.emoji }
+                        if !changed.isEmpty { onIncoming(changed) }
+                    }
+                    previous = current
+                } catch { previous = nil }
+            } else { previous = nil }
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+        }
+    }
 
     func watch(scope: String, contextID: UUID, viewerID: UUID) async {
         let key = scope + contextID.uuidString + viewerID.uuidString

@@ -20,6 +20,13 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     @MainActor static let shared = WatchWorkoutManager()
 
     @Published private(set) var state: WatchWorkoutState = .idle
+    @Published private(set) var sharedReactionNotice: WatchSharedReactionNotice?
+    private var lastSharedReactionNoticeID: UUID?
+    private var lastSharedReactionNoticeAt: Date?
+
+    func dismissSharedReactionNotice(_ id: UUID) {
+        if sharedReactionNotice?.id == id { sharedReactionNotice = nil }
+    }
     @Published private(set) var kind: WatchWorkoutKind = .running
     @Published private(set) var companionWorkoutActivity:
         WatchWorkoutActivityState?
@@ -11117,6 +11124,18 @@ extension WatchWorkoutManager:
                   ) else { return }
 
             for payload in data {
+                if let notice = try? JSONDecoder().decode(WatchSharedReactionNotice.self, from: payload) {
+                    if (self.state == .running || self.state == .paused),
+                       notice.matches(owner: self.workoutOwnerID, workout: self.universalWorkoutID, start: self.startedAt),
+                       self.lastSharedReactionNoticeID != notice.id,
+                       self.lastSharedReactionNoticeAt.map({ Date().timeIntervalSince($0) >= 4 }) ?? true {
+                        self.lastSharedReactionNoticeID = notice.id
+                        self.lastSharedReactionNoticeAt = Date()
+                        self.sharedReactionNotice = notice
+                        WKInterfaceDevice.current().play(.click)
+                    }
+                    continue
+                }
                 if let receipt = try? JSONDecoder().decode(
                     ATHLTHCoachDeliveryReceipt.self,
                     from: payload
