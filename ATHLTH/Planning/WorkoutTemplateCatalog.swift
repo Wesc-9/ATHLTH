@@ -11658,8 +11658,7 @@ struct WorkoutTemplateBuilderView: View {
         // every effort and its recovery as one atomic sequence in the
         // selected section, irrespective of each block's source phase.
         let inserted = selected.map { block -> WorkoutTemplateBlock in
-            guard block.kind == .run, block.isIndoor == nil else { return block }
-            return ATHLTHPlannedRunStepEditor.applyingIndoor(studioBasicRunEnvironment != .outdoor, to: block)
+            ATHLTHPlannedRunStepEditor.inheritingIndoor(studioBasicRunEnvironment != .outdoor, to: block)
         }
         if !blocks.contains(where: { $0.kind == .run }) && inserted.contains(where: { $0.kind == .run && $0.isIndoor == true && $0.treadmillInclinePercent != nil }) {
             studioBasicRunEnvironment = .indoor
@@ -11983,8 +11982,8 @@ struct WorkoutTemplateBuilderView: View {
             var updated = blocks[index]
             if usesDirectTrainTogetherSetup {
                 updated = ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(updated, environment: place)
-            } else if updated.isIndoor == nil {
-                updated = ATHLTHPlannedRunStepEditor.applyingIndoor(place != .outdoor, to: updated)
+            } else {
+                updated = ATHLTHPlannedRunStepEditor.inheritingIndoor(place != .outdoor, to: updated)
             }
             if blocks[index] != updated {
                 blocks[index] = updated
@@ -12033,7 +12032,7 @@ struct WorkoutTemplateBuilderView: View {
             isPlannedWorkout && !studioAdvanced &&
             initialActivity == .running && studioBasicRunMode == .free &&
             blocks.isEmpty
-            ? [ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()]
+            ? [ATHLTHPlannedRunStepEditor.inheritingIndoor(studioBasicRunEnvironment != .outdoor, to: ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock())]
             : blocks
 
         if usesDirectTrainTogetherSetup {
