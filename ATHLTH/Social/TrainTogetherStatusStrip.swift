@@ -182,8 +182,8 @@ struct TrainTogetherStatusStrip: View {
                 }
             }
             .task(id: sessionID) {
-                guard let user = social.currentUserID else { return }
-                await SharedWorkoutRealtime.watch(table: "shared_workout_actions", viewerID: user) {
+                guard let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID) else { return }
+                await SharedWorkoutRealtime.watch(kind: "actions-strip", contextID: context.sourceID, viewerID: context.userID) {
                     if scenePhase == .active { await refreshIncomingCollaboration(sessionID) }
                 }
             }
@@ -2142,21 +2142,26 @@ enum SharedWorkoutActionAPI {
     }
 }
 
-// Postgres Changes supplies only an invalidation hint. Each refresh still
-// reads the exact room under RLS. Separate subscriber IDs prevent a sheet
-// from unsubscribing another surface that is watching the same table.
+// Content-free, private invalidation follows the direct-message transport.
+// Raw DELETE events bypass Postgres Changes RLS, so never publish these tables.
 @MainActor
 enum SharedWorkoutRealtime {
-    static func watch(table: String, viewerID: UUID, onChange: @escaping @MainActor () async -> Void) async {
+    static func watch(kind: String, contextID: UUID, viewerID: UUID,
+                      onChange: @escaping @MainActor () async -> Void) async {
         let client = SupabaseEnvironment.client
         guard client.auth.currentUser?.id == viewerID, !Task.isCancelled else { return }
-        let channel = await client.channel("shared-workout-\(table)-\(UUID().uuidString.lowercased())")
-        let changes = await channel.postgresChange(AnyAction.self, schema: "public", table: table)
-        await channel.subscribe()
-        if !Task.isCancelled, client.auth.currentUser?.id == viewerID { await onChange() }
-        for await _ in changes {
-            guard !Task.isCancelled, client.auth.currentUser?.id == viewerID else { break }
-            await onChange()
+        let topic = "athlth-shared:\(viewerID.uuidString.lowercased()):\(kind):\(contextID.uuidString.lowercased())"
+        let channel = await client.channel(topic) { $0.isPrivate = true }
+        let changes = await channel.broadcastStream(event: "refresh")
+        do {
+            try await channel.subscribeWithError()
+            if !Task.isCancelled, client.auth.currentUser?.id == viewerID { await onChange() }
+            for await _ in changes {
+                guard !Task.isCancelled, client.auth.currentUser?.id == viewerID else { break }
+                await onChange()
+            }
+        } catch {
+            // Polling remains authoritative when private Realtime is unavailable.
         }
         await channel.unsubscribe()
     }
@@ -2322,7 +2327,7 @@ struct SharedWorkoutActionPanel: View {
             }
         }
         .task(id: context.sourceID.uuidString + (context.sessionID?.uuidString ?? "") + context.userID.uuidString) {
-            await SharedWorkoutRealtime.watch(table: "shared_workout_actions", viewerID: context.userID) {
+            await SharedWorkoutRealtime.watch(kind: "actions-panel", contextID: context.sourceID, viewerID: context.userID) {
                 if scenePhase == .active { await refreshActions() }
             }
         }
@@ -2605,7 +2610,7 @@ final class WorkoutSocialReactionStore: ObservableObject {
         let key = scope + contextID.uuidString + viewerID.uuidString
         if activeKey != key { rows = []; error = nil; activeKey = key }
         let listener = Task { @MainActor [weak self] in
-            await SharedWorkoutRealtime.watch(table: "workout_social_reactions", viewerID: viewerID) {
+            await SharedWorkoutRealtime.watch(kind: "reactions-" + scope, contextID: contextID, viewerID: viewerID) {
                 await self?.refresh(scope: scope, contextID: contextID, viewerID: viewerID)
             }
         }
