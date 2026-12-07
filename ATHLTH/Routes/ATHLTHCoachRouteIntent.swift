@@ -16,17 +16,20 @@ enum ATHLTHCoachRouteIntent {
         return routeWord && action && !excluded
     }
 
-    static func initialBrief(from message: String) -> ATHLTHCoachRouteBrief {
-        var brief = ATHLTHCoachRouteBrief()
+    static func initialBrief(from message: String, preserving existing: ATHLTHCoachRouteBrief = ATHLTHCoachRouteBrief()) -> ATHLTHCoachRouteBrief {
+        var brief = existing
         let lower = message.lowercased()
         if lower.contains("gåtur") || lower.contains("gå ") || lower.contains("walking") || lower.contains("walk ") {
             brief.selectActivity(.walking)
+        } else if lower.contains("løpetur") || lower.contains("løpe ") || lower.contains("running") {
+            brief.selectActivity(.running)
         }
         let distance = number(in: lower, pattern: #"\d+(?:[,.]\d+)?\s*km"#)
         let time = number(in: lower, pattern: #"\d+\s*(?:minutter|min|minutes)"#)
         if let distance, (0.8...30).contains(distance) {
             brief.useDistance = true
             brief.distanceKilometers = distance
+            brief.maximumDistanceKilometers = nil
         } else if time != nil {
             brief.useDistance = false
         }
@@ -35,7 +38,9 @@ enum ATHLTHCoachRouteIntent {
             brief.durationMinutes = Int(time.rounded())
         }
 
-        if lower.contains("fjell") || lower.contains("mountain") {
+        if lower.contains("mer sti") || lower.contains("mindre asfalt") || lower.contains("more trail") {
+            brief.surface = .path
+        } else if lower.contains("fjell") || lower.contains("mountain") {
             brief.surface = .mountain
         } else if lower.contains("grus") || lower.contains("gravel") {
             brief.surface = .gravel
@@ -44,7 +49,10 @@ enum ATHLTHCoachRouteIntent {
         } else if lower.contains("sti") || lower.contains("trail") {
             brief.surface = .path
         }
-        if lower.contains("sentrum") || lower.contains("city centre") {
+        if lower.contains("bort fra sentrum") || lower.contains("roligere") || lower.contains("away from city") {
+            brief.setting = .quietNature
+            brief.avoidBusyRoads = true
+        } else if lower.contains("sentrum") || lower.contains("city centre") {
             brief.setting = .central
         } else if lower.contains("natur") || lower.contains("nature") {
             brief.setting = .quietNature
@@ -52,8 +60,10 @@ enum ATHLTHCoachRouteIntent {
             brief.setting = .streets
         }
         if lower.contains("i nærheten") || lower.contains("nærområde") ||
-            lower.contains("nearby") {
+            lower.contains("nearby") || lower.contains("bort fra der jeg er") || lower.contains("bort fra her jeg er") {
             brief.startMode = .nearby
+        } else if lower.contains("der jeg er") || lower.contains("start her") || lower.contains("my location") {
+            brief.startMode = .current
         }
         if lower.contains("tur-retur") || lower.contains("samme vei tilbake") ||
             lower.contains("out and back") || lower.contains("a-b-a") ||
@@ -68,9 +78,21 @@ enum ATHLTHCoachRouteIntent {
                     lower.contains("one way") {
             brief.routeShape = .oneWay
         }
+        let environments = ATHLTHCoachRouteBrief.Surrounding.allCases.filter { choice in
+            choice != .city && choice.terms.contains { lower.contains($0) }
+        }
+        if !environments.isEmpty { brief.surroundings = Set(environments) }
+        if lower.contains("litt lengre") || lower.contains("slightly longer") {
+            if brief.useDistance {
+                if let upper = brief.maximumDistanceKilometers {
+                    brief.maximumDistanceKilometers = min(30, upper + 1)
+                    if brief.distanceKilometers > 0 { brief.distanceKilometers = min(30, brief.distanceKilometers + 1) }
+                } else { brief.distanceKilometers = min(30, brief.distanceKilometers + 1) }
+            } else { brief.durationMinutes = min(180, brief.durationMinutes + 10) }
+        }
         if lower.contains("kupert") || lower.contains("motbakke") || lower.contains("hilly") {
             brief.elevation = .hilly
-        } else if lower.contains("flat") || lower.contains("færre høydemeter") {
+        } else if lower.contains("flat") || lower.contains("færre høydemeter") || lower.contains("mindre stigning") {
             brief.preferLessClimbing = true
         }
         return brief
