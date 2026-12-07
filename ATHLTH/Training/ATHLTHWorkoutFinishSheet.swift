@@ -38,7 +38,9 @@ struct ATHLTHWorkoutFinishSheet: View {
                             english: "Finish your workout?",
                             norwegian: "Avslutte treningsøkten?"
                         ))
-                        .font(simpleMode ? .title.weight(.semibold) : .system(size: 27, weight: .semibold, design: .serif))
+                        .font(simpleMode ? .title.weight(.semibold) : ATHLTHTrainDesign.sectionHeading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
                         .foregroundStyle(ATHLTHTrainDesign.ink)
                         Text(ATHLTHLocalization.choose(
                             english: "Review your progress before saving.",
@@ -50,8 +52,10 @@ struct ATHLTHWorkoutFinishSheet: View {
                 }
 
                 VStack(alignment: .leading, spacing: 13) {
-                    if simpleMode {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 240 : 130), spacing: 12)], spacing: 14) {
+                    if simpleMode || dynamicTypeSize.isAccessibilitySize || metrics.count > 3 {
+                        LazyVGrid(columns: dynamicTypeSize.isAccessibilitySize
+                            ? [GridItem(.flexible())]
+                            : [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 14) {
                             ForEach(metrics) { metric in
                                 metricCell(metric)
                             }
@@ -63,7 +67,7 @@ struct ATHLTHWorkoutFinishSheet: View {
                             }
                         }
                     }
-                    if let progress {
+                    if let progress, progress.isFinite {
                         GeometryReader { geometry in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(ATHLTHTrainDesign.rule.opacity(0.65))
@@ -73,7 +77,8 @@ struct ATHLTHWorkoutFinishSheet: View {
                             }
                         }
                         .frame(height: 5)
-                        .accessibilityHidden(true)
+                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Workout progress", norwegian: "Øktfremdrift"))
+                        .accessibilityValue(min(1, max(0, progress)).formatted(.percent.precision(.fractionLength(0))))
                     }
                     if let remainingWarning {
                         Label(remainingWarning, systemImage: "info.circle")
@@ -83,7 +88,7 @@ struct ATHLTHWorkoutFinishSheet: View {
                     }
                 }
                 .padding(16)
-                .athlthTrainPaper()
+                .athlthPremiumSurface()
 
                 Label(saveExplanation, systemImage: "heart.text.square")
                     .font(.subheadline)
@@ -113,14 +118,19 @@ struct ATHLTHWorkoutFinishSheet: View {
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 10)
                     .frame(maxWidth: .infinity, minHeight: 54)
                     .background(
-                        Color(red: 0.91, green: 0.20, blue: 0.24),
+                        Color(red: 0.72, green: 0.13, blue: 0.19),
                         in: RoundedRectangle(cornerRadius: 18)
                     )
                 }
                 .buttonStyle(.plain)
                 .disabled(saving || !canFinish)
+                .opacity(saving || !canFinish ? 0.55 : 1)
 
                 if let onGoToSummary {
                     Button(action: onGoToSummary) {
@@ -130,7 +140,7 @@ struct ATHLTHWorkoutFinishSheet: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ATHLTHTrainDesign.bronze)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(ATHLTHTrainDesign.paleGold,
+                        .background(ATHLTHTheme.surfaceStone,
                                     in: RoundedRectangle(cornerRadius: 16))
                     }
                     .buttonStyle(.plain)
@@ -154,7 +164,7 @@ struct ATHLTHWorkoutFinishSheet: View {
             .padding(.bottom, 8)
             .background(ATHLTHTrainDesign.canvas)
         }
-        .presentationDetents(simpleMode && dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
     }
 

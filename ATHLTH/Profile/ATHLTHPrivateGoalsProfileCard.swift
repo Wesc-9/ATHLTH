@@ -3,6 +3,7 @@ import SwiftUI
 /// Owner-only goal preview. The public/social profile never embeds this view.
 /// Goals remain account-scoped locally; creating a goal defaults to private.
 struct ATHLTHPrivateGoalsProfileCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var goalStore: GoalStore
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var health: HealthKitManager
@@ -35,7 +36,10 @@ struct ATHLTHPrivateGoalsProfileCard: View {
     var body: some View {
         let activeGoals = orderedActiveGoals
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 10) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+            layout {
                 Image(systemName: "target")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
@@ -45,8 +49,9 @@ struct ATHLTHPrivateGoalsProfileCard: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(tr("My goals", "Mine mål"))
-                        .font(.headline.weight(.bold))
+                        .font(ATHLTHTrainDesign.cardTitle)
                         .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .accessibilityAddTraits(.isHeader)
 
                     Label(tr("Private owner overview", "Privat måloversikt"),
                           systemImage: "lock.fill")
@@ -54,7 +59,7 @@ struct ATHLTHPrivateGoalsProfileCard: View {
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
 
-                Spacer(minLength: 0)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
 
                 Text(ATHLTHLocalization.counted(
                     activeGoals.count,
@@ -65,7 +70,7 @@ struct ATHLTHPrivateGoalsProfileCard: View {
                 ))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if goalAccountSync.lastSyncError != nil {
@@ -143,7 +148,7 @@ struct ATHLTHPrivateGoalsProfileCard: View {
                 .buttonStyle(.plain)
             }
 
-            HStack(spacing: 10) {
+            layout {
                 NavigationLink {
                     GoalsHubView()
                 } label: {
@@ -162,20 +167,15 @@ struct ATHLTHPrivateGoalsProfileCard: View {
                         .frame(maxWidth: .infinity, minHeight: 45)
                 }
                 .buttonStyle(.plain)
-                .background(ATHLTHPlanDesign.accent,
+                .background(ATHLTHTheme.primaryAction,
                             in: RoundedRectangle(cornerRadius: 14))
-                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .foregroundStyle(ATHLTHTheme.featuredText)
             }
             .font(.subheadline.weight(.semibold))
         }
         .padding(17)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 22))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22)
-                .strokeBorder(ATHLTHPlanDesign.warmDivider.opacity(0.65), lineWidth: 0.8)
-                .allowsHitTesting(false)
-        }
+        .athlthPremiumSurface(radius: 22)
         .onAppear(perform: reloadMeasurements)
         .onChange(of: session.profile.userID) { _, _ in reloadMeasurements() }
         .onReceive(NotificationCenter.default.publisher(for: .athlthTrainingDataDidChange)) { _ in
@@ -187,7 +187,8 @@ struct ATHLTHPrivateGoalsProfileCard: View {
     }
 
     private func goalRow(_ goal: ATHLTHGoal) -> some View {
-        let value = progress(for: goal)
+        let raw = progress(for: goal)
+        let value = raw.isFinite ? min(1, max(0, raw)) : 0
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if goal.isPrimary {
@@ -198,7 +199,8 @@ struct ATHLTHPrivateGoalsProfileCard: View {
                 Text(goal.title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Spacer(minLength: 5)
 

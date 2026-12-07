@@ -4,6 +4,7 @@ import SwiftUI
 /// ATHLTH's post-run physiology surface. Charts measured HealthKit samples;
 /// uncovered periods and missing maximum heart rate remain explicitly unknown.
 struct ATHLTHRunningPulseResultCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let points: [ATHLTHRunningHeartRatePoint]
     let averageBPM: Double?
     let maximumBPM: Double?
@@ -50,11 +51,12 @@ struct ATHLTHRunningPulseResultCard: View {
     }
 
     private func bpmText(_ value: Double?) -> String {
-        guard let value, value.isFinite, value > 0 else { return "—" }
+        guard let value, value.isFinite, value > 0, value < Double(Int.max) else { return "—" }
         return "\(Int(value.rounded()))"
     }
 
     private func timeText(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0, seconds < Double(Int.max) else { return "—" }
         let time = max(0, Int(seconds.rounded()))
         return String(format: "%d:%02d", time / 60, time % 60)
     }
@@ -71,7 +73,8 @@ struct ATHLTHRunningPulseResultCard: View {
                                     in: RoundedRectangle(cornerRadius: 11))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tr("Pulse through the run", "Pulsen gjennom økten"))
-                            .font(.system(size: 20, weight: .semibold, design: .serif))
+                            .font(ATHLTHTrainDesign.cardTitle)
+                            .accessibilityAddTraits(.isHeader)
                             .foregroundStyle(ATHLTHPlanDesign.ink)
                         Text(isStructured
                              ? tr("See the responses to each effort and recovery.",
@@ -83,10 +86,16 @@ struct ATHLTHRunningPulseResultCard: View {
                     }
                 }
 
-                HStack(spacing: 16) {
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(spacing: 16))
+                layout {
                     pulseStat(tr("AVERAGE", "SNITT"), bpmText(averageBPM))
-                    Rectangle().fill(ATHLTHPlanDesign.warmDivider)
-                        .frame(width: 1, height: 35)
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Rectangle().fill(ATHLTHTheme.neutralCardOutline)
+                            .frame(width: 1, height: 35)
+                            .accessibilityHidden(true)
+                    }
                     pulseStat(tr("MAXIMUM", "MAKS"), bpmText(maximumBPM ?? observedPeak))
                 }
 
@@ -199,7 +208,7 @@ struct ATHLTHRunningPulseResultCard: View {
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(value)
-                    .font(.system(size: 25, weight: .semibold, design: .rounded))
+                    .font(.system(.title2, design: .rounded, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                 Text("bpm")

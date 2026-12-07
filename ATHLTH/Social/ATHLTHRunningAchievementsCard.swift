@@ -17,7 +17,8 @@ struct ATHLTHRunningAchievementsCard: View {
                         tr("New achievements", "Nye prestasjoner"),
                         systemImage: "medal"
                     )
-                    .font(.system(size: 21, weight: .semibold, design: .serif))
+                    .font(ATHLTHTrainDesign.cardTitle)
+                    .accessibilityAddTraits(.isHeader)
                     .foregroundStyle(ATHLTHPlanDesign.ink)
 
                     ForEach(Array(achievements.prefix(3).enumerated()), id: \.element.id) {

@@ -4,6 +4,27 @@ import XCTest
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
     @MainActor
+    func testFinishSheetMetricsAndActionsRemainReadableAtLargeText() {
+        let metrics = [
+            ATHLTHWorkoutFinishMetric(title: "Aktiv treningstid", value: "1 t 12 min", symbol: "timer"),
+            ATHLTHWorkoutFinishMetric(title: "Fullførte øvelser", value: "12 av 14", symbol: "dumbbell"),
+            ATHLTHWorkoutFinishMetric(title: "Distanse", value: "7,8 km", symbol: "figure.run"),
+            ATHLTHWorkoutFinishMetric(title: "Samlet pause", value: "12 min", symbol: "pause")
+        ]
+        for width in [320.0, 390.0, 768.0] {
+            let content = ATHLTHWorkoutFinishSheet(metrics: metrics, progress: 0.75,
+                remainingWarning: "To øvelser gjenstår", saveExplanation: "Økten lagres i historikken.",
+                saving: false, onFinish: {}, onContinue: {}, onGoToSummary: {})
+                .environment(\.dynamicTypeSize, .accessibility3)
+            let host = UIHostingController(rootView: content)
+            host.loadViewIfNeeded()
+            let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+            XCTAssertLessThanOrEqual(measured.width, width + 1)
+            XCTAssertGreaterThan(measured.height, 0)
+        }
+    }
+
+    @MainActor
     func testTrainHeaderAndNavigationKeepAllActionsAtAccessibilitySize() {
         for width in [320.0, 390.0, 768.0] {
             for section in [ATHLTHTrainSection.today, .plan, .progress] {

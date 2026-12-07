@@ -24,6 +24,7 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
         }
     }
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let totals: ATHLTHInProgressWorkoutSummaryPolicy.Totals
     let rows: [Row]
     let metrics: [String]
@@ -45,15 +46,19 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
             VStack(alignment: .leading, spacing: 16) {
                 summaryCard
                 Text(tr("Completed", "Gjennomført"))
-                    .font(.headline)
+                    .font(ATHLTHTrainDesign.cardTitle)
+                    .accessibilityAddTraits(.isHeader)
                 LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(rows) { row in
                         switch row {
                         case .exercise(let exercise):
                             exerciseRow(exercise)
                         case .pause(_, let seconds, let ongoing, let betweenExercises):
-                            HStack(spacing: 10) {
-                                Image(systemName: "timer")
+                            let layout = dynamicTypeSize.isAccessibilitySize
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+                                : AnyLayout(HStackLayout(spacing: 10))
+                            layout {
+                                Image(systemName: "timer").accessibilityHidden(true)
                                 Text(ongoing
                                     ? (recordingPaused
                                         ? tr("Transition timer paused", "Overgangstid stoppet")
@@ -62,7 +67,7 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                                         ? tr("Between exercises", "Pause mellom øvelser")
                                         : tr("Exercise pause", "Pause i øvelsen")))
                                     .font(.subheadline)
-                                Spacer()
+                                if !dynamicTypeSize.isAccessibilitySize { Spacer() }
                                 Text(clock(seconds)).monospacedDigit()
                             }
                             .foregroundStyle(ATHLTHTrainDesign.bronze)
@@ -73,11 +78,7 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                 }
                 .padding(15)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 22))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 22)
-                        .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.5), lineWidth: 0.8)
-                }
+                .athlthPremiumSurface(radius: 22)
                 if !upcoming.isEmpty {
                     Text(tr("Upcoming", "Kommende øvelser"))
                         .font(.headline)
@@ -92,7 +93,7 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                             .font(.headline)
                             .foregroundStyle(ATHLTHTrainDesign.bronze)
                             .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(ATHLTHTrainDesign.paleGold, in: RoundedRectangle(cornerRadius: 16))
+                            .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 16))
                     }
                     .buttonStyle(.plain)
                     .disabled(recordingPaused)
@@ -103,7 +104,7 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ATHLTHTrainDesign.bronze)
                             .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(ATHLTHTrainDesign.paleGold, in: RoundedRectangle(cornerRadius: 16))
+                            .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 16))
                     }
                     .buttonStyle(.plain)
                     .disabled(recordingPaused)
@@ -141,12 +142,16 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                 Button(action: onStartNext) {
                     Label(startNextLabel ?? tr("Start next exercise", "Start neste øvelse"), systemImage: "play.fill")
                         .font(.headline)
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .foregroundStyle(ATHLTHTheme.featuredText)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 8)
                         .frame(maxWidth: .infinity, minHeight: 54)
-                        .background(ATHLTHTrainDesign.paleGold, in: Capsule())
+                        .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 16))
                 }
                 .buttonStyle(.plain)
                 .disabled(recordingPaused)
+                .opacity(recordingPaused ? 0.55 : 1)
                 .padding(16)
                 .background(ATHLTHTrainDesign.canvas)
             }
@@ -155,7 +160,10 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
     }
 
     private var summaryHeader: some View {
-        HStack {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
             if let onReturnToWorkout {
                 Button(action: onReturnToWorkout) {
                     Image(systemName: "chevron.left")
@@ -177,9 +185,10 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
             }
             Text(tr("Workout summary", "Øktsammendrag"))
                 .font(.title2.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Spacer(minLength: 8)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 8) }
+            HStack(spacing: 8) {
             if let onToggleRecordingPause {
                 Button(action: onToggleRecordingPause) {
                     Image(systemName: recordingPaused ? "play.fill" : "pause.fill")
@@ -197,28 +206,33 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
-                    .background(Color.red, in: Capsule())
+                    .background(Color(red: 0.72, green: 0.13, blue: 0.19), in: Capsule())
             }
             .buttonStyle(.plain)
+            }
         }
     }
 
     private var summaryCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 10))
+            layout {
                 Text(tr("TOTAL WORKOUT TIME", "TOTAL ØKTTID"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
-                Spacer()
+                if !dynamicTypeSize.isAccessibilitySize { Spacer() }
                 Text(recordingPaused ? tr("Paused", "Pauset") : tr("In progress", "Pågående"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
             }
             Text(clock(totals.totalSeconds))
-                .font(.system(size: 38, weight: .semibold, design: .rounded))
+                .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
                 .monospacedDigit()
             GeometryReader { proxy in
-                let fraction = totals.totalSeconds > 0
+                let fraction = totals.totalSeconds.isFinite && totals.activeSeconds.isFinite && totals.totalSeconds > 0
                     ? min(1, max(0, totals.activeSeconds / totals.totalSeconds)) : 0
                 HStack(spacing: 0) {
                     ATHLTHTrainDesign.gold.frame(width: proxy.size.width * CGFloat(fraction))
@@ -227,9 +241,10 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
                 .clipShape(Capsule())
             }
             .frame(height: 7)
-            HStack {
+            .accessibilityHidden(true)
+            layout {
                 timeMetric(tr("Active training", "Aktiv trening"), totals.activeSeconds)
-                Spacer()
+                if !dynamicTypeSize.isAccessibilitySize { Spacer() }
                 timeMetric(tr("Total rest", "Samlet pause"), totals.pauseSeconds)
             }
             if !metrics.isEmpty {
@@ -240,11 +255,7 @@ struct ATHLTHInProgressWorkoutSummaryView: View {
             }
         }
         .padding(16)
-        .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 22))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22)
-                .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.6), lineWidth: 0.8)
-        }
+        .athlthPremiumSurface(radius: 22)
     }
 
     private func timeMetric(_ title: String, _ seconds: TimeInterval) -> some View {

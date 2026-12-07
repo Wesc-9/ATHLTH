@@ -12,6 +12,7 @@ struct ATHLTHReadinessExplanationSheet: View {
     private var displayScore: Int? { assessment?.displayScore ?? recovery.score }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var sleepRatio: Double? {
         guard sleep.totalAsleep.isFinite, sleep.totalAsleep > 0,
@@ -171,13 +172,16 @@ struct ATHLTHReadinessExplanationSheet: View {
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: 13) {
-            HStack(alignment: .center, spacing: 18) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 18))
+            layout {
                 ZStack {
                     Circle()
                         .stroke(ATHLTHInsightsStyle.track, lineWidth: 9)
                     Circle()
                         .trim(from: 0,
-                              to: CGFloat(displayScore ?? 0) / 100)
+                              to: CGFloat(min(100, max(0, displayScore ?? 0))) / 100)
                         .stroke(ATHLTHInsightsStyle.accent,
                                 style: StrokeStyle(lineWidth: 9, lineCap: .round))
                         .rotationEffect(.degrees(-90))
@@ -194,7 +198,8 @@ struct ATHLTHReadinessExplanationSheet: View {
                         .tracking(1.8)
                         .foregroundStyle(ATHLTHInsightsStyle.accent)
                     Text(readinessTitle)
-                        .font(.system(size: 27, weight: .regular, design: .serif))
+                        .font(ATHLTHTrainDesign.sectionHeading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(ATHLTHInsightsStyle.ink)
                     Text(tr("Out of 100", "Av 100 mulige"))
                         .font(.caption)

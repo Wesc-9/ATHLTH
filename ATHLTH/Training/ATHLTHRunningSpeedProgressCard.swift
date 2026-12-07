@@ -4,6 +4,7 @@ import Charts
 /// Running-speed progression parallels exercise-load history. It is derived
 /// from completed recordings only; prescribed speeds never become results.
 struct ATHLTHRunningSpeedProgressCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var phoneWorkout: IPhoneWorkoutStore
     @State private var watchHistory: [ATHLTHCompletedRunningPerformance] = []
@@ -45,8 +46,9 @@ struct ATHLTHRunningSpeedProgressCard: View {
                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
 
             Text(tr("Completed interval workouts", "Fullførte intervalløkter"))
-                .font(.title3.weight(.semibold))
+                .font(ATHLTHTrainDesign.cardTitle)
                 .foregroundStyle(ATHLTHPlanDesign.ink)
+                .accessibilityAddTraits(.isHeader)
 
             if let name, let latest = selectedResults.last {
                 Picker(tr("Workout", "Treningsøkt"),
@@ -98,15 +100,18 @@ struct ATHLTHRunningSpeedProgressCard: View {
                 ForEach(Array(latest.workSteps.enumerated()),
                         id: \.element.index) { number, step in
                     if let actual = step.actualSpeedKilometersPerHour {
-                        HStack(spacing: 9) {
+                        let layout = dynamicTypeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                            : AnyLayout(HStackLayout(spacing: 9))
+                        layout {
                             Text(tr("Effort", "Drag") + " \(number + 1)")
                                 .font(.subheadline.weight(.medium))
-                            Spacer(minLength: 2)
-                            Text(String(format: "%.1f km/t", actual))
+                            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 2) }
+                            Text(actual.formatted(.number.precision(.fractionLength(1))) + " km/t")
                                 .font(.subheadline.monospacedDigit().weight(.semibold))
                             if let target = step.targetPaceSecondsPerKilometer,
-                               target > 0 {
-                                Text(String(format: "mål %.1f", 3_600 / target))
+                               target.isFinite, target > 0 {
+                                Text(tr("Target", "Mål") + " " + (3_600 / target).formatted(.number.precision(.fractionLength(1))))
                                     .font(.caption2)
                                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             }

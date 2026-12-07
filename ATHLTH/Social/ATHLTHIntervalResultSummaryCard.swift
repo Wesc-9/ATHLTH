@@ -4,6 +4,7 @@ import Charts
 /// Result-first post-run analysis. Work efforts are the hero; recovery,
 /// warm-up and cool-down never inflate the interval averages.
 struct ATHLTHIntervalResultSummaryCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let performance: ATHLTHCompletedRunningPerformance
     var athleteMaximumBPM: Double? = nil
     var measuredHeartRate: [ATHLTHRunningHeartRatePoint] = []
@@ -240,14 +241,17 @@ struct ATHLTHIntervalResultSummaryCard: View {
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
 
-                HStack(alignment: .top, spacing: 12) {
+                let metricLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                metricLayout {
                     headline(tr("AVERAGE SPEED", "SNITTHASTIGHET"),
                              value: speed(performance.averageWorkSpeed))
                     Spacer(minLength: 0)
                     headline(tr("MAIN DISTANCE", "DISTANSE HOVEDDEL"),
                              value: String(format: "%.2f km", workMeters / 1_000))
                 }
-                HStack(alignment: .top, spacing: 12) {
+                metricLayout {
                     headline(tr("WORK TIME", "DRAGTID"),
                              value: duration(workSeconds))
                     Spacer(minLength: 0)
@@ -596,14 +600,13 @@ struct ATHLTHIntervalResultSummaryCard: View {
     private func headline(_ label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label)
-                .font(.system(size: 9, weight: .semibold))
-                .tracking(0.8)
+                .font(.caption2.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             Text(value)
-                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .font(.system(.title3, design: .rounded, weight: .semibold))
                 .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(ATHLTHPlanDesign.ink)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -618,7 +621,8 @@ struct ATHLTHIntervalResultSummaryCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(ATHLTHPlanDesign.selectedSurface,
+        .background(ATHLTHTheme.cardWarm,
                     in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
     }
 }
