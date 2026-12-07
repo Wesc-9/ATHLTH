@@ -4,6 +4,19 @@ import XCTest
 @testable import ATHLTH
 
 final class TrainTogetherLiveDraftTests: XCTestCase {
+    func testAutomaticCardioConsentRequiresBothCurrentRecordingTokens() throws {
+        let sender = UUID(), recipient = UUID(), a = UUID(), b = UUID()
+        let consent = SharedCardioAutomaticConsent(sender: a, recipient: b)
+        XCTAssertTrue(consent.permits(userID: sender, senderID: sender, recipientID: recipient, local: a, peer: b))
+        XCTAssertTrue(consent.permits(userID: recipient, senderID: sender, recipientID: recipient, local: b, peer: a))
+        XCTAssertFalse(consent.permits(userID: recipient, senderID: sender, recipientID: recipient, local: nil, peer: a))
+        XCTAssertFalse(consent.permits(userID: sender, senderID: sender, recipientID: recipient, local: a, peer: UUID()))
+        XCTAssertFalse(consent.permits(userID: UUID(), senderID: sender, recipientID: recipient, local: a, peer: b))
+        XCTAssertEqual(try JSONDecoder().decode(SharedCardioAutomaticConsent.self,
+            from: JSONEncoder().encode(consent)), consent)
+    }
+
+
     func testIndependentRecordingEntersExecutionWithoutCoordinatedStart() {
         let now = Date()
         var room = SocialWorkoutSessionRecord(id: UUID(), creatorID: UUID(), title: "Shared",

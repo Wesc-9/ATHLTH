@@ -225,6 +225,7 @@ struct PhoneWorkout: Codable, Identifiable {
     // false explicitly leaves shared boundary execution.
     var sharedCardioHoldAtBoundaries: Bool? = nil
     var sharedCardioLastExitAt: Date? = nil
+    var automaticCardioConsentID: UUID? = nil
     var structuredStepIndex: Int? = nil
     var structuredStepStartElapsedTime: TimeInterval? = nil
     var structuredStepStartDistanceMeters: Double? = nil
@@ -3123,12 +3124,30 @@ final class IPhoneWorkoutStore:
         guard var workout = active, workout.id == workoutID, recordingAccountID == userID,
               !saving, !enabled || workout.supportsSharedCardioWaiting else { return false }
         workout.sharedCardioHoldAtBoundaries = enabled
-        if !enabled { workout.sharedCardioLastExitAt = Date() }
+        if !enabled {
+            workout.sharedCardioLastExitAt = Date()
+            workout.automaticCardioConsentID = nil
+        }
         active = workout
         // Never resume, pause, or skip a stage from this setting. The native
         // evaluator handles the next eligible tick using the effective plan.
         persistActiveCheckpoint(force: true)
         syncLiveActivity()
+        return true
+    }
+
+    @discardableResult
+    func setAutomaticSharedCardio(_ enabled: Bool, workoutID: UUID, userID: UUID) -> Bool {
+        guard var workout = active, workout.id == workoutID, recordingAccountID == userID,
+              !saving, !enabled || (workout.supportsSharedCardioWaiting &&
+                workout.sharedCardioHoldAtBoundaries == true) else { return false }
+        if enabled {
+            if workout.automaticCardioConsentID == nil { workout.automaticCardioConsentID = UUID() }
+        } else {
+            workout.automaticCardioConsentID = nil
+        }
+        active = workout
+        persistActiveCheckpoint(force: true)
         return true
     }
 

@@ -2535,7 +2535,9 @@ struct IPhoneWorkoutView: View {
                             }
                         },
                         heartRateBPM: recorder.freshWorkoutHeartRate(at: Date()),
-                        readyCardioBoundary: workout.sharedCardioBoundary()
+                        readyCardioBoundary: workout.sharedCardioBoundary(),
+                        automaticCardioConsentID: scenePhase == .active && workout.sharedCardioHoldAtBoundaries == true
+                            ? workout.automaticCardioConsentID : nil
                     )
 
                 try? await Task.sleep(
@@ -3706,12 +3708,17 @@ struct IPhoneWorkoutView: View {
         guard boundary.completedStage != nil, let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID),
               context.userID == userID, recorder.recordingAccountID == userID,
               recorder.active?.id == workoutID, recorder.active?.sharedCardioBoundary() == boundary,
-              let rows = try? await SharedWorkoutActionAPI.load(context),
-              let action = rows.first(where: { $0.isClock && $0.status == "accepted" && $0.payload.cardioBoundary == boundary }),
+              let rows = try? await SharedWorkoutActionAPI.load(context) else { return }
+        guard let action = rows.first(where: { $0.isClock && $0.status == "accepted" && $0.payload.cardioBoundary == boundary }),
+              action.payload.automaticCardioConsent == nil ||
+                localAutomaticConsentMatches(action, context: context, workoutID: workoutID),
               let accepted = action.respondedAt,
               recorder.active?.sharedCardioLastExitAt.map({ accepted > $0 }) ?? true,
               !SharedWorkoutClockExit.contains(action.id, context: context)
-        else { return }
+        else {
+            await negotiateAutomaticCardioBoundary(boundary, rows: rows, context: context, workoutID: workoutID)
+            return
+        }
         let start = accepted.addingTimeInterval(8)
         let delay = start.timeIntervalSinceNow
         guard (-2...9).contains(delay), !Task.isCancelled else { return }
@@ -3724,6 +3731,10 @@ struct IPhoneWorkoutView: View {
                   let latest = try? await SharedWorkoutActionAPI.load(context),
                   latest.contains(where: { $0.id == action.id && $0.status == "accepted" &&
                       $0.respondedAt == accepted && $0.payload.cardioBoundary == boundary }) else { return }
+            if action.payload.automaticCardioConsent != nil {
+                guard localAutomaticConsentMatches(action, context: context, workoutID: workoutID),
+                      await peerAutomaticConsentMatches(action, context: context, boundary: boundary) else { return }
+            }
             let remaining = start.timeIntervalSinceNow
             if remaining > 0 { try await Task.sleep(for: .milliseconds(Int(ceil(remaining * 1000)))) }
         } catch { return }
@@ -3732,8 +3743,89 @@ struct IPhoneWorkoutView: View {
               recorder.recordingAccountID == userID,
               recorder.active?.sharedCardioLastExitAt.map({ accepted > $0 }) ?? true,
               SharedWorkoutActionContext.current(social: social, sessionID: sessionID) == context,
+              (action.payload.automaticCardioConsent == nil ||
+                localAutomaticConsentMatches(action, context: context, workoutID: workoutID)),
               !SharedWorkoutClockExit.contains(action.id, context: context) else { return }
         _ = recorder.advanceSharedCardioBoundary(workoutID: workoutID, boundary: boundary, startsAt: start)
+    }
+
+    @MainActor private func localAutomaticConsentMatches(_ action: SharedWorkoutAction,
+        context: SharedWorkoutActionContext, workoutID: UUID) -> Bool {
+        guard scenePhase == .active, social.currentUserID == context.userID,
+              social.recordingWorkoutSessionID == context.sessionID,
+              recorder.recordingAccountID == context.userID,
+              let workout = recorder.active, workout.id == workoutID,
+              workout.sharedCardioHoldAtBoundaries == true,
+              let consent = action.payload.automaticCardioConsent,
+              let local = workout.automaticCardioConsentID else { return false }
+        return action.senderID == context.userID ? consent.sender == local :
+            action.recipientID == context.userID && consent.recipient == local
+    }
+
+    @MainActor private func automaticPeerConsent(_ context: SharedWorkoutActionContext,
+        boundary: SharedWorkoutCardioBoundary) async -> UUID? {
+        guard let room = context.sessionID else { return nil }
+        await socialCompanion.refresh(sessionID: room, includeChat: false)
+        guard !Task.isCancelled, social.currentUserID == context.userID,
+              social.recordingWorkoutSessionID == room, socialCompanion.errorMessage == nil else { return nil }
+        let now = Date()
+        return socialCompanion.liveStates.first {
+            $0.sessionID == room && $0.userID == context.partnerID &&
+            (-3...10).contains(now.timeIntervalSince($0.updatedAt)) &&
+            $0.payload.readyCardioBoundary == boundary
+        }?.payload.automaticCardioConsentID
+    }
+
+    @MainActor private func peerAutomaticConsentMatches(_ action: SharedWorkoutAction,
+        context: SharedWorkoutActionContext, boundary: SharedWorkoutCardioBoundary) async -> Bool {
+        guard let consent = action.payload.automaticCardioConsent,
+              let peer = await automaticPeerConsent(context, boundary: boundary) else { return false }
+        return action.senderID == context.userID ? consent.recipient == peer :
+            action.recipientID == context.userID && consent.sender == peer
+    }
+
+    @MainActor private func negotiateAutomaticCardioBoundary(_ boundary: SharedWorkoutCardioBoundary,
+        rows: [SharedWorkoutAction], context: SharedWorkoutActionContext, workoutID: UUID) async {
+        guard let room = context.sessionID, scenePhase == .active,
+              let workout = recorder.active, workout.id == workoutID,
+              workout.sharedCardioHoldAtBoundaries == true,
+              let local = workout.automaticCardioConsentID,
+              let peer = await automaticPeerConsent(context, boundary: boundary),
+              !Task.isCancelled, scenePhase == .active,
+              recorder.active?.id == workoutID, recorder.active?.automaticCardioConsentID == local,
+              recorder.active?.sharedCardioBoundary() == boundary,
+              SharedWorkoutActionContext.current(social: social, sessionID: room) == context else { return }
+        let now = Date()
+        let clocks = rows.filter { $0.sessionID == room && $0.isClock }
+        if let pending = clocks.first(where: { $0.status == "pending" }) {
+            guard pending.recipientID == context.userID, pending.payload.cardioBoundary == boundary,
+                  pending.payload.automaticCardioConsent?.permits(userID: context.userID,
+                    senderID: pending.senderID, recipientID: pending.recipientID, local: local, peer: peer) == true,
+                  !SharedWorkoutClockExit.contains(pending.id, context: context) else { return }
+            try? await SharedWorkoutActionAPI.respond(context, action: pending, status: "accepted")
+            return
+        }
+        // Exactly one athlete proposes. The existing DB uniqueness constraint
+        // rejects concurrent manual requests. Never retry a declined boundary
+        // for the same pair of consent IDs.
+        guard context.userID.uuidString < context.partnerID.uuidString else { return }
+        let consent = SharedCardioAutomaticConsent(sender: local, recipient: peer)
+        guard !clocks.contains(where: { $0.payload.cardioBoundary == boundary &&
+            $0.payload.automaticCardioConsent == consent }) else { return }
+        if let previous = clocks.first(where: { $0.status == "accepted" }) {
+            guard previous.payload.automaticCardioConsent == consent,
+                  previous.clockCanBeReplaced(at: now) else { return }
+            do { try await SharedWorkoutActionAPI.respond(context, action: previous, status: "cancelled") }
+            catch { return }
+        }
+        guard !Task.isCancelled, scenePhase == .active,
+              social.recordingWorkoutSessionID == room, social.currentUserID == context.userID,
+              recorder.active?.id == workoutID, recorder.active?.automaticCardioConsentID == local,
+              recorder.active?.sharedCardioBoundary() == boundary else { return }
+        let title = ATHLTHLocalization.choose(english: "Start together", norwegian: "Start sammen")
+        _ = try? await SharedWorkoutActionAPI.propose(context, kind: "clock",
+            payload: .init(title: String((title + ": " + boundary.nextTitle).prefix(120)),
+                           duration: 5, cardioBoundary: boundary, automaticCardioConsent: consent))
     }
 
     private func publishLivePointIfNeeded() async {

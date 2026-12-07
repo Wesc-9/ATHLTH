@@ -568,6 +568,19 @@ struct SharedWorkoutCardioBoundary: Codable, Hashable {
     }
 }
 
+/// Both recording clients must explicitly authorize automatic requests.
+struct SharedCardioAutomaticConsent: Codable, Equatable, Hashable {
+    let sender: UUID
+    let recipient: UUID
+
+    func permits(userID: UUID, senderID: UUID, recipientID: UUID, local: UUID?, peer: UUID?) -> Bool {
+        guard let local, let peer, senderID != recipientID else { return false }
+        if userID == senderID { return local == sender && peer == recipient }
+        if userID == recipientID { return local == recipient && peer == sender }
+        return false
+    }
+}
+
 struct SocialWorkoutLivePayload:
     Codable,
     Hashable
@@ -588,6 +601,7 @@ struct SocialWorkoutLivePayload:
         [SocialWorkoutLiveExerciseSnapshot]?
     var heartRateBPM: Double? = nil
     var readyCardioBoundary: SharedWorkoutCardioBoundary? = nil
+    var automaticCardioConsentID: UUID? = nil
 }
 
 struct SocialWorkoutLiveStateRecord:
@@ -949,7 +963,8 @@ final class SocialWorkoutCompanionStore:
         progress: SocialWorkoutProgress? = nil,
         progressItems: [SocialWorkoutProgressItem]? = nil,
         heartRateBPM: Double? = nil,
-        readyCardioBoundary: SharedWorkoutCardioBoundary? = nil
+        readyCardioBoundary: SharedWorkoutCardioBoundary? = nil,
+        automaticCardioConsentID: UUID? = nil
     ) async {
         guard client.auth.currentUser?.id == userID else { return }
         let pulseAllowed = await SharedWorkoutDetailConsentStore.canSharePulse(sessionID: sessionID, userID: userID)
@@ -1001,7 +1016,8 @@ final class SocialWorkoutCompanionStore:
                         paceSecondsPerKilometer,
                     exercises: nil,
                     heartRateBPM: pulseAllowed ? Self.validPulse(heartRateBPM) : nil,
-                    readyCardioBoundary: readyCardioBoundary
+                    readyCardioBoundary: readyCardioBoundary,
+                    automaticCardioConsentID: automaticCardioConsentID
                 )
         )
     }
@@ -2519,6 +2535,7 @@ struct SharedWorkoutActionPayload: Codable, Equatable {
     var competitionOccurrenceID: UUID? = nil
     var competitionCardioBasis: String? = nil
     var cardioBoundary: SharedWorkoutCardioBoundary? = nil
+    var automaticCardioConsent: SharedCardioAutomaticConsent? = nil
 }
 
 struct SharedWorkoutAction: Codable, Equatable, Identifiable {
@@ -2579,7 +2596,10 @@ enum SharedWorkoutActionAPI {
     }
 
     static func respond(_ context: SharedWorkoutActionContext, action: SharedWorkoutAction, status: String) async throws {
-        guard client.auth.currentUser?.id == context.userID, action.sourceID == context.sourceID else { throw CancellationError() }
+        guard client.auth.currentUser?.id == context.userID, action.sourceID == context.sourceID,
+              action.sessionID == context.sessionID || (action.sessionID == nil && action.kind == "competition"),
+              (action.senderID == context.userID && action.recipientID == context.partnerID ||
+               action.recipientID == context.userID && action.senderID == context.partnerID) else { throw CancellationError() }
         try await client.from("shared_workout_actions").update(["status": status])
             .eq("id", value: action.id).eq("status", value: action.status).execute()
         let latest = try await load(context)
@@ -2878,6 +2898,25 @@ struct SharedWorkoutActionPanel: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }.tint(ATHLTHTrainTogetherDesign.accent).disabled(working)
+                        if workout.sharedCardioHoldAtBoundaries == true {
+                            Toggle(isOn: Binding(get: {
+                                phoneWorkout.active?.id == workout.id && phoneWorkout.active?.automaticCardioConsentID != nil
+                            }, set: { enabled in
+                                guard social.currentUserID == context.userID,
+                                      social.recordingWorkoutSessionID == context.sessionID else { return }
+                                if !phoneWorkout.setAutomaticSharedCardio(enabled, workoutID: workout.id, userID: context.userID) {
+                                    error = tr("The workout changed. Try again.", "Økten er endret. Prøv igjen.")
+                                }
+                            })) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(tr("Automatic shared intervals", "Automatiske fellesintervaller"))
+                                        .font(.subheadline.weight(.medium))
+                                    Text(tr("Both must enable this on iPhone. Matching completed stages then start together without a new tap. Turn off at any time.",
+                                            "Begge må aktivere dette på iPhone. Neste drag starter deretter sammen når begge er ferdige med samme del. Kan slås av når som helst."))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }.tint(ATHLTHTrainTogetherDesign.accent).disabled(working)
+                        }
                     }
                     if let action = currentClock {
                         if action.status == "accepted", let accepted = action.respondedAt,
@@ -3238,6 +3277,13 @@ struct SharedWorkoutActionPanel: View {
         working = true
         defer { working = false }
         if action.isClock && status == "accepted", let boundary = action.payload.cardioBoundary {
+            if let consent = action.payload.automaticCardioConsent {
+                guard let local = ownCardioWorkout?.automaticCardioConsentID,
+                      consent.recipient == local, action.recipientID == context.userID else {
+                    error = tr("Enable automatic intervals or ask for a manual start.", "Aktiver automatiske fellesintervaller eller be om manuell start.")
+                    return
+                }
+            }
             if let id = context.sessionID { await companion.refresh(sessionID: id, includeChat: false) }
             guard !Task.isCancelled, social.currentUserID == context.userID,
                   commonCardioBoundary == boundary else {
