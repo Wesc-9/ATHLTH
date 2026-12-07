@@ -22,7 +22,7 @@ struct ATHLTHTournamentInboxSection: View {
     }
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 7) {
+        LazyVStack(alignment: .leading, spacing: 9) {
             if !visible.isEmpty {
                 HStack {
                     Image(systemName: "trophy.fill")
@@ -66,8 +66,8 @@ struct ATHLTHTournamentInboxSection: View {
                             .foregroundStyle(ATHLTHTheme.mutedText)
                     }
                     .padding(12)
-                    .background(Color.white.opacity(0.88),
-                                in: RoundedRectangle(cornerRadius: 13))
+                    .background(.regularMaterial,
+                                in: RoundedRectangle(cornerRadius: 17))
                 }
                 .buttonStyle(.plain)
             }
