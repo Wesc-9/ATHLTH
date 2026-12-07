@@ -3277,6 +3277,41 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
     }
 
+    /// Only the currently active exercise can request its own artwork.
+    /// Read-only; this never enters the strength command or recording path.
+    func requestCurrentExerciseArtwork(expanded: Bool) async -> [Data]? {
+        guard kind == .strength, state == .running || state == .paused,
+              strengthCompanionReachable, let ownerID = workoutOwnerID,
+              ownerID == WatchRouteStore.shared.companionAccountID,
+              let snapshot = strengthSession,
+              let libraryID = snapshot.exerciseQueue?.first(where: { $0.index == snapshot.exerciseIndex })?.libraryExerciseID
+        else { return nil }
+        let request = WatchExerciseArtworkRequest(id: UUID(), ownerID: ownerID,
+            workoutID: snapshot.workoutID, exerciseIndex: snapshot.exerciseIndex,
+            libraryExerciseID: libraryID, expanded: expanded)
+        guard let data = try? JSONEncoder().encode(request) else { return nil }
+        let response: WatchExerciseArtworkReply? = await withCheckedContinuation { continuation in
+            WCSession.default.sendMessage([
+                WatchTransferMetadataKey.kind: WatchExerciseArtworkRequest.transportKind,
+                WatchTransferMetadataKey.payload: data
+            ], replyHandler: { payload in
+                guard let data = payload[WatchTransferMetadataKey.payload] as? Data,
+                      data.count <= WatchExerciseArtworkReply.maximumReplyBytes,
+                      let response = try? JSONDecoder().decode(WatchExerciseArtworkReply.self, from: data),
+                      response.isValid(for: request)
+                else { continuation.resume(returning: nil); return }
+                continuation.resume(returning: response)
+            }, errorHandler: { _ in continuation.resume(returning: nil) })
+        }
+        guard !Task.isCancelled, workoutOwnerID == ownerID,
+              ownerID == WatchRouteStore.shared.companionAccountID,
+              strengthSession?.workoutID == request.workoutID,
+              strengthSession?.exerciseIndex == request.exerciseIndex,
+              strengthSession?.exerciseQueue?.first(where: { $0.index == request.exerciseIndex })?.libraryExerciseID == request.libraryExerciseID
+        else { return nil }
+        return response?.frames
+    }
+
     var offersStrengthExercisePicker: Bool {
         guard kind == .strength, state == .running,
               let owner = workoutOwnerID, owner == WatchRouteStore.shared.companionAccountID,

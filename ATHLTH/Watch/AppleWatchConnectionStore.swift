@@ -300,6 +300,7 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         TimeInterval = 0
     private var currentATHLTHAccountID: UUID?
     private var launchAccountGeneration = UUID()
+    var strengthExerciseArtworkHandler: (@MainActor (WatchExerciseArtworkRequest) async -> WatchExerciseArtworkReply)?
     var strengthExercisePickerHandler: (@MainActor (WatchStrengthExercisePickerRequest) -> WatchStrengthExercisePickerReply)?
     var sharedLobbyRequestHandler: (@MainActor (WatchSharedLobbyRequest) async -> WatchSharedLobbyReply)?
 
@@ -2141,6 +2142,24 @@ extension AppleWatchConnectionStore: WCSessionDelegate {
         replyHandler:
             @escaping ([String: Any]) -> Void
     ) {
+        if message[WatchTransferMetadataKey.kind] as? String == WatchExerciseArtworkRequest.transportKind {
+            guard let data = message[WatchTransferMetadataKey.payload] as? Data,
+                  data.count <= 2_048,
+                  let request = try? JSONDecoder().decode(WatchExerciseArtworkRequest.self, from: data)
+            else { replyHandler([:]); return }
+            let reply = WatchConnectivityJSONReply(replyHandler)
+            Task { @MainActor [weak self] in
+                guard let self, currentATHLTHAccountID == request.ownerID,
+                      let handler = strengthExerciseArtworkHandler else {
+                    reply.send(WatchExerciseArtworkReply.unavailable(request)); return
+                }
+                let result = await handler(request)
+                reply.send(currentATHLTHAccountID == request.ownerID && result.isValid(for: request)
+                    ? result : .unavailable(request))
+            }
+            return
+        }
+
         if message[WatchTransferMetadataKey.kind] as? String == WatchStrengthExercisePickerRequest.transportKind {
             guard let data = message[WatchTransferMetadataKey.payload] as? Data, data.count <= 2_048,
                   let request = try? JSONDecoder().decode(WatchStrengthExercisePickerRequest.self, from: data)

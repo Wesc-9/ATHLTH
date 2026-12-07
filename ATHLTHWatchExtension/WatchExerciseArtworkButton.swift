@@ -1,0 +1,159 @@
+import SwiftUI
+import UIKit
+
+/// The button occupies one small slot in the title row. The exercise clock
+/// and recording owner are untouched by opening the read-only sheet.
+struct WatchExerciseArtworkButton: View {
+    @EnvironmentObject private var workout: WatchWorkoutManager
+    let snapshot: WatchStrengthSessionSnapshot
+    var compact = false
+    @State private var thumbnail: UIImage?
+    @State private var loadedKey: Key?
+    @State private var showing = false
+
+    private struct Key: Equatable, Hashable {
+        let workout: UUID
+        let exercise: Int
+        let library: UUID?
+    }
+
+    private var entry: WatchStrengthExerciseSummary? {
+        snapshot.exerciseQueue?.first(where: { $0.index == snapshot.exerciseIndex })
+    }
+
+    private var key: Key {
+        .init(workout: snapshot.workoutID, exercise: snapshot.exerciseIndex,
+              library: entry?.libraryExerciseID)
+    }
+
+    var body: some View {
+        if entry?.libraryExerciseID != nil || !(entry?.instructions ?? []).isEmpty {
+            Button { showing = true } label: {
+                Group {
+                    if loadedKey == key, let thumbnail {
+                        Image(uiImage: thumbnail)
+                            .resizable()
+                            .scaledToFit()
+                    } else {
+                        Image(systemName: "photo")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(WatchTheme.metricAccent)
+                    }
+                }
+                .frame(width: compact ? 28 : 36, height: compact ? 28 : 36)
+                .background(WatchTheme.card, in: RoundedRectangle(cornerRadius: 7))
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 7)
+                        .strokeBorder(WatchTheme.border, lineWidth: 1)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Exercise demonstration", norwegian: "Vis øvelsen"))
+            .accessibilityHint(ATHLTHLocalization.choose(english: "Open larger images and instructions", norwegian: "Åpne større bilder og instruksjoner"))
+            .accessibilityIdentifier("athlth-watch-exercise-artwork")
+            .task(id: key) {
+                let requested = key
+                loadedKey = nil
+                thumbnail = nil
+                let frames = await workout.requestCurrentExerciseArtwork(expanded: false)
+                guard !Task.isCancelled, requested == key else { return }
+                thumbnail = frames?.first.flatMap { UIImage(data: $0) }
+                loadedKey = requested
+            }
+            .onChange(of: key) { _, _ in showing = false }
+            .sheet(isPresented: $showing) {
+                WatchExerciseArtworkDetail(
+                    title: snapshot.exerciseName ?? snapshot.title,
+                    instructions: entry?.instructions ?? [],
+                    thumbnail: loadedKey == key ? thumbnail : nil
+                )
+                .environmentObject(workout)
+            }
+        }
+    }
+}
+
+private struct WatchExerciseArtworkDetail: View {
+    @EnvironmentObject private var workout: WatchWorkoutManager
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let instructions: [String]
+    let thumbnail: UIImage?
+    @State private var images: [UIImage] = []
+    @State private var loading = true
+    @State private var selected = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.headline)
+                    .foregroundStyle(WatchTheme.textPrimary)
+                if !images.isEmpty {
+                    Image(uiImage: images[min(selected, images.count - 1)])
+                        .resizable().scaledToFit()
+                        .frame(maxWidth: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Movement step", norwegian: "Bevegelsessteg") + " \(selected + 1)")
+                    if images.count > 1 {
+                        HStack {
+                            Button {
+                                selected = max(0, selected - 1)
+                            } label: {
+                                Image(systemName: "chevron.left").frame(minWidth: 28, minHeight: 32)
+                            }
+                            .disabled(selected == 0)
+                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Previous image", norwegian: "Forrige bilde"))
+                            Spacer(minLength: 2)
+                            Text("\(selected + 1)/\(images.count)").font(.caption.monospacedDigit())
+                            Spacer(minLength: 2)
+                            Button {
+                                selected = min(images.count - 1, selected + 1)
+                            } label: {
+                                Image(systemName: "chevron.right").frame(minWidth: 28, minHeight: 32)
+                            }
+                            .disabled(selected == images.count - 1)
+                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Next image", norwegian: "Neste bilde"))
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                } else if let thumbnail {
+                    Image(uiImage: thumbnail).resizable().scaledToFit()
+                        .frame(maxWidth: .infinity)
+                }
+                if loading {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if images.isEmpty {
+                    Text(ATHLTHLocalization.choose(english: "Larger images unavailable. Connect to iPhone to retry.", norwegian: "Større bilder er ikke tilgjengelige. Koble til iPhone og prøv igjen."))
+                        .font(.caption2).foregroundStyle(WatchTheme.textSecondary)
+                    Button(ATHLTHLocalization.choose(english: "Retry", norwegian: "Prøv igjen")) {
+                        Task { await load() }
+                    }.buttonStyle(.bordered)
+                }
+                ForEach(Array(instructions.prefix(3).enumerated()), id: \.offset) { _, instruction in
+                    Text(instruction).font(.caption)
+                        .foregroundStyle(WatchTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button(ATHLTHLocalization.choose(english: "Back to workout", norwegian: "Tilbake til økten")) {
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent).tint(WatchTheme.accentDeep)
+            }
+            .padding(6)
+        }
+        .background(WatchTheme.canvas)
+        .task { await load() }
+    }
+
+    @MainActor
+    private func load() async {
+        loading = true
+        let frames = await workout.requestCurrentExerciseArtwork(expanded: true)
+        guard !Task.isCancelled else { return }
+        images = (frames ?? []).compactMap { UIImage(data: $0) }
+        selected = 0
+        loading = false
+    }
+}

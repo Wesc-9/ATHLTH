@@ -1101,6 +1101,7 @@ struct WatchActiveWorkoutView: View {
     ) -> some View {
         VStack(spacing: 4) {
             HStack(spacing: 5) {
+            WatchExerciseArtworkButton(snapshot: snapshot)
             Text(
                 snapshot.exerciseName ??
                 ATHLTHLocalization.choose(
@@ -1868,7 +1869,8 @@ struct WatchActiveWorkoutView: View {
                 .watchSurface()
             } else if snapshot.exerciseName != nil {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline) {
+                    HStack(alignment: .center, spacing: 5) {
+                        WatchExerciseArtworkButton(snapshot: snapshot)
                         Text(snapshot.exerciseName ?? "")
                             .font(
                                 .system(

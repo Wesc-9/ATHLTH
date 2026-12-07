@@ -1283,6 +1283,26 @@ struct AppRootView: View {
 
     @MainActor
     private func bindWatchStrengthExercisePicker() {
+        watchConnection.strengthExerciseArtworkHandler = {
+            [weak appSession, weak strengthWorkout, weak exerciseLibrary] request in
+            guard let appSession, let strengthWorkout, let exerciseLibrary,
+                  appSession.signedIn, appSession.profile.userID == request.ownerID,
+                  strengthWorkout.isLoaded(for: request.ownerID),
+                  strengthWorkout.activeWorkout?.id == request.workoutID,
+                  strengthWorkout.currentExerciseIndex == request.exerciseIndex,
+                  strengthWorkout.currentExercise?.exercise.libraryExerciseID == request.libraryExerciseID,
+                  let entry = exerciseLibrary.entry(withID: request.libraryExerciseID),
+                  entry.source == .repDB || entry.source == .athlthCatalog
+            else { return .unavailable(request) }
+            let result = await ATHLTHWatchExerciseArtwork.prepare(entry: entry, request: request)
+            guard appSession.signedIn, appSession.profile.userID == request.ownerID,
+                  strengthWorkout.isLoaded(for: request.ownerID),
+                  strengthWorkout.activeWorkout?.id == request.workoutID,
+                  strengthWorkout.currentExerciseIndex == request.exerciseIndex,
+                  strengthWorkout.currentExercise?.exercise.libraryExerciseID == request.libraryExerciseID
+            else { return .unavailable(request) }
+            return result
+        }
         watchConnection.strengthExercisePickerHandler = {
             [weak appSession, weak strengthWorkout, weak exerciseLibrary,
              weak libraryFavorites, weak watchConnection] request in

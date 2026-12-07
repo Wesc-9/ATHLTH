@@ -86,12 +86,17 @@ struct WatchStrengthTimedSetPage: View {
                                 .foregroundStyle(WatchTheme.textSecondary)
                         }
 
-                        Text(session.embeddedRunningPhaseTitle ??
-                             session.exerciseName ?? session.title)
-                            .font(.system(size: compact ? 12 : 14, weight: .semibold))
-                            .foregroundStyle(WatchTheme.textPrimary)
-                            .lineLimit(compact ? 1 : 2)
-                            .minimumScaleFactor(0.8)
+                        HStack(spacing: 5) {
+                            if !isRunning {
+                                WatchExerciseArtworkButton(snapshot: session, compact: true)
+                            }
+                            Text(session.embeddedRunningPhaseTitle ??
+                                 session.exerciseName ?? session.title)
+                                .font(.system(size: compact ? 12 : 14, weight: .semibold))
+                                .foregroundStyle(WatchTheme.textPrimary)
+                                .lineLimit(compact ? 1 : 2)
+                                .minimumScaleFactor(0.8)
+                        }
 
                         HStack(alignment: .center, spacing: 5) {
                             Text(clock(remaining))

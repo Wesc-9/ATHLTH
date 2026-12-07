@@ -3276,3 +3276,32 @@ enum WatchSharedLobbyStartPolicy {
         return !independent || explicitStart
     }
 }
+
+
+/// Read-only, exercise-scoped artwork request. Never included in periodic
+/// workout snapshots, queued commands, HealthKit records or cloud storage.
+struct WatchExerciseArtworkRequest: Codable, Sendable {
+    static let transportKind = "strengthExerciseArtwork.v1"
+    let id: UUID
+    let ownerID: UUID
+    let workoutID: UUID
+    let exerciseIndex: Int
+    let libraryExerciseID: UUID
+    let expanded: Bool
+}
+
+struct WatchExerciseArtworkReply: Codable, Sendable {
+    static let maximumFrameBytes = 12_000
+    static let maximumReplyBytes = 52_000
+    let requestID: UUID
+    let frames: [Data]
+
+    func isValid(for request: WatchExerciseArtworkRequest) -> Bool {
+        requestID == request.id && frames.count <= (request.expanded ? 3 : 1) &&
+            frames.allSatisfy { !$0.isEmpty && $0.count <= Self.maximumFrameBytes }
+    }
+
+    static func unavailable(_ request: WatchExerciseArtworkRequest) -> Self {
+        .init(requestID: request.id, frames: [])
+    }
+}

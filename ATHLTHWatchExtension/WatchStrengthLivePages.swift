@@ -521,9 +521,12 @@ struct WatchStrengthReadOnlySetPage: View {
                     symbol: "dumbbell.fill"
                 )
 
-                Text(snapshot.exerciseName ?? snapshot.title)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .lineLimit(2)
+                HStack(spacing: 6) {
+                    WatchExerciseArtworkButton(snapshot: snapshot)
+                    Text(snapshot.exerciseName ?? snapshot.title)
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .lineLimit(2)
+                }
 
                 Text(ATHLTHLocalization.choose(
                     english: "Set \(snapshot.setIndex + 1) / \(snapshot.setCount)",
