@@ -92,6 +92,7 @@ enum ATHLTHTheme {
     static var accentSoft: Color { accent.opacity(0.10) }
     // Canonical training-plan gold and companion colors.
     static var premiumGold: Color { palette.premiumGold }
+    static var onPremiumAccent: Color { ATHLTHAppearance.current == .midnightNavy ? .white : primaryText }
     static var planPaleGold: Color { palette.planPaleGold }
     static var planGoldRule: Color { palette.planGoldRule }
     // Readable foreground for small text and controls on light surfaces.
