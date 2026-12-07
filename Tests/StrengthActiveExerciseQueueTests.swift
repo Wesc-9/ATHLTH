@@ -33,6 +33,24 @@ final class StrengthActiveExerciseQueueTests: XCTestCase {
     }
 
     @MainActor
+    func testSharedOrderAllowsTimedStandaloneExercise() throws {
+        let store = StrengthWorkoutStore()
+        store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
+        let first = UUID(), second = UUID()
+        store.appendExercise(exercise("Squat"), sets: 2, reps: 8, sharedOccurrenceID: first)
+        store.appendExercise(exercise("Plank", equipment: []), sets: 1, targetKind: .time,
+            targetDurationSeconds: 30, sharedOccurrenceID: second)
+        let workout = try XCTUnwrap(store.activeWorkout)
+        XCTAssertTrue(StrengthWorkoutStore.validSharedExecutionOrder([first, second], exercises: workout.exercises))
+        store.applySharedExecutionOrder([first, second], workoutID: workout.id)
+        XCTAssertTrue(store.isFollowingSharedOrder)
+        XCTAssertEqual(store.nextSharedExercise?.sharedOccurrenceID, first)
+        store.clearSharedExecutionOrder()
+        XCTAssertFalse(store.isFollowingSharedOrder)
+        XCTAssertEqual(store.activeWorkout?.id, workout.id)
+    }
+
+    @MainActor
     func testSharedOrderTreatsGroupedStationsAsAnIndivisibleUnit() throws {
         let store = StrengthWorkoutStore()
         store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)

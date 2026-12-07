@@ -1683,6 +1683,9 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     var hasNextExercise: Bool {
+        if isFollowingSharedOrder {
+            return nextSharedExercise.map { $0.id != currentExercise?.id } ?? false
+        }
         guard let workout = activeWorkout else {
             return false
         }
@@ -1699,6 +1702,7 @@ final class StrengthWorkoutStore: ObservableObject {
     // Only the active workout log is reordered: the saved training plan
     // and all completed set records keep their original identifiers.
     var nextPendingExercise: StrengthExerciseLog? {
+        if isFollowingSharedOrder { return nextSharedExercise }
         guard let workout = activeWorkout else {
             return nil
         }
@@ -2933,8 +2937,13 @@ final class StrengthWorkoutStore: ObservableObject {
                 siblings.firstIndex(where: { $0.id == exercise.id }).map { $0 + 1 }
             snapshot.strengthModeStationCount = siblings.count
         }
-        snapshot.requiresCompanionExecutionOrder = workout.requiresCompanionExecutionOrder
-        snapshot.nextExecutionLabel = nextExecutionLabel
+        // Watch must not optimistically advance its local queue while the
+        // iPhone owns an agreed order. Existing command admission remains
+        // authoritative and the constraint is removed on local cancellation.
+        snapshot.requiresCompanionExecutionOrder = isFollowingSharedOrder ? true : workout.requiresCompanionExecutionOrder
+        snapshot.followsSharedExecutionOrder = isFollowingSharedOrder
+        snapshot.nextExecutionLabel = isFollowingSharedOrder
+            ? nextSharedExercise?.exercise.displayName : nextExecutionLabel
         snapshot.coachVerifiedStrengthProgress = verifiedCoachStrengthProgress(workout)
         // The Watch may show/adjust plates only when the iPhone knows this
         // exercise uses a bar. Nil intentionally preserves legacy total entry

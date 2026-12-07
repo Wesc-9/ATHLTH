@@ -195,6 +195,20 @@ struct WatchStrengthSessionStatusPage: View {
                     .watchSurface(radius: 18)
 
                     WatchStrengthModeStrip(snapshot: snapshot)
+                    if snapshot.followsSharedExecutionOrder == true {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(ATHLTHLocalization.choose(english: "Shared order", norwegian: "Felles rekkefølge"), systemImage: "link")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(WatchTheme.accentDeep)
+                            if let next = snapshot.nextExecutionLabel {
+                                Text(next).font(.system(size: 12, weight: .medium)).lineLimit(2)
+                            }
+                            Text(ATHLTHLocalization.choose(english: "Managed on iPhone", norwegian: "Styres på iPhone"))
+                                .font(.system(size: 9)).foregroundStyle(WatchTheme.muted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(9).watchSurface(radius: 14)
+                    }
 
                     HStack(spacing: 7) {
                         WatchStrengthReadout(

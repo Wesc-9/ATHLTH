@@ -1991,6 +1991,7 @@ struct WatchStrengthSessionSnapshot: Codable, Hashable {
         [WatchStrengthExerciseSummary]? = nil
     // Only compact ordering metadata; no extra polling or duplicated log.
     var requiresCompanionExecutionOrder: Bool? = nil
+    var followsSharedExecutionOrder: Bool? = nil
     var nextExecutionLabel: String? = nil
     var coachVerifiedStrengthProgress: ATHLTHCoachVerifiedStrengthProgress? = nil
 

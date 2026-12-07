@@ -222,6 +222,9 @@ struct ATHLTHStrengthWatchSyncObserver: View {
                 sendSnapshotNow()
                 schedulePrivateStatusUpdate()
             }
+            .onChange(of: strengthWorkout.sharedExecutionOrder) { _, _ in
+                sendSnapshotNow()
+            }
             .onChange(of: strengthWorkout.currentExerciseIndex) { _, _ in
                 sendSnapshotNow()
             }
