@@ -1,3 +1,12 @@
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-07 — 3.1.7)
+
+- Active branch: `release/v3.1.7`, build 157. All redesign work goes here.
+- Pre-redesign reference: `release/v3.1.6`, build 156, commit `2577b37bd7b7e7b0c9cd2fb8f5b0d13e2401c106`. TestFlight run 47801796955 was initiated; upload and Apple processing must be verified separately. Do not modify that branch except a verified release-blocking fix explicitly within the authorized 3.1.6 release work.
+- Read `.agents/skills/athlth-premium-design/SKILL.md` before UI work. Combine it with the existing project-pinned SwiftUI Pro, Axiom Health and Axiom watchOS guidance as appropriate.
+- Preserve deployment targets, single recording ownership, account isolation, privacy, accessibility and exact-commit CI gates. No third-party runtime dependencies or automatic external skill installers. No TestFlight for 3.1.7 without explicit authorization.
+
+---
+
 # ACTIVE ATHLTH DEVELOPMENT (2026-12-06 — 3.1.6)
 
 - Current active development: `release/v3.1.6` (build 156). All new code, tests, fixes and workflows belong exclusively here. This section supersedes historical active-version guidance below.

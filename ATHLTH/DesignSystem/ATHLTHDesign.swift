@@ -725,6 +725,7 @@ struct ATHLTHPremiumIconButton: View {
 }
 
 struct ATHLTHMetric: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let title: String
     let value: String
     let icon: String
@@ -748,7 +749,7 @@ struct ATHLTHMetric: View {
                 .font(.title3.weight(.bold))
                 .foregroundStyle(ATHLTHTheme.primaryText)
                 .monospacedDigit()
-                .contentTransition(.numericText())
+                .contentTransition(reduceMotion ? .identity : .numericText())
 
             Text(title)
                 .font(.caption)
@@ -759,11 +760,16 @@ struct ATHLTHMetric: View {
 }
 
 struct ATHLTHProgressRing: View {
+    @ScaledMetric(relativeTo: .headline) private var diameter: CGFloat = 92
     let title: String
     let value: String
     let progress: Double
     let icon: String
     let tint: Color
+
+    static func normalizedProgress(_ value: Double) -> Double {
+        value.isFinite ? min(max(value, 0), 1) : 0
+    }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -771,7 +777,7 @@ struct ATHLTHProgressRing: View {
                 Circle()
                     .stroke(tint.opacity(0.15), lineWidth: 10)
                 Circle()
-                    .trim(from: 0, to: min(max(progress, 0), 1))
+                    .trim(from: 0, to: Self.normalizedProgress(progress))
                     .stroke(tint, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 4) {
@@ -781,12 +787,16 @@ struct ATHLTHProgressRing: View {
                         .font(.headline.weight(.bold))
                 }
             }
-            .frame(width: 92, height: 92)
+            .frame(width: diameter, height: diameter)
 
             Text(title)
                 .font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(Text(value))
     }
 }
 
@@ -1637,69 +1647,46 @@ struct ATHLTHPullDownFadeBridge:
 struct ATHLTHPremiumSegmentedControl: View {
     let titles: [String]
     @Binding var selection: Int
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static func usesVerticalLayout(accessibility: Bool) -> Bool { accessibility }
 
     var body: some View {
-        HStack(spacing: 4) {
+        let layout = Self.usesVerticalLayout(accessibility: dynamicTypeSize.isAccessibilitySize)
+            ? AnyLayout(VStackLayout(spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 4))
+        layout {
             ForEach(Array(titles.enumerated()), id: \.offset) { index, title in
+                let selected = selection == index
                 Button {
-                    withAnimation(.easeInOut(duration: 0.20)) {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                         selection = index
                     }
                 } label: {
                     Text(title)
-                        .font(
-                            .subheadline.weight(
-                                selection == index ? .semibold : .medium
-                            )
-                        )
-                        .foregroundStyle(
-                            selection == index
-                                ? ATHLTHTheme.primaryText
-                                : ATHLTHTheme.mutedText
-                        )
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 42)
-                        .background {
-                            if selection == index {
-                                Capsule()
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [
-                                                ATHLTHTheme.card,
-                                                ATHLTHTheme.cardWarm
-                                            ],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                    .overlay {
-                                        Capsule()
-                                            .stroke(
-                                                ATHLTHTheme.premiumGold.opacity(0.16),
-                                                lineWidth: 0.8
-                                            )
-                                    }
-                                    .shadow(
-                                        color: ATHLTHTheme.accentDeep.opacity(0.09),
-                                        radius: 8,
-                                        x: 0,
-                                        y: 4
-                                    )
-                            }
+                        .font(.subheadline.weight(selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? ATHLTHTheme.primaryText : ATHLTHTheme.secondaryText)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(selected ? ATHLTHTheme.card : .clear,
+                                    in: RoundedRectangle(cornerRadius: 12))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(selected ? ATHLTHTheme.planGoldInk : .clear, lineWidth: 1)
+                                .allowsHitTesting(false)
                         }
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .padding(4)
-        .background(
-            ATHLTHTheme.accentDeep.opacity(0.055),
-            in: Capsule()
-        )
-        .overlay {
-            Capsule()
-                .stroke(Color.white.opacity(0.72), lineWidth: 0.8)
-        }
+        .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 16))
     }
 }
 

@@ -3,6 +3,32 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
+    @MainActor
+    func testPremiumSegmentedControlFitsLargeTextAndCompactWidths() {
+        for width in [320.0, 390.0, 768.0] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let content = ATHLTHPremiumSegmentedControl(
+                    titles: ["Oversikt", "Treningsøkter", "Fremdrift"], selection: .constant(1))
+                    .environment(\.dynamicTypeSize, size)
+                    .environment(\.accessibilityReduceMotion, true)
+                let host = UIHostingController(rootView: content)
+                host.loadViewIfNeeded()
+                let measured = host.sizeThatFits(in: CGSize(width: width, height: 1000))
+                XCTAssertLessThanOrEqual(measured.width, width + 1)
+                XCTAssertGreaterThanOrEqual(measured.height, size.isAccessibilitySize ? 132 : 44)
+            }
+        }
+    }
+
+    func testProgressRingBoundsInvalidValues() {
+        XCTAssertEqual(ATHLTHProgressRing.normalizedProgress(-1), 0)
+        XCTAssertEqual(ATHLTHProgressRing.normalizedProgress(2), 1)
+        XCTAssertEqual(ATHLTHProgressRing.normalizedProgress(.nan), 0)
+        XCTAssertEqual(ATHLTHProgressRing.normalizedProgress(.infinity), 0)
+        XCTAssertEqual(ATHLTHProgressRing.normalizedProgress(0.65), 0.65)
+    }
+
+
     func testHomePremiumLayoutUsesSizeClassAndAccessibleFallback() {
         XCTAssertEqual(ATHLTHHomePremiumLayout.metricColumns(regularWidth: false, accessibility: false), 2)
         XCTAssertEqual(ATHLTHHomePremiumLayout.metricColumns(regularWidth: true, accessibility: false), 4)
