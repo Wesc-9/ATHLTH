@@ -900,7 +900,7 @@ struct WatchActiveWorkoutView: View {
                             english:
                                 "Tap a value · turn Digital Crown",
                             norwegian:
-                                "Trykk verdi · bruk Digital Crown"
+                                "Trykk verdi · drei på kronen"
                         )
                     )
                     .font(
@@ -2021,11 +2021,11 @@ struct WatchActiveWorkoutView: View {
                     Text(
                         ATHLTHLocalization.choose(
                             english: "Tap reps or load, then turn the Digital Crown.",
-                            norwegian: "Trykk reps eller belastning, og bruk Digital Crown."
+                            norwegian: "Trykk på verdien og drei på kronen."
                         )
                     )
-                    .font(.system(size: 7))
-                    .foregroundStyle(WatchTheme.muted)
+                    .font(.system(size: 9))
+                    .foregroundStyle(WatchTheme.textSecondary)
                     .lineLimit(2)
                 }
                 .padding(10)
@@ -2996,6 +2996,20 @@ struct WatchSpotifyRemotePage: View {
 }
 
 
+/// Crown edits are valid only for the workout/exercise/set that owns the
+/// focused field. A remote set transition must release focus before a new edit.
+private struct WatchStrengthCrownScope: Equatable {
+    let workoutID: UUID
+    let exerciseIndex: Int
+    let setIndex: Int
+
+    init(_ snapshot: WatchStrengthSessionSnapshot) {
+        workoutID = snapshot.workoutID
+        exerciseIndex = snapshot.exerciseIndex
+        setIndex = snapshot.setIndex
+    }
+}
+
 private struct WatchStrengthPrimaryCrownMetric: View {
     let title: String
     let valueText: String
@@ -3006,7 +3020,27 @@ private struct WatchStrengthPrimaryCrownMetric: View {
     let tint: Color
     var compact: Bool = false
 
+    @EnvironmentObject private var workoutManager: WatchWorkoutManager
     @FocusState private var crownFocused: Bool
+    @State private var editingScope: WatchStrengthCrownScope?
+
+    private var scope: WatchStrengthCrownScope? {
+        workoutManager.strengthSession.map(WatchStrengthCrownScope.init)
+    }
+
+    private var canEdit: Bool {
+        editingScope != nil && editingScope == scope &&
+            workoutManager.strengthSession?.inputMode != .iPhone &&
+            !workoutManager.strengthActionPending
+    }
+
+    private func selectField() {
+        guard canEdit else { return }
+        if !crownFocused {
+            crownPosition = snapped(value)
+        }
+        crownFocused = true
+    }
     // Keep the Crown's transient rotation separate from the live Watch/iPhone
     // snapshot. Remote updates during rotation must not reset its position.
     @State private var crownPosition: Double = 0
@@ -3015,6 +3049,7 @@ private struct WatchStrengthPrimaryCrownMetric: View {
         Binding(
             get: { crownPosition },
             set: { proposed in
+                guard crownFocused, canEdit, proposed.isFinite else { return }
                 let next = snapped(proposed)
                 guard abs(next - crownPosition) > 0.0001 else { return }
                 crownPosition = next
@@ -3026,7 +3061,7 @@ private struct WatchStrengthPrimaryCrownMetric: View {
     }
 
     private func snapped(_ proposed: Double) -> Double {
-        guard proposed.isFinite, step > 0 else { return value }
+        guard proposed.isFinite, step.isFinite, step > 0 else { return range.lowerBound }
         let clamped = min(max(proposed, range.lowerBound), range.upperBound)
         let ticks = ((clamped - range.lowerBound) / step).rounded()
         return min(max(range.lowerBound + ticks * step, range.lowerBound),
@@ -3034,8 +3069,10 @@ private struct WatchStrengthPrimaryCrownMetric: View {
     }
 
     private func adjustOneClick(_ direction: Double) {
-        let next = snapped(value + step * direction)
+        guard canEdit, direction.isFinite else { return }
+        let next = snapped((crownFocused ? crownPosition : snapped(value)) + step * direction)
         guard abs(next - value) > 0.0001 else { return }
+        selectField()
         crownPosition = next
         value = next
         // One tactile click per deliberate screen tap; rotational detents
@@ -3051,7 +3088,7 @@ private struct WatchStrengthPrimaryCrownMetric: View {
                     .foregroundStyle(tint)
 
                 Text(title)
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(WatchTheme.textSecondary)
                     .lineLimit(1)
 
@@ -3092,13 +3129,14 @@ private struct WatchStrengthPrimaryCrownMetric: View {
                     " " + title
                 )
                 .accessibilityValue(valueText)
-                .disabled(value <= range.lowerBound)
+                .disabled(!canEdit || value <= range.lowerBound)
 
                 Spacer(minLength: 0)
 
                 Image(systemName: "digitalcrown.horizontal.arrow.clockwise")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(crownFocused ? tint : WatchTheme.muted)
+                    .foregroundStyle(crownFocused ? WatchTheme.metricAccent : WatchTheme.textSecondary)
+                    .accessibilityHidden(true)
 
                 Spacer(minLength: 0)
 
@@ -3119,7 +3157,7 @@ private struct WatchStrengthPrimaryCrownMetric: View {
                     " " + title
                 )
                 .accessibilityValue(valueText)
-                .disabled(value >= range.upperBound)
+                .disabled(!canEdit || value >= range.upperBound)
             }
             .foregroundStyle(tint)
         }
@@ -3138,7 +3176,7 @@ private struct WatchStrengthPrimaryCrownMetric: View {
         )
         .background(
             tint.opacity(
-                crownFocused ? 0.23 : 0.14
+                crownFocused ? 0.23 : 0.08
             ),
             in: RoundedRectangle(
                 cornerRadius: 14,
@@ -3151,11 +3189,9 @@ private struct WatchStrengthPrimaryCrownMetric: View {
                 style: .continuous
             )
             .stroke(
-                tint.opacity(
-                    crownFocused ? 0.85 : 0.38
-                ),
+                crownFocused ? WatchTheme.metricAccent : WatchTheme.border,
                 lineWidth:
-                    crownFocused ? 1.2 : 0.8
+                    crownFocused ? 2 : 0.75
             )
         }
         .contentShape(Rectangle())
@@ -3171,7 +3207,20 @@ private struct WatchStrengthPrimaryCrownMetric: View {
             isHapticFeedbackEnabled: true
         )
         .onAppear {
+            editingScope = scope
             crownPosition = snapped(value)
+        }
+        .onChange(of: scope) { _, next in
+            crownFocused = false
+            editingScope = next
+            crownPosition = snapped(value)
+        }
+        .onChange(of: canEdit) { _, allowed in
+            if !allowed { crownFocused = false }
+        }
+        .onDisappear {
+            crownFocused = false
+            editingScope = nil
         }
         .onChange(of: value) { _, updated in
             if !crownFocused {
@@ -3179,13 +3228,17 @@ private struct WatchStrengthPrimaryCrownMetric: View {
             }
         }
         .onChange(of: crownFocused) { _, focused in
-            if !focused {
+            if focused && !canEdit {
+                crownFocused = false
+            } else {
                 crownPosition = snapped(value)
             }
         }
-        .onTapGesture {
-            crownFocused = true
-        }
+        .onTapGesture { selectField() }
+        .accessibilityHint(ATHLTHLocalization.choose(
+            english: "Select this value and turn the Digital Crown",
+            norwegian: "Velg verdien og drei på kronen"
+        ))
     }
 }
 
@@ -3247,13 +3300,34 @@ private struct WatchStrengthCrownControl: View {
     let icon: String
     let tint: Color
 
+    @EnvironmentObject private var workoutManager: WatchWorkoutManager
     @FocusState private var crownFocused: Bool
+    @State private var editingScope: WatchStrengthCrownScope?
+
+    private var scope: WatchStrengthCrownScope? {
+        workoutManager.strengthSession.map(WatchStrengthCrownScope.init)
+    }
+
+    private var canEdit: Bool {
+        editingScope != nil && editingScope == scope &&
+            workoutManager.strengthSession?.inputMode != .iPhone &&
+            !workoutManager.strengthActionPending
+    }
+
+    private func selectField() {
+        guard canEdit else { return }
+        if !crownFocused {
+            crownPosition = snapped(value)
+        }
+        crownFocused = true
+    }
     @State private var crownPosition: Double = 0
 
     private var discreteCrownValue: Binding<Double> {
         Binding(
             get: { crownPosition },
             set: { proposed in
+                guard crownFocused, canEdit, proposed.isFinite else { return }
                 let next = snapped(proposed)
                 guard abs(next - crownPosition) > 0.0001 else { return }
                 crownPosition = next
@@ -3265,7 +3339,7 @@ private struct WatchStrengthCrownControl: View {
     }
 
     private func snapped(_ proposed: Double) -> Double {
-        guard proposed.isFinite, step > 0 else { return value }
+        guard proposed.isFinite, step.isFinite, step > 0 else { return range.lowerBound }
         let clamped = min(max(proposed, range.lowerBound), range.upperBound)
         return min(max(
             range.lowerBound +
@@ -3275,8 +3349,10 @@ private struct WatchStrengthCrownControl: View {
     }
 
     private func adjustOneClick(_ direction: Double) {
-        let next = snapped(value + step * direction)
+        guard canEdit, direction.isFinite else { return }
+        let next = snapped((crownFocused ? crownPosition : snapped(value)) + step * direction)
         guard abs(next - value) > 0.0001 else { return }
+        selectField()
         crownPosition = next
         value = next
         WKInterfaceDevice.current().play(.click)
@@ -3321,11 +3397,12 @@ private struct WatchStrengthCrownControl: View {
                 " " + title
             )
             .accessibilityValue(valueText)
-            .disabled(value <= range.lowerBound)
+            .disabled(!canEdit || value <= range.lowerBound)
 
             Image(systemName: "digitalcrown.horizontal.arrow.clockwise")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(crownFocused ? tint : WatchTheme.muted)
+                .foregroundStyle(crownFocused ? WatchTheme.metricAccent : WatchTheme.textSecondary)
+                    .accessibilityHidden(true)
 
             Button {
                 adjustOneClick(1)
@@ -3341,10 +3418,15 @@ private struct WatchStrengthCrownControl: View {
                 " " + title
             )
             .accessibilityValue(valueText)
-            .disabled(value >= range.upperBound)
+            .disabled(!canEdit || value >= range.upperBound)
         }
         .padding(9)
         .watchSurface()
+        .overlay {
+            RoundedRectangle(cornerRadius: 18)
+                .strokeBorder(crownFocused ? WatchTheme.metricAccent : .clear, lineWidth: 2)
+                .allowsHitTesting(false)
+        }
         .contentShape(Rectangle())
         .focusable()
         .focused($crownFocused)
@@ -3358,7 +3440,20 @@ private struct WatchStrengthCrownControl: View {
             isHapticFeedbackEnabled: true
         )
         .onAppear {
+            editingScope = scope
             crownPosition = snapped(value)
+        }
+        .onChange(of: scope) { _, next in
+            crownFocused = false
+            editingScope = next
+            crownPosition = snapped(value)
+        }
+        .onChange(of: canEdit) { _, allowed in
+            if !allowed { crownFocused = false }
+        }
+        .onDisappear {
+            crownFocused = false
+            editingScope = nil
         }
         .onChange(of: value) { _, updated in
             if !crownFocused {
@@ -3366,13 +3461,17 @@ private struct WatchStrengthCrownControl: View {
             }
         }
         .onChange(of: crownFocused) { _, focused in
-            if !focused {
+            if focused && !canEdit {
+                crownFocused = false
+            } else {
                 crownPosition = snapped(value)
             }
         }
-        .onTapGesture {
-            crownFocused = true
-        }
+        .onTapGesture { selectField() }
+        .accessibilityHint(ATHLTHLocalization.choose(
+            english: "Select this value and turn the Digital Crown",
+            norwegian: "Velg verdien og drei på kronen"
+        ))
     }
 }
 

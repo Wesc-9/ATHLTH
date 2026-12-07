@@ -27,6 +27,22 @@ struct WatchRunWorkoutExperienceView: View {
         workoutManager.liveSurfaceContext.challenge == nil
     }
     @State private var beltSpeedDraft = 10.0
+    @FocusState private var treadmillCrownField: TreadmillCrownField?
+    private enum TreadmillCrownField: Hashable { case speed, incline }
+
+    // Speed is a draft until the user presses Use. Incline keeps the
+    // existing immediate +/- behavior and never controls physical hardware.
+    private var inclineCrownBinding: Binding<Double> {
+        Binding(get: { workoutManager.treadmillInclinePercent ?? 0 },
+                set: { proposed in
+            guard treadmillCrownField == .incline, proposed.isFinite,
+                  workoutManager.treadmillInclinePercent != nil else { return }
+            let next = min(20, max(0, (proposed * 2).rounded() / 2))
+            if next != workoutManager.treadmillInclinePercent {
+                workoutManager.setTreadmillInclinePercent(next)
+            }
+        })
+    }
 
     private var prefersDistanceFirst: Bool {
         ATHLTHWatchDisplayPreferences.prefersDistance(
@@ -927,9 +943,24 @@ struct WatchRunWorkoutExperienceView: View {
 
                 HStack(spacing: 5) {
                     Stepper(value: $beltSpeedDraft, in: 0.1...30, step: 0.5) {
-                        Text(String(format: "%.1f", beltSpeedDraft))
-                            .font(.system(size: 11, weight: .bold))
+                        Text(beltSpeedDraft.formatted(.number.precision(.fractionLength(1))))
+                            .font(.system(size: 12, weight: .bold))
                             .monospacedDigit()
+                            .padding(3)
+                            .background(treadmillCrownField == .speed ? WatchTheme.planSelected : .clear,
+                                        in: RoundedRectangle(cornerRadius: 6))
+                            .contentShape(Rectangle())
+                            .focusable()
+                            .focused($treadmillCrownField, equals: .speed)
+                            .digitalCrownRotation($beltSpeedDraft, from: 0.1, through: 30,
+                                                  by: 0.1, sensitivity: .low,
+                                                  isContinuous: false, isHapticFeedbackEnabled: true)
+                            .onTapGesture { treadmillCrownField = .speed }
+                            .accessibilityLabel(ATHLTHLocalization.choose(
+                                english: "Draft belt speed", norwegian: "Ny møllefart"))
+                            .accessibilityValue(beltSpeedDraft.formatted(.number.precision(.fractionLength(1))))
+                            .accessibilityHint(ATHLTHLocalization.choose(
+                                english: "Turn the Crown, then press Set", norwegian: "Drei på kronen og trykk Bruk"))
                     }
                     Button(ATHLTHLocalization.choose(
                         english: "Set", norwegian: "Bruk"
@@ -937,9 +968,10 @@ struct WatchRunWorkoutExperienceView: View {
                         workoutManager.setBeltSpeedKilometersPerHour(
                             beltSpeedDraft
                         )
+                        treadmillCrownField = nil
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(WatchTheme.premiumGold)
+                    .tint(WatchTheme.accentDeep)
                 }
                 Spacer(minLength: 0)
             }
@@ -947,6 +979,12 @@ struct WatchRunWorkoutExperienceView: View {
             .padding(.vertical, compact ? 2 : 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .onAppear {
+            if let speed = workoutManager.beltSpeedKilometersPerHour, speed.isFinite {
+                beltSpeedDraft = min(30, max(0.1, speed))
+            }
+        }
+        .onDisappear { if treadmillCrownField == .speed { treadmillCrownField = nil } }
         .accessibilityIdentifier("athlth-watch-treadmill-speed")
     }
 
@@ -976,6 +1014,19 @@ struct WatchRunWorkoutExperienceView: View {
                 )
             )
             .monospacedDigit()
+            .padding(5)
+            .background(treadmillCrownField == .incline ? WatchTheme.planSelected : .clear,
+                        in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+            .focusable()
+            .focused($treadmillCrownField, equals: .incline)
+            .digitalCrownRotation(inclineCrownBinding, from: 0, through: 20,
+                                  by: 0.5, sensitivity: .low,
+                                  isContinuous: false, isHapticFeedbackEnabled: true)
+            .onTapGesture { treadmillCrownField = .incline }
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Reported incline", norwegian: "Registrert stigning"))
+            .accessibilityValue((workoutManager.treadmillInclinePercent ?? 0).formatted(.number.precision(.fractionLength(1))) + " %")
+            .accessibilityHint(ATHLTHLocalization.choose(english: "Turn the Crown to adjust", norwegian: "Drei på kronen for å justere"))
 
             HStack(spacing: 12) {
                 Button {
@@ -1019,8 +1070,8 @@ struct WatchRunWorkoutExperienceView: View {
 
             Text(
                 ATHLTHLocalization.choose(
-                    english: "Adjust in 0.5% steps while you run.",
-                    norwegian: "Juster i trinn på 0,5 % mens du løper."
+                    english: "Tap the value and turn the Crown, or use +/−.",
+                    norwegian: "Trykk på verdien og drei på kronen, eller bruk +/−."
                 )
             )
             .font(.caption2)
@@ -1030,6 +1081,7 @@ struct WatchRunWorkoutExperienceView: View {
             .multilineTextAlignment(.center)
         }
         .padding(.horizontal, 10)
+        .onDisappear { if treadmillCrownField == .incline { treadmillCrownField = nil } }
     }
 
     @ViewBuilder
