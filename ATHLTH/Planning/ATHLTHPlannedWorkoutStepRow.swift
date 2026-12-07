@@ -279,6 +279,71 @@ struct ATHLTHPlannedWorkoutStepRow: View {
             }
 
             HStack(spacing: 0) {
+                    if let onQuickEdit {
+                        HStack(spacing: 8) {
+                            Button(action: onEdit) {
+                                HStack(spacing: 8) {
+                                    Text("\(position)").font(.caption.weight(.semibold))
+                                        .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze)
+                                        .frame(width: 21)
+                                    stepArtwork
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            if block.kind == .run {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Button(action: onEdit) {
+                                        Text(displayedStepTitle).font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .contentShape(Rectangle())
+                                    }.buttonStyle(.plain)
+                                        .accessibilityIdentifier(stepAccessibilityID ?? "athlth-workout-step-\(block.editorDragID.uuidString)")
+                                    Button(action: onQuickEdit) {
+                                        Text(([durationSummary] + [paceSummary, inclineSummary].compactMap { $0 } +
+                                            (zoneSummary == "–" ? [] : [zoneSummary]) +
+                                            (block.manuallyAdvance == true ? [ATHLTHLocalization.choose(english: "Manual", norwegian: "Manuell")] : []))
+                                            .joined(separator: " · "))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .contentShape(Rectangle())
+                                    }.buttonStyle(.plain)
+                                        .accessibilityLabel("Hurtigjustering: " + durationSummary)
+                                }.frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                Button(action: onEdit) {
+                                    Text(displayedStepTitle)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink)
+                                        .lineLimit(1).minimumScaleFactor(0.85)
+                                        .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                                    .accessibilityIdentifier(stepAccessibilityID ?? "athlth-workout-step-\(block.editorDragID.uuidString)")
+                                Button(action: onQuickEdit) {
+                                    HStack(spacing: 8) {
+                                        VStack(alignment: .trailing, spacing: 2) {
+                                            Text(durationSummary).font(.caption.weight(.medium))
+                                                .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink)
+                                            if let paceSummary {
+                                                Text([paceSummary, inclineSummary].compactMap { $0 }.joined(separator: " · "))
+                                                    .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                                            } else if let inclineSummary {
+                                                Text(inclineSummary).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                                            }
+                                        }.lineLimit(1).minimumScaleFactor(0.8)
+                                        if zoneSummary != "–" {
+                                            Text(zoneSummary).font(.caption.weight(.semibold))
+                                                .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze)
+                                                .frame(minWidth: 26)
+                                        }
+                                    }.frame(minHeight: 44).contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                                    .accessibilityLabel("Hurtigjustering: " + durationSummary)
+                            }
+                        }.padding(.leading, 9).padding(.trailing, 4)
+                            .frame(maxWidth: .infinity, minHeight: rowHeight)
+                    } else {
                     Button(action: onEdit) {
                         HStack(spacing: 8) {
                             Text("\(position)")
@@ -349,6 +414,8 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                         english: allowsStructuralEditing ? "Edit step details. Swipe fully left to delete, or use options." : "Edit step details.",
                         norwegian: allowsStructuralEditing ? "Rediger deløkten. Sveip helt til venstre for å slette, eller bruk menyen." : "Rediger deløkten."
                     ))
+
+                    }
 
                     if let onToggleSets {
                         Button(action: onToggleSets) {
