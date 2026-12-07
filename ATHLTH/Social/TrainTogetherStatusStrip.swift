@@ -1923,6 +1923,8 @@ struct SharedWorkoutDetailConsentCard: View {
 struct SharedWorkoutExerciseOverview: View {
     let states: [SocialWorkoutLiveStateRecord]
     let viewerID: UUID
+    @StateObject private var reactions = WorkoutSocialReactionStore()
+    private var contextID: UUID? { states.first?.sessionID }
     private struct Entry: Identifiable {
         let state: SocialWorkoutLiveStateRecord
         let exercise: SocialWorkoutLiveExerciseSnapshot
@@ -1979,6 +1981,10 @@ struct SharedWorkoutExerciseOverview: View {
                                             Text(tr("Current", "Pågår")).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
                                         }
                                     }.font(.caption.monospacedDigit())
+                                    if set.completed, let setID = set.setID {
+                                        WorkoutSocialReactionBar(store: reactions, scope: "shared", contextID: state.sessionID,
+                                            targetKind: "set", targetID: setID, targetUserID: state.userID, viewerID: viewerID)
+                                    }
                                 }
                             } label: {
                                 VStack(alignment: .leading, spacing: 5) {
@@ -2001,10 +2007,17 @@ struct SharedWorkoutExerciseOverview: View {
                                     }
                                 }
                             }.tint(ATHLTHTrainTogetherDesign.accent)
+                            if !exercise.sets.isEmpty, exercise.sets.allSatisfy(\.completed), let exerciseID = exercise.localExerciseID {
+                                WorkoutSocialReactionBar(store: reactions, scope: "shared", contextID: state.sessionID,
+                                    targetKind: "exercise", targetID: exerciseID, targetUserID: state.userID, viewerID: viewerID)
+                            }
                         }
                     }
                     if row.id != rows.last?.id { Divider() }
                 }
+            }
+            .task(id: contextID) {
+                if let contextID { await reactions.watch(scope: "shared", contextID: contextID, viewerID: viewerID) }
             }
         }
     }
@@ -2113,7 +2126,7 @@ struct SharedWorkoutActionPanel: View {
     @Environment(\.scenePhase) private var scenePhase
     let context: SharedWorkoutActionContext
     @State private var actions: [SharedWorkoutAction] = []
-    @State private var companion = SocialWorkoutCompanionStore()
+    @StateObject private var companion = SocialWorkoutCompanionStore()
     @State private var working = false
     @State private var error: String?
     @State private var loaded = false
@@ -2459,6 +2472,130 @@ struct SharedWorkoutMiniScoreCard: View {
         } catch {
             await refresh()
             if own == nil { self.error = error.localizedDescription }
+        }
+    }
+}
+
+
+// A single reaction model for shared sets/exercises and approved Arena
+// results. Reactions never vote, change a result or contribute points.
+struct WorkoutSocialReaction: Codable, Equatable, Identifiable {
+    let scope: String
+    let contextID: UUID
+    let targetKind: String
+    let targetID: UUID
+    let targetUserID: UUID?
+    let actorID: UUID
+    let emoji: String
+    var id: String { scope + contextID.uuidString + targetKind + targetID.uuidString + actorID.uuidString }
+    enum CodingKeys: String, CodingKey {
+        case scope, emoji
+        case contextID = "context_id", targetKind = "target_kind", targetID = "target_id"
+        case targetUserID = "target_user_id", actorID = "actor_id"
+    }
+}
+
+@MainActor
+final class WorkoutSocialReactionStore: ObservableObject {
+    static let emojis = ["👍","🔥","💪","👏","😮","🏆"]
+    @Published private(set) var rows: [WorkoutSocialReaction] = []
+    @Published private(set) var busy: Set<String> = []
+    @Published private(set) var error: String?
+    private var activeKey: String?
+    private var client: SupabaseClient { SupabaseEnvironment.client }
+
+    func watch(scope: String, contextID: UUID, viewerID: UUID) async {
+        let key = scope + contextID.uuidString + viewerID.uuidString
+        if activeKey != key { rows = []; activeKey = key }
+        while !Task.isCancelled && client.auth.currentUser?.id == viewerID && activeKey == key {
+            await refresh(scope: scope, contextID: contextID, viewerID: viewerID)
+            do { try await Task.sleep(for: .seconds(5)) } catch { break }
+        }
+    }
+
+    func refresh(scope: String, contextID: UUID, viewerID: UUID) async {
+        let key = scope + contextID.uuidString + viewerID.uuidString
+        guard client.auth.currentUser?.id == viewerID, activeKey == key else { return }
+        do {
+            let result: [WorkoutSocialReaction] = try await client.from("workout_social_reactions")
+                .select().eq("scope", value: scope).eq("context_id", value: contextID)
+                .limit(1000).execute().value
+            guard !Task.isCancelled, client.auth.currentUser?.id == viewerID, activeKey == key else { return }
+            if rows != result { rows = result }
+        } catch { }
+    }
+
+    func toggle(scope: String, contextID: UUID, targetKind: String, targetID: UUID,
+                targetUserID: UUID?, viewerID: UUID, emoji: String) async {
+        let contextKey = scope + contextID.uuidString + viewerID.uuidString
+        let key = targetKind + targetID.uuidString
+        guard client.auth.currentUser?.id == viewerID, activeKey == contextKey,
+              Self.emojis.contains(emoji), viewerID != targetUserID,
+              busy.insert(key).inserted else { return }
+        defer { busy.remove(key) }
+        do {
+            let own = rows.first { $0.scope == scope && $0.contextID == contextID &&
+                $0.targetKind == targetKind && $0.targetID == targetID && $0.actorID == viewerID }
+            if own?.emoji == emoji {
+                try await client.from("workout_social_reactions").delete()
+                    .eq("scope", value: scope).eq("context_id", value: contextID)
+                    .eq("target_kind", value: targetKind).eq("target_id", value: targetID)
+                    .eq("actor_id", value: viewerID).execute()
+            } else {
+                let reaction = WorkoutSocialReaction(scope: scope, contextID: contextID,
+                    targetKind: targetKind, targetID: targetID, targetUserID: targetUserID,
+                    actorID: viewerID, emoji: emoji)
+                try await client.from("workout_social_reactions")
+                    .upsert(reaction, onConflict: "scope,context_id,target_kind,target_id,actor_id").execute()
+            }
+            error = nil
+            await refresh(scope: scope, contextID: contextID, viewerID: viewerID)
+        } catch {
+            guard client.auth.currentUser?.id == viewerID, activeKey == contextKey else { return }
+            self.error = ATHLTHLocalization.choose(english: "Could not send reaction.", norwegian: "Kunne ikke sende reaksjon.")
+        }
+    }
+}
+
+struct WorkoutSocialReactionBar: View {
+    @ObservedObject var store: WorkoutSocialReactionStore
+    let scope: String
+    let contextID: UUID
+    let targetKind: String
+    let targetID: UUID
+    let targetUserID: UUID?
+    let viewerID: UUID
+    private var matching: [WorkoutSocialReaction] {
+        store.rows.filter { $0.scope == scope && $0.contextID == contextID &&
+            $0.targetKind == targetKind && $0.targetID == targetID }
+    }
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(WorkoutSocialReactionStore.emojis.filter { emoji in matching.contains { $0.emoji == emoji } }, id: \.self) { emoji in
+                Text(emoji + " \(matching.filter { $0.emoji == emoji }.count)")
+                    .font(.caption2)
+                    .padding(.horizontal, 7).padding(.vertical, 4)
+                    .background(ATHLTHTrainTogetherDesign.accentSoft.opacity(0.65), in: Capsule())
+            }
+            if targetUserID != viewerID {
+                Menu {
+                    ForEach(WorkoutSocialReactionStore.emojis, id: \.self) { emoji in
+                        Button(emoji + (matching.contains { $0.actorID == viewerID && $0.emoji == emoji } ? " ✓" : "")) {
+                            Task { await store.toggle(scope: scope, contextID: contextID, targetKind: targetKind,
+                                targetID: targetID, targetUserID: targetUserID, viewerID: viewerID, emoji: emoji) }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "face.smiling.inverse").font(.subheadline)
+                        .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                        .frame(minWidth: 35, minHeight: 32)
+                }
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "React", norwegian: "Reager"))
+                .disabled(store.busy.contains(targetKind + targetID.uuidString))
+            }
+            if let error = store.error {
+                Text(error).font(.caption2).foregroundStyle(.secondary)
+            }
         }
     }
 }

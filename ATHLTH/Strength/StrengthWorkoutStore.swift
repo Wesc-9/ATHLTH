@@ -1669,7 +1669,10 @@ final class StrengthWorkoutStore: ObservableObject {
 
     @discardableResult
     func selectExerciseForNow(_ exerciseID: UUID) -> Bool {
-        guard !isManuallyPaused, permitsSharedExerciseSelection(exerciseID), let existing = activeWorkout,
+        guard !isManuallyPaused, permitsSharedExerciseSelection(exerciseID),
+              !isFollowingSharedOrder || currentExercise?.id == exerciseID ||
+                (currentSetEffortClock == nil && currentTimedSetCountdown == nil),
+              let existing = activeWorkout,
               let targetIndex = existing.exercises.firstIndex(where: {
                   $0.id == exerciseID && !$0.isCompleted
               }) else { return false }
@@ -2066,6 +2069,8 @@ final class StrengthWorkoutStore: ObservableObject {
         else { return false }
         workout.exercises[index].substitutedFromExerciseName = workout.exercises[index].exercise.name
         workout.exercises[index].exercise = replacement.snapshot
+        // A personal substitution is not the same shared exercise.
+        workout.exercises[index].sharedOccurrenceID = nil
         activeWorkout = workout
         if currentExercise?.id == id { reloadDraftFromCurrentSet() }
         persistCheckpointNow()

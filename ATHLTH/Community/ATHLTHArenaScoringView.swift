@@ -277,6 +277,7 @@ struct ATHLTHArenaScoringSection: View {
     let onReviewRound: (UUID) -> Void
 
     @State private var results: [ATHLTHArenaRoundResult] = []
+    @StateObject private var workoutReactions = WorkoutSocialReactionStore()
     @State private var resultsLoaded = false
     @State private var loadedSeriesID: UUID?
     @State private var votes: [ATHLTHArenaRoundResultVote] = []
@@ -599,6 +600,10 @@ struct ATHLTHArenaScoringSection: View {
             }
         }
         .task(id: series.id) { await reload() }
+        .task(id: series.id.uuidString + session.profile.userID.uuidString) {
+            guard acceptedIDs.contains(session.profile.userID) else { return }
+            await workoutReactions.watch(scope: "arena", contextID: series.id, viewerID: session.profile.userID)
+        }
         .task(id: series.id) { await listenForScoring(table: "arena_round_results") }
         .task(id: series.id) { await listenForScoring(table: "arena_round_result_votes") }
         .task(id: series.id) {
@@ -1190,6 +1195,10 @@ struct ATHLTHArenaScoringSection: View {
                     .font(.caption)
                     .foregroundStyle(ATHLTHTheme.mutedText)
                 evidenceConsistencyNotice(for: result, round: round)
+                if result.status == "approved", acceptedIDs.contains(session.profile.userID) {
+                    WorkoutSocialReactionBar(store: workoutReactions, scope: "arena", contextID: series.id,
+                        targetKind: "result", targetID: result.id, targetUserID: nil, viewerID: session.profile.userID)
+                }
                 if result.status == "pending" {
                     Text("\(ATHLTHArenaResultHistoryPresentation.approvalCount(resultID: result.id, eligibleIDs: acceptedIDs, votes: votes))/\(acceptedIDs.count) " +
                          ATHLTHLocalization.choose(english: "approvals", norwegian: "godkjenninger"))
