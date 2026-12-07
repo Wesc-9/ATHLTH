@@ -160,6 +160,17 @@ final class ATHLTHCoachRouteDistancePolicyTests: XCTestCase {
         XCTAssertFalse(brief.prefersNatureRoute)
     }
 
+    @MainActor
+    func testFlexibleRangePrefersSubstantialRouteWithoutChangingEligibility() {
+        var brief = ATHLTHCoachRouteBrief()
+        brief.distanceKilometers = 0
+        brief.maximumDistanceKilometers = 5
+        XCTAssertTrue(ATHLTHCoachRouteGenerator.matchesRequestedDistance(actualMeters: 1300, brief: brief))
+        XCTAssertLessThan(
+            ATHLTHCoachRouteGenerator.distancePreferencePenalty(actualMeters: 4100, brief: brief),
+            ATHLTHCoachRouteGenerator.distancePreferencePenalty(actualMeters: 1300, brief: brief))
+    }
+
     func testOptionalPaceParsing() {
         XCTAssertNil(ATHLTHCoachRouteBrief.parsePace(""))
         XCTAssertEqual(ATHLTHCoachRouteBrief.parsePace("5:30"), 5.5)
