@@ -103,7 +103,6 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 }
                 .listRowBackground(ATHLTHPlanDesign.selectedSurface)
 
-                if !discoveryMode {
                 Section(tr("Coach request", "Ønsket rute")) {
                     TextField(tr("e.g. Flat 8 km loop", "F.eks. flat rundløype på 8 km"), text: $routeRequest, axis: .vertical)
                         .lineLimit(1...3)
@@ -130,8 +129,6 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     if let requestMessage {
                         Text(requestMessage).font(.caption).foregroundStyle(.secondary)
                     }
-                }
-
                 }
 
                 Section(tr("Activity", "Aktivitet")) {
@@ -314,6 +311,24 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             Text($0.title).tag($0)
                         }
                     }
+                    Menu {
+                        ForEach(ATHLTHCoachRouteBrief.Surrounding.allCases) { choice in
+                            Button {
+                                if brief.surroundings.contains(choice) { brief.surroundings.remove(choice) }
+                                else { brief.surroundings.insert(choice) }
+                            } label: {
+                                Label(choice.title, systemImage: brief.surroundings.contains(choice) ? "checkmark.circle.fill" : "circle")
+                            }
+                        }
+                        Button("Nullstill omgivelser") { brief.surroundings.removeAll() }
+                    } label: {
+                        HStack {
+                            Text("Miljø")
+                            Spacer()
+                            Text(brief.surroundings.isEmpty ? "Alle" : ATHLTHCoachRouteBrief.Surrounding.allCases.filter { brief.surroundings.contains($0) }.map(\.title).joined(separator: ", "))
+                                .lineLimit(2).foregroundStyle(.secondary)
+                        }
+                    }
                     Toggle(tr("Prefer quiet roads", "Foretrekk lite trafikk"),
                            isOn: $brief.avoidBusyRoads)
                     Picker(tr("Elevation", "Høydeprofil"), selection: $brief.elevation) {
@@ -376,6 +391,12 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                             Text(tr("Nature and surface not verified", "Natur og underlag ikke bekreftet"))
                                                 .font(.caption2).foregroundStyle(.secondary)
                                         }
+                                        if let label = surfaceLabels[item.id] {
+                                            Text(label).font(.caption2).foregroundStyle(.secondary)
+                                        }
+                                        if let gain = terrainResults[item.id]?.ascentMeters ?? item.sourceTrail?.elevationGainMeters {
+                                            Text(String(format: "≈%.0f hm", gain)).font(.caption2).foregroundStyle(.secondary)
+                                        }
                                         Text(item.shape.title)
                                             .font(.caption2.weight(.medium))
                                             .foregroundStyle(ATHLTHPlanDesign.accentInk)
@@ -383,7 +404,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                                     item.distanceMeters / 1000,
                                                     item.predictedRunMinutes))
                                             .font(.caption)
-                                        if brief.startMode == .nearby {
+                                        if startScope != .current {
                                             Text(String(format: "%.1f km til start",
                                                         item.distanceFromUserMeters / 1000))
                                                 .font(.caption2)
@@ -426,11 +447,14 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                     }
                                 }
                             }
+                            .mapStyle(.standard(pointsOfInterest: .excludingAll))
                             .frame(height: 235)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                             .accessibilityLabel(tr("Route preview", "Forhåndsvisning av ruten"))
                             surfaceSummary(for: selected)
                             terrainCheck(for: selected)
+                            recommendationDetails(for: selected)
+                            refinementControls
 
                             TextField(tr("Route name (optional)", "Rutenavn (valgfritt)"),
                                       text: $customTitle)
@@ -500,6 +524,38 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 selectedID = nil
             }
         }
+    }
+
+    private var refinementControls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Tilpass ruteforslaget", systemImage: "sparkles").font(.subheadline.weight(.semibold))
+            Text("Endrer bare valget du ber om. Trykk Lag rute for et nytt forslag.").font(.caption).foregroundStyle(.secondary)
+            Button("Litt lengre rute") {
+                if brief.useDistance {
+                    if let upper = brief.maximumDistanceKilometers {
+                        brief.maximumDistanceKilometers = min(30, upper + 1)
+                        if brief.distanceKilometers > 0 { brief.distanceKilometers = min(brief.maximumDistanceKilometers ?? 30, brief.distanceKilometers + 1) }
+                    } else { brief.distanceKilometers = min(30, brief.distanceKilometers + 1) }
+                } else { brief.durationMinutes = min(180, brief.durationMinutes + 10) }
+            }.buttonStyle(.borderless)
+            Button("Mer sti og mindre asfalt") { brief.surface = .path }.buttonStyle(.borderless)
+            Button("Roligere omgivelser") { brief.setting = .quietNature; brief.avoidBusyRoads = true }.buttonStyle(.borderless)
+            Button("Mindre stigning") { brief.elevation = .flat }.buttonStyle(.borderless)
+        }.padding(.vertical, 6)
+    }
+
+    private func recommendationDetails(for item: ATHLTHCoachRouteSuggestion) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Derfor foreslår Coach ruten", systemImage: "sparkles").font(.subheadline.weight(.semibold))
+            Label("Rutens lengde og form passer valgene dine", systemImage: "checkmark.circle").font(.caption)
+            if item.sourceTrail != nil {
+                Label("Bygger på en kartlagt turrute", systemImage: "map").font(.caption)
+            }
+            if startScope != .current {
+                Text(String(format: "%.1f km i luftlinje til startstedet", item.distanceFromUserMeters / 1000)).font(.caption)
+            }
+            Text("Trafikk, parkering, adgang og dagens stiforhold er ikke bekreftet.").font(.caption2).foregroundStyle(.secondary)
+        }.padding(.vertical, 5)
     }
 
     private func routeShapeIcon(_ shape: ATHLTHCoachRouteBrief.RouteShape) -> String {
@@ -661,7 +717,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
             defer { isGenerating = false }
             do {
                 var availableTrails = publicTrails
-                if selectedBrief.prefersNatureRoute || selectedBrief.hikePreference != nil {
+                if selectedBrief.prefersNatureRoute || selectedBrief.hikePreference != nil || !selectedBrief.surroundings.isEmpty {
                     if selectedScope == .map, let region = initialSearchRegion {
                         await coachTrailDiscovery.refresh(in: region)
                     } else {
