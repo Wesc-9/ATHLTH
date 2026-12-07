@@ -5,6 +5,22 @@ import XCTest
 /// Stage 1 guardrail: iPhone mirroring must not silence cues it cannot
 /// reproduce, and ordinary run commentary must not play on both devices.
 final class AudioCoachVoiceRoutingTests: XCTestCase {
+    func testIdleAudioRouteChangeCannotRestoreReleasedSession() {
+        XCTAssertFalse(ATHLTHCoachMusicRouteRestorePolicy.canRestore(
+            hasOwners: false, restorationPending: false, interrupted: false, externalVoiceActive: false))
+        XCTAssertTrue(ATHLTHCoachMusicRouteRestorePolicy.canRestore(
+            hasOwners: false, restorationPending: true, interrupted: false, externalVoiceActive: false))
+    }
+
+    func testAudioRestorationCannotInterruptPhoneOrLiveVoice() {
+        XCTAssertFalse(ATHLTHCoachMusicRouteRestorePolicy.canRestore(
+            hasOwners: false, restorationPending: true, interrupted: true, externalVoiceActive: false))
+        XCTAssertFalse(ATHLTHCoachMusicRouteRestorePolicy.canRestore(
+            hasOwners: false, restorationPending: true, interrupted: false, externalVoiceActive: true))
+        XCTAssertFalse(ATHLTHCoachMusicRouteRestorePolicy.canRestore(
+            hasOwners: true, restorationPending: true, interrupted: false, externalVoiceActive: false))
+    }
+
     private func mirroredConfiguration() -> WatchAudioCoachConfiguration {
         var configuration = WatchAudioCoachConfiguration.disabled
         configuration.enabled = true
