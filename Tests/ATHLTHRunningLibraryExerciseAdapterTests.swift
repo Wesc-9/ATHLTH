@@ -17,7 +17,7 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
         let converted = ATHLTHRunningLibraryExerciseAdapter.adapt(original)
         XCTAssertEqual(converted.kind, .run)
         XCTAssertEqual(converted.cardioActivity, .running)
-        XCTAssertEqual(converted.durationSeconds, 600)
+        XCTAssertNil(converted.durationSeconds)
         XCTAssertNil(converted.setCount)
         XCTAssertNil(converted.repetitions)
         XCTAssertEqual(converted.exerciseID, original.exerciseID)
@@ -30,7 +30,7 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
             XCTAssertEqual(converted.cardioActivity, .running)
             XCTAssertEqual(converted.isIndoor, true)
             XCTAssertEqual(converted.treadmillInclinePercent, 0)
-            XCTAssertEqual(converted.targetPaceSecondsPerKilometer, 360)
+            XCTAssertNil(converted.targetPaceSecondsPerKilometer)
             XCTAssertNil(converted.repetitions)
         }
 
@@ -40,6 +40,22 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
             XCTAssertEqual(converted.cardioActivity, .running)
             XCTAssertNil(converted.treadmillInclinePercent)
             XCTAssertNotEqual(converted.isIndoor, true)
+        }
+    }
+
+    func testWalkingTreadmillUsesLibraryIdentityAndIndoorDefault() {
+        for title in ["Treadmill walking", "Gå på mølle", "Gåing på tredemølle"] {
+            var original = libraryStep(title)
+            original.exerciseID = UUID()
+            let converted = ATHLTHRunningLibraryExerciseAdapter.adapt(original)
+            XCTAssertEqual(converted.kind, .run)
+            XCTAssertEqual(converted.cardioActivity, .walking)
+            XCTAssertEqual(converted.exerciseID, original.exerciseID)
+            XCTAssertEqual(converted.isIndoor, true)
+            XCTAssertEqual(converted.treadmillInclinePercent, 0)
+            XCTAssertNil(converted.durationSeconds)
+            original.isIndoor = false
+            XCTAssertEqual(ATHLTHRunningLibraryExerciseAdapter.adapt(original).isIndoor, false)
         }
     }
 
