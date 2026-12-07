@@ -339,6 +339,16 @@ enum ATHLTHCoachRouteGenerator {
         return penalty
     }
 
+    static func distancePreferencePenalty(actualMeters: Double, brief: ATHLTHCoachRouteBrief) -> Double {
+        if let range = brief.distanceRangeMeters {
+            // Blank lower bound means any eligible distance, but useful suggestions
+            // should still prefer a substantial route over a very short one.
+            let target = range.lowerBound == 0 ? range.upperBound * 0.8 : (range.lowerBound + range.upperBound) / 2
+            return abs(actualMeters - target) / max(1, range.upperBound)
+        }
+        return abs(actualMeters - brief.targetMeters) / max(1, brief.targetMeters)
+    }
+
     static func mappedPreferencePenalty(brief: ATHLTHCoachRouteBrief, trail: PublicTrailRecord) -> Double {
         let surface = ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(trail.surfaceSummary)
         var penalty = preferencePenalty(brief: brief, ascentMeters: trail.elevationGainMeters,
@@ -470,7 +480,7 @@ enum ATHLTHCoachRouteGenerator {
                             }
                             if !duplicatesExisting {
                                 let minutes = meters / 1000 * brief.paceMinutesPerKilometer
-                                let distanceError = brief.distanceRangeMeters != nil ? 0 : abs(meters - target) / target
+                                let distanceError = distancePreferencePenalty(actualMeters: meters, brief: brief)
                                 let timeError = brief.useDuration
                                     ? abs(minutes - Double(brief.durationMinutes)) /
                                         max(Double(brief.durationMinutes), 1) : 0
@@ -578,7 +588,7 @@ enum ATHLTHCoachRouteGenerator {
             guard matchesRequestedDistance(actualMeters: distance, brief: brief) else { continue }
             let time = distance / 1000 * brief.paceMinutesPerKilometer
             let timePenalty = brief.useDuration ? abs(time - Double(brief.durationMinutes)) / Double(max(1, brief.durationMinutes)) : 0
-            let distancePenalty = brief.distanceRangeMeters == nil ? abs(distance - brief.targetMeters) / brief.targetMeters : 0
+            let distancePenalty = distancePreferencePenalty(actualMeters: distance, brief: brief)
             matches.append(ATHLTHCoachRouteSuggestion(coordinates: coordinates, start: first,
                 distanceMeters: distance, predictedRunMinutes: time, distanceFromUserMeters: separation,
                 score: distancePenalty + timePenalty * 0.15 + separation / 100_000 +
