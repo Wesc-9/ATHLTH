@@ -3,6 +3,7 @@ import SwiftUI
 /// Compact profile-only record shelf. Editing and record values remain owned
 /// by the existing record catalogue and picker.
 struct ATHLTHProfileRecordShelf<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let destination: AnyView
     let content: Content
 
@@ -13,7 +14,10 @@ struct ATHLTHProfileRecordShelf<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 9) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 9))
+            layout {
                 Image(systemName: "rosette")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(ATHLTHTheme.accentDeep)
@@ -34,11 +38,12 @@ struct ATHLTHProfileRecordShelf<Content: View>: View {
                     Text(ATHLTHLocalization.choose(
                         english: "Personal records", norwegian: "Personlige rekorder"
                     ))
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(ATHLTHTrainDesign.cardTitle)
                     .foregroundStyle(ATHLTHTheme.primaryText)
+                    .accessibilityAddTraits(.isHeader)
                 }
 
-                Spacer(minLength: 8)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 8) }
 
                 NavigationLink {
                     destination
@@ -57,20 +62,6 @@ struct ATHLTHProfileRecordShelf<Content: View>: View {
             content
         }
         .padding(12)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color.white.opacity(0.98),
-                    ATHLTHTheme.premiumGoldSoft.opacity(0.17)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 21, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 21, style: .continuous)
-                .strokeBorder(ATHLTHTheme.premiumGold.opacity(0.17), lineWidth: 0.8)
-        }
+        .athlthPremiumSurface(radius: 21)
     }
 }

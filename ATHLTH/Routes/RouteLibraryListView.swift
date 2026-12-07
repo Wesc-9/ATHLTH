@@ -932,12 +932,7 @@ struct RouteLibraryListView: View {
             }
         }
         .padding(10)
-        .background(.white, in: RoundedRectangle(cornerRadius: 17))
-        .overlay {
-            RoundedRectangle(cornerRadius: 17)
-                .strokeBorder(ATHLTHPlanDesign.outline.opacity(0.70), lineWidth: 0.8)
-                .allowsHitTesting(false)
-        }
+        .athlthPremiumSurface(.compact, radius: 17)
     }
 
     private func databasePremiumCard(_ entry: RouteLibraryEntry) -> some View {
@@ -1093,9 +1088,12 @@ struct RouteLibraryListView: View {
                     Label(tr("Start workout", "Start økt"),
                           systemImage: "figure.run")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(ATHLTHTheme.featuredText)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 6)
                         .frame(maxWidth: .infinity, minHeight: 46)
-                        .background(ATHLTHPlanDesign.ink,
+                        .background(ATHLTHTheme.primaryAction,
                                     in: RoundedRectangle(cornerRadius: 13))
                 }
                 .buttonStyle(.plain)
@@ -1104,11 +1102,7 @@ struct RouteLibraryListView: View {
             }
         }
         .padding(12)
-        .background(.white, in: RoundedRectangle(cornerRadius: 20))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(ATHLTHPlanDesign.outline.opacity(0.70), lineWidth: 0.8)
-        }
+        .athlthPremiumSurface(.standard, radius: 20)
     }
 
     private func databaseCompactRow(_ entry: RouteLibraryEntry) -> some View {

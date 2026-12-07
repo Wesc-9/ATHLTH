@@ -3,6 +3,7 @@ import SwiftUI
 /// A small, inexpensive timeline preview. Workout details are only built when
 /// the user opens the sheet; no maps, workout blocks or exercise rows in chat.
 struct ThreadWorkoutInvitationCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let workout: PlannedSession
     let response: PlannedWorkoutInviteResponse?
     let lifecycleUpdate: WorkoutInviteLifecycleUpdate?
@@ -91,9 +92,10 @@ struct ThreadWorkoutInvitationCard: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(workout.title)
-                            .font(.system(size: 17, weight: .semibold, design: .serif))
+                            .font(ATHLTHTrainDesign.cardTitle)
                             .foregroundStyle(ATHLTHTheme.primaryText)
-                            .lineLimit(2)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                            .fixedSize(horizontal: false, vertical: true)
                             .multilineTextAlignment(.leading)
                         Text(statusLabel)
                             .font(.caption2.weight(.semibold))
@@ -104,6 +106,7 @@ struct ThreadWorkoutInvitationCard: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ATHLTHTheme.mutedText)
                 }
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -159,7 +162,10 @@ struct ThreadWorkoutInvitationCard: View {
                 }
 
                 if state.canRespond && !isMine {
-                    HStack(spacing: 8) {
+                    let layout = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(spacing: 8))
+                        : AnyLayout(HStackLayout(spacing: 8))
+                    layout {
                         Button(
                             ATHLTHLocalization.choose(english: "Decline", norwegian: "Avslå"),
                             action: onDecline
@@ -179,25 +185,14 @@ struct ThreadWorkoutInvitationCard: View {
                         .tint(ATHLTHTheme.accentDeep)
                         .frame(maxWidth: .infinity)
                     }
-                    .controlSize(.small)
+                    .controlSize(.large)
                     .disabled(isResponding)
                 }
             }
         }
         .padding(14)
         .frame(maxWidth: 310, alignment: .leading)
-        .background(
-            LinearGradient(
-                colors: [Color.white, ATHLTHTheme.cardWarm.opacity(0.78)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(ATHLTHTheme.accentDeep.opacity(0.10), lineWidth: 0.8)
-        }
+        .athlthPremiumSurface(.standard, radius: 20)
         .confirmationDialog(
             ATHLTHLocalization.choose(english: "Withdraw invitation?", norwegian: "Trekke tilbake invitasjonen?"),
             isPresented: $confirmingWithdrawal, titleVisibility: .visible
@@ -566,7 +561,7 @@ private struct ThreadWorkoutInvitationDetailsView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 21))
+        .athlthPremiumSurface(radius: 21)
     }
 
     private func detailRow(icon: String, label: String, value: String) -> some View {

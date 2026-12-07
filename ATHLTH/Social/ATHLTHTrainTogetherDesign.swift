@@ -421,6 +421,7 @@ struct ATHLTHLobbyTrackMarker: Identifiable {
 
 struct ATHLTHLobbyStatusCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let phase: ATHLTHLobbyPhase
     let total: Int
     let accepted: Int
@@ -437,7 +438,8 @@ struct ATHLTHLobbyStatusCard: View {
     var body: some View {
         ATHLTHTrainTogetherSurface(spacing: 10) {
             HStack {
-                Text(phase.title).font(.headline)
+                Text(phase.title).font(ATHLTHTrainDesign.cardTitle)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Image(systemName: phase.symbol).font(.title2)
                     .foregroundStyle(phase == .cancelled ? Color.red : ATHLTHTrainTogetherDesign.accent)
@@ -446,6 +448,31 @@ struct ATHLTHLobbyStatusCard: View {
                 let visible = Array(markers.prefix(8))
                 let positioned = visible.filter { $0.position != nil }
                 let unknown = visible.filter { $0.position == nil }
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(visible) { marker in
+                            HStack(alignment: .top, spacing: 8) {
+                                avatar(marker).accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(marker.name).font(.subheadline.weight(.semibold))
+                                    if let status = marker.status { Text(status).font(.caption) }
+                                    if let metric = marker.metric, !metric.isEmpty {
+                                        Text(metric).font(.caption.monospacedDigit())
+                                    }
+                                    if let position = marker.position {
+                                        ProgressView(value: position)
+                                            .tint(ATHLTHTheme.primaryAction)
+                                            .accessibilityHidden(true)
+                                    } else {
+                                        Text(tr("No measured position", "Ingen målt posisjon")).font(.caption2)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                } else {
                 GeometryReader { geometry in
                     let inset: CGFloat = 19
                     let width = max(0, geometry.size.width - 2 * inset)
@@ -458,8 +485,7 @@ struct ATHLTHLobbyStatusCard: View {
                     ZStack(alignment: .topLeading) {
                         Capsule().fill(Color.secondary.opacity(0.19))
                             .frame(width: width, height: 5).offset(x: inset, y: trackY)
-                        Capsule().fill(LinearGradient(colors: [ATHLTHTrainTogetherDesign.accent.opacity(0.65),
-                            ATHLTHTrainTogetherDesign.accent], startPoint: .leading, endPoint: .trailing))
+                        Capsule().fill(ATHLTHTheme.primaryAction)
                             .frame(width: width * CGFloat(fill), height: 5).offset(x: inset, y: trackY)
                             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: fill)
                         Rectangle().fill(ATHLTHTrainTogetherDesign.surface).frame(width: 2, height: 9)
@@ -511,6 +537,7 @@ struct ATHLTHLobbyStatusCard: View {
                             .font(.caption2).foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                     }
+                }
                 }
                 if markers.count > visible.count {
                     Text("+\(markers.count - visible.count) " + tr("participants", "deltakere"))
@@ -792,10 +819,11 @@ struct ATHLTHLobbyNavigationRail<Tab: Hashable>: View {
                     } label: {
                         Label(title(tab), systemImage: icon(tab))
                             .font(.subheadline.weight(selection == tab ? .semibold : .medium))
-                            .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .foregroundStyle(selection == tab ? ATHLTHTheme.featuredText : ATHLTHTheme.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 10)
-                            .background(selection == tab ? ATHLTHTrainTogetherDesign.accentSoft : Color.clear,
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .background(selection == tab ? ATHLTHTheme.primaryAction : Color.clear,
                                         in: RoundedRectangle(cornerRadius: 11))
                             .contentShape(Rectangle())
                     }

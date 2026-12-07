@@ -4,6 +4,7 @@ import SwiftUI
 /// Small, separately typed summary sections keep the workout-detail view
 /// lightweight on iOS 27, and never invent values for incomplete GPS logs.
 struct ATHLTHRunningResultAnalysisCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let splits: [ATHLTHRunningResultInsights.KilometerSplit]
     let elevation: [ATHLTHRunningResultInsights.ElevationPoint]
     let activeEnergyKilocalories: Double?
@@ -70,7 +71,8 @@ struct ATHLTHRunningResultAnalysisCard: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Label(tr("Workout highlights", "Øktens høydepunkter"),
                               systemImage: "sparkles")
-                            .font(.system(size: 21, weight: .semibold, design: .serif))
+                            .font(ATHLTHTrainDesign.cardTitle)
+                            .accessibilityAddTraits(.isHeader)
                             .foregroundStyle(ATHLTHPlanDesign.ink)
 
                         ForEach(Array(highlightContent.enumerated()), id: \.offset) { index, item in
@@ -113,7 +115,8 @@ struct ATHLTHRunningResultAnalysisCard: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(tr("Your kilometre rhythm", "Rytmen per kilometer"))
-                                    .font(.system(size: 21, weight: .semibold, design: .serif))
+                                    .font(ATHLTHTrainDesign.cardTitle)
+                            .accessibilityAddTraits(.isHeader)
                                     .foregroundStyle(ATHLTHPlanDesign.ink)
                                 Text(hasHealthDistanceSplits
                                     ? tr("Kilometres measured from Apple Health.",
@@ -130,6 +133,7 @@ struct ATHLTHRunningResultAnalysisCard: View {
                                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
                         }
 
+                        if !dynamicTypeSize.isAccessibilitySize {
                         HStack(spacing: 8) {
                             Text("KM").frame(width: 43, alignment: .leading)
                             Text(tr("TIME", "TID"))
@@ -142,9 +146,23 @@ struct ATHLTHRunningResultAnalysisCard: View {
                         .font(.system(size: 9, weight: .bold))
                         .tracking(0.7)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
 
+                        let fastest = splits.map(\.durationSeconds).filter { $0.isFinite && $0 > 0 }.min()
                         ForEach(splits) { split in
                             VStack(spacing: 5) {
+                                if dynamicTypeSize.isAccessibilitySize {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("\(split.kilometer). km").font(.headline)
+                                        Text(tr("Time", "Tid") + ": " + time(split.durationSeconds))
+                                        Text(tr("Pace", "Tempo") + ": " + pace(split.paceSecondsPerKilometer))
+                                        Text(tr("Pulse", "Puls") + ": " + splitPulse(split))
+                                    }
+                                    .font(.subheadline)
+                                    .monospacedDigit()
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .accessibilityElement(children: .combine)
+                                } else {
                                 HStack(spacing: 8) {
                                     Text(String(format: "%02d", split.kilometer))
                                         .font(.subheadline.weight(.bold))
@@ -161,11 +179,11 @@ struct ATHLTHRunningResultAnalysisCard: View {
                                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(ATHLTHPlanDesign.ink)
+                                }
 
                                 GeometryReader { geometry in
-                                    let slowest = splits.map(\.durationSeconds).max() ?? 1
-                                    let ratio = min(1, slowest /
-                                        max(split.durationSeconds, 1) / 1.08)
+                                    let ratio = split.durationSeconds.isFinite && split.durationSeconds > 0
+                                        ? min(1, max(0, (fastest ?? split.durationSeconds) / split.durationSeconds)) : 0
                                     Capsule()
                                         .fill(ATHLTHPlanDesign.selectedSurface)
                                         .overlay(alignment: .leading) {
@@ -175,13 +193,15 @@ struct ATHLTHRunningResultAnalysisCard: View {
                                         }
                                 }
                                 .frame(height: 4)
+                                .accessibilityHidden(true)
                             }
                             .padding(.vertical, 5)
                         }
-                        Text(tr(
-                            "Pace and time from verified GPS. Pulse from measured HealthKit readings in each kilometre, when available.",
-                            "Tid og tempo fra kvalitetssikret GPS. Puls fra registrerte HealthKit-målinger for hver kilometer, når tilgjengelig."
-                        ))
+                        Text(hasHealthDistanceSplits
+                             ? tr("Time and pace from Apple Health distance splits. Pulse from recorded HealthKit readings when available.",
+                                  "Tid og tempo fra kilometerregistreringer i Apple Health. Puls fra registrerte HealthKit-målinger når tilgjengelig.")
+                             : tr("Time and pace from verified GPS. Pulse from recorded HealthKit readings when available.",
+                                  "Tid og tempo fra kvalitetssikret GPS. Puls fra registrerte HealthKit-målinger når tilgjengelig."))
                         .font(.caption2)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
@@ -194,7 +214,8 @@ struct ATHLTHRunningResultAnalysisCard: View {
                 ATHLTHPlanSurface {
                     VStack(alignment: .leading, spacing: 11) {
                         Text(tr("Elevation profile", "Høydeprofil"))
-                            .font(.system(size: 21, weight: .semibold, design: .serif))
+                            .font(ATHLTHTrainDesign.cardTitle)
+                            .accessibilityAddTraits(.isHeader)
                             .foregroundStyle(ATHLTHPlanDesign.ink)
                         Text(tr("GPS altitude · recorded route only",
                                 "GPS-høyde · kun registrert rute"))

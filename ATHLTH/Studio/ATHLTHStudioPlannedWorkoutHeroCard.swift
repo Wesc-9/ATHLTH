@@ -18,13 +18,14 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private let ink = ATHLTHStudioStyle.ink
-    private let gold = ATHLTHStudioStyle.gold
-    private let canvas = ATHLTHStudioStyle.canvas
-    private let outline = ATHLTHStudioStyle.outline
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+    private var ink: Color { ATHLTHStudioStyle.ink }
+    private var gold: Color { ATHLTHStudioStyle.gold }
+    private var canvas: Color { ATHLTHStudioStyle.canvas }
+    private var outline: Color { ATHLTHStudioStyle.outline }
 
     private var horizontal: Bool {
-        (featured ? availableWidth >= 420 : (compact ? availableWidth >= 360 : availableWidth >= 760)) &&
+        availableWidth.isFinite && (featured ? availableWidth >= 420 : (compact ? availableWidth >= 360 : availableWidth >= 760)) &&
             !dynamicTypeSize.isAccessibilitySize
     }
 
@@ -125,6 +126,7 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
     }
 
     var body: some View {
+        let _ = appearanceTheme
         Group {
             if horizontal {
                 HStack(spacing: 0) {
@@ -143,7 +145,7 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
                 }
             }
         }
-        .background(.white, in: RoundedRectangle(cornerRadius: 18))
+        .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 18))
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay {
             RoundedRectangle(cornerRadius: 18)
@@ -202,9 +204,10 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
             .font(.caption2.weight(.medium))
 
             Text(workout.title)
-                .font(.system(size: compact ? 18 : (horizontal ? 21 : 19), weight: .semibold, design: .serif))
+                .font(ATHLTHTrainDesign.cardTitle)
+                .accessibilityAddTraits(.isHeader)
                 .foregroundStyle(ink)
-                .lineLimit(2)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .fixedSize(horizontal: false, vertical: true)
 
             if ATHLTHStudioSharedWorkoutStatus.isShared(workout), !isCompleted, !isSkipped {
@@ -220,16 +223,15 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
             }
 
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: horizontal ? 116 : 110),
-                                   spacing: 7)],
+                columns: dynamicTypeSize.isAccessibilitySize ? [GridItem(.flexible())] :
+                    [GridItem(.adaptive(minimum: horizontal ? 116 : 110), spacing: 7)],
                 alignment: .leading, spacing: 7
             ) {
                 ForEach(Array(facts.enumerated()), id: \.element.id) { index, fact in
                     Label(fact.text, systemImage: fact.icon)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                         .padding(.horizontal, 8)
                         .background(canvas, in: RoundedRectangle(cornerRadius: 8))
@@ -266,7 +268,7 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
                   systemImage: checkedIn ? "checkmark.circle.fill" : "heart.text.square")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(gold)
-                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .padding(.horizontal, 8)
                 .background(canvas, in: RoundedRectangle(cornerRadius: 8))
         }.buttonStyle(.plain)
@@ -278,10 +280,10 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
                     Button(action: ATHLTHStudioSharedWorkoutStatus.isShared(workout) ? onOpen : onStart) {
                         Label(ATHLTHStudioSharedWorkoutStatus.isShared(workout) ? tr("Open lobby", "Åpne lobby") : tr("Start training", "Start trening"),
                               systemImage: "play.fill")
-                            .frame(minHeight: 38)
+                            .frame(minHeight: 44)
                             .padding(.horizontal, 13)
-                            .foregroundStyle(.white)
-                            .background(gold, in: Capsule())
+                            .foregroundStyle(ATHLTHTheme.featuredText)
+                            .background(ATHLTHTheme.primaryAction, in: Capsule())
                     }
                     .accessibilityIdentifier("athlth-ipad-featured-workout-start")
                 }
@@ -289,7 +291,7 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
                 Button(action: onOpen) {
                     Label(tr("Workout details", "Øktdetaljer"),
                           systemImage: "arrow.up.right")
-                        .frame(minHeight: 38)
+                        .frame(minHeight: 44)
                         .padding(.horizontal, 12)
                         .foregroundStyle(ink)
                         .background(canvas, in: Capsule())

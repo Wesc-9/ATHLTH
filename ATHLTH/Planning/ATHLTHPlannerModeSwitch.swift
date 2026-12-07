@@ -49,7 +49,8 @@ struct ATHLTHPlannerModeSwitch: View {
         Button(action: action) {
             Text(label)
                 .font(.system(size: 11, weight: selected ? .semibold : .regular))
-                .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
+                .foregroundStyle(selected ? ATHLTHTheme.featuredText :
+                    (advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
@@ -57,9 +58,7 @@ struct ATHLTHPlannerModeSwitch: View {
                 .background {
                     if selected {
                         Capsule()
-                            .fill((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface))
-                            .shadow(color: (advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink).opacity(0.08),
-                                    radius: 2, y: 1)
+                            .fill(ATHLTHTheme.primaryAction)
                     }
                 }
                 .frame(height: ATHLTHWorkoutHeaderMetrics.hitHeight)

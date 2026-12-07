@@ -2448,7 +2448,8 @@ struct RouteDetailView: View {
                         Text(ATHLTHLocalization.choose(
                             english: "Leaderboard", norwegian: "Ledertabell"
                         ))
-                            .font(.headline)
+                            .font(ATHLTHTrainDesign.cardTitle)
+                            .accessibilityAddTraits(.isHeader)
 
                         Text(
                             leaderboardSubtitle
@@ -2468,6 +2469,7 @@ struct RouteDetailView: View {
                         .font(.caption.weight(.semibold))
                         .buttonStyle(.plain)
                         .foregroundStyle(ATHLTHTheme.accent)
+                        .frame(minHeight: 44)
                     }
                 }
 
@@ -2479,7 +2481,7 @@ struct RouteDetailView: View {
                             )
 
                         Text(
-                            "Leaderboard is not enabled for this public trail."
+                            ATHLTHLocalization.choose(english: "Leaderboard is not enabled for this public trail.", norwegian: "Ledertabellen er ikke aktivert for denne offentlige turstien.")
                         )
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -2488,7 +2490,7 @@ struct RouteDetailView: View {
                 } else if topThree.isEmpty {
                     Text(
                         isPublicTrail
-                            ? "No qualifying public trail attempts yet. Complete at least 85% of the trail to set the first time."
+                            ? ATHLTHLocalization.choose(english: "No qualifying public trail attempts yet. Complete at least 85% of the trail to set the first time.", norwegian: "Ingen kvalifiserte forsøk ennå. Fullfør minst 85 % av turstien for å registrere den første tiden.")
                             : ATHLTHLocalization.choose(
                                 english: "No qualifying route attempts yet. At least 85% route match and a GPS-verified direction are required.",
                                 norwegian: "Ingen kvalifiserte forsøk på ledertavlen ennå. Minst 85 % rutesamsvar og bekreftet GPS-retning kreves."

@@ -414,9 +414,13 @@ struct ATHLTHCompetitionCreationView: View {
                     persistCheckpoint(inRules: true)
                 } label: {
                     Label("Fortsett til regler", systemImage: "arrow.right")
-                        .font(.headline).foregroundStyle(.white)
+                        .font(.headline)
+                        .foregroundStyle(ATHLTHTheme.featuredText)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 9)
                         .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(ATHLTHTrainDesign.bronze, in: RoundedRectangle(cornerRadius: 17))
+                        .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 17))
                 }
                 .disabled(!readyForRules).opacity(readyForRules ? 1 : 0.48)
                 .padding(.horizontal, 18).padding(.vertical, 10)

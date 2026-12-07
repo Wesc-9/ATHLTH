@@ -403,11 +403,12 @@ struct ATHLTHProfileCompactTrophyCard: View {
 }
 
 struct ATHLTHProfileMostTrainedCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let items: [ATHLTHProfileHighlights.TrainedItem]
     @State private var filter: ATHLTHProfileHighlights.ActivityKind = .all
-    private let ink = ATHLTHPlanDesign.ink
-    private let dim = ATHLTHPlanDesign.secondaryInk
-    private let gold = ATHLTHPlanDesign.accentInk
+    private var ink: Color { ATHLTHTheme.primaryText }
+    private var dim: Color { ATHLTHTheme.secondaryText }
+    private var gold: Color { ATHLTHTheme.planGoldInk }
 
     private var top: [ATHLTHProfileHighlights.TrainedItem] {
         Array(items.filter { filter == .all || $0.kind == filter }.prefix(3))
@@ -420,10 +421,10 @@ struct ATHLTHProfileMostTrainedCard: View {
                     .font(.caption)
                     .foregroundStyle(gold)
                 Text(ATHLTHLocalization.choose(english: "Most trained", norwegian: "Mest trent"))
-                    .font(.system(size: 17, weight: .medium, design: .serif))
+                    .font(ATHLTHTrainDesign.cardTitle)
                     .foregroundStyle(ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 Menu {
                     ForEach(ATHLTHProfileHighlights.ActivityKind.allCases) { kind in
@@ -441,7 +442,7 @@ struct ATHLTHProfileMostTrainedCard: View {
                     Image(systemName: "line.3.horizontal.decrease")
                         .foregroundStyle(gold)
                         .font(.subheadline)
-                        .frame(width: 29, height: 31)
+                        .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(filter.title)
                 .accessibilityIdentifier("athlth-profile-most-trained-filter")
@@ -467,12 +468,12 @@ struct ATHLTHProfileMostTrainedCard: View {
                             Text(item.title)
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(ink)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                                .fixedSize(horizontal: false, vertical: true)
                             Text(item.kind.title)
-                                .font(.system(size: 10))
+                                .font(.caption2)
                                 .foregroundStyle(dim)
-                                .lineLimit(1)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 1)
                         Text("\(item.count)×")
@@ -490,7 +491,7 @@ struct ATHLTHProfileMostTrainedCard: View {
         }
         .padding(13)
         .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
-        .athlthTrainPaper()
+        .athlthPremiumSurface(.standard)
         .accessibilityIdentifier("athlth-profile-most-trained")
     }
 }
