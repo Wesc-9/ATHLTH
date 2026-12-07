@@ -6,6 +6,7 @@ import SwiftUI
 struct ATHLTHPlannedWorkoutStepRow: View {
     @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @AppStorage("settings.measurement") private var measurementRaw = "metric"
     let block: WorkoutTemplateBlock
@@ -300,15 +301,18 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             } else {
+                            let detailsLayout = dynamicTypeSize.isAccessibilitySize
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                : AnyLayout(HStackLayout(alignment: .center, spacing: 6))
+                            detailsLayout {
                             Text(displayedStepTitle)
                                 .font(isPause
                                       ? .caption.weight(.medium)
                                       : .subheadline.weight(.semibold))
                                 .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                            Spacer(minLength: 0)
-                            VStack(alignment: .trailing, spacing: 2) {
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
                                 Text(durationSummary)
                                     .font(.caption.weight(.medium))
                                     .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
@@ -317,22 +321,23 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                                         [paceSummary, inclineSummary]
                                             .compactMap { $0 }.joined(separator: " · ")
                                     )
-                                        .font(.system(size: 10, weight: .medium))
+                                        .font(.caption2.weight(.medium))
                                         .foregroundStyle(.secondary)
                                 } else if let inclineSummary {
                                     Text(inclineSummary)
-                                        .font(.system(size: 10, weight: .medium))
+                                        .font(.caption2.weight(.medium))
                                         .foregroundStyle(.secondary)
                                 }
                             }
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                            .fixedSize(horizontal: false, vertical: true)
                             if zoneSummary != "–" {
                                 Text(zoneSummary)
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
                                     .frame(minWidth: 26)
                             }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                         .padding(.leading, 9)
@@ -352,13 +357,17 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                             Image(systemName: setsExpanded ? "chevron.up" : "chevron.down")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink)
-                                .frame(width: 30, height: rowHeight)
+                                .frame(width: 44, height: rowHeight)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(ATHLTHLocalization.choose(
                             english: setsExpanded ? "Hide sets" : "Show sets",
                             norwegian: setsExpanded ? "Skjul sett" : "Vis sett"
+                        ))
+                        .accessibilityValue(ATHLTHLocalization.choose(
+                            english: setsExpanded ? "Expanded" : "Collapsed",
+                            norwegian: setsExpanded ? "Utvidet" : "Lukket"
                         ))
                     }
 

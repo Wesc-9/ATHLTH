@@ -9,7 +9,8 @@ struct ATHLTHCoachChipLayout: Layout {
     func sizeThatFits(
         proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
     ) -> CGSize {
-        let width = max(proposal.width ?? 350, 1)
+        let proposedWidth = proposal.width ?? 350
+        let width = proposedWidth.isFinite ? max(proposedWidth, 1) : 350
         let layout = positions(for: subviews, width: width)
         return CGSize(width: width, height: layout.height)
     }
@@ -68,18 +69,27 @@ struct ATHLTHCoachSelectChip: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(selected ? .semibold : .medium))
-                .foregroundStyle(selected ? .white : ATHLTHTrainDesign.ink)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 43)
-                .background(
-                    selected ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.canvas,
-                    in: Capsule()
-                )
-                .fixedSize(horizontal: true, vertical: false)
-                .contentShape(Capsule())
+            HStack(spacing: 6) {
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(.subheadline.weight(selected ? .semibold : .medium))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(selected ? ATHLTHTheme.featuredText : ATHLTHTheme.primaryText)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .background(selected ? ATHLTHTheme.primaryAction : ATHLTHTheme.cardWarm, in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(selected ? Color.clear : ATHLTHTheme.neutralCardOutline, lineWidth: 0.75)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

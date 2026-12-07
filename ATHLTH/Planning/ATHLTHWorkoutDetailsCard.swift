@@ -5,6 +5,7 @@ import SwiftUI
 /// start-now label instead of date/time pickers.
 struct ATHLTHWorkoutDetailsCard<Details: View>: View {
     @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let activityTitle: String
     let symbol: String
     var name: Binding<String>? = nil
@@ -52,13 +53,15 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHTheme.primaryText)
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 9) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 9))
+        VStack(alignment: .leading, spacing: 14) {
+            layout {
                 Image(systemName: symbol)
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTheme.primaryText)
@@ -72,14 +75,16 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                     Text(ATHLTHLocalization.choose(
                         english: "WORKOUT DETAILS", norwegian: "ØKTDETALJER"
                     ))
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.caption2.weight(.semibold))
                     .tracking(1.8)
                     .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHPlanDesign.secondaryInk)
                     Text(activityTitle)
-                        .font(.system(size: 22, weight: .semibold, design: .serif))
+                        .font(.system(.title2, design: .serif, weight: .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
                         .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink))
                 }
-                Spacer(minLength: 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if showsTimingLabel {
                     if scheduleEditable, let scheduledAt {
                         Button {
@@ -127,9 +132,9 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                                 } label: {
                                     Text(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig"))
                                         .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(ATHLTHTheme.primaryText)
+                                        .foregroundStyle(ATHLTHTheme.featuredText)
                                         .frame(maxWidth: .infinity, minHeight: 44)
-                                        .background(ATHLTHTheme.premiumGold, in: RoundedRectangle(cornerRadius: 12))
+                                        .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 12))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -157,7 +162,8 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                 .font(.subheadline.weight(.medium))
                 .tint((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
                 .textInputAutocapitalization(.sentences)
-                .frame(minHeight: 43)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Workout name", norwegian: "Øktnavn"))
+                .frame(minHeight: 44)
                 .padding(.horizontal, 13)
                 .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas),
                             in: RoundedRectangle(cornerRadius: 12))

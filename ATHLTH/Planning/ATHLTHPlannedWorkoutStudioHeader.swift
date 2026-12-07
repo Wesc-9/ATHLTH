@@ -275,13 +275,13 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                                 english: "TRAINING WITH",
                                 norwegian: "TRENER SAMMEN MED"
                             ))
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.caption2.weight(.semibold))
                             .tracking(1.0)
                             .foregroundStyle(.secondary)
                             Text(trainingPartnerName)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(ink)
-                                .lineLimit(1)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 4)
                         if collaborationInviteSent {
@@ -355,7 +355,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                         english: "Distance is estimated from the available duration and intensity. Pace is shown only when you set a target.",
                         norwegian: "Distanse estimeres fra tilgjengelig tid og intensitet. Tempo vises først når du setter et måltempo."
                     ))
-                    .font(.system(size: 10))
+                    .font(.caption)
                     .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHPlanDesign.secondaryInk))
                 }
 
@@ -482,21 +482,21 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
     ) -> some View {
         VStack(alignment: .center, spacing: 5) {
             Image(systemName: symbol)
-                .font(.system(size: 17))
+                .font(.body)
                 .foregroundStyle(bronze)
                 .accessibilityHidden(true)
             Text(value)
                 .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
                 .foregroundStyle(ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
             Text(title)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
+                .font(.caption)
+                .foregroundStyle(ATHLTHTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(minWidth: 43, maxWidth: .infinity, alignment: .top)
+        .multilineTextAlignment(.center)
+        .frame(minWidth: 44, maxWidth: .infinity, alignment: .top)
         .padding(.horizontal, 1)
         .accessibilityElement(children: .combine)
     }

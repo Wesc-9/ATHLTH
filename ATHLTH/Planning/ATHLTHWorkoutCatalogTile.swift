@@ -5,6 +5,8 @@ import SwiftUI
 /// The source recipe remains immutable; personal workout creation happens
 /// only when the user selects a workout.
 struct ATHLTHWorkoutCatalogTile: View, Equatable {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     let entry: WorkoutTemplateCatalogEntry
     /// Incremented on published catalog refresh to invalidate row content.
     let catalogRevision: Int
@@ -31,6 +33,7 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
     }
 
     var body: some View {
+        let _ = appearanceTheme
         if compact {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: entry.systemImage)
@@ -43,7 +46,8 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
 
             Text(ATHLTHLibraryName.workoutCard(entry.title, grid: true))
                 .font(.subheadline.weight(.semibold))
-                .lineLimit(2)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
                 .truncationMode(.tail)
                 .multilineTextAlignment(.leading)
                 .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -55,7 +59,10 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
                 .lineLimit(1)
 
             Spacer(minLength: 0)
-            HStack(spacing: 9) {
+            let metadataLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+                : AnyLayout(HStackLayout(spacing: 9))
+            metadataLayout {
                 if let minutes = entry.estimatedDurationMinutes, minutes > 0 {
                     Label("~\(minutes) min", systemImage: "clock")
                 }
@@ -68,17 +75,11 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
             }
             .font(.caption2.weight(.medium))
             .foregroundStyle(ATHLTHPlanDesign.accentInk)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(13)
         .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
-        .background(Color.white.opacity(0.92),
-                    in: RoundedRectangle(cornerRadius: 20))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(Color.white.opacity(0.96), lineWidth: 0.8)
-        }
+        .athlthPremiumSurface(.compact, radius: 20)
         } else {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: entry.systemImage)
@@ -95,7 +96,7 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(entry.categoryTitle.uppercased())
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.caption2.weight(.semibold))
                     .tracking(1.4)
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
 
@@ -112,10 +113,14 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
                     .foregroundStyle(
                         ATHLTHTheme.mutedText
                     )
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.leading)
 
-                HStack(spacing: 9) {
+                let metadataLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+                    : AnyLayout(HStackLayout(spacing: 9))
+                metadataLayout {
                     if blockCount > 0 {
                         Label(ATHLTHLocalization.choose(
                             english: "\(blockCount) parts", norwegian: "\(blockCount) deler"
@@ -147,26 +152,10 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
                 }
             }
 
-            Spacer(minLength: 34)
+            Spacer(minLength: 0)
         }
         .padding(16)
-        .background(
-            Color.white.opacity(0.86),
-            in: RoundedRectangle(
-                cornerRadius: 22,
-                style: .continuous
-            )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 22,
-                style: .continuous
-            )
-            .stroke(
-                Color.white.opacity(0.94),
-                lineWidth: 0.8
-            )
-        }
+        .athlthPremiumSurface(.standard)
         }
     }
 }

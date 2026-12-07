@@ -4,6 +4,47 @@ import XCTest
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
     @MainActor
+    func testCoachChipsReflowAndKeepMinimumTapHeight() {
+        for width in [160.0, 320.0, 390.0, 768.0] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let content = ATHLTHCoachChipLayout {
+                    ATHLTHCoachSelectChip(title: "Styrketrening", selected: true, action: {})
+                    ATHLTHCoachSelectChip(title: "Begrensninger i bevegelse og tilgjengelig utstyr", selected: false, action: {})
+                    ATHLTHCoachSelectChip(title: "Ute", selected: false, enabled: false, action: {})
+                }
+                .environment(\.dynamicTypeSize, size)
+                let host = UIHostingController(rootView: content)
+                host.loadViewIfNeeded()
+                let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+                XCTAssertLessThanOrEqual(measured.width, width + 1)
+                XCTAssertGreaterThanOrEqual(measured.height, 44)
+            }
+        }
+    }
+
+    @MainActor
+    func testSharedWorkoutDetailsCardFitsAccessibleLayouts() {
+        for width in [320.0, 390.0, 768.0] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let card = ATHLTHWorkoutDetailsCard(
+                    activityTitle: "Løping og styrketrening", symbol: "figure.run",
+                    name: .constant("En lang treningsøkt"),
+                    scheduledAt: .constant(Date(timeIntervalSince1970: 1_800_000_000)),
+                    scheduleEditable: true
+                ) {
+                    Text("Varighet og distanse").font(.body)
+                }
+                .environment(\.dynamicTypeSize, size)
+                let host = UIHostingController(rootView: card)
+                host.loadViewIfNeeded()
+                let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+                XCTAssertLessThanOrEqual(measured.width, width + 1)
+                XCTAssertGreaterThanOrEqual(measured.height, 44)
+            }
+        }
+    }
+
+    @MainActor
     func testPlanOverviewNormalizesInvalidProgressAndFitsLargeText() {
         typealias Card = ATHLTHTrainPlanOverviewCard<EmptyView>
         XCTAssertEqual(Card.normalizedCompletion(.nan), 0)
