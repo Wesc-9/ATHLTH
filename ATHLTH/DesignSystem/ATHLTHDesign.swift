@@ -107,77 +107,16 @@ enum ATHLTHTheme {
     // Warm stone canvas + subtly tinted surfaces keep the app light without
     // reading as flat white. Existing names are retained to avoid breaking
     // screens that already depend on the theme API.
-    private static func surfaceColor(champagne: UInt32, navy: UInt32, original: UInt32) -> Color {
-        switch ATHLTHAppearance.current {
-        case .champagne: paletteColor(champagne)
-        case .midnightNavy: paletteColor(navy)
-        case .original: paletteColor(original)
-        }
-    }
-    static var canvasTop: Color { surfaceColor(champagne: 0xFAF9F6, navy: 0xF5F7F9, original: 0xFBF9F5) }
-    static var canvasBottom: Color { surfaceColor(champagne: 0xF3F1EB, navy: 0xE9EEF3, original: 0xF5F2EE) }
-    static var card: Color { surfaceColor(champagne: 0xFFFFFF, navy: 0xFFFFFF, original: 0xFEFDFB) }
-    static var cardWarm: Color { surfaceColor(champagne: 0xF4F1EA, navy: 0xEAF0F5, original: 0xF9F4EB) }
-    static var surfaceStone: Color { surfaceColor(champagne: 0xF1EEE7, navy: 0xE8EDF2, original: 0xF7F4EF) }
-    static var neutralCardOutline: Color { surfaceColor(champagne: 0xE5E2DB, navy: 0xDDE3E9, original: 0xE7E1D6) }
-    static var secondaryText: Color { surfaceColor(champagne: 0x696761, navy: 0x576575, original: 0x6E6B69) }
-    static var featuredSurface: Color { accentDeep }
-    static let featuredText = Color.white
-    static var featuredActionFill: Color { surfaceColor(champagne: 0xD4BE97, navy: 0xDCE2E8, original: 0xF5E7CB) }
-    static var featuredActionInk: Color { primaryText }
+    static let canvasTop = Color(red: 0.986, green: 0.978, blue: 0.962)
+    static let canvasBottom = Color(red: 0.961, green: 0.950, blue: 0.932)
+    static let card = Color(red: 0.995, green: 0.992, blue: 0.984).opacity(0.98)
+    static let cardWarm = Color(red: 0.975, green: 0.956, blue: 0.922)
+    static let surfaceStone = Color(red: 0.967, green: 0.956, blue: 0.937)
     static let surfaceSage = Color(red: 0.925, green: 0.950, blue: 0.934)
     static var primaryText: Color { palette.primaryText }
     static let mutedText = Color(red: 0.43, green: 0.46, blue: 0.53)
     static let border = Color.black.opacity(0.055)
     static let divider = Color.black.opacity(0.065)
-}
-
-/// Shared card treatment: neutral resting edge, explicit selection, no
-/// repeated gradient or shadow layers in the modern palettes.
-enum ATHLTHPremiumSurfaceRole: CaseIterable {
-    case standard, compact, selected, featured
-
-    var radius: CGFloat {
-        switch self {
-        case .compact: 16
-        case .standard, .selected: 22
-        case .featured: 24
-        }
-    }
-    var hasShadow: Bool { self == .featured }
-    var isSelected: Bool { self == .selected }
-}
-
-private struct ATHLTHPremiumSurfaceChrome: ViewModifier {
-    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
-    @Environment(\.athlthLightweightCardChrome) private var lightweight
-    let role: ATHLTHPremiumSurfaceRole
-    let radius: CGFloat
-    let enabled: Bool
-
-    func body(content: Content) -> some View {
-        let _ = appearanceTheme
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let fill = role == .featured ? ATHLTHTheme.featuredSurface : ATHLTHTheme.card
-        let edge = role.isSelected ? ATHLTHTheme.planGoldInk : ATHLTHTheme.neutralCardOutline
-        return content
-            .background(fill.opacity(enabled ? 1 : 0.55), in: shape)
-            .overlay {
-                if role != .featured {
-                    shape.strokeBorder(edge.opacity(enabled ? 1 : 0.5), lineWidth: role.isSelected ? 1.3 : 0.75)
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                }
-            }
-            .shadow(color: role.hasShadow && !lightweight ? ATHLTHTheme.accentDeep.opacity(0.10) : .clear,
-                    radius: role.hasShadow && !lightweight ? 14 : 0, y: role.hasShadow && !lightweight ? 6 : 0)
-    }
-}
-
-extension View {
-    func athlthPremiumSurface(_ role: ATHLTHPremiumSurfaceRole = .standard,
-                              radius: CGFloat? = nil, enabled: Bool = true) -> some View {
-        modifier(ATHLTHPremiumSurfaceChrome(role: role, radius: radius ?? role.radius, enabled: enabled))
-    }
 }
 
 private struct ATHLTHLightweightCardChromeKey:
@@ -246,8 +185,50 @@ struct ATHLTHCard<Content: View>: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .athlthPremiumSurface(lightweightChrome ? .compact : .standard,
-                              radius: ATHLTHTheme.cornerRadius)
+        .background {
+            RoundedRectangle(
+                cornerRadius: ATHLTHTheme.cornerRadius,
+                style: .continuous
+            )
+            .fill(
+                LinearGradient(
+                    colors: [
+                        ATHLTHTheme.card,
+                        ATHLTHTheme.usesFlatSurfaces ? ATHLTHTheme.card : ATHLTHTheme.cardWarm.opacity(0.62)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        }
+        .overlay {
+            RoundedRectangle(
+                cornerRadius: ATHLTHTheme.cornerRadius,
+                style: .continuous
+            )
+            .stroke(
+                ATHLTHPlanDesign.outline,
+                lineWidth: 0.8
+            )
+        }
+        .shadow(
+            color:
+                ATHLTHTheme.accentDeep
+                    .opacity(
+                        lightweightChrome
+                            ? 0.045
+                            : 0.075
+                    ),
+            radius:
+                lightweightChrome
+                    ? 9
+                    : 16,
+            x: 0,
+            y:
+                lightweightChrome
+                    ? 4
+                    : 7
+        )
     }
 }
 

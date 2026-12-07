@@ -4,28 +4,6 @@ import XCTest
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
     @MainActor
-    func testPremiumSurfaceRolesFitCompactAndAccessibleLayouts() {
-        for role in ATHLTHPremiumSurfaceRole.allCases {
-            for width in [320.0, 390.0, 768.0, 1024.0] {
-                for size in [DynamicTypeSize.large, .accessibility3] {
-                    let content = VStack(alignment: .leading, spacing: 8) {
-                        Text("Neste treningsøkt").font(.headline)
-                        Text("En lang beskrivelse av oppvarming og hoveddel").font(.body)
-                    }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                        .athlthPremiumSurface(role)
-                        .environment(\.dynamicTypeSize, size)
-                    let host = UIHostingController(rootView: content)
-                    host.loadViewIfNeeded()
-                    let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
-                    XCTAssertLessThanOrEqual(measured.width, width + 1)
-                    XCTAssertGreaterThan(measured.height, 0)
-                }
-            }
-        }
-    }
-
-
-    @MainActor
     func testSharedEditorialTypographyAndCardsFitPhoneAndTablet() {
         for width in [320.0, 390.0, 768.0] {
             for size in [DynamicTypeSize.large, .accessibility3] {

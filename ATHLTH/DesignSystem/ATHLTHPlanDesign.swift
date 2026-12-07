@@ -3,9 +3,9 @@ import SwiftUI
 /// A single visual contract for the training-plan experience.
 /// Uses the existing ATHLTH brand palette instead of introducing a second app theme.
 enum ATHLTHPlanDesign {
-    static var canvas: Color { ATHLTHTheme.canvasTop }
+    static let canvas = Color(red: 0.991, green: 0.986, blue: 0.979)
     static var ink: Color { ATHLTHTheme.primaryText }
-    static var secondaryInk: Color { ATHLTHTheme.secondaryText }
+    static let secondaryInk = Color(red: 0.43, green: 0.42, blue: 0.41)
     static var accent: Color { ATHLTHTheme.premiumGold }
     // The same readable contrast companion as the training-plan palette.
     static var accentInk: Color { ATHLTHTheme.planGoldInk }
@@ -14,8 +14,8 @@ enum ATHLTHPlanDesign {
     static var selectedSurface: Color { ATHLTHTheme.planPaleGold.opacity(0.45) }
     // Shared editorial surfaces for Train, Library, Community and onboarding.
     // Keep the legacy palette API intact while individual screens migrate.
-    static var warmCanvas: Color { ATHLTHTheme.canvasTop }
-    static var warmSurface: Color { ATHLTHTheme.cardWarm }
+    static let warmCanvas = Color(red: 0.986, green: 0.978, blue: 0.963)
+    static let warmSurface = Color(red: 0.964, green: 0.951, blue: 0.929)
     static var warmDivider: Color { ATHLTHTheme.planGoldRule }
     // Outgoing messages need white-text contrast; plain champagne is too light.
     static var outgoingMessage: Color { ATHLTHTheme.usesFlatSurfaces ? ATHLTHTheme.primaryAction : Color(red: 0.38, green: 0.29, blue: 0.21) }
@@ -95,8 +95,33 @@ struct ATHLTHPlanSurface<Content: View>: View {
         }
         .padding(density.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .athlthPremiumSurface(highlighted ? .selected : (density == .compact ? .compact : .standard),
-                              radius: ATHLTHPlanDesign.cardRadius)
+        .background {
+            RoundedRectangle(cornerRadius: ATHLTHPlanDesign.cardRadius, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            ATHLTHPlanDesign.surface,
+                            ghost ? ATHLTHTheme.cardWarm.opacity(0.38) : .white
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: ATHLTHPlanDesign.cardRadius, style: .continuous)
+                .stroke(
+                    highlighted ? ATHLTHPlanDesign.accent.opacity(0.65)
+                        : ATHLTHPlanDesign.outline,
+                    lineWidth: highlighted ? 1.2 : 0.8
+                )
+        }
+        .shadow(
+            color: ghost ? ATHLTHTheme.accentDeep.opacity(0.055) : .clear,
+            radius: ghost ? 13 : 0,
+            x: 0,
+            y: ghost ? 6 : 0
+        )
     }
 }
 
@@ -108,7 +133,23 @@ struct ATHLTHPlanCardChrome: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .athlthPremiumSurface(warm ? .standard : .compact, radius: radius)
+            .background {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: [
+                            (advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface),
+                            advancedColors ? ATHLTHAdvancedWorkoutPalette.groupSurface : (warm ? ATHLTHTheme.cardWarm.opacity(0.38) : ATHLTHPlanDesign.surface)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .stroke((advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline), lineWidth: 0.8)
+            }
+            .shadow(color: ATHLTHTheme.accentDeep.opacity(warm ? 0.055 : 0.035),
+                    radius: warm ? 13 : 9, y: warm ? 6 : 3)
     }
 }
 

@@ -25,7 +25,24 @@ private struct ATHLTHTrainTogetherCardChrome: ViewModifier {
     func body(content: Content) -> some View {
         let _ = appearanceTheme
         content
-            .athlthPremiumSurface(subtle ? .compact : .standard, radius: radius)
+            .background {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: [
+                            ATHLTHTrainTogetherDesign.surface,
+                            subtle ? ATHLTHTrainTogetherDesign.surface
+                                : ATHLTHTrainTogetherDesign.stone.opacity(0.40)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(ATHLTHTrainTogetherDesign.outline, lineWidth: 0.8)
+            }
+            .shadow(color: ATHLTHTrainTogetherDesign.accent.opacity(subtle ? 0.025 : 0.055),
+                    radius: subtle ? 8 : 14, y: subtle ? 3 : 6)
     }
 }
 

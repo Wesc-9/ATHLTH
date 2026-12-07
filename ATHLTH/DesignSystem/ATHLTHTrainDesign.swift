@@ -2,16 +2,16 @@ import SwiftUI
 
 /// Local advanced editor palette; shared UI opts in through environment.
 enum ATHLTHAdvancedWorkoutPalette {
-    static var canvas: Color { ATHLTHTheme.canvasTop }
-    static var paper: Color { ATHLTHTheme.card }
+    static let canvas = Color(red: 250.0 / 255, green: 248.0 / 255, blue: 244.0 / 255)
+    static let paper = Color.white
     static var gold: Color { ATHLTHTheme.premiumGold }
     static var paleGold: Color { ATHLTHTheme.planPaleGold }
     static var rule: Color { ATHLTHTheme.planGoldRule }
     static var accentInk: Color { ATHLTHTheme.planGoldInk }
     static var ink: Color { ATHLTHTheme.usesFlatSurfaces ? ATHLTHTheme.primaryText : Color(red: 32.0 / 255, green: 32.0 / 255, blue: 32.0 / 255) }
-    static var secondary: Color { ATHLTHTheme.secondaryText }
-    static var groupSurface: Color { ATHLTHTheme.cardWarm }
-    static var neutralSurface: Color { ATHLTHTheme.surfaceStone }
+    static let secondary = Color(red: 105.0 / 255, green: 99.0 / 255, blue: 89.0 / 255)
+    static let groupSurface = Color(red: 252.0 / 255, green: 249.0 / 255, blue: 242.0 / 255)
+    static let neutralSurface = Color(red: 240.0 / 255, green: 237.0 / 255, blue: 231.0 / 255)
 }
 
 private struct ATHLTHAdvancedWorkoutColorsKey: EnvironmentKey {
@@ -30,11 +30,11 @@ extension EnvironmentValues {
 /// carries small text. These tokens are scoped to Train, not the global app.
 enum ATHLTHTrainDesign {
     // Near-white cream: reserve stronger gold for controls and selection.
-    static var canvas: Color { ATHLTHTheme.canvasTop }
-    static var paper: Color { ATHLTHTheme.card }
+    static let canvas = Color(red: 252.0 / 255, green: 251.0 / 255, blue: 248.0 / 255)
+    static let paper = Color(red: 1.0, green: 0.997, blue: 0.985)
     static var ink: Color { ATHLTHTheme.usesFlatSurfaces ? ATHLTHTheme.primaryText : Color(red: 0.13, green: 0.15, blue: 0.14) }
     static var inkLift: Color { ATHLTHTheme.usesFlatSurfaces ? ATHLTHTheme.accentDeep : Color(red: 0.23, green: 0.25, blue: 0.21) }
-    static var secondary: Color { ATHLTHTheme.secondaryText }
+    static let secondary = Color(red: 0.39, green: 0.40, blue: 0.37)
     // Compatibility name for existing text/control call sites.
     static var bronze: Color { ATHLTHTheme.planGoldInk }
     static var gold: Color { ATHLTHTheme.premiumGold }
@@ -92,8 +92,19 @@ struct ATHLTHTrainEditorialCard: ViewModifier {
     func body(content: Content) -> some View {
         let radius = compact ? ATHLTHTrainDesign.compactCardRadius : ATHLTHTrainDesign.cardRadius
         return content
-            .athlthPremiumSurface(selected ? .selected : (compact ? .compact : .standard),
-                                  radius: radius, enabled: enabled)
+            .background(Color.white.opacity(enabled ? 0.96 : 0.52),
+                        in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(
+                        selected ? ATHLTHTrainDesign.gold.opacity(0.72) :
+                            ATHLTHTrainDesign.rule.opacity(enabled ? 0.45 : 0.21),
+                        lineWidth: selected ? 1.1 : 0.7
+                    )
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: ATHLTHTrainDesign.ink.opacity(compact ? 0 : 0.05),
+                    radius: compact ? 0 : 10, y: compact ? 0 : 4)
     }
 }
 
@@ -111,7 +122,24 @@ struct ATHLTHTrainPaper: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .athlthPremiumSurface(emphasized ? .selected : .standard, radius: ATHLTHTrainDesign.radius)
+            .background {
+                RoundedRectangle(cornerRadius: ATHLTHTrainDesign.radius, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: [(advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHTrainDesign.paper), .white,
+                                 (advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHTrainDesign.paleGold).opacity(emphasized ? 0.35 : 0.12)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: ATHLTHTrainDesign.radius, style: .continuous)
+                    .strokeBorder(LinearGradient(
+                        colors: [.white, (advancedColors ? ATHLTHAdvancedWorkoutPalette.gold : ATHLTHTrainDesign.gold).opacity(emphasized ? 0.70 : 0.24),
+                                 (advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHTrainDesign.rule).opacity(0.45)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: (advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze).opacity(emphasized ? 0.10 : 0.045),
+                    radius: emphasized ? 22 : 12, x: 0, y: emphasized ? 10 : 5)
+            .shadow(color: (advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink).opacity(0.025), radius: 1, x: 0, y: 1)
     }
 }
 
