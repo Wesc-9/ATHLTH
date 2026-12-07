@@ -496,6 +496,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     var showsClose = false
     var invitationResponse: (() -> Void)? = nil
     var invitationDecline: (() -> Void)? = nil
+    var openedFromReady = false
 
     private struct MeetingEdit: Identifiable {
         let workout: PlannedSession
@@ -530,7 +531,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             ?? tr("Name unavailable", "Navn ikke tilgjengelig")
     }
     private var canEdit: Bool {
-        guard session.signedIn, SupabaseEnvironment.client.auth.currentUser?.id == session.profile.userID,
+        guard !openedFromReady, session.signedIn, SupabaseEnvironment.client.auth.currentUser?.id == session.profile.userID,
               let draft = live.draft, draft.cancelledAt == nil,
               !live.isWithdrawn(sourceWorkoutID),
               draft.ownerID == session.profile.userID || draft.partnerID == session.profile.userID else { return false }
@@ -585,7 +586,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     private var canJoinStartedWorkout: Bool {
-        guard !isOwner, let draft = live.draft, let room = matchingSession,
+        guard !openedFromReady, !isOwner, let draft = live.draft, let room = matchingSession,
               let invite = matchingInvite, draft.partnerID == session.profile.userID,
               partnerAccepted(draft), !live.isWithdrawn(sourceWorkoutID),
               social.recordingWorkoutSessionID == nil, social.currentJoinedWorkoutSessionID == nil else { return false }
@@ -601,7 +602,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     private var canTrainSolo: Bool {
-        isOwner && live.draft?.cancelledAt == nil && !live.isWithdrawn(sourceWorkoutID) &&
+        !openedFromReady && isOwner && live.draft?.cancelledAt == nil && !live.isWithdrawn(sourceWorkoutID) &&
         live.errorMessage == nil && matchingSession == nil && social.coordinatedLobbySessionID == nil &&
         social.currentJoinedWorkoutSessionID == nil && social.recordingWorkoutSessionID == nil &&
         session.recordedTimes(for: sourceWorkoutID) == nil &&
@@ -727,7 +728,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                 }
                             }
                         }
-                        if !canJoinStartedWorkout && matchingSession?.coordinatedStartAt == nil && matchingSession?.resolvedWorkoutPhase != .completed {
+                        if !openedFromReady && !canJoinStartedWorkout && matchingSession?.coordinatedStartAt == nil && matchingSession?.resolvedWorkoutPhase != .completed {
                         ATHLTHTrainTogetherSurface {
                             HStack {
                                 Text(tr("Overview", "Oversikt")).font(.headline)
@@ -898,7 +899,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                     Button(tr("Close", "Lukk")) { dismiss() }
                 }
             }
-            if let workout = live.workout, !live.isWithdrawn(sourceWorkoutID),
+            if !openedFromReady, let workout = live.workout, !live.isWithdrawn(sourceWorkoutID),
                matchingSession?.resolvedWorkoutPhase != .completed {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -912,7 +913,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                if isOwner, live.draft != nil,
+                if !openedFromReady, isOwner, live.draft != nil,
                    matchingSession?.coordinatedStartAt == nil,
                    matchingSession?.resolvedWorkoutPhase != .completed {
                     Button(tr("Cancel", "Avlys"), role: .destructive) {
@@ -2159,7 +2160,10 @@ struct TrainTogetherLiveDraftRoomView: View {
                          "Begge har godkjent. Klar-lobbyen kan åpnes."),
                       systemImage: "checkmark.seal.fill")
                     .font(.subheadline.weight(.medium)).foregroundStyle(accent)
-                if isOwner {
+                if openedFromReady {
+                    Text(tr("Return to start when you are ready.", "Gå tilbake til oppstart når du er klar."))
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if isOwner {
                     Button {
                         if let onOpenReady { onOpenReady() }
                         else { Task { await openOwnerReady() } }
@@ -2199,7 +2203,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     @MainActor private func openGuestLobby() async {
-        guard !joiningGuestLobby, !isOwner, let draft = live.draft,
+        guard !openedFromReady, !joiningGuestLobby, !isOwner, let draft = live.draft,
               draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID),
               session.profile.userID == draft.partnerID,
               partnerAccepted(draft), let invite = matchingInvite,
@@ -2237,7 +2241,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     @MainActor private func openOwnerReady(allowPendingPartner: Bool = false, confirmedRevision: Int? = nil) async {
-        guard !openingReady, !convertingToSolo, !cancellingLobby, isOwner else { return }
+        guard !openedFromReady, !openingReady, !convertingToSolo, !cancellingLobby, isOwner else { return }
         if let current = social.coordinatedLobbySessionID {
             if current == matchingSession?.id { social.presentCoordinatedLobby() }
             else { roomDataError = tr("Another workout lobby is active.", "En annen øktlobby er aktiv.") }
@@ -2906,6 +2910,51 @@ struct ATHLTHSharedWorkoutCheckInCard: View {
             message = (error as? ATHLTHMeetingLocationRequest.Failure)?.localizedDescription
                 ?? tr("Could not check in. Verify the invitation and try again.",
                       "Kunne ikke sjekke inn. Kontroller invitasjonen og prøv igjen.")
+        }
+    }
+}
+
+
+/// The same room-chat destination is used from the host and guest readiness
+/// surfaces. The generic session fallback is used only after a successful
+/// lookup establishes that no private draft room exists.
+struct ATHLTHReadyRoomChatPresentation: View {
+    @Environment(\.dismiss) private var dismiss
+    let sessionID: UUID
+    let sourceID: UUID?
+    @ObservedObject var draftStore: TrainTogetherLiveDraftStore
+    @State private var lookupComplete = false
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    var body: some View {
+        Group {
+            if let sourceID, draftStore.draft?.sourceWorkoutID == sourceID,
+               !draftStore.isWithdrawn(sourceID) {
+                NavigationStack {
+                    TrainTogetherLiveDraftRoomView(sourceWorkoutID: sourceID,
+                        initiallyShowsChat: true, showsClose: true, openedFromReady: true)
+                }
+            } else if lookupComplete && draftStore.errorMessage == nil &&
+                        !(sourceID.map { draftStore.isWithdrawn($0) } ?? false) {
+                SocialWorkoutCompanionSheet(sessionID: sessionID, chatOnly: true)
+            } else {
+                VStack(spacing: 14) {
+                    if !lookupComplete { ProgressView() }
+                    Text(lookupComplete ? tr("The workout chat is unavailable.", "Øktchatten er ikke tilgjengelig.")
+                         : tr("Finding workout chat…", "Henter øktchat…"))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Button(tr("Close", "Lukk")) { dismiss() }.buttonStyle(.bordered)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task(id: sourceID) {
+            lookupComplete = false
+            if let sourceID { await draftStore.refresh(sourceID, quiet: true) }
+            guard !Task.isCancelled else { return }
+            lookupComplete = true
         }
     }
 }

@@ -3939,7 +3939,7 @@ struct WorkoutInviteLaunchSheet: View {
     @StateObject private var sharedDraft = TrainTogetherLiveDraftStore()
     @StateObject private var arrivalLocator = ATHLTHMeetingLocationRequest()
     @State private var confirmingIndependentStart = false
-    @State private var chatPartner: SocialProfileCard?
+    @State private var showingRoomChat = false
     @State private var isUndoingReady = false
     @State private var readyWaitTask: Task<Void, Never>?
 
@@ -4203,10 +4203,10 @@ struct WorkoutInviteLaunchSheet: View {
         .task(id: payload?.workout.id) {
             if let source = payload?.workout.id { await sharedDraft.watch(source) }
         }
-        .sheet(item: $chatPartner) { friend in
-            NavigationStack {
-                DirectMessageThreadView(friend: friend)
-            }
+        .sheet(isPresented: $showingRoomChat) {
+            ATHLTHReadyRoomChatPresentation(sessionID: invite.session.id,
+                sourceID: payload?.workout.id, draftStore: sharedDraft)
+                .presentationDetents([.large]).presentationDragIndicator(.visible)
         }
         .confirmationDialog(
             ATHLTHLocalization.choose(
@@ -4623,13 +4623,13 @@ struct WorkoutInviteLaunchSheet: View {
                 )
                 .font(.subheadline.weight(.semibold))
 
-                if let organizer = social.profile(for: invite.session.creatorID) {
+                if ownParticipant?.state == .accepted {
                     Button {
-                        chatPartner = organizer
+                        showingRoomChat = true
                     } label: {
                         Label(
                             ATHLTHLocalization.choose(
-                                english: "Message organizer", norwegian: "Meld arrangør"
+                                english: "Workout chat", norwegian: "Øktchat"
                             ),
                             systemImage: "bubble.left"
                         )

@@ -19,7 +19,7 @@ struct TrainTogetherCreatorLobbyView: View {
     @State private var confirmingIndependentStart = false
     @State private var confirmingCancellation = false
     @State private var reminderInFlight: Set<UUID> = []
-    @State private var chatPartner: SocialProfileCard?
+    @State private var showingRoomChat = false
     @State private var readyTab: ReadyTab = .overview
     @State private var lobbyWidth: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -218,10 +218,10 @@ struct TrainTogetherCreatorLobbyView: View {
             }
             .interactiveDismissDisabled()
         }
-        .sheet(item: $chatPartner) { profile in
-            NavigationStack {
-                DirectMessageThreadView(friend: profile)
-            }
+        .sheet(isPresented: $showingRoomChat) {
+            ATHLTHReadyRoomChatPresentation(sessionID: sessionID,
+                sourceID: session?.invitePayload?.workout.id, draftStore: sharedDraft)
+                .presentationDetents([.large]).presentationDragIndicator(.visible)
         }
         .confirmationDialog(
             ATHLTHLocalization.choose(
@@ -398,11 +398,11 @@ struct TrainTogetherCreatorLobbyView: View {
                 Menu {
                     if let profile = social.profile(for: participant.userID) {
                         Button {
-                            chatPartner = profile
+                            showingRoomChat = true
                         } label: {
                             Label(
                                 ATHLTHLocalization.choose(
-                                    english: "Message", norwegian: "Send melding"
+                                    english: "Workout chat", norwegian: "Øktchat"
                                 ),
                                 systemImage: "bubble.left"
                             )
