@@ -667,10 +667,10 @@ enum ATHLTHUniversalCoachPolicy {
     static func raceDistance(_ text: String) -> RaceDistance? {
         let key = text.lowercased()
         let patterns: [(RaceDistance, String)] = [
-            (.fiveK, #"\b5\s*(?:km|k)\b"#),
-            (.tenK, #"\b10\s*(?:km|k)\b"#),
-            (.halfMarathon, #"\b(?:halvmaraton|halvmarathon|half[ -]?marathon|21[.,]1\s*km)\b"#),
-            (.marathon, #"\b(?:maraton|marathon|42[.,]2\s*km)\b"#)
+            (.fiveK, #"(?<![\d.,])\b5(?:[.,]0+)?\s*(?:km|k)\b"#),
+            (.tenK, #"(?<![\d.,])\b10(?:[.,]0+)?\s*(?:km|k)\b"#),
+            (.halfMarathon, #"\b(?:halvmaraton|halvmarathon|half[ -]?marathon)\b|(?<![\d.,])\b21[.,](?:0975|097|1)\s*km\b"#),
+            (.marathon, #"\b(?:maraton|marathon)\b|(?<![\d.,])\b42[.,](?:195|2)\s*km\b"#)
         ]
         // Remove the full half-marathon phrase before checking marathon.
         let halfPattern = patterns[2].1

@@ -121,4 +121,38 @@ final class ATHLTHCoachLocalPlanReviewTests: XCTestCase {
         let restored = try JSONDecoder().decode(RecoveryCoachMessage.self, from: JSONEncoder().encode(message))
         XCTAssertEqual(restored.localPlanReview, review)
     }
+    @MainActor func testExposureBasedReviewRequiresEligibleFutureWorkoutAndEvidence() throws {
+        let suite = "ATHLTHExposureReview.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AppSessionStore(defaults: defaults)
+        let today = Calendar.current.startOfDay(for: Date())
+        let plan = try XCTUnwrap(store.createTrainingPlan(title: "Adaptive", summary: "", weekCount: 1, startDate: today))
+        var workout = PlannedSession(id: UUID(), title: "Easy run", kind: .running,
+            scheduledStart: nil, durationMinutes: 40, targetDistanceKilometers: nil,
+            targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
+        var block = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Easy",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 2400,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+        block.targetEffortRPE = 3
+        block.cardioActivity = .running
+        workout.workoutBlocks = [block]
+        store.addSession(workout, toDay: plan.weeks[0].days[0].id, inPlan: plan.id)
+        let saved = try XCTUnwrap(store.trainingPlan(withID: plan.id))
+        var evidence = ATHLTHUniversalCoachPolicy.AerobicEvidence()
+        evidence.recentExposureReview = .init(previousRuns: 3, durationMinutes: 50,
+            previousLongestMinutes: 40, distanceMeters: 8000,
+            previousLongestDistanceMeters: 6000, longerThanPrevious: true, fartherThanPrevious: true)
+        XCTAssertTrue(ATHLTHCoachAdaptationPolicy.candidates(in: saved, eligibleIDs: [workout.id], notes: "", now: today).isEmpty)
+        XCTAssertTrue(ATHLTHCoachAdaptationPolicy.candidates(in: saved, eligibleIDs: [], notes: "", now: today,
+            aerobicEvidence: [.running: evidence]).isEmpty)
+        let changes = ATHLTHCoachAdaptationPolicy.candidates(in: saved, eligibleIDs: [workout.id], notes: "", now: today,
+            aerobicEvidence: [.running: evidence])
+        XCTAssertEqual(changes.count, 1)
+        XCTAssertEqual(changes.first?.kind, .adjustDuration)
+        XCTAssertEqual(changes.first?.durationMinutes, 32)
+        XCTAssertEqual(changes.first?.sessionID, workout.id)
+        XCTAssertEqual(saved.weeks[0].days[0].sessions.first?.durationMinutes, 40)
+    }
+
 }
