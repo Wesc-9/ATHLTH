@@ -240,6 +240,26 @@ enum ATHLTHUniversalCoachPolicy {
         return isControlledStrengthMovement(name: entry.canonicalName, requestedGoal: requestedGoal)
     }
 
+    /// Insert preparation only into the actual executable recipe and only
+    /// within the requested time. Never replace work or shorten set rest.
+    static func traditionalStrengthPreparation(_ blocks: [WorkoutTemplateBlock], minutes: Int) -> [WorkoutTemplateBlock] {
+        guard !blocks.isEmpty, !blocks.contains(where: { $0.resolvedPhase == .warmup }),
+              blocks.contains(where: { $0.kind == .exercise }),
+              let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),
+              seconds.isFinite else { return blocks }
+        let remaining = Double(minutes * 60) - seconds
+        guard remaining >= 60 else { return blocks }
+        let preparation = min(240, floor(remaining / 30) * 30)
+        let warmup = WorkoutTemplateBlock(sequence: 1, kind: .note,
+            title: ATHLTHLocalization.choose(english: "Easy movement and light practice sets", norwegian: "Rolig oppvarming og lette oppvarmingssett"),
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: preparation,
+            targetWeightKilograms: nil, loadNote: nil,
+            notes: ATHLTHLocalization.choose(english: "Practise the first movements with a comfortable load before working sets.", norwegian: "Øv på de første bevegelsene med komfortabel belastning før arbeidssettene."), phase: .warmup)
+        return ([warmup] + blocks).enumerated().map {
+            ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
+        }
+    }
+
     /// Prefer coverage of distinct known patterns without inventing exercises.
     /// Keep the original ranking within each pattern, and fill from the same
     /// eligible catalog when fewer patterns are available.
@@ -964,11 +984,11 @@ enum ATHLTHUniversalCoachPolicy {
 
     static func selectedMuscleMatches(_ primary: String, groups: Set<String>) -> Set<String> {
         let keys: [String: [String]] = [
-            "Legs": ["quadriceps", "quads", "hamstring", "calf", "adductor", "leg"],
+            "Legs": ["quadriceps", "quads", "hamstring", "calf", "gastrocnemius", "soleus", "adductor", "leg", "lår", "legg", "bein"],
             "Glutes": ["glute", "sete"], "Chest": ["chest", "pector", "bryst"],
             "Back": ["back", "latissimus", "trapezius", "rygg"],
             "Shoulders": ["shoulder", "deltoid", "skulder"],
-            "Arms": ["biceps", "triceps", "forearm", "arm"],
+            "Arms": ["biceps", "triceps", "forearm", "underarm", "overarm"],
             "Core": ["abdom", "core", "oblique", "kjerne"]
         ]
         return Set(groups.filter { group in
@@ -2347,8 +2367,11 @@ final class AIProgramService {
                         targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
                         routeID: nil, exercises: exercises,
                         notes: ATHLTHLocalization.choose(english: "Coach-built from the exercise library. Increase only when targets and technique are met.", norwegian: "Satt sammen av Coach fra øvelsesbiblioteket. Øk først når mål og teknikk er oppfylt."))
-                    ATHLTHUnifiedWorkout.apply(blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
-                        title: workout.title, routeID: nil, estimatedMinutes: minutes, to: &workout)
+                    let prepared = ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(
+                        ATHLTHUnifiedWorkout.editorBlocks(from: workout), minutes: minutes)
+                    let estimated = ATHLTHWorkoutDurationEstimator.previewSeconds(for: prepared).map { Int(ceil($0 / 60)) } ?? minutes
+                    ATHLTHUnifiedWorkout.apply(blocks: prepared,
+                        title: workout.title, routeID: nil, estimatedMinutes: estimated, to: &workout)
                     append(workout, composed: true)
 
                     // Add at most one controlled accessory drop set, only
@@ -2679,6 +2702,7 @@ final class AIProgramService {
         let secondaryMuscles = selected.enumerated().map { index, workout in
             ATHLTHCoachScheduleVariety.secondaryMuscleKeys(workout.resolvedWorkoutBlocks).subtracting(candidateMuscles[index])
         }
+        let candidateVolumes = selected.map { ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [$0]).setsByMuscle }
         let candidateModes = selected.map(quotaMode)
         let candidateMethods = selected.map { $0.resolvedWorkoutBlocks.compactMap(\.groupKind).first }
         let candidateDemand = selected.map { ATHLTHUniversalCoachPolicy.isDemanding($0.resolvedWorkoutBlocks) }
@@ -2721,6 +2745,7 @@ final class AIProgramService {
         for week in 0..<request.weekCount {
             try await Task.sleep(nanoseconds: 1_000_000)
             let chosen = chosenByWeek[week]
+            var weekVolume: [String: Int] = [:]
             let recoveryStart = request.initialRecovery && week == 0
             let phase = recoveryStart ? ATHLTHUniversalCoachPolicy.PlanWeekPhase.foundation :
                 ATHLTHUniversalCoachPolicy.phase(week: week, totalWeeks: request.weekCount)
@@ -2740,7 +2765,13 @@ final class AIProgramService {
                             let phasePenalty = phase == .build ? 0 :
                                 (candidateDemand[index] ? 45 : 0) + (composedIDs.contains(workout.id) ? 0 : 12)
                             let initialRecoveryPenalty = recoveryStart && candidateDemand[index] ? 100 : 0
-                            return initialRecoveryPenalty + phasePenalty + index * 2 + runLoadPenalty[index] - goalBonuses[index] - familiarityBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
+                            // Prefer distributing comparable primary working
+                            // sets across the week; not a hard volume cap or
+                            // a physiological recovery prediction.
+                            let volumePenalty = min(30, candidateVolumes[index].reduce(0) { sum, pair in
+                                sum + min(pair.value, weekVolume[pair.key, default: 0]) * 2
+                            })
+                            return initialRecoveryPenalty + phasePenalty + volumePenalty + index * 2 + runLoadPenalty[index] - goalBonuses[index] - familiarityBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
@@ -2843,6 +2874,8 @@ final class AIProgramService {
                         defaultActivity: workout.kind == .walking ? .walking : .running) {
                         workout.durationMinutes = Int(ceil(seconds / 60))
                     }
+                    let actualVolume = ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [workout]).setsByMuscle
+                    for (muscle, sets) in actualVolume { weekVolume[muscle, default: 0] += sets }
                     var reasons = [composedIDs.contains(source.id)
                         ? ATHLTHLocalization.choose(english: "Composed from eligible library exercises or activities.", norwegian: "Satt sammen av aktuelle øvelser eller aktiviteter fra biblioteket.")
                         : ATHLTHLocalization.choose(english: "Selected an existing compatible library recipe.", norwegian: "Valgt blant kompatible treningsøkter i biblioteket.")]
