@@ -4000,7 +4000,191 @@ struct WorkoutInviteLaunchSheet: View {
         return copy
     }
 
+    @ViewBuilder private func guestReadinessControls(_ copiedWorkout: PlannedSession) -> some View {
+        lobbyStatusCard
+
+        if isReady {
+            HStack(spacing: 10) {
+                Label(
+                    ATHLTHLocalization.choose(
+                        english: "You are ready",
+                        norwegian: "Du er klar"
+                    ),
+                    systemImage: "checkmark.circle.fill"
+                )
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+
+                Spacer(minLength: 0)
+
+                if canUndoReady {
+                    Button {
+                        undoReady()
+                    } label: {
+                        Label(
+                            ATHLTHLocalization.choose(
+                                english: "Undo Ready",
+                                norwegian: "Angre klar"
+                            ),
+                            systemImage: "arrow.uturn.backward"
+                        )
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 38)
+                        .background(
+                            ATHLTHTrainTogetherDesign.accentSoft,
+                            in: Capsule()
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isUndoingReady)
+                }
+            }
+            .padding(.vertical, 8)
+            if !isStarting, !independentStartEnabled, ownParticipant?.workoutStartedAt == nil,
+               resolvedSession.status == .active {
+                Button {
+                    readyAndWait(copiedWorkout, alreadyReady: true)
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Resume waiting for start", norwegian: "Fortsett å vente på start"),
+                          systemImage: "play.circle")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
+                .disabled(isUndoingReady)
+            }
+        } else {
+            Button {
+                readyAndWait(copiedWorkout)
+            } label: {
+                HStack(spacing: 9) {
+                    if isStarting {
+                        ProgressView().tint(.white)
+                    } else {
+                        Image(
+                            systemName: captureDevice == .appleWatch
+                                ? "applewatch" : "iphone"
+                        )
+                    }
+                    Text(startButtonTitle)
+                        .font(.headline.weight(.semibold))
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .tint(ATHLTHTrainTogetherDesign.accent)
+            .disabled(
+                isStarting || isUndoingReady ||
+                (captureDevice == .appleWatch && !appleWatchSelectable)
+            )
+        }
+
+        if independentStartEnabled {
+            Button {
+                confirmingIndependentStart = true
+            } label: {
+                Label(
+                    ATHLTHLocalization.choose(
+                        english: "Start my recording",
+                        norwegian: "Start mitt treningsopptak"
+                    ),
+                    systemImage: "figure.run"
+                )
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .tint(ATHLTHTrainTogetherDesign.accent)
+            .controlSize(.large)
+            .disabled(
+                isUndoingReady ||
+                (captureDevice == .appleWatch &&
+                 !appleWatchSelectable)
+            )
+        }
+    }
+
+    private var embeddedGuestControls: some View {
+        ATHLTHTrainTogetherSurface {
+            if let copiedWorkout {
+                devicePicker
+                guestReadinessControls(copiedWorkout)
+            }
+            if let launchError {
+                Text(launchError).font(.caption).foregroundStyle(.red)
+            }
+        }
+    }
+
     var body: some View {
+        Group {
+            if let source = payload?.workout.id, let draft = sharedDraft.draft,
+               draft.sourceWorkoutID == source, draft.partnerID == social.currentUserID,
+               ownParticipant?.state == .accepted, draft.cancelledAt == nil,
+               !sharedDraft.isWithdrawn(source) {
+                NavigationStack {
+                    TrainTogetherLiveDraftRoomView(sourceWorkoutID: source, showsClose: true,
+                        openedFromReady: true, readinessContent: AnyView(embeddedGuestControls),
+                        readinessClose: {
+                            if canUndoReady { undoReady() }
+                            else if !isStarting { dismiss() }
+                        },
+                        readinessCloseDisabled: isUndoingReady || (isStarting && !canUndoReady))
+                }
+            } else {
+                legacyReadyLobby
+            }
+        }
+        .task(id: payload?.workout.id) {
+            if let source = payload?.workout.id { await sharedDraft.watch(source) }
+        }
+        .sheet(item: $roomDestination) { destination in
+            ATHLTHReadyRoomPresentation(sessionID: invite.session.id,
+                sourceID: payload?.workout.id, draftStore: sharedDraft, destination: destination)
+                .presentationDetents([.large]).presentationDragIndicator(.visible)
+        }
+        .confirmationDialog(
+            ATHLTHLocalization.choose(
+                english: "Start your recording in the shared workout?", norwegian: "Starte ditt opptak i fellesøkten?"
+            ),
+            isPresented: $confirmingIndependentStart,
+            titleVisibility: .visible
+        ) {
+            Button(ATHLTHLocalization.choose(
+                english: "Start recording", norwegian: "Start opptak"
+            )) {
+                guard ownParticipant?.workoutStartedAt == nil,
+                      ownParticipant?.workoutFinishedAt == nil, ownParticipant?.launchFailedAt == nil,
+                      resolvedSession.status == .active else { return }
+                social.requestParticipantIndependentStart(sessionID: invite.session.id)
+                if !isStarting, let copiedWorkout {
+                    readyAndWait(copiedWorkout)
+                }
+            }
+            Button(ATHLTHLocalization.choose(
+                english: "Wait for everyone", norwegian: "Vent på alle"
+            ), role: .cancel) {}
+        }
+        .interactiveDismissDisabled(
+            isStarting || isUndoingReady
+        )
+        .fullScreenCover(
+            isPresented:
+                $showingStrengthWorkout
+        ) {
+            ActiveStrengthWorkoutView()
+                .environmentObject(
+                    strengthWorkout
+                )
+                .environmentObject(
+                    session
+                )
+        }
+    }
+
+    private var legacyReadyLobby: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
@@ -4031,109 +4215,7 @@ struct WorkoutInviteLaunchSheet: View {
                                 .id("\(draft.sourceWorkoutID.uuidString)-\(draft.meetingCheckInRevision)")
                         }
 
-                        lobbyStatusCard
-
-                        if isReady {
-                            HStack(spacing: 10) {
-                                Label(
-                                    ATHLTHLocalization.choose(
-                                        english: "You are ready",
-                                        norwegian: "Du er klar"
-                                    ),
-                                    systemImage: "checkmark.circle.fill"
-                                )
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-
-                                Spacer(minLength: 0)
-
-                                if canUndoReady {
-                                    Button {
-                                        undoReady()
-                                    } label: {
-                                        Label(
-                                            ATHLTHLocalization.choose(
-                                                english: "Undo Ready",
-                                                norwegian: "Angre klar"
-                                            ),
-                                            systemImage: "arrow.uturn.backward"
-                                        )
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-                                        .padding(.horizontal, 12)
-                                        .frame(minHeight: 38)
-                                        .background(
-                                            ATHLTHTrainTogetherDesign.accentSoft,
-                                            in: Capsule()
-                                        )
-                                    }
-                                    .buttonStyle(.plain)
-                                    .disabled(isUndoingReady)
-                                }
-                            }
-                            .padding(.vertical, 8)
-                            if !isStarting, !independentStartEnabled, ownParticipant?.workoutStartedAt == nil,
-                               resolvedSession.status == .active {
-                                Button {
-                                    readyAndWait(copiedWorkout, alreadyReady: true)
-                                } label: {
-                                    Label(ATHLTHLocalization.choose(english: "Resume waiting for start", norwegian: "Fortsett å vente på start"),
-                                          systemImage: "play.circle")
-                                        .frame(maxWidth: .infinity, minHeight: 44)
-                                }
-                                .buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
-                                .disabled(isUndoingReady)
-                            }
-                        } else {
-                            Button {
-                                readyAndWait(copiedWorkout)
-                            } label: {
-                                HStack(spacing: 9) {
-                                    if isStarting {
-                                        ProgressView().tint(.white)
-                                    } else {
-                                        Image(
-                                            systemName: captureDevice == .appleWatch
-                                                ? "applewatch" : "iphone"
-                                        )
-                                    }
-                                    Text(startButtonTitle)
-                                        .font(.headline.weight(.semibold))
-                                }
-                                .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                            .tint(ATHLTHTrainTogetherDesign.accent)
-                            .disabled(
-                                isStarting || isUndoingReady ||
-                                (captureDevice == .appleWatch && !appleWatchSelectable)
-                            )
-                        }
-
-                        if independentStartEnabled {
-                            Button {
-                                confirmingIndependentStart = true
-                            } label: {
-                                Label(
-                                    ATHLTHLocalization.choose(
-                                        english: "Start my recording",
-                                        norwegian: "Start mitt treningsopptak"
-                                    ),
-                                    systemImage: "figure.run"
-                                )
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.bordered)
-                            .tint(ATHLTHTrainTogetherDesign.accent)
-                            .controlSize(.large)
-                            .disabled(
-                                isUndoingReady ||
-                                (captureDevice == .appleWatch &&
-                                 !appleWatchSelectable)
-                            )
-                        }
+                        guestReadinessControls(copiedWorkout)
                     } else {
                         ContentUnavailableView(
                             ATHLTHLocalization.choose(
@@ -4213,51 +4295,6 @@ struct WorkoutInviteLaunchSheet: View {
                     .disabled(isStarting || isUndoingReady || ownParticipant?.state != .accepted)
                 }
             }
-        }
-        .task(id: payload?.workout.id) {
-            if let source = payload?.workout.id { await sharedDraft.watch(source) }
-        }
-        .sheet(item: $roomDestination) { destination in
-            ATHLTHReadyRoomPresentation(sessionID: invite.session.id,
-                sourceID: payload?.workout.id, draftStore: sharedDraft, destination: destination)
-                .presentationDetents([.large]).presentationDragIndicator(.visible)
-        }
-        .confirmationDialog(
-            ATHLTHLocalization.choose(
-                english: "Start your recording in the shared workout?", norwegian: "Starte ditt opptak i fellesøkten?"
-            ),
-            isPresented: $confirmingIndependentStart,
-            titleVisibility: .visible
-        ) {
-            Button(ATHLTHLocalization.choose(
-                english: "Start recording", norwegian: "Start opptak"
-            )) {
-                guard ownParticipant?.workoutStartedAt == nil,
-                      ownParticipant?.workoutFinishedAt == nil, ownParticipant?.launchFailedAt == nil,
-                      resolvedSession.status == .active else { return }
-                social.requestParticipantIndependentStart(sessionID: invite.session.id)
-                if !isStarting, let copiedWorkout {
-                    readyAndWait(copiedWorkout)
-                }
-            }
-            Button(ATHLTHLocalization.choose(
-                english: "Wait for everyone", norwegian: "Vent på alle"
-            ), role: .cancel) {}
-        }
-        .interactiveDismissDisabled(
-            isStarting || isUndoingReady
-        )
-        .fullScreenCover(
-            isPresented:
-                $showingStrengthWorkout
-        ) {
-            ActiveStrengthWorkoutView()
-                .environmentObject(
-                    strengthWorkout
-                )
-                .environmentObject(
-                    session
-                )
         }
     }
 

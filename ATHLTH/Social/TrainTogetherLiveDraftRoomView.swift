@@ -498,6 +498,11 @@ struct TrainTogetherLiveDraftRoomView: View {
     var invitationResponse: (() -> Void)? = nil
     var invitationDecline: (() -> Void)? = nil
     var openedFromReady = false
+    // The parent retains the authoritative launch controller and its tasks.
+    // Type erasure prevents a recursive ready-room view type.
+    var readinessContent: AnyView? = nil
+    var readinessClose: (() -> Void)? = nil
+    var readinessCloseDisabled = false
 
     private struct MeetingEdit: Identifiable {
         let workout: PlannedSession
@@ -643,6 +648,10 @@ struct TrainTogetherLiveDraftRoomView: View {
                     }
                     .id("shared-lobby-navigation")
                     if selectedTab == .overview {
+                        if let readinessContent, draft.cancelledAt == nil,
+                           !live.isWithdrawn(sourceWorkoutID) {
+                            readinessContent
+                        }
                         lobbyOverview(workout, draft: draft)
                         if isOwner || partnerAccepted(draft) {
                             SharedWorkoutDetailConsentCard(sourceID: sourceWorkoutID, userID: session.profile.userID)
@@ -876,7 +885,12 @@ struct TrainTogetherLiveDraftRoomView: View {
                 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if needsApprovalAction {
+            if readinessContent != nil, selectedTab != .overview {
+                ATHLTHLobbyApprovalAction(title: tr("Recording and start", "Opptak og oppstart")) {
+                    selectedTab = .overview
+                    proxy.scrollTo("shared-lobby-navigation", anchor: .top)
+                }
+            } else if needsApprovalAction {
                 ATHLTHLobbyApprovalAction(title: tr("To approve", "Til godkjenning")) {
                     selectedTab = .approvals
                     proxy.scrollTo("shared-lobby-navigation", anchor: .top)
@@ -907,7 +921,9 @@ struct TrainTogetherLiveDraftRoomView: View {
         .toolbar {
             if showsClose {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("Close", "Lukk")) { dismiss() }
+                    Button(tr("Close", "Lukk")) {
+                        if let readinessClose { readinessClose() } else { dismiss() }
+                    }.disabled(readinessCloseDisabled)
                 }
             }
             if !openedFromReady, let workout = live.workout, !live.isWithdrawn(sourceWorkoutID),

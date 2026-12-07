@@ -95,7 +95,114 @@ struct TrainTogetherCreatorLobbyView: View {
         ATHLTHDeviceRole.isIPad || watchConnection.isReady
     }
 
+    @ViewBuilder private var sharedReadinessControls: some View {
+        if let startAt = session?.coordinatedStartAt, !hasStarted {
+            countdownCard(startAt: startAt)
+        } else if !hasStarted, session?.status == .active {
+            actionCard
+        } else {
+            lobbyStatus
+        }
+    }
+
     var body: some View {
+        Group {
+            if let room = session, let source = room.invitePayload?.workout.id,
+               let draft = sharedDraft.draft, draft.sourceWorkoutID == source,
+               draft.ownerID == social.currentUserID, draft.cancelledAt == nil,
+               !sharedDraft.isWithdrawn(source) {
+                NavigationStack {
+                    TrainTogetherLiveDraftRoomView(sourceWorkoutID: source, showsClose: true,
+                        openedFromReady: true, readinessContent: AnyView(sharedReadinessControls),
+                        readinessClose: { social.minimizeCoordinatedLobby() },
+                        readinessCloseDisabled: isStarting || isMarkingReady || room.coordinatedStartAt != nil)
+                    .toolbar {
+                        if !hasStarted && room.coordinatedStartAt == nil {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avlys"), role: .destructive) {
+                                    confirmingCancellation = true
+                                }.disabled(isStarting || isMarkingReady)
+                            }
+                        }
+                    }
+                    .interactiveDismissDisabled()
+                }
+            } else {
+                legacyReadyLobby
+            }
+        }
+        .sheet(item: $roomDestination) { destination in
+            ATHLTHReadyRoomPresentation(sessionID: sessionID,
+                sourceID: session?.invitePayload?.workout.id, draftStore: sharedDraft, destination: destination)
+                .presentationDetents([.large]).presentationDragIndicator(.visible)
+        }
+        .confirmationDialog(
+            ATHLTHLocalization.choose(
+                english: "Start now and keep the invitation open?",
+                norwegian: "Starte nå og la invitasjonen være åpen?"
+            ),
+            isPresented: $confirmingIndependentStart,
+            titleVisibility: .visible
+        ) {
+            Button(ATHLTHLocalization.choose(
+                english: "Start now", norwegian: "Start nå"
+            )) {
+                startAloneAfterConfirmation()
+            }
+            Button(ATHLTHLocalization.choose(
+                english: "Keep waiting", norwegian: "Fortsett å vente"
+            ), role: .cancel) {}
+        } message: {
+            Text(ATHLTHLocalization.choose(
+                english: "Other participants keep their invitations and must choose to start their own recording. This is not a synchronized countdown.",
+                norwegian: "De andre beholder invitasjonen og må selv velge å starte sitt treningsopptak. Dere får ikke felles nedtelling."
+            ))
+        }
+        .confirmationDialog(
+            ATHLTHLocalization.choose(
+                english: "Cancel the shared start invitation?",
+                norwegian: "Avlyse invitasjonen til fellesstart?"
+            ),
+            isPresented: $confirmingCancellation,
+            titleVisibility: .visible
+        ) {
+            Button(ATHLTHLocalization.choose(
+                english: "Cancel invitation", norwegian: "Avlys invitasjonen"
+            ), role: .destructive) {
+                Task { await social.cancelActiveWorkout(sessionID: sessionID) }
+            }
+            Button(ATHLTHLocalization.choose(
+                english: "Keep invitation", norwegian: "Behold invitasjonen"
+            ), role: .cancel) {}
+        }
+        .task(id: session?.invitePayload?.workout.id) {
+            if let sourceID = session?.invitePayload?.workout.id {
+                await sharedDraft.watch(sourceID)
+            }
+        }
+        .task(id: sessionID) {
+            if !didLoadCaptureDevice {
+                selectedCaptureDevice = social.proposedCreatorCaptureDevice(
+                    for: sessionID
+                )
+                didLoadCaptureDevice = true
+            }
+            var cycle = 0
+            while !Task.isCancelled,
+                  social.coordinatedLobbySessionID == sessionID {
+                try? await social.refreshWorkoutLobby(
+                    sessionID: sessionID
+                )
+                if cycle.isMultiple(of: 5) {
+                    await companion.refresh(sessionID: sessionID)
+                }
+                cycle += 1
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private var legacyReadyLobby: some View {
         NavigationStack {
             ScrollViewReader { proxy in
             ATHLTHLobbyPage {
@@ -231,75 +338,6 @@ struct TrainTogetherCreatorLobbyView: View {
                 }
             }
             .interactiveDismissDisabled()
-        }
-        .sheet(item: $roomDestination) { destination in
-            ATHLTHReadyRoomPresentation(sessionID: sessionID,
-                sourceID: session?.invitePayload?.workout.id, draftStore: sharedDraft, destination: destination)
-                .presentationDetents([.large]).presentationDragIndicator(.visible)
-        }
-        .confirmationDialog(
-            ATHLTHLocalization.choose(
-                english: "Start now and keep the invitation open?",
-                norwegian: "Starte nå og la invitasjonen være åpen?"
-            ),
-            isPresented: $confirmingIndependentStart,
-            titleVisibility: .visible
-        ) {
-            Button(ATHLTHLocalization.choose(
-                english: "Start now", norwegian: "Start nå"
-            )) {
-                startAloneAfterConfirmation()
-            }
-            Button(ATHLTHLocalization.choose(
-                english: "Keep waiting", norwegian: "Fortsett å vente"
-            ), role: .cancel) {}
-        } message: {
-            Text(ATHLTHLocalization.choose(
-                english: "Other participants keep their invitations and must choose to start their own recording. This is not a synchronized countdown.",
-                norwegian: "De andre beholder invitasjonen og må selv velge å starte sitt treningsopptak. Dere får ikke felles nedtelling."
-            ))
-        }
-        .confirmationDialog(
-            ATHLTHLocalization.choose(
-                english: "Cancel the shared start invitation?",
-                norwegian: "Avlyse invitasjonen til fellesstart?"
-            ),
-            isPresented: $confirmingCancellation,
-            titleVisibility: .visible
-        ) {
-            Button(ATHLTHLocalization.choose(
-                english: "Cancel invitation", norwegian: "Avlys invitasjonen"
-            ), role: .destructive) {
-                Task { await social.cancelActiveWorkout(sessionID: sessionID) }
-            }
-            Button(ATHLTHLocalization.choose(
-                english: "Keep invitation", norwegian: "Behold invitasjonen"
-            ), role: .cancel) {}
-        }
-        .task(id: session?.invitePayload?.workout.id) {
-            if let sourceID = session?.invitePayload?.workout.id {
-                await sharedDraft.watch(sourceID)
-            }
-        }
-        .task(id: sessionID) {
-            if !didLoadCaptureDevice {
-                selectedCaptureDevice = social.proposedCreatorCaptureDevice(
-                    for: sessionID
-                )
-                didLoadCaptureDevice = true
-            }
-            var cycle = 0
-            while !Task.isCancelled,
-                  social.coordinatedLobbySessionID == sessionID {
-                try? await social.refreshWorkoutLobby(
-                    sessionID: sessionID
-                )
-                if cycle.isMultiple(of: 5) {
-                    await companion.refresh(sessionID: sessionID)
-                }
-                cycle += 1
-                try? await Task.sleep(for: .seconds(1))
-            }
         }
     }
 
