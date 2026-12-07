@@ -4,6 +4,25 @@ import XCTest
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
     @MainActor
+    func testLiveReadoutFitsNarrowAndLargeText() {
+        for width in [160.0, 320.0, 390.0, 768.0] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let content = VStack(alignment: .leading, spacing: 12) {
+                    ATHLTHLiveReadout(title: "Aktiv tid", value: "01:24:58", emphasis: .primary)
+                    ATHLTHLiveReadout(title: "Gjennomsnittstempo", value: "5:24", unit: "/km")
+                    ATHLTHLiveReadout(title: "Arbeidssett", value: "12/18", icon: "checkmark", emphasis: .compact)
+                }.environment(\.dynamicTypeSize, size)
+                let host = UIHostingController(rootView: content)
+                host.loadViewIfNeeded()
+                let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+                XCTAssertLessThanOrEqual(measured.width, width + 1)
+                XCTAssertGreaterThan(measured.height, 0)
+            }
+        }
+    }
+
+
+    @MainActor
     func testPremiumSegmentedControlFitsLargeTextAndCompactWidths() {
         for width in [320.0, 390.0, 768.0] {
             for size in [DynamicTypeSize.large, .accessibility3] {

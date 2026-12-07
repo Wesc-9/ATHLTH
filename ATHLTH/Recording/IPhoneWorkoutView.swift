@@ -362,31 +362,8 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
 
                 stepFooter(at: context.date)
             }
-            .background(
-                Color.white.opacity(0.97),
-                in:
-                    RoundedRectangle(
-                        cornerRadius: 28,
-                        style: .continuous
-                    )
-            )
-            .overlay {
-                RoundedRectangle(
-                    cornerRadius: 28,
-                    style: .continuous
-                )
-                .stroke(
-                    Color.black.opacity(0.045),
-                    lineWidth: 0.8
-                )
-            }
-            .shadow(
-                color:
-                    ATHLTHTheme.accentDeep
-                        .opacity(0.07),
-                radius: 16,
-                y: 6
-            )
+            .athlthPremiumSurface(.standard, radius: 24)
+            .transaction { $0.animation = nil }
             }
         }
     }
@@ -403,24 +380,10 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
         at date: Date
     ) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label(ATHLTHLocalization.choose(
-                english: "YOUR WORKOUT", norwegian: "DIN TRENINGSØKT"),
-                systemImage: workout.walking ? "figure.walk" : "figure.run")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-            Text(ATHLTHLocalization.choose(
-                english: "Active time", norwegian: "Aktiv tid"))
-                .font(.subheadline)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            Text(elapsedText(elapsed))
-                .font(.system(size: simpleHeroSize, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(ATHLTHPlanDesign.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
-                .accessibilityLabel(ATHLTHLocalization.choose(
-                    english: "Active time", norwegian: "Aktiv tid"))
-                .accessibilityValue(elapsedText(elapsed))
+            ATHLTHLiveReadout(
+                title: ATHLTHLocalization.choose(english: "Active time", norwegian: "Aktiv tid"),
+                value: elapsedText(elapsed),
+                icon: workout.walking ? "figure.walk" : "figure.run", emphasis: .primary)
             Divider()
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 16) {
@@ -446,45 +409,10 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
     private func simpleWalkingReferencePanel(
         distance: Double, elapsed: TimeInterval, averagePace: Double?, at date: Date
     ) -> some View {
-        let gold = ATHLTHTrainDesign.bronze
-        return VStack(alignment: .leading, spacing: 12) {
-            Label(ATHLTHLocalization.choose(english: "Walk", norwegian: "Gåtur"),
-                  systemImage: "figure.walk")
-                .font(.headline)
-                .foregroundStyle(ATHLTHPlanDesign.ink)
-            ZStack {
-                Circle().trim(from: 0, to: 0.75)
-                    .stroke(gold.opacity(0.25), style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                    .rotationEffect(.degrees(135))
-                    .accessibilityHidden(true)
-                VStack(spacing: 8) {
-                    Text(elapsedText(elapsed))
-                        .font(.system(size: simpleHeroSize, weight: .bold))
-                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
-                    Text(ATHLTHLocalization.choose(english: "Active time", norwegian: "Aktiv tid"))
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 14).padding(.vertical, 7)
-                        .background(gold.opacity(0.15), in: Capsule())
-                }
-                .foregroundStyle(ATHLTHPlanDesign.ink)
-                .padding(.horizontal, 18)
-            }
-            .frame(width: 220, height: 190)
-            .frame(maxWidth: .infinity)
-            HStack(alignment: .top, spacing: 8) {
-                simpleDistanceMetric(distance)
-                    .padding(12).athlthPlanCard(radius: 14)
-                simplePaceMetric(current: nil, average: averagePace,
-                                 isIndoor: false, isTreadmill: false)
-                    .padding(12).athlthPlanCard(radius: 14)
-            }
-            stepFooter(at: date)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .athlthPlanCard(radius: 24)
-        .transaction { $0.animation = nil }
-        .accessibilityIdentifier("athlth-simple-live-endurance")
+        // Share the running presentation. No arbitrary progress arc when
+        // walking has no goal; the native recording supplies actual metrics.
+        simpleMetricsPanel(distance: distance, elapsed: elapsed, currentPace: nil,
+                           averagePace: averagePace, isIndoor: false, isTreadmill: false, at: date)
     }
 
     private func simpleDistanceMetric(_ distance: Double) -> some View {
@@ -712,125 +640,16 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
         }
     }
 
-    private func heroMetric(
-        title: String,
-        value: String,
-        unit: String?
-    ) -> some View {
-        VStack(
-            alignment: .leading,
-            spacing: 7
-        ) {
-            Text(title)
-                .font(
-                    .system(
-                        size: 12,
-                        weight: .bold
-                    )
-                )
-                .tracking(1.5)
-                .foregroundStyle(
-                    ATHLTHTheme.mutedText
-                )
-
-            HStack(
-                alignment: .lastTextBaseline,
-                spacing: 5
-            ) {
-                Text(value)
-                    .font(
-                        .system(
-                            size: 74,
-                            weight: .bold,
-                            design: .rounded
-                        )
-                    )
-                    .monospacedDigit()
-                    .foregroundStyle(
-                        ATHLTHTheme.primaryText
-                    )
-                    .minimumScaleFactor(0.62)
-                    .lineLimit(1)
-
-                if let unit {
-                    Text(unit)
-                        .font(
-                            .title3
-                                .weight(.semibold)
-                        )
-                        .foregroundStyle(
-                            ATHLTHTheme.mutedText
-                        )
-                }
-            }
-        }
-        .frame(
-            maxWidth: .infinity,
-            minHeight: 172,
-            alignment: .leading
-        )
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
+    private func heroMetric(title: String, value: String, unit: String?) -> some View {
+        ATHLTHLiveReadout(title: title, value: value, unit: value == "—" ? nil : unit,
+                          emphasis: .primary)
+            .padding(20)
     }
 
-    private func focusedMetric(
-        title: String,
-        value: String,
-        unit: String?
-    ) -> some View {
-        VStack(
-            alignment: .leading,
-            spacing: 5
-        ) {
-            Text(title)
-                .font(
-                    .system(
-                        size: 10,
-                        weight: .bold
-                    )
-                )
-                .tracking(1.05)
-                .foregroundStyle(
-                    ATHLTHTheme.mutedText
-                )
-
-            HStack(
-                alignment: .lastTextBaseline,
-                spacing: 3
-            ) {
-                Text(value)
-                    .font(
-                        .system(
-                            size: 35,
-                            weight: .bold,
-                            design: .rounded
-                        )
-                    )
-                    .monospacedDigit()
-                    .foregroundStyle(
-                        ATHLTHTheme.primaryText
-                    )
-                    .minimumScaleFactor(0.56)
-                    .lineLimit(1)
-
-                if let unit {
-                    Text(unit)
-                        .font(
-                            .caption
-                                .weight(.semibold)
-                        )
-                        .foregroundStyle(
-                            ATHLTHTheme.mutedText
-                        )
-                }
-            }
-        }
-        .frame(
-            maxWidth: .infinity,
-            minHeight: 105,
-            alignment: .leading
-        )
-        .padding(.horizontal, 12)
+    private func focusedMetric(title: String, value: String, unit: String?) -> some View {
+        ATHLTHLiveReadout(title: title, value: value, unit: value == "—" ? nil : unit)
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
     }
 
     private var focusedDivider: some View {

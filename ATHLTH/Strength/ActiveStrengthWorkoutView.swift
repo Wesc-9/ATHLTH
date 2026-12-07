@@ -6289,54 +6289,9 @@ struct ActiveStrengthWorkoutView: View {
         }
     }
 
-    private func focusedHeroMetric(
-        value: String,
-        label: String,
-        icon: String
-    ) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: icon)
-                .font(
-                    .system(
-                        size: 10,
-                        weight: .semibold
-                    )
-                )
-                .foregroundStyle(
-                    ATHLTHTheme
-                        .accentDeep
-                )
-
-            Text(value)
-                .font(
-                    .system(
-                        size: 13,
-                        weight: .bold,
-                        design: .rounded
-                    )
-                )
-                .monospacedDigit()
-                .foregroundStyle(
-                    ATHLTHTheme
-                        .primaryText
-                )
-                .lineLimit(1)
-                .minimumScaleFactor(0.68)
-
-            Text(label)
-                .font(
-                    .system(
-                        size: 7.5,
-                        weight: .bold
-                    )
-                )
-                .tracking(0.6)
-                .foregroundStyle(
-                    ATHLTHTheme
-                        .mutedText
-                )
-        }
-        .frame(maxWidth: .infinity)
+    private func focusedHeroMetric(value: String, label: String, icon: String) -> some View {
+        ATHLTHLiveReadout(title: label, value: value, icon: icon, emphasis: .compact)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var focusedHeroDivider:
@@ -6975,16 +6930,17 @@ struct ActiveStrengthWorkoutView: View {
     ) -> some View {
         VStack(spacing: 6) {
             Text(title)
-                .font(.caption2.weight(.medium))
+                .font(.caption.weight(.medium))
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             HStack(spacing: 3) {
                 Button(action: decrement) {
                     Image(systemName: "minus")
                         .font(.system(size: 14, weight: .semibold))
-                        .frame(width: 40, height: 44)
+                        .frame(width: 44, height: 48)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Decrease", norwegian: "Reduser") + " " + title)
                 input()
                     .font(.system(size: 23, weight: .semibold, design: .rounded))
                     .monospacedDigit()
@@ -7000,13 +6956,14 @@ struct ActiveStrengthWorkoutView: View {
                 Button(action: increment) {
                     Image(systemName: "plus")
                         .font(.system(size: 14, weight: .semibold))
-                        .frame(width: 40, height: 44)
+                        .frame(width: 44, height: 48)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Increase", norwegian: "Øk") + " " + title)
             }
             .foregroundStyle(ATHLTHPlanDesign.accentInk)
-            .background(ATHLTHPlanDesign.warmSurface,
+            .background(ATHLTHTheme.cardWarm,
                         in: RoundedRectangle(cornerRadius: 15))
         }
         .frame(maxWidth: .infinity)

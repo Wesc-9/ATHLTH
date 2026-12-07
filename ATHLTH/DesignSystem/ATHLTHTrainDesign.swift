@@ -511,3 +511,70 @@ struct ATHLTHTrainMetricTile: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+
+/// Live values are the visual focal point, not decorative dashboard cards.
+/// The view has no timer or store dependency; the recorder supplies values.
+struct ATHLTHLiveReadout: View {
+    enum Emphasis { case primary, supporting, compact }
+    let title: String
+    let value: String
+    var unit: String? = nil
+    var icon: String? = nil
+    var emphasis: Emphasis = .supporting
+    @ScaledMetric(relativeTo: .largeTitle) private var primarySize: CGFloat = 64
+    @ScaledMetric(relativeTo: .title) private var supportingSize: CGFloat = 32
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var valueFont: Font {
+        switch emphasis {
+        case .primary: .system(size: primarySize, weight: .semibold)
+        case .supporting: .system(size: supportingSize, weight: .semibold)
+        case .compact: .headline
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: emphasis == .primary ? 8 : 5) {
+            HStack(spacing: 5) {
+                if let icon {
+                    Image(systemName: icon).accessibilityHidden(true)
+                }
+                Text(title).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(emphasis == .primary ? .subheadline.weight(.medium) : .caption.weight(.medium))
+            .foregroundStyle(ATHLTHTheme.secondaryText)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .lastTextBaseline, spacing: 5) {
+                    number
+                    unitLabel
+                }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 3) {
+                    number
+                    unitLabel
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(Text([value, unit].compactMap { $0 }.joined(separator: " ")))
+    }
+
+    private var number: some View {
+        Text(value)
+            .font(valueFont)
+            .monospacedDigit()
+            .foregroundStyle(ATHLTHTheme.primaryText)
+            .lineLimit(1)
+            .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.75 : 0.65)
+    }
+
+    @ViewBuilder private var unitLabel: some View {
+        if let unit {
+            Text(unit)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(ATHLTHTheme.secondaryText)
+        }
+    }
+}
