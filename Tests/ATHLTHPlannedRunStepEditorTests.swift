@@ -2,6 +2,33 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHPlannedRunStepEditorTests: XCTestCase {
+    func testManualTreadmillEnvironmentSurvivesAutomaticInheritanceAndSerialization() throws {
+        for title in ["Løping på mølle", "Gå på mølle"] {
+            var block = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+            block.title = title
+            block.isIndoor = true
+            block.treadmillInclinePercent = 2
+            block.targetHeartRateZone = 2
+            block.durationSeconds = 1200
+            let outdoor = ATHLTHPlannedRunStepEditor.applyingIndoor(false, to: block)
+            XCTAssertEqual(outdoor.isIndoor, false)
+            XCTAssertNil(outdoor.treadmillInclinePercent)
+            XCTAssertEqual(outdoor.durationSeconds, 1200)
+            XCTAssertEqual(outdoor.targetHeartRateZone, 2)
+            let restored = try JSONDecoder().decode(WorkoutTemplateBlock.self, from: JSONEncoder().encode(outdoor))
+            XCTAssertEqual(ATHLTHPlannedRunStepEditor.inheritingIndoor(true, to: restored), restored)
+            XCTAssertEqual(ATHLTHPlannedRunStepEditor.applyingIndoor(true, to: restored).treadmillInclinePercent, 0)
+        }
+    }
+
+    func testNewCardioInheritsEnvironmentOnlyWhenUnset() {
+        var step = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+        step.isIndoor = nil
+        XCTAssertEqual(ATHLTHPlannedRunStepEditor.inheritingIndoor(true, to: step).isIndoor, true)
+        step.isIndoor = false
+        XCTAssertEqual(ATHLTHPlannedRunStepEditor.inheritingIndoor(true, to: step), step)
+    }
+
     func testOnlyActiveRecoveryOffersActivitySelection() {
         var step = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
         for activity in [WorkoutCardioActivity.running, .walking] {
