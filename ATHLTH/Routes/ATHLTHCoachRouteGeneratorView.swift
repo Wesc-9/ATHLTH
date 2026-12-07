@@ -9,6 +9,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var routeDiscovery: RouteDiscoveryStore
     @StateObject private var locationStore = HomeLocationStore()
+    // Independent lookup so changing the route brief does not replace the map's viewport cache.
+    @StateObject private var coachTrailDiscovery = PublicTrailDiscoveryStore()
 
     var onRouteSaved: ((TrainingRoute) -> Void)? = nil
     private let initialSearchCenter: CLLocationCoordinate2D?
@@ -363,11 +365,15 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(item.id == suggestions.first?.id
                                              ? tr("Coach recommendation", "Coach anbefaler")
-                                             : tr("Alternative", "Alternativ") + " \(item.variation)")
+                                             : tr("Alternative", "Alternativ") + " \((suggestions.firstIndex(where: { $0.id == item.id }) ?? 0) + 1)")
                                             .font(.subheadline.weight(.semibold))
                                         if let trail = item.sourceTrail {
                                             Text(trail.name).font(.caption.weight(.medium))
                                             Text(trail.source == "kartverket_turrutebasen" ? "Kartverket · Turrutebasen" : "Kartlagt turløype · OpenStreetMap")
+                                                .font(.caption2).foregroundStyle(.secondary)
+                                        }
+                                        if brief.prefersNatureRoute && item.sourceTrail == nil {
+                                            Text(tr("Nature and surface not verified", "Natur og underlag ikke bekreftet"))
                                                 .font(.caption2).foregroundStyle(.secondary)
                                         }
                                         Text(item.shape.title)
@@ -654,11 +660,23 @@ struct ATHLTHCoachRouteGeneratorView: View {
         generationTask = Task { @MainActor in
             defer { isGenerating = false }
             do {
+                var availableTrails = publicTrails
+                if selectedBrief.prefersNatureRoute || selectedBrief.hikePreference != nil {
+                    if selectedScope == .map, let region = initialSearchRegion {
+                        await coachTrailDiscovery.refresh(in: region)
+                    } else {
+                        await coachTrailDiscovery.refresh(near: location,
+                            radiusKilometers: min(20, max(3, selectedBrief.startRadiusKilometers)), force: true)
+                    }
+                    try Task.checkCancellation()
+                    var seen = Set(coachTrailDiscovery.trails.map(\.id))
+                    availableTrails = coachTrailDiscovery.trails + publicTrails.filter { seen.insert($0.id).inserted }
+                }
                 var results = try await ATHLTHCoachRouteGenerator.generate(
                     brief: selectedBrief, location: location,
                     startRegion: selectedScope == .map ? initialSearchRegion : nil,
                     requireSameCity: selectedScope == .city,
-                    publicTrails: publicTrails
+                    publicTrails: availableTrails
                 )
                 var summaries: [UUID: ATHLTHRouteMiniElevationPolicy.Summary] = [:]
                 var labels: [UUID: String] = [:]
@@ -670,7 +688,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             RouteCoordinate(latitude: $0.element.latitude, longitude: $0.element.longitude, altitude: nil, sequence: $0.offset)
                         }, distanceKilometers: item.distanceMeters / 1000, elevationGainMeters: nil,
                         importedFilename: nil, createdAt: Date())
-                    let raw = ATHLTHRouteDetailsPolicy.kartverketSurfaceRaw(for: route, candidates: publicTrails)
+                    let raw = ATHLTHRouteDetailsPolicy.kartverketSurfaceRaw(for: route, candidates: availableTrails)
                     let categories = Set(ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(raw).keys)
                     labels[item.id] = ATHLTHRouteDetailsPolicy.kartverketSurfaceLabel(raw)
                     if checkTerrain, let heights = await ATHLTHRouteTerrainElevation.load(route),
