@@ -27,6 +27,41 @@ final class ATHLTHCoachRouteIntentTests: XCTestCase {
         XCTAssertFalse(ATHLTHCoachRouteIntent.isRequest("Lag en sykkelrute"))
     }
 
+    func testRefinementPreservesUnmentionedPreferences() {
+        var initial = ATHLTHCoachRouteBrief()
+        initial.startMode = .nearby
+        initial.startRadiusKilometers = 10
+        initial.routeShape = .loop
+        initial.distanceKilometers = 5
+        initial.maximumDistanceKilometers = 8
+        initial.elevation = .hilly
+        let updated = ATHLTHCoachRouteIntent.initialBrief(from: "Mer sti og mindre asfalt", preserving: initial)
+        XCTAssertEqual(updated.surface, .path)
+        XCTAssertEqual(updated.startMode, .nearby)
+        XCTAssertEqual(updated.startRadiusKilometers, 10)
+        XCTAssertEqual(updated.routeShape, .loop)
+        XCTAssertEqual(updated.distanceKilometers, 5)
+        XCTAssertEqual(updated.maximumDistanceKilometers, 8)
+        XCTAssertEqual(updated.elevation, .hilly)
+    }
+
+    func testNatureRequestAwayFromCityDoesNotSelectCentralSetting() {
+        let brief = ATHLTHCoachRouteIntent.initialBrief(from: "Finn en rute bort fra sentrum i skog og ved vann")
+        XCTAssertEqual(brief.setting, .quietNature)
+        XCTAssertTrue(brief.surroundings.contains(.forest))
+        XCTAssertTrue(brief.surroundings.contains(.water))
+        XCTAssertTrue(brief.prefersNatureRoute)
+    }
+
+    func testExplicitDistanceReplacesPreviousRange() {
+        var initial = ATHLTHCoachRouteBrief()
+        initial.distanceKilometers = 5
+        initial.maximumDistanceKilometers = 10
+        let result = ATHLTHCoachRouteIntent.initialBrief(from: "7 km", preserving: initial)
+        XCTAssertEqual(result.distanceKilometers, 7)
+        XCTAssertNil(result.maximumDistanceKilometers)
+    }
+
     func testRejectsMissingLengthAndTime() {
         var brief = ATHLTHCoachRouteBrief()
         brief.useDistance = false
