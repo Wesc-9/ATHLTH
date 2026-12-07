@@ -1854,6 +1854,8 @@ struct HomeWeeklyProgressStrip:
     @EnvironmentObject private var strength:
         StrengthWorkoutStore
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @SceneStorage("athlth.home.weeklyProgress.openDay")
     private var persistedOpenDay: Double = 0
     @SceneStorage("athlth.home.singleCoach.openDay")
@@ -1929,10 +1931,12 @@ struct HomeWeeklyProgressStrip:
             spacing: 6
         ) {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 7) {
-                    weeklyProgressHeading(progressText: progressText)
-                    Spacer(minLength: 3)
-                    weekPicker
+                if !dynamicTypeSize.isAccessibilitySize {
+                    HStack(spacing: 7) {
+                        weeklyProgressHeading(progressText: progressText)
+                        Spacer(minLength: 3)
+                        weekPicker
+                    }
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     weeklyProgressHeading(progressText: progressText)
@@ -1944,15 +1948,18 @@ struct HomeWeeklyProgressStrip:
                 value: progress
             )
             .tint(ATHLTHTrainDesign.bronze)
-            .scaleEffect(
-                x: 1,
-                y: 0.75,
-                anchor: .center
-            )
+            .accessibilityLabel("Ukens fremdrift")
+            .accessibilityValue(progressText)
 
-            HStack(spacing: 3) {
-                ForEach(days) { selection in
-                    dayButton(selection)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 8) {
+                        ForEach(days) { selection in dayButton(selection) }
+                    }
+                } else {
+                    HStack(spacing: 3) {
+                        ForEach(days) { selection in dayButton(selection) }
+                    }
                 }
             }
             .contentShape(Rectangle())
@@ -1964,7 +1971,7 @@ struct HomeWeeklyProgressStrip:
                             vertical: value.translation.height
                         )
                         guard delta != 0 else { return }
-                        withAnimation(.snappy(duration: 0.22)) {
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
                             weekOffset += delta
                         }
                     }
@@ -2382,8 +2389,8 @@ struct HomeWeeklyProgressStrip:
                 }
             }
             .frame(
-                width: 30,
-                height: 30
+                width: dynamicTypeSize.isAccessibilitySize ? 36 : 32,
+                height: dynamicTypeSize.isAccessibilitySize ? 36 : 32
             )
             .overlay {
                 if isToday {
@@ -2397,15 +2404,7 @@ struct HomeWeeklyProgressStrip:
             Text(
                 dayName(date)
             )
-            .font(
-                .system(
-                    size: 9.5,
-                    weight:
-                        isToday
-                            ? .bold
-                            : .medium
-                )
-            )
+            .font(.caption2.weight(isToday ? .bold : .medium))
             .foregroundStyle(
                 isToday
                     ? ATHLTHTheme
@@ -2414,41 +2413,41 @@ struct HomeWeeklyProgressStrip:
                         .mutedText
             )
         }
-        .frame(
-            maxWidth: .infinity
-        )
-        .contentShape(
-            Rectangle()
-        )
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .contentShape(Rectangle())
     }
 
     private func weeklyProgressHeading(progressText: String) -> some View {
-        HStack(spacing: 7) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+            : AnyLayout(HStackLayout(spacing: 7))
+        layout {
             Text("Ukens fremdrift")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.headline)
                 .foregroundStyle(ATHLTHTheme.primaryText)
+                .accessibilityAddTraits(.isHeader)
             Text(progressText)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.caption.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(ATHLTHTheme.mutedText)
+                .foregroundStyle(ATHLTHTheme.secondaryText)
         }
-        .fixedSize(horizontal: true, vertical: false)
+        .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
     }
 
     private var weekPicker: some View {
         HStack(spacing: 2) {
             weekNavigationButton(systemImage: "chevron.left") {
-                withAnimation(.snappy(duration: 0.22)) { weekOffset -= 1 }
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { weekOffset -= 1 }
             }
             Button {
-                withAnimation(.snappy(duration: 0.22)) { weekOffset = 0 }
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { weekOffset = 0 }
             } label: {
                 Text("Uke \(calendar.component(.weekOfYear, from: visibleWeekInterval.start))")
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.caption.weight(.medium))
                     .monospacedDigit()
                     .foregroundStyle(weekOffset == 0 ? ATHLTHTheme.mutedText : ATHLTHTheme.accentDeep)
                     .fixedSize()
-                    .frame(minHeight: 32)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2458,7 +2457,7 @@ struct HomeWeeklyProgressStrip:
             ))
             .accessibilityIdentifier("athlth-home-weekly-progress-week-label")
             weekNavigationButton(systemImage: "chevron.right") {
-                withAnimation(.snappy(duration: 0.22)) { weekOffset += 1 }
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { weekOffset += 1 }
             }
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -2491,25 +2490,9 @@ struct HomeWeeklyProgressStrip:
                         .mutedText
                         .opacity(0.35)
             )
-            .frame(width: 25, height: 25)
-            .background(
-                Color.white.opacity(
-                    enabled
-                        ? 0.80
-                        : 0.40
-                ),
-                in: Circle()
-            )
-            .overlay {
-                Circle()
-                    .stroke(
-                        Color.black.opacity(
-                            0.045
-                        ),
-                        lineWidth: 0.7
-                    )
-            }
-            .frame(width: 30, height: 32)
+            .frame(width: 30, height: 30)
+            .background(ATHLTHTheme.surfaceStone, in: Circle())
+            .frame(width: 44, height: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

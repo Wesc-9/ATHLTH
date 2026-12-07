@@ -9,6 +9,7 @@ enum HomeTodayTwinCardLayout {
 /// Tapping the assessment opens its detailed explanation, while the workout
 /// row preserves its separate launch action. Neither is medical advice.
 struct HomeDailyRecommendationCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let advice: HomeDailyRecommendationPolicy.Advice
     let onShowDetails: () -> Void
     let onStartRecommendedWorkout: () -> Void
@@ -29,10 +30,10 @@ struct HomeDailyRecommendationCard: View {
                             english: "Today's recommendation",
                             norwegian: "Dagens anbefaling"
                         ))
-                        .font(.system(size: compact ? 11.5 : 12, weight: .bold))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(ATHLTHTrainDesign.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.78)
+                        .lineLimit(compact && !dynamicTypeSize.isAccessibilitySize ? 1 : nil)
+                        .fixedSize(horizontal: false, vertical: true)
 
                         Spacer(minLength: 0)
 
@@ -43,11 +44,10 @@ struct HomeDailyRecommendationCard: View {
                     }
 
                     Text(advice.shortDescription)
-                        .font(.system(size: compact ? 10.5 : 11.5))
+                        .font(.caption2)
                         .foregroundStyle(ATHLTHTrainDesign.secondary)
                         .lineSpacing(compact ? 1 : 2)
-                        .lineLimit(compact ? 2 : 3)
-                        .minimumScaleFactor(0.93)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : (compact ? 2 : 3))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -76,7 +76,7 @@ struct HomeDailyRecommendationCard: View {
             Text(ATHLTHLocalization.choose(
                 english: "RECOMMENDED WORKOUT", norwegian: "ANBEFALT ØKT"
             ))
-            .font(.system(size: compact ? 9 : 9, weight: .bold))
+            .font(.caption2.weight(.semibold))
             .tracking(0.8)
             .foregroundStyle(ATHLTHTrainDesign.bronze)
 
@@ -100,15 +100,15 @@ struct HomeDailyRecommendationCard: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(advice.suggestedTitle)
-                            .font(.system(size: compact ? 11 : 12, weight: .semibold))
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(ATHLTHTrainDesign.ink)
-                            .lineLimit(compact ? 2 : nil)
-                            .fixedSize(horizontal: false, vertical: !compact)
+                            .lineLimit(compact && !dynamicTypeSize.isAccessibilitySize ? 2 : nil)
+                            .fixedSize(horizontal: false, vertical: !compact || dynamicTypeSize.isAccessibilitySize)
                         Text(advice.suggestedDetail)
-                            .font(.system(size: compact ? 9.5 : 10))
+                            .font(.caption2)
                             .foregroundStyle(ATHLTHTrainDesign.secondary)
-                            .lineLimit(compact ? 2 : nil)
-                            .fixedSize(horizontal: false, vertical: !compact)
+                            .lineLimit(compact && !dynamicTypeSize.isAccessibilitySize ? 2 : nil)
+                            .fixedSize(horizontal: false, vertical: !compact || dynamicTypeSize.isAccessibilitySize)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -116,7 +116,7 @@ struct HomeDailyRecommendationCard: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(ATHLTHTrainDesign.bronze)
                 }
-                .frame(maxWidth: .infinity, minHeight: compact ? 37 : 43)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -141,7 +141,7 @@ struct HomeDailyRecommendationCard: View {
             alignment: .topLeading
         )
         .frame(
-            height: compact ? HomeTodayTwinCardLayout.height : nil,
+            height: compact && !dynamicTypeSize.isAccessibilitySize ? HomeTodayTwinCardLayout.height : nil,
             alignment: .topLeading
         )
         .background {
@@ -156,8 +156,8 @@ struct HomeDailyRecommendationCard: View {
         }
         .overlay {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.34),
-                              lineWidth: 0.8)
+                .strokeBorder(ATHLTHTheme.neutralCardOutline, lineWidth: 0.75)
+                .allowsHitTesting(false)
         }
     }
 }

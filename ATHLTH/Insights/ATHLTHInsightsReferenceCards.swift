@@ -104,6 +104,7 @@ struct ATHLTHInsightsReferenceDistributionCard: View {
 }
 
 struct ATHLTHInsightsDailyCheckInCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject var store: RecoverySorenessStore
     let onCheckIn: () -> Void
 
@@ -118,15 +119,19 @@ struct ATHLTHInsightsDailyCheckInCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout {
                 Image(systemName: "face.smiling")
+                    .accessibilityHidden(true)
                     .foregroundStyle(ATHLTHInsightsStyle.accent)
                 Text(ATHLTHLocalization.choose(
                     english: "How you've been feeling", norwegian: "Hvordan du har hatt det"))
                     .font(ATHLTHTrainDesign.cardTitle)
                     .accessibilityAddTraits(.isHeader)
                     .foregroundStyle(ATHLTHTrainDesign.ink)
-                Spacer(minLength: 0)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 Button(action: onCheckIn) {
                     Text(store.hasTodayCheckIn
                         ? ATHLTHLocalization.choose(english: "Update", norwegian: "Oppdater")
@@ -142,8 +147,8 @@ struct ATHLTHInsightsDailyCheckInCard: View {
             if let today = store.todayEnergy {
                 Text(ATHLTHLocalization.choose(
                     english: "Today's energy", norwegian: "Dagens energi") + ": \(today)/5")
-                    .font(.subheadline)
-                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+                    .font(.headline.monospacedDigit())
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
             }
             if lastFortnight.count > 1 {
                 Chart(lastFortnight, id: \.date) { entry in

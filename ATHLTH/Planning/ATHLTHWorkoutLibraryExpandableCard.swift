@@ -4,6 +4,7 @@ import SwiftUI
 /// the recipe; the independent plus button opens the existing add-to-plan flow.
 /// Accessory controls such as Favorites remain tappable, without nested buttons.
 struct ATHLTHWorkoutLibraryExpandableCard<Accessory: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Catalog rows carry their small immutable entry until opened. They do
     /// not construct a full PlannedSession during scrolling or search.
     let workout: PlannedSession?
@@ -58,7 +59,10 @@ struct ATHLTHWorkoutLibraryExpandableCard<Accessory: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: expanded ? 12 : 0) {
-            HStack(alignment: .top, spacing: 6) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 6))
+            layout {
                 Button(action: onToggle) {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: workoutIcon)
@@ -76,7 +80,8 @@ struct ATHLTHWorkoutLibraryExpandableCard<Accessory: View>: View {
                                 Text(subtitle)
                                     .font(.caption)
                                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                    .lineLimit(2)
+                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                                    .fixedSize(horizontal: false, vertical: true)
                                     .multilineTextAlignment(.leading)
                             }
                             if !expanded {
@@ -115,6 +120,7 @@ struct ATHLTHWorkoutLibraryExpandableCard<Accessory: View>: View {
                     norwegian: "Dobbelttrykk for å vise eller skjule øktdelene"
                 ))
 
+                HStack(spacing: 4) {
                 accessory
 
                 Button(action: onUse) {
@@ -128,6 +134,7 @@ struct ATHLTHWorkoutLibraryExpandableCard<Accessory: View>: View {
                 .accessibilityLabel(ATHLTHLocalization.choose(
                     english: "Add workout", norwegian: "Legg til økt"
                 ))
+                }
             }
 
             if expanded {
@@ -149,6 +156,6 @@ struct ATHLTHWorkoutLibraryExpandableCard<Accessory: View>: View {
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white, in: RoundedRectangle(cornerRadius: 18))
+        .athlthPremiumSurface(.compact, radius: 18)
     }
 }

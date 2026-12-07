@@ -504,8 +504,9 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
                             in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 7) {
                 Text(tr("Training insight", "Treningsinnsikt"))
-                    .font(.system(size: 19, weight: .medium, design: .serif))
+                    .font(ATHLTHTrainDesign.cardTitle)
                     .foregroundStyle(ATHLTHInsightsStyle.ink)
+                    .accessibilityAddTraits(.isHeader)
                 Text(coachingTitle)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHInsightsStyle.ink)
@@ -522,8 +523,9 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
 
     private func heading(_ title: String, icon: String) -> some View {
         Label(title, systemImage: icon)
-            .font(.system(size: 20, weight: .medium, design: .serif))
+            .font(ATHLTHTrainDesign.cardTitle)
             .foregroundStyle(ATHLTHInsightsStyle.ink)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func miniMetric(
@@ -537,20 +539,18 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
                 .font(.caption)
                 .foregroundStyle(ATHLTHInsightsStyle.accent)
             Text(label)
-                .font(.caption2)
-                .foregroundStyle(ATHLTHInsightsStyle.muted)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .font(.caption)
+                .foregroundStyle(ATHLTHTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
             Text(value)
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(ATHLTHInsightsStyle.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .fixedSize(horizontal: false, vertical: true)
             Text(detail)
-                .font(.system(size: 10))
-                .foregroundStyle(ATHLTHInsightsStyle.muted)
-                .lineLimit(1)
+                .font(.caption2)
+                .foregroundStyle(ATHLTHTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -570,12 +570,10 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Text(metric.formatted(value))
-                    .font(.system(size: 19, weight: .semibold,
-                                  design: .rounded))
+                    .font(.system(.title3, design: .rounded, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(ATHLTHInsightsStyle.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(delta)
                     .font(.caption2)
                     .foregroundStyle(ATHLTHInsightsStyle.accent)
@@ -584,8 +582,9 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
             }
             .frame(maxWidth: .infinity, minHeight: 87, alignment: .leading)
             .padding(11)
-            .background(ATHLTHInsightsStyle.canvas,
+            .background(ATHLTHTheme.cardWarm,
                         in: RoundedRectangle(cornerRadius: 14))
+            .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
     }

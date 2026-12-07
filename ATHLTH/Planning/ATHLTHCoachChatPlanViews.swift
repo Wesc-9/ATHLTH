@@ -7,6 +7,7 @@ private func planText(_ en: String, _ no: String) -> String {
 /// Compact editorial form for chat: shared ATHLTH palette, no nested
 /// scroll view or material effects. The intake remains the source of truth.
 struct ATHLTHCoachChatPlanIntakeCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let intake: ATHLTHCoachChatPlanIntake
     let onChange: (ATHLTHCoachChatPlanIntake) -> Void
     let onGenerate: (ATHLTHCoachChatPlanIntake) -> Void
@@ -40,7 +41,7 @@ struct ATHLTHCoachChatPlanIntakeCard: View {
         .disabled(intake.submitted)
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .athlthTrainEditorialCard(compact: true)
+        .athlthPremiumSurface(.standard)
         .tint(ATHLTHTrainDesign.bronze)
         .accessibilityIdentifier("athlth-coach-plan-intake")
     }
@@ -150,10 +151,11 @@ struct ATHLTHCoachChatPlanIntakeCard: View {
                     Image(systemName: "arrow.right").accessibilityHidden(true)
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(ATHLTHTheme.featuredText)
                 .padding(.horizontal, 15)
+                .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .background(ATHLTHTrainDesign.ink, in: RoundedRectangle(cornerRadius: 13))
+                .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 13))
                 .opacity(canGenerate ? 1 : 0.45)
                 .contentShape(Rectangle())
             }
@@ -239,9 +241,12 @@ struct ATHLTHCoachChatPlanIntakeCard: View {
     private func numberRow(_ label: String, symbol: String, value: Binding<Int>,
                            range: ClosedRange<Int>) -> some View {
         Stepper(value: value, in: range) {
-            HStack(spacing: 7) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 7))
+            layout {
                 fieldLabel(label, symbol: symbol)
-                Spacer(minLength: 4)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 4) }
                 Text(value.wrappedValue.formatted())
                     .font(.subheadline.weight(.semibold).monospacedDigit())
                     .foregroundStyle(ATHLTHTrainDesign.ink)
@@ -290,17 +295,13 @@ struct ATHLTHCoachChatPlanIntakeCard: View {
 private struct CoachPlanFieldSurface: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .background(ATHLTHTrainDesign.canvas.opacity(0.45),
+            .background(ATHLTHTheme.cardWarm,
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.42), lineWidth: 0.7)
-                    .allowsHitTesting(false)
-            }
     }
 }
 
 struct ATHLTHCoachChatPlanCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let draft: ATHLTHCoachChatPlanDraft
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
@@ -327,7 +328,10 @@ struct ATHLTHCoachChatPlanCard: View {
                 .font(.caption)
                 .foregroundStyle(ATHLTHTrainDesign.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 12) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 12))
+            layout {
                 Label("\(draft.intake.weeks) " + planText("weeks", "uker"), systemImage: "calendar")
                 Label("\(draft.intake.sessionsPerWeek) " + planText("per week", "per uke"), systemImage: "repeat")
             }
@@ -341,11 +345,11 @@ struct ATHLTHCoachChatPlanCard: View {
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold))
             }
             .foregroundStyle(ATHLTHTrainDesign.bronze)
-            .frame(minHeight: 32)
+            .frame(minHeight: 44)
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .athlthTrainEditorialCard(compact: true)
+        .athlthPremiumSurface(.standard)
         .accessibilityElement(children: .combine)
     }
 }
@@ -370,11 +374,21 @@ struct ATHLTHCoachChatPlanPreview: View {
                     Text(draft.program.summary).foregroundStyle(.secondary)
                     Label(draft.intake.startDate.formatted(date: .abbreviated, time: .omitted), systemImage: "calendar")
                     HStack {
-                        Button { week = max(1, week - 1) } label: { Image(systemName: "chevron.left") }.disabled(week == 1)
+                        Button { week = max(1, week - 1) } label: {
+                            Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(planText("Previous week", "Forrige uke"))
+                        .disabled(week == 1)
                         Spacer()
                         Text(planText("Week", "Uke") + " \(week) / \(draft.program.weeks.count)").font(.headline)
                         Spacer()
-                        Button { week = min(draft.program.weeks.count, week + 1) } label: { Image(systemName: "chevron.right") }.disabled(week == draft.program.weeks.count)
+                        Button { week = min(draft.program.weeks.count, week + 1) } label: {
+                            Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(planText("Next week", "Neste uke"))
+                        .disabled(week >= draft.program.weeks.count)
                     }
                     if let selected = draft.program.weeks.first(where: { $0.weekNumber == week }) {
                         ForEach(selected.days, id: \.dayIndex) { day in
@@ -388,7 +402,7 @@ struct ATHLTHCoachChatPlanPreview: View {
                         Text(draft.used ? planText("Already added", "Allerede tatt i bruk") : planText("Use this plan", "Ta planen i bruk"))
                             .font(.headline).frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent).tint(ATHLTHTrainDesign.bronze).disabled(draft.used || saving)
+                    .buttonStyle(ATHLTHTrainPrimaryButtonStyle()).disabled(draft.used || saving)
                 }
                 .padding(20).frame(maxWidth: 700).frame(maxWidth: .infinity)
             }
@@ -429,7 +443,7 @@ struct ATHLTHCoachChatPlanPreview: View {
                 }
             }
         }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white, in: RoundedRectangle(cornerRadius: 14))
+            .athlthPremiumSurface(.compact, radius: 14)
     }
 
     @MainActor private func apply() {

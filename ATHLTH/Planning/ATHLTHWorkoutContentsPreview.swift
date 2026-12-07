@@ -3,6 +3,7 @@ import SwiftUI
 /// One shared preview for every ATHLTH workout source. The selection screen
 /// reads the real, executable timeline without mutating sets, targets or rest.
 struct ATHLTHWorkoutContentsPreview: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let workout: PlannedSession?
     let catalogBlocks: [WorkoutTemplateBlock]?
     var maximumVisibleBlocks: Int? = 3
@@ -229,11 +230,11 @@ struct ATHLTHWorkoutContentsPreview: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                 Text(row.subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -254,7 +255,10 @@ struct ATHLTHWorkoutContentsPreview: View {
     }
 
     private func rowHeader(_ row: ATHLTHWorkoutSelectionOverview.Row) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        layout {
             Image(systemName: row.isPause
                   ? "pause.fill" : row.first.kind.systemImage)
                 .font(.system(size: 13, weight: .semibold))
@@ -264,7 +268,7 @@ struct ATHLTHWorkoutContentsPreview: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(row.title)
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.leading)
@@ -287,7 +291,7 @@ struct ATHLTHWorkoutContentsPreview: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if row.isExercise {
-                VStack(alignment: .trailing, spacing: 4) {
+                VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 4) {
                     Text(ATHLTHLocalization.choose(
                         english: "\(row.sets) sets",
                         norwegian: "\(row.sets) sett"
@@ -301,7 +305,7 @@ struct ATHLTHWorkoutContentsPreview: View {
                             .foregroundStyle(ATHLTHTrainDesign.bronze)
                     }
                 }
-                .fixedSize(horizontal: true, vertical: false)
+                .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
             } else if !row.isPause, let duration = row.estimatedSeconds {
                 Text("~" + ATHLTHWorkoutDurationEstimator.conciseDuration(duration))
                     .font(.caption2.monospacedDigit())
@@ -576,14 +580,7 @@ struct ATHLTHWorkoutSelectionPreviewSheet: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .padding(17)
-        .background(
-            ATHLTHPlanDesign.surface,
-            in: RoundedRectangle(cornerRadius: 22)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 22)
-                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
-        }
+        .athlthPremiumSurface(radius: 22)
         .accessibilityIdentifier("athlth-workout-selection-overview")
     }
 
@@ -595,16 +592,15 @@ struct ATHLTHWorkoutSelectionPreviewSheet: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
             Text(value)
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .font(.system(.title3, design: .rounded, weight: .semibold))
                 .foregroundStyle(ATHLTHPlanDesign.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .fixedSize(horizontal: false, vertical: true)
                 .monospacedDigit()
         }
         .frame(maxWidth: .infinity, minHeight: 67, alignment: .leading)
         .padding(10)
         .background(
-            ATHLTHPlanDesign.selectedSurface.opacity(0.52),
+            ATHLTHTheme.cardWarm,
             in: RoundedRectangle(cornerRadius: 13)
         )
     }

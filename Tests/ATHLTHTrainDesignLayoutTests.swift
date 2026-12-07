@@ -3,6 +3,21 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
+    @MainActor
+    func testWorkoutPreviewEmptyLayoutFitsAccessibilityWidths() {
+        for width in [320.0, 390.0, 768.0] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let content = ATHLTHWorkoutContentsPreview(blocks: [], maximumVisibleBlocks: nil)
+                    .environment(\.dynamicTypeSize, size)
+                let host = UIHostingController(rootView: content)
+                host.loadViewIfNeeded()
+                let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+                XCTAssertLessThanOrEqual(measured.width, width + 1)
+                XCTAssertGreaterThanOrEqual(measured.height, 0)
+            }
+        }
+    }
+
     func testRecentActivityLayoutHandlesInvalidWidth() {
         XCTAssertFalse(ATHLTHRecentActivityLayoutPolicy.isHorizontal(availableWidth: .infinity))
         XCTAssertFalse(ATHLTHRecentActivityLayoutPolicy.isHorizontal(availableWidth: .nan))
