@@ -3,8 +3,8 @@ import SwiftUI
 enum ATHLTHInsightsStyle {
     static let ink = Color(red: 0.11, green: 0.13, blue: 0.16)
     static let muted = Color(red: 0.41, green: 0.43, blue: 0.46)
-    static let accent = Color(red: 0.68, green: 0.53, blue: 0.34)
-    static let subtleAccent = Color(red: 0.77, green: 0.77, blue: 0.72)
+    static var accent: Color { ATHLTHAppearance.current == .midnightNavy ? ATHLTHTheme.planGoldInk : Color(red: 0.68, green: 0.53, blue: 0.34) }
+    static var subtleAccent: Color { ATHLTHAppearance.current == .midnightNavy ? ATHLTHTheme.planGoldRule : Color(red: 0.77, green: 0.77, blue: 0.72) }
     static let track = Color(red: 0.92, green: 0.92, blue: 0.90)
     static let canvas = Color(red: 0.985, green: 0.984, blue: 0.977)
 }
