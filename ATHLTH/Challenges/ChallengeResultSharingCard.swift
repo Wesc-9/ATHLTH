@@ -32,7 +32,7 @@ struct ChallengeResultSharingCard: View {
                     norwegian: "Dette publiseres aldri automatisk. Du bestemmer selv om sammendraget skal vises i aktivitetsloggen."
                 ))
                 .font(.caption)
-                .foregroundStyle(ATHLTHTheme.mutedText)
+                .foregroundStyle(ATHLTHTheme.secondaryText)
 
                 Toggle(
                     ATHLTHLocalization.choose(
@@ -61,19 +61,19 @@ struct ChallengeResultSharingCard: View {
                             english: "Public", norwegian: "Offentlig"
                         )).tag(ProfileVisibility.publicProfile)
                     }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
+                    .tint(ATHLTHTheme.primaryAction)
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(challenge.title)
                             .font(.subheadline.weight(.semibold))
                         Text(attempt.detail)
                             .font(.caption)
-                            .foregroundStyle(ATHLTHTheme.mutedText)
+                            .foregroundStyle(ATHLTHTheme.secondaryText)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.white.opacity(0.64),
-                                in: RoundedRectangle(cornerRadius: 13))
+                    .background(ATHLTHTheme.cardWarm, in: RoundedRectangle(cornerRadius: 13))
 
                     Text(audience == .privateOnly
                         ? ATHLTHLocalization.choose(
@@ -91,7 +91,7 @@ struct ChallengeResultSharingCard: View {
                             )
                     )
                     .font(.caption)
-                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .foregroundStyle(ATHLTHTheme.secondaryText)
 
                     Button {
                         Task {

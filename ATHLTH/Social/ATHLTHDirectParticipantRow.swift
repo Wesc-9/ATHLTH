@@ -3,13 +3,17 @@ import SwiftUI
 /// The same locked, single-recipient presentation is used when starting a
 /// direct Challenge or Train Together flow from a friend's profile.
 struct ATHLTHDirectParticipantRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let recipient: SocialProfileCard?
     let fallbackTitle: String
     let subtitle: String
     var onChange: (() -> Void)? = nil
 
     var body: some View {
-        HStack(spacing: 12) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             if let recipient {
                 SocialAvatar(profile: recipient, size: 38)
             } else {
@@ -23,7 +27,7 @@ struct ATHLTHDirectParticipantRow: View {
                 Text(recipient?.resolvedName ?? fallbackTitle)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHTheme.primaryText)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text(subtitle)
@@ -32,7 +36,7 @@ struct ATHLTHDirectParticipantRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer(minLength: 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if let onChange {
                 Button(action: onChange) {

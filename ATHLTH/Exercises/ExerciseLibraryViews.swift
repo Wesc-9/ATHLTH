@@ -2142,9 +2142,8 @@ struct ExerciseLibraryView: View {
                             norwegian: "Legg til"
                         )
                     )
-                    .font(.system(size: 11, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.9)
+                    .font(.caption.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .frame(maxWidth: .infinity, minHeight: 46)
@@ -2163,15 +2162,8 @@ struct ExerciseLibraryView: View {
             .accessibilityIdentifier("exercise-grid-add-" + entry.id.uuidString)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(ATHLTHTheme.card)
         .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 19, style: .continuous)
-                .strokeBorder(
-                    ATHLTHPlanDesign.outline,
-                    lineWidth: 0.8
-                )
-        }
+        .athlthPremiumSurface(.compact, radius: 19)
         .accessibilityIdentifier("exercise-grid-selection-card-" + entry.id.uuidString)
     }
 
@@ -2193,12 +2185,12 @@ struct ExerciseLibraryView: View {
             )
             .font(
                 compact
-                    ? .system(size: 12.5, weight: .semibold)
+                    ? .caption.weight(.semibold)
                     : .subheadline.weight(.semibold)
             )
             .foregroundStyle(ATHLTHPlanDesign.ink)
-            .lineLimit(2)
-            .minimumScaleFactor(0.87)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            .fixedSize(horizontal: false, vertical: true)
             .truncationMode(.tail)
             .accessibilityLabel(library.libraryRowName(entry))
             .multilineTextAlignment(.leading)
@@ -2228,11 +2220,7 @@ struct ExerciseLibraryView: View {
         exerciseGridContent(entry)
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 161, alignment: .topLeading)
-            .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay {
-                RoundedRectangle(cornerRadius: 20)
-                    .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
-            }
+            .athlthPremiumSurface(.compact, radius: 20)
     }
 
     private func exerciseRow(_ entry: ExerciseLibraryEntry) -> some View {
@@ -2244,8 +2232,9 @@ struct ExerciseLibraryView: View {
                 HStack(spacing: 6) {
                     Text(ATHLTHLibraryName.exerciseCard(library.libraryRowName(entry), grid: false))
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
+                        .foregroundStyle(ATHLTHTheme.primaryText)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel(library.libraryRowName(entry))
 
                     if entry.source == .custom {
@@ -2269,8 +2258,8 @@ struct ExerciseLibraryView: View {
                     .joined(separator: " · ")
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .foregroundStyle(ATHLTHTheme.secondaryText)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
                 if let attribution = entry.exercise.sharedAttributionText {
                     Text(attribution)
@@ -2322,33 +2311,7 @@ struct ExerciseLibraryView: View {
             }
         }
         .padding(12)
-        .background(
-            LinearGradient(
-                colors: [
-                    ATHLTHTheme.card,
-                    ATHLTHTheme.cardWarm
-                        .opacity(0.62)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(
-                cornerRadius: 20,
-                style: .continuous
-            )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 20,
-                style: .continuous
-            )
-            .stroke(
-                Color.white.opacity(0.72),
-                lineWidth: 0.8
-            )
-        }
-        .shadow(color: ATHLTHTheme.accentDeep.opacity(0.05),
-                radius: 4, x: 0, y: 2)
+        .athlthPremiumSurface(.compact, radius: 20)
     }
 }
 

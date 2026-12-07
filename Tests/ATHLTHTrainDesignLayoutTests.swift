@@ -4,6 +4,29 @@ import XCTest
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
     @MainActor
+    func testSharedLobbyTabsAndParticipantRowFitAccessibleWidths() {
+        for width in [320.0, 390.0, 768.0] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let tabs = ["Oversikt", "Øvelser", "Deltakere", "Klar"]
+                let content = VStack(spacing: 12) {
+                    ATHLTHLobbyTabs(tabs: tabs, selection: .constant("Deltakere"), title: { $0 })
+                    ATHLTHDirectParticipantRow(recipient: nil,
+                        fallbackTitle: "En treningspartner med langt navn",
+                        subtitle: "Venter på svar", onChange: {})
+                    ATHLTHLobbyLiveAthleteRow(name: "Treningspartner", participant: nil, sample: nil)
+                }
+                .environment(\.dynamicTypeSize, size)
+                .environment(\.accessibilityReduceMotion, true)
+                let host = UIHostingController(rootView: content)
+                host.loadViewIfNeeded()
+                let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+                XCTAssertLessThanOrEqual(measured.width, width + 1)
+                XCTAssertGreaterThanOrEqual(measured.height, size.isAccessibilitySize ? 176 : 44)
+            }
+        }
+    }
+
+    @MainActor
     func testCoachNumberInputSupportsLargeTextWithoutSelectingDefault() {
         for width in [160.0, 320.0, 768.0] {
             for size in [DynamicTypeSize.large, .accessibility3] {

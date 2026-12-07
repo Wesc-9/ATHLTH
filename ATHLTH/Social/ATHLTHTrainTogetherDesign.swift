@@ -108,7 +108,7 @@ struct ATHLTHTrainTogetherWorkoutSourceCard: View {
                     )
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                        .font(.system(size: 17, weight: .semibold, design: .serif))
+                        .font(ATHLTHTrainDesign.cardTitle)
                         .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
                     Text(subtitle)
                         .font(.caption)
@@ -137,7 +137,8 @@ struct ATHLTHTrainTogetherSectionTitle: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
-                .font(.system(size: 23, weight: .semibold, design: .serif))
+                .font(ATHLTHTrainDesign.sectionHeading)
+                .accessibilityAddTraits(.isHeader)
                 .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if !subtitle.isEmpty {
@@ -292,7 +293,8 @@ struct ATHLTHLobbyParticipantTile: View {
             .overlay(alignment: .bottomTrailing) {
                 if confirmed {
                     Image(systemName: "checkmark.circle.fill").font(.title3)
-                        .foregroundStyle(ATHLTHTrainTogetherDesign.accent).background(.white, in: Circle())
+                        .foregroundStyle(ATHLTHTrainTogetherDesign.accent).background(ATHLTHTheme.card, in: Circle())
+                        .accessibilityHidden(true)
                 }
             }
             Text(name).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
@@ -720,37 +722,37 @@ struct ATHLTHLobbyApprovalAction: View {
 struct ATHLTHLobbyTabs<Tab: Hashable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var selectedTabHighlight
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let tabs: [Tab]
     @Binding var selection: Tab
     let title: (Tab) -> String
     var icon: (Tab) -> String? = { _ in nil }
 
     var body: some View {
-        HStack(spacing: 4) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 4))
+        layout {
             ForEach(tabs, id: \.self) { tab in
                 Button { selection = tab } label: {
                     VStack(spacing: 4) {
                         if let symbol = icon(tab) {
                             Image(systemName: symbol).font(.subheadline)
+                                .accessibilityHidden(true)
                         }
                         Text(title(tab))
                             .font(.caption.weight(.semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .foregroundStyle(selection == tab ? ATHLTHTrainTogetherDesign.ink : ATHLTHTrainTogetherDesign.secondary)
+                    .foregroundStyle(selection == tab ? ATHLTHTheme.featuredText : ATHLTHTrainTogetherDesign.secondary)
+                    .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
                     .background {
                         if selection == tab {
                             RoundedRectangle(cornerRadius: 12)
-                                .fill(LinearGradient(colors: [ATHLTHTrainTogetherDesign.surface,
-                                    ATHLTHTrainTogetherDesign.stone.opacity(0.35)],
-                                    startPoint: .top, endPoint: .bottom))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .strokeBorder(ATHLTHTrainTogetherDesign.outline.opacity(0.65), lineWidth: 0.7)
-                                }
-                                .shadow(color: ATHLTHTrainTogetherDesign.ink.opacity(0.08), radius: 3, y: 2)
+                                .fill(ATHLTHTheme.primaryAction)
                                 .matchedGeometryEffect(id: "active-lobby-tab", in: selectedTabHighlight)
                                 .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: selection)
                         }
@@ -761,15 +763,7 @@ struct ATHLTHLobbyTabs<Tab: Hashable>: View {
             }
         }
         .padding(4)
-        .background {
-            RoundedRectangle(cornerRadius: 15)
-                .fill(LinearGradient(colors: [ATHLTHTrainTogetherDesign.surface,
-                    ATHLTHTrainTogetherDesign.accentSoft], startPoint: .top, endPoint: .bottom))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 15)
-                        .strokeBorder(ATHLTHTrainTogetherDesign.outline.opacity(0.7), lineWidth: 0.8)
-                }
-        }
+        .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 15))
         .sensoryFeedback(.selection, trigger: selection)
         .accessibilityIdentifier("athlth-lobby-tabs")
     }
@@ -821,6 +815,7 @@ struct ATHLTHLobbyNavigationRail<Tab: Hashable>: View {
 /// actions belong to the feature adapter, not to the presentation layer.
 /// Presentation-only live row, shared by planned and live workout rooms.
 struct ATHLTHLobbyLiveAthleteRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let name: String
     let participant: SocialWorkoutParticipantRecord?
     let sample: SocialWorkoutLiveStateRecord?
@@ -844,11 +839,16 @@ struct ATHLTHLobbyLiveAthleteRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Spacer(minLength: 8)
+            let headerLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+            headerLayout {
+                Text(name).font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text(status).font(.caption.weight(.medium))
                     .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let title = sample?.payload.currentTitle, participant?.workoutFinishedAt == nil {
                 Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -860,7 +860,7 @@ struct ATHLTHLobbyLiveAthleteRow: View {
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
             if let sample {
-                HStack(spacing: 12) {
+                ATHLTHCoachChipLayout(spacing: 12, rowSpacing: 6) {
                     if let distance = sample.payload.distanceMeters, distance.isFinite, distance >= 0 {
                         Label((distance / 1000).formatted(.number.precision(.fractionLength(0...2))) + " km", systemImage: "location")
                     }
@@ -871,7 +871,6 @@ struct ATHLTHLobbyLiveAthleteRow: View {
                        let pulse = sample.payload.heartRateBPM, pulse.isFinite, (25...250).contains(pulse) {
                         Label("\(Int(pulse.rounded())) bpm", systemImage: "heart")
                     }
-                    Spacer(minLength: 0)
                     if participant?.isTraining == true, Date().timeIntervalSince(sample.updatedAt) > 20 {
                         Text(ATHLTHLocalization.choose(english: "Last known", norwegian: "Sist kjent"))
                     }
@@ -881,7 +880,7 @@ struct ATHLTHLobbyLiveAthleteRow: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ATHLTHTrainTogetherDesign.accentSoft.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+        .athlthPremiumSurface(.compact, radius: 14)
         .accessibilityElement(children: .combine)
     }
 }
