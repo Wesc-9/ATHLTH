@@ -82,8 +82,26 @@ do $test$ begin
  if (select count(*) from public.shared_workout_mini_scores)<>2 then raise exception 'Results did not reveal after both submissions'; end if;
  if not exists(select 1 from public.workout_social_reactions where target_user_id=auth.uid()) then raise exception 'Received reaction missing'; end if;
 end $test$;
+insert into public.social_workout_messages(session_id,sender_id,sender_display_name,body)
+values('31710000-0000-0000-0000-000000000011',auth.uid(),'Owner','Test message');
+set local request.jwt.claim.sub='31710000-0000-0000-0000-000000000002';
+do $test$ begin
+ if not exists(select 1 from public.social_workout_messages where body='Test message')
+ then raise exception 'Accepted partner cannot read workout message'; end if;
+end $test$;
 set local request.jwt.claim.sub='31710000-0000-0000-0000-000000000003';
 do $test$ begin
+ if exists(select 1 from public.social_workout_messages) then raise exception 'Private workout chat leaked'; end if;
+ begin
+ insert into public.social_workout_live_states(session_id,user_id,display_name_snapshot,workout_kind,payload)
+ values('31710000-0000-0000-0000-000000000011',auth.uid(),'Outsider','strength','{}');
+ raise exception 'TEST FAILED: outsider published progress';
+ exception when insufficient_privilege then null; end;
+ begin
+ insert into public.social_workout_messages(session_id,sender_id,sender_display_name,body)
+ values('31710000-0000-0000-0000-000000000011',auth.uid(),'Outsider','Unauthorized');
+ raise exception 'TEST FAILED: outsider sent message';
+ exception when insufficient_privilege then null; end;
  if exists(select 1 from public.shared_workout_actions) or exists(select 1 from public.shared_workout_mini_scores)
  or exists(select 1 from public.workout_social_reactions) or exists(select 1 from public.social_workout_live_states)
  then raise exception 'Private collaboration leaked to outsider'; end if;
