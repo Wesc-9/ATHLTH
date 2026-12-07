@@ -147,6 +147,9 @@ enum ATHLTHPlannedStudioAction {
     case buildRoute(WorkoutPhaseKind)
     case addOther(WorkoutPhaseKind)
     case edit(UUID)
+    case quickEdit(UUID)
+    case exerciseInfo(UUID)
+    case replaceExercise(UUID)
     case inspectInterval(UUID, Bool)
     case move(UUID, WorkoutPhaseKind, UUID?)
     case duplicate(UUID)
@@ -1769,9 +1772,12 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             },
             onReorderEnd: endLiveReorder,
             titleOverride: titleOverride,
-            onDuplicate: block.kind == .run && block.groupID == nil &&
-                !block.isRestOrActiveRecovery && block.assessmentMethod == nil
-                ? { onDuplicate(block.editorDragID) } : nil
+            onDuplicate: (block.kind == .run || block.kind == .exercise) && block.groupID == nil &&
+                !block.isRestOrActiveRecovery && block.assessmentMethod == nil && block.compoundExerciseID == nil
+                ? { onDuplicate(block.editorDragID) } : nil,
+            onQuickEdit: block.groupID == nil && !block.isRestOrActiveRecovery && block.assessmentMethod == nil && (block.kind == .run || block.kind == .exercise) ? { _ = actions.perform(.quickEdit(block.editorDragID)) } : nil,
+            onReplace: block.kind == .exercise && (block.repetitions ?? 0) > 0 && block.durationSeconds == nil && block.individualSetTargets?.isEmpty != false && block.compoundExerciseID == nil && block.sourceLoadAlternativesKilograms?.isEmpty != false && (block.groupKind == nil || block.groupKind == .circuit || block.groupKind == .superset) ? { _ = actions.perform(.replaceExercise(block.editorDragID)) } : nil,
+            onInfo: block.exerciseID != nil || block.exerciseSlug != nil ? { _ = actions.perform(.exerciseInfo(block.editorDragID)) } : nil
         )
         .overlay {
             if inlineSelectedID == block.editorDragID {
