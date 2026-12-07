@@ -44,7 +44,7 @@ struct ATHLTHArenaInboxSection: View {
     }
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 7) {
+        LazyVStack(alignment: .leading, spacing: 9) {
             if !visible.isEmpty {
                 HStack(spacing: 7) {
                     Image(systemName: "trophy.fill")
@@ -112,8 +112,8 @@ struct ATHLTHArenaInboxSection: View {
                     }
                     .padding(12)
                     .background(
-                        Color.white.opacity(0.88),
-                        in: RoundedRectangle(cornerRadius: 13)
+                        .regularMaterial,
+                        in: RoundedRectangle(cornerRadius: 17)
                     )
                 }
                 .buttonStyle(.plain)
