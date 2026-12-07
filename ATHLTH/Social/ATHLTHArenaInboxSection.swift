@@ -44,7 +44,7 @@ struct ATHLTHArenaInboxSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        LazyVStack(alignment: .leading, spacing: 7) {
             if !visible.isEmpty {
                 HStack(spacing: 7) {
                     Image(systemName: "trophy.fill")
@@ -112,8 +112,8 @@ struct ATHLTHArenaInboxSection: View {
                     }
                     .padding(12)
                     .background(
-                        .regularMaterial,
-                        in: RoundedRectangle(cornerRadius: 17)
+                        Color.white.opacity(0.88),
+                        in: RoundedRectangle(cornerRadius: 13)
                     )
                 }
                 .buttonStyle(.plain)
@@ -124,12 +124,10 @@ struct ATHLTHArenaInboxSection: View {
                     .foregroundStyle(.red)
             }
         }
-        .task(id: session.profile.userID) { await reload() }
-        .task(id: filterKey) {
+        .task(id: "\(session.profile.userID)|\(filterKey)") {
             onVisibleCountChanged(visible.count)
-            if filterKey == "all" || filterKey == "groups" {
-                await reload()
-            }
+            guard filterKey == "all" || filterKey == "groups" else { return }
+            await reload()
         }
         .onChange(of: visible.count) { _, next in
             onVisibleCountChanged(next)
