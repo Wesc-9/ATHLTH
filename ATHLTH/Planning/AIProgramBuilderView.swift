@@ -848,17 +848,9 @@ struct AIProgramBuilderView: View {
                 AnyView(ATHLTHCoachWorkoutRationale(blocks: workout.resolvedWorkoutBlocks, kind: workout.kind, reason: proposed.coachReason))
                 AnyView(ATHLTHWorkoutCompactOutlineView(
                     blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
-                    isRunning: workout.kind == .running || workout.kind == .walking))
-                Button {
-                    editingDraftWorkout = ATHLTHPlanDraftWorkoutSelection(
-                        weekNumber: week.weekNumber, dayIndex: day.dayIndex, sessionIndex: 0)
-                } label: {
-                    Label(ATHLTHLocalization.choose(english: "Edit workout", norwegian: "Tilpass økten"),
-                          systemImage: "slider.horizontal.3")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-                .tint(ATHLTHTrainDesign.bronze)
+                    isRunning: workout.kind == .running || workout.kind == .walking,
+                    showsExerciseArtwork: true,
+                    opensLibraryExerciseDetails: true))
                 Button {
                     Task { await generatePreview() }
                 } label: {
@@ -881,8 +873,8 @@ struct AIProgramBuilderView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("athlth-coach-choose-single-workout")
                 Text(ATHLTHLocalization.choose(
-                    english: "Choose a start time before adding the workout to your calendar.",
-                    norwegian: "Velg starttid før du legger økten i kalenderen."))
+                    english: "Review scheduling and editing after choosing the workout.",
+                    norwegian: "Tidspunkt og tilpasninger håndteres etter at du har valgt økten."))
                     .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
             }
         }
