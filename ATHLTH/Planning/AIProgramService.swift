@@ -2110,16 +2110,15 @@ final class AIProgramService {
                         ordered = preferred + ordered.filter { !ids.contains($0.id) }
                         // A model may reorder within a preference tier, but
                         // should not displace foundational or explicitly requested work.
-                        ordered = ordered.enumerated().sorted { lhs, rhs in
-                            func priority(_ entry: ExerciseLibraryEntry) -> Int {
-                                let explicit = ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [entry.canonicalName])
-                                return explicit + 12 * ATHLTHUniversalCoachPolicy.singleStrengthPriority(
-                                    name: entry.canonicalName, primaryMuscles: muscleText(entry))
-                            }
-                            let l = priority(lhs.element)
-                            let r = priority(rhs.element)
-                            return l == r ? lhs.offset < rhs.offset : l > r
-                        }.map(\.element)
+                        let prioritized = ordered.enumerated().map { offset, entry in
+                            let explicit = ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [entry.canonicalName])
+                            let score = explicit + 12 * ATHLTHUniversalCoachPolicy.singleStrengthPriority(
+                                name: entry.canonicalName, primaryMuscles: muscleText(entry))
+                            return (offset: offset, entry: entry, score: score)
+                        }
+                        ordered = prioritized.sorted {
+                            $0.score == $1.score ? $0.offset < $1.offset : $0.score > $1.score
+                        }.map(\.entry)
                     }
                 }
                 // Keep a familiar progression candidate plus a complementary
