@@ -155,7 +155,7 @@ struct AIProgramBuilderView: View {
     @State private var planTargetDate = Calendar.current.date(byAdding: .day, value: 56, to: Date()) ?? Date()
     @State private var primaryPlanOutcome: ATHLTHAIProgramIntake.Outcome?
     private enum CompactCoachSection: String, Equatable {
-        case goal, muscles, format, duration, experience, location, homeEquipment, exclusions, injuries, finish, notes
+        case goal, muscles, format, duration, experience, location, homeEquipment, exclusions, injuries, warmup, finish, notes
     }
     @State private var expandedCompactSection: CompactCoachSection?
     @State private var compactOptionsExpanded = false
@@ -163,6 +163,7 @@ struct AIProgramBuilderView: View {
     @State private var showEquipmentExclusions = false
     @State private var showInjuryDetails = false
     @State private var endurancePreference: ATHLTHUniversalCoachPolicy.EndurancePreference = .automatic
+    @State private var includeWarmup = false
     @State private var includeCooldownJog = false
     @State private var includeStretching = false
     @State private var standaloneBikeConfirmed = false
@@ -263,6 +264,7 @@ struct AIProgramBuilderView: View {
         let stage: CoachJourneyStage
         let preview: AIProgramDraft?
         let endurancePreference: ATHLTHUniversalCoachPolicy.EndurancePreference
+        let warmup: Bool
         let cooldownJog: Bool
         let stretching: Bool
         let equipmentExpanded: Bool
@@ -288,7 +290,7 @@ struct AIProgramBuilderView: View {
         guard isSingleWorkout else { return nil }
         return SingleCoachCheckpoint(intake: standaloneIntake, notes: coachFocusNotes,
             goalIDs: selectedGoalIDs, stage: coachJourneyStage == .generating ? .intake : coachJourneyStage,
-            preview: preview, endurancePreference: endurancePreference, cooldownJog: includeCooldownJog, stretching: includeStretching,
+            preview: preview, endurancePreference: endurancePreference, warmup: includeWarmup, cooldownJog: includeCooldownJog, stretching: includeStretching,
             equipmentExpanded: showEquipmentExclusions, injuryExpanded: showInjuryDetails,
             compactSection: expandedCompactSection, compactOptionsExpanded: compactOptionsExpanded,
             historyExpanded: showCoachHistoryDetails, usesReadiness: planUsesReadiness,
@@ -308,6 +310,7 @@ struct AIProgramBuilderView: View {
         coachFocusNotes = saved.notes
         selectedGoalIDs = saved.goalIDs
         endurancePreference = saved.endurancePreference
+        includeWarmup = saved.warmup
         includeCooldownJog = saved.cooldownJog
         includeStretching = saved.stretching
         showEquipmentExclusions = saved.equipmentExpanded
@@ -442,7 +445,7 @@ struct AIProgramBuilderView: View {
             !intake.availableDays.isEmpty || intake.sessionDurationMinutes != nil ||
             intake.coachChoosesDuration || !intake.varyWeeks || !intake.locations.isEmpty ||
             !intake.equipment.isEmpty || !intake.unavailableEquipment.isEmpty ||
-            intake.method != nil || endurancePreference != .automatic || includeCooldownJog || includeStretching ||
+            intake.method != nil || endurancePreference != .automatic || includeWarmup || includeCooldownJog || includeStretching ||
             !intake.injuries.isEmpty || intake.injuryStatus != nil ||
             !intake.injuryNotes.isEmpty || !intake.excludedMovements.isEmpty ||
             !coachFocusNotes.isEmpty || !selectedGoalIDs.isEmpty ||
@@ -577,6 +580,12 @@ struct AIProgramBuilderView: View {
     private var coachCheckpointSurface: some View {
         AnyView(coachObservedSurface
             .onChange(of: endurancePreference) { _, _ in
+                if isSingleWorkout && !restoringSingleCoach && preview != nil {
+                    preview = nil
+                    coachJourneyStage = .intake
+                }
+            }
+            .onChange(of: includeWarmup) { _, _ in
                 if isSingleWorkout && !restoringSingleCoach && preview != nil {
                     preview = nil
                     coachJourneyStage = .intake
@@ -985,7 +994,7 @@ struct AIProgramBuilderView: View {
                         compactOptionsExpanded.toggle()
                         if !compactOptionsExpanded,
                            let section = expandedCompactSection,
-                           [.finish, .exclusions, .injuries, .notes].contains(section) {
+                           [.warmup, .finish, .exclusions, .injuries, .notes].contains(section) {
                             expandedCompactSection = nil
                         }
                     }
@@ -997,7 +1006,7 @@ struct AIProgramBuilderView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(ATHLTHLocalization.choose(english: "Fine-tune", norwegian: "Tilpasninger"))
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.ink)
-                            Text(ATHLTHLocalization.choose(english: "Cooldown, equipment, limitations", norwegian: "Avslutning, utstyr, begrensninger"))
+                            Text(ATHLTHLocalization.choose(english: "Warm-up, cooldown, equipment, limitations", norwegian: "Oppvarming, avslutning, utstyr, begrensninger"))
                                 .font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
                         }
                         Spacer(minLength: 5)
@@ -1013,6 +1022,11 @@ struct AIProgramBuilderView: View {
                 }.buttonStyle(.plain)
                     .accessibilityIdentifier("athlth-coach-compact-options")
                 if compactOptionsExpanded || standaloneIntake.validationIssues.contains("injuryEntries") {
+                compactCoachRule
+                compactCoachRow(.warmup, icon: "figure.walk", title: ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"),
+                    value: includeWarmup ? compactWarmupTitle : ATHLTHLocalization.choose(english: "Coach chooses", norwegian: "Coach velger")) {
+                    singleCoachWarmupChoices
+                }
                 compactCoachRule
                 compactCoachRow(.finish, icon: "figure.cooldown", title: ATHLTHLocalization.choose(english: "Finish", norwegian: "Avslutning"),
                     value: compactFinishSummary) {
@@ -1063,7 +1077,7 @@ struct AIProgramBuilderView: View {
 
     private var compactOptionCount: Int {
         let finish = includeStretching || (standaloneIntake.modeWeights[.running] != nil && includeCooldownJog)
-        return [finish, !standaloneIntake.unavailableEquipment.isEmpty,
+        return [includeWarmup, finish, !standaloneIntake.unavailableEquipment.isEmpty,
             standaloneIntake.injuryStatus == .considerations,
             !coachFocusNotes.isEmpty || !selectedGoalIDs.isEmpty,
             planExtraRecovery, planUsesReadiness].filter { $0 }.count
@@ -1099,6 +1113,26 @@ struct AIProgramBuilderView: View {
         }
         return standaloneIntake.sessionDurationMinutes.map { "\($0) min" } ?? compactChoose
     }
+    private var compactWarmupTitle: String {
+        if standaloneIntake.hasStrengthSelection {
+            return ATHLTHLocalization.choose(english: "Movement-specific warm-up", norwegian: "Øvelsesspesifikk oppvarming")
+        }
+        return ATHLTHLocalization.choose(english: "Easy warm-up", norwegian: "Rolig oppvarming")
+    }
+
+    private var singleCoachWarmupChoices: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                singleCoachTile(ATHLTHLocalization.choose(english: "Coach chooses", norwegian: "Coach velger"),
+                    icon: "sparkles", selected: !includeWarmup) { includeWarmup = false }
+                singleCoachTile(compactWarmupTitle, icon: standaloneIntake.hasStrengthSelection ? "dumbbell" : "figure.walk",
+                    selected: includeWarmup) { includeWarmup = true }
+            }
+            Text(ATHLTHLocalization.choose(english: "Warm-up is included in the total duration. Coach retains preparation needed for the workout.", norwegian: "Oppvarmingen inngår i total varighet. Coach beholder nødvendig oppvarming uansett valg."))
+                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+        }
+    }
+
     private var compactFinishSummary: String {
         var values: [String] = []
         if standaloneIntake.modeWeights[.running] != nil && includeCooldownJog {
@@ -2075,6 +2109,9 @@ struct AIProgramBuilderView: View {
             }
 
             if isSingleWorkout {
+                coachIntakeCard("figure.walk", ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming")) {
+                    singleCoachWarmupChoices
+                }
                 coachIntakeCard("figure.cooldown", ATHLTHLocalization.choose(english: "Finish your workout", norwegian: "Avslutning av økten")) {
                     Text(ATHLTHLocalization.choose(english: "Would you like an extra cooldown or stretching?", norwegian: "Ønsker du nedjogging eller uttøying?"))
                         .font(.subheadline.weight(.medium))
@@ -4394,6 +4431,7 @@ struct AIProgramBuilderView: View {
                 aerobicEvidence: evidence,
                 bikeEquipmentConfirmed: isStandaloneCoachJourney && standaloneBikeConfirmed,
                 singleWorkoutTraditionalOnly: isSingleWorkout && standaloneIntake.method == .traditional,
+                singleWorkoutWarmup: isSingleWorkout && includeWarmup,
                 singleWorkoutCooldownJog: isSingleWorkout && standaloneIntake.modeWeights[.running] != nil && includeCooldownJog,
                 singleWorkoutStretching: isSingleWorkout && includeStretching,
                 composeSingleWorkout: isSingleWorkout,
