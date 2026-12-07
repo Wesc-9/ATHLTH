@@ -23,7 +23,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
     private let completedRouteIDs: Set<UUID>
     @State private var preferNewRoutes = false
     private enum StartScope: String, CaseIterable, Identifiable {
-        case current, nearby, city, map
+        case current, nearby, city, map, custom
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -31,12 +31,20 @@ struct ATHLTHCoachRouteGeneratorView: View {
             case .nearby: "I nærområdet"
             case .city: "Innenfor byen"
             case .map: "Valgt kartutsnitt"
+            case .custom: "Valgt adresse eller sted"
             }
         }
     }
     @State private var startScope: StartScope
     private var useMapCenter: Bool { startScope == .map }
     @State private var paceText = ""
+    @State private var startQuery = ""
+    @State private var startResults: [MKMapItem] = []
+    @State private var customStart: MKMapItem?
+    @State private var startSearching = false
+    @State private var startSearchMessage: String?
+    @State private var startSearchTask: Task<Void, Never>?
+    private var exactStart: Bool { startScope == .current || startScope == .custom }
 
     private var validPace: Bool {
         paceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
@@ -275,6 +283,29 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             Text(scope.title).tag(scope)
                         }
                     }
+                    if startScope == .custom {
+                        TextField("Adresse, turparkering eller holdeplass", text: $startQuery)
+                            .onSubmit { searchStartPlaces() }
+                        Button("Søk etter startsted", action: searchStartPlaces)
+                            .disabled(startSearching || startQuery.trimmingCharacters(in: .whitespacesAndNewlines).count < 2)
+                        if startSearching { ProgressView().font(.caption) }
+                        if let startSearchMessage { Text(startSearchMessage).font(.caption).foregroundStyle(.secondary) }
+                        if let customStart {
+                            Label(customStart.name ?? "Valgt startsted", systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold))
+                        }
+                        ForEach(Array(startResults.enumerated()), id: \.offset) { entry in
+                            Button {
+                                customStart = entry.element
+                                startResults = []
+                                generationTask?.cancel(); suggestions = []; selectedID = nil
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text(entry.element.name ?? "Startsted")
+                                    if let address = entry.element.placemark.title { Text(address).font(.caption2).foregroundStyle(.secondary) }
+                                }
+                            }.buttonStyle(.borderless)
+                        }
+                    }
                     if startScope == .nearby {
                         Picker(tr("Maximum distance to start", "Maks avstand til start"),
                                selection: $brief.startRadiusKilometers) {
@@ -425,9 +456,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                                     item.distanceMeters / 1000,
                                                     item.predictedRunMinutes))
                                             .font(.caption)
-                                        if startScope != .current {
-                                            Text(String(format: "%.1f km til start",
-                                                        item.distanceFromUserMeters / 1000))
+                                        if let distance = distanceToStart(item) {
+                                            Text(String(format: "%.1f km i luftlinje til start", distance / 1000))
                                                 .font(.caption2)
                                         }
                                     }
@@ -503,7 +533,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 }
             }
             .task { locationStore.start() }
-            .onDisappear { generationTask?.cancel(); locationStore.stop() }
+            .onDisappear { generationTask?.cancel(); startSearchTask?.cancel(); locationStore.stop() }
             .onChange(of: selectedID) { _, _ in terrainRequestedID = nil; weatherRouteID = nil; routeWeatherSnapshot = nil; routeWeatherLoading = false }
             .task(id: weatherRouteID) {
                 guard let id = weatherRouteID, let item = selected, item.id == id else { return }
@@ -531,7 +561,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 terrainRequestedID = nil
             }
             .onChange(of: startScope) { _, scope in
-                brief.startMode = scope == .current ? .current : .nearby
+                brief.startMode = (scope == .current || scope == .custom) ? .current : .nearby
                 generationTask?.cancel()
                 suggestions = []
                 selectedID = nil
@@ -621,8 +651,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     Label("Ikke funnet i din koblede økthistorikk", systemImage: "sparkle").font(.caption)
                 }
             }
-            if startScope != .current {
-                Text(String(format: "%.1f km i luftlinje til startstedet", item.distanceFromUserMeters / 1000)).font(.caption)
+            if let distance = distanceToStart(item) {
+                Text(String(format: "%.1f km i luftlinje til startstedet", distance / 1000)).font(.caption)
             }
             Text("Trafikk, parkering, adgang og dagens stiforhold er ikke bekreftet.").font(.caption2).foregroundStyle(.secondary)
         }.padding(.vertical, 5)
@@ -751,10 +781,38 @@ struct ATHLTHCoachRouteGeneratorView: View {
         requestMessage = tr("Review the distance, time and pace. The planned workout is not modified.", "Kontroller distanse, tid og tempo. Den planlagte økten endres ikke.")
     }
 
+    private func distanceToStart(_ item: ATHLTHCoachRouteSuggestion) -> Double? {
+        guard startScope != .current, let user = locationStore.location else { return nil }
+        return user.distance(from: CLLocation(latitude: item.start.latitude, longitude: item.start.longitude))
+    }
+
+    private func searchStartPlaces() {
+        let query = startQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard query.count >= 2, !startSearching else { return }
+        startSearching = true; startSearchMessage = nil; startResults = []
+        startSearchTask?.cancel()
+        startSearchTask = Task { @MainActor in
+            defer { startSearching = false }
+            let request = MKLocalSearch.Request()
+            request.naturalLanguageQuery = query
+            if let region = initialSearchRegion { request.region = region }
+            do {
+                let response = try await MKLocalSearch(request: request).start()
+                guard !Task.isCancelled, startScope == .custom, startQuery.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
+                startResults = Array(response.mapItems.prefix(8))
+                if startResults.isEmpty { startSearchMessage = "Fant ingen steder som passer søket." }
+            } catch {
+                guard !Task.isCancelled else { return }
+                startSearchMessage = "Kunne ikke søke etter startsted. Prøv igjen."
+            }
+        }
+    }
+
     private func generate() {
         guard !isGenerating,
               brief.validationMessage == nil, validPace else { return }
-        let anchor = useMapCenter ? initialSearchCenter.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) } : locationStore.location
+        if startScope == .custom && customStart == nil { failureMessage = "Velg et startsted fra søkeresultatene først."; return }
+        let anchor = startScope == .custom ? customStart.map { CLLocation(latitude: $0.placemark.coordinate.latitude, longitude: $0.placemark.coordinate.longitude) } : (useMapCenter ? initialSearchCenter.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) } : locationStore.location)
         guard let location = anchor else {
             failureMessage = tr(
                 "Your location is unavailable. Allow location access in Settings.",
@@ -763,7 +821,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
             return
         }
         var requestBrief = brief
-        requestBrief.startMode = startScope == .current ? .current : .nearby
+        requestBrief.startMode = exactStart ? .current : .nearby
         if startScope == .city { requestBrief.startRadiusKilometers = 20 }
         if startScope == .map, let region = initialSearchRegion {
             let edge = CLLocation(latitude: region.center.latitude + region.span.latitudeDelta / 2,
@@ -916,7 +974,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
             elevationGainMeters: nil,
             importedFilename: nil,
             createdAt: Date(),
-            startName: startScope.title,
+            startName: startScope == .custom ? (customStart?.name ?? startScope.title) : startScope.title,
             endName: selected.shape == .oneWay
                 ? tr("Destination", "Mål")
                 : tr("Return to start", "Tilbake til start"),
