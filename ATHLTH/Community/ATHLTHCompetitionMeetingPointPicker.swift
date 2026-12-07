@@ -8,7 +8,7 @@ import UIKit
 /// requests background authorization, and never writes the athlete's position
 /// into the competition unless a meeting pin is explicitly selected.
 @MainActor
-private final class ATHLTHMeetingLocationRequest: NSObject, ObservableObject, CLLocationManagerDelegate {
+private final class ATHLTHCompetitionMeetingLocationRequest: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var coordinate: CLLocationCoordinate2D?
     @Published private(set) var loading = false
     @Published private(set) var error: String?
@@ -103,7 +103,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
     @State private var selectedSharedPoint: PlannedWorkoutMeetingPoint?
     @State private var savingSharedPoint = false
     @State private var sharedSaveError: String?
-    @StateObject private var location = ATHLTHMeetingLocationRequest()
+    @StateObject private var location = ATHLTHCompetitionMeetingLocationRequest()
     @FocusState private var addressFocused: Bool
     @State private var address = ""
     @State private var instructions = ""
