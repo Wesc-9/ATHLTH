@@ -45,6 +45,8 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
     }
     // Optional for older persisted chat intake records.
     var method: Method? = nil
+    // Optional and backwards-compatible; stores only the requested goal.
+    var strengthGoal: String? = nil
     var focus: Focus = .fullBody
     var place: ATHLTHCoachChatPlanIntake.Place = .gym
     var experience: ATHLTHCoachChatPlanIntake.Experience = .beginner
@@ -101,6 +103,11 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         if ["tre ", "3 ", "three "].contains(where: { text.contains($0 + "alternativ") || text.contains($0 + "økt") || text.contains($0 + "workout") }) { intake.alternatives = 3 }
         else if ["to ", "2 ", "two "].contains(where: { text.contains($0 + "alternativ") || text.contains($0 + "økt") || text.contains($0 + "workout") }) { intake.alternatives = 2 }
         intake.ownOnly = text.contains("mine øvelser") || text.contains("my exercises")
+        switch ATHLTHUniversalCoachPolicy.intent(goal: text) {
+        case .hypertrophy: intake.strengthGoal = "hypertrophy"
+        case .maximalStrength: intake.strengthGoal = "maximal strength"
+        case .general: break
+        }
         if text.contains("emom") { intake.method = .emom }
         else if text.contains("amrap") { intake.method = .amrap }
         else if text.contains("sirkel") || text.contains("circuit") { intake.method = .circuit }
@@ -179,7 +186,8 @@ enum ATHLTHCoachChatWorkoutFactory {
         let method = intake.focus == .fullBody ? intake.method ?? .traditional : .traditional
         let libraryIDs = Set(library.map(\.id))
         let bodyweight = intake.place == .outdoors || intake.place == .home
-        let candidates = StrengthAIExerciseSelectionPolicy.available(from: library, excluding: [],
+        let intent = ATHLTHUniversalCoachPolicy.intent(goal: intake.strengthGoal ?? "")
+        let eligible = StrengthAIExerciseSelectionPolicy.available(from: library, excluding: [],
             source: intake.ownOnly && !shared ? .mine : .library,
             focuses: intake.focus == .arms ? ["Biceps", "Triceps"] : intake.focus.muscle.map { [$0] } ?? [], equipment: nil, includeTimed: intake.focus == .core, primaryOnly: true,
             additionalFilter: { entry in
@@ -192,6 +200,8 @@ enum ATHLTHCoachChatWorkoutFactory {
                     !isStaticCore(entry) { return false }
                 let difficulty = entry.difficulty?.lowercased() ?? ""
                 if (intake.experience == .beginner || method != .traditional) && difficulty == "advanced" { return false }
+                if method == .traditional &&
+                    !ATHLTHUniversalCoachPolicy.suitableTraditionalStrength(entry, requestedGoal: "") { return false }
                 if method != .traditional {
                     // Timed/grouped recipes use known simple repetition-based
                     // movements, not technical lifts or ambiguous stations.
@@ -202,6 +212,12 @@ enum ATHLTHCoachChatWorkoutFactory {
                 }
                 return true
             })
+        let ranked = eligible.enumerated().map { offset, entry in
+            (offset: offset, entry: entry, score: ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: intent))
+        }
+        let candidates = ranked.sorted {
+            $0.score == $1.score ? $0.offset < $1.offset : $0.score > $1.score
+        }.map(\.entry)
         let count: Int
         switch method {
         case .circuit: count = intake.minutes >= 30 ? 4 : 3
@@ -248,9 +264,23 @@ enum ATHLTHCoachChatWorkoutFactory {
                     entries = fallback
                 }
             } else {
-                entries = Array(candidates[start..<(start + count)])
+                var distinct: [ExerciseLibraryEntry] = []
+                var families = Set<String>()
+                for entry in ordered where distinct.count < count {
+                    if families.insert(ATHLTHUniversalCoachPolicy.strengthFamily(entry)).inserted {
+                        distinct.append(entry)
+                    }
+                }
+                let used = Set(distinct.map(\.id))
+                entries = Array((distinct + ordered.filter { !used.contains($0.id) }).prefix(count))
             }
-            let exercises = entries.map { entry in
+            let sequenced = entries.enumerated().map { offset, entry in
+                (offset: offset, entry: entry, tier: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry) ? 0 : 1)
+            }
+            let orderedEntries = method == .traditional ? sequenced.sorted {
+                $0.tier == $1.tier ? $0.offset < $1.offset : $0.tier < $1.tier
+            }.map(\.entry) : entries
+            let exercises = orderedEntries.map { entry in
                 let snapshot = entry.exercise.snapshot
                 if checkedWeights.insert(entry.id).inserted && !isStaticCore(entry) {
                     for log in recent {
@@ -262,9 +292,9 @@ enum ATHLTHCoachChatWorkoutFactory {
                         break
                     }
                 }
-                let prescription = ATHLTHUniversalCoachPolicy.strengthPrescription(intent: .general,
+                let prescription = ATHLTHUniversalCoachPolicy.strengthPrescription(intent: intent,
                     hasRecordedExperience: intake.experience != .beginner && recent.count >= 2,
-                    compound: ["knee", "hip", "push", "pull"].contains(ATHLTHUniversalCoachPolicy.movementPattern(entry)),
+                    compound: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry),
                     minutes: intake.minutes)
                 return PlannedExercise(id: UUID(), exerciseID: entry.id, embeddedExercise: snapshot,
                     // Grouped and timed methods use one station per movement.
@@ -285,6 +315,9 @@ enum ATHLTHCoachChatWorkoutFactory {
                 blocks[index].repetitions = nil
                 blocks[index].durationSeconds = intake.experience == .beginner ? 20 : 30
                 blocks[index].targetEffortRPE = nil
+            }
+            if method == .traditional {
+                blocks = ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(blocks, minutes: intake.minutes)
             }
             if method != .traditional {
                 let stations = blocks.filter { $0.kind == .exercise }
