@@ -178,4 +178,31 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertTrue(intake.coachContext.contains("100 kg in Benkpress"))
     }
 
+    func testStandaloneStrengthAvoidsConditioningAndMobilityUnlessRequested() {
+        XCTAssertFalse(ATHLTHUniversalCoachPolicy.isControlledStrengthMovement(
+            name: "Burpee med lengdehopp", requestedGoal: "build muscle"))
+        XCTAssertFalse(ATHLTHUniversalCoachPolicy.isControlledStrengthMovement(
+            name: "Half Moon Pose", requestedGoal: "stronger"))
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.isControlledStrengthMovement(
+            name: "Burpee med lengdehopp", requestedGoal: "Burpee med lengdehopp"))
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.isControlledStrengthMovement(
+            name: "Bench Press", requestedGoal: "build muscle"))
+    }
+
+    func testCorePulldownIsNotClassifiedAsBackTraining() {
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.movementPattern(
+            name: "Banded Dead Bug Pulldown", primaryMuscles: "Abdominals"), "core")
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.movementPattern(
+            name: "Lat Pulldown", primaryMuscles: "Latissimus dorsi"), "pull")
+    }
+
+    func testFoundationalResistanceExercisesReceivePriority() {
+        XCTAssertGreaterThan(
+            ATHLTHUniversalCoachPolicy.singleStrengthPriority(name: "Bench Press", primaryMuscles: "Chest"),
+            ATHLTHUniversalCoachPolicy.singleStrengthPriority(name: "Unusual Chest Movement", primaryMuscles: "Chest"))
+        XCTAssertGreaterThan(
+            ATHLTHUniversalCoachPolicy.singleStrengthPriority(name: "Squat", primaryMuscles: "Quadriceps"),
+            ATHLTHUniversalCoachPolicy.singleStrengthPriority(name: "Unusual Leg Movement", primaryMuscles: "Quadriceps"))
+    }
+
 }
