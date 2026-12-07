@@ -32,6 +32,25 @@ final class StrengthActiveExerciseQueueTests: XCTestCase {
         XCTAssertNil(SharedWorkoutRecordedScore.result(metric: "reps", sets: [warm, skipped, incomplete]))
     }
 
+    @MainActor
+    func testSharedOrderTreatsGroupedStationsAsAnIndivisibleUnit() throws {
+        let store = StrengthWorkoutStore()
+        store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
+        let first = UUID(), second = UUID(), third = UUID(), group = UUID()
+        store.appendExercise(exercise("Squat"), sets: 2, reps: 8, sharedOccurrenceID: first)
+        store.appendExercise(exercise("Press"), sets: 2, reps: 8, sharedOccurrenceID: second)
+        store.appendExercise(exercise("Row"), sets: 2, reps: 8, sharedOccurrenceID: third)
+        var logs = try XCTUnwrap(store.activeWorkout?.exercises)
+        logs[0].groupID = group; logs[0].groupStyle = .circuit
+        logs[1].groupID = group; logs[1].groupStyle = .circuit
+        XCTAssertTrue(StrengthWorkoutStore.validSharedExecutionOrder([first, second, third], exercises: logs))
+        XCTAssertTrue(StrengthWorkoutStore.validSharedExecutionOrder([third, first, second], exercises: logs))
+        XCTAssertFalse(StrengthWorkoutStore.validSharedExecutionOrder([first, third, second], exercises: logs))
+        XCTAssertFalse(StrengthWorkoutStore.validSharedExecutionOrder([second, first], exercises: logs))
+        XCTAssertFalse(StrengthWorkoutStore.validSharedExecutionOrder([first], exercises: logs))
+        XCTAssertFalse(StrengthWorkoutStore.validSharedExecutionOrder([first, first, second], exercises: logs))
+    }
+
     private func exercise(_ title: String, equipment: [String] = ["Barbell"]) -> Exercise {
         Exercise(
             id: UUID(),

@@ -237,16 +237,29 @@ final class StrengthWorkoutStore: ObservableObject {
         }.first
     }
 
-    /// Ordinary strength sets only. Timed/grouped sessions retain their
-    /// independent execution engine until a group-aware sync is available.
+    // Groups are atomic units in the negotiated order. Their internal
+    // round/slot clocks remain owned by each athlete's recording engine.
+    static func validSharedExecutionOrder(_ order: [UUID], exercises: [StrengthExerciseLog]) -> Bool {
+        guard !order.isEmpty, Set(order).count == order.count else { return false }
+        let chosen = Set(order)
+        let eligible = exercises.filter { $0.isEmbeddedRunningInterval != true &&
+            !$0.sets.isEmpty && $0.sets.allSatisfy { $0.resolvedTargetKind == .reps || $0.resolvedTargetKind == .time } }
+        guard chosen.isSubset(of: Set(eligible.compactMap(\.sharedOccurrenceID))) else { return false }
+        for groupID in Set(eligible.compactMap(\.groupID)) {
+            let members = exercises.filter { $0.groupID == groupID }
+            let ids = members.compactMap(\.sharedOccurrenceID)
+            guard !chosen.isDisjoint(with: ids) else { continue }
+            guard ids.count == members.count, Set(ids).isSubset(of: chosen),
+                  members.allSatisfy({ member in eligible.contains(where: { $0.id == member.id }) }),
+                  let first = order.firstIndex(of: ids[0]),
+                  Array(order.dropFirst(first).prefix(ids.count)) == ids else { return false }
+        }
+        return true
+    }
+
     func applySharedExecutionOrder(_ order: [UUID], workoutID: UUID) {
         guard let workout = activeWorkout, workout.id == workoutID else { return }
-        let eligible = workout.exercises.filter {
-            $0.groupID == nil && $0.isEmbeddedRunningInterval != true &&
-            $0.sets.allSatisfy { $0.resolvedTargetKind == .reps }
-        }
-        guard !order.isEmpty, Set(order).count == order.count,
-              Set(order).isSubset(of: Set(eligible.compactMap(\.sharedOccurrenceID))) else {
+        guard Self.validSharedExecutionOrder(order, exercises: workout.exercises) else {
             clearSharedExecutionOrder()
             return
         }
@@ -262,7 +275,15 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     private func permitsSharedExerciseSelection(_ id: UUID) -> Bool {
-        !isFollowingSharedOrder || currentExercise?.id == id || nextSharedExercise?.id == id
+        guard isFollowingSharedOrder else { return true }
+        if currentExercise?.id == id { return true }
+        // Do not leave an unfinished circuit/EMOM/AMRAP, even during a
+        // transition or rest when no individual set clock is active.
+        if let group = currentExercise?.groupID,
+           activeWorkout?.exercises.contains(where: { $0.groupID == group && !$0.isCompleted }) == true {
+            return false
+        }
+        return nextSharedExercise?.id == id
     }
 
     @Published private(set) var currentExerciseIndex = 0 {
@@ -1778,6 +1799,9 @@ final class StrengthWorkoutStore: ObservableObject {
             return true
         }
 
+        // While following a shared order, a grouped station's set cursor
+        // belongs to its native round engine, not a manual queue jump.
+        if isFollowingSharedOrder && initialWorkout.exercises[exerciseIndex].groupID != nil { return false }
         // Do not discard a started timer or effort when changing stations.
         guard currentTimedSetCountdown == nil, currentSetEffortClock == nil else { return false }
         finalizeActualRestIfNeeded()
@@ -2160,7 +2184,7 @@ final class StrengthWorkoutStore: ObservableObject {
         fromOffsets: IndexSet,
         toOffset: Int
     ) {
-        guard var workout = activeWorkout,
+        guard !isFollowingSharedOrder, var workout = activeWorkout,
               workout.exercises.indices.contains(currentExerciseIndex),
               !fromOffsets.isEmpty,
               fromOffsets.allSatisfy({
@@ -5470,10 +5494,15 @@ final class StrengthWorkoutStore: ObservableObject {
                 setEffortClock = nil
             }
         } else if next.groupFinished,
-                  let subsequent = workout.exercises.indices.first(where: {
-                      workout.exercises[$0].groupID != selected &&
-                      !workout.exercises[$0].isCompleted
-                  }) {
+                  let subsequent = (isFollowingSharedOrder
+                    ? sharedExecutionOrder.lazy.compactMap { occurrence in
+                        workout.exercises.firstIndex(where: {
+                            $0.sharedOccurrenceID == occurrence && $0.groupID != selected && !$0.isCompleted
+                        })
+                    }.first
+                    : workout.exercises.indices.first(where: {
+                        workout.exercises[$0].groupID != selected && !workout.exercises[$0].isCompleted
+                    })) {
             Self.beginStrengthGroup(&workout, selected: subsequent, at: now)
             currentExerciseIndex = subsequent
             currentSetIndex = workout.exercises[subsequent].sets

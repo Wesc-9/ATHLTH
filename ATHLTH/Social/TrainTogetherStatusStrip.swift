@@ -373,6 +373,7 @@ struct SocialWorkoutLiveSetSnapshot:
     var plannedReps: Int? = nil
     var plannedWeightKilograms: Double? = nil
     var durationSeconds: Int? = nil
+    var resolved: Bool? = nil
 }
 
 struct SocialWorkoutLiveExerciseSnapshot:
@@ -387,6 +388,9 @@ struct SocialWorkoutLiveExerciseSnapshot:
     var occurrenceID: UUID? = nil
     var localExerciseID: UUID? = nil
     var libraryExerciseID: UUID? = nil
+    var groupID: UUID? = nil
+    var groupStyle: String? = nil
+    var syncEligible: Bool? = nil
 }
 
 struct SocialWorkoutProgressItem: Codable, Hashable, Identifiable {
@@ -667,12 +671,18 @@ final class SocialWorkoutCompanionStore:
                                         current: index == currentExerciseIndex && setIndex == currentSetIndex && !set.isCompleted,
                                         plannedReps: allowed ? set.plannedReps : nil,
                                         plannedWeightKilograms: allowed ? set.plannedWeightKilograms : nil,
-                                        durationSeconds: allowed ? set.completedDurationSeconds : nil
+                                        durationSeconds: allowed ? set.completedDurationSeconds : nil,
+                                        resolved: set.isResolved
                                     )
                                 },
                         occurrenceID: exercise.sharedOccurrenceID,
                         localExerciseID: exercise.id,
-                        libraryExerciseID: exercise.exercise.libraryExerciseID
+                        libraryExerciseID: exercise.exercise.libraryExerciseID,
+                        groupID: exercise.groupID,
+                        groupStyle: exercise.groupStyle?.rawValue,
+                        syncEligible: exercise.isEmbeddedRunningInterval != true &&
+                            !exercise.sets.isEmpty &&
+                            exercise.sets.allSatisfy { $0.resolvedTargetKind == .reps || $0.resolvedTargetKind == .time }
                     )
                 }
 
@@ -2394,13 +2404,39 @@ struct SharedWorkoutActionPanel: View {
         guard let workout = ownWorkout, workout.captureDevice == .iPhone else { return [] }
         let partner = companion.liveStates.first { $0.userID == context.partnerID && $0.sessionID == context.sessionID }
         guard let partner, Date().timeIntervalSince(partner.updatedAt) <= 20 else { return [] }
-        let remaining = Set((partner.payload.exercises ?? []).filter { exercise in
-            exercise.sets.contains { !$0.completed }
-        }.compactMap(\.occurrenceID))
-        return workout.exercises.filter {
-            !$0.isCompleted && $0.groupID == nil && $0.isEmbeddedRunningInterval != true &&
-            $0.sets.allSatisfy { $0.resolvedTargetKind == .reps }
-        }.compactMap(\.sharedOccurrenceID).filter { remaining.contains($0) }
+        let remote = partner.payload.exercises ?? []
+        let remaining = remote.filter { exercise in
+            exercise.sets.contains { !($0.resolved ?? $0.completed) }
+        }
+        var order: [UUID] = []
+        for exercise in workout.exercises {
+            guard !exercise.isCompleted, let occurrence = exercise.sharedOccurrenceID,
+                  !order.contains(occurrence), exercise.isEmbeddedRunningInterval != true,
+                  let match = remaining.first(where: { $0.occurrenceID == occurrence }) else { continue }
+            if let groupID = exercise.groupID {
+                let group = workout.exercises.filter { $0.groupID == groupID }
+                let ids = group.compactMap(\.sharedOccurrenceID)
+                let peerGroup = remote.filter { $0.groupID == groupID }.sorted { $0.exerciseIndex < $1.exerciseIndex }
+                // Do not negotiate half a group or mismatch station order.
+                // Both complete recipes must still have unresolved slots.
+                guard ids.count == group.count, ids == peerGroup.compactMap(\.occurrenceID),
+                      group.allSatisfy({ !$0.isCompleted }),
+                      peerGroup.allSatisfy({ $0.syncEligible == true && $0.groupStyle == exercise.groupStyle?.rawValue &&
+                          $0.sets.contains { !($0.resolved ?? $0.completed) } }),
+                      StrengthWorkoutStore.validSharedExecutionOrder(ids, exercises: workout.exercises)
+                else { continue }
+                order.append(contentsOf: ids)
+            } else if match.groupID == nil,
+                      StrengthWorkoutStore.validSharedExecutionOrder([occurrence], exercises: workout.exercises) {
+                order.append(occurrence)
+            }
+        }
+        return StrengthWorkoutStore.validSharedExecutionOrder(order, exercises: workout.exercises) ? order : []
+    }
+    private var commonStations: [UUID] {
+        commonOrder.filter { id in
+            ownWorkout?.exercises.contains { $0.sharedOccurrenceID == id && $0.groupID == nil } == true
+        }
     }
 
     var body: some View {
@@ -2461,7 +2497,7 @@ struct SharedWorkoutActionPanel: View {
                         }.buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
                             .disabled(!loaded || working || commonOrder.isEmpty)
                         Menu {
-                            ForEach(commonOrder, id: \.self) { id in
+                            ForEach(commonStations, id: \.self) { id in
                                 if let exercise = ownWorkout?.exercises.first(where: { $0.sharedOccurrenceID == id }) {
                                     Button(exercise.exercise.displayName) {
                                         Task { await propose("station", .init(title: exercise.exercise.displayName, order: [id])) }
@@ -2469,10 +2505,13 @@ struct SharedWorkoutActionPanel: View {
                                 }
                             }
                         } label: { Label(tr("Do one exercise together", "Ta én øvelse sammen"), systemImage: "arrow.left.arrow.right") }
-                            .disabled(!loaded || working || commonOrder.isEmpty)
+                            .disabled(!loaded || working || commonStations.isEmpty)
+                        Text(tr("Complete groups stay intact. Each athlete keeps their own round, pause and timer.",
+                                "Hele treningsgrupper beholdes samlet. Hver deltaker beholder egen rundetid, pause og klokke."))
+                            .font(.caption).foregroundStyle(.secondary)
                         if commonOrder.isEmpty {
-                            Text(tr("Shared order requires fresh partner progress and matching unfinished repetition-based exercises on iPhone.",
-                                    "Felles rekkefølge krever fersk partnerfremdrift og felles uferdige repetisjonsøvelser på iPhone."))
+                            Text(tr("Shared order requires fresh partner progress and matching unfinished exercises or complete groups on iPhone.",
+                                    "Felles rekkefølge krever fersk partnerfremdrift og felles uferdige øvelser eller hele treningsgrupper på iPhone."))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -2709,7 +2748,9 @@ struct SharedWorkoutActionPanel: View {
     @MainActor private func respond(_ action: SharedWorkoutAction, status: String) async {
         guard !working else { return }
         if action.isOrder && status == "accepted" {
-            guard let order = action.payload.order, !order.isEmpty, Set(order).isSubset(of: Set(commonOrder)) else {
+            guard let order = action.payload.order, let workout = ownWorkout,
+                  StrengthWorkoutStore.validSharedExecutionOrder(order, exercises: workout.exercises),
+                  Set(order).isSubset(of: Set(action.kind == "station" ? commonStations : commonOrder)) else {
                 error = tr("The shared exercises have changed. Ask for a new order.", "Fellesøvelsene er endret. Be om ny rekkefølge.")
                 return
             }
