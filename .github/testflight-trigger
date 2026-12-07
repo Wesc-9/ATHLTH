@@ -436,3 +436,5 @@ ATHLTH 3.1.5 build 155 — explicitly authorized single internal-only TestFlight
 Correct shallow-checkout parent verification for the same one-time internal build 155; both superseded runs must have stopped before upload.
 
 ATHLTH 3.1.6 build 156 — user-authorized TestFlight checkpoint, 2026-12-07. Restore the exact pre-redesign source 49fcd27cb608f9b48b76d2c979c87826d257aaca; the initial premium design work is preserved separately on release/v3.1.7 (build 157). Require all normal exact-commit release gates, signed archive validation and verified App Store Connect upload. No further design changes on 3.1.6.
+
+ATHLTH 3.1.6 build 156 — explicitly authorized single internal-only upload without waiting for automated CI. Preserve frozen app source, archive compilation, signing, export validation, duplicate prevention and normal gates for all later uploads.

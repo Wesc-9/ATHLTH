@@ -99,7 +99,7 @@ permissions:
 
 jobs:
   release-checks:
-    if: ${{ !(github.ref == 'refs/heads/release/v3.1.6' && github.event_name == 'push' && github.event.created) && !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) }}
+    if: ${{ !(github.ref == 'refs/heads/release/v3.1.6' && github.event_name == 'push' && github.event.before == '2577b37bd7b7e7b0c9cd2fb8f5b0d13e2401c106' && github.event.head_commit.message == 'Authorize single internal-only TestFlight upload for 3.1.6 build 156' && github.run_attempt == '1') && !(github.ref == 'refs/heads/release/v3.1.6' && github.event_name == 'push' && github.event.created) && !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -113,7 +113,7 @@ jobs:
 
   testflight:
     needs: release-checks
-    if: ${{ !cancelled() && !(github.ref == 'refs/heads/release/v3.1.6' && github.event_name == 'push' && github.event.created) && (needs.release-checks.result == 'success' || (contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) && needs.release-checks.result == 'skipped')) }}
+    if: ${{ !cancelled() && !(github.ref == 'refs/heads/release/v3.1.6' && github.event_name == 'push' && github.event.created) && (needs.release-checks.result == 'success' || ((github.ref == 'refs/heads/release/v3.1.6' && github.event_name == 'push' && github.event.before == '2577b37bd7b7e7b0c9cd2fb8f5b0d13e2401c106' && github.event.head_commit.message == 'Authorize single internal-only TestFlight upload for 3.1.6 build 156' && github.run_attempt == '1') && needs.release-checks.result == 'skipped') || (contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) && needs.release-checks.result == 'skipped')) }}
     runs-on: xcode-27
     timeout-minutes: 240
     env:
@@ -122,6 +122,8 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
       ATHLTH_INTERNAL_ONCE_152: '0'
+      # Explicit one-push exception for the frozen private 3.1.6 checkpoint only.
+      ATHLTH_INTERNAL_ONCE_156: ${{ (github.ref == 'refs/heads/release/v3.1.6' && github.event_name == 'push' && github.event.before == '2577b37bd7b7e7b0c9cd2fb8f5b0d13e2401c106' && github.event.head_commit.message == 'Authorize single internal-only TestFlight upload for 3.1.6 build 156' && github.run_attempt == '1') && '1' || '0' }}
       # Internal-only export, with the normal full release gate intact.
       ATHLTH_INTERNAL_314: ${{ github.ref == 'refs/heads/release/v3.1.4' && '1' || '0' }}
       ATHLTH_GARMIN_INTERNAL_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.garmin_internal_test && github.ref == 'refs/heads/release/v3.0.3' && '1' || '0' }}
@@ -274,7 +276,7 @@ jobs:
         run: xcodegen generate
 
       - name: Verify internal-only TestFlight export option exists
-        if: env.ATHLTH_GARMIN_INTERNAL_TEST == '1' || env.ATHLTH_INTERNAL_ONCE_152 == '1' || env.ATHLTH_INTERNAL_314 == '1'
+        if: env.ATHLTH_GARMIN_INTERNAL_TEST == '1' || env.ATHLTH_INTERNAL_ONCE_152 == '1' || env.ATHLTH_INTERNAL_ONCE_156 == '1' || env.ATHLTH_INTERNAL_314 == '1'
         shell: bash
         run: |
           xcodebuild -help > "$RUNNER_TEMP/xcodebuild-help.txt" 2>&1 || true
@@ -287,7 +289,7 @@ jobs:
         run: bash scripts/archive_testflight_release.sh
 
       - name: Verify full exact-commit release gate before signing
-        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6"]'), github.ref)
+        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && env.ATHLTH_INTERNAL_ONCE_156 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6"]'), github.ref)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -565,7 +567,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ]; then
+          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_156" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ]; then
             /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$RUNNER_TEMP/ValidationExportOptions.plist"
             test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ValidationExportOptions.plist")" = true
           fi
@@ -712,7 +714,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ]; then
+          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_156" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ]; then
             /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$RUNNER_TEMP/ExportOptions.plist"
             test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ExportOptions.plist")" = true
           fi
@@ -766,7 +768,7 @@ jobs:
           done
 
       - name: Recheck full exact-commit release gate before upload
-        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6"]'), github.ref)
+        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && env.ATHLTH_INTERNAL_ONCE_156 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6"]'), github.ref)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -791,6 +793,29 @@ jobs:
           prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47091391535/jobs?per_page=100" --jq '[.jobs[].steps[]? | select(.name == "Upload to App Store Connect / TestFlight") | .conclusion]')
           test "$prior" = '["skipped"]'
           echo 'One-time, internal-only build 152; superseded run did not upload.'
+
+      - name: Verify frozen build 156 and internal-only one-time upload
+        if: env.ATHLTH_INTERNAL_ONCE_156 == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'Wesc-9/ATHLTH'
+          test "$GITHUB_REF" = 'refs/heads/release/v3.1.6'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
+          test "$current" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          plist="$RUNNER_TEMP/ATHLTH.xcarchive/Products/Applications/ATHLTH.app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = 'com.wesc9.athlth'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = '3.1.6'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" = '156'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ValidationExportOptions.plist")" = true
+          test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ExportOptions.plist")" = true
+          prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47801796955/jobs?per_page=100" --jq '[.jobs[] | select(.name == "testflight") | .conclusion]')
+          test "$prior" = '["skipped"]'
+          echo 'Authorized single internal-only build 156; ordinary release gate remains mandatory.'
 
       - name: Upload to App Store Connect / TestFlight
         shell: bash
