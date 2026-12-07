@@ -148,7 +148,8 @@ struct MessageInboxView: View {
                         showsAccepted: true,
                         showsEmptyState: selectedFilter == .invitations,
                         searchText: searchText,
-                        highlightedSessionID: initialWorkoutInviteID
+                        highlightedSessionID: initialWorkoutInviteID,
+                        compactInbox: true
                     )
                 }
 
@@ -2190,11 +2191,11 @@ private struct MessagePersonRow: View {
     let isOnline: Bool
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 11) {
             ZStack(alignment: .bottomTrailing) {
                 SocialAvatar(
                     profile: item.friend,
-                    size: 58
+                    size: 44
                 )
 
                 if isOnline ||
@@ -2227,7 +2228,7 @@ private struct MessagePersonRow: View {
 
             VStack(
                 alignment: .leading,
-                spacing: 6
+                spacing: 3
             ) {
                 HStack(spacing: 7) {
                     if item.isPinned {
@@ -2338,7 +2339,7 @@ private struct MessagePersonRow: View {
                             ATHLTHTheme
                                 .mutedText
                         )
-                        .lineLimit(2)
+                        .lineLimit(1)
                 }
 
                 if !statusChips.isEmpty {
@@ -2445,24 +2446,24 @@ private struct MessagePersonRow: View {
         }
         .padding(
             .horizontal,
-            14
+            12
         )
         .padding(
             .vertical,
-            12
+            8
         )
         .background(
             Color.white.opacity(
                 0.88
             ),
             in: RoundedRectangle(
-                cornerRadius: 22,
+                cornerRadius: 13,
                 style: .continuous
             )
         )
         .overlay {
             RoundedRectangle(
-                cornerRadius: 22,
+                cornerRadius: 13,
                 style: .continuous
             )
             .stroke(
@@ -2474,13 +2475,6 @@ private struct MessagePersonRow: View {
                 lineWidth: 0.8
             )
         }
-        .shadow(
-            color:
-                Color.black
-                    .opacity(0.035),
-            radius: 10,
-            y: 4
-        )
     }
 
     private var previewText: String {
