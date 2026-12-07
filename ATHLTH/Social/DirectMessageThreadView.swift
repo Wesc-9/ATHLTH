@@ -14,6 +14,8 @@ struct DirectMessageThreadView: View {
     let friend: SocialProfileCard
 
     @State private var conversationID: UUID?
+    @State private var openAttempt = UUID()
+    @State private var openingSlow = false
     @State private var draftOwner: UUID?
     @State private var foregroundRefreshRequest: UUID?
     @State private var realtimeGeneration = UUID()
@@ -70,6 +72,7 @@ struct DirectMessageThreadView: View {
                             conversationID
                         )
                     } else if let loadError {
+                        VStack(spacing: 12) {
                         ContentUnavailableView(
                             ATHLTHLocalization.choose(
                                 english:
@@ -82,19 +85,28 @@ struct DirectMessageThreadView: View {
                             description:
                                 Text(loadError)
                         )
+                        Button(ATHLTHLocalization.choose(english: "Try again", norwegian: "Prøv igjen")) { retryOpening() }
+                            .buttonStyle(.borderedProminent)
+                        }
                         .frame(
                             maxWidth: .infinity,
                             maxHeight: .infinity
                         )
                     } else {
+                        VStack(spacing: 12) {
                         ProgressView(
                             ATHLTHLocalization.choose(
-                                english:
-                                    "Opening conversation…",
-                                norwegian:
-                                    "Åpner samtalen…"
+                                english: "Opening conversation…",
+                                norwegian: "Åpner samtalen…"
                             )
                         )
+                        if openingSlow {
+                            Text("Dette tar lengre tid enn vanlig. Sjekk nettforbindelsen eller prøv igjen.")
+                                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            Button("Prøv igjen") { retryOpening() }.buttonStyle(.bordered)
+                        }
+                        }
+                        .padding(.horizontal, 20)
                         .frame(
                             maxWidth: .infinity,
                             maxHeight: .infinity
@@ -277,7 +289,13 @@ struct DirectMessageThreadView: View {
                     }
             }
         }
-        .task(id: friend.userID) {
+        .task(id: openAttempt) {
+            openingSlow = false
+            do { try await Task.sleep(for: .seconds(12)) } catch { return }
+            guard !Task.isCancelled, conversationID == nil, loadError == nil else { return }
+            openingSlow = true
+        }
+        .task(id: "\(friend.userID)|\(openAttempt)") {
             guard session.signedIn, !session.previewModeEnabled else { return }
             let owner = session.profile.userID
             draftOwner = owner
@@ -536,10 +554,12 @@ struct DirectMessageThreadView: View {
 
     @ViewBuilder
     private func messagesView(_ conversationID: UUID) -> some View {
-        let messages =
-            messaging.messages(
-                in: conversationID
-            )
+        let messages = messaging.messages(in: conversationID)
+        // Ordinary text rows never need to scan the complete message history
+        // for invitation replies. Limit attachment lookups to relevant records.
+        let workoutMessages = messages.filter { $0.attachmentKind == .workout }
+        let challengeMessages = messages.filter { $0.attachmentKind == .challenge }
+        let ownProfile = currentUserProfileCard
         let lifecycleEvents = challengeLifecycleEventsWithFriend
         let standaloneInvites = challengeInvitationsWithoutMessages(messages)
         let fullTimeline = threadTimelineItems(
@@ -609,7 +629,7 @@ struct DirectMessageThreadView: View {
                                     messaging
                                         .currentUserID,
                                 currentUserProfile:
-                                    currentUserProfileCard,
+                                    ownProfile,
                                 onSaveAttachment: {
                                     saveAttachment(message)
                                 },
@@ -617,7 +637,7 @@ struct DirectMessageThreadView: View {
                                     selectedPreviewAttachment = message
                                 },
                                 inviteResponse: plannedInviteResponse(
-                                    for: message, in: messages
+                                    for: message, in: workoutMessages
                                 ),
                                 respondingToInvite: respondingToPlannedInviteID == message.id,
                                 onRespondToInvite: { accept in
@@ -625,13 +645,13 @@ struct DirectMessageThreadView: View {
                                 },
                                 onWithdrawInvite: { withdrawPlannedInvite(message) },
                                 agreedWorkout: latestSharedWorkout(
-                                    for: message, in: messages
+                                    for: message, in: workoutMessages
                                 ),
                                 lifecycleUpdate: latestWorkoutLifecycle(
-                                    for: message, in: messages
+                                    for: message, in: workoutMessages
                                 ),
                                 workoutChangeDecision: workoutChangeDecision(
-                                    for: message, in: messages
+                                    for: message, in: workoutMessages
                                 ),
                                 reviewingWorkoutChange: respondingToWorkoutProposalID ==
                                     message.id,
@@ -655,7 +675,7 @@ struct DirectMessageThreadView: View {
                                     cancelSharedChallenge(challenge)
                                 },
                                 challengeChangeResponse: proposalResponse(
-                                    for: message, in: messages
+                                    for: message, in: challengeMessages
                                 ),
                                 respondingToProposal: respondingToProposalID ==
                                     message.id,
@@ -1942,7 +1962,7 @@ struct DirectMessageThreadView: View {
     private var canSend: Bool {
         let hasText = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
-        guard let currentConversation else {
+        guard conversationID != nil, let currentConversation else {
             return false
         }
 
@@ -1959,6 +1979,13 @@ struct DirectMessageThreadView: View {
         case .declined:
             return false
         }
+    }
+
+    private func retryOpening() {
+        guard conversationID == nil else { return }
+        loadError = nil
+        openingSlow = false
+        openAttempt = UUID()
     }
 
     private func openAndPoll(owner: UUID) async {
@@ -1981,10 +2008,18 @@ struct DirectMessageThreadView: View {
                !messaging.messages(in: id).isEmpty {
                 conversationID = id
             }
-            await messaging.refreshConversation(id)
+            await messaging.refreshConversation(id, onThreadReady: {
+                guard ownsThread() else { return }
+                conversationID = id
+                openingSlow = false
+                loadError = nil
+                ATHLTHPerformance.recordDuration("DirectMessageFirstRefresh", since: openedAt)
+            })
             guard ownsThread() else { return }
-            conversationID = id
-            ATHLTHPerformance.recordDuration("DirectMessageFirstRefresh", since: openedAt)
+            guard conversationID != nil else {
+                loadError = messaging.errorMessage ?? "Kunne ikke laste meldingene. Prøv igjen."
+                return
+            }
             session.syncApprovedSharedWorkouts(from: messaging.messages(in: id))
             session.syncSharedWorkoutLifecycles(from: messaging.messages(in: id))
             await social.refreshChallenges(
