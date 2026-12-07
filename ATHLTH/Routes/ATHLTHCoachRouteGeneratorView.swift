@@ -85,6 +85,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @State private var terrainResults: [UUID: ATHLTHRouteMiniElevationPolicy.Summary] = [:]
     @State private var terrainFailureID: UUID?
     @State private var surfaceLabels: [UUID: String] = [:]
+    @State private var previewRoutes: [UUID: TrainingRoute] = [:]
     @State private var generationTask: Task<Void, Never>?
     @State private var allowTerrainLookup: Bool
 
@@ -387,6 +388,12 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                 selectedID = item.id
                                 updateMap(for: item)
                             } label: {
+                                VStack(alignment: .leading, spacing: 9) {
+                                if let route = previewRoutes[item.id] {
+                                    RouteMapSnapshotThumbnail(route: route, height: 106, allowsLiveSnapshot: false)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        .accessibilityHidden(true)
+                                }
                                 HStack(spacing: 12) {
                                     Image(systemName: selectedID == item.id
                                           ? "checkmark.circle.fill" : "circle")
@@ -427,6 +434,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                     Spacer()
                                 }
                                 .foregroundStyle(ATHLTHPlanDesign.ink)
+                                }.padding(.vertical, 7)
                             }
                             .buttonStyle(.plain)
                         }
@@ -769,6 +777,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
         let newRoutes = preferNewRoutes
         let account = session.profile.userID
         surfaceLabels = [:]
+        previewRoutes = [:]
         terrainRequestedID = nil
         terrainResults = [:]
         terrainFailureID = nil
@@ -801,6 +810,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 var summaries: [UUID: ATHLTHRouteMiniElevationPolicy.Summary] = [:]
                 var labels: [UUID: String] = [:]
                 var penalties: [UUID: Double] = [:]
+                var previews: [UUID: TrainingRoute] = [:]
                 for item in results {
                     try Task.checkCancellation()
                     let route = TrainingRoute(id: item.id, ownerID: account, title: "Coach preview",
@@ -808,6 +818,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             RouteCoordinate(latitude: $0.element.latitude, longitude: $0.element.longitude, altitude: nil, sequence: $0.offset)
                         }, distanceKilometers: item.distanceMeters / 1000, elevationGainMeters: nil,
                         importedFilename: nil, createdAt: Date())
+                    previews[item.id] = route
                     let raw = item.sourceTrail?.source == "kartverket_turrutebasen" ? item.sourceTrail?.surfaceSummary : ATHLTHRouteDetailsPolicy.kartverketSurfaceRaw(for: route, candidates: availableTrails)
                     let categories = Set(ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(raw).keys)
                     labels[item.id] = ATHLTHRouteDetailsPolicy.kartverketSurfaceLabel(raw)
@@ -847,6 +858,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                       checkTerrain == allowTerrainLookup, newRoutes == preferNewRoutes, session.profile.userID == account else { return }
                 terrainResults = summaries
                 surfaceLabels = labels
+                previewRoutes = previews
                 suggestions = results
                 selectedID = results.first?.id
                 if let first = results.first { updateMap(for: first) }
