@@ -9,9 +9,9 @@ enum WatchTheme {
     // Match the iPhone training-plan palette on Watch navigation surfaces.
     // These tokens are home-only: active workout metrics keep their own
     // high-contrast colours for readability during exercise.
-    static let planCanvas = Color(red: 0.991, green: 0.986, blue: 0.979)
+    static var planCanvas: Color { themed(0xFAF9F6, 0xF5F7F9, 0xFBF9F5) }
     static var planInk: Color { themed(0x292B2D, 0x171E28, 0x2E2E2B) }
-    static let planSecondary = Color(red: 0.43, green: 0.42, blue: 0.41)
+    static var planSecondary: Color { themed(0x696761, 0x576575, 0x6E6B69) }
     // Match the canonical iPhone/iPad training-plan colors exactly.
     static var planAccent: Color { themed(0xC3AA7B, 0x26374A, 0xC5A05B) }
     static var planSelected: Color { themed(0xE9DFCC, 0xDCE2E8, 0xF5E7CB).opacity(0.45) }
@@ -34,7 +34,7 @@ enum WatchTheme {
     // dark ink meets contrast requirements across Watch sizes.
     static var accent: Color { themed(0x292B2D, 0x26374A, 0x404D69) }
     static var accentDeep: Color { themed(0x202224, 0x171E28, 0x2E384F) }
-    static let accentSoft = Color(red: 0.960, green: 0.945, blue: 0.918)
+    static var accentSoft: Color { themed(0xF4F1EA, 0xEAF0F5, 0xF9F4EB) }
     static var premiumGold: Color { planAccent }
 
     static let slate = Color(red: 0.36, green: 0.39, blue: 0.46)
@@ -45,14 +45,14 @@ enum WatchTheme {
     static var green: Color { accent }
     static var deepGreen: Color { accentDeep }
 
-    static let canvas = planCanvas
-    static let card = Color.white
+    static var canvas: Color { planCanvas }
+    static var card: Color { themed(0xFFFFFF, 0xFFFFFF, 0xFEFDFB) }
     static var cardRaised: Color { planSelected }
 
     static var textPrimary: Color { planInk }
-    static let textSecondary = planSecondary
+    static var textSecondary: Color { planSecondary }
     static let muted = Color(red: 0.50, green: 0.48, blue: 0.45)
-    static var border: Color { planBorder }
+    static var border: Color { themed(0xE5E2DB, 0xDDE3E9, 0xE7E1D6) }
 
     static let danger = Color(red: 0.82, green: 0.20, blue: 0.22)
     static let warning = Color(red: 0.85, green: 0.48, blue: 0.14)

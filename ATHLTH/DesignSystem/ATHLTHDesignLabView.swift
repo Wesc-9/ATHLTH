@@ -25,6 +25,7 @@ struct ATHLTHDesignLabView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
                         introduction
+                        premiumFoundation
                         filters
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16)], spacing: 16) {
                             ForEach(examples) { example in
@@ -77,6 +78,53 @@ struct ATHLTHDesignLabView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 8)
+    }
+
+    /// Actual production chrome, with fictional content only.
+    private var premiumFoundation: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Premium · grunnstandard").font(.title2.weight(.semibold))
+            Text("Felles kort, kontrast og visuell prioritet på tvers av appen.")
+                .font(.caption).foregroundStyle(ATHLTHTheme.secondaryText)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("NESTE ØKT").font(.caption2.weight(.semibold))
+                Text("Overkropp").font(.system(.title, design: .serif))
+                Text("7 øvelser · 55 min").font(.subheadline)
+                Text("Start trening")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .foregroundStyle(ATHLTHTheme.featuredActionInk)
+                    .background(ATHLTHTheme.featuredActionFill, in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityLabel("Eksempel på startknapp")
+            }.foregroundStyle(ATHLTHTheme.featuredText)
+                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                .athlthPremiumSurface(.featured)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 10) { foundationMetric; foundationSelected }
+                VStack(spacing: 10) { foundationMetric; foundationSelected }
+            }
+        }
+    }
+
+    private var foundationMetric: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("UKENS ØKTER").font(.caption2.weight(.medium))
+                .foregroundStyle(ATHLTHTheme.secondaryText)
+            Text("4 / 5").font(.title.monospacedDigit().weight(.semibold))
+            ProgressView(value: 0.8).tint(ATHLTHTheme.premiumGold)
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .athlthPremiumSurface(.compact)
+    }
+
+    private var foundationSelected: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Valgt", systemImage: "checkmark.circle.fill")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHTheme.planGoldInk)
+            Text("Tren sammen").font(.headline)
+            Text("Tydelig valg uten farget kortbakgrunn").font(.caption)
+                .foregroundStyle(ATHLTHTheme.secondaryText)
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .athlthPremiumSurface(.selected)
     }
 
     private var filters: some View {

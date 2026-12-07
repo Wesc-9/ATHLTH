@@ -27,34 +27,8 @@ struct ATHLTHUnifiedCard<Content: View>: View {
         }
         .padding(compact ? 13 : 18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(
-                cornerRadius: compact ? 17 : ATHLTHUnifiedDesign.radius,
-                style: .continuous
-            )
-            .fill(LinearGradient(
-                colors: [
-                    ATHLTHUnifiedDesign.surface,
-                    ATHLTHTheme.usesFlatSurfaces ? ATHLTHUnifiedDesign.surface : ATHLTHTheme.cardWarm.opacity(compact ? 0.19 : 0.36)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ))
-        }
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: compact ? 17 : ATHLTHUnifiedDesign.radius,
-                style: .continuous
-            )
-            .strokeBorder(ATHLTHUnifiedDesign.outline, lineWidth: 0.8)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-        .shadow(
-            color: ATHLTHUnifiedDesign.accent.opacity(compact ? 0.025 : 0.045),
-            radius: compact ? 7 : 12,
-            y: compact ? 3 : 5
-        )
+        .athlthPremiumSurface(compact ? .compact : .standard,
+                              radius: compact ? 17 : ATHLTHUnifiedDesign.radius)
     }
 }
 
@@ -82,25 +56,6 @@ extension View {
     func athlthBrandedCard(
         radius: CGFloat = ATHLTHPlanDesign.cardRadius
     ) -> some View {
-        background {
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(LinearGradient(
-                    colors: [
-                        ATHLTHTheme.card,
-                        ATHLTHTheme.usesFlatSurfaces ? ATHLTHTheme.card : ATHLTHTheme.cardWarm.opacity(0.56)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .stroke(ATHLTHTheme.premiumGold.opacity(0.17), lineWidth: 0.8)
-                .allowsHitTesting(false)
-        }
-        .shadow(
-            color: ATHLTHPlanDesign.accentInk.opacity(0.045),
-            radius: 11, y: 4
-        )
+        athlthPremiumSurface(.standard, radius: radius)
     }
 }
