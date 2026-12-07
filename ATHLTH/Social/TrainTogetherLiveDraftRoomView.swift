@@ -609,7 +609,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                         if partnerAccepted(draft), matchingSession?.coordinatedStartAt == nil,
                            draft.cancelledAt == nil {
                             SharedWorkoutActionPanel(context: .init(sourceID: sourceWorkoutID, sessionID: nil,
-                                userID: session.profile.userID, partnerID: otherID(draft), partnerName: name(otherID(draft))))
+                                userID: session.profile.userID, partnerID: otherID(draft), partnerName: name(otherID(draft))),
+                                plannedCardio: workout.kind == .running || workout.kind == .walking)
                                 .athlthStablePresentationBoundary()
                         }
                         if matchingSession?.resolvedWorkoutPhase != .completed {
@@ -746,6 +747,14 @@ struct TrainTogetherLiveDraftRoomView: View {
                         historyCard
                     } else if selectedTab == .recap {
                         recapCard(draft)
+                        if let active = matchingSession, active.coordinatedStartAt != nil,
+                           partnerAccepted(draft), draft.cancelledAt == nil {
+                            SharedWorkoutActionPanel(context: .init(sourceID: sourceWorkoutID, sessionID: active.id,
+                                userID: session.profile.userID, partnerID: otherID(draft), partnerName: name(otherID(draft))),
+                                plannedCardio: workout.kind == .running || workout.kind == .walking,
+                                resultsOnly: true)
+                                .athlthStablePresentationBoundary()
+                        }
                     } else {
                         TrainTogetherRoomChat(
                             sourceID: sourceWorkoutID, userID: session.profile.userID,

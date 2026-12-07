@@ -3,6 +3,15 @@ import XCTest
 @testable import ATHLTH
 
 final class StrengthActiveExerciseQueueTests: XCTestCase {
+    func testCardioCompetitionUsesCompletedTotalsOnly() {
+        XCTAssertEqual(SharedWorkoutRecordedScore.cardioResult(basis: "distance", duration: 1800, distance: 5000), 5000)
+        XCTAssertEqual(SharedWorkoutRecordedScore.cardioResult(basis: "duration", duration: 1800, distance: nil), 1800)
+        XCTAssertNil(SharedWorkoutRecordedScore.cardioResult(basis: "distance", duration: 1800, distance: nil))
+        XCTAssertNil(SharedWorkoutRecordedScore.cardioResult(basis: "distance", duration: 0, distance: 5000))
+        XCTAssertNil(SharedWorkoutRecordedScore.cardioResult(basis: "distance", duration: 1800, distance: .infinity))
+        XCTAssertNil(SharedWorkoutRecordedScore.cardioResult(basis: "unknown", duration: 1800, distance: 5000))
+    }
+
     func testMiniCompetitionDerivesOnlyActualWorkingSetResults() {
         var first = StrengthSetLog(id: UUID(), setNumber: 1, plannedReps: 12,
             plannedWeightKilograms: 120, completedReps: 10, completedWeightKilograms: 115,
