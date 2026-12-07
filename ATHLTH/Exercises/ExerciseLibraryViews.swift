@@ -302,9 +302,9 @@ enum ATHLTHExerciseBrowseActivity: String, CaseIterable, Identifiable {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if ["running", "run", "jogging", "jogg", "løping", "løp", "treadmill",
             "treadmill running", "treadmill run", "running on a treadmill",
-            "running (treadmill)", "løping på tredemølle", "løp på tredemølle", "tredemølle"].contains(title) { return .running }
+            "running (treadmill)", "løping på tredemølle", "løp på tredemølle", "løping på mølle", "løp på mølle", "tredemølle"].contains(title) { return .running }
         if ["walking", "walk", "gå", "gange", "walking on a treadmill",
-            "treadmill walking", "gå på tredemølle", "gåing på tredemølle", "gange på tredemølle"].contains(title) { return .walking }
+            "treadmill walking", "gå på tredemølle", "gåing på tredemølle", "gange på tredemølle", "gå på mølle", "gåing", "gåing på mølle"].contains(title) { return .walking }
         if [category, bodyPart].compactMap({ $0?.lowercased() }).contains("cardio") { return .other }
         return .strength
     }
@@ -317,6 +317,7 @@ enum ATHLTHExerciseBrowseActivity: String, CaseIterable, Identifiable {
         let categoryKey = (category ?? "").lowercased().replacingOccurrences(of: "_", with: " ")
         let primary = single(name: name, category: category, bodyPart: bodyPart)
         if primary == .running || primary == .walking { return [primary] }
+        if ["treadmill-running", "athlth-native-treadmill-running", "treadmill-run"].contains(slug) { return [.running] }
         if ["incline-treadmill-walk", "treadmill-walking", "athlth-native-treadmill-walking"].contains(slug) ||
             ["incline treadmill walk", "gåing på tredemølle med stigning"].contains(name.lowercased()) {
             return [.walking]
