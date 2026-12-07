@@ -43,12 +43,7 @@ struct StrengthAIExerciseReplacementPicker: View {
                             dismiss()
                         } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: "dumbbell")
-                                    .font(.title3)
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 38, height: 38)
-                                    .background(.quaternary.opacity(0.4),
-                                                in: RoundedRectangle(cornerRadius: 10))
+                                ExerciseArtwork(entry: entry, size: 48).equatable()
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(library.localizedExerciseName(entry))
                                         .font(.body.weight(.medium))

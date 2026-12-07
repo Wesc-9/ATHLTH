@@ -270,6 +270,8 @@ struct AIProgramBuilderView: View {
         let compactSection: CompactCoachSection?
         let compactOptionsExpanded: Bool
         let historyExpanded: Bool
+        let usesReadiness: Bool
+        let extraRecovery: Bool
     }
 
     @MainActor private static var singleCoachCheckpoints: [String: SingleCoachCheckpoint] = [:]
@@ -289,7 +291,8 @@ struct AIProgramBuilderView: View {
             preview: preview, endurancePreference: endurancePreference, cooldownJog: includeCooldownJog, stretching: includeStretching,
             equipmentExpanded: showEquipmentExclusions, injuryExpanded: showInjuryDetails,
             compactSection: expandedCompactSection, compactOptionsExpanded: compactOptionsExpanded,
-            historyExpanded: showCoachHistoryDetails)
+            historyExpanded: showCoachHistoryDetails, usesReadiness: planUsesReadiness,
+            extraRecovery: planExtraRecovery)
     }
 
     private func checkpointSingleCoach() {
@@ -312,6 +315,8 @@ struct AIProgramBuilderView: View {
         expandedCompactSection = saved.compactSection
         compactOptionsExpanded = saved.compactOptionsExpanded
         showCoachHistoryDetails = saved.historyExpanded
+        planUsesReadiness = saved.usesReadiness
+        planExtraRecovery = saved.extraRecovery
         if standaloneIntake.isComplete { applyStandaloneIntakeToRequest() }
         preview = saved.preview
         coachJourneyStage = saved.stage == .preview && saved.preview == nil ? .intake : saved.stage
@@ -1033,6 +1038,17 @@ struct AIProgramBuilderView: View {
                     coachInjuryContent
                 }
                 compactCoachRule
+                Toggle(ATHLTHLocalization.choose(english: "Extra room for recovery", norwegian: "Ekstra rom for restitusjon"), isOn: $planExtraRecovery)
+                    .font(.subheadline)
+                Toggle(ATHLTHLocalization.choose(english: "Use recent recovery measurements", norwegian: "Bruk ferske restitusjonsmålinger"), isOn: $planUsesReadiness)
+                    .font(.subheadline)
+                if planUsesReadiness {
+                    Text(planFreshReadiness == nil
+                         ? ATHLTHLocalization.choose(english: "Not enough fresh measurements. Coach will not infer readiness.", norwegian: "Ikke nok ferske målinger. Coach antar ikke dagsform.")
+                         : ATHLTHLocalization.choose(english: "Recent measurements can inform a conservative suggestion.", norwegian: "Ferske målinger kan bidra til et forsiktig tilpasset forslag."))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
+                compactCoachRule
                 compactCoachRow(.notes, icon: "text.alignleft", title: ATHLTHLocalization.choose(english: "Other preferences", norwegian: "Andre ønsker"),
                     value: coachFocusNotes.isEmpty && selectedGoalIDs.isEmpty ? compactNone :
                         ATHLTHLocalization.choose(english: "Added", norwegian: "Lagt til")) {
@@ -1049,7 +1065,8 @@ struct AIProgramBuilderView: View {
         let finish = includeStretching || (standaloneIntake.modeWeights[.running] != nil && includeCooldownJog)
         return [finish, !standaloneIntake.unavailableEquipment.isEmpty,
             standaloneIntake.injuryStatus == .considerations,
-            !coachFocusNotes.isEmpty || !selectedGoalIDs.isEmpty].filter { $0 }.count
+            !coachFocusNotes.isEmpty || !selectedGoalIDs.isEmpty,
+            planExtraRecovery, planUsesReadiness].filter { $0 }.count
     }
 
     private var compactChoose: String {
@@ -4293,8 +4310,8 @@ struct AIProgramBuilderView: View {
             varyWeeks: isStandaloneCoachJourney && standaloneIntake.varyWeeks,
             trainingExperience: isStandaloneCoachJourney ? standaloneIntake.experience?.rawValue : experience,
             reportedWeeklySessions: isStandaloneCoachJourney && !isSingleWorkout && confirmsCurrentWeeklySessions ? currentSessionsPerWeek : nil,
-            extraRecovery: isStandaloneCoachJourney && !isSingleWorkout && planExtraRecovery,
-            initialRecovery: isStandaloneCoachJourney && !isSingleWorkout && planStartsWithRecovery,
+            extraRecovery: isStandaloneCoachJourney && (planExtraRecovery || (isSingleWorkout && planStartsWithRecovery)),
+            initialRecovery: isStandaloneCoachJourney && planStartsWithRecovery,
             targetDate: isStandaloneCoachJourney && !isSingleWorkout && planHasTargetDate
                 ? ISO8601DateFormatter().string(from: planTargetDate) : nil,
             userNotes: String(coachContext.prefix(2_200)) +

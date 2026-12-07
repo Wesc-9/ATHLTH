@@ -47,6 +47,7 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
     var method: Method? = nil
     // Optional and backwards-compatible; stores only the requested goal.
     var strengthGoal: String? = nil
+    var enduranceGoal: String? = nil
     var focus: Focus = .fullBody
     var place: ATHLTHCoachChatPlanIntake.Place = .gym
     var experience: ATHLTHCoachChatPlanIntake.Experience = .beginner
@@ -107,6 +108,11 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         case .hypertrophy: intake.strengthGoal = "hypertrophy"
         case .maximalStrength: intake.strengthGoal = "maximal strength"
         case .general: break
+        }
+        if intake.focus == .running || intake.focus == .walking {
+            if ["intervall", "interval", "vo2", "vo₂"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "intervals" }
+            else if ["terskel", "threshold", "utholdenhet", "steady"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "steady" }
+            else if ["rolig", "restitusjon", "easy", "recovery"].contains(where: { text.contains($0) }) { intake.enduranceGoal = "easy" }
         }
         if text.contains("emom") { intake.method = .emom }
         else if text.contains("amrap") { intake.method = .amrap }
@@ -176,13 +182,19 @@ enum ATHLTHCoachChatWorkoutFactory {
                 targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
             if kind == .running {
                 let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: intake.minutes,
-                    evidence: aerobicEvidence[mode], speedFocus: false)
+                    evidence: aerobicEvidence[mode], speedFocus: intake.enduranceGoal == "intervals",
+                    steadyFocus: intake.enduranceGoal == "steady")
                 ATHLTHUnifiedWorkout.apply(blocks: blocks, title: intake.focus.title, routeID: nil,
                     estimatedMinutes: minutes, to: &workout)
             } else {
-                workout.workoutBlocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+                let preference = ATHLTHUniversalCoachPolicy.EndurancePreference(rawValue: intake.enduranceGoal ?? "") ?? .automatic
+                let blocks = ATHLTHUniversalCoachPolicy.walkingRecipe(requested: intake.minutes,
+                    evidence: aerobicEvidence[mode], preference: preference)
+                ATHLTHUnifiedWorkout.apply(blocks: blocks, title: intake.focus.title, routeID: nil,
+                    estimatedMinutes: minutes, to: &workout)
             }
-            guard ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, library: library) else { return [] }
+            guard ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: Set(library.map(\.id)),
+                maximumMinutes: intake.minutes) else { return [] }
             return [ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether)]
         }
         let method = intake.focus == .fullBody ? intake.method ?? .traditional : .traditional

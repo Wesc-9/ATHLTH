@@ -219,6 +219,21 @@ enum ATHLTHUniversalCoachPolicy {
         return true
     }
 
+    /// Exact primary muscle match and family similarity are preferable to
+    /// unrelated exercises that merely share one secondary muscle.
+    static func substitutionScore(original: ExerciseLibraryEntry, candidate: ExerciseLibraryEntry,
+                                  favoriteIDs: Set<UUID>) -> Int {
+        let primary = Set(original.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))
+        let candidatePrimary = Set(candidate.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))
+        guard !primary.isEmpty, !primary.isDisjoint(with: candidatePrimary) else { return -100 }
+        let sameFamily = strengthProfile(original).flatMap { originalProfile in
+            strengthProfile(candidate).map { $0.family == originalProfile.family }
+        } ?? false
+        return (sameFamily ? 50 : 0) + (primary == candidatePrimary ? 25 : 0)
+            + primary.intersection(candidatePrimary).count * 5
+            + favoriteBonus(id: candidate.id, favorites: favoriteIDs)
+    }
+
     static func strengthFamily(_ entry: ExerciseLibraryEntry) -> String {
         if let profile = strengthProfile(entry) { return profile.family }
         // Unknown catalog entries remain usable; coarse pattern diversity
@@ -2733,7 +2748,7 @@ final class AIProgramService {
             ATHLTHCoachScheduleVariety.secondaryMuscleKeys(workout.resolvedWorkoutBlocks).subtracting(candidateMuscles[index])
         }
         let libraryByID = Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let candidateVolumes = selected.map { ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [$0]).setsByMuscle }
+        let candidateVolumes = selected.map { ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [$0]) }
         let favoriteBonuses = selected.map { workout in
             min(15, Set(workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)).intersection(favoriteExerciseIDs).count * 5)
         }
@@ -2780,6 +2795,7 @@ final class AIProgramService {
             try await Task.sleep(nanoseconds: 1_000_000)
             let chosen = chosenByWeek[week]
             var weekVolume: [String: Int] = [:]
+            var weekSecondaryVolume: [String: Int] = [:]
             let recoveryStart = request.initialRecovery && week == 0
             let phase = recoveryStart ? ATHLTHUniversalCoachPolicy.PlanWeekPhase.foundation :
                 ATHLTHUniversalCoachPolicy.phase(week: week, totalWeeks: request.weekCount)
@@ -2802,9 +2818,14 @@ final class AIProgramService {
                             // Prefer distributing comparable primary working
                             // sets across the week; not a hard volume cap or
                             // a physiological recovery prediction.
-                            let volumePenalty = min(30, candidateVolumes[index].reduce(0) { sum, pair in
+                            let directOverlap = candidateVolumes[index].setsByMuscle.reduce(0) { sum, pair in
                                 sum + min(pair.value, weekVolume[pair.key, default: 0]) * 2
-                            })
+                                    + min(pair.value, weekSecondaryVolume[pair.key, default: 0])
+                            }
+                            let secondaryOverlap = candidateVolumes[index].secondarySetsByMuscle.reduce(0) { sum, pair in
+                                sum + min(pair.value, weekVolume[pair.key, default: 0])
+                            }
+                            let volumePenalty = min(30, directOverlap + secondaryOverlap)
                             return initialRecoveryPenalty + phasePenalty + volumePenalty + index * 2 + runLoadPenalty[index] - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
@@ -2908,8 +2929,9 @@ final class AIProgramService {
                         defaultActivity: workout.kind == .walking ? .walking : .running) {
                         workout.durationMinutes = Int(ceil(seconds / 60))
                     }
-                    let actualVolume = ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [workout]).setsByMuscle
-                    for (muscle, sets) in actualVolume { weekVolume[muscle, default: 0] += sets }
+                    let actualVolume = ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [workout])
+                    for (muscle, sets) in actualVolume.setsByMuscle { weekVolume[muscle, default: 0] += sets }
+                    for (muscle, sets) in actualVolume.secondarySetsByMuscle { weekSecondaryVolume[muscle, default: 0] += sets }
                     var reasons = [composedIDs.contains(source.id)
                         ? ATHLTHLocalization.choose(english: "Composed from eligible library exercises or activities.", norwegian: "Satt sammen av aktuelle øvelser eller aktiviteter fra biblioteket.")
                         : ATHLTHLocalization.choose(english: "Selected an existing compatible library recipe.", norwegian: "Valgt blant kompatible treningsøkter i biblioteket.")]

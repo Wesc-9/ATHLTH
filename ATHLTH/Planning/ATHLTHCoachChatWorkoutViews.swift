@@ -59,6 +59,15 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
             Picker(workoutText("Focus", "Fokus"), selection: binding(\.focus)) {
                 ForEach(ATHLTHCoachChatWorkoutIntake.Focus.allCases, id: \.self) { Text($0.title).tag($0) }
             }
+            if intake.focus == .running || intake.focus == .walking {
+                Picker(workoutText("Workout purpose", "Øktformål"), selection: Binding(
+                    get: { intake.enduranceGoal ?? "automatic" },
+                    set: { value in var updated = intake; updated.enduranceGoal = value == "automatic" ? nil : value; onChange(updated) })) {
+                    ForEach(ATHLTHUniversalCoachPolicy.EndurancePreference.allCases) { choice in
+                        Text(choice.title).tag(choice.rawValue)
+                    }
+                }
+            }
             if intake.focus != .running && intake.focus != .walking {
                 Picker(workoutText("Goal", "Treningsmål"), selection: Binding(
                     get: { intake.strengthGoal ?? "general" },

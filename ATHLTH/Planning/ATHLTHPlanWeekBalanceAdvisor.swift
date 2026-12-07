@@ -10,6 +10,9 @@ enum ATHLTHPlanWeekBalanceAdvisor {
     /// rather than inventing a conventional set equivalent.
     struct MuscleVolume {
         var setsByMuscle: [String: Int] = [:]
+        // Secondary tags are recorded separately, never added as full
+        // direct sets or interpreted as measured muscle fatigue.
+        var secondarySetsByMuscle: [String: Int] = [:]
         var unclassifiedExercises = 0
         var nonComparableExercises = 0
     }
@@ -40,6 +43,9 @@ enum ATHLTHPlanWeekBalanceAdvisor {
                     report.unclassifiedExercises += 1
                 }
                 for muscle in muscles { report.setsByMuscle[muscle, default: 0] += sets }
+                let secondary = Set((block.exerciseSnapshot?.secondaryMuscles ?? [])
+                    .map(ATHLTHExerciseReferenceResolver.key).filter { !$0.isEmpty }).subtracting(muscles)
+                for muscle in secondary { report.secondarySetsByMuscle[muscle, default: 0] += sets }
             }
         }
         return report

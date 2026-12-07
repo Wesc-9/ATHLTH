@@ -221,6 +221,7 @@ private final class StrengthAIExerciseService {
 struct StrengthAIExercisePlannerView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var coachFavorites: LibraryFavoritesStore
     @EnvironmentObject private var exerciseLibrary:
         ExerciseLibraryStore
 
@@ -263,6 +264,11 @@ struct StrengthAIExercisePlannerView: View {
         Set(existingExercises.compactMap(\.exerciseID))
     }
 
+    private var coachFavoriteIDs: Set<UUID> {
+        ATHLTHUniversalCoachPolicy.favoriteExerciseIDs(
+            coachFavorites.favorites.filter { $0.itemType == .exercise }.map(\.itemID))
+    }
+
     private var coachStrengthIntent: ATHLTHUniversalCoachPolicy.StrengthIntent {
         switch goal {
         case .strength: return .maximalStrength
@@ -282,7 +288,8 @@ struct StrengthAIExercisePlannerView: View {
         )
         let intent = coachStrengthIntent
         let ranked = eligible.enumerated().map { offset, entry in
-            (offset: offset, entry: entry, score: ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: intent))
+            (offset: offset, entry: entry, score: ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: intent) +
+                ATHLTHUniversalCoachPolicy.favoriteBonus(id: entry.id, favorites: coachFavoriteIDs))
         }
         let available = ranked.sorted {
             $0.score == $1.score ? $0.offset < $1.offset : $0.score > $1.score
@@ -356,6 +363,18 @@ struct StrengthAIExercisePlannerView: View {
     private var availableReplacements: [ExerciseLibraryEntry] {
         let used = Set(editedSuggestions.map(\.exerciseID))
         return candidateEntries.filter { !used.contains($0.id) }
+    }
+
+    private func rankedReplacements(for id: UUID) -> [ExerciseLibraryEntry] {
+        guard let original = exerciseLibrary.selectableExercises.first(where: { $0.id == id }) else {
+            return availableReplacements
+        }
+        return availableReplacements.enumerated().map { offset, entry in
+            (offset: offset, entry: entry, score: ATHLTHUniversalCoachPolicy.substitutionScore(
+                original: original, candidate: entry, favoriteIDs: coachFavoriteIDs))
+        }.sorted {
+            $0.score == $1.score ? $0.offset < $1.offset : $0.score > $1.score
+        }.map(\.entry)
     }
 
     private var hasEnoughExercises: Bool {
@@ -439,7 +458,7 @@ struct StrengthAIExercisePlannerView: View {
             }
         }
         .sheet(item: $replacingSuggestion) { target in
-            StrengthAIExerciseReplacementPicker(choices: availableReplacements) {
+            StrengthAIExerciseReplacementPicker(choices: rankedReplacements(for: target.exerciseID)) {
                 replacement in
                 replace(target.exerciseID, with: replacement)
             }
@@ -1183,7 +1202,8 @@ struct StrengthAIExercisePlannerView: View {
                         trainingUses: ExerciseLibraryStore.exerciseUseCases(entry),
                         family: ATHLTHUniversalCoachPolicy.strengthFamily(entry),
                         compound: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry),
-                        suitability: ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: coachStrengthIntent)
+                        suitability: ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: coachStrengthIntent) +
+                            ATHLTHUniversalCoachPolicy.favoriteBonus(id: entry.id, favorites: coachFavoriteIDs)
                     )
                 }
 
