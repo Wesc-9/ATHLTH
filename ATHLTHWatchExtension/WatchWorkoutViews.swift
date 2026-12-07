@@ -275,6 +275,16 @@ struct WatchActiveWorkoutView: View {
                                 Spacer(minLength: 2)
                                 Text(Duration.seconds(max(0, Int(ceil((tick.date < start ? start : end).timeIntervalSince(tick.date))))).formatted(.time(pattern: .minuteSecond)))
                                     .monospacedDigit().fontWeight(.semibold)
+                                if clock.roomID != nil {
+                                    Button {
+                                        workoutManager.leaveSharedClock(clock)
+                                    } label: {
+                                        Image(systemName: "xmark.circle")
+                                            .frame(minWidth: 28, minHeight: 28)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Leave shared clock", norwegian: "Forlat felles klokke"))
+                                }
                             }.font(.caption2).foregroundStyle(WatchTheme.accentDeep)
                                 .padding(.horizontal, 6)
                         }

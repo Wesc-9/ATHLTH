@@ -3,6 +3,24 @@ import XCTest
 @testable import ATHLTH
 
 final class SocialActivityReactionTests: XCTestCase {
+    func testWatchClockExitCannotCancelAnotherRoomOrWorkout() throws {
+        let owner = UUID(), workout = UUID(), room = UUID(), id = UUID(), now = Date()
+        let started = now.addingTimeInterval(-120)
+        let clock = WatchSharedClockNotice(ownerID: owner, workoutID: workout,
+            startedAt: started, sentAt: now, clockID: id, startAt: now.addingTimeInterval(-8),
+            endAt: now.addingTimeInterval(52), title: "Round", roomID: room)
+        let request = WatchSharedClockExitRequest(ownerID: owner, workoutID: workout,
+            roomID: room, clockID: id, sentAt: now)
+        XCTAssertTrue(request.matches(clock, owner: owner, workout: workout, start: started, now: now))
+        XCTAssertFalse(request.matches(clock, owner: UUID(), workout: workout, start: started, now: now))
+        XCTAssertFalse(request.matches(clock, owner: owner, workout: UUID(), start: started, now: now))
+        XCTAssertFalse(request.matches(clock, owner: owner, workout: workout, start: started, now: now.addingTimeInterval(11)))
+        var otherRoom = clock
+        otherRoom.roomID = UUID()
+        XCTAssertFalse(request.matches(otherRoom, owner: owner, workout: workout, start: started, now: now))
+        XCTAssertThrowsError(try JSONDecoder().decode(WatchSharedClockNotice.self, from: JSONEncoder().encode(request)))
+    }
+
     func testSharedClockLeaseExpiresAndCannotCrossRecordingIdentity() {
         let owner = UUID(), workout = UUID(), now = Date()
         let started = now.addingTimeInterval(-120)

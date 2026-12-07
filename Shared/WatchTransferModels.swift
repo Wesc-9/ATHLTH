@@ -2933,6 +2933,7 @@ struct WatchSharedClockNotice: Codable, Hashable {
     let startAt: Date?
     let endAt: Date?
     let title: String?
+    var roomID: UUID? = nil
 
     func matches(owner: UUID?, workout: UUID?, start: Date?, now: Date = Date()) -> Bool {
         guard messageKind == "sharedClock", owner == ownerID, workout == workoutID, let start,
@@ -2947,6 +2948,27 @@ struct WatchSharedClockNotice: Codable, Hashable {
     func visible(at now: Date) -> Bool {
         clockID != nil && startAt != nil && (endAt.map { now <= $0 } ?? false) &&
         (-5...25).contains(now.timeIntervalSince(sentAt))
+    }
+}
+
+/// Leaving a shared clock is not a workout pause/finish command.
+struct WatchSharedClockExitRequest: Codable, Hashable {
+    var messageKind: String = "sharedClockExit"
+    let ownerID: UUID
+    let workoutID: UUID
+    let roomID: UUID
+    let clockID: UUID
+    let sentAt: Date
+
+    func matches(_ notice: WatchSharedClockNotice, owner: UUID?, workout: UUID?,
+                 start: Date?, now: Date = Date()) -> Bool {
+        guard messageKind == "sharedClockExit", owner == ownerID, workout == workoutID,
+              notice.ownerID == ownerID, notice.workoutID == workoutID,
+              notice.roomID == roomID, notice.clockID == clockID,
+              let start, abs(start.timeIntervalSince(notice.startedAt)) < 5,
+              (-5...10).contains(now.timeIntervalSince(sentAt)),
+              notice.visible(at: now) else { return false }
+        return true
     }
 }
 

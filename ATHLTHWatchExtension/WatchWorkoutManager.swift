@@ -23,6 +23,32 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     @Published private(set) var sharedReactionNotice: WatchSharedReactionNotice?
     @Published private(set) var sharedClockNotice: WatchSharedClockNotice?
     private var lastSharedClockNotice: WatchSharedClockNotice?
+    private var lastLocallyExitedSharedClock: WatchSharedClockExitRequest?
+
+    func leaveSharedClock(_ clock: WatchSharedClockNotice) {
+        guard let clockID = clock.clockID, let roomID = clock.roomID,
+              sharedClockNotice?.clockID == clockID,
+              clock.matches(owner: workoutOwnerID, workout: universalWorkoutID, start: startedAt),
+              clock.visible(at: Date()) else { return }
+        let request = WatchSharedClockExitRequest(ownerID: clock.ownerID, workoutID: clock.workoutID,
+            roomID: roomID, clockID: clockID, sentAt: Date())
+        lastLocallyExitedSharedClock = request
+        sharedClockNotice = nil
+        relaySharedClockExit(request)
+    }
+
+    private func relaySharedClockExit(_ original: WatchSharedClockExitRequest) {
+        guard let session = workoutSession, original.ownerID == workoutOwnerID,
+              original.workoutID == universalWorkoutID, state == .running || state == .paused else { return }
+        let request = WatchSharedClockExitRequest(ownerID: original.ownerID, workoutID: original.workoutID,
+            roomID: original.roomID, clockID: original.clockID, sentAt: Date())
+        guard let data = try? JSONEncoder().encode(request) else { return }
+        Task { @MainActor [weak self] in
+            guard self?.workoutSession === session else { return }
+            try? await session.sendToRemoteWorkoutSession(data: data)
+        }
+    }
+
     private var lastSharedReactionNoticeID: UUID?
     private var lastSharedReactionNoticeAt: Date?
 
@@ -11131,7 +11157,14 @@ extension WatchWorkoutManager:
                        clock.matches(owner: self.workoutOwnerID, workout: self.universalWorkoutID, start: self.startedAt),
                        self.lastSharedClockNotice.map({ $0.workoutID != clock.workoutID || $0.sentAt < clock.sentAt }) ?? true {
                         self.lastSharedClockNotice = clock
-                        self.sharedClockNotice = clock.clockID == nil ? nil : clock
+                        if let exited = self.lastLocallyExitedSharedClock,
+                           clock.roomID == exited.roomID, clock.clockID == exited.clockID,
+                           clock.ownerID == exited.ownerID, clock.workoutID == exited.workoutID {
+                            self.sharedClockNotice = nil
+                            if clock.visible(at: Date()) { self.relaySharedClockExit(exited) }
+                        } else {
+                            self.sharedClockNotice = clock.clockID == nil ? nil : clock
+                        }
                     }
                     continue
                 }

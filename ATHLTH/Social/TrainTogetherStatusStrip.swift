@@ -331,7 +331,8 @@ struct TrainTogetherStatusStrip: View {
             let duration = activeClock?.payload.duration
             let end = start.flatMap { date in duration.map { date.addingTimeInterval(Double($0)) } }
             mirroring.sendSharedClockNotice(clockID: activeClock?.id, startAt: start, endAt: end,
-                title: activeClock?.payload.title, ownerID: context.userID, participantStartedAt: startedAt)
+                title: activeClock?.payload.title, ownerID: context.userID, participantStartedAt: startedAt,
+                roomID: id)
         }
         if locallyClosed, let candidate {
             // A participant can always dismiss their own clock offline.
@@ -2355,7 +2356,11 @@ enum SharedWorkoutClockExit {
     }
     static func record(_ id: UUID, context: SharedWorkoutActionContext) {
         guard let room = context.sessionID else { return }
-        UserDefaults.standard.set(room.uuidString + ":" + id.uuidString, forKey: key(context))
+        record(id, roomID: room, userID: context.userID)
+    }
+    static func record(_ id: UUID, roomID: UUID, userID: UUID) {
+        let key = "sharedWorkoutClockExit." + userID.uuidString.lowercased()
+        UserDefaults.standard.set(roomID.uuidString + ":" + id.uuidString, forKey: key)
     }
 }
 

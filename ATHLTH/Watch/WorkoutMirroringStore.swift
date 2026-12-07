@@ -32,6 +32,7 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
     @Published private(set) var presentationGeneration = 0
     @Published private(set) var lastCoachMessage: String?
     @Published private(set) var ghostDisableRequestGeneration = 0
+    private var lastSentSharedClockNotice: WatchSharedClockNotice?
 
     func setAIConversationActive(_ active: Bool) {
         guard aiConversationActive != active else { return }
@@ -364,7 +365,7 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
     }
 
     func sendSharedClockNotice(clockID: UUID?, startAt: Date?, endAt: Date?,
-                               title: String?, ownerID: UUID, participantStartedAt: Date) {
+                               title: String?, ownerID: UUID, participantStartedAt: Date, roomID: UUID) {
         guard let mirroredSession, let snapshot, snapshot.accountOwnerID == ownerID,
               let startedAt = snapshot.startedAt, let workoutID = snapshot.universalWorkoutID,
               abs(startedAt.timeIntervalSince(participantStartedAt)) <= 90,
@@ -372,8 +373,9 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
               snapshot.state == .running || snapshot.state == .paused else { return }
         let notice = WatchSharedClockNotice(ownerID: ownerID, workoutID: workoutID,
             startedAt: startedAt, sentAt: Date(), clockID: clockID, startAt: startAt,
-            endAt: endAt, title: title)
+            endAt: endAt, title: title, roomID: roomID)
         guard let data = try? JSONEncoder().encode(notice) else { return }
+        lastSentSharedClockNotice = notice
         Task { @MainActor [weak self] in
             guard let self, self.mirroredSession === mirroredSession else { return }
             try? await mirroredSession.sendToRemoteWorkoutSession(data: data)
@@ -777,11 +779,16 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
         var receipts: [ATHLTHCoachDeliveryReceipt] = []
         var acknowledgements: [ATHLTHAudioCoachLeaseAcknowledgement] = []
         var ghostDisableRequests: [ATHLTHGhostDisableDuringWorkout] = []
+        var sharedClockExits: [WatchSharedClockExitRequest] = []
 
         // Decode the whole batch before acting on receipts or lease acks.
         // HealthKit can deliver these alongside the first snapshot for a
         // workout, while the cached snapshot still describes another state.
         for data in incoming {
+            if let request = try? JSONDecoder().decode(WatchSharedClockExitRequest.self, from: data) {
+                sharedClockExits.append(request)
+                continue
+            }
             if let cue = try? JSONDecoder().decode(
                 ATHLTHStrengthMirroredCoachCue.self, from: data
             ) {
@@ -843,6 +850,15 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
         }
 
         let currentStart = latestSnapshot?.startedAt ?? snapshot?.startedAt
+        if let issued = lastSentSharedClockNotice, let current = latestSnapshot ?? snapshot,
+           current.state == .running || current.state == .paused,
+           let request = sharedClockExits.last(where: {
+               $0.matches(issued, owner: current.accountOwnerID, workout: current.universalWorkoutID, start: currentStart)
+           }) {
+            // Record the exact room/action before any phone interval boundary
+            // can advance. The existing live strip retries server cancellation.
+            SharedWorkoutClockExit.record(request.clockID, roomID: request.roomID, userID: request.ownerID)
+        }
 
         // A workout started directly on Watch has no iPhone-prepared coach.
         // Accept its settings only from the same active HealthKit mirror,
