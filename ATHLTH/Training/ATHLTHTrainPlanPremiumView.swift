@@ -115,12 +115,13 @@ struct ATHLTHTrainPlanPremiumView: View {
     @State private var planManagementError: String?
 
     @ScaledMetric(relativeTo: .body) private var metricWidth: CGFloat = 110
-    private let graphite = ATHLTHTrainDesign.ink
-    private let secondaryInk = ATHLTHTrainDesign.secondary
-    private let warmGold = ATHLTHTrainDesign.bronze
-    private let line = ATHLTHTrainDesign.rule
-    private let paper = ATHLTHTrainDesign.canvas
-    private let soft = ATHLTHTrainDesign.paleGold.opacity(0.25)
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+    private var graphite: Color { ATHLTHTheme.primaryText }
+    private var secondaryInk: Color { ATHLTHTheme.secondaryText }
+    private var warmGold: Color { ATHLTHTheme.planGoldInk }
+    private var line: Color { ATHLTHTheme.neutralCardOutline }
+    private var paper: Color { ATHLTHTheme.canvasTop }
+    private var soft: Color { ATHLTHTheme.cardWarm }
 
     private var plan: TrainingPlan? {
         if let id = focusedPlanID ?? highlightedPlanID,
@@ -143,7 +144,8 @@ struct ATHLTHTrainPlanPremiumView: View {
     var body: some View {
         // Erase the deeply nested planner presentation type before SwiftUI
         // decodes it when switching between Train, Community and Inbox.
-        AnyView(editingSheets)
+        let _ = appearanceTheme
+        return AnyView(editingSheets)
     }
 
     private func beginMovingWorkout(

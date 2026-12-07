@@ -114,10 +114,11 @@ struct ATHLTHTrainTodayPremiumView: View {
     @State private var temporarilyFeaturedGoalID: UUID?
 
 
-    private let ink = ATHLTHTrainDesign.ink
-    private let muted = ATHLTHTrainDesign.secondary
-    private let champagne = ATHLTHTrainDesign.bronze
-    private let hairline = ATHLTHTrainDesign.rule
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+    private var ink: Color { ATHLTHTheme.primaryText }
+    private var muted: Color { ATHLTHTheme.secondaryText }
+    private var champagne: Color { ATHLTHTheme.planGoldInk }
+    private var hairline: Color { ATHLTHTheme.neutralCardOutline }
 
     // Diagnostic stages are deliberately explicit. The default preserves all
     // functionality; launch arguments allow device tests to isolate each group.
@@ -196,6 +197,7 @@ struct ATHLTHTrainTodayPremiumView: View {
     }
 
     var body: some View {
+        let _ = appearanceTheme
         VStack(alignment: .leading, spacing: ATHLTHTrainDesign.cardSpacing) {
             if diagnosticStage >= 2 {
                 ATHLTHTrainDeferredContent { AnyView(goalAndPlanCards) }

@@ -4,6 +4,21 @@ import XCTest
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
     @MainActor
+    func testSharedSelectorWithLongNorwegianLabelsAtAccessibilitySize() {
+        let labels = ["Treningsplan", "Gjennomførte økter", "Personlige rekorder", "Fremgang over tid"]
+        for selection in labels.indices {
+            let content = ATHLTHPremiumSegmentedControl(titles: labels, selection: .constant(selection))
+                .environment(\.dynamicTypeSize, .accessibility3)
+                .environment(\.accessibilityReduceMotion, true)
+            let host = UIHostingController(rootView: content)
+            host.loadViewIfNeeded()
+            let measured = host.sizeThatFits(in: CGSize(width: 320, height: 2000))
+            XCTAssertLessThanOrEqual(measured.width, 321)
+            XCTAssertGreaterThanOrEqual(measured.height, 4 * 44)
+        }
+    }
+
+    @MainActor
     func testFinishSheetMetricsAndActionsRemainReadableAtLargeText() {
         let metrics = [
             ATHLTHWorkoutFinishMetric(title: "Aktiv treningstid", value: "1 t 12 min", symbol: "timer"),

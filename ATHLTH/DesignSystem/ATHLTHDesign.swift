@@ -1645,6 +1645,7 @@ struct ATHLTHPullDownFadeBridge:
 
 
 struct ATHLTHPremiumSegmentedControl: View {
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     let titles: [String]
     @Binding var selection: Int
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -1653,6 +1654,7 @@ struct ATHLTHPremiumSegmentedControl: View {
     static func usesVerticalLayout(accessibility: Bool) -> Bool { accessibility }
 
     var body: some View {
+        let _ = appearanceTheme
         let layout = Self.usesVerticalLayout(accessibility: dynamicTypeSize.isAccessibilitySize)
             ? AnyLayout(VStackLayout(spacing: 4))
             : AnyLayout(HStackLayout(spacing: 4))
@@ -1666,19 +1668,14 @@ struct ATHLTHPremiumSegmentedControl: View {
                 } label: {
                     Text(title)
                         .font(.subheadline.weight(selected ? .semibold : .medium))
-                        .foregroundStyle(selected ? ATHLTHTheme.primaryText : ATHLTHTheme.secondaryText)
+                        .foregroundStyle(selected ? ATHLTHTheme.featuredText : ATHLTHTheme.secondaryText)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 8)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(selected ? ATHLTHTheme.card : .clear,
+                        .background(selected ? ATHLTHTheme.primaryAction : .clear,
                                     in: RoundedRectangle(cornerRadius: 12))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 12)
-                                .strokeBorder(selected ? ATHLTHTheme.planGoldInk : .clear, lineWidth: 1)
-                                .allowsHitTesting(false)
-                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

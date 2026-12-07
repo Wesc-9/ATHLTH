@@ -4,12 +4,15 @@ import Charts
 /// A new read-only progress surface over preserved workout history.
 /// Planned and performed sessions are always kept distinct.
 struct ATHLTHTrainProgressPremiumView: View {
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var strength: StrengthWorkoutStore
 
     let onOpenPlan: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedProgressArea: ProgressArea = .trainingPlan
 
     private enum ProgressArea: String, CaseIterable, Identifiable {
@@ -40,15 +43,16 @@ struct ATHLTHTrainProgressPremiumView: View {
     @State private var showingCoach = false
     @State private var showingRecoveryAdvice = false
 
-    private let ink = Color(red: 0.18, green: 0.18, blue: 0.17)
-    private let muted = Color(red: 0.46, green: 0.45, blue: 0.43)
-    private let champagne = Color(red: 0.65, green: 0.53, blue: 0.35)
-    private let hairline = Color(red: 0.89, green: 0.87, blue: 0.84)
-    private let warm = Color(red: 0.965, green: 0.950, blue: 0.925)
+    private var ink: Color { ATHLTHTheme.primaryText }
+    private var muted: Color { ATHLTHTheme.secondaryText }
+    private var champagne: Color { ATHLTHTheme.planGoldInk }
+    private var hairline: Color { ATHLTHTheme.neutralCardOutline }
+    private var warm: Color { ATHLTHTheme.surfaceStone }
 
     private var plan: TrainingPlan? { session.activePlan }
 
     var body: some View {
+        let _ = appearanceTheme
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(tr("THE WORK BEHIND THE RESULTS", "VEIEN MOT MÅLET"))
@@ -56,7 +60,8 @@ struct ATHLTHTrainProgressPremiumView: View {
                     .tracking(1.7)
                     .foregroundStyle(champagne)
                 Text(tr("Progress", "Fremgang"))
-                    .font(.system(size: 35, weight: .regular, design: .serif))
+                    .font(ATHLTHTrainDesign.title)
+                    .accessibilityAddTraits(.isHeader)
                     .foregroundStyle(ink)
                 Text(tr(
                     "Follow what you planned, what you actually trained, and how far you've come.",
@@ -66,10 +71,13 @@ struct ATHLTHTrainProgressPremiumView: View {
                 .foregroundStyle(muted)
             }
 
-            HStack(spacing: 4) {
+            let tabLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 4))
+            tabLayout {
                 ForEach(ProgressArea.allCases) { area in
                     Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                             selectedProgressArea = area
                         }
                     } label: {
@@ -78,15 +86,15 @@ struct ATHLTHTrainProgressPremiumView: View {
                                 selectedProgressArea == area ? .semibold : .medium
                             ))
                             .foregroundStyle(
-                                selectedProgressArea == area ? Color.white : ink
+                                selectedProgressArea == area ? ATHLTHTheme.featuredText : ink
                             )
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.86)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 43)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                             .background(
                                 selectedProgressArea == area
-                                    ? ink
+                                    ? ATHLTHTheme.primaryAction
                                     : Color.clear,
                                 in: RoundedRectangle(
                                     cornerRadius: 13,
@@ -102,7 +110,7 @@ struct ATHLTHTrainProgressPremiumView: View {
             }
             .padding(4)
             .background(
-                Color(red: 0.93, green: 0.92, blue: 0.90),
+                ATHLTHTheme.surfaceStone,
                 in: RoundedRectangle(
                     cornerRadius: 17,
                     style: .continuous
@@ -164,7 +172,8 @@ struct ATHLTHTrainProgressPremiumView: View {
         let planned = snapshot.totalSessions
         let finished = min(max(snapshot.completedSessions, 0), planned)
         let skipped = snapshot.skippedSessions
-        let fraction = snapshot.completionFraction
+        let fraction = snapshot.completionFraction.isFinite ? min(1, max(0, snapshot.completionFraction)) : 0
+        let maximumWeeklySessions = max(maxSessionsPerWeek(plan), 1)
 
         return VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 14) {
@@ -175,16 +184,17 @@ struct ATHLTHTrainProgressPremiumView: View {
                 Text(plan.title)
                     .font(.system(size: 27, weight: .regular, design: .serif))
                     .foregroundStyle(ink)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("\(Int((fraction * 100).rounded()))")
-                        .font(.system(size: 57, weight: .light, design: .rounded))
+                let metricLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                metricLayout {
+                    Text(fraction.formatted(.percent.precision(.fractionLength(0))))
+                        .font(.system(.largeTitle, design: .rounded, weight: .semibold))
                         .foregroundStyle(ink)
                         .monospacedDigit()
-                    Text("%")
-                        .font(.system(size: 21, weight: .regular))
-                        .foregroundStyle(muted)
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 4) {
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 4) }
+                    VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 4) {
                         Text("\(finished) / \(planned)")
                             .font(.title3.weight(.semibold))
                             .monospacedDigit()
@@ -203,11 +213,18 @@ struct ATHLTHTrainProgressPremiumView: View {
                 }
                 .frame(height: 7)
 
-                HStack(spacing: 0) {
+                let totalsLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(spacing: 0))
+                totalsLayout {
                     stat(tr("PLANNED", "PLANLAGT"), value: "\(planned)")
-                    Rectangle().fill(hairline).frame(width: 0.7, height: 39)
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Rectangle().fill(hairline).frame(width: 0.7, height: 39)
+                    }
                     stat(tr("PERFORMED", "GJENNOMFØRT"), value: "\(finished)")
-                    Rectangle().fill(hairline).frame(width: 0.7, height: 39)
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Rectangle().fill(hairline).frame(width: 0.7, height: 39)
+                    }
                     stat(tr("SKIPPED", "HOPPET OVER"), value: "\(skipped)")
                 }
                 .padding(.top, 5)
@@ -227,6 +244,7 @@ struct ATHLTHTrainProgressPremiumView: View {
                         .foregroundStyle(muted)
                 }
 
+                ScrollView(.horizontal, showsIndicators: true) {
                 HStack(alignment: .bottom, spacing: 8) {
                     ForEach(Array(plan.weeks.enumerated()), id: \.element.id) { index, week in
                         let workouts = week.days.flatMap(\.sessions)
@@ -242,9 +260,9 @@ struct ATHLTHTrainProgressPremiumView: View {
                             GeometryReader { proxy in
                                 let height = max(proxy.size.height, 1)
                                 let full = CGFloat(workouts.count) /
-                                    CGFloat(max(maxSessionsPerWeek(plan), 1)) * height
+                                    CGFloat(maximumWeeklySessions) * height
                                 let performed = CGFloat(done) /
-                                    CGFloat(max(maxSessionsPerWeek(plan), 1)) * height
+                                    CGFloat(maximumWeeklySessions) * height
                                 ZStack(alignment: .bottom) {
                                     RoundedRectangle(cornerRadius: 3)
                                         .fill(warm)
@@ -258,15 +276,20 @@ struct ATHLTHTrainProgressPremiumView: View {
                             }
                             .frame(height: 95)
                             Text("\(index + 1)")
-                                .font(.system(size: 9))
+                                .font(.caption2.monospacedDigit())
                                 .foregroundStyle(muted)
                         }
-                        .frame(maxWidth: .infinity)
+                        .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? 66 : 36)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(tr("Week", "Uke") + " \(index + 1)")
+                        .accessibilityValue("\(done) / \(workouts.count) " + tr("completed", "gjennomført"))
                     }
                 }
+                .padding(.vertical, 4)
+                }
                 if plan.weeks.count > 9 {
-                    Text(tr("Weeks are shown in order. Scroll for additional detail in analysis.",
-                            "Uker vises i rekkefølge. Åpne analyse for mer detaljer."))
+                    Text(tr("Scroll sideways to see all weeks.",
+                            "Sveip sidelengs for å se alle ukene."))
                         .font(.caption2)
                         .foregroundStyle(muted)
                 }
@@ -459,11 +482,12 @@ struct ATHLTHTrainProgressPremiumView: View {
     private func stat(_ label: String, value: String) -> some View {
         VStack(spacing: 5) {
             Text(value)
-                .font(.system(size: 23, weight: .regular, design: .rounded))
+                .font(.system(.title2, design: .rounded, weight: .semibold))
                 .monospacedDigit()
             Text(label)
-                .font(.system(size: 9, weight: .semibold))
-                .tracking(0.7)
+                .font(.caption2.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(muted)
         }
         .frame(maxWidth: .infinity)
@@ -477,16 +501,18 @@ struct ATHLTHTrainProgressPremiumView: View {
 // General progress is deliberately independent of any active training plan.
 // All figures come from recorded completed workouts, not planned sessions.
 private struct ATHLTHTrainGeneralProgressContent: View {
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var strength: StrengthWorkoutStore
 
     @State private var exerciseID = ""
     @State private var period: TimePeriod = .all
 
-    private let ink = Color(red: 0.18, green: 0.18, blue: 0.17)
-    private let muted = Color(red: 0.46, green: 0.45, blue: 0.43)
-    private let champagne = Color(red: 0.65, green: 0.53, blue: 0.35)
-    private let hairline = Color(red: 0.89, green: 0.87, blue: 0.84)
+    private var ink: Color { ATHLTHTheme.primaryText }
+    private var muted: Color { ATHLTHTheme.secondaryText }
+    private var champagne: Color { ATHLTHTheme.planGoldInk }
+    private var hairline: Color { ATHLTHTheme.neutralCardOutline }
 
     private enum TimePeriod: String, CaseIterable, Identifiable {
         case fourWeeks
@@ -568,6 +594,7 @@ private struct ATHLTHTrainGeneralProgressContent: View {
     }
 
     var body: some View {
+        let _ = appearanceTheme
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(tr("ALL YOUR TRAINING", "ALL DIN TRENING"))
@@ -587,7 +614,10 @@ private struct ATHLTHTrainGeneralProgressContent: View {
                 .foregroundStyle(muted)
             }
 
-            HStack(spacing: 8) {
+            let summaryLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 8))
+            summaryLayout {
                 summaryStat(
                     value: "\(snapshot.linkedWorkoutCount)",
                     title: tr("Strength workouts", "Styrkeøkter"),
@@ -862,14 +892,7 @@ private struct ATHLTHTrainGeneralProgressContent: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .frame(minHeight: 110, alignment: .topLeading)
-        .background(
-            .regularMaterial,
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(.white.opacity(0.75), lineWidth: 0.8)
-        }
+        .athlthPremiumSurface(.compact, radius: 16)
     }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
@@ -879,13 +902,6 @@ private struct ATHLTHTrainGeneralProgressContent: View {
 
 private extension View {
     func freshProgressSurface(line: Color) -> some View {
-        self
-            .background(.white, in: RoundedRectangle(cornerRadius: 16))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay {
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(line, lineWidth: 0.7)
-            }
-            .shadow(color: .black.opacity(0.03), radius: 9, y: 4)
+        athlthPremiumSurface(radius: 16)
     }
 }

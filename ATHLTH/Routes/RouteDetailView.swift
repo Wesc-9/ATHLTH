@@ -69,6 +69,7 @@ enum ATHLTHRouteEndpointAddressPresentation {
 }
 
 struct RouteDetailView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(\.athlthStudioFullscreenEditing) private var studioFullscreenEditing
     @EnvironmentObject private var session: AppSessionStore
@@ -2805,7 +2806,10 @@ struct RouteDetailView: View {
         rank: Int,
         emphasize: Bool = false
     ) -> some View {
-        HStack(spacing: 12) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
             Text("\(rank)")
                 .font(.headline.monospacedDigit())
                 .foregroundStyle(
@@ -2820,25 +2824,23 @@ struct RouteDetailView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(
                     attempt.userID == session.profile.userID
-                        ? "You"
+                        ? ATHLTHLocalization.choose(english: "You", norwegian: "Deg")
                         : attempt.athleteName
                 )
                 .font(.subheadline.weight(.semibold))
 
                 Text(
-                    String(
-                        format: "%.0f%% route · %.2f km",
-                        attempt.routeMatchPercent,
-                        attempt.distanceMeters / 1_000
-                    )
+                    (attempt.routeMatchPercent / 100).formatted(.percent.precision(.fractionLength(0)))
+                    + " " + ATHLTHLocalization.choose(english: "route", norwegian: "av ruten")
+                    + " · " + (attempt.distanceMeters / 1_000).formatted(.number.precision(.fractionLength(2))) + " km"
                 )
                 .font(.caption2)
                 .foregroundStyle(.secondary)
             }
 
-            Spacer()
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 4) }
 
-            VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
                 Text(clock(attempt.durationSeconds))
                     .font(.subheadline.monospacedDigit().weight(.bold))
 
@@ -2855,6 +2857,7 @@ struct RouteDetailView: View {
                 : Color.clear,
             in: RoundedRectangle(cornerRadius: 14)
         )
+        .accessibilityElement(children: .combine)
     }
 
     private func attemptRow(

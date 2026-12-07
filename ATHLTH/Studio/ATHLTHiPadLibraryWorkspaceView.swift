@@ -117,11 +117,13 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
     @State private var inspectedExerciseID: UUID?
     @State private var showSavedRouteStudio = false
 
-    private let ink = ATHLTHStudioStyle.ink
-    private let gold = ATHLTHStudioStyle.gold
-    private let canvas = ATHLTHStudioStyle.canvas
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+    private var ink: Color { ATHLTHTheme.primaryText }
+    private var gold: Color { ATHLTHTheme.planGoldInk }
+    private var canvas: Color { ATHLTHTheme.canvasTop }
 
     var body: some View {
+        let _ = appearanceTheme
         GeometryReader { geometry in
             let useRail = ATHLTHStudioLibraryLayoutPolicy.usesRail(
                 page: page, availableWidth: geometry.size.width,
@@ -194,11 +196,11 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
                                 Spacer(minLength: 0)
                             }
                             .font(.subheadline.weight(destination == page ? .semibold : .medium))
-                            .foregroundStyle(ink)
+                            .foregroundStyle(destination == page ? ATHLTHTheme.featuredText : ink)
                             .padding(.horizontal, 10)
                             .frame(minHeight: 46, alignment: .leading)
                             .background(
-                                destination == page ? gold.opacity(0.19) : Color.clear,
+                                destination == page ? ATHLTHTheme.primaryAction : Color.clear,
                                 in: RoundedRectangle(cornerRadius: 12)
                             )
                             .contentShape(Rectangle())
@@ -246,12 +248,13 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
                                 .font(.caption.weight(
                                     destination == page ? .semibold : .medium
                                 ))
-                                .lineLimit(1)
-                                .foregroundStyle(destination == page ? Color.white : ink)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .foregroundStyle(destination == page ? ATHLTHTheme.featuredText : ink)
                                 .padding(.horizontal, 13)
-                                .frame(minHeight: 39)
+                                .padding(.vertical, 6)
+                                .frame(minHeight: 44)
                                 .background(
-                                    destination == page ? ink : Color.white.opacity(0.88),
+                                    destination == page ? ATHLTHTheme.primaryAction : ATHLTHTheme.card,
                                     in: Capsule()
                                 )
                         }
@@ -283,7 +286,8 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
                         .foregroundStyle(gold)
 
                         Text(page.title)
-                            .font(.system(size: 35, weight: .semibold, design: .serif))
+                            .font(ATHLTHTrainDesign.title)
+                            .accessibilityAddTraits(.isHeader)
                             .foregroundStyle(ink)
 
                         Text(page.detail)
@@ -361,17 +365,11 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
                 }
                 .padding(18)
                 .frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
-                .background(.white.opacity(0.92))
+                .background(ATHLTHTheme.card)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white)
             .clipShape(RoundedRectangle(cornerRadius: 23))
-            .overlay {
-                RoundedRectangle(cornerRadius: 23)
-                    .strokeBorder(gold.opacity(0.17), lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
-            .shadow(color: ink.opacity(0.035), radius: 12, y: 6)
+            .athlthPremiumSurface(radius: 23)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)

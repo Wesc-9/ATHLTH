@@ -2,8 +2,13 @@ import MapKit
 import SwiftUI
 
 struct WatchRouteDetailView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let route: WatchRouteTransfer
     @State private var directionsRequest: WatchWalkingDirectionsRequest?
+
+    private func tr(_ english: String, _ norwegian: String) -> String {
+        ATHLTHLocalization.choose(english: english, norwegian: norwegian)
+    }
 
     private var coordinates: [CLLocationCoordinate2D] {
         route.points
@@ -23,34 +28,40 @@ struct WatchRouteDetailView: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(route.title)
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.primary)
+                        .font(.headline)
+                        .foregroundStyle(WatchTheme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
 
-                    Text("Ready on Apple Watch")
-                        .font(.system(size: 10))
-                        .foregroundStyle(WatchTheme.muted)
+                    Text(tr("Ready on Apple Watch", "Klar på Apple Watch"))
+                        .font(.caption2)
+                        .foregroundStyle(WatchTheme.textSecondary)
                 }
 
-                HStack(spacing: 0) {
+                let metricLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: 8))
+                    : AnyLayout(HStackLayout(spacing: 4))
+                metricLayout {
                     metric(
                         icon: "point.topleft.down.to.point.bottomright.curvepath",
-                        value: String(format: "%.1f km", route.distanceKilometers),
-                        label: "Distance"
+                        value: route.distanceKilometers.isFinite && route.distanceKilometers >= 0
+                            ? route.distanceKilometers.formatted(.number.precision(.fractionLength(1))) + " km" : "—",
+                        label: tr("Distance", "Distanse")
                     )
 
                     Divider()
 
-                    if let elevation = route.elevationGainMeters {
+                    if let elevation = route.elevationGainMeters, elevation.isFinite, elevation >= 0 {
                         metric(
                             icon: "mountain.2",
-                            value: "\(Int(elevation.rounded())) m",
-                            label: "Elevation"
+                            value: elevation.formatted(.number.precision(.fractionLength(0))) + " m",
+                            label: tr("Elevation", "Høydemeter")
                         )
                     } else {
                         metric(
                             icon: "mountain.2",
                             value: "—",
-                            label: "Elevation"
+                            label: tr("Elevation", "Høydemeter")
                         )
                     }
                 }
@@ -62,23 +73,17 @@ struct WatchRouteDetailView: View {
                 } label: {
                     HStack(spacing: 7) {
                         Image(systemName: "play.fill")
-                        Text("Start Route")
-                            .font(.system(size: 13, weight: .bold))
+                        Text(tr("Start Route", "Start rute"))
+                            .font(.subheadline.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: 38)
+                    .frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.white)
                 .background(
-                    LinearGradient(
-                        colors: [
-                            WatchTheme.green,
-                            WatchTheme.deepGreen
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    ),
+                    WatchTheme.accentDeep,
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                 )
 
@@ -95,9 +100,10 @@ struct WatchRouteDetailView: View {
                     .buttonStyle(.bordered)
                 }
 
-                Text("Run or walk this route with live GPS, heart rate and distance.")
-                    .font(.system(size: 9))
-                    .foregroundStyle(WatchTheme.muted)
+                Text(tr("Run or walk this route with live GPS, heart rate and distance.",
+                        "Løp eller gå ruten med GPS, puls og distanse."))
+                    .font(.caption2)
+                    .foregroundStyle(WatchTheme.textSecondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
             }
@@ -105,7 +111,7 @@ struct WatchRouteDetailView: View {
             .padding(.bottom, 10)
         }
         .background(WatchTheme.canvas.ignoresSafeArea())
-        .navigationTitle("Routes")
+        .navigationTitle(tr("Routes", "Ruter"))
         .sheet(item: $directionsRequest) { request in
             if #available(watchOS 26.0, *) {
                 WatchWalkingDirectionsView(request: request)
@@ -132,7 +138,7 @@ struct WatchRouteDetailView: View {
                     .font(.title2)
                     .foregroundStyle(WatchTheme.green)
 
-                Text("Route unavailable")
+                Text(tr("Route unavailable", "Ruten er utilgjengelig"))
                     .font(.caption)
             }
             .frame(maxWidth: .infinity, minHeight: 100)
@@ -152,15 +158,17 @@ struct WatchRouteDetailView: View {
                 .foregroundStyle(WatchTheme.green)
 
             Text(value)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(WatchTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
 
             Text(label)
-                .font(.system(size: 8))
-                .foregroundStyle(WatchTheme.muted)
+                .font(.caption2)
+                .foregroundStyle(WatchTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }

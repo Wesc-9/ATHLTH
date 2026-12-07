@@ -3,6 +3,7 @@ import SwiftUI
 /// A fresh library surface for the rebuilt Train tab.
 /// It reads existing saved data but does not reuse the legacy library layout.
 struct ATHLTHTrainLibraryPremiumView: View {
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @EnvironmentObject private var runningLibrary: RunningWorkoutLibraryStore
@@ -30,11 +31,11 @@ struct ATHLTHTrainLibraryPremiumView: View {
     @State private var showingCreatePlan = false
     @State private var alertMessage: String?
 
-    private let ink = Color(red: 0.18, green: 0.18, blue: 0.17)
-    private let secondary = Color(red: 0.46, green: 0.45, blue: 0.43)
-    private let champagne = Color(red: 0.65, green: 0.53, blue: 0.35)
-    private let paper = Color(red: 0.98, green: 0.97, blue: 0.95)
-    private let line = Color(red: 0.89, green: 0.87, blue: 0.84)
+    private var ink: Color { ATHLTHTheme.primaryText }
+    private var secondary: Color { ATHLTHTheme.secondaryText }
+    private var champagne: Color { ATHLTHTheme.planGoldInk }
+    private var paper: Color { ATHLTHTheme.cardWarm }
+    private var line: Color { ATHLTHTheme.neutralCardOutline }
 
     private enum LibrarySection: String, CaseIterable, Identifiable {
         case plans
@@ -63,15 +64,20 @@ struct ATHLTHTrainLibraryPremiumView: View {
     }
 
     var body: some View {
+        let _ = appearanceTheme
         VStack(alignment: .leading, spacing: 15) {
-            HStack(alignment: .firstTextBaseline) {
+            let headerLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            headerLayout {
                 VStack(alignment: .leading, spacing: 4) {
                     eyebrow(tr("TRAINING RESOURCES", "DIN TRENINGSSAMLING"))
                     Text(tr("Library", "Bibliotek"))
-                        .font(.system(size: 35, weight: .regular, design: .serif))
+                        .font(ATHLTHTrainDesign.title)
+                        .accessibilityAddTraits(.isHeader)
                         .foregroundStyle(ink)
                 }
-                Spacer()
+                if !dynamicTypeSize.isAccessibilitySize { Spacer() }
                 ATHLTHLibraryDisplayPicker(selection: $displayMode)
             }
 
@@ -105,17 +111,15 @@ struct ATHLTHTrainLibraryPremiumView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(secondary)
+                            .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(tr("Clear search", "Tøm søk"))
                 }
             }
             .padding(.horizontal, 13)
-            .frame(height: 46)
-            .background(.white, in: RoundedRectangle(cornerRadius: 12))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(line, lineWidth: 0.7)
-            }
+            .frame(minHeight: 46)
+            .athlthPremiumSurface(.compact, radius: 12)
 
             switch section {
             case .plans: planLibrary
@@ -797,13 +801,6 @@ private extension Optional where Wrapped == String {
 
 private extension View {
     func librarySurface(line: Color) -> some View {
-        self
-            .background(.white, in: RoundedRectangle(cornerRadius: 15))
-            .clipShape(RoundedRectangle(cornerRadius: 15))
-            .overlay {
-                RoundedRectangle(cornerRadius: 15)
-                    .stroke(line, lineWidth: 0.7)
-            }
-            .shadow(color: .black.opacity(0.03), radius: 8, y: 3)
+        athlthPremiumSurface(.compact, radius: 15)
     }
 }
