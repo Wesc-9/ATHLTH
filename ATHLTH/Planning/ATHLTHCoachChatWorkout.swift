@@ -149,6 +149,13 @@ enum ATHLTHCoachChatWorkoutFactory {
                            aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:]) -> [ATHLTHCoachChatWorkoutDraft] {
         guard (1...3).contains(intake.alternatives), (15...60).contains(intake.minutes),
               intake.date >= Calendar.current.startOfDay(for: Date()) else { return [] }
+        // A shared recipe may be accepted by an athlete whose experience,
+        // equipment and consent are unknown. Never infer their ability from
+        // the initiating account or disclose personal prescribed loads.
+        let shared = intake.forTogether == true
+        let history = shared ? [] : history
+        let aerobicEvidence = shared ? [:] : aerobicEvidence
+        let library = shared ? library.filter { $0.exercise.origin == .publicCatalog } : library
         if intake.focus == .running || intake.focus == .walking {
             // A free timed cardio workout needs no invented exercise record.
             guard intake.alternatives == 1 else { return [] }
@@ -173,7 +180,7 @@ enum ATHLTHCoachChatWorkoutFactory {
         let libraryIDs = Set(library.map(\.id))
         let bodyweight = intake.place == .outdoors || intake.place == .home
         let candidates = StrengthAIExerciseSelectionPolicy.available(from: library, excluding: [],
-            source: intake.ownOnly ? .mine : .library,
+            source: intake.ownOnly && !shared ? .mine : .library,
             focuses: intake.focus == .arms ? ["Biceps", "Triceps"] : intake.focus.muscle.map { [$0] } ?? [], equipment: nil, includeTimed: intake.focus == .core, primaryOnly: true,
             additionalFilter: { entry in
                 guard !bodyweight || (!entry.exercise.equipment.isEmpty && entry.exercise.equipment.allSatisfy({

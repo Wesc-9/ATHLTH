@@ -6941,6 +6941,10 @@ struct WorkoutTemplateBuilderView: View {
         if initialActivity == .running { intake.focus = .running }
         if initialActivity == .walking { intake.focus = .walking }
         intake.minutes = min(60, max(15, resolvedDurationMinutes ?? 30))
+        if collaborationWorkoutID != nil {
+            intake.forTogether = true
+            intake.ownOnly = false
+        }
         workbenchCoachIntake = intake
         workbenchCoachPrompt = ""
         workbenchCoachDrafts = []
@@ -6964,10 +6968,21 @@ struct WorkoutTemplateBuilderView: View {
                             if !workbenchCoachFocuses.contains(intake.focus) {
                                 intake.focus = workbenchCoachFocuses.first ?? .fullBody
                             }
+                            if collaborationWorkoutID != nil {
+                                intake.forTogether = true
+                                intake.ownOnly = false
+                            }
                             workbenchCoachIntake = intake
                         }
                         .buttonStyle(.bordered)
                         .disabled(workbenchCoachPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        if collaborationWorkoutID != nil {
+                            Label(tr("Shared workout", "Fellesøkt"), systemImage: "person.2")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(studioAccent)
+                            Text(tr("Choose the level and equipment suitable for both. Coach uses public library exercises, no individual history or shared weight prescriptions. Save the proposal for your partner to review.",
+                                    "Velg nivå og utstyr som passer begge. Coach bruker offentlige bibliotekøvelser, ikke personlig treningshistorikk eller felles vektmål. Lagre forslaget slik at partneren kan godkjenne det."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         Text(tr("Coach recognizes supported focus, duration and location choices. Review them below before generating.",
                                 "Coach tolker støttede valg for fokus, varighet og treningssted. Kontroller dem nedenfor før du lager forslag."))
                             .font(.caption).foregroundStyle(.secondary)
@@ -6983,9 +6998,14 @@ struct WorkoutTemplateBuilderView: View {
                                 Picker(tr("Method", "Treningsmetode"), selection: Binding(
                                     get: { workbenchCoachIntake.method ?? .traditional },
                                     set: { workbenchCoachIntake.method = $0 })) {
-                                    ForEach(ATHLTHCoachChatWorkoutIntake.Method.allCases, id: \.self) { Text($0.title).tag($0) }
+                                    ForEach(ATHLTHCoachChatWorkoutIntake.Method.allCases.filter {
+                                        collaborationWorkoutID == nil || ($0 != .emom && $0 != .amrap)
+                                    }, id: \.self) { Text($0.title).tag($0) }
                                 }
-                                Text(tr("Timed methods require suitable exercises and recorded experience.", "Tidsstyrte metoder krever passende øvelser og registrert erfaring."))
+                                Text(collaborationWorkoutID != nil
+                                     ? tr("EMOM and AMRAP can be added manually when both agree on the level.",
+                                          "EMOM og AMRAP kan bygges manuelt når begge er enige om nivået.")
+                                     : tr("Timed methods require suitable exercises and recorded experience.", "Tidsstyrte metoder krever passende øvelser og registrert erfaring."))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Stepper(tr("Alternatives", "Alternativer") + ": \(workbenchCoachIntake.alternatives)",
@@ -7000,7 +7020,9 @@ struct WorkoutTemplateBuilderView: View {
                                     Text($0.title).tag($0)
                                 }
                             }
-                            Toggle(tr("Only my exercises", "Kun mine øvelser"), isOn: $workbenchCoachIntake.ownOnly)
+                            if collaborationWorkoutID == nil {
+                                Toggle(tr("Only my exercises", "Kun mine øvelser"), isOn: $workbenchCoachIntake.ownOnly)
+                            }
                         }
                         Text(tr("Suggestions use the workout library. Nothing is added until you confirm.",
                                 "Forslagene bruker øvelsesbiblioteket. Ingenting legges til før du godkjenner."))
@@ -7009,7 +7031,12 @@ struct WorkoutTemplateBuilderView: View {
                             guard session.signedIn, session.profile.userID == workbenchCoachOwner else { return }
                             var intake = workbenchCoachIntake
                             if intake.focus == .running || intake.focus == .walking { intake.alternatives = 1 }
-                            let historyAllowed = CoachHistoryPermission.isEnabled(userID: session.profile.userID)
+                            if collaborationWorkoutID != nil {
+                                intake.forTogether = true
+                                intake.ownOnly = false
+                                if intake.method == .emom || intake.method == .amrap { intake.method = .traditional }
+                            }
+                            let historyAllowed = collaborationWorkoutID == nil && CoachHistoryPermission.isEnabled(userID: session.profile.userID)
                             let evidence = historyAllowed
                                 ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: healthWorkouts) : [:]
                             workbenchCoachDrafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(

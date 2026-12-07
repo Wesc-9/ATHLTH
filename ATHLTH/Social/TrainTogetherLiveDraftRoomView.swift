@@ -497,7 +497,8 @@ struct TrainTogetherLiveDraftRoomView: View {
         let workout: PlannedSession
         let revision: Int
         let partnerName: String
-        var id: Int { revision }
+        var opensCoach = false
+        var id: String { "\(revision)-\(opensCoach)" }
     }
 
     private var ink: Color { ATHLTHTrainTogetherDesign.ink }
@@ -1891,6 +1892,30 @@ struct TrainTogetherLiveDraftRoomView: View {
                 .buttonStyle(.plain)
                 .disabled(live.isWorking)
                 .accessibilityIdentifier("athlth-shared-room-edit")
+                Button {
+                    editor = EditorSelection(workout: workout, revision: draft.revision,
+                                             partnerName: name(otherID(draft)), opensCoach: true)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "sparkles")
+                            .font(.title3.weight(.medium))
+                            .frame(width: 38, height: 38)
+                            .background(ATHLTHTrainTogetherDesign.surface, in: RoundedRectangle(cornerRadius: 11))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(tr("Plan together with Coach", "Planlegg sammen med Coach"))
+                                .font(.subheadline.weight(.semibold))
+                            Text(tr("Common level, equipment and time", "Felles nivå, utstyr og tid"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(accent)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 13))
+                }.buttonStyle(.plain).disabled(live.isWorking)
+                    .accessibilityIdentifier("athlth-shared-room-coach")
             }
         }
     }
@@ -2199,6 +2224,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             initialTitle: source.title,
             initialBlocks: ATHLTHUnifiedWorkout.editorBlocks(from: source),
             initialRouteID: source.routeID,
+            initialQuickAdd: selection.opensCoach ? "coach" : nil,
             initialDurationOverrideMinutes: source.durationMinutes,
             initialExtras: ATHLTHWorkoutPlannerExtras(
                 audioCoachConfiguration: source.audioCoachConfiguration,
