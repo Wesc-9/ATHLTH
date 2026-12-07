@@ -474,13 +474,8 @@ final class MessagingStore: ObservableObject {
                 )
 
         guard ownsRequest(owner, generation: generation) else { throw CancellationError() }
-        // Refresh the normal inbox first, then hydrate the exact row last.
-        // A brand-new pending conversation has no message/last_message_at yet;
-        // keeping the exact row as the final source of truth prevents the
-        // first-request composer from falling back to a disabled state.
-        await refresh()
-        guard ownsRequest(owner, generation: generation) else { throw CancellationError() }
-
+        // Hydrate the exact conversation first. The global inbox and its
+        // preference sync must not delay opening a single conversation.
         if let conversation =
                 try await service
                     .loadConversation(
@@ -568,7 +563,7 @@ final class MessagingStore: ObservableObject {
         }
     }
 
-    func refreshConversation(_ conversationID: UUID, requestedLimit: Int? = nil, polling: Bool = false) async {
+    func refreshConversation(_ conversationID: UUID, requestedLimit: Int? = nil, polling: Bool = false, onThreadReady: (() -> Void)? = nil) async {
         guard let owner = currentUserID, preferenceAccountID == owner else { return }
         let generation = accountGeneration
         guard conversationRefreshInFlight.insert(conversationID).inserted else { return }
@@ -596,8 +591,11 @@ final class MessagingStore: ObservableObject {
                     let confirmed = try await service.loadMessages(conversationID: conversationID, limit: limit)
                     guard ownsRequest(owner, generation: generation) else { return }
                     let loadedIDs = Set(messages.map(\.id))
-                    messagesByConversation[conversationID] = confirmed.filter {
+                    let visible = confirmed.filter {
                         loadedIDs.contains($0.id) || $0.senderID == currentUserID
+                    }
+                    if messagesByConversation[conversationID] != visible {
+                        messagesByConversation[conversationID] = visible
                     }
                     markConversationReadLocally(conversationID: conversationID,
                                                 currentUserID: currentUserID, markedAt: Date(), messageIDs: Set(unread))
@@ -613,11 +611,10 @@ final class MessagingStore: ObservableObject {
                 }
             }
 
-            // Force this refresh. A normal refresh may be throttled for
-            // 60 seconds, which previously left the inbox unread badge stuck
-            // after the thread had already been marked read on the backend.
+            // The message window is ready before global inbox and preference sync.
             guard ownsRequest(owner, generation: generation) else { return }
-            if !polling || changed || markedUnread {
+            onThreadReady?()
+            if changed || markedUnread {
                 await refresh(force: true)
             }
             guard ownsRequest(owner, generation: generation) else { return }
