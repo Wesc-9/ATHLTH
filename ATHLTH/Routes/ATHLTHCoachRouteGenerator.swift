@@ -364,7 +364,8 @@ enum ATHLTHCoachRouteGenerator {
         location: CLLocation,
         startRegion: MKCoordinateRegion? = nil,
         requireSameCity: Bool = false,
-        publicTrails: [PublicTrailRecord] = []
+        publicTrails: [PublicTrailRecord] = [],
+        deprioritizedTrailIDs: Set<UUID> = []
     ) async throws -> [ATHLTHCoachRouteSuggestion] {
         guard location.horizontalAccuracy >= 0,
               location.horizontalAccuracy <= 500,
@@ -374,9 +375,10 @@ enum ATHLTHCoachRouteGenerator {
         guard brief.validationMessage == nil else {
             throw GeneratorError.noDistanceMatch
         }
-        if brief.hikePreference != nil || brief.prefersNatureRoute || !brief.surroundings.isEmpty {
+        if brief.hikePreference != nil || brief.prefersNatureRoute || !brief.surroundings.isEmpty || !deprioritizedTrailIDs.isEmpty {
             let existing = try await existingHikes(brief: brief, location: location, region: startRegion,
-                                                   requireSameCity: requireSameCity, trails: publicTrails)
+                                                   requireSameCity: requireSameCity, trails: publicTrails,
+                                                   deprioritizedTrailIDs: deprioritizedTrailIDs)
             if !existing.isEmpty { return existing }
             // A remote nature start must be a documented route, not a city park
             // or an arbitrary walking direction with an unknown surface.
@@ -519,7 +521,7 @@ enum ATHLTHCoachRouteGenerator {
     /// Match route metadata conservatively; a name is not proof of trail conditions.
     private static func existingHikes(brief: ATHLTHCoachRouteBrief, location: CLLocation,
                                       region: MKCoordinateRegion?, requireSameCity: Bool,
-                                      trails: [PublicTrailRecord]) async throws -> [ATHLTHCoachRouteSuggestion] {
+                                      trails: [PublicTrailRecord], deprioritizedTrailIDs: Set<UUID>) async throws -> [ATHLTHCoachRouteSuggestion] {
         let preference = brief.hikePreference ?? .nature
         let shapes: [ATHLTHCoachRouteBrief.RouteShape] = brief.routeShape == .automatic
             ? [.oneWay, .outAndBack, .loop] : [brief.routeShape]
@@ -580,7 +582,7 @@ enum ATHLTHCoachRouteGenerator {
             matches.append(ATHLTHCoachRouteSuggestion(coordinates: coordinates, start: first,
                 distanceMeters: distance, predictedRunMinutes: time, distanceFromUserMeters: separation,
                 score: distancePenalty + timePenalty * 0.15 + separation / 100_000 +
-                    mappedPreferencePenalty(brief: brief, trail: trail),
+                    mappedPreferencePenalty(brief: brief, trail: trail) + (deprioritizedTrailIDs.contains(trail.id) ? 2 : 0),
                 variation: matches.count + 1, shape: shape, sourceTrail: trail))
         }
         matches.sort { $0.score < $1.score }
