@@ -3,6 +3,18 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
+    func testHomePremiumLayoutUsesSizeClassAndAccessibleFallback() {
+        XCTAssertEqual(ATHLTHHomePremiumLayout.metricColumns(regularWidth: false, accessibility: false), 2)
+        XCTAssertEqual(ATHLTHHomePremiumLayout.metricColumns(regularWidth: true, accessibility: false), 4)
+        XCTAssertEqual(ATHLTHHomePremiumLayout.metricColumns(regularWidth: true, accessibility: true), 1)
+        XCTAssertFalse(ATHLTHHomePremiumLayout.usesSideBySide(regularWidth: false, accessibility: false))
+        XCTAssertTrue(ATHLTHHomePremiumLayout.usesSideBySide(regularWidth: true, accessibility: false))
+        XCTAssertFalse(ATHLTHHomePremiumLayout.usesSideBySide(regularWidth: true, accessibility: true))
+        XCTAssertGreaterThan(ATHLTHHomePremiumLayout.agendaHeight(sideBySide: false, accessibility: true),
+                             ATHLTHHomePremiumLayout.agendaHeight(sideBySide: false, accessibility: false))
+    }
+
+
     @MainActor
     func testPremiumSurfaceRolesFitCompactAndAccessibleLayouts() {
         for role in ATHLTHPremiumSurfaceRole.allCases {

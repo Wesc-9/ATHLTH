@@ -411,8 +411,24 @@ private enum HomeHealthMetricRange:
     }
 }
 
+/// Shared Home layout rules are independent of device model: iPad split
+/// view follows its compact size class, not the hardware idiom.
+enum ATHLTHHomePremiumLayout {
+    static func usesSideBySide(regularWidth: Bool, accessibility: Bool) -> Bool {
+        regularWidth && !accessibility
+    }
+    static func metricColumns(regularWidth: Bool, accessibility: Bool) -> Int {
+        accessibility ? 1 : (regularWidth ? 4 : 2)
+    }
+    static func agendaHeight(sideBySide: Bool, accessibility: Bool) -> CGFloat {
+        accessibility ? 310 : (sideBySide ? 200 : 232)
+    }
+}
+
 struct HomeHealthMetricStrip: View {
     @EnvironmentObject private var health: HealthKitManager
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     #if ATHLTH_GARMIN_PERSONAL && DEBUG
     @EnvironmentObject private var garminSession: AppSessionStore
     @Environment(\.scenePhase) private var garminScenePhase
@@ -462,7 +478,10 @@ struct HomeHealthMetricStrip: View {
     var isActive = true
 
     var body: some View {
-        HStack(spacing: 8) {
+        let columns = ATHLTHHomePremiumLayout.metricColumns(
+            regularWidth: horizontalSizeClass == .regular,
+            accessibility: dynamicTypeSize.isAccessibilitySize)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
             metricLink(
                 .sleep,
                 value: sleepText
@@ -543,24 +562,13 @@ struct HomeHealthMetricStrip: View {
                     )
 
                     Text(kind.title)
-                        .font(
-                            .system(
-                                size:
-                                    kind ==
-                                        .respiratoryRate ||
-                                    kind ==
-                                        .load
-                                        ? 8.6
-                                        : 10,
-                                weight: .semibold
-                            )
-                        )
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(
                             ATHLTHTheme
                                 .primaryText
                         )
                         .lineLimit(1)
-                        .minimumScaleFactor(0.78)
+                        .minimumScaleFactor(0.9)
 
                     Spacer(
                         minLength: 0
@@ -584,26 +592,18 @@ struct HomeHealthMetricStrip: View {
                 }
 
                 Text(reading?.formattedValue ?? value)
-                    .font(
-                        .system(
-                            size: 17,
-                            weight: .bold,
-                            design: .rounded
-                        )
-                    )
+                    .font(.title2.weight(.semibold).monospacedDigit())
                     .foregroundStyle(
                         ATHLTHTheme
                             .primaryText
                     )
                     .lineLimit(1)
-                    .minimumScaleFactor(
-                        0.62
-                    )
+                    .minimumScaleFactor(0.8)
 
                 HStack(spacing: 4) {
                     if let reading {
                         Text(reading.sourceLabel)
-                            .font(.system(size: 8.5, weight: .semibold))
+                            .font(.caption2.weight(.semibold))
                             .lineLimit(1)
                     } else if let change =
                             changePercent(
@@ -627,37 +627,20 @@ struct HomeHealthMetricStrip: View {
                                 change
                             )
                         )
-                        .font(
-                            .system(
-                                size: 9,
-                                weight: .semibold
-                            )
-                        )
+                        .font(.caption2.weight(.semibold))
                     } else if let badge {
                         Text(badge)
-                            .font(
-                                .system(
-                                    size: 8.5,
-                                    weight:
-                                        .semibold
-                                )
-                            )
+                            .font(.caption2.weight(.semibold))
                             .lineLimit(1)
                     } else {
                         Text("7 dager")
-                            .font(
-                                .system(
-                                    size: 8.5,
-                                    weight:
-                                        .medium
-                                )
-                            )
+                            .font(.caption2.weight(.medium))
                     }
                 }
                 .foregroundStyle(
                     reading != nil ? ATHLTHTheme.mutedText : changeTint(for: kind)
                 )
-                .frame(height: 13)
+                .frame(minHeight: 16)
 
                 HomeMetricMiniBars(
                     values:
@@ -670,35 +653,12 @@ struct HomeHealthMetricStrip: View {
                 )
                 .frame(height: 24)
             }
-            .padding(
-                .horizontal,
-                9
-            )
-            .padding(
-                .vertical,
-                10
-            )
+            .padding(12)
             .frame(
                 maxWidth: .infinity,
                 alignment: .leading
             )
-            .background(
-                ATHLTHTrainDesign.paper,
-                in: RoundedRectangle(
-                    cornerRadius: 17,
-                    style: .continuous
-                )
-            )
-            .overlay {
-                RoundedRectangle(
-                    cornerRadius: 17,
-                    style: .continuous
-                )
-                .stroke(
-                    Color.primary.opacity(0.055),
-                    lineWidth: 0.7
-                )
-            }
+            .athlthPremiumSurface(.compact)
         }
         .buttonStyle(.plain)
     }
@@ -2017,25 +1977,8 @@ struct HomeWeeklyProgressStrip:
 
             compactWeekMetrics
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 13)
-        .background(
-            ATHLTHTrainDesign.paper,
-            in: RoundedRectangle(
-                cornerRadius: 22,
-                style: .continuous
-            )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 22,
-                style: .continuous
-            )
-            .stroke(
-                Color.primary.opacity(0.055),
-                lineWidth: 0.7
-            )
-        }
+        .padding(16)
+        .athlthPremiumSurface(.standard)
         .onAppear {
             _ = session.reconcileExpiredPlannedWorkouts(
                 healthWorkouts: workouts,
@@ -6012,7 +5955,7 @@ enum ATHLTHHomeQuickCaptureChoice: String {
 /// A small, local-only entry card; the Train tab owns all setup and capture.
 struct ATHLTHHomeQuickStartCard: View {
     typealias Category = ATHLTHTrainAllWorkoutCategoriesSheet.Category
-    static let compactHeight: CGFloat = 126
+    static let compactHeight: CGFloat = 156
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let accountID: UUID
@@ -6057,7 +6000,7 @@ struct ATHLTHHomeQuickStartCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 2) {
                 Text(ATHLTHLocalization.choose(english: "Train now", norwegian: "Tren nå"))
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.headline.weight(.semibold))
                     .foregroundStyle(ATHLTHTrainDesign.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
@@ -6101,14 +6044,9 @@ struct ATHLTHHomeQuickStartCard: View {
             }
             }
         }
-        .padding(10)
+        .padding(14)
         .frame(maxWidth: .infinity, minHeight: Self.compactHeight, alignment: .topLeading)
-        .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.8)
-                .allowsHitTesting(false)
-        }
+        .athlthPremiumSurface(.standard)
         .opacity(occupied ? 0.65 : 1)
         .onChange(of: watchConfigured, initial: true) { _, configured in
             if lastKnownWatchConfigured != configured { lastKnownWatchConfigured = configured }
@@ -6190,7 +6128,7 @@ struct ATHLTHHomeQuickStartCard: View {
 
             HStack(alignment: .center, spacing: 3) {
                 Text(title)
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHTrainDesign.ink)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     .minimumScaleFactor(0.85)
@@ -6203,16 +6141,9 @@ struct ATHLTHHomeQuickStartCard: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 5)
-        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-        .background(ATHLTHTrainDesign.canvas.opacity(0.55),
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.045), lineWidth: 0.7)
-                .allowsHitTesting(false)
-        }
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+        .background(ATHLTHTheme.cardWarm, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .contentShape(Rectangle())
     }
 }

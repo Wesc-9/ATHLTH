@@ -302,9 +302,11 @@ struct ATHLTHHomeDashboardHero: View {
     let isStarting: Bool
     let onStart: () -> Void
     let onOpenPlan: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var resolvedHeight: CGFloat {
-        workout == nil ? 218 : 248
+        guard workout != nil else { return 218 }
+        return dynamicTypeSize.isAccessibilitySize ? 360 : 268
     }
 
     var body: some View {
@@ -372,7 +374,7 @@ struct ATHLTHHomeDashboardHero: View {
             alignment: .leading,
             spacing: 6
         ) {
-            Text("NESTE ØKT")
+            Text(ATHLTHLocalization.choose(english: "NEXT WORKOUT", norwegian: "NESTE ØKT"))
                 .font(
                     .system(
                         size: 10.5,
@@ -397,8 +399,8 @@ struct ATHLTHHomeDashboardHero: View {
                     )
                 )
                 .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+                .minimumScaleFactor(0.85)
 
             HStack(spacing: 13) {
                 if let distance =
@@ -465,8 +467,8 @@ struct ATHLTHHomeDashboardHero: View {
 
                         Text(
                             isStarting
-                                ? "Starter…"
-                                : "Start økt"
+                                ? ATHLTHLocalization.choose(english: "Starting…", norwegian: "Starter…")
+                                : ATHLTHLocalization.choose(english: "Start workout", norwegian: "Start økt")
                         )
                         .font(
                             .system(
@@ -482,10 +484,10 @@ struct ATHLTHHomeDashboardHero: View {
                         .horizontal,
                         15
                     )
-                    .frame(height: 39)
+                    .frame(minHeight: 44)
                     .background(
-                        Color.white.opacity(0.97),
-                        in: Capsule()
+                        ATHLTHTheme.featuredActionFill,
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                     )
                 }
                 .buttonStyle(.plain)
@@ -506,7 +508,7 @@ struct ATHLTHHomeDashboardHero: View {
                             )
                         )
 
-                        Text("Plan")
+                        Text(ATHLTHLocalization.choose(english: "Plan", norwegian: "Plan"))
                             .font(
                                 .system(
                                     size: 11.5,
@@ -519,14 +521,14 @@ struct ATHLTHHomeDashboardHero: View {
                         .horizontal,
                         12
                     )
-                    .frame(height: 37)
+                    .frame(minHeight: 44)
                     .background(
                         Color.black
-                            .opacity(0.24),
-                        in: Capsule()
+                            .opacity(0.40),
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                     )
                     .overlay {
-                        Capsule()
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .stroke(
                                 Color.white
                                     .opacity(0.35),

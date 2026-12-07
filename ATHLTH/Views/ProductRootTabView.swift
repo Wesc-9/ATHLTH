@@ -1330,6 +1330,7 @@ struct ATHLTHHomeView: View {
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     @EnvironmentObject private var workoutMirroring: WorkoutMirroringStore
     @Environment(\.dynamicTypeSize) private var homeDynamicTypeSize
+    @Environment(\.horizontalSizeClass) private var homeHorizontalSizeClass
     @Environment(\.scenePhase) private var homeScenePhase
     @EnvironmentObject private var goalStore: GoalStore
     @EnvironmentObject private var strengthWorkout: StrengthWorkoutStore
@@ -1502,7 +1503,7 @@ struct ATHLTHHomeView: View {
 
                 }
             } content: {
-                LazyVStack(spacing: 12) {
+                LazyVStack(spacing: 16) {
                     HomeHealthMetricStrip(
                         snapshot:
                             homeRecoveryTrendSnapshot,
@@ -1543,7 +1544,10 @@ struct ATHLTHHomeView: View {
                         }
                     )
 
-                    // Reuse the same mutual-follow strip, with one compact row.
+                    homeQuickStartAndCalendar
+
+                    // Personal training and the agenda take priority over
+                    // social content. Keep the existing mutual-follow policy.
                     AnyView(HomeActiveFriendsStrip(
                         isActive: isActive,
                         showsFriendsOnlyHeading: true,
@@ -1551,8 +1555,6 @@ struct ATHLTHHomeView: View {
                     ))
 
                     homeSocialStatusStrip
-
-                    homeQuickStartAndCalendar
 
                     HomePersonalRecentActivitySection()
                 }
@@ -2612,9 +2614,11 @@ struct ATHLTHHomeView: View {
     }
 
     private var homeQuickStartAndCalendar: some View {
-        let layout = homeDynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 10))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        let layout = ATHLTHHomePremiumLayout.usesSideBySide(
+            regularWidth: homeHorizontalSizeClass == .regular,
+            accessibility: homeDynamicTypeSize.isAccessibilitySize)
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+            : AnyLayout(VStackLayout(spacing: 14))
         return layout {
             ATHLTHHomeQuickStartCard(
                 accountID: session.profile.userID,
@@ -2666,28 +2670,27 @@ struct ATHLTHHomeView: View {
         let entries = homeAgendaEntries
         let dailyCounts = Dictionary(grouping: entries, by: \.day).mapValues(\.count)
         let accessible = homeDynamicTypeSize.isAccessibilitySize
-        let height: CGFloat = homeDynamicTypeSize.isAccessibilitySize ? 175 : ATHLTHHomeQuickStartCard.compactHeight
-        return VStack(alignment: .leading, spacing: 3) {
+        let sideBySide = ATHLTHHomePremiumLayout.usesSideBySide(
+            regularWidth: homeHorizontalSizeClass == .regular, accessibility: accessible)
+        let height = ATHLTHHomePremiumLayout.agendaHeight(sideBySide: sideBySide, accessibility: accessible)
+        return VStack(alignment: .leading, spacing: 8) {
             Button {
                 showingHomeTodayCalendarAll = true
             } label: {
                 HStack {
                     Text(ATHLTHLocalization.choose(english: "Calendar", norwegian: "Kalender"))
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.headline.weight(.semibold))
                         .foregroundStyle(ATHLTHTrainDesign.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.80)
-                    Spacer(minLength: 2)
+                        .lineLimit(accessible ? 2 : 1)
+                    Spacer(minLength: 6)
                     Text(ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"))
-                        .lineLimit(1)
-                        .fixedSize()
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(ATHLTHTheme.accentDeep)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(ATHLTHTheme.accentDeep)
                 }
-                .frame(minHeight: accessible ? 44 : 32)
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2706,7 +2709,7 @@ struct ATHLTHHomeView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
+                    LazyVStack(alignment: .leading, spacing: 6) {
                         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                             if index == 0 || entries[index - 1].day != entry.day {
                                 HStack(spacing: 3) {
@@ -2720,7 +2723,7 @@ struct ATHLTHHomeView: View {
                                                 english: "\(count) activities", norwegian: "\(count) aktiviteter"))
                                     }
                                 }
-                                .font(.system(size: 9, weight: .medium))
+                                .font(.caption.weight(.medium))
                                 .foregroundStyle(ATHLTHTrainDesign.secondary)
                                 .accessibilityElement(children: .combine)
                                 .accessibilityAddTraits(.isHeader)
@@ -2735,16 +2738,9 @@ struct ATHLTHHomeView: View {
                 .scrollBounceBehavior(.basedOnSize)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(14)
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
-        .background(ATHLTHTrainDesign.paper,
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.8)
-                .allowsHitTesting(false)
-        }
+        .athlthPremiumSurface(.standard)
     }
 
     @ViewBuilder
@@ -2906,39 +2902,39 @@ struct ATHLTHHomeView: View {
         tentative: Bool = false
     ) -> some View {
         let accessible = homeDynamicTypeSize.isAccessibilitySize
-        return HStack(alignment: .center, spacing: 5) {
+        return HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text((endTime ?? time)?.formatted(date: .omitted, time: .shortened) ?? "—")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .font(.subheadline.monospacedDigit().weight(.medium))
             }
             .monospacedDigit()
             .foregroundStyle(ATHLTHTrainDesign.secondary)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
-            .frame(width: 39, alignment: .leading)
+            .frame(minWidth: 45, alignment: .leading)
             .accessibilityElement(children: .combine)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(cancelled ? ATHLTHTrainDesign.secondary : ATHLTHTrainDesign.ink)
                     .strikethrough(cancelled)
                     .italic(tentative)
-                    .lineLimit(accessible ? 2 : 1)
+                    .lineLimit(accessible ? nil : 2)
                     .multilineTextAlignment(.leading)
                     .accessibilityLabel(title)
 
                 if cancelled {
                     Text(ATHLTHLocalization.choose(english: "Cancelled", norwegian: "Avlyst"))
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.red)
                 } else if endTime != nil {
                     Text(ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført"))
-                        .font(.system(size: 9))
+                        .font(.caption)
                         .foregroundStyle(ATHLTHTrainDesign.secondary)
                 } else if tentative {
                     Text(ATHLTHLocalization.choose(english: "Awaiting acceptance", norwegian: "Venter på aksept"))
-                        .font(.system(size: 9).italic())
+                        .font(.caption.italic())
                         .foregroundStyle(ATHLTHTrainDesign.secondary)
                         .lineLimit(1)
                 } else if isTrainTogether {
@@ -2947,17 +2943,21 @@ struct ATHLTHHomeView: View {
                         + (trainingPartner.map { " · \($0)" } ?? ""),
                         systemImage: "person.2.fill"
                     )
-                    .font(.system(size: 9))
+                    .font(.caption)
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
                     .lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
+            Image(systemName: icon)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(cancelled ? ATHLTHTrainDesign.secondary : ATHLTHTheme.planGoldInk)
+                .accessibilityHidden(true)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, accessible ? 5 : 2)
-        .frame(maxWidth: .infinity, minHeight: accessible ? 44 : 27, alignment: .leading)
-        .background(ATHLTHTrainDesign.canvas.opacity(0.55), in: RoundedRectangle(cornerRadius: 11))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .background(ATHLTHTheme.canvasTop, in: RoundedRectangle(cornerRadius: 11))
     }
 
     // Both surfaces use the complete agenda. The compact card scrolls in place.
