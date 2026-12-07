@@ -197,6 +197,7 @@ on:
       - Tests/ATHLTHWorkoutDurationEstimatorTests.swift
       - Tests/ATHLTHWorkoutTimelineOverviewTests.swift
       - Tests/ATHLTHTrainDesignLayoutTests.swift
+      - Tests/ATHLTHWatchExerciseArtworkTests.swift
       - Tests/ATHLTHTrainTodayLayoutTests.swift
       - Tests/ATHLTHTrainPlanStudioIntegrationTests.swift
       # Audio Coach must be exercised on both iPhone Simulator and watchOS
@@ -423,6 +424,7 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHPlanCreationDraftTests \
             -only-testing:ATHLTHTests/TrainingPlanCatalogSchedulingTests \
             -only-testing:ATHLTHTests/ATHLTHTrainDesignLayoutTests \
+            -only-testing:ATHLTHTests/ATHLTHWatchExerciseArtworkTests \
             -only-testing:ATHLTHTests/ATHLTHTrainTodayLayoutTests \
             -only-testing:ATHLTHTests/ATHLTHTrainPlanStudioIntegrationTests \
             -only-testing:ATHLTHTests/ATHLTHWorkoutDurationEstimatorTests \
