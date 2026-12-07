@@ -3190,7 +3190,9 @@ struct RecoveryCoachView: View {
         guard session.signedIn, conversationOwnerID == session.profile.userID,
               aiConsentApproved, let index = messages.firstIndex(where: { $0.id == messageID }),
               messages[index].planIntake?.submitted == false else { return }
-        guard let draft = ATHLTHCoachChatPlanFactory.makeDraft(intake, library: exerciseLibrary.selectableExercises) else {
+        guard let draft = ATHLTHCoachChatPlanFactory.makeDraft(intake, library: exerciseLibrary.selectableExercises,
+            favoriteExerciseIDs: coachFavorites.coachExerciseIDs(for: session.profile.userID),
+            excludedExerciseIDs: ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID)) else {
             errorMessage = recoveryAIText("Check the plan choices. No plan was created.", "Kontroller planvalgene. Ingen plan ble opprettet.")
             return
         }
@@ -3221,7 +3223,8 @@ struct RecoveryCoachView: View {
         let evidence = historyAllowed ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: health.workouts) : [:]
         let drafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: exerciseLibrary.selectableExercises,
             history: historyAllowed ? strengthWorkout.workoutHistory : [], aerobicEvidence: evidence,
-            favoriteExerciseIDs: coachFavorites.coachExerciseIDs(for: session.profile.userID))
+            favoriteExerciseIDs: coachFavorites.coachExerciseIDs(for: session.profile.userID),
+            excludedExerciseIDs: ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID))
         guard drafts.count == intake.alternatives else {
             errorMessage = recoveryAIText("Not enough distinct suitable library workouts. Change the choices and try again.",
                 "Fant ikke nok forskjellige økter med passende bibliotekøvelser. Juster valgene og prøv igjen.")

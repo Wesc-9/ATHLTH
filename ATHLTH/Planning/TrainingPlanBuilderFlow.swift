@@ -5256,6 +5256,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     aerobicEvidence: aerobicEvidence,
                     bikeEquipmentConfirmed: coachBikeEquipmentConfirmed,
                     favoriteExerciseIDs: coachFavorites.coachExerciseIDs(for: session.profile.userID),
+                    excludedExerciseIDs: ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID),
                     strengthHistory: historyAllowed ? coachStrengthStore.workoutHistory : [])
             }
             guard !completedPlanCreation, (step == .week || step == .review),

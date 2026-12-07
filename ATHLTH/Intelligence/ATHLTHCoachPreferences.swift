@@ -11,6 +11,39 @@ struct ATHLTHCoachPreferences: Codable, Equatable {
     var weeks: Int?
     var sessionsPerWeek: Int?
     var minutes: Int?
+    // Optional fields preserve older profiles. Only explicit athlete choices.
+    var excludedExerciseIDs: Set<UUID>? = nil
+    var workoutMethod: ATHLTHCoachChatWorkoutIntake.Method? = nil
+    var strengthGoal: String? = nil
+    var enduranceGoal: String? = nil
+
+    static func canonicalExerciseID(_ id: UUID) -> UUID {
+        ATHLTHExerciseReferenceResolver.canonicalReviewedID(id)
+    }
+
+    var excludedIDs: Set<UUID> {
+        Set((excludedExerciseIDs ?? []).map { Self.canonicalExerciseID($0) })
+    }
+
+    mutating func setExcluded(_ excluded: Bool, id: UUID) {
+        var ids = excludedIDs
+        let canonical = Self.canonicalExerciseID(id)
+        if excluded { ids.insert(canonical) } else { ids.remove(canonical) }
+        excludedExerciseIDs = ids.isEmpty ? nil : ids
+    }
+
+    static func excludedIDs(for userID: UUID) -> Set<UUID> {
+        ATHLTHTrainingProfile.load(userID: userID).coachPreferences?.excludedIDs ?? []
+    }
+
+    static func setExcluded(_ excluded: Bool, id: UUID, userID: UUID) {
+        var profile = ATHLTHTrainingProfile.load(userID: userID)
+        var preferences = profile.coachPreferences ?? Self()
+        preferences.setExcluded(excluded, id: id)
+        profile.coachPreferences = preferences
+        profile.updatedAt = Date()
+        profile.save(userID: userID)
+    }
 
     mutating func remember(_ intake: ATHLTHCoachChatPlanIntake) {
         planGoal = intake.goal
@@ -26,6 +59,9 @@ struct ATHLTHCoachPreferences: Codable, Equatable {
         place = intake.place
         experience = intake.experience
         minutes = intake.minutes
+        workoutMethod = intake.method
+        strengthGoal = intake.strengthGoal
+        enduranceGoal = intake.enduranceGoal
     }
 
     var description: String {

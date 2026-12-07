@@ -277,8 +277,11 @@ struct StrengthAIExercisePlannerView: View {
     }
 
     private var candidateEntries: [ExerciseLibraryEntry] {
+        let blocked = ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID)
         let eligible = StrengthAIExerciseSelectionPolicy.available(
-            from: exerciseLibrary.selectableExercises,
+            from: exerciseLibrary.selectableExercises.filter {
+                !blocked.contains(ATHLTHCoachPreferences.canonicalExerciseID($0.id))
+            },
             excluding: existingIDs,
             source: sourceFilter,
             focuses: Array(focusBodyParts),

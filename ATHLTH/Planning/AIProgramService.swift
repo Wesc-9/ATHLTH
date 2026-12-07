@@ -1869,6 +1869,7 @@ final class AIProgramService {
         singleWorkoutIndoors: Bool? = nil,
         outdoorSharePercent: Int? = nil,
         favoriteExerciseIDs: Set<UUID> = [],
+        excludedExerciseIDs: Set<UUID> = [],
         strengthHistory: [StrengthWorkoutLog] = []
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
@@ -1876,7 +1877,10 @@ final class AIProgramService {
               !library.isEmpty else { throw AIProgramError.invalidRequest }
         let allowedDays = Set(request.preferredDays.filter { (1...7).contains($0) })
         guard !allowedDays.isEmpty else { throw AIProgramError.invalidRequest }
-        let availableIDs = Set(library.map(\.id))
+        let excludedIDs = Set(excludedExerciseIDs.map { ATHLTHCoachPreferences.canonicalExerciseID($0) })
+        let availableIDs = Set(library.filter {
+            !excludedIDs.contains(ATHLTHCoachPreferences.canonicalExerciseID($0.id))
+        }.map(\.id))
         let excluded = Set((request.excludedMovements ?? []).map(ATHLTHExerciseReferenceResolver.key))
         let unavailable = Set((request.unavailableEquipment ?? []).map(ATHLTHExerciseReferenceResolver.key))
         let bodyweight = Set(["bodyweight", "body weight", "none", "no equipment", "kroppsvekt"].map(ATHLTHExerciseReferenceResolver.key))
@@ -2186,7 +2190,8 @@ final class AIProgramService {
         // keep exact library IDs, and use conservative editable prescriptions.
         if (distributed.isEmpty ? (isStrength || isMixed) : distributed[.strength] != nil || distributed[.circuit] != nil) {
             let eligible = library.filter { entry in
-                guard entry.exercise.snapshot.defaultStrengthTargetKind == .reps else { return false }
+                guard availableIDs.contains(entry.id),
+                      entry.exercise.snapshot.defaultStrengthTargetKind == .reps else { return false }
                 let gear = Set(entry.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key))
                 let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
                 guard !excluded.contains(where: { !$0.isEmpty && name.contains($0) }),

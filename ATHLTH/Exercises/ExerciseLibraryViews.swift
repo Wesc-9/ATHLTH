@@ -2372,6 +2372,7 @@ struct ExerciseDetailView: View {
 
     @State private var showingDelete = false
     @State private var showingEdit = false
+    @State private var excludedFromCoach = false
     @State private var exerciseHistory: [StrengthWorkoutLog] = []
     @State private var preparedShare: MessageShareDraft?
     @StateObject private var marketplace = ATHLTHExerciseMarketplaceStore()
@@ -2795,6 +2796,25 @@ struct ExerciseDetailView: View {
                     ))
                 }
             }
+            if session.signedIn {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button {
+                            let value = !excludedFromCoach
+                            ATHLTHCoachPreferences.setExcluded(value, id: currentEntry.id, userID: session.profile.userID)
+                            excludedFromCoach = value
+                        } label: {
+                            Label(excludedFromCoach
+                                  ? ATHLTHLocalization.choose(english: "Allow Coach suggestions", norwegian: "Tillat forslag fra Coach")
+                                  : ATHLTHLocalization.choose(english: "Never suggest in Coach", norwegian: "Ikke foreslå i Coach"),
+                                  systemImage: excludedFromCoach ? "checkmark.circle" : "minus.circle")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Coach preferences", norwegian: "Coach-preferanser"))
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 LibraryFavoriteButton(
                     kind: .exercise,
@@ -2808,8 +2828,14 @@ struct ExerciseDetailView: View {
                 )
             }
         }
-        .onAppear(perform: refreshExerciseHistory)
+        .onAppear {
+            refreshExerciseHistory()
+            excludedFromCoach = ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID)
+                .contains(ATHLTHCoachPreferences.canonicalExerciseID(currentEntry.id))
+        }
         .task(id: session.profile.userID) {
+            excludedFromCoach = session.signedIn && ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID)
+                .contains(ATHLTHCoachPreferences.canonicalExerciseID(currentEntry.id))
             await favorites.refresh()
         }
         .task(id: currentEntry.id) {

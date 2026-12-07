@@ -154,7 +154,10 @@ struct ATHLTHCoachChatPlanDraft: Codable, Hashable, Identifiable {
 /// Build with existing curated executable workouts, never model-invented
 /// exercise identifiers. No plan is saved until the existing store accepts it.
 enum ATHLTHCoachChatPlanFactory {
-    static func makeDraft(_ intake: ATHLTHCoachChatPlanIntake, calendar: Calendar = .current, library: [ExerciseLibraryEntry]? = nil) -> ATHLTHCoachChatPlanDraft? {
+    static func makeDraft(_ intake: ATHLTHCoachChatPlanIntake, calendar: Calendar = .current,
+                          library: [ExerciseLibraryEntry]? = nil,
+                          favoriteExerciseIDs: Set<UUID> = [],
+                          excludedExerciseIDs: Set<UUID> = []) -> ATHLTHCoachChatPlanDraft? {
         guard intake.isValid else { return nil }
         let slug: String
         switch intake.goal {
@@ -168,7 +171,10 @@ enum ATHLTHCoachChatPlanFactory {
               let homeEntry = ATHLTHCuratedTrainingPlans.entries.first(where: { $0.slug == "home-bodyweight-8w" }) else { return nil }
         let weekdays = intake.sessionsPerWeek == 2 ? [1, 4] : intake.sessionsPerWeek == 3 ? [1, 3, 5] : [1, 3, 5, 7]
         let allowedIDs = library.map { Set($0.map(\.id)) }
-        let custom = library?.filter { $0.source == .custom } ?? []
+        let blocked = Set(excludedExerciseIDs.map { ATHLTHCoachPreferences.canonicalExerciseID($0) })
+        let eligibleLibrary = library?.filter { !blocked.contains(ATHLTHCoachPreferences.canonicalExerciseID($0.id)) }
+        let custom = eligibleLibrary?.filter { $0.source == .custom } ?? []
+        let favorites = eligibleLibrary?.filter { favoriteExerciseIDs.contains($0.id) } ?? []
         let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
         let norwegian = ["Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag", "Lørdag", "Søndag"]
         var weeks: [AIProgramDraftWeek] = []
@@ -198,8 +204,9 @@ enum ATHLTHCoachChatPlanFactory {
                     let source = blueprint == .home ? homeEntry : entry
                     var workout = ATHLTHCatalogPlanSessionFactory.session(entry: source, blueprint: blueprint, week: week)
                     if workout.kind == .strength && !intake.activeMuscleFocus.isEmpty {
-                        guard let library, let focused = focusedStrengthSession(
-                            intake, library: library, bodyweight: outside, variation: (week - 1) * intake.sessionsPerWeek + slot
+                        guard let eligibleLibrary, let focused = focusedStrengthSession(
+                            intake, library: eligibleLibrary, bodyweight: outside, variation: (week - 1) * intake.sessionsPerWeek + slot,
+                            favoriteExerciseIDs: favoriteExerciseIDs
                         ) else { return nil }
                         workout = focused
                     }
@@ -237,12 +244,23 @@ enum ATHLTHCoachChatPlanFactory {
                                       blocks[index].targetWeightKilograms == nil else { continue }
                                 let muscleKeys = Set(snapshot.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))
                                 let equipmentKeys = Set(snapshot.equipment.map(ATHLTHExerciseReferenceResolver.key))
-                                guard let own = custom.first(where: {
+                                let originalID = blocks[index].exerciseID
+                                let mustReplace = originalID.map { blocked.contains(ATHLTHCoachPreferences.canonicalExerciseID($0)) } ?? false
+                                if !mustReplace, originalID.map(favoriteExerciseIDs.contains) == true { continue }
+                                let original = library.first { $0.id == originalID }
+                                let pool = mustReplace ? (eligibleLibrary ?? []) : (favorites + custom)
+                                guard let own = pool.first(where: {
                                     !used.contains($0.id) &&
+                                    (mustReplace || $0.source == .custom ||
+                                     (original.flatMap { ATHLTHUniversalCoachPolicy.strengthProfile($0)?.family } != nil &&
+                                      original.flatMap { ATHLTHUniversalCoachPolicy.strengthProfile($0)?.family } == ATHLTHUniversalCoachPolicy.strengthProfile($0)?.family)) &&
                                     $0.exercise.snapshot.defaultStrengthTargetKind == .reps &&
                                     Set($0.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key)) == muscleKeys &&
                                     Set($0.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key)) == equipmentKeys
-                                }) else { continue }
+                                }) else {
+                                    if mustReplace { return nil }
+                                    continue
+                                }
                                 used.insert(own.id)
                                 blocks[index].exerciseID = own.id
                                 blocks[index].exerciseSlug = own.sourceIdentifier
@@ -250,11 +268,14 @@ enum ATHLTHCoachChatPlanFactory {
                                 blocks[index].title = own.canonicalName
                                 blocks[index].notes = nil
                                 blocks[index].loadNote = nil
-                                break // at most one compatible substitution per workout
+                                if !mustReplace && blocked.isEmpty { break } // preserve curated plan identity
                             }
                             workout.workoutBlocks = blocks
                         }
-                        guard ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, ids: allowedIDs) else { return nil }
+                        guard ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, ids: allowedIDs),
+                              workout.resolvedWorkoutBlocks.compactMap(\.exerciseID).allSatisfy({
+                                  !blocked.contains(ATHLTHCoachPreferences.canonicalExerciseID($0))
+                              }) else { return nil }
                     }
                     workouts = [AIProgramDraftSession(title: workout.title, kind: workout.kind.rawValue,
                         durationMinutes: workout.durationMinutes, targetDistanceKilometers: workout.targetDistanceKilometers,
@@ -279,7 +300,7 @@ enum ATHLTHCoachChatPlanFactory {
 
     private static func focusedStrengthSession(
         _ intake: ATHLTHCoachChatPlanIntake, library: [ExerciseLibraryEntry],
-        bodyweight: Bool, variation: Int
+        bodyweight: Bool, variation: Int, favoriteExerciseIDs: Set<UUID>
     ) -> PlannedSession? {
         let groups = intake.activeMuscleFocus
         guard !groups.isEmpty else { return nil }
@@ -292,7 +313,11 @@ enum ATHLTHCoachChatPlanFactory {
                       }) else { return false }
             }
             return groups.contains { $0.matches(entry) }
-        }.sorted { $0.id.uuidString < $1.id.uuidString }
+        }.sorted { lhs, rhs in
+            let l = ATHLTHUniversalCoachPolicy.favoriteBonus(id: lhs.id, favorites: favoriteExerciseIDs)
+            let r = ATHLTHUniversalCoachPolicy.favoriteBonus(id: rhs.id, favorites: favoriteExerciseIDs)
+            return l == r ? lhs.id.uuidString < rhs.id.uuidString : l > r
+        }
         // Every selected group must be supported by actual library metadata.
         // Never silently replace a requested group with an unrelated exercise.
         var picked: [ExerciseLibraryEntry] = []
@@ -303,7 +328,9 @@ enum ATHLTHCoachChatPlanFactory {
             if picked.contains(where: { group.matches($0) }) { continue }
             let available = matches.filter { !used.contains($0.id) }
             guard !available.isEmpty else { return nil }
-            let entry = available[variation % available.count]
+            let preferred = available.filter { favoriteExerciseIDs.contains($0.id) }
+            let pool = !preferred.isEmpty && variation % 3 != 2 ? preferred : available
+            let entry = pool[variation % pool.count]
             picked.append(entry)
             used.insert(entry.id)
         }

@@ -80,6 +80,9 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         var intake = Self()
         intake.forTogether = isTogetherRequest(source) ? true : nil
         intake.focus = preferences?.workoutFocus ?? intake.focus
+        intake.method = preferences?.workoutMethod
+        intake.strengthGoal = preferences?.strengthGoal
+        intake.enduranceGoal = preferences?.enduranceGoal
         if let minutes = preferences?.minutes, (15...60).contains(minutes) { intake.minutes = minutes }
         let plan = ATHLTHCoachChatPlanIntake.prefilled(from: source, preferences: preferences)
         intake.place = plan.place == .seasonal ? .gym : plan.place
@@ -160,7 +163,8 @@ enum ATHLTHCoachChatWorkoutFactory {
 
     static func makeDrafts(_ intake: ATHLTHCoachChatWorkoutIntake, library: [ExerciseLibraryEntry], history: [StrengthWorkoutLog] = [],
                            aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:],
-                           favoriteExerciseIDs: Set<UUID> = []) -> [ATHLTHCoachChatWorkoutDraft] {
+                           favoriteExerciseIDs: Set<UUID> = [],
+                           excludedExerciseIDs: Set<UUID> = []) -> [ATHLTHCoachChatWorkoutDraft] {
         guard (1...3).contains(intake.alternatives), (15...60).contains(intake.minutes),
               intake.date >= Calendar.current.startOfDay(for: Date()) else { return [] }
         // A shared recipe may be accepted by an athlete whose experience,
@@ -170,7 +174,11 @@ enum ATHLTHCoachChatWorkoutFactory {
         let history = shared ? [] : history
         let favoriteExerciseIDs = shared ? Set<UUID>() : favoriteExerciseIDs
         let aerobicEvidence = shared ? [:] : aerobicEvidence
-        let library = shared ? library.filter { $0.exercise.origin == .publicCatalog } : library
+        let blocked = Set(excludedExerciseIDs.map { ATHLTHCoachPreferences.canonicalExerciseID($0) })
+        let library = library.filter {
+            (!shared || $0.exercise.origin == .publicCatalog) &&
+            !blocked.contains(ATHLTHCoachPreferences.canonicalExerciseID($0.id))
+        }
         if intake.focus == .running || intake.focus == .walking {
             // A free timed cardio workout needs no invented exercise record.
             guard intake.alternatives == 1 else { return [] }
