@@ -55,7 +55,10 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(workoutText("Workout setup", "Sett opp økt"), systemImage: "dumbbell").font(.headline)
+            Label(workoutText("Workout setup", "Sett opp økt"), systemImage: "dumbbell")
+                .font(ATHLTHTrainDesign.cardTitle)
+                .foregroundStyle(ATHLTHTheme.primaryText)
+                .accessibilityAddTraits(.isHeader)
             Picker(workoutText("Focus", "Fokus"), selection: binding(\.focus)) {
                 ForEach(ATHLTHCoachChatWorkoutIntake.Focus.allCases, id: \.self) { Text($0.title).tag($0) }
             }
@@ -91,9 +94,11 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
             Text(workoutText("Only available library exercises. Nothing is scheduled yet.", "Kun tilgjengelige bibliotekøvelser. Ingenting planlegges ennå."))
                 .font(.caption).foregroundStyle(.secondary)
             Button { onGenerate(intake) } label: {
-                Text(workoutText("Submit", "Send inn skjema")).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity)
-            }.buttonStyle(.borderedProminent).tint(ATHLTHTrainDesign.bronze)
-        }.padding(14).background(.white, in: RoundedRectangle(cornerRadius: 18))
+                Label(workoutText("Create workout", "Lag øktforslag"), systemImage: "sparkles")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }.buttonStyle(.borderedProminent).tint(ATHLTHTheme.primaryAction)
+        }.padding(15).athlthPremiumSurface(radius: 18)
     }
 }
 
@@ -108,13 +113,15 @@ struct ATHLTHCoachChatWorkoutCard: View {
                 Text(draft.used ? workoutText("SCHEDULED", "PLANLAGT") : workoutText("WORKOUT DRAFT", "ØKTFORSLAG"))
                     .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 Text(draft.workout.title).font(.headline)
-                Text("\(draft.workout.durationMinutes ?? 0) min · " + draft.date.formatted(date: .abbreviated, time: .omitted))
+                Text([draft.workout.durationMinutes.map { "\($0) min" },
+                      draft.date.formatted(date: .abbreviated, time: .omitted)]
+                    .compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
                 Text(workoutText("Open workout", "Åpne økt")).font(.subheadline).foregroundStyle(ATHLTHTrainDesign.bronze)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").foregroundStyle(ATHLTHTrainDesign.bronze)
-        }.padding(14).background(.white, in: RoundedRectangle(cornerRadius: 18))
+        }.padding(15).athlthPremiumSurface(radius: 18)
     }
 }
 
@@ -135,7 +142,9 @@ struct ATHLTHCoachChatWorkoutPreview: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(draft.workout.title).font(.system(.largeTitle, design: .serif))
-                    Text("\(draft.workout.durationMinutes ?? 0) min").foregroundStyle(.secondary)
+                    if let minutes = draft.workout.durationMinutes {
+                        Text("\(minutes) min").font(.subheadline.monospacedDigit()).foregroundStyle(ATHLTHTheme.secondaryText)
+                    }
                     ATHLTHCoachWorkoutRationale(blocks: draft.workout.resolvedWorkoutBlocks, kind: draft.workout.kind)
                     ForEach(Array(draft.workout.resolvedWorkoutBlocks.enumerated()), id: \.offset) { item in
                         VStack(alignment: .leading, spacing: 4) {
@@ -156,7 +165,7 @@ struct ATHLTHCoachChatWorkoutPreview: View {
                                 Text(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)).font(.subheadline).foregroundStyle(.secondary)
                             }
                         }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                            .athlthPremiumSurface(.compact, radius: 14)
                     }
                     DatePicker(workoutText("Date and time", "Dato og klokkeslett"), selection: $date)
                     if let error { Text(error).foregroundStyle(.red).font(.caption) }
@@ -178,8 +187,8 @@ struct ATHLTHCoachChatWorkoutPreview: View {
                     }
                     Button { apply() } label: {
                         Text(draft.used ? workoutText("Already scheduled", "Allerede planlagt") : workoutText("Schedule workout", "Planlegg økten"))
-                            .font(.headline).frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent).tint(ATHLTHTrainDesign.bronze)
+                            .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                    }.buttonStyle(.borderedProminent).tint(ATHLTHTheme.primaryAction)
                         .disabled(draft.used || saving)
                 }.padding(20).frame(maxWidth: 700).frame(maxWidth: .infinity)
             }.background(ATHLTHTrainDesign.canvas)

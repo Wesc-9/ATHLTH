@@ -8,9 +8,12 @@ struct ATHLTHAdvancedPlanGroupSummaryRow: View {
     let onEditStep: (UUID) -> Void
 
     @State private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
 
-    private let gold = ATHLTHTrainDesign.bronze
-    private let ink = ATHLTHTrainDesign.ink
+    private var gold: Color { ATHLTHTrainDesign.bronze }
+    private var ink: Color { ATHLTHTrainDesign.ink }
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -38,9 +41,10 @@ struct ATHLTHAdvancedPlanGroupSummaryRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let _ = appearanceTheme
+        VStack(alignment: .leading, spacing: 10) {
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                     expanded.toggle()
                 }
             } label: {
@@ -69,6 +73,7 @@ struct ATHLTHAdvancedPlanGroupSummaryRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(kind.title + ", " + subtitle)
+            .accessibilityValue(expanded ? tr("Expanded", "Utvidet") : tr("Collapsed", "Lukket"))
             .accessibilityHint(tr(
                 "Show or hide individual workout steps.",
                 "Vis eller skjul de enkelte deløktene."
@@ -84,35 +89,41 @@ struct ATHLTHAdvancedPlanGroupSummaryRow: View {
                                   ? "pause.fill" : block.kind.systemImage)
                                 .foregroundStyle(gold)
                                 .frame(width: 22)
-                            Text(block.title)
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(ink)
-                                .lineLimit(2)
-                            Spacer(minLength: 0)
-                            Text(block.targetText ?? "")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                            let layout = dynamicTypeSize.isAccessibilitySize
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                            layout {
+                                Text(block.isActiveRecovery ? tr("Active recovery", "Aktiv pause") :
+                                     block.isRestOrActiveRecovery ? tr("Recovery", "Pause") : block.title)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(ink)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                if let target = block.targetText, !target.isEmpty {
+                                    Text(target)
+                                        .font(.caption)
+                                        .monospacedDigit()
+                                        .foregroundStyle(ATHLTHTheme.secondaryText)
+                                }
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             Image(systemName: "chevron.right")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .accessibilityHidden(true)
                         }
                         .padding(.horizontal, 9)
-                        .frame(minHeight: 39)
-                        .background(.white.opacity(0.75),
-                                    in: RoundedRectangle(cornerRadius: 9))
+                        .padding(.vertical, 6)
+                        .frame(minHeight: 44)
+                        .background(block.isRestOrActiveRecovery ? ATHLTHTheme.surfaceStone : ATHLTHTheme.card,
+                                    in: RoundedRectangle(cornerRadius: 10))
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
         .padding(10)
-        .background(ATHLTHTrainDesign.canvas.opacity(0.8),
-                    in: RoundedRectangle(cornerRadius: 13))
-        .overlay {
-            RoundedRectangle(cornerRadius: 13)
-                .strokeBorder(gold.opacity(0.25), lineWidth: 0.8)
-        }
+        .athlthPremiumSurface(.compact, radius: 16)
     }
 }

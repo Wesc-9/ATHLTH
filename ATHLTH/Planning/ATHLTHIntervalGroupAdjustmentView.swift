@@ -134,8 +134,9 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                             .tracking(1.5)
                             .foregroundStyle(bronze)
                         Text(tr("Edit the complete interval", "Juster hele intervallen"))
-                            .font(.title2.weight(.semibold))
+                            .font(ATHLTHTrainDesign.sectionHeading)
                             .foregroundStyle(ink)
+                            .accessibilityAddTraits(.isHeader)
                         Text(tr(
                             "Set the number of efforts and the recovery after the final effort. Expand a section to apply new shared targets.",
                             "Velg antall drag og pause etter siste drag. Åpne en del for å endre varighet, fart og andre mål for alle drag eller pauser."
@@ -445,12 +446,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         VStack(alignment: .leading, spacing: 13, content: content)
             .padding(15)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface),
-                        in: RoundedRectangle(cornerRadius: 18))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18)
-                    .strokeBorder((advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline), lineWidth: 0.7)
-            }
+            .athlthPremiumSurface(radius: 18)
     }
 }
 
@@ -522,7 +518,7 @@ struct ATHLTHIntervalStepTable: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, rest ? 4 : 9)
                     .frame(minHeight: rest ? 44 : 60)
-                    .background(ATHLTHPlanDesign.selectedSurface.opacity(rest ? 0.28 : 0.6),
+                    .background(rest ? ATHLTHTheme.cardWarm : ATHLTHTheme.card,
                                 in: RoundedRectangle(cornerRadius: 11))
                     .contentShape(Rectangle())
                 }

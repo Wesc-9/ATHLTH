@@ -9,6 +9,8 @@ struct ATHLTHCoachNumberInput: View {
     let range: ClosedRange<Int>
     let step: Int
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var fieldWidth: CGFloat = 58
     @State private var editingText = ""
     @FocusState private var editing: Bool
 
@@ -52,7 +54,10 @@ struct ATHLTHCoachNumberInput: View {
                 .fill(ATHLTHPlanDesign.outline)
                 .frame(width: 0.5, height: 24)
 
-            HStack(spacing: 4) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .center, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 4))
+            layout {
                 TextField(
                     ATHLTHLocalization.choose(english: "Choose", norwegian: "Velg"),
                     text: inputText
@@ -60,7 +65,7 @@ struct ATHLTHCoachNumberInput: View {
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.trailing)
                 .font(.subheadline.weight(.semibold).monospacedDigit())
-                .frame(minWidth: 22, maxWidth: 58)
+                .frame(minWidth: 22, maxWidth: fieldWidth)
                 .accessibilityLabel(label)
                 .focused($editing)
                 .onSubmit { editing = false }
@@ -68,6 +73,7 @@ struct ATHLTHCoachNumberInput: View {
                     .font(.subheadline)
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
             }
+            .padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: 46)
 
             Rectangle()
@@ -91,10 +97,15 @@ struct ATHLTHCoachNumberInput: View {
         }
         .foregroundStyle(ATHLTHTrainDesign.bronze)
         .background(
-            ATHLTHTrainDesign.canvas,
+            ATHLTHTheme.cardWarm,
             in: RoundedRectangle(cornerRadius: 16)
         )
-        .frame(maxWidth: 245)
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(ATHLTHTheme.neutralCardOutline, lineWidth: 0.75)
+                .allowsHitTesting(false)
+        }
+        .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 245)
         .onAppear(perform: refreshTextFromValue)
         .onChange(of: editing) { _, focused in
             if !focused { refreshTextFromValue() }

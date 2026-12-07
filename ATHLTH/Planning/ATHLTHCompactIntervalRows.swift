@@ -30,6 +30,7 @@ private struct ATHLTHIntervalPairConnector: Shape {
 struct ATHLTHCompactIntervalRows: View {
     @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage("settings.measurement") private var measurementRaw = "metric"
 
     let compact: ATHLTHStudioPhaseRenderRows.CompactInterval
@@ -38,7 +39,6 @@ struct ATHLTHCompactIntervalRows: View {
 
     private var ink: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink }
     private var paper: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface }
-    private var workoutGold: Color { ATHLTHTheme.premiumGold }
     private var workoutGoldInk: Color { ATHLTHTheme.planGoldInk }
     private var groupGoldIcon: Color { ATHLTHTheme.planPaleGold }
 
@@ -131,7 +131,8 @@ struct ATHLTHCompactIntervalRows: View {
                     .foregroundStyle(workoutGoldInk)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 5)
-                    .background(groupGoldIcon, in: Capsule())
+                    .background(label == "2" ? ATHLTHTheme.surfaceStone : groupGoldIcon, in: Capsule())
+                    .accessibilityHidden(true)
                 Image(systemName: symbol)
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(workoutGoldInk)
@@ -161,10 +162,10 @@ struct ATHLTHCompactIntervalRows: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 7)
             .frame(minHeight: 52)
-            .background(paper, in: RoundedRectangle(cornerRadius: 11))
+            .background(label == "2" ? ATHLTHTheme.cardWarm : paper, in: RoundedRectangle(cornerRadius: 11))
             .overlay {
                 RoundedRectangle(cornerRadius: 11)
-                    .strokeBorder(workoutGold.opacity(advancedColors ? 0.45 : 0.22), lineWidth: 0.7)
+                    .strokeBorder(ATHLTHTheme.neutralCardOutline, lineWidth: 0.75)
                     .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
@@ -183,13 +184,17 @@ struct ATHLTHCompactIntervalRows: View {
                 .foregroundStyle(ink)
             Text(detail)
                 .font(.caption)
+                .monospacedDigit()
                 .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHPlanDesign.secondaryInk)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
 
     private func intervalRowTargets(zone: String?, other: String?, activity: String?) -> some View {
-        HStack(spacing: 4) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 4))
+        return layout {
             if let zone {
                 Text(zone)
                     .font(.caption2.weight(.semibold))

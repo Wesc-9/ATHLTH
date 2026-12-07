@@ -4,6 +4,22 @@ import XCTest
 
 final class ATHLTHTrainDesignLayoutTests: XCTestCase {
     @MainActor
+    func testCoachNumberInputSupportsLargeTextWithoutSelectingDefault() {
+        for width in [160.0, 320.0, 768.0] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let input = ATHLTHCoachNumberInput(label: "Varighet", unit: "min",
+                    value: .constant(nil), range: 10...120, step: 5)
+                    .environment(\.dynamicTypeSize, size)
+                let host = UIHostingController(rootView: input)
+                host.loadViewIfNeeded()
+                let measured = host.sizeThatFits(in: CGSize(width: width, height: 2000))
+                XCTAssertLessThanOrEqual(measured.width, width + 1)
+                XCTAssertGreaterThanOrEqual(measured.height, 44)
+            }
+        }
+    }
+
+    @MainActor
     func testCoachChipsReflowAndKeepMinimumTapHeight() {
         for width in [160.0, 320.0, 390.0, 768.0] {
             for size in [DynamicTypeSize.large, .accessibility3] {
