@@ -205,4 +205,54 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
             ATHLTHUniversalCoachPolicy.singleStrengthPriority(name: "Unusual Leg Movement", primaryMuscles: "Quadriceps"))
     }
 
+    func testReviewedExerciseProfilesMatchPermanentCatalogIDs() {
+        let seated = ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "seated-leg-curl")
+        XCTAssertEqual(seated, ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "athlth-native-seated-leg-curl"))
+        XCTAssertEqual(seated?.family, "knee-flexion")
+        XCTAssertEqual(seated?.evidenceID, "seated-leg-curl-2021")
+        XCTAssertEqual(seated?.compound, false)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "leg-press")?.compound, true)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "leg-extension")?.compound, false)
+        XCTAssertNotEqual(ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "leg-press")?.family,
+                          ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "leg-extension")?.family)
+        XCTAssertNotEqual(ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "lat-pulldown")?.family,
+                          ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "seated-cable-row")?.family)
+        XCTAssertNotEqual(ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "rear-delt-fly")?.family,
+                          ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "lateral-raise")?.family)
+        XCTAssertNil(ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "unreviewed-movement"))
+        XCTAssertNil(ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "overhead-triceps-stretch"))
+    }
+
+    func testExerciseResearchIsGoalSpecificAndHasTraceableSources() {
+        let ids = Set(ATHLTHUniversalCoachPolicy.evidenceSources.map(\.id))
+        for slug in ["seated-leg-curl", "cable-overhead-tricep-extension", "leg-extension", "hip-thrust", "standing-calf-raise"] {
+            let evidence = ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: slug)?.evidenceID
+            XCTAssertTrue(evidence.map { ids.contains($0) } ?? false)
+            XCTAssertGreaterThan(ATHLTHUniversalCoachPolicy.strengthEvidenceBonus(sourceIdentifier: slug, intent: .hypertrophy), 0)
+            XCTAssertEqual(ATHLTHUniversalCoachPolicy.strengthEvidenceBonus(sourceIdentifier: slug, intent: .maximalStrength), 0)
+        }
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.strengthEvidenceBonus(sourceIdentifier: "lying-leg-curl", intent: .hypertrophy), 0)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.strengthEvidenceBonus(sourceIdentifier: "unreviewed-movement", intent: .hypertrophy), 0)
+    }
+
+    func testWarmupFitsActualStrengthRecipeWithoutChangingSetsOrRest() throws {
+        let main = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: "Press",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 10,
+            durationSeconds: nil, targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+        let seconds = try XCTUnwrap(ATHLTHWorkoutDurationEstimator.previewSeconds(for: [main]))
+        let prepared = ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation([main], minutes: 15)
+        XCTAssertEqual(prepared.first?.resolvedPhase, .warmup)
+        XCTAssertEqual(prepared.first?.durationSeconds, 240)
+        XCTAssertEqual(prepared.last?.repetitions, main.repetitions)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: prepared), seconds + 240)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(prepared, minutes: 15), prepared)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation([main], minutes: 0), [main])
+    }
+
+    func testCoachChatCanCaptureHypertrophyGoal() {
+        let intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en økt for muskelvekst i bryst")
+        XCTAssertEqual(intake.strengthGoal, "hypertrophy")
+        XCTAssertEqual(intake.focus, .chest)
+    }
+
 }
