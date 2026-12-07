@@ -105,6 +105,15 @@ struct TrainTogetherCreatorLobbyView: View {
         }
     }
 
+    private var sharedParticipantControls: some View {
+        ATHLTHLobbyParticipantManagement {
+            ForEach(Array(participants.enumerated()), id: \.element.id) { index, person in
+                if index > 0 { Divider() }
+                participantRow(person)
+            }
+        }
+    }
+
     var body: some View {
         Group {
             if let room = session, let source = room.invitePayload?.workout.id,
@@ -115,7 +124,8 @@ struct TrainTogetherCreatorLobbyView: View {
                     TrainTogetherLiveDraftRoomView(sourceWorkoutID: source, showsClose: true,
                         openedFromReady: true, readinessContent: AnyView(sharedReadinessControls),
                         readinessClose: { social.minimizeCoordinatedLobby() },
-                        readinessCloseDisabled: isStarting || isMarkingReady || room.coordinatedStartAt != nil)
+                        readinessCloseDisabled: isStarting || isMarkingReady || room.coordinatedStartAt != nil,
+                        readinessParticipantContent: AnyView(sharedParticipantControls))
                     .toolbar {
                         if !hasStarted && room.coordinatedStartAt == nil {
                             ToolbarItem(placement: .topBarTrailing) {
@@ -127,6 +137,12 @@ struct TrainTogetherCreatorLobbyView: View {
                     }
                     .interactiveDismissDisabled()
                 }
+            } else if let source = session?.invitePayload?.workout.id,
+                      sharedDraft.isWithdrawn(source) || sharedDraft.confirmedMissingSourceID != source {
+                ATHLTHReadyRoomLookupView(withdrawn: sharedDraft.isWithdrawn(source),
+                    onRetry: { Task { await sharedDraft.refresh(source) } },
+                    onClose: { social.minimizeCoordinatedLobby() })
+                    .interactiveDismissDisabled()
             } else {
                 legacyReadyLobby
             }

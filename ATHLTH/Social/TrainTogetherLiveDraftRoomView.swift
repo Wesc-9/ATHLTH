@@ -122,6 +122,8 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
     @Published private(set) var isWorking = false
     @Published var errorMessage: String?
     @Published private(set) var withdrawnSourceIDs: Set<UUID> = []
+    // A failed or in-flight lookup is not proof that this is a legacy room.
+    @Published private(set) var confirmedMissingSourceID: UUID?
 
     func isWithdrawn(_ sourceID: UUID) -> Bool { withdrawnSourceIDs.contains(sourceID) }
 
@@ -293,6 +295,7 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
             guard !Task.isCancelled, client.auth.currentUser?.id == owner,
                   latestRequestedSourceID == sourceID else { return }
             guard rows.first.map({ $0.ownerID == owner || $0.partnerID == owner }) ?? true else { return }
+            confirmedMissingSourceID = rows.isEmpty && !isWithdrawn(sourceID) ? sourceID : nil
             apply(rows.first)
             guard !isWithdrawn(sourceID) else { return }
             if errorMessage != nil { errorMessage = nil }
@@ -503,6 +506,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     var readinessContent: AnyView? = nil
     var readinessClose: (() -> Void)? = nil
     var readinessCloseDisabled = false
+    var readinessParticipantContent: AnyView? = nil
 
     private struct MeetingEdit: Identifiable {
         let workout: PlannedSession
@@ -826,6 +830,9 @@ struct TrainTogetherLiveDraftRoomView: View {
                         workoutContent(workout, draft: draft)
                     } else if selectedTab == .participants {
                         ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
+                        if let readinessParticipantContent, !live.isWithdrawn(sourceWorkoutID) {
+                            readinessParticipantContent
+                        }
                         if let active = matchingSession, hasEnteredWorkoutExecution {
                             liveOverview(draft, active: active)
                         } else {
@@ -3001,6 +3008,7 @@ struct ATHLTHReadyRoomPresentation: View {
                         showsClose: true, openedFromReady: true)
                 }
             } else if lookupComplete && draftStore.errorMessage == nil &&
+                        (sourceID == nil || draftStore.confirmedMissingSourceID == sourceID) &&
                         !(sourceID.map { draftStore.isWithdrawn($0) } ?? false) {
                 SocialWorkoutCompanionSheet(sessionID: sessionID,
                     progressOnly: destination != .chat, chatOnly: destination == .chat)
@@ -3020,5 +3028,38 @@ struct ATHLTHReadyRoomPresentation: View {
             guard !Task.isCancelled else { return }
             lookupComplete = true
         }
+    }
+}
+
+
+/// Shared loading/error presentation for the two launch controllers.
+struct ATHLTHReadyRoomLookupView: View {
+    let withdrawn: Bool
+    let onRetry: () -> Void
+    let onClose: () -> Void
+    var body: some View {
+        VStack(spacing: 16) {
+            if withdrawn {
+                Image(systemName: "exclamationmark.circle").font(.largeTitle)
+                    .foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+            Text(withdrawn
+                 ? ATHLTHLocalization.choose(english: "Invitation withdrawn", norwegian: "Invitasjonen er trukket tilbake")
+                 : ATHLTHLocalization.choose(english: "Finding shared room", norwegian: "Henter felleslobby"))
+                .font(.headline)
+            if !withdrawn {
+                Text(ATHLTHLocalization.choose(english: "Workout start is unavailable until the room is confirmed.",
+                    norwegian: "Oppstart er ikke tilgjengelig før felleslobbyen er bekreftet."))
+                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button(ATHLTHLocalization.choose(english: "Retry", norwegian: "Prøv igjen"), action: onRetry)
+                    .buttonStyle(.bordered)
+            }
+            Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk"), action: onClose)
+                .buttonStyle(.bordered)
+        }
+        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(ATHLTHTrainTogetherDesign.canvas.ignoresSafeArea())
     }
 }

@@ -4133,6 +4133,14 @@ struct WorkoutInviteLaunchSheet: View {
                         },
                         readinessCloseDisabled: isUndoingReady || (isStarting && !canUndoReady))
                 }
+            } else if let source = payload?.workout.id,
+                      sharedDraft.isWithdrawn(source) || sharedDraft.confirmedMissingSourceID != source {
+                ATHLTHReadyRoomLookupView(withdrawn: sharedDraft.isWithdrawn(source),
+                    onRetry: { Task { await sharedDraft.refresh(source) } },
+                    onClose: {
+                        if canUndoReady { undoReady() }
+                        else if !isStarting { dismiss() }
+                    })
             } else {
                 legacyReadyLobby
             }
@@ -4880,7 +4888,11 @@ struct WorkoutInviteLaunchSheet: View {
     }
 
     private func readyAndWait(_ workout: PlannedSession, alreadyReady: Bool = false) {
-        guard !isStarting, !isUndoingReady else { return }
+        guard !isStarting, !isUndoingReady, social.currentUserID == ownParticipant?.userID,
+              ownParticipant?.state == .accepted, ownParticipant?.workoutStartedAt == nil,
+              ownParticipant?.workoutFinishedAt == nil, ownParticipant?.launchFailedAt == nil,
+              resolvedSession.status == .active,
+              !(payload.map { sharedDraft.isWithdrawn($0.workout.id) } ?? false) else { return }
 
         isStarting = true
         launchError = nil
