@@ -3666,7 +3666,6 @@ struct IPhoneWorkoutView: View {
     }
 
 
-    @MainActor
     @MainActor private func followAgreedCardioBoundary(_ boundary: SharedWorkoutCardioBoundary,
                                                       workoutID: UUID, sessionID: UUID, userID: UUID) async {
         guard let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID),
