@@ -152,12 +152,12 @@ enum ATHLTHUniversalCoachPolicy {
                 result[id] = StrengthExerciseProfile(family: family, compound: compound, evidenceID: evidence)
             }
         }
-        add("horizontal-push", true, ["bench-press", "db-bench-press", "dumbbell-bench-press", "chest-press-machine", "smith-machine-bench-press", "push-ups"])
+        add("horizontal-push", true, ["bench-press", "db-bench-press", "dumbbell-bench-press", "chest-press-machine", "smith-machine-bench-press", "push-up"])
         add("incline-push", true, ["incline-bench-press", "incline-dumbbell-bench-press", "smith-machine-incline-bench-press"])
         add("chest-fly", false, ["cable-fly"])
-        add("vertical-pull", true, ["lat-pulldown", "pull-ups", "assisted-pull-ups"])
+        add("vertical-pull", true, ["lat-pulldown", "pull-up", "assisted-pull-ups"])
         add("horizontal-pull", true, ["seated-cable-row", "chest-supported-row", "chest-supported-db-row", "chest-supported-machine-row", "seal-row"])
-        add("vertical-push", true, ["shoulder-press", "arnold-press", "landmine-press"])
+        add("vertical-push", true, ["dumbbell-shoulder-press", "overhead-press", "seated-dumbbell-press", "arnold-press", "landmine-press"])
         add("lateral-deltoid", false, ["lateral-raise"])
         add("rear-deltoid", false, ["rear-delt-fly", "cable-reverse-fly"])
         add("elbow-flexion", false, ["barbell-curl", "dumbbell-curl", "bayesian-curl"])
@@ -176,7 +176,7 @@ enum ATHLTHUniversalCoachPolicy {
         add("hip-abduction", false, ["hip-abduction"])
         add("straight-knee-calf", false, ["standing-calf-raise"], evidence: "standing-calf-2023")
         add("bent-knee-calf", false, ["seated-calf-raise", "bent-knee-calf-raise"])
-        add("trunk-flexion", false, ["cable-crunch", "ab-mat-crunch"])
+        add("trunk-flexion", false, ["cable-crunch"])
         add("anti-extension", false, ["plank", "dead-bug", "ab-wheel-rollout"])
         add("anti-rotation", false, ["pallof-press"])
         return result
@@ -377,7 +377,7 @@ enum ATHLTHUniversalCoachPolicy {
         if ["maksstyrke", "maximal strength", "maximum strength", "powerlifting", "styrkeløft"].contains(where: { value.contains($0) }) {
             return .maximalStrength
         }
-        if ["hypertrophy", "hypertrofi", "muskelvekst", "bygge muskler", "build muscle"].contains(where: { value.contains($0) }) {
+        if ["hypertrophy", "hypertrofi", "muskelvekst", "bygge muskler", "build muscle", "muscle growth"].contains(where: { value.contains($0) }) {
             return .hypertrophy
         }
         return .general
@@ -988,7 +988,7 @@ enum ATHLTHUniversalCoachPolicy {
             "Glutes": ["glute", "sete"], "Chest": ["chest", "pector", "bryst"],
             "Back": ["back", "latissimus", "trapezius", "rygg"],
             "Shoulders": ["shoulder", "deltoid", "skulder"],
-            "Arms": ["biceps", "triceps", "forearm", "underarm", "overarm"],
+            "Arms": ["biceps", "triceps", "forearm", "upper arm", "arms", "armer", "underarm", "overarm"],
             "Core": ["abdom", "core", "oblique", "kjerne"]
         ]
         return Set(groups.filter { group in
@@ -2702,6 +2702,7 @@ final class AIProgramService {
         let secondaryMuscles = selected.enumerated().map { index, workout in
             ATHLTHCoachScheduleVariety.secondaryMuscleKeys(workout.resolvedWorkoutBlocks).subtracting(candidateMuscles[index])
         }
+        let libraryByID = Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let candidateVolumes = selected.map { ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [$0]).setsByMuscle }
         let candidateModes = selected.map(quotaMode)
         let candidateMethods = selected.map { $0.resolvedWorkoutBlocks.compactMap(\.groupKind).first }
@@ -2879,6 +2880,21 @@ final class AIProgramService {
                     var reasons = [composedIDs.contains(source.id)
                         ? ATHLTHLocalization.choose(english: "Composed from eligible library exercises or activities.", norwegian: "Satt sammen av aktuelle øvelser eller aktiviteter fra biblioteket.")
                         : ATHLTHLocalization.choose(english: "Selected an existing compatible library recipe.", norwegian: "Valgt blant kompatible treningsøkter i biblioteket.")]
+                    if strengthIntent == .hypertrophy && workout.kind == .strength {
+                        let evidenceIDs = Set(workout.resolvedWorkoutBlocks.compactMap { block -> String? in
+                            guard block.kind == .exercise, let id = block.exerciseID,
+                                  let entry = libraryByID[id] else { return nil }
+                            return ATHLTHUniversalCoachPolicy.strengthProfile(entry)?.evidenceID
+                        })
+                        let references = ATHLTHUniversalCoachPolicy.evidenceSources.filter { evidenceIDs.contains($0.id) }
+                        if !references.isEmpty {
+                            reasons.append(ATHLTHLocalization.choose(
+                                english: "Selected movements with relevant hypertrophy research: ",
+                                norwegian: "Valgte øvelser med relevant forskning på muskelvekst: ") +
+                                references.map { $0.reference + " (" + String($0.year) + ")" }.joined(separator: "; ") +
+                                ". " + ATHLTHLocalization.choose(english: "The findings are context-specific, not universal exercise rankings.", norwegian: "Funnene gjelder bestemte sammenligninger, ikke en universell rangering av øvelser."))
+                        }
+                    }
                     if wanted != nil {
                         reasons.append(ATHLTHLocalization.choose(english: "Fills the planned share of \(selectedMode.title).", norwegian: "Bidrar til ønsket andel \(selectedMode.title)."))
                     }
