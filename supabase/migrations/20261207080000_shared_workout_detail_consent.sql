@@ -92,3 +92,12 @@ create trigger lock_shared_detail_consent before insert or update on public.shar
 create trigger scrub_revoked_shared_details after insert or update on public.shared_workout_detail_consents
  for each row execute function private.scrub_revoked_shared_details();
 update public.social_workout_live_states set payload=private.redact_shared_strength_details(payload);
+
+
+create function public.shared_workout_details_allowed(p_session_id uuid)
+returns boolean language sql stable security invoker set search_path='' as $allow$
+ select coalesce((select c.share_details from public.shared_workout_detail_consents c
+ where c.source_id=public.shared_workout_consent_source(p_session_id) and c.user_id=auth.uid()),false)
+$allow$;
+revoke all on function public.shared_workout_details_allowed(uuid) from public,anon,authenticated;
+grant execute on function public.shared_workout_details_allowed(uuid) to authenticated;

@@ -600,7 +600,7 @@ struct ATHLTHArenaScoringSection: View {
             }
         }
         .task(id: series.id) { await reload() }
-        .task(id: series.id.uuidString + session.profile.userID.uuidString) {
+        .task(id: series.id.uuidString + session.profile.userID.uuidString + String(acceptedIDs.contains(session.profile.userID))) {
             guard acceptedIDs.contains(session.profile.userID) else { return }
             await workoutReactions.watch(scope: "arena", contextID: series.id, viewerID: session.profile.userID)
         }

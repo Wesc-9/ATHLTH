@@ -401,7 +401,14 @@ struct ActiveStrengthWorkoutView: View {
                 }
             }
             .sheet(item: $pendingExercise.keepingPresentedItemWhenInactive(scenePhase)) { entry in
-                FreestyleExercisePrescriptionView(entry: entry) {
+                FreestyleExercisePrescriptionView(entry: entry,
+                    sharedContext: social.recordingWorkoutSessionID.flatMap { SharedWorkoutActionContext.current(social: social, sessionID: $0) },
+                    onSharedAdded: {
+                        pendingExercise = nil
+                        showingWorkoutReview = false
+                        activeSummaryWorkoutID = nil
+                        loadDefaultsFromCurrentSet()
+                    }) {
                     strength.appendExercise(
                         entry.exercise,
                         sets: $0,
@@ -8523,8 +8530,17 @@ struct ActiveStrengthWorkoutView: View {
 
 struct FreestyleExercisePrescriptionView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var social: SocialStore
 
     let entry: ExerciseLibraryEntry
+    let sharedContext: SharedWorkoutActionContext?
+    let onSharedAdded: (() -> Void)?
+    @State private var shareWithPartner: Bool
+    @State private var sendingShared = false
+    @State private var proposalID = UUID()
+    @State private var proposalPayload: SharedWorkoutActionPayload?
+    @State private var sharedError: String?
     let onAdd:
         (
             Int,
@@ -8557,6 +8573,9 @@ struct FreestyleExercisePrescriptionView: View {
     init(
         entry: ExerciseLibraryEntry,
         initialWarmUp: Bool = false,
+        sharedContext: SharedWorkoutActionContext? = nil,
+        initialShare: Bool = false,
+        onSharedAdded: (() -> Void)? = nil,
         onAdd: @escaping (
             Int,
             Int?,
@@ -8572,6 +8591,9 @@ struct FreestyleExercisePrescriptionView: View {
     ) {
         self.entry = entry
         self.onAdd = onAdd
+        self.sharedContext = sharedContext
+        self.onSharedAdded = onSharedAdded
+        _shareWithPartner = State(initialValue: initialShare && sharedContext != nil)
 
         let snapshot = entry.exercise.snapshot
         let isTreadmill =
@@ -8639,6 +8661,20 @@ struct FreestyleExercisePrescriptionView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 23) {
                     selectedExerciseCard
+                    if let sharedContext {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Picker(tr("Add to", "Legg til i"), selection: $shareWithPartner) {
+                                Text(tr("My workout", "Min økt")).tag(false)
+                                Text(tr("Shared workout", "Fellesøkten")).tag(true)
+                            }.pickerStyle(.segmented).disabled(sendingShared || proposalPayload != nil)
+                            Text(shareWithPartner
+                                 ? tr("Added to your workout. \(sharedContext.partnerName) must accept before it is added to theirs.",
+                                      "Legges til i din økt. \(sharedContext.partnerName) må godta før den legges til hos dem.")
+                                 : tr("Only your workout is changed.", "Kun din økt endres."))
+                                .font(.caption).foregroundStyle(.secondary)
+                            if let sharedError { Text(sharedError).font(.caption).foregroundStyle(.red) }
+                        }.padding(14).background(premiumCanvas, in: RoundedRectangle(cornerRadius: 16))
+                    }
                     warmUpOptionsCard
 
                     VStack(alignment: .leading, spacing: 13) {
@@ -8692,7 +8728,11 @@ struct FreestyleExercisePrescriptionView: View {
                     .foregroundStyle(premiumInk)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Add", "Legg til")) {
+                    Button(shareWithPartner ? tr("Add & suggest", "Legg til og foreslå") : tr("Add", "Legg til")) {
+                        if shareWithPartner, let sharedContext {
+                            Task { await addShared(sharedContext) }
+                            return
+                        }
                         onAdd(
                             sets,
                             targetKind == .reps ? reps : nil,
@@ -8713,9 +8753,46 @@ struct FreestyleExercisePrescriptionView: View {
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.borderedProminent)
                     .tint(premiumBronze)
+                    .disabled(sendingShared)
                 }
             }
+            .interactiveDismissDisabled(sendingShared)
         }
+    }
+
+    @MainActor private func addShared(_ context: SharedWorkoutActionContext) async {
+        guard !sendingShared, let sessionID = context.sessionID,
+              social.currentUserID == context.userID, social.recordingWorkoutSessionID == sessionID,
+              let workout = strength.activeWorkout, !strength.isManuallyPaused else {
+            sharedError = tr("The active shared workout is unavailable.", "Den aktive fellesøkten er ikke tilgjengelig.")
+            return
+        }
+        let payload = proposalPayload ?? SharedWorkoutActionPayload(title: entry.name, exerciseID: entry.exercise.id,
+            sets: sets, reps: targetKind == .reps ? reps : nil, targetKind: targetKind,
+            duration: targetKind == .time && hasTimeGoal ? durationSeconds : nil,
+            rest: restSeconds, warmUpSets: warmUpSets, openEnded: targetKind == .time && !hasTimeGoal)
+        proposalPayload = payload
+        sendingShared = true
+        sharedError = nil
+        defer { sendingShared = false }
+        do {
+            let action = try await SharedWorkoutActionAPI.propose(context, kind: "exercise", payload: payload, id: proposalID)
+            guard social.currentUserID == context.userID, social.recordingWorkoutSessionID == sessionID,
+                  strength.activeWorkout?.id == workout.id else { return }
+            strength.appendExercise(entry.exercise, sets: payload.sets ?? sets, reps: payload.reps,
+                targetKind: payload.targetKind, targetDurationSeconds: payload.duration,
+                loadKind: loadKind, targetWeightKilograms: useLoadTarget && loadKind == .weightKilograms ? weightKilograms : nil,
+                targetResistanceLevel: useLoadTarget && loadKind == .resistanceLevel ? resistanceLevel : nil,
+                restSeconds: payload.rest, warmUpSets: payload.warmUpSets ?? 0, openEndedTime: payload.openEnded ?? false,
+                queuedWatchRequestID: action.id, sharedOccurrenceID: action.id)
+            guard strength.activeWorkout?.exercises.contains(where: { $0.sharedOccurrenceID == action.id }) == true else {
+                sharedError = tr("Proposal sent. Add the exercise from collaboration when the workout resumes.",
+                                 "Forslaget er sendt. Legg til øvelsen fra Samarbeid når økten gjenopptas.")
+                return
+            }
+            onSharedAdded?()
+            dismiss()
+        } catch { sharedError = error.localizedDescription }
     }
 
     private var selectedExerciseCard: some View {
@@ -12460,7 +12537,8 @@ private struct StrengthActiveExerciseQueueView: View {
         .sheet(item: $pendingExercise) { entry in
             FreestyleExercisePrescriptionView(
                 entry: entry,
-                initialWarmUp: addingWarmUp
+                initialWarmUp: addingWarmUp,
+                sharedContext: social.recordingWorkoutSessionID.flatMap { SharedWorkoutActionContext.current(social: social, sessionID: $0) }
             ) { sets, reps, targetKind, duration, loadKind, weight,
                 resistance, rest, warmUpSets, openEndedTime in
                 strength.appendExercise(

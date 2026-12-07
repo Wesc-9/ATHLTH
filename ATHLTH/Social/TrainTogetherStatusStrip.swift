@@ -1851,12 +1851,9 @@ enum SharedWorkoutDetailConsentStore {
         let client = SupabaseEnvironment.client
         guard client.auth.currentUser?.id == userID else { return false }
         do {
-            let source: UUID = try await client.rpc("shared_workout_consent_source",
+            let allowed: Bool = try await client.rpc("shared_workout_details_allowed",
                 params: SourceParameters(p_session_id: sessionID)).execute().value
-            let rows: [SharedWorkoutDetailConsent] = try await client
-                .from("shared_workout_detail_consents").select()
-                .eq("source_id", value: source).eq("user_id", value: userID).limit(1).execute().value
-            return !Task.isCancelled && client.auth.currentUser?.id == userID && rows.first?.shareDetails == true
+            return !Task.isCancelled && client.auth.currentUser?.id == userID && allowed
         } catch { return false }
     }
 }
@@ -2160,6 +2157,11 @@ struct SharedWorkoutActionPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if context.sessionID != nil {
+                SharedWorkoutDetailConsentCard(sourceID: context.sourceID, userID: context.userID)
+                SharedWorkoutExerciseOverview(states: companion.liveStates.filter { $0.sessionID == context.sessionID },
+                                              viewerID: context.userID)
+            }
             if ownWorkout != nil {
                 ATHLTHTrainTogetherSurface {
                     Label(tr("Training mode", "Gjennomføring"), systemImage: "link").font(.headline)
@@ -2242,7 +2244,7 @@ struct SharedWorkoutActionPanel: View {
             if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
             if !loaded && error == nil { ProgressView() }
         }
-        .task(id: context.sourceID.uuidString + (context.sessionID?.uuidString ?? "")) {
+        .task(id: context.sourceID.uuidString + (context.sessionID?.uuidString ?? "") + context.userID.uuidString) {
             while !Task.isCancelled {
                 if scenePhase == .active { await refresh() }
                 do { try await Task.sleep(for: .seconds(4)) } catch { break }
@@ -2257,12 +2259,11 @@ struct SharedWorkoutActionPanel: View {
             }
         }
         .sheet(item: $pickedExercise) { entry in
-            FreestyleExercisePrescriptionView(entry: entry) { sets, reps, kind, duration, _, _, _, rest, warm, open in
-                Task {
-                    let payload = SharedWorkoutActionPayload(title: entry.name, exerciseID: entry.exercise.id,
-                        sets: sets, reps: reps, targetKind: kind, duration: duration, rest: rest, warmUpSets: warm, openEnded: open)
-                    if let action = await propose("exercise", payload) { applyExercise(action) }
-                }
+            FreestyleExercisePrescriptionView(entry: entry, sharedContext: context, initialShare: true,
+                onSharedAdded: { pickedExercise = nil; Task { await refresh() } }) { sets, reps, kind, duration, load, weight, resistance, rest, warm, open in
+                strength.appendExercise(entry.exercise, sets: sets, reps: reps, targetKind: kind,
+                    targetDurationSeconds: duration, loadKind: load, targetWeightKilograms: weight,
+                    targetResistanceLevel: resistance, restSeconds: rest, warmUpSets: warm, openEndedTime: open)
                 pickedExercise = nil
             }
         }

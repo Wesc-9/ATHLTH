@@ -95,6 +95,15 @@ begin
    if not pg_input_is_valid(coalesce(new.payload->>'exerciseID',''),'uuid')
       or not pg_input_is_valid(coalesce(new.payload->>'sets',''),'integer') then raise exception 'Invalid exercise'; end if;
    if (new.payload->>'sets')::integer not between 1 and 50 then raise exception 'Invalid set count'; end if;
+   if coalesce(new.payload->>'targetKind','') not in ('reps','time') then raise exception 'Invalid exercise target'; end if;
+   if new.payload ? 'reps' and (not pg_input_is_valid(new.payload->>'reps','integer')
+      or (new.payload->>'reps')::integer not between 1 and 10000) then raise exception 'Invalid repetitions'; end if;
+   if new.payload ? 'duration' and (not pg_input_is_valid(new.payload->>'duration','integer')
+      or (new.payload->>'duration')::integer not between 1 and 7200) then raise exception 'Invalid duration'; end if;
+   if new.payload ? 'rest' and (not pg_input_is_valid(new.payload->>'rest','integer')
+      or (new.payload->>'rest')::integer not between 0 and 3600) then raise exception 'Invalid rest'; end if;
+   if new.payload ? 'warmUpSets' and (not pg_input_is_valid(new.payload->>'warmUpSets','integer')
+      or (new.payload->>'warmUpSets')::integer not between 0 and (new.payload->>'sets')::integer) then raise exception 'Invalid warm-up sets'; end if;
  elsif new.kind='competition' then
    if coalesce(new.payload->>'metric','') not in ('reps','time','weight','volume','distance','precision','cooperative')
    then raise exception 'Invalid scoring metric'; end if;
@@ -137,4 +146,9 @@ create policy mini_scores_read on public.shared_workout_mini_scores for select t
 create policy mini_scores_insert on public.shared_workout_mini_scores for insert to authenticated
  with check(user_id=auth.uid() and exists(select 1 from public.shared_workout_actions a
  where a.id=action_id and a.kind='competition' and a.status='accepted'
- and auth.uid() in (a.sender_id,a.recipient_id)));
+ and auth.uid() in (a.sender_id,a.recipient_id)
+ and exists(select 1 from public.social_workout_sessions s
+   join public.social_workout_participants p on p.session_id=s.id
+   where (s.id=a.session_id or (a.session_id is null and public.shared_workout_consent_source(s.id)=a.source_id))
+   and p.user_id=auth.uid() and p.state in ('creator','accepted') and p.workout_started_at is not null)
+ and (a.payload->>'metric'<>'reps' or value=trunc(value))));
