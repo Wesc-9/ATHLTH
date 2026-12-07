@@ -3939,7 +3939,7 @@ struct WorkoutInviteLaunchSheet: View {
     @StateObject private var sharedDraft = TrainTogetherLiveDraftStore()
     @StateObject private var arrivalLocator = ATHLTHMeetingLocationRequest()
     @State private var confirmingIndependentStart = false
-    @State private var showingRoomChat = false
+    @State private var roomDestination: ATHLTHReadyRoomDestination?
     @State private var isUndoingReady = false
     @State private var readyWaitTask: Task<Void, Never>?
 
@@ -4198,14 +4198,28 @@ struct WorkoutInviteLaunchSheet: View {
                     // During countdown keep the waiter alive until launch resolves.
                     .disabled(isUndoingReady || (isStarting && !canUndoReady))
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        ForEach(ATHLTHReadyRoomDestination.allCases) { destination in
+                            Button { roomDestination = destination } label: {
+                                Label(destination.title, systemImage: destination.icon)
+                            }
+                        }
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "Shared room", norwegian: "Felleslobby"), systemImage: "rectangle.grid.1x2")
+                            .labelStyle(.iconOnly)
+                    }
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Open shared room", norwegian: "Åpne felleslobby"))
+                    .disabled(isStarting || isUndoingReady || ownParticipant?.state != .accepted)
+                }
             }
         }
         .task(id: payload?.workout.id) {
             if let source = payload?.workout.id { await sharedDraft.watch(source) }
         }
-        .sheet(isPresented: $showingRoomChat) {
-            ATHLTHReadyRoomChatPresentation(sessionID: invite.session.id,
-                sourceID: payload?.workout.id, draftStore: sharedDraft)
+        .sheet(item: $roomDestination) { destination in
+            ATHLTHReadyRoomPresentation(sessionID: invite.session.id,
+                sourceID: payload?.workout.id, draftStore: sharedDraft, destination: destination)
                 .presentationDetents([.large]).presentationDragIndicator(.visible)
         }
         .confirmationDialog(
@@ -4625,7 +4639,7 @@ struct WorkoutInviteLaunchSheet: View {
 
                 if ownParticipant?.state == .accepted {
                     Button {
-                        showingRoomChat = true
+                        roomDestination = .chat
                     } label: {
                         Label(
                             ATHLTHLocalization.choose(

@@ -490,6 +490,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     var initiallyShowsApprovals = false
     var initiallyShowsWorkout = false
     var initiallyShowsCollaboration = false
+    var initiallyShowsParticipants = false
     var onOpenReady: (() -> Void)? = nil
     var onStartSolo: ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
     var onResumeWorkout: (() -> Void)? = nil
@@ -979,6 +980,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             else if initiallyShowsApprovals { selectedTab = .approvals }
             else if initiallyShowsWorkout { selectedTab = .workout }
             else if initiallyShowsCollaboration { selectedTab = .collaboration }
+            else if initiallyShowsParticipants { selectedTab = .participants }
             await live.watch(sourceWorkoutID)
         }
         .task(id: live.draft?.id) {
@@ -2915,14 +2917,37 @@ struct ATHLTHSharedWorkoutCheckInCard: View {
 }
 
 
-/// The same room-chat destination is used from the host and guest readiness
-/// surfaces. The generic session fallback is used only after a successful
-/// lookup establishes that no private draft room exists.
-struct ATHLTHReadyRoomChatPresentation: View {
+enum ATHLTHReadyRoomDestination: String, Identifiable, CaseIterable {
+    case overview, workout, participants, collaboration, chat
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .overview: ATHLTHLocalization.choose(english: "Overview", norwegian: "Oversikt")
+        case .workout: ATHLTHLocalization.choose(english: "Workout", norwegian: "Økten")
+        case .participants: ATHLTHLocalization.choose(english: "Participants", norwegian: "Deltakere")
+        case .collaboration: ATHLTHLocalization.choose(english: "Collaborate", norwegian: "Samarbeid")
+        case .chat: ATHLTHLocalization.choose(english: "Chat", norwegian: "Chat")
+        }
+    }
+    var icon: String {
+        switch self {
+        case .overview: "square.grid.2x2"
+        case .workout: "list.bullet.rectangle"
+        case .participants: "person.2"
+        case .collaboration: "link"
+        case .chat: "bubble.left.and.bubble.right"
+        }
+    }
+}
+
+/// The same private room is used from host and guest readiness surfaces.
+/// Do not instantiate a second ready controller while browsing the room.
+struct ATHLTHReadyRoomPresentation: View {
     @Environment(\.dismiss) private var dismiss
     let sessionID: UUID
     let sourceID: UUID?
     @ObservedObject var draftStore: TrainTogetherLiveDraftStore
+    var destination: ATHLTHReadyRoomDestination = .chat
     @State private var lookupComplete = false
 
     private func tr(_ en: String, _ no: String) -> String {
@@ -2935,16 +2960,21 @@ struct ATHLTHReadyRoomChatPresentation: View {
                !draftStore.isWithdrawn(sourceID) {
                 NavigationStack {
                     TrainTogetherLiveDraftRoomView(sourceWorkoutID: sourceID,
-                        initiallyShowsChat: true, showsClose: true, openedFromReady: true)
+                        initiallyShowsChat: destination == .chat,
+                        initiallyShowsWorkout: destination == .workout,
+                        initiallyShowsCollaboration: destination == .collaboration,
+                        initiallyShowsParticipants: destination == .participants,
+                        showsClose: true, openedFromReady: true)
                 }
             } else if lookupComplete && draftStore.errorMessage == nil &&
                         !(sourceID.map { draftStore.isWithdrawn($0) } ?? false) {
-                SocialWorkoutCompanionSheet(sessionID: sessionID, chatOnly: true)
+                SocialWorkoutCompanionSheet(sessionID: sessionID,
+                    progressOnly: destination != .chat, chatOnly: destination == .chat)
             } else {
                 VStack(spacing: 14) {
                     if !lookupComplete { ProgressView() }
-                    Text(lookupComplete ? tr("The workout chat is unavailable.", "Øktchatten er ikke tilgjengelig.")
-                         : tr("Finding workout chat…", "Henter øktchat…"))
+                    Text(lookupComplete ? tr("The shared room is unavailable.", "Felleslobbyen er ikke tilgjengelig.")
+                         : tr("Finding shared room…", "Henter felleslobby…"))
                         .font(.subheadline).foregroundStyle(.secondary)
                     Button(tr("Close", "Lukk")) { dismiss() }.buttonStyle(.bordered)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)

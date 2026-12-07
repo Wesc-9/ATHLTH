@@ -19,7 +19,7 @@ struct TrainTogetherCreatorLobbyView: View {
     @State private var confirmingIndependentStart = false
     @State private var confirmingCancellation = false
     @State private var reminderInFlight: Set<UUID> = []
-    @State private var showingRoomChat = false
+    @State private var roomDestination: ATHLTHReadyRoomDestination?
     @State private var readyTab: ReadyTab = .overview
     @State private var lobbyWidth: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -206,6 +206,20 @@ struct TrainTogetherCreatorLobbyView: View {
                     }
                     .accessibilityLabel(ATHLTHLocalization.choose(english: "Close lobby (keep invitation)", norwegian: "Lukk lobby (behold invitasjonen)"))
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        ForEach(ATHLTHReadyRoomDestination.allCases) { destination in
+                            Button { roomDestination = destination } label: {
+                                Label(destination.title, systemImage: destination.icon)
+                            }
+                        }
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "Shared room", norwegian: "Felleslobby"), systemImage: "rectangle.grid.1x2")
+                            .labelStyle(.iconOnly)
+                    }
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Open shared room", norwegian: "Åpne felleslobby"))
+                    .disabled(isStarting || session?.invitePayload?.workout.id == nil)
+                }
                 if !hasStarted && session?.coordinatedStartAt == nil && session?.creatorID == social.currentUserID {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avlys"), role: .destructive) {
@@ -218,9 +232,9 @@ struct TrainTogetherCreatorLobbyView: View {
             }
             .interactiveDismissDisabled()
         }
-        .sheet(isPresented: $showingRoomChat) {
-            ATHLTHReadyRoomChatPresentation(sessionID: sessionID,
-                sourceID: session?.invitePayload?.workout.id, draftStore: sharedDraft)
+        .sheet(item: $roomDestination) { destination in
+            ATHLTHReadyRoomPresentation(sessionID: sessionID,
+                sourceID: session?.invitePayload?.workout.id, draftStore: sharedDraft, destination: destination)
                 .presentationDetents([.large]).presentationDragIndicator(.visible)
         }
         .confirmationDialog(
@@ -398,7 +412,7 @@ struct TrainTogetherCreatorLobbyView: View {
                 Menu {
                     if let profile = social.profile(for: participant.userID) {
                         Button {
-                            showingRoomChat = true
+                            roomDestination = .chat
                         } label: {
                             Label(
                                 ATHLTHLocalization.choose(
