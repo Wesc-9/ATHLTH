@@ -45,6 +45,8 @@ final class StrengthActiveExerciseQueueTests: XCTestCase {
         store.applySharedExecutionOrder([first, second], workoutID: workout.id)
         XCTAssertTrue(store.isFollowingSharedOrder)
         XCTAssertEqual(store.nextSharedExercise?.sharedOccurrenceID, first)
+        XCTAssertTrue(store.hasNextExercise)
+        XCTAssertEqual(store.nextPendingExercise?.sharedOccurrenceID, second)
         store.clearSharedExecutionOrder()
         XCTAssertFalse(store.isFollowingSharedOrder)
         XCTAssertEqual(store.activeWorkout?.id, workout.id)

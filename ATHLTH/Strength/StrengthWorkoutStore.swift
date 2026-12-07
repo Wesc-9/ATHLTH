@@ -232,6 +232,17 @@ final class StrengthWorkoutStore: ObservableObject {
 
     var nextSharedExercise: StrengthExerciseLog? {
         guard isFollowingSharedOrder, let workout = activeWorkout else { return nil }
+        // An already active group is never abandoned in favour of an
+        // earlier occurrence in a newly accepted order.
+        if let group = currentExercise?.groupID {
+            let pending = workout.exercises.filter { $0.groupID == group && !$0.isCompleted }
+            if !pending.isEmpty {
+                return pending.min {
+                    ($0.sets.firstIndex(where: { !$0.isResolved }) ?? Int.max) <
+                    ($1.sets.firstIndex(where: { !$0.isResolved }) ?? Int.max)
+                }
+            }
+        }
         return sharedExecutionOrder.lazy.compactMap { occurrence in
             workout.exercises.first { $0.sharedOccurrenceID == occurrence && !$0.isCompleted }
         }.first
@@ -1683,8 +1694,13 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     var hasNextExercise: Bool {
-        if isFollowingSharedOrder {
-            return nextSharedExercise.map { $0.id != currentExercise?.id } ?? false
+        if isFollowingSharedOrder, let workout = activeWorkout {
+            let activeGroup = currentExercise?.groupID
+            return workout.exercises.contains { exercise in
+                guard exercise.id != currentExercise?.id, !exercise.isCompleted else { return false }
+                return (activeGroup != nil && exercise.groupID == activeGroup) ||
+                    exercise.sharedOccurrenceID.map { sharedExecutionOrder.contains($0) } == true
+            }
         }
         guard let workout = activeWorkout else {
             return false
@@ -1702,7 +1718,16 @@ final class StrengthWorkoutStore: ObservableObject {
     // Only the active workout log is reordered: the saved training plan
     // and all completed set records keep their original identifiers.
     var nextPendingExercise: StrengthExerciseLog? {
-        if isFollowingSharedOrder { return nextSharedExercise }
+        if isFollowingSharedOrder, let workout = activeWorkout {
+            if let next = nextSharedExercise, next.id != currentExercise?.id { return next }
+            if let group = currentExercise?.groupID,
+               let member = workout.exercises.first(where: {
+                   $0.groupID == group && !$0.isCompleted && $0.id != currentExercise?.id
+               }) { return member }
+            return sharedExecutionOrder.lazy.compactMap { occurrence in
+                workout.exercises.first { $0.sharedOccurrenceID == occurrence && !$0.isCompleted && $0.id != currentExercise?.id }
+            }.first
+        }
         guard let workout = activeWorkout else {
             return nil
         }
@@ -2943,7 +2968,7 @@ final class StrengthWorkoutStore: ObservableObject {
         snapshot.requiresCompanionExecutionOrder = isFollowingSharedOrder ? true : workout.requiresCompanionExecutionOrder
         snapshot.followsSharedExecutionOrder = isFollowingSharedOrder
         snapshot.nextExecutionLabel = isFollowingSharedOrder
-            ? nextSharedExercise?.exercise.displayName : nextExecutionLabel
+            ? nextPendingExercise?.exercise.displayName : nextExecutionLabel
         snapshot.coachVerifiedStrengthProgress = verifiedCoachStrengthProgress(workout)
         // The Watch may show/adjust plates only when the iPhone knows this
         // exercise uses a bar. Nil intentionally preserves legacy total entry
