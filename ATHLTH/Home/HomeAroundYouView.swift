@@ -430,9 +430,9 @@ private enum ExploreMapLayer: String, CaseIterable, Identifiable, Codable {
     }
     var style: MapStyle {
         switch self {
-        case .standard: return .standard(elevation: .flat)
-        case .terrain: return .standard(elevation: .realistic)
-        case .satellite: return .hybrid(elevation: .realistic)
+        case .standard: return .standard(elevation: .flat, pointsOfInterest: .excludingAll)
+        case .terrain: return .standard(elevation: .realistic, pointsOfInterest: .excludingAll)
+        case .satellite: return .hybrid(elevation: .realistic, pointsOfInterest: .excludingAll)
         }
     }
 }
@@ -1428,6 +1428,9 @@ struct AroundYouExploreView: View {
 
                     ForEach(displayFacilities) { facility in
                         Annotation("", coordinate: facility.item.placemark.coordinate, anchor: .center) {
+                            Button {
+                                selectedFacility = facility
+                            } label: {
                             VStack(spacing: 1) {
                                 if facilityLabels.contains(facility.id) {
                                     Text(facility.name)
@@ -1451,14 +1454,18 @@ struct AroundYouExploreView: View {
                                 // centered at its coordinate, even when labels change.
                                 Color.clear.frame(width: 1, height: 11)
                             }
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+                            .frame(minWidth: 32, minHeight: 44)
+                            .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(facility.name)
+                            .accessibilityHint(facility.category.title)
                         }
                         .annotationTitles(.hidden)
                     }
 
                 }
-                .mapStyle(is3DMapEnabled && mapLayer == .standard ? .standard(elevation: .realistic) : mapLayer.style)
+                .mapStyle(is3DMapEnabled && mapLayer == .standard ? .standard(elevation: .realistic, pointsOfInterest: .excludingAll) : mapLayer.style)
                 .accessibilityIdentifier("athlth-explore-map")
                 // Keep the map behind Dynamic Island, not its controls.
                 .ignoresSafeArea(
