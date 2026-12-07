@@ -161,7 +161,15 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     let blocks: [WorkoutTemplateBlock]
     let isRunning: Bool
     var showsExerciseArtwork = false
+    var opensLibraryExerciseDetails = false
     var previewRoutes: [TrainingRoute] = []
+
+    private struct ExerciseSelection: Identifiable {
+        let id = UUID()
+        let block: WorkoutTemplateBlock
+    }
+
+    @State private var inspectedGroupExercise: ExerciseSelection?
 
     @State private var inspectedItem: ATHLTHSimpleWorkoutOutline.Item?
 
@@ -199,7 +207,15 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                     in: RoundedRectangle(cornerRadius: 21))
         .accessibilityIdentifier("athlth-compact-workout-outline")
         .sheet(item: $inspectedItem) { item in
-            detailSheet(item)
+            Group {
+                let members = portion(item)
+                if opensLibraryExerciseDetails, let first = members.first,
+                   first.kind == .exercise, first.groupKind?.isStrengthGroup != true {
+                    ATHLTHLinkedExerciseDetailView(block: first)
+                } else {
+                    detailSheet(item)
+                }
+            }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
@@ -254,10 +270,15 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                             first.groupKind?.canInsertRoundPause == true
                         if !roundRest || (first.groupRounds ?? 1) > 1 {
                             HStack(spacing: 7) {
-                                Image(systemName: step.isRestOrActiveRecovery ? "pause.circle" : step.kind.systemImage)
-                                    .font(.caption)
-                                    .foregroundStyle(tint)
-                                    .frame(width: 20)
+                                if showsExerciseArtwork && !step.isRestOrActiveRecovery {
+                                    ATHLTHCompactOutlineArtwork(block: step, routes: previewRoutes)
+                                        .accessibilityHidden(true)
+                                } else {
+                                    Image(systemName: step.isRestOrActiveRecovery ? "pause.circle" : step.kind.systemImage)
+                                        .font(.caption)
+                                        .foregroundStyle(tint)
+                                        .frame(width: 20)
+                                }
                                 Text(roundRest ? tr("Rest between rounds", "Pause mellom rundene") : displayTitle(step))
                                     .font(.caption.weight(.medium))
                                     .foregroundStyle(step.isRestOrActiveRecovery ? muted : ink)
@@ -279,7 +300,9 @@ struct ATHLTHWorkoutCompactOutlineView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(tr("Show detailed workout timeline", "Vis detaljert tidslinje"))
+        .accessibilityHint(opensLibraryExerciseDetails && members.first?.kind == .exercise && !strengthFormat
+            ? tr("Show exercise details", "Vis øvelsesdetaljer")
+            : tr("Show detailed workout timeline", "Vis detaljert tidslinje"))
         .accessibilityIdentifier("athlth-workout-outline-item-\(item.id)")
     }
 
@@ -295,6 +318,18 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                     ForEach(rows) { row in
                         if row.isPause {
                             detailedPauseRow(row)
+                        } else if opensLibraryExerciseDetails && row.isExercise {
+                            Button {
+                                inspectedGroupExercise = ExerciseSelection(block: row.first)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    exerciseRow(row)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(tint)
+                                }
+                            }
+                            .buttonStyle(.plain)
                         } else {
                             exerciseRow(row)
                         }
@@ -312,6 +347,10 @@ struct ATHLTHWorkoutCompactOutlineView: View {
             .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
             .navigationTitle(item.title)
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $inspectedGroupExercise) { selection in
+                ATHLTHLinkedExerciseDetailView(block: selection.block)
+                    .presentationDetents([.large])
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(tr("Done", "Ferdig")) { inspectedItem = nil }
