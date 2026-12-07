@@ -128,6 +128,9 @@ struct ATHLTHCoachRouteBrief: Equatable {
         get { routeShape == .loop }
         set { routeShape = newValue ? .loop : .outAndBack }
     }
+    var prefersNatureRoute: Bool {
+        setting == .quietNature || surface == .path || surface == .mountain
+    }
     var avoidBusyRoads = true
     var preferLessClimbing: Bool {
         get { elevation == .flat }
@@ -206,7 +209,7 @@ struct ATHLTHCoachRouteSuggestion: Identifiable {
 @MainActor
 enum ATHLTHCoachRouteGenerator {
     enum GeneratorError: LocalizedError {
-        case invalidLocation, noNearbyStart, noWalkingRoute, noDistanceMatch
+        case invalidLocation, noNearbyStart, noWalkingRoute, noDistanceMatch, noNatureMatch
 
         var errorDescription: String? {
             switch self {
@@ -224,6 +227,11 @@ enum ATHLTHCoachRouteGenerator {
                 return ATHLTHLocalization.choose(
                     english: "Apple Maps could not find a connected walking route here. Try another start or distance.",
                     norwegian: "Apple Maps fant ingen sammenhengende gangbar rute her. Prøv et annet startsted eller distanse."
+                )
+            case .noNatureMatch:
+                return ATHLTHLocalization.choose(
+                    english: "No mapped nature or trail route matched these choices. Try a wider start area or different distance or route type.",
+                    norwegian: "Fant ingen kartlagt natur- eller stirute som passer valgene. Prøv større startområde, en annen distanse eller rutetype."
                 )
             case .noDistanceMatch:
                 return ATHLTHLocalization.choose(
@@ -320,10 +328,15 @@ enum ATHLTHCoachRouteGenerator {
         guard brief.validationMessage == nil else {
             throw GeneratorError.noDistanceMatch
         }
-        if brief.hikePreference != nil {
+        if brief.hikePreference != nil || brief.prefersNatureRoute {
             let existing = try await existingHikes(brief: brief, location: location, region: startRegion,
                                                    requireSameCity: requireSameCity, trails: publicTrails)
             if !existing.isEmpty { return existing }
+            // A remote nature start must be a documented route, not a city park
+            // or an arbitrary walking direction with an unknown surface.
+            if brief.prefersNatureRoute && brief.startMode == .nearby {
+                throw GeneratorError.noNatureMatch
+            }
         }
         let start = try await resolvedStart(brief: brief, location: location.coordinate, region: startRegion, requireSameCity: requireSameCity)
         let userDistance = location.distance(from: CLLocation(
@@ -336,7 +349,7 @@ enum ATHLTHCoachRouteGenerator {
         try Task.checkCancellation()
         // A nature-oriented request must have a real POI seed; do not
         // silently substitute an arbitrary city street for a cabin or forest.
-        let fallback: [DestinationSeed] = brief.hikePreference == nil
+        let fallback: [DestinationSeed] = brief.hikePreference == nil && !brief.prefersNatureRoute
             ? [20.0, 105, 190, 275, 335].map { DestinationSeed(bearing: $0, point: nil) }
             : []
         let seeds = localSeeds + fallback
@@ -377,7 +390,7 @@ enum ATHLTHCoachRouteGenerator {
 
                 // Adjust waypoints based on real pedestrian directions. A
                 // distance outside the requested range (or exact-target tolerance) is rejected.
-                for attempt in 0..<(brief.hikePreference == nil ? 4 : 1) {
+                for attempt in 0..<(brief.hikePreference == nil && !brief.prefersNatureRoute ? 4 : 1) {
                     if Task.isCancelled { throw CancellationError() }
                     let points = routeWaypoints(
                         from: start, radius: radius, bearing: seed.bearing, shape: shape,
@@ -449,6 +462,7 @@ enum ATHLTHCoachRouteGenerator {
             }
         }
         guard !suggestions.isEmpty else {
+            if brief.prefersNatureRoute { throw GeneratorError.noNatureMatch }
             throw obtainedWalkingDirections
                 ? GeneratorError.noDistanceMatch : GeneratorError.noWalkingRoute
         }
@@ -460,7 +474,7 @@ enum ATHLTHCoachRouteGenerator {
     private static func existingHikes(brief: ATHLTHCoachRouteBrief, location: CLLocation,
                                       region: MKCoordinateRegion?, requireSameCity: Bool,
                                       trails: [PublicTrailRecord]) async throws -> [ATHLTHCoachRouteSuggestion] {
-        guard let preference = brief.hikePreference else { return [] }
+        let preference = brief.hikePreference ?? .nature
         let shapes: [ATHLTHCoachRouteBrief.RouteShape] = brief.routeShape == .automatic
             ? [.oneWay, .outAndBack, .loop] : [brief.routeShape]
         var matches: [ATHLTHCoachRouteSuggestion] = []
@@ -469,6 +483,16 @@ enum ATHLTHCoachRouteGenerator {
             let kind = trail.routeKind.lowercased()
             guard ["foot", "hiking", "walking", "walk"].contains(kind) else { continue }
             let metadata = [trail.name, trail.osmDescription ?? ""].joined(separator: " ").lowercased()
+            if brief.prefersNatureRoute {
+                let surface = ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(trail.surfaceSummary)
+                let trailEvidence = (surface["trail"] ?? 0) > 0
+                let natureTerms = ["skog", "marka", "naturreservat", "fjell", "utmark", "forest", "woodland", "mountain", "nature reserve"]
+                let natureEvidence = natureTerms.contains { metadata.contains($0) }
+                let pathTerms = ["tursti", "skogssti", "fjellsti", "footpath", "trail"]
+                let pathEvidence = trailEvidence || pathTerms.contains { metadata.contains($0) }
+                if brief.setting == .quietNature && !natureEvidence && !trailEvidence { continue }
+                if (brief.surface == .path || brief.surface == .mountain) && !pathEvidence { continue }
+            }
             let terms: [String]
             switch preference {
             case .any, .nature: terms = []
@@ -588,7 +612,7 @@ enum ATHLTHCoachRouteGenerator {
             }
         }
         if brief.surface == .path || brief.surface == .mountain || brief.setting == .quietNature {
-            return [ATHLTHLocalization.choose(english: "trailhead", norwegian: "tursti"), "park"]
+            return ["tursti", "skogssti", "turområde", "naturreservat"]
         }
         if brief.setting == .central || brief.setting == .streets || brief.surface == .asphalt {
             return [ATHLTHLocalization.choose(english: "pedestrian path", norwegian: "gangvei"), "park"]
