@@ -127,7 +127,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                                 } label: {
                                     Text(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig"))
                                         .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(ATHLTHTheme.primaryText)
+                                        .foregroundStyle(ATHLTHTheme.onPremiumAccent)
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                         .background(ATHLTHTheme.premiumGold, in: RoundedRectangle(cornerRadius: 12))
                                 }
