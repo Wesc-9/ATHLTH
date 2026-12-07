@@ -8793,7 +8793,9 @@ struct WorkoutTemplateBuilderView: View {
                     for: portion,
                     defaultActivity: initialActivity == .walking ? .walking : .running
                 )
+                let canQuickEdit = portion.count == 1 && portion.first.map { $0.groupID == nil && !$0.isRestOrActiveRecovery && $0.assessmentMethod == nil && ($0.kind == .run || $0.kind == .exercise) } == true
                 HStack(spacing: 7) {
+                    VStack(alignment: .leading, spacing: 0) {
                     Button {
                         if portion.contains(where: { $0.kind == .run }) &&
                            portion.allSatisfy({ $0.kind == .run || $0.kind == .rest }) {
@@ -8823,12 +8825,13 @@ struct WorkoutTemplateBuilderView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(ATHLTHPlanDesign.ink)
                                     .lineLimit(2)
-                                if !item.detail.isEmpty {
+                                if !canQuickEdit && !item.detail.isEmpty {
                                     Text(item.detail)
                                         .font(.caption)
                                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                                         .lineLimit(2)
                                 }
+                                if !canQuickEdit {
                                 HStack(spacing: 9) {
                                     if let first = portion.first, portion.count == 1, first.kind == .run {
                                         Label(first.isIndoor == true ? "Inne" : "Ute", systemImage: first.isIndoor == true ? "house" : "tree")
@@ -8849,6 +8852,7 @@ struct WorkoutTemplateBuilderView: View {
                                 }
                                 .font(.caption2.weight(.medium))
                                 .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                }
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right")
@@ -8861,14 +8865,31 @@ struct WorkoutTemplateBuilderView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("athlth-basic-selected-exercise")
                     .accessibilityHint(tr("Edit workout targets", "Rediger øktmål"))
+                    if canQuickEdit, let first = portion.first {
+                        Button { openQuickStep(first.editorDragID) } label: {
+                            HStack(spacing: 5) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    if !item.detail.isEmpty { Text(item.detail).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(2) }
+                                    HStack(spacing: 8) {
+                                        if first.kind == .run {
+                                            Label(first.isIndoor == true ? "Inne" : "Ute", systemImage: first.isIndoor == true ? "house" : "tree")
+                                        }
+                                        if let seconds, seconds > 0 {
+                                            Label(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds), systemImage: "clock")
+                                        }
+                                        if let effortZones {
+                                            Label(effortZones.lowerBound == effortZones.upperBound ? "S\(effortZones.lowerBound)" : "S\(effortZones.lowerBound)–S\(effortZones.upperBound)", systemImage: "heart")
+                                        }
+                                    }.font(.caption2.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.bronze)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "slider.horizontal.3").font(.caption).foregroundStyle(ATHLTHTrainDesign.bronze)
+                            }.padding(.leading, 58).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityLabel("Hurtigjustering: " + displayName)
+                    }
+                    }
 
                     if portion.count == 1, let first = portion.first {
-                        if first.groupID == nil && !first.isRestOrActiveRecovery && first.assessmentMethod == nil && (first.kind == .run || first.kind == .exercise) {
-                            Button { openQuickStep(first.editorDragID) } label: {
-                                Image(systemName: "slider.horizontal.3").font(.caption.weight(.semibold))
-                                    .foregroundStyle(ATHLTHTrainDesign.bronze).frame(width: 36, height: 44)
-                            }.buttonStyle(.plain).accessibilityLabel("Hurtigjustering")
-                        }
                         Menu {
                             Button { openStudioStepEditor(blockID: first.editorDragID) } label: { Label("Rediger", systemImage: "pencil") }
                             if supportsCompatibleReplacement(first) {
