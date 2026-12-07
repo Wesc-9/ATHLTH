@@ -369,10 +369,12 @@ struct TrainTogetherStatusStrip: View {
                 title: activeClock?.payload.title, ownerID: context.userID, participantStartedAt: startedAt,
                 roomID: id)
         }
-        if locallyClosed, let candidate {
-            // A participant can always dismiss their own clock offline.
-            // Retry cancellation only for the exact original room/action.
-            try? await SharedWorkoutActionAPI.respond(context, action: candidate, status: "cancelled")
+        if let closed = actions.first(where: { $0.isClock &&
+            ["pending","accepted"].contains($0.status) && SharedWorkoutClockExit.contains($0.id, context: context) }) {
+            // Retry dismissal of the exact pending or accepted request,
+            // even if the athlete left while offline.
+            let status = closed.status == "pending" && closed.recipientID == context.userID ? "declined" : "cancelled"
+            try? await SharedWorkoutActionAPI.respond(context, action: closed, status: status)
         }
     }
 
@@ -2575,7 +2577,11 @@ enum SharedWorkoutActionAPI {
             .select().eq("source_id", value: context.sourceID)
             .order("created_at", ascending: false).limit(100).execute().value
         guard !Task.isCancelled, client.auth.currentUser?.id == context.userID else { throw CancellationError() }
-        return rows.filter { $0.sessionID == context.sessionID || ($0.sessionID == nil && $0.kind == "competition") }
+        return rows.filter { action in
+            (action.sessionID == context.sessionID || (action.sessionID == nil && action.kind == "competition")) &&
+            (action.senderID == context.userID && action.recipientID == context.partnerID ||
+             action.recipientID == context.userID && action.senderID == context.partnerID)
+        }
     }
 
     static func propose(_ context: SharedWorkoutActionContext, kind: String, payload: SharedWorkoutActionPayload,
@@ -2904,8 +2910,18 @@ struct SharedWorkoutActionPanel: View {
                             }, set: { enabled in
                                 guard social.currentUserID == context.userID,
                                       social.recordingWorkoutSessionID == context.sessionID else { return }
-                                if !phoneWorkout.setAutomaticSharedCardio(enabled, workoutID: workout.id, userID: context.userID) {
+                                guard phoneWorkout.setAutomaticSharedCardio(enabled, workoutID: workout.id, userID: context.userID) else {
                                     error = tr("The workout changed. Try again.", "Økten er endret. Prøv igjen.")
+                                    return
+                                }
+                                if !enabled, let clock = currentClock, clock.payload.automaticCardioConsent != nil {
+                                    SharedWorkoutClockExit.record(clock.id, context: context)
+                                    locallyStoppedClocks.insert(clock.id)
+                                    Task {
+                                        let status = clock.status == "pending" && clock.recipientID == context.userID ? "declined" : "cancelled"
+                                        try? await SharedWorkoutActionAPI.respond(context, action: clock, status: status)
+                                        await refresh()
+                                    }
                                 }
                             })) {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -2916,6 +2932,17 @@ struct SharedWorkoutActionPanel: View {
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }.tint(ATHLTHTrainTogetherDesign.accent).disabled(working)
+                            if workout.automaticCardioConsentID != nil {
+                                let peerReady = companion.liveStates.contains {
+                                    $0.sessionID == context.sessionID && $0.userID == context.partnerID &&
+                                    (-3...10).contains(Date().timeIntervalSince($0.updatedAt)) &&
+                                    $0.payload.automaticCardioConsentID != nil
+                                }
+                                Label(peerReady ? tr("Both have enabled automatic starts", "Begge har aktivert automatisk start") :
+                                        tr("Waiting for partner or connection", "Venter på partner eller forbindelse"),
+                                      systemImage: peerReady ? "checkmark.circle" : "clock")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
                     if let action = currentClock {
@@ -3182,6 +3209,10 @@ struct SharedWorkoutActionPanel: View {
                 Text(action.payload.title).font(.subheadline.weight(.semibold))
                 Spacer()
                 Text(action.status == "accepted" ? tr("Accepted", "Godkjent") : tr("Pending", "Venter"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if action.payload.automaticCardioConsent != nil {
+                Label(tr("Automatic interval start", "Automatisk intervallstart"), systemImage: "link")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let boundary = action.payload.cardioBoundary, action.isClock {

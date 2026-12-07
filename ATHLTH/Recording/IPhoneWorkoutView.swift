@@ -3802,7 +3802,12 @@ struct IPhoneWorkoutView: View {
                   pending.payload.automaticCardioConsent?.permits(userID: context.userID,
                     senderID: pending.senderID, recipientID: pending.recipientID, local: local, peer: peer) == true,
                   !SharedWorkoutClockExit.contains(pending.id, context: context) else { return }
+            // Recheck the local opt-in immediately before accepting.
+            guard localAutomaticConsentMatches(pending, context: context, workoutID: workoutID) else { return }
             try? await SharedWorkoutActionAPI.respond(context, action: pending, status: "accepted")
+            if !localAutomaticConsentMatches(pending, context: context, workoutID: workoutID) {
+                SharedWorkoutClockExit.record(pending.id, context: context)
+            }
             return
         }
         // Exactly one athlete proposes. The existing DB uniqueness constraint
@@ -3823,9 +3828,12 @@ struct IPhoneWorkoutView: View {
               recorder.active?.id == workoutID, recorder.active?.automaticCardioConsentID == local,
               recorder.active?.sharedCardioBoundary() == boundary else { return }
         let title = ATHLTHLocalization.choose(english: "Start together", norwegian: "Start sammen")
-        _ = try? await SharedWorkoutActionAPI.propose(context, kind: "clock",
+        if let proposed = try? await SharedWorkoutActionAPI.propose(context, kind: "clock",
             payload: .init(title: String((title + ": " + boundary.nextTitle).prefix(120)),
-                           duration: 5, cardioBoundary: boundary, automaticCardioConsent: consent))
+                           duration: 5, cardioBoundary: boundary, automaticCardioConsent: consent)),
+           !localAutomaticConsentMatches(proposed, context: context, workoutID: workoutID) {
+            SharedWorkoutClockExit.record(proposed.id, context: context)
+        }
     }
 
     private func publishLivePointIfNeeded() async {
