@@ -47,6 +47,25 @@ final class ATHLTHAIProgramWorkoutStepsTests: XCTestCase {
         XCTAssertNil(planned.resolvedWorkoutBlocks[3].treadmillInclinePercent)
     }
 
+    @MainActor
+    func testExplicitWarmupFitsWithinTotalDurationAndDoesNotDuplicate() throws {
+        let main = session(blocks: [step("Easy run", kind: "run", phase: "main", seconds: 600)]).makePlannedSession().resolvedWorkoutBlocks
+        let prepared = try XCTUnwrap(ATHLTHUniversalCoachPolicy.explicitSingleWorkoutWarmup(main, kind: .running, maximumMinutes: 10))
+        XCTAssertEqual(prepared.first?.resolvedPhase, .warmup)
+        XCTAssertEqual(prepared.first?.cardioActivity, .walking)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: prepared), 600)
+        let repeated = try XCTUnwrap(ATHLTHUniversalCoachPolicy.explicitSingleWorkoutWarmup(prepared, kind: .running, maximumMinutes: 10))
+        XCTAssertEqual(repeated.count, prepared.count)
+        XCTAssertEqual(repeated.filter { $0.resolvedPhase == .warmup }.count, 1)
+    }
+
+    @MainActor
+    func testWarmupCannotConsumeHardIntervalTime() {
+        var hard = session(blocks: [step("Interval", kind: "run", phase: "main", seconds: 600)]).makePlannedSession().resolvedWorkoutBlocks
+        hard[0].targetEffortRPE = 8
+        XCTAssertNil(ATHLTHUniversalCoachPolicy.explicitSingleWorkoutWarmup(hard, kind: .running, maximumMinutes: 10))
+    }
+
     func testOldAIResponseWithoutBlocksStillCreatesCompatibleWorkout() throws {
         let legacy = """
         {"title":"Easy run","kind":"running","durationMinutes":40,
