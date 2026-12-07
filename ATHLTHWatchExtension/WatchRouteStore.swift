@@ -175,6 +175,7 @@ final class WatchRouteStore: NSObject, ObservableObject {
         }
         // Do not alter the account captured by an already-running workout.
         if companionAccountID != transfer.ownerID {
+            WatchWorkoutManager.shared.clearExerciseArtworkCache()
             sharedWorkoutProgress = nil
             homeDashboard = nil
             todayWorkouts = []

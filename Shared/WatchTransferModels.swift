@@ -3305,3 +3305,53 @@ struct WatchExerciseArtworkReply: Codable, Sendable {
         .init(requestID: request.id, frames: [])
     }
 }
+
+
+/// An in-memory cache of received public exercise frames. It is scoped to
+/// one account and workout, with a bounded number of compressed frames.
+/// No personal data or artwork is written into workout recovery storage.
+struct WatchExerciseArtworkCache {
+    struct Key: Hashable, Sendable {
+        let ownerID: UUID
+        let workoutID: UUID
+        let libraryExerciseID: UUID
+        let expanded: Bool
+    }
+
+    static let maximumEntries = 16
+    static let maximumBytes = 384 * 1024
+    private var entries: [Key: [Data]] = [:]
+    private var order: [Key] = []
+
+    var byteCount: Int {
+        entries.values.reduce(0) { total, frames in
+            total + frames.reduce(0) { $0 + $1.count }
+        }
+    }
+
+    mutating func frames(for key: Key) -> [Data]? {
+        guard let frames = entries[key] else { return nil }
+        order.removeAll { $0 == key }
+        order.append(key)
+        return frames
+    }
+
+    mutating func insert(_ frames: [Data], for key: Key) {
+        guard !frames.isEmpty, frames.count <= (key.expanded ? 3 : 1),
+              frames.allSatisfy({ !$0.isEmpty && $0.count <= WatchExerciseArtworkReply.maximumFrameBytes })
+        else { return }
+        entries[key] = frames
+        order.removeAll { $0 == key }
+        order.append(key)
+        while entries.count > Self.maximumEntries || byteCount > Self.maximumBytes {
+            guard let first = order.first else { break }
+            order.removeFirst()
+            entries.removeValue(forKey: first)
+        }
+    }
+
+    mutating func clear() {
+        entries.removeAll()
+        order.removeAll()
+    }
+}

@@ -191,6 +191,19 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     @Published private(set) var strengthSession:
         WatchStrengthSessionSnapshot?
     @Published private(set) var strengthActionPending = false
+    private var exerciseArtworkCache = WatchExerciseArtworkCache()
+
+    func clearExerciseArtworkCache() {
+        exerciseArtworkCache.clear()
+    }
+
+    /// The workout owner is captured when recording begins. Merely changing
+    /// the companion account must not expose old cached exercise context.
+    var exerciseArtworkOwnerID: UUID? {
+        guard let owner = workoutOwnerID,
+              owner == WatchRouteStore.shared.companionAccountID else { return nil }
+        return owner
+    }
     private struct StrengthPickerPendingAppends: Codable {
         let ownerID: UUID
         let workoutID: UUID
@@ -3281,11 +3294,14 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     /// Read-only; this never enters the strength command or recording path.
     func requestCurrentExerciseArtwork(expanded: Bool) async -> [Data]? {
         guard kind == .strength, state == .running || state == .paused,
-              strengthCompanionReachable, let ownerID = workoutOwnerID,
-              ownerID == WatchRouteStore.shared.companionAccountID,
+              let ownerID = exerciseArtworkOwnerID,
               let snapshot = strengthSession,
               let libraryID = snapshot.exerciseQueue?.first(where: { $0.index == snapshot.exerciseIndex })?.libraryExerciseID
         else { return nil }
+        let cacheKey = WatchExerciseArtworkCache.Key(ownerID: ownerID,
+            workoutID: snapshot.workoutID, libraryExerciseID: libraryID, expanded: expanded)
+        if let cached = exerciseArtworkCache.frames(for: cacheKey) { return cached }
+        guard strengthCompanionReachable else { return nil }
         let request = WatchExerciseArtworkRequest(id: UUID(), ownerID: ownerID,
             workoutID: snapshot.workoutID, exerciseIndex: snapshot.exerciseIndex,
             libraryExerciseID: libraryID, expanded: expanded)
@@ -3309,7 +3325,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
               strengthSession?.exerciseIndex == request.exerciseIndex,
               strengthSession?.exerciseQueue?.first(where: { $0.index == request.exerciseIndex })?.libraryExerciseID == request.libraryExerciseID
         else { return nil }
-        return response?.frames
+        if let frames = response?.frames, !frames.isEmpty {
+            exerciseArtworkCache.insert(frames, for: cacheKey)
+            return frames
+        }
+        return nil
     }
 
     var offersStrengthExercisePicker: Bool {
@@ -5051,6 +5071,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         plannedCalendarSessionID = nil
         simplePresentation = nil
         workoutOwnerID = nil
+        clearExerciseArtworkCache()
         resetIndoorProbeForNewWorkout()
         finishing = false
         mirroringActive = false
