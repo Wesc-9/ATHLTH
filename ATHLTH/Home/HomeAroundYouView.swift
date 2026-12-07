@@ -4973,6 +4973,7 @@ private struct ExploreFacilityPin: Identifiable {
 
 private struct ExploreFacilityDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var workoutPlaces: WorkoutPlaceCheckInStore
     let facility: ExploreFacilityPin
     let location: CLLocation?
     @State var isFavorite: Bool
@@ -5016,6 +5017,13 @@ private struct ExploreFacilityDetailView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 ExploreFacilityOpeningHoursView(facility: facility)
+                if let placeID = facility.item.identifier?.rawValue {
+                    let count = workoutPlaces.visitCount(placeID: placeID)
+                    Label("\(count) økter registrert med dette stedet", systemImage: "clock.arrow.circlepath")
+                        .font(.subheadline)
+                    Text("Privat økthistorikk. Registrert sted er ikke bekreftet fysisk oppmøte.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
                 if let url = facility.item.url {
                     Link(destination: url) { Label("Nettside", systemImage: "globe") }
                 }
@@ -5060,6 +5068,7 @@ private struct ExploreFacilityDetailView: View {
             .padding(.top, 10)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .task { await workoutPlaces.refresh() }
     }
 }
 
@@ -5730,6 +5739,8 @@ private struct ExplorePersonalWorkoutMap: View {
     @State private var position: MapCameraPosition = .automatic
     @State private var tracks: [Track] = []
     @State private var preparing = false
+    @State private var heatmap = false
+    @State private var period = 0
 
     private struct Track: Identifiable {
         let id: UUID
@@ -5737,7 +5748,8 @@ private struct ExplorePersonalWorkoutMap: View {
     }
 
     private var visible: [PhoneWorkout] {
-        Array(workouts.filter { $0.points.count >= 2 }.sorted { $0.start > $1.start }.prefix(50))
+        let cutoff = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? .distantPast
+        return Array(workouts.filter { $0.points.count >= 2 && (period == 0 || $0.start >= cutoff) }.sorted { $0.start > $1.start }.prefix(50))
     }
 
     var body: some View {
@@ -5749,13 +5761,18 @@ private struct ExplorePersonalWorkoutMap: View {
                     Spacer()
                     Text(String(format: "%.1f km", items.reduce(0.0) { $0 + $1.distanceMeters } / 1000))
                 }.font(.subheadline.weight(.semibold))
+                Picker("Periode", selection: $period) {
+                    Text("Siste 50 økter").tag(0)
+                    Text("Siste 30 dager").tag(1)
+                }.pickerStyle(.segmented)
+                Toggle("Vis som personlig varmekart", isOn: $heatmap)
                 if items.isEmpty {
                     ContentUnavailableView("Ingen registrerte GPS-økter", systemImage: "map")
                 } else {
                     Map(position: $position) {
                         ForEach(tracks) { track in
                             MapPolyline(coordinates: track.points)
-                                .stroke(ATHLTHTheme.premiumGold.opacity(0.75), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                                .stroke(ATHLTHTheme.premiumGold.opacity(heatmap ? 0.20 : 0.75), style: StrokeStyle(lineWidth: heatmap ? 8 : 3, lineCap: .round, lineJoin: .round))
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -5768,14 +5785,15 @@ private struct ExplorePersonalWorkoutMap: View {
                         }
                     }
                 }
-                Text("Privat kart over de siste 50 GPS-øktene registrert på iPhone. Rutene deles ikke med andre brukere.")
+                Text(heatmap ? "Overlappende GPS-spor gir sterkere farge. Kun privat visning på enheten, maksimalt 50 økter." : "Privat kart over opptil 50 GPS-økter registrert på iPhone. Rutene deles ikke med andre brukere.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .padding()
             .navigationTitle("Mitt aktivitetskart")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
-            .task {
+            .task(id: period) {
+                tracks = []
                 preparing = true
                 defer { preparing = false }
                 var prepared: [Track] = []
