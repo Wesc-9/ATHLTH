@@ -2102,10 +2102,52 @@ struct SharedWorkoutExerciseOverview: View {
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
 
     var body: some View {
-        if !rows.isEmpty {
+        let stageStates = states.filter {
+            ($0.payload.exercises ?? []).isEmpty && !($0.payload.progressItems ?? []).isEmpty
+        }
+        if !rows.isEmpty || !stageStates.isEmpty {
             ATHLTHTrainTogetherSurface(spacing: 12) {
                 Label(tr("Exercise progress", "Øktoversikt sammen"), systemImage: "list.bullet.rectangle")
                     .font(.headline)
+                // Interval indices are local to each timeline. Never match
+                // two stages by index when athletes may edit their own plans.
+                ForEach(stageStates) { state in
+                    let stale = Date().timeIntervalSince(state.updatedAt) > 20
+                    let items = state.payload.progressItems ?? []
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack {
+                            Text(state.userID == viewerID ? tr("You", "Deg") : state.displayNameSnapshot)
+                                .font(.subheadline.weight(.semibold))
+                            Spacer()
+                            if stale {
+                                Label(tr("Last known", "Sist kjent"), systemImage: "clock")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                            Text("\(items.filter(\.completed).count)/\(items.count)")
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        if let current = items.first(where: { $0.current }), !stale {
+                            Label(current.title, systemImage: "play.circle.fill")
+                                .font(.caption.weight(.medium)).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                        }
+                        ForEach(items) { item in
+                            HStack(spacing: 8) {
+                                Image(systemName: item.completed ? "checkmark.circle.fill" :
+                                      item.current && !stale ? "play.circle.fill" : "circle")
+                                    .foregroundStyle(item.completed || (item.current && !stale) ?
+                                        ATHLTHTrainTogetherDesign.accent : Color.secondary)
+                                Text(item.title).font(.caption)
+                                Spacer()
+                                Text(item.completed ? tr("Completed", "Fullført") :
+                                     item.current && !stale ? tr("Current", "Pågår") : tr("Not completed", "Ikke fullført"))
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .padding(12)
+                    .background(ATHLTHTrainTogetherDesign.accentSoft.opacity(0.4),
+                                in: RoundedRectangle(cornerRadius: 12))
+                }
                 ForEach(rows) { row in
                     VStack(alignment: .leading, spacing: 9) {
                         Text(row.name).font(.subheadline.weight(.semibold))
@@ -2163,8 +2205,8 @@ struct SharedWorkoutExerciseOverview: View {
                     if row.id != rows.last?.id { Divider() }
                 }
             }
-            .task(id: contextID) {
-                if let contextID { await reactions.watch(scope: "shared", contextID: contextID, viewerID: viewerID) }
+            .task(id: contextID?.uuidString.appending(viewerID.uuidString)) {
+                if !rows.isEmpty, let contextID { await reactions.watch(scope: "shared", contextID: contextID, viewerID: viewerID) }
             }
         }
     }

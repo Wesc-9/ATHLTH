@@ -3,6 +3,21 @@ import XCTest
 @testable import ATHLTH
 
 final class SocialActivityReactionTests: XCTestCase {
+    func testWatchReactionNoticeIsBoundToFreshOriginalRecording() {
+        let owner = UUID(), workout = UUID(), now = Date()
+        let started = now.addingTimeInterval(-300)
+        let notice = WatchSharedReactionNotice(id: UUID(), ownerID: owner,
+            workoutID: workout, startedAt: started, sentAt: now, emoji: "👍")
+        XCTAssertTrue(notice.matches(owner: owner, workout: workout, start: started, now: now))
+        XCTAssertFalse(notice.matches(owner: UUID(), workout: workout, start: started, now: now))
+        XCTAssertFalse(notice.matches(owner: owner, workout: UUID(), start: started, now: now))
+        XCTAssertFalse(notice.matches(owner: owner, workout: workout, start: started.addingTimeInterval(6), now: now))
+        XCTAssertFalse(notice.matches(owner: owner, workout: workout, start: started, now: now.addingTimeInterval(11)))
+        let malformed = WatchSharedReactionNotice(id: UUID(), ownerID: owner, workoutID: workout,
+            startedAt: started, sentAt: now, emoji: "not a reaction")
+        XCTAssertFalse(malformed.matches(owner: owner, workout: workout, start: started, now: now))
+    }
+
     private func feedItem(_ kind: String) -> SocialFeedItem {
         let ownerID = UUID()
         return SocialFeedItem(

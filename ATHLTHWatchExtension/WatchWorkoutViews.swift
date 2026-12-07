@@ -267,6 +267,7 @@ struct WatchActiveWorkoutView: View {
         .overlay(alignment: .topTrailing) {
             if !isLuminanceReduced, let notice = workoutManager.sharedReactionNotice,
                notice.workoutID == workoutManager.activeWorkoutIdentity,
+               Date().timeIntervalSince(notice.sentAt) <= 10,
                workoutManager.state == .running || workoutManager.state == .paused {
                 Text(notice.emoji)
                     .font(.title2)
