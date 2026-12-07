@@ -124,6 +124,9 @@ enum ATHLTHSpokenAudioSession {
     }
     private static var owners: [String: AudioChoice] = [:]
     private static var revision = 0
+    private static var restorationPending = false
+    private static var interrupted = false
+    private static var externalVoiceActive = false
     private static var delayedRestoreTask: Task<Void, Never>?
     private static var ownerExpiryTasks: [String: Task<Void, Never>] = [:]
     private static var ownerGenerations: [String: UUID] = [:]
@@ -151,7 +154,7 @@ enum ATHLTHSpokenAudioSession {
                     // Don't reconfigure active speech when AirPods switch
                     // routes; iOS owns the device change. After the last
                     // voice is gone we retry returning music ownership.
-                    guard owners.isEmpty else { return }
+                    guard owners.isEmpty, restorationPending, !interrupted, !externalVoiceActive else { return }
                     restoreIfIdle(generation: revision)
                 }
             }
@@ -162,12 +165,15 @@ enum ATHLTHSpokenAudioSession {
                 object: AVAudioSession.sharedInstance(),
                 queue: .main
             ) { event in
-                // Do not race Apple's interruption start. Retry after it ends.
                 guard let raw = event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-                      AVAudioSession.InterruptionType(rawValue: raw) == .ended
-                else { return }
+                      let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
                 Task { @MainActor in
-                    guard owners.isEmpty else { return }
+                    interrupted = type == .began
+                    if interrupted {
+                        delayedRestoreTask?.cancel(); delayedRestoreTask = nil
+                        return
+                    }
+                    guard owners.isEmpty, restorationPending, !externalVoiceActive else { return }
                     restoreIfIdle(generation: revision)
                 }
             }
@@ -180,6 +186,7 @@ enum ATHLTHSpokenAudioSession {
         owner: String = "legacy"
     ) throws {
         installRestorationObserversIfNeeded()
+        guard !interrupted, !externalVoiceActive else { throw CancellationError() }
         let session = AVAudioSession.sharedInstance()
         delayedRestoreTask?.cancel()
         delayedRestoreTask = nil
@@ -191,6 +198,7 @@ enum ATHLTHSpokenAudioSession {
         )
 
         do {
+            restorationPending = true
             try configure(session)
             revision += 1
             ownerExpiryTasks[owner]?.cancel()
@@ -211,12 +219,7 @@ enum ATHLTHSpokenAudioSession {
             } else {
                 owners.removeValue(forKey: owner)
             }
-            if owners.isEmpty {
-                try? session.setActive(
-                    false,
-                    options: .notifyOthersOnDeactivation
-                )
-            }
+            if owners.isEmpty { restoreIfIdle(generation: revision) }
             throw error
         }
     }
@@ -242,6 +245,21 @@ enum ATHLTHSpokenAudioSession {
         try session.setActive(true)
     }
 
+    static func beginExternalVoice() throws {
+        installRestorationObserversIfNeeded()
+        guard !interrupted, !externalVoiceActive, owners.isEmpty else { throw CancellationError() }
+        delayedRestoreTask?.cancel(); delayedRestoreTask = nil
+        externalVoiceActive = true
+    }
+
+    static func endExternalVoice() {
+        guard externalVoiceActive else { return }
+        externalVoiceActive = false
+        restorationPending = true
+        revision += 1
+        restoreIfIdle(generation: revision)
+    }
+
     static func deactivate(owner: String = "legacy") {
         guard owners.removeValue(forKey: owner) != nil else { return }
         ownerExpiryTasks.removeValue(forKey: owner)?.cancel()
@@ -263,6 +281,7 @@ enum ATHLTHSpokenAudioSession {
     private static func reconfigureRemainingOwners(generation: Int) {
         delayedRestoreTask?.cancel()
         delayedRestoreTask = nil
+        guard !interrupted, !externalVoiceActive else { return }
         do {
             try configure(AVAudioSession.sharedInstance())
         } catch {
@@ -273,7 +292,7 @@ enum ATHLTHSpokenAudioSession {
                     do { try await Task.sleep(for: .seconds(2)) }
                     catch { return }
                     guard !Task.isCancelled,
-                          !owners.isEmpty,
+                          !owners.isEmpty, !interrupted, !externalVoiceActive,
                           revision == generation else { return }
                     do {
                         try configure(AVAudioSession.sharedInstance())
@@ -304,7 +323,7 @@ enum ATHLTHSpokenAudioSession {
     }
 
     private static func restoreIfIdle(generation: Int) {
-        guard owners.isEmpty, generation == revision else { return }
+        guard owners.isEmpty, restorationPending, !interrupted, !externalVoiceActive, generation == revision else { return }
         delayedRestoreTask?.cancel()
         delayedRestoreTask = nil
 
@@ -315,6 +334,7 @@ enum ATHLTHSpokenAudioSession {
             try restoreMusicAudio(session)
             // A single notifyOthersOnDeactivation is the correct handoff.
             // Repeated deactivation after success can interrupt playback again.
+            restorationPending = false
             delayedRestoreTask = nil
         } catch {
             // Keep retrying deactivation after route transitions. No retry
@@ -335,11 +355,12 @@ enum ATHLTHSpokenAudioSession {
                         try await Task.sleep(for: delay)
                     } catch { return }
                     guard !Task.isCancelled,
-                          owners.isEmpty,
+                          owners.isEmpty, restorationPending, !interrupted, !externalVoiceActive,
                           revision == generation else { return }
 
                     do {
                         try restoreMusicAudio(session)
+                        restorationPending = false
                         delayedRestoreTask = nil
                         return
                     } catch {
@@ -350,15 +371,16 @@ enum ATHLTHSpokenAudioSession {
                 // this initial retry window. Continue at low frequency until
                 // iOS accepts notifyOthersOnDeactivation or a new voice starts.
                 while !Task.isCancelled,
-                      owners.isEmpty,
+                      owners.isEmpty, restorationPending, !interrupted, !externalVoiceActive,
                       revision == generation {
                     do { try await Task.sleep(for: .seconds(15)) }
                     catch { return }
                     guard !Task.isCancelled,
-                          owners.isEmpty,
+                          owners.isEmpty, restorationPending, !interrupted, !externalVoiceActive,
                           revision == generation else { return }
                     do {
                         try restoreMusicAudio(session)
+                        restorationPending = false
                         delayedRestoreTask = nil
                         return
                     } catch { continue }
