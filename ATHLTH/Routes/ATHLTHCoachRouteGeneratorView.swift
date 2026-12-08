@@ -88,6 +88,14 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @State private var customTitle = ""
     @State private var routeRequest = ""
     @State private var requestMessage: String?
+    @State private var requestTask: Task<Void, Never>?
+    @State private var isInterpreting = false
+    @State private var interpretedRequest = ""
+
+    private var hasUninterpretedRequest: Bool {
+        let text = routeRequest.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !text.isEmpty && text != interpretedRequest
+    }
     @State private var selectedPlanTitle: String?
     @State private var terrainRequestedID: UUID?
     @State private var terrainResults: [UUID: ATHLTHRouteMiniElevationPolicy.Summary] = [:]
@@ -123,21 +131,14 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     TextField(tr("e.g. Flat 8 km loop", "F.eks. flat rundløype på 8 km"), text: $routeRequest, axis: .vertical)
                         .lineLimit(1...3)
                     Button {
-                        let text = routeRequest.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !text.isEmpty else { return }
-                        let previous = brief
-                        let updated = ATHLTHCoachRouteIntent.initialBrief(from: text, preserving: previous)
-                        brief = updated
-                        if updated.activity != previous.activity { paceText = "" }
-                        if updated.startMode != previous.startMode {
-                            startScope = updated.startMode == .nearby ? .nearby : .current
-                        }
-                        if updated.distanceKilometers != previous.distanceKilometers || updated.durationMinutes != previous.durationMinutes || updated.activity != previous.activity { selectedPlanTitle = nil }
-                        requestMessage = tr("Review the interpreted settings before generating.", "Kontroller innstillingene før Coach lager ruteforslag.")
+                        interpretRequest()
                     } label: {
-                        Label(tr("Interpret request", "Bruk ønskene mine"), systemImage: "sparkles")
+                        HStack {
+                            if isInterpreting { ProgressView() }
+                            Label(tr("Interpret request", "Bruk ønskene mine"), systemImage: "sparkles")
+                        }
                     }
-                    .disabled(routeRequest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isGenerating)
+                    .disabled(routeRequest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isGenerating || isInterpreting)
                     if session.activePlan != nil || !session.standalonePlannedSessions.isEmpty {
                         Button(action: applyTodayPlan) {
                             Label(tr("Use today's planned workout", "Bruk dagens planlagte økt"), systemImage: "calendar")
@@ -212,8 +213,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                         }
                                     )) {
                                         Text(" ").tag(0.0)
-                                        ForEach(Array(stride(from: 1.0, through: 30.0, by: 0.5)), id: \.self) { km in
-                                            Text(String(format: "%.1f km", km)).tag(km)
+                                        ForEach(distancePickerValues(including: brief.distanceKilometers), id: \.self) { km in
+                                            Text(km.formatted(.number.precision(.fractionLength(0...2))) + " km").tag(km)
                                         }
                                     }
                                     .labelsHidden()
@@ -230,8 +231,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                             brief.distanceKilometers = min(value, brief.distanceKilometers)
                                         }
                                     )) {
-                                        ForEach(Array(stride(from: 1.0, through: 30.0, by: 0.5)), id: \.self) { km in
-                                            Text(String(format: "%.1f km", km)).tag(km)
+                                        ForEach(distancePickerValues(including: brief.maximumDistanceKilometers ?? brief.distanceKilometers), id: \.self) { km in
+                                            Text(km.formatted(.number.precision(.fractionLength(0...2))) + " km").tag(km)
                                         }
                                     }
                                     .labelsHidden()
@@ -386,29 +387,16 @@ struct ATHLTHCoachRouteGeneratorView: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 }
 
-                Section {
-                    Button {
-                        generate()
-                    } label: {
-                        HStack {
-                            Spacer()
-                            if isGenerating { ProgressView().padding(.trailing, 6) }
-                            Label(tr("Create route", "Lag rute"),
-                                  systemImage: "sparkles")
-                                .font(.headline)
-                            Spacer()
+                if brief.validationMessage != nil || failureMessage != nil {
+                    Section {
+                        if let message = brief.validationMessage {
+                            Text(message).font(.caption).foregroundStyle(.secondary)
                         }
-                        .frame(minHeight: 38)
-                    }
-                    .disabled(isGenerating || brief.validationMessage != nil || !validPace)
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    if let message = brief.validationMessage {
-                        Text(message).font(.caption).foregroundStyle(.secondary)
-                    }
-                    if let failureMessage {
-                        Label(failureMessage, systemImage: "exclamationmark.triangle")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+                        if let failureMessage {
+                            Label(failureMessage, systemImage: "exclamationmark.triangle")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
                     }
                 }
 
@@ -524,7 +512,11 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     }
                 }
             }
+            .disabled(isInterpreting)
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                routeCreationFooter
+            }
             .navigationTitle(discoveryMode ? tr("Discover a route", "Oppdag rute") : tr("ATHLTH Coach Route Builder", "Lag rute med ATHLTH Coach"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -533,7 +525,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 }
             }
             .task { locationStore.start() }
-            .onDisappear { generationTask?.cancel(); startSearchTask?.cancel(); locationStore.stop() }
+            .onDisappear { generationTask?.cancel(); startSearchTask?.cancel(); requestTask?.cancel(); locationStore.stop() }
             .onChange(of: selectedID) { _, _ in terrainRequestedID = nil; weatherRouteID = nil; routeWeatherSnapshot = nil; routeWeatherLoading = false }
             .task(id: weatherRouteID) {
                 guard let id = weatherRouteID, let item = selected, item.id == id else { return }
@@ -592,6 +584,98 @@ struct ATHLTHCoachRouteGeneratorView: View {
         }
     }
 
+    private func distancePickerValues(including value: Double) -> [Double] {
+        var values = Set(stride(from: 1.0, through: 30.0, by: 0.5))
+        values.insert(0.8)
+        if value.isFinite, (0.8...30).contains(value) { values.insert(value) }
+        return values.sorted()
+    }
+
+    private var routeCreationFooter: some View {
+        VStack(spacing: 8) {
+            if hasUninterpretedRequest {
+                Text(tr("Coach will interpret your request before creating a route.", "Coach tolker ønskene dine før ruten lages."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Button {
+                if hasUninterpretedRequest {
+                    interpretRequest()
+                } else {
+                    generate()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if isGenerating || isInterpreting { ProgressView().tint(.white) }
+                    Label(isInterpreting ? tr("Interpreting…", "Tolker ønskene…") :
+                            isGenerating ? tr("Finding routes…", "Finner ruter…") :
+                            tr("Create route", "Lag rute"), systemImage: "sparkles")
+                        .font(.headline)
+                }
+                .frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(ATHLTHPlanDesign.accentInk)
+            .disabled(isGenerating || isInterpreting || (!hasUninterpretedRequest && (brief.validationMessage != nil || !validPace)))
+            .accessibilityIdentifier("athlth-coach-route-create")
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .background(.regularMaterial)
+    }
+
+    private func interpretRequest() {
+        let text = routeRequest.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !isInterpreting, !isGenerating else { return }
+        let previous = brief
+        isInterpreting = true
+        requestMessage = nil
+        requestTask?.cancel()
+        requestTask = Task { @MainActor in
+            defer { isInterpreting = false }
+            do {
+                let result = try await ATHLTHCoachRouteIntent.interpret(text, preserving: previous)
+                try Task.checkCancellation()
+                guard routeRequest.trimmingCharacters(in: .whitespacesAndNewlines) == text,
+                      brief == previous else { return }
+                let updated = result.brief
+                brief = updated
+                if updated.paceMinutesPerKilometer != previous.paceMinutesPerKilometer,
+                   result.patch?.paceMinutesPerKilometer != nil {
+                    let seconds = Int((updated.paceMinutesPerKilometer * 60).rounded())
+                    paceText = String(format: "%d:%02d", seconds / 60, seconds % 60)
+                } else if updated.activity != previous.activity {
+                    paceText = ""
+                }
+                if let scope = result.patch?.startScope.flatMap(StartScope.init(rawValue:)),
+                   scope != .map || initialSearchRegion != nil || initialSearchCenter != nil {
+                    startScope = scope
+                    if scope == .custom, let query = result.patch?.startQuery?.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !query.isEmpty {
+                        customStart = nil
+                        startQuery = String(query.prefix(200))
+                        startResults = []
+                        searchStartPlaces()
+                    }
+                } else if updated.startMode != previous.startMode {
+                    startScope = updated.startMode == .nearby ? .nearby : .current
+                }
+                if let prefer = result.patch?.preferNewRoutes { preferNewRoutes = prefer }
+                if updated != previous { selectedPlanTitle = nil }
+                interpretedRequest = text
+                requestMessage = result.usedAI
+                    ? tr("Coach interpreted your request. Review the settings, then create a route.", "Coach har tolket ønskene dine. Kontroller innstillingene og trykk Lag rute.")
+                    : tr("Local rules interpreted your request. Apple Intelligence was unavailable or could not respond. Review the settings.", "Ønskene er tolket med lokale regler. Apple Intelligence var ikke tilgjengelig eller kunne ikke svare. Kontroller innstillingene.")
+            } catch is CancellationError {
+                return
+            } catch {
+                requestMessage = tr("Could not interpret the request. Try again or choose settings manually.", "Kunne ikke tolke ønskene. Prøv igjen eller velg innstillingene manuelt.")
+            }
+        }
+    }
+
     private func weatherDetails(for item: ATHLTHCoachRouteSuggestion) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Label("Vær ved startstedet", systemImage: "cloud.sun").font(.subheadline.weight(.semibold))
@@ -629,11 +713,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
             TextField("Beskriv ønsket endring", text: $routeRequest, axis: .vertical)
                 .lineLimit(1...3)
             Button("Bruk endringen") {
-                let previous = brief
-                brief = ATHLTHCoachRouteIntent.initialBrief(from: routeRequest, preserving: previous)
-                if brief.startMode != previous.startMode { startScope = brief.startMode == .nearby ? .nearby : .current }
-                if brief.activity != previous.activity { paceText = "" }
-                routeRequest = ""
+                interpretRequest()
             }.buttonStyle(.borderless).disabled(routeRequest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             if !completedRouteIDs.isEmpty && !preferNewRoutes {
                 Button("Finn en ny rute") { preferNewRoutes = true }.buttonStyle(.borderless)
