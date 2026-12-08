@@ -55,7 +55,7 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
             XCTAssertEqual(converted.treadmillInclinePercent, 0)
             XCTAssertNil(converted.durationSeconds)
             original.isIndoor = false
-            XCTAssertEqual(ATHLTHRunningLibraryExerciseAdapter.adapt(original).isIndoor, false)
+            XCTAssertEqual(ATHLTHRunningLibraryExerciseAdapter.adapt(original).isIndoor, true)
         }
     }
 
@@ -68,7 +68,17 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
             XCTAssertTrue(ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block))
         }
         XCTAssertFalse(ATHLTHRunningLibraryExerciseAdapter.supportsIncline(libraryStep("Running")))
-        XCTAssertFalse(ATHLTHRunningLibraryExerciseAdapter.supportsIncline(libraryStep("Treadmill running")))
+        XCTAssertTrue(ATHLTHRunningLibraryExerciseAdapter.supportsIncline(libraryStep("Treadmill running")))
+    }
+
+    func testTreadmillCannotBeMovedOutdoorsAndOverviewDetectsMixedEnvironment() {
+        var treadmill = ATHLTHRunningLibraryExerciseAdapter.adapt(libraryStep("Treadmill running"))
+        treadmill.treadmillInclinePercent = 5
+        let outdoor = ATHLTHPlannedRunStepEditor.applyingIndoor(false, to: ATHLTHRunningLibraryExerciseAdapter.adapt(libraryStep("Running")))
+        let result = ATHLTHPlannedRunStepEditor.applyingIndoor(false, to: treadmill)
+        XCTAssertEqual(result.isIndoor, true)
+        XCTAssertEqual(result.treadmillInclinePercent, 5)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.workoutLocation(for: [result, outdoor], defaultIndoor: false), .mixed)
     }
 
     func testProgressivePresetContainsIncreasingActualPaceTargets() {

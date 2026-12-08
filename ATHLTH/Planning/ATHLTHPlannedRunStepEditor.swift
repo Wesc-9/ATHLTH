@@ -8,6 +8,7 @@ enum ATHLTHWorkoutRunEnvironmentSync {
         to block: WorkoutTemplateBlock
     ) -> WorkoutTemplateBlock {
         guard block.kind == .run else { return block }
+        if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) { return ATHLTHPlannedRunStepEditor.applyingIndoor(true, to: block) }
         var updated = block
         updated.isIndoor = environment != .outdoor
         updated.treadmillInclinePercent = environment == .treadmill
@@ -75,6 +76,7 @@ struct ATHLTHPlannedRunStepEditor: View {
 
     static func applyingIndoor(_ indoor: Bool, to block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
         var updated = block
+        let indoor = indoor || ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)
         updated.isIndoor = indoor
         if indoor {
             updated.routeID = nil
@@ -84,11 +86,16 @@ struct ATHLTHPlannedRunStepEditor: View {
     }
 
     static func inheritingIndoor(_ indoor: Bool, to block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
+        if block.kind == .run && ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) { return applyingIndoor(true, to: block) }
         guard block.kind == .run, block.isIndoor == nil else { return block }
         return applyingIndoor(indoor, to: block)
     }
 
-    private var environmentMenu: some View {
+    @ViewBuilder private var environmentMenu: some View {
+        if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) {
+            Image(systemName: "house").font(.caption).foregroundStyle(.secondary)
+                .accessibilityLabel(tr("Indoor treadmill", "Tredemølle innendørs"))
+        } else {
         Menu {
             ForEach([false, true], id: \.self) { indoor in
                 Button {
@@ -107,6 +114,7 @@ struct ATHLTHPlannedRunStepEditor: View {
         }.buttonStyle(.plain)
         .accessibilityLabel(tr("Environment", "Miljø"))
         .accessibilityIdentifier("athlth-run-step-environment")
+        }
     }
 
     static func readOnlyRouteDistance(_ meters: Double) -> String {

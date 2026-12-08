@@ -57,6 +57,16 @@ enum ATHLTHPlannedWorkoutMetrics {
         return .mixed
     }
 
+    /// Overview setting is derived from all exercise settings, not just runs.
+    static func workoutLocation(for blocks: [WorkoutTemplateBlock], defaultIndoor: Bool) -> RunningLocation {
+        let exercises = blocks.filter { ($0.kind == .run || $0.kind == .exercise) && !$0.isRestOrActiveRecovery }
+        let indoor = exercises.map { ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) || ($0.isIndoor ?? defaultIndoor) }
+        if indoor.isEmpty { return defaultIndoor ? .indoor : .outdoor }
+        if indoor.allSatisfy({ $0 }) { return .indoor }
+        if indoor.allSatisfy({ !$0 }) { return .outdoor }
+        return .mixed
+    }
+
     /// Time-based distances require a real target pace. Unknown run targets
     /// invalidate the total rather than displaying an incomplete distance.
     /// An untargeted rest is stationary; a paced recovery can add distance.

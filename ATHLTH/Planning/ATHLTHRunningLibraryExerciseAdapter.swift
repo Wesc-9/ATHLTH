@@ -51,7 +51,7 @@ enum ATHLTHRunningLibraryExerciseAdapter {
              ["treadmill", "tredemølle", "mølle"].contains { key.contains($0) })
     }
     static func supportsIncline(_ block: WorkoutTemplateBlock) -> Bool {
-        isInclineTreadmill(title: block.title, slug: block.exerciseSlug)
+        isTreadmill(block)
     }
     static func isBasicTreadmillRunTitle(_ title: String) -> Bool {
         ["løping på tredemølle", "løp på tredemølle", "løping på mølle", "løp på mølle", "treadmill running",
@@ -65,7 +65,7 @@ enum ATHLTHRunningLibraryExerciseAdapter {
     }
 
     static func isTreadmill(_ block: WorkoutTemplateBlock) -> Bool {
-        isBasicTreadmillRunTitle(block.title) || supportsIncline(block) || isWalkingTreadmill(block.title, slug: block.exerciseSlug) || ["treadmill-running", "athlth-native-treadmill-running", "treadmill-run"].contains(block.exerciseSlug ?? "")
+        isBasicTreadmillRunTitle(block.title) || isInclineTreadmill(title: block.title, slug: block.exerciseSlug) || isWalkingTreadmill(block.title, slug: block.exerciseSlug) || ["treadmill-running", "athlth-native-treadmill-running", "treadmill-run"].contains(block.exerciseSlug ?? "")
     }
 
     @MainActor
@@ -86,6 +86,13 @@ enum ATHLTHRunningLibraryExerciseAdapter {
     }
 
     static func adapt(_ source: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
+        if source.kind == .run, isTreadmill(source) {
+            var updated = source
+            updated.isIndoor = true
+            updated.routeID = nil
+            updated.treadmillInclinePercent = source.treadmillInclinePercent ?? 0
+            return updated
+        }
         guard source.kind == .exercise, source.groupID == nil else { return source }
         let normalized = source.title.trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
@@ -100,12 +107,12 @@ enum ATHLTHRunningLibraryExerciseAdapter {
         var block = source
         block.kind = .run
         block.cardioActivity = isWalking ? .walking : .running
-        let choice: ATHLTHCardioChoice = supportsIncline(source) ? .incline : (isTreadmill || walkingTreadmill ? .treadmill : .ordinary)
+        let choice: ATHLTHCardioChoice = isInclineTreadmill(title: source.title, slug: source.exerciseSlug) ? .incline : (isTreadmill || walkingTreadmill ? .treadmill : .ordinary)
         block.title = choice.title(walking: isWalking)
         if isTreadmill || walkingTreadmill {
-            if block.isIndoor == nil { block.isIndoor = true }
-            if block.isIndoor == true { block.treadmillInclinePercent = block.treadmillInclinePercent ?? 0 }
-            else { block.treadmillInclinePercent = nil }
+            block.isIndoor = true
+            block.routeID = nil
+            block.treadmillInclinePercent = block.treadmillInclinePercent ?? 0
         }
         block.setCount = nil
         block.restBetweenSetsSeconds = nil

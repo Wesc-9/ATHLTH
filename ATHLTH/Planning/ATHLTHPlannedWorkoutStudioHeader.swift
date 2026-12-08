@@ -175,7 +175,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
             return ATHLTHLocalization.choose(english: "Treadmill", norwegian: "Tredemølle")
         case .mixed:
             return ATHLTHLocalization.choose(
-                english: "Indoor + outdoor", norwegian: "Ute + inne"
+                english: "Indoor + outdoor", norwegian: "Inne og ute"
             )
         }
     }
@@ -372,8 +372,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
 
     private func adaptiveMetrics(location: ATHLTHPlannedWorkoutMetrics.RunningLocation?,
         duration: String, distance: String, pace: String, incline: String, zone: String) -> some View {
-        VStack(spacing: 12) {
-            basicMetricLayout {
+        basicMetricLayout {
                 if !readOnly, let runningEnvironment {
                     compactEnvironmentMenu(runningEnvironment)
                         .frame(maxWidth: .infinity, alignment: .top)
@@ -393,17 +392,12 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 if showsCardioMetrics && (!simpleMetrics || pace != "–") {
                     metric("speedometer", ATHLTHLocalization.choose(english: "Pace", norwegian: "Tempo"), pace)
                 }
-            }
-            if incline != "–" || zone != "–" {
-                basicMetricLayout {
-                    if incline != "–" {
-                        metric("mountain.2", ATHLTHLocalization.choose(english: "Incline", norwegian: "Stigning"), incline)
-                    }
-                    if zone != "–" {
-                        metric("heart", ATHLTHLocalization.choose(english: "Zone", norwegian: "Sone"), zone)
-                    }
+                if incline != "–" {
+                    metric("mountain.2", ATHLTHLocalization.choose(english: "Incline", norwegian: "Stigning"), incline)
                 }
-            }
+                if zone != "–" {
+                    metric("heart", ATHLTHLocalization.choose(english: "Zone", norwegian: "Sone"), zone)
+                }
         }
         .frame(maxWidth: .infinity)
         .accessibilityIdentifier(simpleMetrics ? "athlth-basic-workout-metrics" : "athlth-advanced-workout-metrics")
@@ -413,14 +407,8 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         // Keep columns equal and centered; switch to vertical presentation
         // only for narrow windows or accessibility text sizes.
         let row = content()
-        return ViewThatFits(in: .horizontal) {
-            if !dynamicTypeSize.isAccessibilitySize {
-                HStack(alignment: .top, spacing: 4) { row }
-                    .frame(maxWidth: .infinity)
-            }
-            VStack(spacing: 10) { row }
-                .frame(maxWidth: .infinity)
-        }
+        return HStack(alignment: .top, spacing: 4) { row }
+            .frame(maxWidth: .infinity)
     }
 
     private func shortLocationTitle(_ value: ATHLTHPlannedWorkoutMetrics.RunningLocation) -> String {
@@ -443,28 +431,29 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
     }
 
     private func compactEnvironmentMenu(_ environment: Binding<RunEnvironment>) -> some View {
-        Menu {
+        let location = ATHLTHPlannedWorkoutMetrics.workoutLocation(for: blocks, defaultIndoor: environment.wrappedValue != .outdoor)
+        return Menu {
             ForEach([RunEnvironment.outdoor, .indoor], id: \.self) { value in
                 Button {
                     environment.wrappedValue = value
                 } label: {
                     HStack {
                         Label(environmentTitle(value), systemImage: environmentIcon(value))
-                        if environment.wrappedValue == value || (value == .indoor && environment.wrappedValue == .treadmill) {
+                        if (location == .outdoor && value == .outdoor) || (location == .indoor && value == .indoor) {
                             Image(systemName: "checkmark")
                         }
                     }
                 }
             }
         } label: {
-            metric(environmentIcon(environment.wrappedValue),
+            metric(runningLocationSymbol(location),
                    ATHLTHLocalization.choose(english: "Setting", norwegian: "Miljø") + " ⌄",
-                   environmentTitle(environment.wrappedValue))
+                   shortLocationTitle(location))
                 .frame(minHeight: 44)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(ATHLTHLocalization.choose(english: "Running environment", norwegian: "Løpemiljø"))
-        .accessibilityValue(environmentTitle(environment.wrappedValue))
+        .accessibilityValue(runningLocationText(location) ?? "–")
         .accessibilityIdentifier("athlth-workout-running-environment")
     }
 
@@ -495,7 +484,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
-        .frame(minWidth: 43, maxWidth: .infinity, alignment: .top)
+        .frame(minWidth: 36, maxWidth: .infinity, alignment: .top)
         .padding(.horizontal, 1)
         .accessibilityElement(children: .combine)
     }
