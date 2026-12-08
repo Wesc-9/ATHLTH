@@ -358,8 +358,10 @@ final class ATHLTHWatchDailyFormTransferTests: XCTestCase {
     func testOpenQuickTreadmillSupportsLiveSummaryTransition() throws {
         let blocks = ATHLTHRunningExercisePreset.treadmill.blocks(in: .main)
         let workout = ATHLTHQuickRunTimelineAdapter.exerciseWorkout(from: blocks, environment: .indoor)
+        var routeAlerts = RouteGuardianDraft().configuration
+        routeAlerts.enabled = false
         let transfer = try XCTUnwrap(ATHLTHQuickRunTimelineAdapter.transfer(
-            from: workout, title: workout.title, routeAlerts: WatchRouteAlertConfiguration(), autoPauseEnabled: false))
+            from: workout, title: workout.title, routeAlerts: routeAlerts, autoPauseEnabled: false))
         XCTAssertNil(transfer.sourceWorkoutID)
         XCTAssertEqual(transfer.steps.first?.phase, "free")
         XCTAssertTrue(ATHLTHRunningWorkoutAppendPolicy.canBeginLiveTransition(
