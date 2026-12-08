@@ -406,6 +406,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     private struct IntervalSelection: Identifiable {
         let id: UUID
         var showRecovery = false
+        var scopedRecovery: Bool? = nil
     }
     @State private var dragMotion = ATHLTHStudioDragMotion()
     @State private var dragFingerOffsetY: CGFloat = 0
@@ -645,7 +646,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         .sheet(item: $intervalToAdjust) { selection in
             ATHLTHIntervalGroupAdjustmentView(
                 groupID: selection.id, blocks: blocks,
-                initiallyShowRecovery: selection.showRecovery
+                initiallyShowRecovery: selection.showRecovery,
+                scopedRecovery: selection.scopedRecovery
             ) { replacement in
                 onAdjustInterval(selection.id, replacement)
             }
@@ -1537,16 +1539,16 @@ struct ATHLTHPlannedWorkoutStudioView: View {
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 9) {
-                Image(systemName: "repeat")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(bronze)
-                    .frame(width: 37, height: 37)
-                    .background(groupGoldIcon, in: RoundedRectangle(cornerRadius: 11))
                 Button {
-                    if let onInspectInterval { onInspectInterval(id, false) }
-                    else { intervalDetails = IntervalSelection(id: id) }
+                    intervalToAdjust = IntervalSelection(id: id)
                 } label: {
                     HStack(spacing: 9) {
+                    Image("ATHLTHTrackIntervals")
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 42, height: 42)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(compact?.displayTitle ?? summary?.displayName ?? ATHLTHLocalization.choose(
                             english: "Interval sequence", norwegian: "Intervallrekke"
@@ -1647,17 +1649,14 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 }
             }
 
-            ATHLTHWorkoutIntensityOverviewView(blocks: members.map(\.element), title: compact?.title ?? "")
             if let compact {
                 ATHLTHCompactIntervalRows(
                     compact: compact,
                     onEffort: {
-                        if let onInspectInterval { onInspectInterval(id, false) }
-                        else { intervalToAdjust = IntervalSelection(id: id) }
+                        intervalToAdjust = IntervalSelection(id: id, scopedRecovery: false)
                     },
                     onRecovery: {
-                        if let onInspectInterval { onInspectInterval(id, true) }
-                        else { intervalToAdjust = IntervalSelection(id: id, showRecovery: true) }
+                        intervalToAdjust = IntervalSelection(id: id, showRecovery: true, scopedRecovery: true)
                     }
                 )
             }

@@ -145,6 +145,9 @@ enum ATHLTHIntervalRecipeEditing {
                 updated[index].treadmillInclinePercent = sharedWork.treadmillInclinePercent
                 updated[index].isIndoor = sharedWork.isIndoor
                 updated[index].cardioActivity = sharedWork.cardioActivity
+                updated[index].exerciseSlug = sharedWork.exerciseSlug
+                updated[index].exerciseID = sharedWork.exerciseID
+                updated[index].exerciseSnapshot = sharedWork.exerciseSnapshot
                 updated[index].notes = sharedWork.notes
             } else if updated[index].isRestOrActiveRecovery {
                 recoveryOrdinal += 1
@@ -164,6 +167,9 @@ enum ATHLTHIntervalRecipeEditing {
                 updated[index].activityTag = active ? "active_recovery" : nil
                 updated[index].cardioActivity =
                     active ? (sharedRecovery.cardioActivity ?? .running) : nil
+                updated[index].exerciseSlug = active ? sharedRecovery.exerciseSlug : nil
+                updated[index].exerciseID = active ? sharedRecovery.exerciseID : nil
+                updated[index].exerciseSnapshot = active ? sharedRecovery.exerciseSnapshot : nil
                 updated[index].durationSeconds = sharedRecovery.durationSeconds
                 updated[index].distanceMeters =
                     active ? sharedRecovery.distanceMeters : nil

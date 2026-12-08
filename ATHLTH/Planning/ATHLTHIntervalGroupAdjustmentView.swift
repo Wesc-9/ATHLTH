@@ -9,6 +9,11 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
 
     let groupID: UUID
     private let recipe: [WorkoutTemplateBlock]
+    private let scopedRecovery: Bool?
+    private var visibleSteps: [WorkoutTemplateBlock] {
+        guard let scopedRecovery else { return draft }
+        return draft.filter { $0.isRestOrActiveRecovery == scopedRecovery }
+    }
     private let onDraftChange: (([WorkoutTemplateBlock]) -> Void)?
     private let onCancel: (() -> Void)?
     let onSave: ([WorkoutTemplateBlock]) -> Void
@@ -29,11 +34,13 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         groupID: UUID,
         blocks: [WorkoutTemplateBlock],
         initiallyShowRecovery: Bool = false,
+        scopedRecovery: Bool? = nil,
         onDraftChange: (([WorkoutTemplateBlock]) -> Void)? = nil,
         onCancel: (() -> Void)? = nil,
         onSave: @escaping ([WorkoutTemplateBlock]) -> Void
     ) {
         self.groupID = groupID
+        self.scopedRecovery = scopedRecovery
         self.onSave = onSave
         self.onDraftChange = onDraftChange
         self.onCancel = onCancel
@@ -60,8 +67,8 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         _finalRecovery = State(initialValue: summary?.hasFinalRecovery ?? false)
         _effort = State(initialValue: firstEffort)
         _recovery = State(initialValue: firstRecovery)
-        _showingEffort = State(initialValue: !initiallyShowRecovery)
-        _showingRecovery = State(initialValue: initiallyShowRecovery)
+        _showingEffort = State(initialValue: scopedRecovery == false || (scopedRecovery == nil && !initiallyShowRecovery))
+        _showingRecovery = State(initialValue: scopedRecovery == true || (scopedRecovery == nil && initiallyShowRecovery))
     }
 
     private func tr(_ en: String, _ no: String) -> String {
@@ -129,21 +136,22 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(tr("ADJUST INTERVAL", "JUSTER INTERVALL"))
+                        Text(scopedRecovery.map { $0 ? tr("RECOVERY", "PAUSE") : tr("EFFORT", "DRAG") } ?? tr("ADJUST INTERVAL", "JUSTER INTERVALL"))
                             .font(.caption.weight(.bold))
                             .tracking(1.5)
                             .foregroundStyle(bronze)
-                        Text(tr("Edit the complete interval", "Juster hele intervallen"))
+                        Text(scopedRecovery.map { $0 ? tr("Edit recoveries", "Rediger pauser") : tr("Edit efforts", "Rediger drag") } ?? tr("Edit the complete interval", "Juster hele intervallen"))
                             .font(.title2.weight(.semibold))
                             .foregroundStyle(ink)
-                        Text(tr(
+                        Text(scopedRecovery == nil ? tr(
                             "Set the number of efforts and the recovery after the final effort. Expand a section to apply new shared targets.",
                             "Velg antall drag og pause etter siste drag. Åpne en del for å endre varighet, fart og andre mål for alle drag eller pauser."
-                        ))
+                        ) : tr("Edit all steps of this type, or choose an individual step below.", "Rediger alle deløkter av denne typen, eller velg én enkelt nedenfor."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     }
 
+                    if scopedRecovery == nil {
                     card {
                         Label(tr("Interval setup", "Oppsett"),
                               systemImage: "repeat")
@@ -173,6 +181,8 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                         )
                     }
 
+                    }
+                    if scopedRecovery != true {
                     card {
                         DisclosureGroup(isExpanded: $showingEffort) {
                             VStack(alignment: .leading, spacing: 14) {
@@ -183,6 +193,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 guidance(for: effort)
+                                ATHLTHIntervalActivityPicker(block: $effort, recovery: false)
                                 Picker(tr("Effort goal", "Mål for drag"), selection: timeBasedEffort) {
                                     Text(tr("Time", "Tid")).tag(true)
                                     Text(tr("Distance", "Distanse")).tag(false)
@@ -205,17 +216,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                                     }
                                 }
 
-                                Toggle(tr("Indoor", "Innendørs"), isOn: indoors)
-                                    .tint(bronze)
-                                if effort.isIndoor == true {
-                                    Picker(tr("Indoor type", "Innendørstype"),
-                                           selection: treadmill) {
-                                        Text(tr("Indoor running", "Innendørs")).tag(false)
-                                        Text(tr("Treadmill", "Tredemølle")).tag(true)
-                                    }
-                                    .pickerStyle(.segmented)
-                                }
-                                if effort.treadmillInclinePercent != nil {
+                                 if effort.treadmillInclinePercent != nil {
                                     ATHLTHPlannedTreadmillTargetsView(block: $effort)
                                 } else {
                                     ATHLTHPlannedPaceTargetView(
@@ -254,6 +255,8 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                         .tint(bronze)
                     }
 
+                    }
+                    if scopedRecovery != false {
                     card {
                         DisclosureGroup(isExpanded: $showingRecovery) {
                             VStack(alignment: .leading, spacing: 14) {
@@ -263,12 +266,10 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                                 ))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                                Toggle(tr("Active recovery", "Aktiv pause"),
-                                       isOn: activeRecovery)
-                                    .tint(bronze)
+                                ATHLTHIntervalActivityPicker(block: $recovery, recovery: true)
                                 if recovery.isActiveRecovery {
                                     guidance(for: recovery)
-                                    ATHLTHPlannedRunStepEditor(block: $recovery)
+                                    ATHLTHPlannedRunStepEditor(block: $recovery, showsRecoveryActivityPicker: false)
                                 } else {
                                     guidance(for: recovery)
                                     ATHLTHPlannedDurationEditor(
@@ -294,18 +295,20 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                         .tint(bronze)
                     }
 
+                    }
                     card {
-                        Label(tr("Every effort and recovery", "Alle deløkter"), systemImage: "list.number")
+                        Label(scopedRecovery.map { $0 ? tr("Individual recoveries", "Pause for pause") : tr("Individual efforts", "Drag for drag") } ?? tr("Every effort and recovery", "Alle deløkter"), systemImage: "list.number")
                             .font(.headline)
                             .foregroundStyle(ink)
                         Text(tr("Tap a row to edit only that step.", "Trykk på en rad for å redigere kun den deløkten."))
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        ATHLTHIntervalStepTable(blocks: draft) { step in
+                        ATHLTHIntervalStepTable(blocks: visibleSteps) { step in
                             selectedStep = step
                         }
                     }
 
+                    if scopedRecovery == nil {
                     Text(tr(
                         "If you only change the effort count or final recovery, previous individual targets are kept.",
                         "Endrer du bare antall drag eller siste pause, beholder du alle tidligere individuelle justeringer."
@@ -313,11 +316,12 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 4)
+                    }
                 }
                 .padding(17)
             }
             .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas).ignoresSafeArea())
-            .navigationTitle(tr("Adjust interval", "Juster intervall"))
+            .navigationTitle(scopedRecovery.map { $0 ? tr("Edit recovery", "Rediger pause") : tr("Edit effort", "Rediger drag") } ?? tr("Adjust interval", "Juster intervall"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -329,6 +333,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(alignment: .leading, spacing: 8) {
+                    if scopedRecovery == nil {
                     HStack {
                         Label("\(rounds) " + tr("efforts", "drag"), systemImage: "repeat")
                             .font(.subheadline.weight(.semibold))
@@ -351,9 +356,10 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                         }
                         .accessibilityLabel(tr("Number of efforts", "Antall drag"))
                     }
+                    }
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 7) {
-                            ForEach(Array(draft.enumerated()), id: \.element.editorDragID) { index, step in
+                            ForEach(Array(visibleSteps.enumerated()), id: \.element.editorDragID) { index, step in
                                 Button {
                                     selectedStep = step
                                 } label: {
@@ -382,7 +388,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                     }
                     .accessibilityIdentifier("interval-picker-selected-steps")
                     HStack {
-                        Text("\(rounds - (finalRecovery ? 0 : 1)) " + tr("recoveries", "pauser"))
+                        Text(scopedRecovery == false ? "\(rounds) " + tr("efforts", "drag") : "\(rounds - (finalRecovery ? 0 : 1)) " + tr("recoveries", "pauser"))
                             .font(.caption.weight(.medium))
                             .foregroundStyle(bronze)
                         Spacer()
@@ -561,15 +567,9 @@ struct ATHLTHIntervalIndividualStepEditor: View {
                     Text(ATHLTHWorkoutStepGuidance.detail(for: step, in: recipe).instructions)
                         .font(.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
-                    if recovery {
-                        Toggle(tr("Active recovery", "Aktiv pause"), isOn: Binding(
-                            get: { step.isActiveRecovery },
-                            set: { step = ATHLTHActiveRecovery.convert(step, active: $0) }
-                        ))
-                        .tint(ATHLTHTrainDesign.bronze)
-                    }
+                    ATHLTHIntervalActivityPicker(block: $step, recovery: recovery)
                     if step.kind == .run {
-                        ATHLTHPlannedRunStepEditor(block: $step)
+                        ATHLTHPlannedRunStepEditor(block: $step, showsRecoveryActivityPicker: false)
                     } else {
                         ATHLTHPlannedDurationEditor(durationSeconds: $step.durationSeconds)
                     }
@@ -635,5 +635,67 @@ struct ATHLTHIntervalEditActions: View {
                 .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
+    }
+}
+
+ 
+/// Select the movement independently of interval timing and intensity.
+private struct ATHLTHIntervalActivityPicker: View {
+    @Binding var block: WorkoutTemplateBlock
+    let recovery: Bool
+
+    private enum Choice: String, CaseIterable {
+        case run, walk, treadmillRun, treadmillWalk, rest
+        var walking: Bool { self == .walk || self == .treadmillWalk }
+        var treadmill: Bool { self == .treadmillRun || self == .treadmillWalk }
+        var slug: String? {
+            switch self {
+            case .run: return "running"
+            case .walk: return "walking"
+            case .treadmillRun: return "treadmill-running"
+            case .treadmillWalk: return "treadmill-walking"
+            case .rest: return nil
+            }
+        }
+    }
+
+    private var selection: Binding<Choice> {
+        Binding(get: {
+            if recovery && !block.isActiveRecovery { return .rest }
+            let treadmill = block.treadmillInclinePercent != nil || ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)
+            let walking = block.cardioActivity == .walking
+            return treadmill ? (walking ? .treadmillWalk : .treadmillRun) : (walking ? .walk : .run)
+        }, set: { choice in
+            if recovery {
+                block = ATHLTHActiveRecovery.convert(block, active: choice != .rest)
+            }
+            block.exerciseID = nil
+            block.exerciseSnapshot = nil
+            block.exerciseSlug = choice.slug
+            block.routeID = nil
+            if choice == .rest {
+                block.cardioActivity = nil
+                block.isIndoor = nil
+                block.treadmillInclinePercent = nil
+                return
+            }
+            block.cardioActivity = choice.walking ? .walking : .running
+            block.isIndoor = choice.treadmill
+            block.treadmillInclinePercent = choice.treadmill ? (block.treadmillInclinePercent ?? 0) : nil
+        })
+    }
+
+    var body: some View {
+        Picker(ATHLTHLocalization.choose(english: "Exercise", norwegian: "Øvelse"), selection: selection) {
+            ForEach(Choice.allCases.filter { recovery || $0 != .rest }, id: \.self) { choice in
+                Text(choice == .rest
+                    ? ATHLTHLocalization.choose(english: "Rest without movement", norwegian: "Pause uten bevegelse")
+                    : (choice.treadmill ? ATHLTHCardioChoice.treadmill : .ordinary).title(walking: choice.walking))
+                    .tag(choice)
+            }
+        }
+        .pickerStyle(.menu)
+        .tint(ATHLTHTrainDesign.bronze)
+        .frame(minHeight: 44)
     }
 }

@@ -24,6 +24,7 @@ struct ATHLTHPlannedRunStepEditor: View {
     var routeDistanceMeters: Double? = nil
     @Environment(\.locale) private var locale
     var onEnvironmentChange: ((Bool) -> Void)? = nil
+    var showsRecoveryActivityPicker = true
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -161,7 +162,7 @@ struct ATHLTHPlannedRunStepEditor: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if Self.allowsRecoveryActivitySelection(for: block) {
+            if showsRecoveryActivityPicker && Self.allowsRecoveryActivitySelection(for: block) {
                 Picker(tr("Recovery activity", "Aktivitet i pausen"), selection: Binding(
                     get: { block.cardioActivity == .walking },
                     set: { block.cardioActivity = $0 ? .walking : .running }

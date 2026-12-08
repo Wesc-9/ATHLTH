@@ -115,11 +115,12 @@ struct ATHLTHCompactIntervalRows: View {
             intervalPaceText($0, treadmill: targets.treadmill)
         } ?? intervalTargetText(targets.rpe) { "RPE \($0)" }
         let activity = label == "1"
-            ? (symbol == "figure.walk"
-                ? ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå")
-                : ATHLTHLocalization.choose(english: "Running", norwegian: "Løping"))
+            ? (targets.treadmill
+                ? ATHLTHCardioChoice.treadmill.title(walking: symbol == "figure.walk")
+                : ATHLTHCardioChoice.ordinary.title(walking: symbol == "figure.walk"))
             : intervalTargetText(targets.activeRecoveryActivity) {
-                $0 == .walking
+                if targets.treadmill { return ATHLTHCardioChoice.treadmill.title(walking: $0 == .walking) }
+                return $0 == .walking
                     ? ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå")
                     : ATHLTHLocalization.choose(english: "Easy jog", norwegian: "Rolig jogg")
             }
