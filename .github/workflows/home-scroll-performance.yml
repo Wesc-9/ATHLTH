@@ -40,7 +40,7 @@ on:
       - ATHLTH/Insights/**
       - ATHLTH/Routes/**
       - ATHLTH/AthleteTools/ATHLTHAutomaticOfflineLibraryStore.swift
-      - ATHLTH/Social/TrainTogetherLiveDraftRoomView.swift
+      - ATHLTH/Social/**
       - ATHLTH/Views/ProductRootTabView.swift
       - project.yml
       - .github/workflows/home-scroll-performance.yml
@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [iphone, ipad]
+        device: ${{ fromJSON(github.event_name == 'push' && contains(github.event.head_commit.message, '[iphone-analysis]') && '["iphone"]' || '["iphone","ipad"]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -111,7 +111,7 @@ jobs:
           # 3.1.4 is exported internal-only. Automatic acceptance retains
           # the full Release XCTest baseline, metrics and ProMotion checks.
           # Explicit manual traces still fail on capture/workload errors.
-          INSTRUMENTS_PROFILE: ${{ inputs.instruments_profile || ((github.ref == 'refs/heads/release/v3.1.4' || github.ref == 'refs/heads/release/v3.1.5' || github.ref == 'refs/heads/release/v3.1.6' || github.ref == 'refs/heads/release/v3.1.8' || github.ref == 'refs/heads/release/v3.1.9') && 'none' || 'time-profiler') }}
+          INSTRUMENTS_PROFILE: ${{ inputs.instruments_profile || (github.event_name == 'push' && contains(github.event.head_commit.message, '[iphone-analysis]') && 'time-profiler') || ((github.ref == 'refs/heads/release/v3.1.4' || github.ref == 'refs/heads/release/v3.1.5' || github.ref == 'refs/heads/release/v3.1.6' || github.ref == 'refs/heads/release/v3.1.8' || github.ref == 'refs/heads/release/v3.1.9') && 'none' || 'time-profiler') }}
           BUILD_CONFIGURATION: ${{ inputs.build_configuration || 'Release' }}
           INSTRUMENTS_AREA: ${{ inputs.instruments_area || 'home' }}
         shell: bash
@@ -209,6 +209,8 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/HybridDerivedData" \
             -resultBundlePath "$RUNNER_TEMP/HomeScroll.xcresult" \
             -only-testing:ATHLTHTests/ATHLTHPerformanceStatisticsTests \
+            -only-testing:ATHLTHTests/ATHLTHDirectMessageDeliveryTests \
+            -only-testing:ATHLTHTests/ATHLTHStudioBlockReorderTests \
             -only-testing:ATHLTHTests/ATHLTHExploreRoutePolicyTests \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testExploreMapPanAndZoomPerformance \
             -only-testing:ATHLTHTests/ATHLTHExerciseAlphabetLibraryTests/testRetiredSquatPrototypeRemainsResolvableButNotSelectable \
@@ -327,7 +329,7 @@ jobs:
           name: performance-report-${{ matrix.device }}
           path: ${{ runner.temp }}/ATHLTHPerformanceReport
       - uses: actions/upload-artifact@v4
-        if: always() && ((github.event_name == 'push' && github.ref != 'refs/heads/release/v3.1.4' && github.ref != 'refs/heads/release/v3.1.5' && github.ref != 'refs/heads/release/v3.1.6' && github.ref != 'refs/heads/release/v3.1.8' && github.ref != 'refs/heads/release/v3.1.9') || (github.event_name == 'workflow_dispatch' && inputs.instruments_profile != 'none'))
+        if: always() && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[iphone-analysis]')) || (github.event_name == 'push' && github.ref != 'refs/heads/release/v3.1.4' && github.ref != 'refs/heads/release/v3.1.5' && github.ref != 'refs/heads/release/v3.1.6' && github.ref != 'refs/heads/release/v3.1.8' && github.ref != 'refs/heads/release/v3.1.9') || (github.event_name == 'workflow_dispatch' && inputs.instruments_profile != 'none'))
         with:
           name: instruments-${{ matrix.device }}-${{ inputs.instruments_profile || 'time-profiler' }}-${{ inputs.instruments_area || 'home' }}
           path: ${{ runner.temp }}/ATHLTHInstruments
