@@ -146,7 +146,6 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
     @State private var pendingDraftDeletion: ATHLTHStudioFocusedWorkoutDraft?
     // Chosen before entering the same Basic/Advanced editor used on iPhone.
     // The editor still allows switching modes without losing the recipe.
-    @State private var preferredAdvanced = false
 
     init(initialDate: Date, onClose: @escaping () -> Void) {
         self.onClose = onClose
@@ -515,7 +514,6 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
                         resumeSavedScratchDraft: resumingDraft,
                         plannedDate: scheduledTime,
                         initialActivity: selectedActivity,
-                        initialStudioAdvanced: preferredAdvanced,
                         onScheduledTimeChanged: {
                             scheduledTime = ATHLTHStudioDayChangePolicy.timeOnDay($0, day: selectedDate)
                         },
@@ -580,7 +578,6 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
             drafts: drafts,
             favoriteWorkouts: favoriteWorkouts,
             scheduledTime: $scheduledTime,
-            advanced: $preferredAdvanced,
             onChoose: { type in
                 activeDraftContext = "ipad-focused-day-\(session.profile.userID.uuidString)-\(dateKey)-\(type.rawValue)-\(UUID().uuidString)"
                 resumingDraft = false
@@ -589,7 +586,6 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
             onResumeDraft: { draft in
                 navigation.selectDay(draft.date)
                 scheduledTime = draft.date
-                preferredAdvanced = draft.advanced
                 activeDraftContext = draft.context
                 resumingDraft = true
                 selectedActivity = draft.activity

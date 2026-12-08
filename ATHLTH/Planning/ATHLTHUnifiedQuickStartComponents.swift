@@ -115,8 +115,7 @@ enum ATHLTHQuickStartType: String, Identifiable {
     }
 }
 
-/// Every mode uses the same top-right toggle; Basic is cream and
-/// Advanced is premium bronze, rather than sport-specific green/blue pills.
+/// Compatibility entry point for callers opening the workout builder.
 struct ATHLTHQuickStartSetupModeButton: View {
     let advanced: Bool
     let action: () -> Void

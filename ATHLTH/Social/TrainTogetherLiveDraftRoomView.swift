@@ -2366,6 +2366,10 @@ struct TrainTogetherLiveDraftRoomView: View {
             initialQuickAdd: selection.opensCoach ? "coach" : nil,
             initialDurationOverrideMinutes: source.durationMinutes,
             initialExtras: ATHLTHWorkoutPlannerExtras(
+                gearIDs: source.gearIDs,
+                spotifyPlaylist: source.spotifyPlaylist,
+                spotifyAutoplayOnStart: source.spotifyAutoplayOnStart,
+                spotifyIntervalTrack: source.spotifyIntervalTrack,
                 audioCoachConfiguration: source.audioCoachConfiguration,
                 routeAlertConfiguration: source.routeAlertConfiguration,
                 ghostTargetDurationSeconds: source.ghostTargetDurationSeconds,
@@ -2375,7 +2379,6 @@ struct TrainTogetherLiveDraftRoomView: View {
             draftContext: "train-together-\(source.id.uuidString)-revision-\(selection.revision)",
             plannedDate: source.scheduledStart,
             initialActivity: ATHLTHPlannedWorkoutType.from(source),
-            initialStudioAdvanced: true,
             collaborationPartnerName: selection.partnerName,
             collaborationWorkoutID: source.id,
             collaborationInviteSent: true,

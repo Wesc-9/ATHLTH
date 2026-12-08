@@ -3367,24 +3367,6 @@ private struct ATHLTHTrainingSettingsView: View {
             ATHLTHSettingsGroup(title: tr("Workout setup", "Øktoppsett")) {
                 PremiumSettingsCard {
                     NavigationLink {
-                        ATHLTHPremiumSettingsChoices(title: tr("Default setup", "Standardoppsett"),
-                            subtitle: tr("Can be changed for each workout.", "Kan endres for hver økt."),
-                            options: WorkoutSetupPreference.allCases, selection: Binding(
-                                get: { settings.workoutSetupPreference },
-                                set: { preference in
-                                    if session.signedIn && !session.previewModeEnabled {
-                                        settings.selectAccountWorkoutSetup(preference, ownerID: session.profile.userID)
-                                    } else {
-                                        settings.workoutSetupPreference = preference
-                                    }
-                                }
-                            ),
-                            optionTitle: { $0.title }, optionDetail: { $0.subtitle })
-                    } label: {
-                        row("slider.horizontal.3", tr("Default setup", "Standardoppsett"), settings.workoutSetupPreference.title)
-                    }.buttonStyle(.plain)
-                    SettingsDivider()
-                    NavigationLink {
                         ATHLTHPremiumSettingsChoices(title: tr("Recording device", "Opptaksenhet"),
                             subtitle: tr("Preferred device when available.", "Foretrukket enhet når den er tilgjengelig."),
                             options: WorkoutCapturePreference.allCases, selection: $settings.preferredWorkoutCapture,

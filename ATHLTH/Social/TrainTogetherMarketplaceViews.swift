@@ -3109,7 +3109,6 @@ struct TrainTogetherPostCreateView:
             sourceTemplateID: source?.id,
             plannedDate: sharedEditorDate,
             initialActivity: selection.activity,
-            initialStudioAdvanced: source == nil ? nil : true,
             onScheduledTimeChanged: { sharedEditorDate = $0 },
             onAddStandalone: { edited in
                 // This callback only prepares an invitation. Never insert

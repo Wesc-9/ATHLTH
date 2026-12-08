@@ -28,7 +28,6 @@ struct ATHLTHStudioWorkoutEntryView: View {
     var drafts: [ATHLTHStudioFocusedWorkoutDraft] = []
     var favoriteWorkouts: [PlannedSession] = []
     @Binding var scheduledTime: Date
-    @Binding var advanced: Bool
     let onChoose: (ATHLTHPlannedWorkoutType) -> Void
     var onResumeDraft: (ATHLTHStudioFocusedWorkoutDraft) -> Void = { _ in }
     var onDeleteDraft: (ATHLTHStudioFocusedWorkoutDraft) -> Void = { _ in }
@@ -87,21 +86,9 @@ struct ATHLTHStudioWorkoutEntryView: View {
     @ViewBuilder
     private func intro(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            if compact {
-                heading
-                modeSelector
-            } else {
-                HStack(alignment: .bottom, spacing: 20) {
-                    heading
-                    Spacer(minLength: 8)
-                    modeSelector
-                }
-            }
-            Text(advanced
-                 ? tr("Design every part of your session: exercises, intervals, rests, goals and audio guidance.",
-                      "Bygg hele økten med øvelser, intervaller, pauser, mål og Audio Coach.")
-                 : tr("Choose an activity to plan quickly. You can always switch to Advanced inside the editor.",
-                      "Velg aktivitet og kom raskt i gang. Du kan alltid bytte til Avansert inne i øktbyggeren."))
+            heading
+            Text(tr("Choose an activity to open the workout overview. Use the workout builder for detailed phases and targets.",
+                    "Velg aktivitet for å åpne øktoversikten. Bruk øktbyggeren for detaljerte øktdeler og mål."))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -130,25 +117,6 @@ struct ATHLTHStudioWorkoutEntryView: View {
                 .foregroundStyle(gold)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var modeSelector: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(tr("BUILD MODE", "BYGGEMODUS"))
-                .font(.system(size: 10, weight: .bold))
-                .tracking(1.4)
-                .foregroundStyle(.secondary)
-
-            Picker(tr("Build mode", "Byggemodus"), selection: $advanced) {
-                Text(tr("Simple", "Enkel")).tag(false)
-                Text(tr("Advanced", "Avansert")).tag(true)
-            }
-            .pickerStyle(.segmented)
-            .tint(gold)
-            .frame(width: 218)
-            .accessibilityIdentifier("athlth-ipad-planner-mode")
-        }
-        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func activityGrid(width: CGFloat, narrow: Bool) -> some View {

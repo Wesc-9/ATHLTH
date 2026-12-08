@@ -4274,9 +4274,11 @@ struct SessionEditorView: View {
     @State private var scheduledTime = Date()
     @State private var saveToActivePlan = false
 
-    @State private var editorMode: SessionEditorMode =
-        UserDefaults.standard.bool(forKey: "athlth.planWorkspace.advancedMode")
-            ? .advanced : .basic
+    // Legacy host always presents the compact overview; the shared Studio
+    // owns detailed recipe editing. Old persisted mode is ignored.
+    @State private var editorMode: SessionEditorMode = .basic
+    @State private var requestedWorkoutBuilder = false
+    @State private var didPresentImportedOverview = false
     @State private var selectedGearIDs: Set<UUID> = []
     @State private var gearSelectionTouched = false
     @State private var audioCoachOverride:
@@ -4604,31 +4606,13 @@ struct SessionEditorView: View {
         }
     }
 
-    private var editorModeIndex:
-        Binding<Int> {
-        Binding(
-            get: {
-                editorMode == .advanced
-                    ? 1
-                    : 0
-            },
-            set: { index in
-                editorMode =
-                    index == 1
-                        ? .advanced
-                        : .basic
-                UserDefaults.standard.set(
-                    index == 1,
-                    forKey: "athlth.planWorkspace.advancedMode"
-                )
-                if index == 1 {
-                    Task { @MainActor in
-                        await Task.yield()
-                        openImportedAdvancedWorkoutIfNeeded()
-                    }
-                }
-            }
-        )
+    private func openWorkoutBuilderFromOverview() {
+        requestedWorkoutBuilder = true
+        if canOpenImportedAdvancedWorkout {
+            openImportedAdvancedWorkoutIfNeeded()
+        } else {
+            showingUnifiedWorkoutComposer = true
+        }
     }
 
     /// Only planning a saved personal workout takes this direct route.
@@ -4644,39 +4628,24 @@ struct SessionEditorView: View {
     }
 
     private func openImportedAdvancedWorkoutIfNeeded() {
-        guard editorMode == .advanced,
-              canOpenImportedAdvancedWorkout,
+        guard canOpenImportedAdvancedWorkout,
+              !draftFinalized,
+              (!didPresentImportedOverview || requestedWorkoutBuilder),
               !showingUnifiedWorkoutComposer,
               !showingSavedWorkoutPicker,
               !showingScratchTypePicker else { return }
+        didPresentImportedOverview = true
         showingImportedAdvancedWorkout = true
         showingUnifiedWorkoutComposer = true
     }
 
-    /// The shared Studio hands the unsaved recipe back to the compact
-    /// grouped overview when its Simple tab is selected.
-    private var importedAdvancedModeExit: ((PlannedSession) -> Void)? {
-        guard showingImportedAdvancedWorkout else { return nil }
-        return { updated in
-            applyScratchTimeline(updated)
-            editorModeIndex.wrappedValue = 0
-            showingUnifiedWorkoutComposer = false
-        }
-    }
-
-    /// The same mode controls the complete shared editor, not just one field.
-    /// Switching views keeps the canonical workout draft and all phase targets.
     private var workoutEditorModeControl: some View {
-        Button {
-            editorModeIndex.wrappedValue = editorMode == .advanced ? 0 : 1
-        } label: {
-            Label(editorMode == .advanced
-                  ? ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")
-                  : ATHLTHLocalization.choose(english: "Workout builder", norwegian: "Øktbygger"),
-                  systemImage: editorMode == .advanced ? "checkmark" : "slider.horizontal.3")
+        Button(action: openWorkoutBuilderFromOverview) {
+            Label(ATHLTHLocalization.choose(english: "Workout builder", norwegian: "Øktbygger"),
+                  systemImage: "slider.horizontal.3")
                 .font(.subheadline.weight(.semibold))
         }
-        .accessibilityIdentifier("workout-editor-mode")
+        .accessibilityIdentifier("athlth-plan-workout-builder")
     }
 
     /// In Simple, only one intentional action is needed to replace a recipe.
@@ -5591,12 +5560,12 @@ struct SessionEditorView: View {
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
                     Button {
-                        editorModeIndex.wrappedValue = 1
+                        openWorkoutBuilderFromOverview()
                     } label: {
                         Label(
                             ATHLTHLocalization.choose(
-                                english: "Edit stages and targets",
-                                norwegian: "Rediger deler og mål"
+                                english: "Workout builder",
+                                norwegian: "Øktbygger"
                             ),
                             systemImage: "slider.horizontal.3"
                         )
@@ -5651,7 +5620,7 @@ struct SessionEditorView: View {
         } else if ATHLTHScratchComposerPresentationPolicy.hidesLegacyStandaloneHost(
             isStandalone: isStandalone,
             hasScratchSource: selectedScratchWorkoutType != nil ||
-                (editorMode == .advanced && canOpenImportedAdvancedWorkout) ||
+                (canOpenImportedAdvancedWorkout && !didPresentImportedOverview) ||
                 showingUnifiedWorkoutComposer ||
                 openScratchComposerAfterPickerDismiss ||
                 scratchResumingSavedComposer,
@@ -6399,6 +6368,7 @@ struct SessionEditorView: View {
             .fullScreenCover(
                 isPresented: $showingUnifiedWorkoutComposer,
                 onDismiss: {
+                    requestedWorkoutBuilder = false
                     if let workout = queuedSharedLobbyWorkout {
                         // The builder has dismissed. Replace this host with
                         // the authoritative shared room, never Home.
@@ -6425,10 +6395,6 @@ struct SessionEditorView: View {
                                 await Task.yield()
                                 dismiss()
                             }
-                        } else if editorMode == .advanced {
-                            // Back from the shared editor must never expose
-                            // the old multi-row Advanced Form underneath.
-                            editorModeIndex.wrappedValue = 0
                         }
                     } else if closeAfterScratchSave {
                         closeAfterScratchSave = false
@@ -6535,9 +6501,6 @@ struct SessionEditorView: View {
                             ? ATHLTHPlannedWorkoutType.from(composeSession())
                             : (usesNeutralPersonalScratch && selectedScratchWorkoutType == .custom
                                 ? nil : selectedScratchWorkoutType)),
-                    initialStudioAdvanced: showingImportedAdvancedWorkout ? true :
-                        (usesNeutralPersonalScratch && selectedScratchWorkoutType == .custom
-                            ? editorMode == .advanced : nil),
                     onScheduledTimeChanged: { scheduledTime = $0 },
                     collaborationPartnerName: isStandalone &&
                         onPreparedWorkout == nil &&
@@ -6635,7 +6598,6 @@ struct SessionEditorView: View {
                         }
                         return true
                     },
-                    onSwitchToBasic: importedAdvancedModeExit,
                     saveButtonTitle: isStandalone && selectedPartnerID != nil &&
                         onPreparedWorkout == nil && selectedScratchWorkoutType != nil
                         ? ATHLTHLocalization.choose(english: "Invite and open lobby", norwegian: "Inviter og åpne lobby") : nil,
@@ -6671,7 +6633,7 @@ struct SessionEditorView: View {
                         ? { workout, plan in
                             await finalizeSharedWorkoutAndQueueLobby(workout, inlinePlan: plan)
                         } : nil,
-                    opensWorkoutBuilder: showingImportedAdvancedWorkout
+                    opensWorkoutBuilder: requestedWorkoutBuilder
                 )
                 .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
                 .interactiveDismissDisabled(
@@ -6726,7 +6688,8 @@ struct SessionEditorView: View {
                         await Task.yield()
                         showingUnifiedWorkoutComposer = true
                     }
-                } else if editorMode == .advanced {
+                } else if canOpenImportedAdvancedWorkout {
+                    didPresentImportedOverview = false
                     Task { @MainActor in
                         await Task.yield()
                         openImportedAdvancedWorkoutIfNeeded()
@@ -6987,7 +6950,7 @@ struct SessionEditorView: View {
                     }
                 }
                 }
-                if editorMode == .advanced {
+                if canOpenImportedAdvancedWorkout {
                     Task { @MainActor in
                         await Task.yield()
                         openImportedAdvancedWorkoutIfNeeded()
@@ -6998,7 +6961,7 @@ struct SessionEditorView: View {
                 }
             }
             .onChange(of: hasSelectedWorkoutSource) { _, selected in
-                guard selected && editorMode == .advanced else { return }
+                guard selected && canOpenImportedAdvancedWorkout else { return }
                 Task { @MainActor in
                     await Task.yield()
                     openImportedAdvancedWorkoutIfNeeded()
@@ -8735,10 +8698,10 @@ struct SessionEditorView: View {
 
                 HStack(spacing: 16) {
                     Button {
-                        editorMode = .advanced
+                        openWorkoutBuilderFromOverview()
                     } label: {
                         Label(ATHLTHLocalization.choose(
-                            english: "Live targets", norwegian: "Live-mål"
+                            english: "Workout builder", norwegian: "Øktbygger"
                         ), systemImage: "scope")
                     }
                     .buttonStyle(.plain)
@@ -10498,7 +10461,8 @@ struct SessionEditorView: View {
         physicalMeetup = draft.physicalMeetup ?? (draft.workout.trainTogetherMode != .sameWorkout)
         directSetupIndoor = draft.workout.trainTogetherIndoor ?? (runEnvironment != .outdoor)
         directSetupName = draft.workout.title
-        editorMode = SessionEditorMode(rawValue: draft.editorModeRaw) ?? editorMode
+        // Legacy stored editor mode is accepted for decoding, never applied.
+        editorMode = .basic
         targetPaceEnabled = draft.targetPaceEnabled
         heartRateTargetEnabled = draft.heartRateTargetEnabled
         heartRateTargetMode = HeartRateTargetMode(

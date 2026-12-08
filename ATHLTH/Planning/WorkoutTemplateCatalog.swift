@@ -5154,7 +5154,6 @@ struct WorkoutTemplateBuilderView: View {
     private let onInvitePlannedFriend: ((PlannedSession, ATHLTHInlineWorkoutFriendPlan) async -> String?)?
     /// The imported-session planner keeps its compact grouped Basic view in
     /// SessionEditorView. Switching modes returns the complete unsaved recipe.
-    private let onSwitchToBasic: ((PlannedSession) -> Void)?
     private let onValidateSave: ((PlannedSession) -> String?)?
     private let saveButtonTitle: String?
     private let quickStartFooter: ((Bool, Bool, @escaping () -> PlannedSession?) -> AnyView)?
@@ -5341,7 +5340,6 @@ struct WorkoutTemplateBuilderView: View {
         self.onSaveSharedRevision = onSaveSharedRevision
         self.onFinalizeSharedWorkout = onFinalizeSharedWorkout
         self.onInvitePlannedFriend = onInvitePlannedFriend
-        self.onSwitchToBasic = onSwitchToBasic
         self.onValidateSave = onValidateSave
         self.saveButtonTitle = saveButtonTitle
         self.quickStartFooter = quickStartFooter
@@ -5445,7 +5443,7 @@ struct WorkoutTemplateBuilderView: View {
             return ATHLTHStudioFocusedWorkoutDraft(
                 context: context, activity: activity, title: stored.title,
                 date: date, updatedAt: stored.updatedAt,
-                advanced: stored.studioAdvanced ?? false, blockCount: stored.blocks.count
+                advanced: stored.workoutBuilderOpen ?? false, blockCount: stored.blocks.count
             )
         }.sorted { $0.updatedAt > $1.updatedAt }
     }
@@ -6544,20 +6542,8 @@ struct WorkoutTemplateBuilderView: View {
             .onChange(of: pendingCopyDayIDs) { _, _ in scheduleWorkoutDraftCheckpoint() }
             .onChange(of: studioVisiblePhases) { _, _ in scheduleWorkoutDraftCheckpoint() }
             .onChange(of: selectedPhase) { _, _ in scheduleWorkoutDraftCheckpoint() }
-            .onChange(of: studioAdvanced) { _, isAdvanced in
-                if !isAdvanced, let onSwitchToBasic {
-                    // Basic for an imported workout remains the concise
-                    // grouped SessionEditorView, not a second Basic builder.
-                    // Hand off before removing this editor's checkpoint.
-                    let snapshot = workoutSnapshot()
-                    draftFinished = true
-                    pendingDraftCheckpoint?.cancel()
-                    pendingDraftCheckpoint = nil
-                    UserDefaults.standard.removeObject(forKey: draftStorageKey)
-                    onSwitchToBasic(snapshot)
-                } else {
-                    scheduleWorkoutDraftCheckpoint()
-                }
+            .onChange(of: studioAdvanced) { _, _ in
+                scheduleWorkoutDraftCheckpoint()
             }
             .onChange(of: studioBasicRunMode) { _, _ in scheduleWorkoutDraftCheckpoint() }
             .onChange(of: studioBasicGoalSelected) { _, _ in scheduleWorkoutDraftCheckpoint() }
