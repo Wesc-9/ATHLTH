@@ -253,7 +253,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     if brief.useDuration {
                         Picker(tr("Target time", "Ønsket tid"),
                                selection: $brief.durationMinutes) {
-                            ForEach(Array(stride(from: 15, through: 180, by: 5)),
+                            ForEach(Array(Set(Array(stride(from: 15, through: 180, by: 5)) + [brief.durationMinutes])).sorted(),
                                     id: \.self) { time in
                                 Text("\(time) min").tag(time)
                             }
@@ -310,7 +310,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     if startScope == .nearby {
                         Picker(tr("Maximum distance to start", "Maks avstand til start"),
                                selection: $brief.startRadiusKilometers) {
-                            ForEach([0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0], id: \.self) {
+                            ForEach(Array(Set([0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0, brief.startRadiusKilometers])).sorted(), id: \.self) {
                                 Text(String(format: "%.1f km", $0)).tag($0)
                             }
                         }
@@ -642,8 +642,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
                       brief == previous else { return }
                 let updated = result.brief
                 brief = updated
-                if updated.paceMinutesPerKilometer != previous.paceMinutesPerKilometer,
-                   result.patch?.paceMinutesPerKilometer != nil {
+                if ATHLTHCoachRouteIntent.explicitPace(in: text.lowercased()) != nil ||
+                   (updated.paceMinutesPerKilometer != previous.paceMinutesPerKilometer &&
+                    result.patch?.paceMinutesPerKilometer != nil) {
                     let seconds = Int((updated.paceMinutesPerKilometer * 60).rounded())
                     paceText = String(format: "%d:%02d", seconds / 60, seconds % 60)
                 } else if updated.activity != previous.activity {
@@ -858,6 +859,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
         updated.routeShape = .loop
         brief = updated
         selectedPlanTitle = workout.title
+        // The explicitly selected plan replaces any pending free-text request.
+        routeRequest = ""
+        interpretedRequest = ""
         requestMessage = tr("Review the distance, time and pace. The planned workout is not modified.", "Kontroller distanse, tid og tempo. Den planlagte økten endres ikke.")
     }
 
