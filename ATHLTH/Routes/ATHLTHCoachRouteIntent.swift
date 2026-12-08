@@ -24,9 +24,13 @@ enum ATHLTHCoachRouteIntent {
         } else if lower.contains("løpetur") || lower.contains("løpe ") || lower.contains("running") {
             brief.selectActivity(.running)
         }
-        let distance = number(in: lower, pattern: #"\d+(?:[,.]\d+)?\s*km"#)
+        let distance = number(in: lower, pattern: #"(?<![/\d:])\d+(?:[,.]\d+)?\s*km\b"#)
         let time = number(in: lower, pattern: #"\d+\s*(?:minutter|min|minutes)"#)
-        if let distance, (0.8...30).contains(distance) {
+        if let range = explicitDistanceRange(in: lower) {
+            brief.useDistance = true
+            brief.distanceKilometers = range.lowerBound
+            brief.maximumDistanceKilometers = range.upperBound
+        } else if let distance, (0.8...30).contains(distance) {
             brief.useDistance = true
             brief.distanceKilometers = distance
             brief.maximumDistanceKilometers = nil
@@ -96,6 +100,20 @@ enum ATHLTHCoachRouteIntent {
             brief.preferLessClimbing = true
         }
         return brief
+    }
+
+    /// Recognize both endpoints before the single-distance rule, including
+    /// Norwegian ranges, decimal commas and en/em dashes.
+    static func explicitDistanceRange(in input: String) -> ClosedRange<Double>? {
+        let pattern = #"(?<![\d:])([0-9]+(?:[,.][0-9]+)?)\s*(?:km\s*)?(?:[-–—]|til|to|og|and)\s*([0-9]+(?:[,.][0-9]+)?)\s*km\b"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+              let match = regex.firstMatch(in: input, range: NSRange(input.startIndex..., in: input)),
+              let first = Range(match.range(at: 1), in: input),
+              let last = Range(match.range(at: 2), in: input),
+              let a = Double(input[first].replacingOccurrences(of: ",", with: ".")),
+              let b = Double(input[last].replacingOccurrences(of: ",", with: ".")),
+              (0.8...30).contains(a), (0.8...30).contains(b), a <= b else { return nil }
+        return a...b
     }
 
     private static func number(in value: String, pattern: String) -> Double? {
