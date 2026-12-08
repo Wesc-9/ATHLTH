@@ -671,7 +671,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             ATHLTHIntervalGroupAdjustmentView(
                 groupID: selection.id, blocks: blocks,
                 initiallyShowRecovery: selection.showRecovery,
-                scopedRecovery: selection.scopedRecovery
+                scopedRecovery: selection.scopedRecovery,
+                settingsOnly: selection.scopedRecovery == nil
             ) { replacement in
                 onAdjustInterval(selection.id, replacement)
             }

@@ -3,6 +3,7 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
+    @MainActor
     func testNewInlineIntervalsUseActiveRunningRecovery() {
         let blocks = ATHLTHPlanInlineGroupFactory.intervals(
             rounds: 3, workSeconds: 60, recoverySeconds: 30,
