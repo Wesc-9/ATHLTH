@@ -352,16 +352,19 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
     @EnvironmentObject private var session: AppSessionStore
 
     enum Mode: String, CaseIterable, Identifiable {
-        case zen, stretching, recovery, rest
+        case zen, stretching, mobility, recovery, massage, combined, rest
         var id: String { rawValue }
         var title: String {
             switch self {
             case .zen: return ATHLTHLocalization.choose(
-                english: "Zen & breathing", norwegian: "Zen / pust og ro")
+                english: "Breathing & relaxation", norwegian: "Pust og avspenning")
             case .stretching: return ATHLTHLocalization.choose(
                 english: "Stretching", norwegian: "Utstrekking")
             case .recovery: return ATHLTHLocalization.choose(
                 english: "Active recovery", norwegian: "Aktiv restitusjon")
+            case .mobility: return ATHLTHLocalization.choose(english: "Mobility", norwegian: "Mobilitet")
+            case .massage: return ATHLTHLocalization.choose(english: "Massage & foam rolling", norwegian: "Massasje og foam rolling")
+            case .combined: return ATHLTHLocalization.choose(english: "Combined recovery", norwegian: "Kombinert restitusjon")
             case .rest: return ATHLTHLocalization.choose(
                 english: "Rest day", norwegian: "Hviledag")
             }
@@ -377,6 +380,9 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
             case .recovery: return ATHLTHLocalization.choose(
                 english: "Light movement, mobility or recovery without a hard training target.",
                 norwegian: "Rolig bevegelse, mobilitet eller restitusjon uten harde treningsmål.")
+            case .mobility: return ATHLTHLocalization.choose(english: "Gentle dynamic movement for joints.", norwegian: "Rolige dynamiske bevegelser for ledd.")
+            case .massage: return ATHLTHLocalization.choose(english: "Light self-massage, with or without equipment.", norwegian: "Lett egenmassasje med eller uten utstyr.")
+            case .combined: return ATHLTHLocalization.choose(english: "Combine activities in one workout.", norwegian: "Kombiner flere former i samme økt.")
             case .rest: return ATHLTHLocalization.choose(
                 english: "A planned day off. No workout, watch, training load or completion required.",
                 norwegian: "En planlagt treningsfri dag. Ingen økt, klokke, belastning eller fullføring kreves.")
@@ -387,6 +393,9 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
             case .zen: return "wind"
             case .stretching: return "figure.flexibility"
             case .recovery: return "leaf.fill"
+            case .mobility: return "figure.cooldown"
+            case .massage: return "hand.raised"
+            case .combined: return "square.stack"
             case .rest: return "moon.stars.fill"
             }
         }
@@ -412,6 +421,9 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
     @State private var mode: Mode = .recovery
     @State private var selectedGuideID = "calm-46"
     @State private var durationMinutes = 20
+    @State private var recipeSteps: [ATHLTHRecoveryRecipeStep] = []
+    @State private var recipeTitle: String?
+    @State private var showingGuideLibrary = false
     @State private var notes = ""
     @State private var errorMessage: String?
     @State private var hasRestoredCheckpoint = false
@@ -424,6 +436,8 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         let durationMinutes: Int
         let notes: String
         let savedAt: Date
+        var steps: [ATHLTHRecoveryRecipeStep]? = nil
+        var title: String? = nil
     }
 
     private var checkpointsStandaloneHome: Bool {
@@ -454,6 +468,9 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         selectedGuideID = record.guideID
         durationMinutes = min(max(record.durationMinutes, 5), 180)
         notes = record.notes
+        recipeSteps = record.steps ?? []
+        recipeTitle = record.title
+        if record.steps == nil { seedRecipeIfNeeded() }
     }
 
     private func persistRecoveryCheckpoint() {
@@ -465,7 +482,7 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
             guideID: selectedGuideID,
             durationMinutes: durationMinutes,
             notes: notes,
-            savedAt: Date()
+            savedAt: Date(), steps: recipeSteps, title: recipeTitle
         )
         if let data = try? JSONEncoder().encode(record) {
             UserDefaults.standard.set(data, forKey: recoveryCheckpointKey)
@@ -538,12 +555,37 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
     }
 
     private var guides: [ATHLTHWellnessGuide] {
-        let category: ATHLTHWellnessGuide.Category = mode == .zen ? .zen : .stretching
-        return ATHLTHWellnessGuide.all.filter { $0.category == category }
+        let category: ATHLTHWellnessGuide.Category?
+        switch mode {
+        case .zen: category = .zen
+        case .stretching: category = .stretching
+        case .mobility: category = .mobility
+        case .recovery: category = .active
+        case .massage: category = .massage
+        case .combined, .rest: category = nil
+        }
+        return ATHLTHWellnessGuide.all.filter { category == nil || $0.category == category }
     }
 
-    private var selectedGuide: ATHLTHWellnessGuide? {
-        guides.first { $0.id == selectedGuideID } ?? guides.first
+    private var totalSeconds: Int { recipeSteps.reduce(0) { $0 + $1.seconds } }
+
+    private func seedRecipeIfNeeded() {
+        guard mode != .rest, mode != .combined, recipeSteps.isEmpty,
+              let guide = (mode == .recovery
+                ? guides.first(where: { $0.id == "easy-movement" })
+                : guides.first(where: { $0.id == selectedGuideID })) ?? guides.first else { return }
+        recipeSteps = [ATHLTHRecoveryRecipeStep(
+            guideID: guide.id, seconds: mode == .recovery ? durationMinutes * 60 : guide.seconds)]
+    }
+
+    private func selectMode(_ choice: Mode) {
+        guard choice != mode else { return }
+        mode = choice
+        recipeTitle = nil
+        errorMessage = nil
+        if choice == .rest || choice == .combined { return }
+        // Changing the add-filter does not silently delete an existing recipe.
+        if recipeSteps.isEmpty { seedRecipeIfNeeded() }
     }
 
     private func tr(_ en: String, _ no: String) -> String {
@@ -553,8 +595,7 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
     private var canSchedule: Bool {
         if allowPlanSelection && selectedPlanID != nil && selectedDay == nil { return false }
         if mode == .rest { return selectedDay?.hasWorkouts != true }
-        if mode == .zen || mode == .stretching { return selectedGuide != nil }
-        return true
+        return !recipeSteps.isEmpty && recipeSteps.allSatisfy { $0.guide != nil && $0.seconds > 0 }
     }
 
     var body: some View {
@@ -596,14 +637,24 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
             .navigationTitle(tr("Recovery & wellbeing", "Restitusjon og velvære"))
             .navigationBarTitleDisplayMode(.inline)
             .tint(ATHLTHPlanDesign.accentInk)
-            .onAppear { restoreRecoveryCheckpoint() }
-            .onChange(of: mode) { _, _ in
-                if !guides.contains(where: { $0.id == selectedGuideID }),
-                   let first = guides.first {
-                    selectedGuideID = first.id
+            .onAppear {
+                restoreRecoveryCheckpoint()
+                seedRecipeIfNeeded()
+            }
+            .onChange(of: mode) { _, _ in persistRecoveryCheckpoint() }
+            .onChange(of: recipeSteps) { _, _ in persistRecoveryCheckpoint() }
+            .onChange(of: recipeTitle) { _, _ in persistRecoveryCheckpoint() }
+            .sheet(isPresented: $showingGuideLibrary) {
+                NavigationStack {
+                    ATHLTHRecoveryWellnessLibraryView(
+                        onAdd: { guide in
+                            recipeSteps.append(ATHLTHRecoveryRecipeStep(guideID: guide.id, seconds: guide.seconds))
+                        },
+                        onClose: { showingGuideLibrary = false },
+                        planningOnly: true,
+                        allowedGuideIDs: Set(guides.map(\.id))
+                    )
                 }
-                errorMessage = nil
-                persistRecoveryCheckpoint()
             }
             .onChange(of: selectedGuideID) { _, _ in persistRecoveryCheckpoint() }
             .onChange(of: durationMinutes) { _, _ in persistRecoveryCheckpoint() }
@@ -749,8 +800,7 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
     private func modeRow(_ choice: Mode) -> some View {
         let selected = mode == choice
         return Button {
-            mode = choice
-            errorMessage = nil
+            selectMode(choice)
         } label: {
             HStack(alignment: .center, spacing: 12) {
                 Image(systemName: choice.symbol)
@@ -788,80 +838,107 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
 
     private var contentCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionHeader(tr("Workout content", "Øktinnhold"))
-            if mode == .recovery {
-                HStack(spacing: 12) {
-                    Image(systemName: "timer")
-                        .font(.title2)
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(durationMinutes) min")
-                            .font(.title2.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                        Text(tr("Easy movement", "Rolig bevegelse"))
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                    Spacer(minLength: 4)
-                    Stepper(value: $durationMinutes, in: 5...180, step: 5) {
-                        Text(tr("Duration", "Varighet"))
-                    }
-                    .labelsHidden()
-                    .accessibilityLabel(tr("Duration", "Varighet"))
-                    .accessibilityValue("\(durationMinutes) min")
-                }
-                Text(tr("Choose a comfortable pace. The timer is available when you start the scheduled session.",
-                        "Velg et behagelig tempo. Nedtellingen er tilgjengelig når du starter den planlagte økten."))
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            } else {
-                // The planner shows only the static guide. No live timer,
-                // recording or completed session can be started here.
+            HStack {
+                sectionHeader(tr("Workout content", "Øktinnhold"),
+                              subtitle: "\(recipeSteps.count) " + tr("steps", "deløkter") + " · " + durationLabel(totalSeconds))
                 Menu {
-                    ForEach(guides) { guide in
-                        Button {
-                            selectedGuideID = guide.id
-                        } label: {
-                            Label(guide.title + " · " + guide.durationText,
-                                  systemImage: selectedGuide?.id == guide.id ? "checkmark" : guide.icon)
+                    ForEach(ATHLTHRecoveryRecipe.all) { recipe in
+                        Button(recipe.title + " · \(recipe.minutes) min") {
+                            mode = .combined
+                            recipeTitle = recipe.title
+                            recipeSteps = recipe.steps
                         }
                     }
                 } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: selectedGuide?.icon ?? "figure.flexibility")
-                            .font(.title3)
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(selectedGuide?.title ?? tr("Choose exercise", "Velg øvelse"))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(ATHLTHPlanDesign.ink)
-                            if let guide = selectedGuide {
-                                Text(guide.durationText + " · " + guide.focusTitle)
-                                    .font(.caption)
-                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            }
-                        }
-                        Spacer(minLength: 4)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    }
-                    .padding(12)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
-                }
-                .accessibilityIdentifier("athlth-recovery-guide-picker")
-                if let guide = selectedGuide {
-                    Text(guide.instructions)
-                        .font(.subheadline)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Label(tr("Templates", "Ferdige økter"), systemImage: "rectangle.stack")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
                 }
             }
+            if let recipeTitle {
+                Text(recipeTitle).font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
+            }
+            ForEach(recipeSteps) { step in
+                if let guide = step.guide {
+                    HStack(alignment: .center, spacing: 9) {
+                        Image(systemName: guide.icon)
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(width: 35, height: 35)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 11))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(guide.title).font(.subheadline.weight(.semibold))
+                            Text(durationLabel(step.seconds)).font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                        Spacer(minLength: 3)
+                        Menu {
+                            Button(tr("Shorter", "Kortere"), systemImage: "minus") { adjust(step.id, by: -15) }
+                            Button(tr("Longer", "Lengre"), systemImage: "plus") { adjust(step.id, by: 15) }
+                            ForEach([30, 60, 120, 180, 300, 600, 900, 1200, 1800], id: \.self) { seconds in
+                                Button(durationLabel(seconds)) { setDuration(step.id, seconds: seconds) }
+                            }
+                            Divider()
+                            Button(tr("Move up", "Flytt opp"), systemImage: "arrow.up") { move(step.id, by: -1) }
+                            Button(tr("Move down", "Flytt ned"), systemImage: "arrow.down") { move(step.id, by: 1) }
+                            Button(tr("Duplicate", "Dupliser"), systemImage: "plus.square.on.square") {
+                                recipeSteps.append(ATHLTHRecoveryRecipeStep(guideID: step.guideID, seconds: step.seconds))
+                            }
+                            Button(tr("Remove", "Fjern"), systemImage: "trash", role: .destructive) {
+                                recipeSteps.removeAll { $0.id == step.id }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.headline)
+                                .frame(width: 44, height: 44)
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        }
+                        .accessibilityLabel(tr("Edit exercise", "Rediger øvelse") + ": " + guide.title)
+                    }
+                    .padding(9)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 14))
+                }
+            }
+            Button {
+                showingGuideLibrary = true
+            } label: {
+                Label(tr("Add exercise", "Legg til øvelse"), systemImage: "plus")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+            Text(tr("Choose comfortable movements. Stop if you experience pain or dizziness.",
+                    "Velg behagelige bevegelser. Stopp ved smerte eller svimmelhet."))
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 22))
         .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8) }
+    }
+
+    private func durationLabel(_ seconds: Int) -> String {
+        let minutes = seconds / 60, remainder = seconds % 60
+        return remainder == 0 ? "\(minutes) min" : "\(minutes) min \(remainder) sek"
+    }
+
+    private func setDuration(_ id: UUID, seconds: Int) {
+        guard let index = recipeSteps.firstIndex(where: { $0.id == id }) else { return }
+        recipeSteps[index].seconds = max(15, min(10_800, seconds))
+    }
+
+    private func adjust(_ id: UUID, by delta: Int) {
+        guard let step = recipeSteps.first(where: { $0.id == id }) else { return }
+        setDuration(id, seconds: step.seconds + delta)
+    }
+
+    private func move(_ id: UUID, by delta: Int) {
+        guard let index = recipeSteps.firstIndex(where: { $0.id == id }),
+              recipeSteps.indices.contains(index + delta) else { return }
+        recipeSteps.swapAt(index, index + delta)
     }
 
     private var notesCard: some View {
@@ -906,8 +983,7 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         }
 
         let isRest = mode == .rest
-        let guide = (mode == .zen || mode == .stretching) ? selectedGuide : nil
-        guard (mode != .zen && mode != .stretching) || guide != nil else {
+        guard isRest || canSchedule else {
             errorMessage = ATHLTHLocalization.choose(
                 english: "Choose an exercise first.", norwegian: "Velg en øvelse først."
             )
@@ -930,8 +1006,8 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
             plannedStart = date
         }
         let planned = ATHLTHRecoveryPlannedWorkoutFactory.make(
-            mode: mode, guide: guide, date: plannedStart,
-            durationMinutes: durationMinutes, notes: notes
+            mode: mode, steps: recipeSteps, date: plannedStart,
+            title: recipeTitle, notes: notes
         )
 
         if allowPlanSelection, let selectedPlanID, let destinationDay {
@@ -949,6 +1025,29 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
 /// The planner and calendar use an ordinary persisted PlannedSession with
 /// executable wellness blocks. Rest days intentionally contain no blocks.
 enum ATHLTHRecoveryPlannedWorkoutFactory {
+    static func make(
+        mode: ATHLTHRecoveryRestPlanningSheet.Mode,
+        steps: [ATHLTHRecoveryRecipeStep], date: Date, title: String?, notes: String
+    ) -> PlannedSession {
+        if mode == .rest { return make(mode: mode, guide: nil, date: date, durationMinutes: 0, notes: notes) }
+        let blocks = steps.enumerated().compactMap { $0.element.block(sequence: $0.offset + 1) }
+        let seconds = blocks.compactMap(\.durationSeconds).reduce(0, +)
+        let cleanNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mobilityOnly = !steps.isEmpty && steps.allSatisfy {
+            $0.guide?.category == .stretching || $0.guide?.category == .mobility
+        }
+        var workout = PlannedSession(
+            id: UUID(), title: title ?? (steps.count == 1 ? steps.first?.guide?.title : nil) ?? mode.title,
+            kind: mobilityOnly ? .mobility : .recovery, scheduledStart: date,
+            durationMinutes: Int(ceil(seconds / 60)),
+            targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+            routeID: nil, exercises: [], notes: cleanNotes.isEmpty ? nil : cleanNotes,
+            workoutCategory: "recovery"
+        )
+        workout.workoutBlocks = blocks
+        return workout
+    }
+
     static func make(
         mode: ATHLTHRecoveryRestPlanningSheet.Mode,
         guide: ATHLTHWellnessGuide?, date: Date, durationMinutes: Int, notes: String

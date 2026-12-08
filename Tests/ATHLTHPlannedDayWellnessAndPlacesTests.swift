@@ -91,6 +91,23 @@ final class ATHLTHPlannedDayWellnessAndPlacesTests: XCTestCase {
         XCTAssertTrue(rest.resolvedWorkoutBlocks.isEmpty)
     }
 
+    func testRecoveryRecipesUseStableCatalogIDsAndExactDurations() {
+        let recipes = ATHLTHRecoveryRecipe.all
+        let catalog = ATHLTHRecoveryRecipe.catalogEntries
+        XCTAssertEqual(recipes.count, 8)
+        XCTAssertEqual(Set(catalog.map(\.id)).count, recipes.count)
+        for recipe in recipes {
+            let steps = recipe.steps
+            XCTAssertTrue(steps.allSatisfy { $0.guide != nil })
+            let planned = ATHLTHRecoveryPlannedWorkoutFactory.make(
+                mode: .combined, steps: steps, date: Date(), title: recipe.title, notes: ""
+            )
+            XCTAssertEqual(planned.durationMinutes, recipe.minutes)
+            XCTAssertEqual(planned.resolvedWorkoutBlocks.count, steps.count)
+            XCTAssertFalse(planned.isExplicitRestDay)
+        }
+    }
+
     func testQuickRestDayUsesSelectedCalendarDateWithoutWorkoutLoad() {
         let selected = Date(timeIntervalSince1970: 1_800_001_234)
         let rest = ATHLTHRestDayQuickScheduling.session(for: selected)

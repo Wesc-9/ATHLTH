@@ -5,6 +5,8 @@ import SwiftUI
 struct ATHLTHRecoveryWellnessLibraryView: View {
     var onAdd: ((ATHLTHWellnessGuide) -> Void)? = nil
     var onClose: (() -> Void)? = nil
+    var planningOnly = false
+    var allowedGuideIDs: Set<String>? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var query = ""
@@ -37,6 +39,7 @@ struct ATHLTHRecoveryWellnessLibraryView: View {
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return ATHLTHWellnessGuide.all
             .filter { guide in
+                (allowedGuideIDs?.contains(guide.id) ?? true) &&
                 (focus == "all" || guide.focusKey == focus) &&
                 (search.isEmpty || guide.titleNO.localizedCaseInsensitiveContains(search) ||
                  guide.titleEN.localizedCaseInsensitiveContains(search) ||
@@ -71,10 +74,9 @@ struct ATHLTHRecoveryWellnessLibraryView: View {
                     Text(tr("Recovery & wellness", "Restitusjon og velvære"))
                         .font(.system(size: 28, weight: .semibold, design: .serif))
                         .foregroundStyle(ink)
-                    Text(tr(
-                        "Gentle stretching, mobility and breathing sessions. Choose a movement and start its timer immediately.",
-                        "Tøying, bevegelighet og pusteøvelser samlet på ett sted. Velg en øvelse og start tiden direkte."
-                    ))
+                    Text(planningOnly
+                         ? tr("Add exercises to your planned workout.", "Legg øvelser til den planlagte økten.")
+                         : tr("Gentle movement and breathing exercises.", "Rolig bevegelse og pusteøvelser samlet på ett sted."))
                     .font(.subheadline)
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -232,6 +234,7 @@ struct ATHLTHRecoveryWellnessLibraryView: View {
 
     private func guideActions(_ guide: ATHLTHWellnessGuide) -> some View {
         VStack(alignment: .trailing, spacing: 7) {
+            if !planningOnly && onAdd == nil {
             Button {
                 activeGuide = guide
             } label: {
@@ -250,6 +253,7 @@ struct ATHLTHRecoveryWellnessLibraryView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(tr("Start exercise", "Start øvelse") + ": " + guide.title)
+            }
 
             if let onAdd {
                 Button {

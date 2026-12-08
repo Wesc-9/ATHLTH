@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Offline, ATHLTH-authored gentle breathing and stretching guidance.
 struct ATHLTHWellnessGuide: Identifiable, Hashable {
-    enum Category: Hashable { case zen, stretching }
+    enum Category: Hashable { case zen, stretching, mobility, active, massage }
     let id: String
     let category: Category
     let titleNO: String
@@ -28,6 +28,10 @@ struct ATHLTHWellnessGuide: Identifiable, Hashable {
     /// Existing guide IDs and workout blocks remain unchanged.
     var focusKey: String {
         switch id {
+        case "mobility-shoulder", "self-massage": return "upper"
+        case "mobility-spine": return "back"
+        case "mobility-hip", "roll-glutes": return "hips"
+        case "mobility-ankle", "roll-quads", "roll-calves": return "legs"
         case "neck", "shoulder", "triceps", "rear-shoulder",
              "wrist-flexor", "wrist-extensor", "side-bend":
             return "upper"
@@ -185,7 +189,51 @@ struct ATHLTHWellnessGuide: Identifiable, Hashable {
               titleNO: "Bakside lår", titleEN: "Hamstring stretch",
               detailNO: "Sitt med ett bein strakt og len deg litt frem fra hoften med lang rygg. Bytt side halvveis.",
               detailEN: "Sit with one leg straight, hinge forward gently at your hips, and switch sides halfway.",
-              seconds: 60, icon: "figure.cooldown", inhale: 0, exhale: 0)
+              seconds: 60, icon: "figure.cooldown", inhale: 0, exhale: 0),
+        .init(id: "mobility-hip", category: .mobility,
+              titleNO: "Hoftebevegelighet", titleEN: "Hip mobility",
+              detailNO: "Sitt i 90–90-posisjon og bytt side rolig innenfor komfortabelt bevegelsesutslag.", detailEN: "Sit in a 90–90 position and gently alternate sides within a comfortable range.",
+              seconds: 120, icon: "figure.flexibility", inhale: 0, exhale: 0),
+        .init(id: "mobility-spine", category: .mobility,
+              titleNO: "Ryggmobilitet", titleEN: "Spine mobility",
+              detailNO: "Stå på alle fire. Veksle rolig mellom å runde og rette ut ryggen.", detailEN: "On hands and knees, gently alternate rounding and extending your back.",
+              seconds: 120, icon: "figure.flexibility", inhale: 0, exhale: 0),
+        .init(id: "mobility-ankle", category: .mobility,
+              titleNO: "Ankelmobilitet", titleEN: "Ankle mobility",
+              detailNO: "Før kneet rolig frem over tærne med hælen i gulvet. Bytt side.", detailEN: "Gently move your knee over your toes while keeping your heel down. Switch sides.",
+              seconds: 120, icon: "figure.flexibility", inhale: 0, exhale: 0),
+        .init(id: "mobility-shoulder", category: .mobility,
+              titleNO: "Skuldermobilitet", titleEN: "Shoulder mobility",
+              detailNO: "Gjør rolige armsirkler i et smertefritt bevegelsesutslag. Bytt retning.", detailEN: "Make slow arm circles within a pain-free range. Change direction.",
+              seconds: 120, icon: "figure.flexibility", inhale: 0, exhale: 0),
+        .init(id: "easy-walk", category: .active,
+              titleNO: "Rolig gåing", titleEN: "Easy walking",
+              detailNO: "Gå i et behagelig tempo der du kan snakke uanstrengt. Ingen fartskrav.", detailEN: "Walk at a comfortable conversational pace. No speed target.",
+              seconds: 600, icon: "figure.walk", inhale: 0, exhale: 0),
+        .init(id: "easy-cycle", category: .active,
+              titleNO: "Rolig sykling", titleEN: "Easy cycling",
+              detailNO: "Sykle med lett motstand og behagelig tempo. Unngå harde drag.", detailEN: "Cycle at a comfortable pace with light resistance. Avoid hard efforts.",
+              seconds: 900, icon: "bicycle", inhale: 0, exhale: 0),
+        .init(id: "easy-movement", category: .active,
+              titleNO: "Rolig bevegelse", titleEN: "Gentle movement",
+              detailNO: "Velg lett bevegelse som føles behagelig. Ta pauser ved behov.", detailEN: "Choose comfortable light movement. Rest as needed.",
+              seconds: 300, icon: "leaf", inhale: 0, exhale: 0),
+        .init(id: "roll-quads", category: .massage,
+              titleNO: "Foam rolling – fremside lår", titleEN: "Foam rolling – quadriceps",
+              detailNO: "Rull rolig over muskulaturen med lett trykk. Unngå knær, skarpe smerter og skadet vev. Bytt side.", detailEN: "Roll gently over the muscle with light pressure. Avoid knees, sharp pain and injured tissue. Switch sides.",
+              seconds: 180, icon: "circle", inhale: 0, exhale: 0),
+        .init(id: "roll-calves", category: .massage,
+              titleNO: "Foam rolling – legger", titleEN: "Foam rolling – calves",
+              detailNO: "Støtt kroppen med hendene og rull forsiktig over leggen. Unngå smertefulle områder. Bytt side.", detailEN: "Support yourself with your hands and roll gently over the calf. Avoid painful areas. Switch sides.",
+              seconds: 120, icon: "circle", inhale: 0, exhale: 0),
+        .init(id: "roll-glutes", category: .massage,
+              titleNO: "Foam rolling – sete", titleEN: "Foam rolling – glutes",
+              detailNO: "Sitt på rullen og beveg deg forsiktig over setemuskulaturen. Bytt side.", detailEN: "Sit on the roller and gently move over the glute muscles. Switch sides.",
+              seconds: 120, icon: "circle", inhale: 0, exhale: 0),
+        .init(id: "self-massage", category: .massage,
+              titleNO: "Egenmassasje – overkropp", titleEN: "Self-massage – upper body",
+              detailNO: "Bruk hendene til lett massasje av skuldre og overarmer. Unngå trykk mot nakke og ledd.", detailEN: "Use your hands to gently massage shoulders and upper arms. Avoid pressure on the neck and joints.",
+              seconds: 180, icon: "hand.raised", inhale: 0, exhale: 0)
     ]
 }
 
@@ -205,7 +253,11 @@ enum ATHLTHWellnessBlockFactory {
             notes: guide.instructions,
             phase: guide.category == .zen ? .recovery : phase
         )
-        block.wellnessKind = guide.category == .zen ? .meditation : .stretching
+        switch guide.category {
+        case .zen: block.wellnessKind = .meditation
+        case .stretching: block.wellnessKind = .stretching
+        case .mobility, .active, .massage: block.wellnessKind = .mobility
+        }
         return block
     }
 
@@ -241,10 +293,10 @@ struct ATHLTHWellnessGuideTimer: View {
                 .foregroundStyle(ATHLTHTheme.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
             ZStack {
-                Circle().stroke(ATHLTHTheme.recoveryBlue.opacity(0.17), lineWidth: 9)
+                Circle().stroke(ATHLTHPlanDesign.accentInk.opacity(0.17), lineWidth: 9)
                 Circle()
                     .trim(from: 0, to: CGFloat(remaining) / CGFloat(max(guide.seconds, 1)))
-                    .stroke(ATHLTHTheme.recoveryBlue,
+                    .stroke(ATHLTHPlanDesign.accentInk,
                             style: StrokeStyle(lineWidth: 9, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 6) {
@@ -272,7 +324,7 @@ struct ATHLTHWellnessGuideTimer: View {
                           systemImage: running ? "pause.fill" : "play.fill")
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(ATHLTHTheme.recoveryBlue)
+                .tint(ATHLTHPlanDesign.accentInk)
                 Button {
                     running = false
                     remaining = guide.seconds
@@ -303,6 +355,83 @@ struct ATHLTHWellnessGuideTimer: View {
                 remaining = max(0, remaining - 1)
             }
             if remaining == 0 { running = false }
+        }
+    }
+}
+
+
+/// A lightweight editable recipe. Stable row identity permits repeated
+/// exercises and independent timing without changing the shared guide catalog.
+struct ATHLTHRecoveryRecipeStep: Identifiable, Codable, Equatable {
+    var id = UUID()
+    let guideID: String
+    var seconds: Int
+
+    var guide: ATHLTHWellnessGuide? {
+        ATHLTHWellnessGuide.all.first { $0.id == guideID }
+    }
+
+    func block(sequence: Int) -> WorkoutTemplateBlock? {
+        guard let guide else { return nil }
+        var block = ATHLTHWellnessBlockFactory.block(for: guide, phase: .main)
+        block.sequence = sequence
+        block.durationSeconds = Double(max(15, min(10_800, seconds)))
+        return block
+    }
+}
+
+/// Offline curated suggestions, not a promise of faster physiological
+/// recovery. The exact same blocks populate the planner and workout library.
+struct ATHLTHRecoveryRecipe: Identifiable {
+    let id: UUID
+    let slug: String
+    let titleNO: String
+    let titleEN: String
+    let items: [(String, Int)]
+    var title: String { ATHLTHLocalization.choose(english: titleEN, norwegian: titleNO) }
+    var steps: [ATHLTHRecoveryRecipeStep] {
+        items.map { ATHLTHRecoveryRecipeStep(guideID: $0.0, seconds: $0.1) }
+    }
+    var minutes: Int { Int(ceil(Double(items.reduce(0) { $0 + $1.1 }) / 60)) }
+    static let all: [Self] = [
+        .init(id: UUID(uuidString: "BA571A00-0000-4000-8000-000000000001")!,
+              slug: "athlth-recovery-bedtime", titleNO: "Avspenning før leggetid", titleEN: "Bedtime relaxation",
+              items: [("mindful-calm", 300)]),
+        .init(id: UUID(uuidString: "BA571A00-0000-4000-8000-000000000002")!,
+              slug: "athlth-recovery-morning", titleNO: "Morgenmobilitet", titleEN: "Morning mobility",
+              items: [("mobility-hip", 180), ("mobility-spine", 180), ("mobility-ankle", 120), ("mobility-shoulder", 120)]),
+        .init(id: UUID(uuidString: "BA571A00-0000-4000-8000-000000000003")!,
+              slug: "athlth-recovery-post-run", titleNO: "Restitusjon etter løping", titleEN: "After-run recovery",
+              items: [("easy-walk", 600), ("mobility-hip", 300), ("calves", 120), ("roll-quads", 180), ("mindful-calm", 300)]),
+        .init(id: UUID(uuidString: "BA571A00-0000-4000-8000-000000000004")!,
+              slug: "athlth-recovery-post-legs", titleNO: "Restitusjon etter beintrening", titleEN: "After-leg-day recovery",
+              items: [("easy-walk", 600), ("mobility-hip", 180), ("mobility-ankle", 120), ("roll-quads", 180), ("roll-glutes", 120)]),
+        .init(id: UUID(uuidString: "BA571A00-0000-4000-8000-000000000005")!,
+              slug: "athlth-recovery-upper", titleNO: "Restitusjon for overkropp", titleEN: "Upper-body recovery",
+              items: [("mobility-shoulder", 240), ("mobility-spine", 180), ("shoulder", 120), ("self-massage", 180), ("calm-46", 180)]),
+        .init(id: UUID(uuidString: "BA571A00-0000-4000-8000-000000000006")!,
+              slug: "athlth-recovery-active", titleNO: "Aktiv restitusjon – helkropp", titleEN: "Active full-body recovery",
+              items: [("easy-cycle", 1200), ("mobility-hip", 180), ("mobility-spine", 180), ("mobility-shoulder", 120), ("calm-46", 120)]),
+        .init(id: UUID(uuidString: "BA571A00-0000-4000-8000-000000000007")!,
+              slug: "athlth-recovery-hips-back", titleNO: "Mobilitet for hofte og rygg", titleEN: "Hip and back mobility",
+              items: [("mobility-hip", 300), ("mobility-spine", 300), ("hip", 180), ("back", 120)]),
+        .init(id: UUID(uuidString: "BA571A00-0000-4000-8000-000000000008")!,
+              slug: "athlth-recovery-calm", titleNO: "Pust og mental avkobling", titleEN: "Breathing and relaxation",
+              items: [("calm-46", 300), ("mindful-calm", 300)])
+    ]
+    static var catalogEntries: [WorkoutTemplateCatalogEntry] {
+        all.map { recipe in
+            WorkoutTemplateCatalogEntry(
+                id: recipe.id, slug: recipe.slug, title: recipe.title,
+                summary: ATHLTHLocalization.choose(
+                    english: "Gentle movement and wellbeing. Adjust to comfort; not a rehabilitation prescription.",
+                    norwegian: "Rolig bevegelse og velvære. Tilpass etter dagsform; ikke et rehabiliteringsprogram."),
+                category: "recovery", difficulty: "Beginner",
+                estimatedDurationMinutes: recipe.minutes,
+                tags: ["recovery", "wellness"], sourceLabel: "ATHLTH", sourceURL: nil,
+                blocks: recipe.steps.enumerated().compactMap { $0.element.block(sequence: $0.offset + 1) },
+                sortOrder: 9000
+            )
         }
     }
 }

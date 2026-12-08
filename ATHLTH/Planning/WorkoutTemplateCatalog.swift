@@ -898,6 +898,8 @@ struct WorkoutTemplateCatalogEntry: Identifiable, Codable, Hashable {
             return .strength
         case "mobility":
             return .mobility
+        case "recovery":
+            return .recovery
         default:
             return .custom
         }
@@ -911,6 +913,8 @@ struct WorkoutTemplateCatalogEntry: Identifiable, Codable, Hashable {
             return "dumbbell.fill"
         case "mobility":
             return "figure.flexibility"
+        case "recovery":
+            return "leaf.fill"
         case "hybrid":
             return "figure.run.square.stack.fill"
         default:
@@ -945,7 +949,8 @@ extension WorkoutTemplateCatalogEntry {
         fallbackCatalog + ATHLTHCuratedStrengthWorkouts.entries +
         ATHLTHPremiumStrengthSessions.entries +
         ATHLTHZonedPlanLibrary.workoutCatalogEntries +
-        ATHLTHGymCoachStrengthLibrary.workoutCatalogEntries
+        ATHLTHGymCoachStrengthLibrary.workoutCatalogEntries +
+        ATHLTHRecoveryRecipe.catalogEntries
 }
 
 @MainActor
@@ -1971,6 +1976,9 @@ struct WorkoutTemplateLibraryView: View {
                 )
             ) else { return false }
             let matchesCategory = selectedCategory == "All" ||
+                (selectedCategory == "Recovery" &&
+                 (workout.kind == .recovery || workout.workoutCategory == "recovery" ||
+                  workout.workoutCategory?.hasPrefix("wellness.") == true)) ||
                 (selectedCategory == "Hybrid" &&
                  ATHLTHPlannedWorkoutType.custom.matches(workout)) ||
                 (ATHLTHPlannedWorkoutType(
