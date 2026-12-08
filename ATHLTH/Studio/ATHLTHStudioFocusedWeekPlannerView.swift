@@ -182,7 +182,12 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
             VStack(spacing: 0) {
                 topBar
 
-                if selectedActivity == nil && ATHLTHStudioWeekRailLayout.useVerticalRail(
+                if selectedActivity != nil {
+                    // The selected day remains in the top bar and workout details.
+                    // Give the active workout all remaining workspace height.
+                    editorArea
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if ATHLTHStudioWeekRailLayout.useVerticalRail(
                     width: geometry.size.width, height: geometry.size.height
                 ) {
                     HStack(spacing: 0) {

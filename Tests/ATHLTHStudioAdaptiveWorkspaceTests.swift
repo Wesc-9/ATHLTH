@@ -48,7 +48,14 @@ final class ATHLTHStudioAdaptiveWorkspaceTests: XCTestCase {
         )
     }
     @MainActor
-    func testWorkoutWorkbenchUsesThreePanelsOnlyForWideAdvancedIPad() {
+    func testWorkoutWorkbenchOpensThirdPanelForSelectedExerciseInOverview() {
+        XCTAssertEqual(ATHLTHWorkoutStudioLayoutPolicy.panelCount(isIPad: true, planned: true, advanced: false, width: 1194, accessibility: false, inspectorRequested: true), 3)
+        XCTAssertEqual(ATHLTHWorkoutStudioLayoutPolicy.panelCount(isIPad: true, planned: true, advanced: false, width: 900, accessibility: false, inspectorRequested: true), 2)
+        XCTAssertEqual(ATHLTHWorkoutStudioLayoutPolicy.panelCount(isIPad: false, planned: true, advanced: false, width: 1194, accessibility: false, inspectorRequested: true), 1)
+    }
+
+    @MainActor
+    func testWorkoutWorkbenchUsesTwoPanelsUntilAnExerciseIsSelectedInOverview() {
         XCTAssertEqual(ATHLTHWorkoutStudioLayoutPolicy.panelCount(isIPad: true, planned: true, advanced: true, width: 1194, accessibility: false), 3)
         XCTAssertEqual(ATHLTHWorkoutStudioLayoutPolicy.panelCount(isIPad: true, planned: true, advanced: false, width: 1194, accessibility: false), 2)
         XCTAssertEqual(ATHLTHWorkoutStudioLayoutPolicy.panelCount(isIPad: true, planned: true, advanced: true, width: 750, accessibility: false), 1)

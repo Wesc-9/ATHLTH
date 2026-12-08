@@ -6769,8 +6769,18 @@ struct WorkoutTemplateBuilderView: View {
         ATHLTHWorkoutStudioLayoutPolicy.panelCount(
             isIPad: ATHLTHDeviceRole.isIPad, planned: isPlannedWorkout,
             advanced: studioAdvanced, width: studioEditorWidth,
-            accessibility: studioDynamicType.isAccessibilitySize
+            accessibility: studioDynamicType.isAccessibilitySize,
+            inspectorRequested: inlineStudioStepID != nil
         )
+    }
+
+    private var canOpenInlineStepInspector: Bool {
+        ATHLTHWorkoutStudioLayoutPolicy.panelCount(
+            isIPad: ATHLTHDeviceRole.isIPad, planned: isPlannedWorkout,
+            advanced: studioAdvanced, width: studioEditorWidth,
+            accessibility: studioDynamicType.isAccessibilitySize,
+            inspectorRequested: true
+        ) == 3
     }
 
     private var editorScrollContent: AnyView {
@@ -6804,7 +6814,7 @@ struct WorkoutTemplateBuilderView: View {
             }
             .onChange(of: studioPanelCount) { old, new in
                 if old == 3 && new != 3 {
-                    if studioAdvanced, let selectedStepID = inlineStudioStepID,
+                    if let selectedStepID = inlineStudioStepID,
                        blocks.contains(where: { $0.editorDragID == selectedStepID }) {
                         inlineStudioStepID = nil
                         inlineStudioIntervalID = nil
@@ -7316,15 +7326,21 @@ struct WorkoutTemplateBuilderView: View {
     private var workbenchInspector: AnyView {
         AnyView(VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(tr("EDIT BLOCK", "REDIGER BLOKK")).font(.caption2.weight(.bold)).tracking(1)
-                    .foregroundStyle(studioAccent)
+                Text(studioAdvanced ? tr("Edit block", "Rediger blokk") : tr("Edit step", "Rediger deløkt"))
+                    .font(.headline)
+                    .foregroundStyle(studioInk)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if inlineStudioStepID != nil || inlineStudioIntervalID != nil {
                     Button {
                         inlineStudioStepID = nil
                         inlineStudioIntervalID = nil
+                        persistWorkoutDraft()
                     } label: {
-                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                        Text(tr("Done", "Ferdig"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(studioAccent)
+                            .frame(minHeight: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(tr("Close details", "Lukk detaljer"))
@@ -7376,13 +7392,31 @@ struct WorkoutTemplateBuilderView: View {
                 Divider()
                 AnyView(blockDetails(index))
                     .id(id)
-                workbenchAction(tr("More details and music", "Flere detaljer og musikk"), symbol: "slider.horizontal.3") {
-                    studioStepEditorSelection = ATHLTHWorkoutStudioStepEditorSelection(blockID: id, blocks: blocks)
+                if studioAdvanced {
+                    workbenchAction(tr("More details and music", "Flere detaljer og musikk"), symbol: "slider.horizontal.3") {
+                        studioStepEditorSelection = ATHLTHWorkoutStudioStepEditorSelection(blockID: id, blocks: blocks)
+                    }
+                } else {
+                    workbenchAction(blocks[index].spotifyTrack?.title ?? tr("Song for this segment", "Sang for denne øktdelen"), symbol: "music.note") {
+                        showingStudioStepSongPicker = true
+                    }
+                    if blocks[index].spotifyTrack != nil {
+                        Button(tr("Remove song", "Fjern sang"), role: .destructive) {
+                            blocks[index].spotifyTrack = nil
+                            persistWorkoutDraft()
+                        }
+                    }
                 }
             } else if inlineStudioIntervalID == nil {
                 ContentUnavailableView(tr("Choose a workout block", "Velg en treningsblokk"),
                                        systemImage: "slider.horizontal.3",
                                        description: Text(tr("Edit duration, targets and exercises here.", "Rediger varighet, mål og øvelser her.")))
+            }
+        }
+        .accessibilityIdentifier("athlth-ipad-workbench-step-inspector")
+        .sheet(isPresented: $showingStudioStepSongPicker.keepingPresentedWhenInactive(scenePhase)) {
+            if let id = inlineStudioStepID, let index = blocks.firstIndex(where: { $0.editorDragID == id }) {
+                ATHLTHSpotifyIntervalTrackPicker(selection: $blocks[index].spotifyTrack)
             }
         })
     }
@@ -8992,11 +9026,15 @@ struct WorkoutTemplateBuilderView: View {
                     if let reorderID { overviewSectionReorderHandle(reorderID) }
                     VStack(alignment: .leading, spacing: 0) {
                     Button {
-                        if let first = portion.first, first.kind == .run || first.kind == .exercise {
-                            overviewExerciseTargetIDs = Set(portion.map(\.editorDragID))
-                            selectedExerciseInfo = first
-                        } else if let first = portion.first {
-                            openStudioStepEditor(blockID: first.editorDragID)
+                        if let first = portion.first {
+                            if canOpenInlineStepInspector {
+                                openStudioStepEditor(blockID: first.editorDragID)
+                            } else if first.kind == .run || first.kind == .exercise {
+                                overviewExerciseTargetIDs = Set(portion.map(\.editorDragID))
+                                selectedExerciseInfo = first
+                            } else {
+                                openStudioStepEditor(blockID: first.editorDragID)
+                            }
                         }
                     } label: {
                         HStack(spacing: 12) {
@@ -9099,6 +9137,13 @@ struct WorkoutTemplateBuilderView: View {
                 .padding(12)
                 .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65),
                             in: RoundedRectangle(cornerRadius: 17))
+                .overlay {
+                    if let selected = inlineStudioStepID, portion.contains(where: { $0.editorDragID == selected }) {
+                        RoundedRectangle(cornerRadius: 17)
+                            .strokeBorder(studioAccent, lineWidth: 1.5)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .accessibilityElement(children: .contain)
                 }
                 }
@@ -10207,7 +10252,7 @@ struct WorkoutTemplateBuilderView: View {
               let selection = ATHLTHWorkoutStudioStepEditorSelection(
                 blockID: blockID, blocks: blocks
               ) else { return }
-        if studioPanelCount == 3 {
+        if canOpenInlineStepInspector {
             inlineStudioIntervalID = nil
             inlineStudioStepID = blockID
             if let index = blocks.firstIndex(where: { $0.editorDragID == blockID }) {
@@ -12889,9 +12934,10 @@ private struct ATHLTHIntervalGhostSettingsView: View {
 
 // Geometry-only rules: the workbench does not own a workout or capture session.
 enum ATHLTHWorkoutStudioLayoutPolicy {
-    static func panelCount(isIPad: Bool, planned: Bool, advanced: Bool, width: CGFloat, accessibility: Bool) -> Int {
+    static func panelCount(isIPad: Bool, planned: Bool, advanced: Bool, width: CGFloat, accessibility: Bool, inspectorRequested: Bool = false) -> Int {
         guard isIPad, planned, width.isFinite, !accessibility else { return 1 }
         if advanced { return width >= 1000 ? 3 : 1 }
+        if inspectorRequested && width >= 1000 { return 3 }
         return width >= 720 ? 2 : 1
     }
 
