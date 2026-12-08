@@ -221,6 +221,20 @@ enum StructuredWorkoutCompletionStore {
     }
 }
 
+/// Evening presentation is available only for dedicated timed wellness
+/// sessions, never ordinary workouts that happen to contain a cooldown.
+enum ATHLTHRecoveryEveningModePolicy {
+    static func isAvailable(for workout: PlannedSession, blocks: [WorkoutTemplateBlock]) -> Bool {
+        guard !workout.isExplicitRestDay,
+              workout.kind == .recovery || workout.kind == .mobility,
+              !blocks.isEmpty,
+              blocks.contains(where: { $0.wellnessKind != nil }) else { return false }
+        return blocks.allSatisfy {
+            $0.wellnessKind != nil || $0.kind == .rest
+        }
+    }
+}
+
 struct StructuredWorkoutSessionView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -257,6 +271,9 @@ struct StructuredWorkoutSessionView: View {
     @State private var persistenceErrorMessage: String?
     @State private var gymMode = false
     @State private var gymControlsLocked = false
+    @State private var eveningMode = false
+    @State private var eveningVoice = false
+    @State private var eveningSpeaker: StrengthAudioCoachSpeaker?
     @Environment(\.accessibilityReduceMotion) private var gymReduceMotion
 
     private var checkpointName: String {
@@ -304,10 +321,27 @@ struct StructuredWorkoutSessionView: View {
         )
     }
 
+    private var canUseEveningMode: Bool {
+        ATHLTHRecoveryEveningModePolicy.isAvailable(for: workout, blocks: blocks)
+    }
+
+    private var eveningActive: Bool { eveningMode && canUseEveningMode && !savedCompletion && !gymMode }
+
+    // Local presentation colors only; do not alter the selected ATHLTH
+    // theme, system brightness, Night Shift or other workout screens.
+    private var eveningCanvas: Color { Color(red: 0.055, green: 0.049, blue: 0.044) }
+    private var eveningSurface: Color { Color(red: 0.105, green: 0.091, blue: 0.073) }
+    private var eveningInk: Color { Color(red: 0.86, green: 0.80, blue: 0.69) }
+    private var eveningMuted: Color { Color(red: 0.66, green: 0.60, blue: 0.51) }
+    private var eveningAccent: Color { Color(red: 0.75, green: 0.62, blue: 0.43) }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    if eveningActive {
+                        eveningContent
+                    } else {
                     if !savedCompletion {
                         HStack(spacing: 9) {
                             ATHLTHLiveWorkoutControlButton(kind: .minimize) {
@@ -315,6 +349,19 @@ struct StructuredWorkoutSessionView: View {
                                 dismiss()
                             }
                             Spacer(minLength: 5)
+                            if canUseEveningMode && !gymMode {
+                                Button {
+                                    eveningMode = true
+                                } label: {
+                                    Image(systemName: "moon.stars")
+                                        .font(.title3.weight(.medium))
+                                        .frame(width: 44, height: 44)
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                .accessibilityLabel(ATHLTHLocalization.choose(english: "Evening mode", norwegian: "Kveldsmodus"))
+                                .accessibilityIdentifier("athlth-recovery-evening-mode")
+                            }
                             if ATHLTHDeviceRole.isIPad {
                                 Button {
                                     withAnimation(gymReduceMotion ? nil : .easeInOut(duration: 0.28)) {
@@ -375,6 +422,7 @@ struct StructuredWorkoutSessionView: View {
                     if savedCompletion {
                         completionConfirmation
                     }
+                    }
                 }
                 .disabled(gymControlsLocked && !savedCompletion)
                 .padding(18)
@@ -383,7 +431,9 @@ struct StructuredWorkoutSessionView: View {
                 .frame(maxWidth: .infinity)
             }
             .background {
-                if gymMode && !savedCompletion {
+                if eveningActive {
+                    eveningCanvas.ignoresSafeArea()
+                } else if gymMode && !savedCompletion {
                     ATHLTHGymModeDisplay.canvas.ignoresSafeArea()
                 } else {
                     ATHLTHPremiumCanvas(accent: Color.orange.opacity(0.14))
@@ -407,6 +457,9 @@ struct StructuredWorkoutSessionView: View {
             }
             .navigationTitle(workout.title)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(eveningActive ? eveningCanvas : Color.clear, for: .navigationBar)
+            .toolbarBackground(eveningActive ? .visible : .automatic, for: .navigationBar)
+            .toolbarColorScheme(eveningActive ? .dark : nil, for: .navigationBar)
             .toolbar {
                 ToolbarItem(
                     placement: .cancellationAction
@@ -421,6 +474,7 @@ struct StructuredWorkoutSessionView: View {
                         }
                     }
                     .disabled(gymControlsLocked && !savedCompletion)
+                    .tint(eveningActive ? eveningInk : ATHLTHTheme.accentDeep)
                 }
             }
             .confirmationDialog(
@@ -457,7 +511,11 @@ struct StructuredWorkoutSessionView: View {
                 ))
             }
             .safeAreaInset(edge: .bottom) {
-                bottomControls.disabled(gymControlsLocked && !savedCompletion)
+                if eveningActive {
+                    eveningControls
+                } else {
+                    bottomControls.disabled(gymControlsLocked && !savedCompletion)
+                }
             }
             .alert(
                 ATHLTHLocalization.choose(
@@ -596,6 +654,7 @@ struct StructuredWorkoutSessionView: View {
                 updateScreenAwakeState()
             }
             .onDisappear {
+                stopEveningSpeech()
                 ATHLTHWorkoutScreenAwake.set(
                     false,
                     reason:
@@ -608,19 +667,39 @@ struct StructuredWorkoutSessionView: View {
                 updateScreenAwakeState()
                 if phase == .active {
                     checkTimedMode(at: Date())
+                } else {
+                    stopEveningSpeech()
                 }
                 persistCheckpoint()
             }
             .onChange(
                 of: savedCompletion
             ) { _, finished in
-                if finished { gymControlsLocked = false }
+                if finished {
+                    gymControlsLocked = false
+                    eveningMode = false
+                    eveningVoice = false
+                    stopEveningSpeech()
+                }
                 updateScreenAwakeState()
             }
             .onChange(of: currentIndex) { _, _ in
                 guard !restoringCheckpoint else { return }
                 setupCurrentStep()
                 persistCheckpoint()
+                speakEveningStep()
+            }
+            .onChange(of: eveningActive) { _, active in
+                if !active {
+                    eveningVoice = false
+                    stopEveningSpeech()
+                }
+            }
+            .onChange(of: pausedAt) { _, pause in
+                if pause != nil { stopEveningSpeech() }
+            }
+            .onChange(of: showingFinishConfirmation) { _, reviewing in
+                if reviewing { stopEveningSpeech() }
             }
             .task(id: social.recordingWorkoutSessionID) {
                 guard let sessionID = social.recordingWorkoutSessionID, let userID = social.currentUserID else { return }
@@ -663,6 +742,196 @@ struct StructuredWorkoutSessionView: View {
                 persistCheckpoint()
             }
         }
+    }
+
+    private var eveningContent: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            HStack(spacing: 12) {
+                Label(ATHLTHLocalization.choose(english: "Evening mode", norwegian: "Kveldsmodus"),
+                      systemImage: "moon.stars.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(eveningAccent)
+                Spacer(minLength: 4)
+                Button {
+                    eveningMode = false
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Normal view", norwegian: "Vanlig visning"),
+                          systemImage: "sun.max")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(eveningInk)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("athlth-recovery-evening-exit")
+            }
+
+            if let block = currentBlock {
+                VStack(alignment: .center, spacing: 18) {
+                    Image(systemName: block.wellnessKind?.symbol ?? "moon")
+                        .font(.system(size: 27, weight: .light))
+                        .foregroundStyle(eveningAccent)
+                        .accessibilityHidden(true)
+                    Text(block.title)
+                        .font(.title2.weight(.medium))
+                        .foregroundStyle(eveningInk)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let effective = ATHLTHStructuredWorkoutClock.at(context.date, pause: pausedAt) ?? context.date
+                        let elapsed = hasStarted ? max(0, effective.timeIntervalSince(stepEnteredAt)) : 0
+                        let duration = block.durationSeconds ?? 0
+                        let remaining = duration > 0 ? max(0, duration - elapsed) : elapsed
+                        VStack(spacing: 12) {
+                            ZStack {
+                                Circle().stroke(eveningAccent.opacity(0.20), lineWidth: 5)
+                                if duration > 0 {
+                                    Circle()
+                                        .trim(from: 0, to: min(1, remaining / duration))
+                                        .stroke(eveningAccent, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                                        .rotationEffect(.degrees(-90))
+                                }
+                                VStack(spacing: 7) {
+                                    Text(Self.clockText(remaining))
+                                        .font(.system(size: 42, weight: .light, design: .rounded))
+                                        .monospacedDigit()
+                                        .foregroundStyle(eveningInk)
+                                    Text(pausedAt != nil
+                                         ? ATHLTHLocalization.choose(english: "Paused", norwegian: "Pauset")
+                                         : wellnessCue(for: block, elapsed: elapsed, duration: duration))
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(eveningMuted)
+                                        .multilineTextAlignment(.center)
+                                }
+                                .padding(15)
+                            }
+                            .frame(width: 180, height: 180)
+                            .accessibilityElement(children: .combine)
+                            Text("\(currentIndex + 1) / \(blocks.count)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(eveningMuted)
+                        }
+                        .onChange(of: context.date) { _, date in
+                            // The same live step clock and recording journal
+                            // continue to drive progress in either presentation.
+                            checkTimedMode(at: date)
+                        }
+                    }
+                    if let notes = block.notes, !notes.isEmpty {
+                        Text(notes)
+                            .font(.subheadline)
+                            .foregroundStyle(eveningInk)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity)
+                .background(eveningSurface, in: RoundedRectangle(cornerRadius: 26))
+            }
+
+            if blocks.indices.contains(currentIndex + 1) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.right")
+                    Text(ATHLTHLocalization.choose(english: "Next", norwegian: "Neste") + ": " + blocks[currentIndex + 1].title)
+                }
+                .font(.caption)
+                .foregroundStyle(eveningMuted)
+            }
+            Toggle(isOn: Binding(get: { eveningVoice }, set: { enabled in
+                eveningVoice = enabled
+                if enabled { speakEveningStep() } else { stopEveningSpeech() }
+            })) {
+                Label(ATHLTHLocalization.choose(english: "Gentle voice guidance", norwegian: "Rolig lydveiledning"),
+                      systemImage: "speaker.wave.2")
+                    .font(.subheadline)
+                    .foregroundStyle(eveningInk)
+            }
+            .tint(eveningAccent)
+            .accessibilityIdentifier("athlth-recovery-evening-voice")
+        }
+        .padding(.top, 10)
+        .frame(maxWidth: 520)
+        .frame(maxWidth: .infinity)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var eveningControls: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Button {
+                    toggleStructuredPause()
+                } label: {
+                    Label(pausedAt == nil
+                          ? ATHLTHLocalization.choose(english: "Pause", norwegian: "Pause")
+                          : ATHLTHLocalization.choose(english: "Resume", norwegian: "Fortsett"),
+                          systemImage: pausedAt == nil ? "pause.fill" : "play.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .foregroundStyle(eveningInk)
+                        .background(eveningSurface, in: RoundedRectangle(cornerRadius: 15))
+                }
+                .buttonStyle(.plain)
+                .disabled(!hasStarted)
+                Button {
+                    completeCurrentAndAdvance()
+                } label: {
+                    Label(currentIndex >= blocks.count - 1
+                          ? ATHLTHLocalization.choose(english: "Finish step", norwegian: "Fullfør")
+                          : ATHLTHLocalization.choose(english: "Next step", norwegian: "Neste øvelse"),
+                          systemImage: "arrow.right")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .foregroundStyle(eveningCanvas)
+                        .background(eveningAccent, in: RoundedRectangle(cornerRadius: 15))
+                }
+                .buttonStyle(.plain)
+                .disabled(!hasStarted || pausedAt != nil || currentBlock == nil)
+                .opacity(!hasStarted || pausedAt != nil ? 0.45 : 1)
+            }
+            Button {
+                showingFinishConfirmation = true
+            } label: {
+                Text(ATHLTHLocalization.choose(english: "Review workout", norwegian: "Til sammendrag"))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(eveningMuted)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .frame(maxWidth: 520)
+        .frame(maxWidth: .infinity)
+        .background(eveningCanvas)
+    }
+
+    @MainActor
+    private func stopEveningSpeech() {
+        eveningSpeaker?.stop()
+    }
+
+    @MainActor
+    private func speakEveningStep() {
+        guard eveningActive, eveningVoice, hasStarted, pausedAt == nil,
+              scenePhase == .active, !showingFinishConfirmation,
+              let block = currentBlock else { return }
+        // Speech is opt-in, uses the existing coach speaker and is cancelled
+        // on pause, background, exit or stage transition. No separate timer.
+        stopEveningSpeech()
+        let speaker = StrengthAudioCoachSpeaker()
+        eveningSpeaker = speaker
+        var config = StrengthAudioCoachConfiguration()
+        config.enabled = true
+        config.language = ATHLTHLocalization.isNorwegian ? .norwegian : .english
+        config.speechRate = 0.39
+        config.speechVolume = 0.38
+        config.duckOtherAudio = false
+        let title = block.title
+        let message = [title, block.notes ?? ""].filter { !$0.isEmpty }.joined(separator: ". ")
+        speaker.speak(english: message, norwegian: message, configuration: config,
+                      rememberForReplay: false)
     }
 
     private var localGymDisplay: some View {

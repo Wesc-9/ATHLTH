@@ -108,6 +108,21 @@ final class ATHLTHPlannedDayWellnessAndPlacesTests: XCTestCase {
         }
     }
 
+    func testEveningModeIsExclusiveToRecoveryAndMobilityRecipes() throws {
+        let guide = try XCTUnwrap(ATHLTHWellnessGuide.all.first { $0.category == .zen })
+        var workout = ATHLTHRecoveryPlannedWorkoutFactory.make(
+            mode: .zen, guide: guide, date: Date(), durationMinutes: 5, notes: ""
+        )
+        let blocks = workout.resolvedWorkoutBlocks
+        XCTAssertTrue(ATHLTHRecoveryEveningModePolicy.isAvailable(for: workout, blocks: blocks))
+        workout.kind = .strength
+        XCTAssertFalse(ATHLTHRecoveryEveningModePolicy.isAvailable(for: workout, blocks: blocks))
+        workout.kind = .running
+        XCTAssertFalse(ATHLTHRecoveryEveningModePolicy.isAvailable(for: workout, blocks: blocks))
+        let rest = ATHLTHRestDayQuickScheduling.session(for: Date())
+        XCTAssertFalse(ATHLTHRecoveryEveningModePolicy.isAvailable(for: rest, blocks: []))
+    }
+
     func testQuickRestDayUsesSelectedCalendarDateWithoutWorkoutLoad() {
         let selected = Date(timeIntervalSince1970: 1_800_001_234)
         let rest = ATHLTHRestDayQuickScheduling.session(for: selected)
