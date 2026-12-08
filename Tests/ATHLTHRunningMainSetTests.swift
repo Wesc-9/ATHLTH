@@ -86,7 +86,9 @@ final class ATHLTHWorkoutMainSectionTests: XCTestCase {
         )
         XCTAssertEqual(normal.kind, .run)
         XCTAssertEqual(normal.cardioActivity, .running)
-        XCTAssertEqual(normal.durationSeconds, 1_200)
+        XCTAssertNil(normal.durationSeconds)
+        XCTAssertNil(normal.distanceMeters)
+        XCTAssertNil(normal.targetPaceSecondsPerKilometer)
         XCTAssertNotEqual(normal.isIndoor, true)
         XCTAssertNil(normal.treadmillInclinePercent)
 
@@ -95,10 +97,11 @@ final class ATHLTHWorkoutMainSectionTests: XCTestCase {
         )
         XCTAssertEqual(treadmill.kind, .run)
         XCTAssertEqual(treadmill.cardioActivity, .running)
-        XCTAssertEqual(treadmill.durationSeconds, 1_200)
+        XCTAssertNil(treadmill.durationSeconds)
+        XCTAssertNil(treadmill.distanceMeters)
         XCTAssertEqual(treadmill.isIndoor, true)
         XCTAssertEqual(treadmill.treadmillInclinePercent, 0)
-        XCTAssertEqual(treadmill.targetPaceSecondsPerKilometer, 360)
+        XCTAssertNil(treadmill.targetPaceSecondsPerKilometer)
         XCTAssertEqual(treadmill.resolvedPhase, .main)
     }
 
