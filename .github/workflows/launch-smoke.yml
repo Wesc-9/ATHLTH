@@ -73,6 +73,7 @@ on:
       - release/v3.1.5
       - release/v3.1.6
       - release/v3.1.8
+      - release/v3.1.9
     paths:
       - Tests/**
       - UITests/**
@@ -159,7 +160,7 @@ jobs:
           # From 3.1.5 exercise the optimized app, not only Debug rendering.
           CONFIGURATION=Debug
           OPTIMIZATION=-Onone
-          if [ "$GITHUB_REF_NAME" = "release/v3.1.5" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.6" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.8" ]; then
+          if [ "$GITHUB_REF_NAME" = "release/v3.1.5" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.6" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.8" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.9" ]; then
             CONFIGURATION=Release
             OPTIMIZATION=-O
           fi
