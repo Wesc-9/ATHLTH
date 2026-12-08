@@ -5871,6 +5871,10 @@ struct WorkoutTemplateBuilderView: View {
         }
     }
 
+    private var quickStartOpenStrength: Bool {
+        quickStartFooter != nil && initialActivity == .strength && blocks.isEmpty
+    }
+
     private var canSave: Bool {
         let routeDistanceGoal = selectedRouteID != nil &&
             blocks.contains { $0.kind == .run &&
@@ -5883,12 +5887,12 @@ struct WorkoutTemplateBuilderView: View {
             initialActivity == .running && studioBasicRunMode == .free &&
             (blocks.isEmpty || ATHLTHBasicFreeRunPolicy.isFreeRunning(blocks))
         return (hasRunning || hasStrength || hasCycling ||
-                hasTimedWellness || basicFreeRun) &&
+                hasTimedWellness || basicFreeRun || quickStartOpenStrength) &&
             !hasIncompleteStrengthGroup &&
             !hasInvalidDropSetWeights &&
             !hasStrengthGroupsInNonStrengthWorkout &&
             (!isPlannedWorkout || resolvedDurationMinutes != nil ||
-             routeDistanceGoal || basicFreeRun || advancedFreeRun)
+             routeDistanceGoal || basicFreeRun || advancedFreeRun || quickStartOpenStrength)
     }
 
     private var hasIncompleteStrengthGroup: Bool {
@@ -8684,7 +8688,7 @@ struct WorkoutTemplateBuilderView: View {
                     basicRouteAction(inline: true)
                 }
 
-                if initialActivity == .strength && blocks.isEmpty {
+                if initialActivity == .strength && blocks.isEmpty && quickStartFooter == nil {
                     Button {
                         // Only a genuinely empty strength recipe can become
                         // a free 45-minute session without confirmation.
@@ -12256,6 +12260,7 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var basicFreeRunningKind: WorkoutKind {
+        if quickStartOpenStrength { return .strength }
         if isPlannedWorkout && !studioAdvanced &&
            initialActivity == .running && studioBasicRunMode == .free &&
            blocks.isEmpty {
@@ -12287,7 +12292,9 @@ struct WorkoutTemplateBuilderView: View {
         let fallbackTitle = isPlannedWorkout && !blocks.isEmpty &&
             !isBasicFreeRunningSelected && activeRouteID == nil
             ? suggestedAdvancedTitle : suggestedBasicTitle
-        let cleanTitle = requestedTitle.isEmpty ? fallbackTitle : requestedTitle
+        let cleanTitle = requestedTitle.isEmpty
+            ? (quickStartOpenStrength ? tr("Free strength training", "Fri styrketrening") : fallbackTitle)
+            : requestedTitle
 
         var snapshotBlocks: [WorkoutTemplateBlock] =
             isPlannedWorkout && !studioAdvanced &&
@@ -12319,7 +12326,10 @@ struct WorkoutTemplateBuilderView: View {
             exercises: [],
             notes: nil
         )
-        workout.workoutBlocks = snapshotBlocks
+        workout.workoutBlocks = quickStartOpenStrength ? nil : snapshotBlocks
+        if quickStartOpenStrength {
+            workout.notes = "Open strength session · exercises can be added during training"
+        }
         if usesDirectTrainTogetherSetup {
             workout.trainTogetherIndoor = studioBasicRunEnvironment != .outdoor
             if studioBasicRunEnvironment != .outdoor { workout.routeID = nil }
@@ -12350,7 +12360,7 @@ struct WorkoutTemplateBuilderView: View {
                 workout.workoutCategory = cardio.allSatisfy { $0.treadmillInclinePercent != nil } ? "treadmill" : "indoor"
             }
         } else {
-            workout.workoutCategory = category
+            workout.workoutCategory = quickStartOpenStrength ? "strength" : category
         }
         return workout
     }
