@@ -181,6 +181,11 @@ final class ATHLTHEditedRunningWatchTransferTests: XCTestCase {
 
     func testTreadmillSpeedInclineAndDistanceTargetsReachWatch() throws {
         var blocks = ATHLTHRunningExercisePreset.treadmill.blocks(in: .main)
+        XCTAssertNil(blocks[0].durationSeconds)
+        XCTAssertNil(blocks[0].distanceMeters)
+        XCTAssertNil(blocks[0].targetPaceSecondsPerKilometer)
+        // The athlete explicitly sets the duration; the preset must stay open.
+        blocks[0].durationSeconds = 1_200
         blocks[0].targetPaceSecondsPerKilometer = 360
         blocks[0].treadmillInclinePercent = 2
         blocks[0].targetHeartRateZone = 3
@@ -193,6 +198,19 @@ final class ATHLTHEditedRunningWatchTransferTests: XCTestCase {
         XCTAssertEqual(transfer.steps[0].targetTreadmillInclinePercent, 2)
         XCTAssertEqual(transfer.steps[0].targetHeartRateZone, 3)
         XCTAssertEqual(transfer.treadmillInclinePercent, 2)
+
+        var treadmillDistance = blocks
+        treadmillDistance[0].durationSeconds = nil
+        treadmillDistance[0].distanceMeters = 1_200
+        let distanceTransfer = PlannedWorkoutWatchBuilder.runningTransfer(
+            from: planned(treadmillDistance), routeAlerts: .standard
+        )
+        XCTAssertEqual(distanceTransfer.steps.count, 1)
+        XCTAssertEqual(distanceTransfer.steps[0].measure, .distance)
+        XCTAssertEqual(distanceTransfer.steps[0].distanceMeters, 1_200)
+        XCTAssertEqual(distanceTransfer.steps[0].targetPaceMinSecondsPerKilometer, 360)
+        XCTAssertEqual(distanceTransfer.steps[0].targetTreadmillInclinePercent, 2)
+        XCTAssertEqual(distanceTransfer.steps[0].targetHeartRateZone, 3)
 
         let distance = ATHLTHRunningExercisePreset.sixByFourHundred.blocks(in: .main)
         let watch = PlannedWorkoutWatchBuilder.runningTransfer(
