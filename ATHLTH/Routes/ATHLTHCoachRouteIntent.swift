@@ -102,6 +102,115 @@ enum ATHLTHCoachRouteIntent {
         return brief
     }
 
+    /// Local-model output is an optional patch, never geometry. Unmentioned
+    /// fields are retained; each enum and numerical value is validated.
+    struct PreferencePatch: Decodable {
+        var activity: String?
+        var hikePreference: String?
+        var distanceFrom: Double?
+        var distanceTo: Double?
+        var durationMinutes: Int?
+        var paceMinutesPerKilometer: Double?
+        var useDistance: Bool?
+        var useDuration: Bool?
+        var surface: String?
+        var setting: String?
+        var surroundings: [String]?
+        var elevation: String?
+        var avoidBusyRoads: Bool?
+        var routeShape: String?
+        var startScope: String?
+        var startRadiusKilometers: Double?
+        var startQuery: String?
+        var preferNewRoutes: Bool?
+    }
+
+    struct Interpretation {
+        var brief: ATHLTHCoachRouteBrief
+        var patch: PreferencePatch?
+        var usedAI: Bool
+    }
+
+    @MainActor
+    static func interpret(_ input: String, preserving existing: ATHLTHCoachRouteBrief) async throws -> Interpretation {
+        let local = initialBrief(from: input, preserving: existing)
+        guard let json = try await ATHLTHIntelligenceEngine.localRoutePreferences(input),
+              let patch = decodePatch(json) else {
+            return Interpretation(brief: local, patch: nil, usedAI: false)
+        }
+        return Interpretation(brief: applying(patch, to: local, input: input), patch: patch, usedAI: true)
+    }
+
+    static func decodePatch(_ text: String) -> PreferencePatch? {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.utf8.count <= 4096, let data = clean.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(PreferencePatch.self, from: data)
+    }
+
+    static func applying(_ patch: PreferencePatch, to local: ATHLTHCoachRouteBrief, input: String) -> ATHLTHCoachRouteBrief {
+        var result = local
+        if let value = patch.activity {
+            if value == "hike" {
+                result.selectActivity(.walking)
+                result.hikePreference = .any
+                result.surface = .path
+                result.setting = .quietNature
+            } else if let activity = ATHLTHCoachRouteBrief.Activity(rawValue: value) {
+                result.hikePreference = nil
+                result.selectActivity(activity)
+            }
+        }
+        if let value = patch.hikePreference, let preference = ATHLTHCoachRouteBrief.HikePreference(rawValue: value) {
+            result.selectActivity(.walking)
+            result.hikePreference = preference
+        }
+        // An explicit range or exact number from the athlete takes priority
+        // over the language model's interpretation of the same text.
+        let explicitRange = explicitDistanceRange(in: input)
+        let exact = number(in: input.lowercased(), pattern: #"(?<![/\d:])\d+(?:[,.]\d+)?\s*km\b"#)
+        if explicitRange == nil && exact == nil {
+            if let from = patch.distanceFrom, from.isFinite, (0...30).contains(from) {
+                if let to = patch.distanceTo, to.isFinite, (0.8...30).contains(to), from <= to {
+                    result.useDistance = true
+                    result.distanceKilometers = from
+                    result.maximumDistanceKilometers = to
+                } else if patch.distanceTo == nil, from >= 0.8 {
+                    result.useDistance = true
+                    result.distanceKilometers = from
+                    result.maximumDistanceKilometers = nil
+                }
+            } else if let to = patch.distanceTo, to.isFinite, (0.8...30).contains(to), patch.distanceFrom == nil {
+                result.useDistance = true
+                result.distanceKilometers = 0
+                result.maximumDistanceKilometers = to
+            }
+            if let value = patch.useDistance { result.useDistance = value }
+        }
+        if let time = patch.durationMinutes, (15...180).contains(time),
+           number(in: input.lowercased(), pattern: #"\d+\s*(?:minutter|min|minutes)"#) == nil {
+            result.durationMinutes = time
+            result.useDuration = true
+        } else if patch.durationMinutes == nil, let value = patch.useDuration {
+            result.useDuration = value
+        }
+        if let pace = patch.paceMinutesPerKilometer, pace.isFinite, (2...60).contains(pace) { result.paceMinutesPerKilometer = pace }
+        if let value = patch.surface.flatMap(ATHLTHCoachRouteBrief.Surface.init(rawValue:)) { result.surface = value }
+        if let value = patch.setting.flatMap(ATHLTHCoachRouteBrief.Setting.init(rawValue:)) { result.setting = value }
+        if let values = patch.surroundings {
+            let resolved = values.compactMap(ATHLTHCoachRouteBrief.Surrounding.init(rawValue:))
+            if resolved.count == values.count { result.surroundings = Set(resolved) }
+        }
+        if let value = patch.elevation.flatMap(ATHLTHCoachRouteBrief.Elevation.init(rawValue:)) { result.elevation = value }
+        if let value = patch.routeShape.flatMap(ATHLTHCoachRouteBrief.RouteShape.init(rawValue:)) { result.routeShape = value }
+        if let value = patch.avoidBusyRoads { result.avoidBusyRoads = value }
+        if let scope = patch.startScope {
+            if scope == "current" || scope == "custom" { result.startMode = .current }
+            else if ["nearby", "city", "map"].contains(scope) { result.startMode = .nearby }
+        }
+        if let radius = patch.startRadiusKilometers, radius.isFinite, (0.5...30).contains(radius) { result.startRadiusKilometers = radius }
+        return result.validationMessage == nil ? result : local
+    }
+
     /// Recognize both endpoints before the single-distance rule, including
     /// Norwegian ranges, decimal commas and en/em dashes.
     static func explicitDistanceRange(in input: String) -> ClosedRange<Double>? {
