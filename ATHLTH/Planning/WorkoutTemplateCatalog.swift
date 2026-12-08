@@ -8944,6 +8944,17 @@ struct WorkoutTemplateBuilderView: View {
             }
 
             ForEach(Array(items.prefix(visibleCount))) { item in
+                // One quiet, leading heading before the first exercise in each phase.
+                if let phase = blocks.indices.contains(item.id) ? blocks[item.id].resolvedPhase : nil,
+                   (phase != .main || blocks.contains(where: { $0.resolvedPhase != .main })),
+                   items.last(where: { $0.id < item.id }).map({ blocks.indices.contains($0.id) && blocks[$0.id].resolvedPhase == phase }) != true {
+                    Text(phase.title)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 5)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 if blocks.indices.contains(item.id),
                    let group = blocks[item.id].groupID,
                    let kind = blocks[item.id].groupKind, kind.isStrengthGroup {
@@ -9090,15 +9101,6 @@ struct WorkoutTemplateBuilderView: View {
                             in: RoundedRectangle(cornerRadius: 17))
                 .accessibilityElement(children: .contain)
                 }
-                }
-                if let phase = blocks.indices.contains(item.id) ? blocks[item.id].resolvedPhase : nil,
-                   (phase != .main || blocks.contains(where: { $0.resolvedPhase != .main })),
-                   items.first(where: { $0.id > item.id }).map({ blocks.indices.contains($0.id) && blocks[$0.id].resolvedPhase == phase }) != true {
-                    Text(phase.title)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.trailing, 5)
                 }
             }
             if items.count > 6 {
