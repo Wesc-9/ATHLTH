@@ -404,11 +404,16 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
     }
 
     private func basicMetricLayout<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        // Keep columns equal and centered; switch to vertical presentation
-        // only for narrow windows or accessibility text sizes.
+        // Keep metrics in a single horizontal row. At accessibility sizes,
+        // allow horizontal scrolling instead of splitting the metric strip.
         let row = content()
-        return HStack(alignment: .top, spacing: 4) { row }
-            .frame(maxWidth: .infinity)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 4) { row }
+                .frame(maxWidth: .infinity)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 8) { row }
+            }
+        }
     }
 
     private func shortLocationTitle(_ value: ATHLTHPlannedWorkoutMetrics.RunningLocation) -> String {

@@ -5595,7 +5595,7 @@ struct WorkoutTemplateBuilderView: View {
             return "step:" + String(index)
         }
         if let block = selectedExerciseInfo,
-           let index = blocks.firstIndex(of: block) {
+           let index = blocks.firstIndex(where: { $0.editorDragID == block.editorDragID }) {
             return "exerciseInfo:" + String(index)
         }
         if showingBlockPicker { return blockPickerPage.rawValue }
@@ -5791,7 +5791,7 @@ struct WorkoutTemplateBuilderView: View {
 
     private var hasOutdoorCardio: Bool {
         blocks.contains {
-            $0.kind == .run && !$0.isActiveRecovery && $0.isIndoor != true
+            $0.kind == .run && !$0.isActiveRecovery && $0.isIndoor != true && !ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0)
         }
     }
 
@@ -9042,6 +9042,7 @@ struct WorkoutTemplateBuilderView: View {
                     .accessibilityHint(tr("Edit workout targets", "Rediger øktmål"))
                     }
                     if portion.count == 1, let first = portion.first {
+                        VStack(spacing: 0) {
                         Menu {
                             if supportsCompatibleReplacement(first) {
                                 Button { selectedExerciseReplacement = first } label: { Label("Bytt øvelse", systemImage: "arrow.left.arrow.right") }
@@ -9064,9 +9065,10 @@ struct WorkoutTemplateBuilderView: View {
                             Button(role: .destructive) { removeBasicContent(startingAt: item.id, representedSteps: item.representedSteps) } label: { Label("Fjern", systemImage: "trash") }
                         } label: {
                             Image(systemName: "ellipsis").foregroundStyle(ATHLTHTrainDesign.bronze)
-                                .frame(minWidth: 28, minHeight: 44)
+                                .frame(minWidth: 32, minHeight: 36)
                         }
                         if first.kind == .run || first.kind == .exercise { overviewEnvironmentIcon(first) }
+                        }
                     }
 
                     Button {
@@ -9272,8 +9274,9 @@ struct WorkoutTemplateBuilderView: View {
             } label: {
                 Image(systemName: indoor ? "house" : "tree")
                     .font(.caption2).foregroundStyle(.secondary)
-                    .frame(minWidth: 24, minHeight: 44)
-            }.accessibilityLabel(tr("Exercise environment", "Miljø for øvelse"))
+                    .frame(minWidth: 32, minHeight: 32)
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel(tr("Exercise environment", "Miljø for øvelse"))
         }
     }
 
@@ -9291,7 +9294,16 @@ struct WorkoutTemplateBuilderView: View {
         if block.kind == .exercise && block.assessmentMethod == nil && block.individualSetTargets?.isEmpty != false && block.compoundExerciseID == nil {
             return AnyView(ATHLTHOverviewStrengthTargets(block: $blocks[index]))
         }
-        return nil
+        return AnyView(Button {
+            selectedExerciseInfo = nil
+            Task { @MainActor in
+                await Task.yield()
+                openStudioStepEditor(blockID: block.editorDragID)
+            }
+        } label: {
+            Label(tr("Edit individual targets", "Rediger individuelle mål"), systemImage: "slider.horizontal.3")
+                .font(.subheadline.weight(.semibold))
+        }.buttonStyle(.bordered))
     }
 
     private func reorderOverviewSteps(_ sourceID: UUID, _ targetID: UUID) {
@@ -11942,7 +11954,7 @@ struct WorkoutTemplateBuilderView: View {
                             : tr("Save workout", "Lagre treningsøkt"))),
                           systemImage: "checkmark.circle.fill")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(ATHLTHTheme.primaryText)
+                        .foregroundStyle(ATHLTHTheme.onPremiumAccent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
                         .background(ATHLTHTheme.premiumGold,
@@ -12006,7 +12018,7 @@ struct WorkoutTemplateBuilderView: View {
         let inserted = selected.map { block -> WorkoutTemplateBlock in
             ATHLTHPlannedRunStepEditor.inheritingIndoor(studioBasicRunEnvironment != .outdoor, to: block)
         }
-        if !blocks.contains(where: { $0.kind == .run }) && inserted.contains(where: { $0.kind == .run && $0.isIndoor == true && $0.treadmillInclinePercent != nil }) {
+        if usesDirectTrainTogetherSetup && !blocks.contains(where: { $0.kind == .run }) && inserted.contains(where: { $0.kind == .run && $0.isIndoor == true && $0.treadmillInclinePercent != nil }) {
             studioBasicRunEnvironment = .indoor
         }
         blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(
@@ -13055,6 +13067,11 @@ private struct ATHLTHStudioQuickStepSheet: View {
                     Picker("Pulssone", selection: Binding(get: { draft.targetHeartRateZone ?? 0 }, set: { draft.targetHeartRateZone = $0 == 0 ? nil : $0 })) {
                         Text("Ingen").tag(0)
                         ForEach(1...5, id: \.self) { Text("Sone \($0)").tag($0) }
+                    }
+                    if ATHLTHRunningLibraryExerciseAdapter.supportsIncline(draft) {
+                        Stepper(value: Binding(get: { draft.treadmillInclinePercent ?? 0 }, set: { draft.treadmillInclinePercent = $0; draft.isIndoor = true }), in: 0...20, step: 0.5) {
+                            Text("Stigning: " + (draft.treadmillInclinePercent ?? 0).formatted(.number.precision(.fractionLength(0...1))) + " %")
+                        }
                     }
                     if draft.targetPaceMaxSecondsPerKilometer == nil {
                         Toggle("Måltempo", isOn: Binding(get: { draft.targetPaceSecondsPerKilometer != nil }, set: { draft.targetPaceSecondsPerKilometer = $0 ? 360 : nil }))

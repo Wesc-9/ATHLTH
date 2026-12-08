@@ -23,8 +23,8 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
     private var treadmillSelected: Bool {
         blocks.contains {
             (includedBlockIDs == nil || includedBlockIDs?.contains($0.editorDragID) == true) &&
-            $0.kind == .run && $0.isIndoor == true &&
-                $0.treadmillInclinePercent != nil
+            $0.kind == .run && (ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) ||
+                ($0.isIndoor == true && $0.treadmillInclinePercent != nil))
         }
     }
 
