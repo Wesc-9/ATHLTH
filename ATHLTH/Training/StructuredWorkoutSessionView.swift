@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 /// Actual values confirmed on the live screen, never fabricated from a plan.
 struct StructuredWorkoutStepResult: Codable, Hashable {
@@ -272,8 +273,10 @@ struct StructuredWorkoutSessionView: View {
     @State private var gymMode = false
     @State private var gymControlsLocked = false
     @State private var eveningMode = false
-    @State private var eveningVoice = false
-    @State private var eveningSpeaker: StrengthAudioCoachSpeaker?
+    @State private var recoveryVoice = false
+    @State private var recoveryHaptics = false
+    @State private var sideCueDeliveredForStep: String?
+    @State private var recoverySpeaker: StrengthAudioCoachSpeaker?
     @Environment(\.accessibilityReduceMotion) private var gymReduceMotion
 
     private var checkpointName: String {
@@ -417,6 +420,9 @@ struct StructuredWorkoutSessionView: View {
                         }
                     }
 
+                    if canUseEveningMode && !gymMode && !savedCompletion {
+                        recoveryGuidanceControls(isEvening: false)
+                    }
                     if !gymMode || showAllSteps || savedCompletion { blockTimeline }
 
                     if savedCompletion {
@@ -654,7 +660,7 @@ struct StructuredWorkoutSessionView: View {
                 updateScreenAwakeState()
             }
             .onDisappear {
-                stopEveningSpeech()
+                stopRecoverySpeech()
                 ATHLTHWorkoutScreenAwake.set(
                     false,
                     reason:
@@ -668,7 +674,7 @@ struct StructuredWorkoutSessionView: View {
                 if phase == .active {
                     checkTimedMode(at: Date())
                 } else {
-                    stopEveningSpeech()
+                    stopRecoverySpeech()
                 }
                 persistCheckpoint()
             }
@@ -678,8 +684,9 @@ struct StructuredWorkoutSessionView: View {
                 if finished {
                     gymControlsLocked = false
                     eveningMode = false
-                    eveningVoice = false
-                    stopEveningSpeech()
+                    recoveryVoice = false
+                    recoveryHaptics = false
+                    stopRecoverySpeech()
                 }
                 updateScreenAwakeState()
             }
@@ -687,19 +694,23 @@ struct StructuredWorkoutSessionView: View {
                 guard !restoringCheckpoint else { return }
                 setupCurrentStep()
                 persistCheckpoint()
-                speakEveningStep()
-            }
-            .onChange(of: eveningActive) { _, active in
-                if !active {
-                    eveningVoice = false
-                    stopEveningSpeech()
+                if canUseEveningMode && !gymMode && scenePhase == .active &&
+                    hasStarted && pausedAt == nil && recoveryHaptics {
+                    UIImpactFeedbackGenerator(style: .soft).impactOccurred()
                 }
+                speakRecoveryStep()
+            }
+            .onChange(of: gymMode) { _, active in
+                if active { stopRecoverySpeech() }
             }
             .onChange(of: pausedAt) { _, pause in
-                if pause != nil { stopEveningSpeech() }
+                if pause != nil { stopRecoverySpeech() }
             }
             .onChange(of: showingFinishConfirmation) { _, reviewing in
-                if reviewing { stopEveningSpeech() }
+                if reviewing { stopRecoverySpeech() }
+            }
+            .onChange(of: showingDiscardConfirmation) { _, reviewing in
+                if reviewing { stopRecoverySpeech() }
             }
             .task(id: social.recordingWorkoutSessionID) {
                 guard let sessionID = social.recordingWorkoutSessionID, let userID = social.currentUserID else { return }
@@ -839,17 +850,7 @@ struct StructuredWorkoutSessionView: View {
                 .font(.caption)
                 .foregroundStyle(eveningMuted)
             }
-            Toggle(isOn: Binding(get: { eveningVoice }, set: { enabled in
-                eveningVoice = enabled
-                if enabled { speakEveningStep() } else { stopEveningSpeech() }
-            })) {
-                Label(ATHLTHLocalization.choose(english: "Gentle voice guidance", norwegian: "Rolig lydveiledning"),
-                      systemImage: "speaker.wave.2")
-                    .font(.subheadline)
-                    .foregroundStyle(eveningInk)
-            }
-            .tint(eveningAccent)
-            .accessibilityIdentifier("athlth-recovery-evening-voice")
+            recoveryGuidanceControls(isEvening: true)
         }
         .padding(.top, 10)
         .frame(maxWidth: 520)
@@ -907,31 +908,79 @@ struct StructuredWorkoutSessionView: View {
         .background(eveningCanvas)
     }
 
-    @MainActor
-    private func stopEveningSpeech() {
-        eveningSpeaker?.stop()
+    private func recoveryGuidanceControls(isEvening: Bool) -> some View {
+        let ink = isEvening ? eveningInk : ATHLTHPlanDesign.ink
+        let accent = isEvening ? eveningAccent : ATHLTHPlanDesign.accentInk
+        return VStack(alignment: .leading, spacing: 12) {
+            Toggle(isOn: Binding(get: { recoveryVoice }, set: { enabled in
+                recoveryVoice = enabled
+                if enabled { speakRecoveryStep() } else { stopRecoverySpeech() }
+            })) {
+                Label(ATHLTHLocalization.choose(english: "Voice guidance", norwegian: "Lydveiledning"),
+                      systemImage: "speaker.wave.2")
+                    .font(.subheadline)
+                    .foregroundStyle(ink)
+            }
+            .accessibilityIdentifier(isEvening ? "athlth-recovery-evening-voice" : "athlth-recovery-voice")
+            Toggle(isOn: $recoveryHaptics) {
+                Label(ATHLTHLocalization.choose(english: "Gentle vibration", norwegian: "Lett vibrasjon"),
+                      systemImage: "iphone.radiowaves.left.and.right")
+                    .font(.subheadline)
+                    .foregroundStyle(ink)
+            }
+            .accessibilityIdentifier("athlth-recovery-haptics")
+        }
+        .tint(accent)
+        .padding(14)
+        .background(isEvening ? eveningSurface : ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
     }
 
     @MainActor
-    private func speakEveningStep() {
-        guard eveningActive, eveningVoice, hasStarted, pausedAt == nil,
-              scenePhase == .active, !showingFinishConfirmation,
-              let block = currentBlock else { return }
-        // Speech is opt-in, uses the existing coach speaker and is cancelled
-        // on pause, background, exit or stage transition. No separate timer.
-        stopEveningSpeech()
+    private func stopRecoverySpeech() {
+        recoverySpeaker?.stop()
+    }
+
+    @MainActor
+    private func speakRecoveryStep() {
+        guard let block = currentBlock else { return }
+        let message = [block.title, block.notes ?? ""].filter { !$0.isEmpty }.joined(separator: ". ")
+        speakRecoveryMessage(english: message, norwegian: message)
+    }
+
+    @MainActor
+    private func speakRecoveryMessage(english: String, norwegian: String) {
+        guard canUseEveningMode, !gymMode, recoveryVoice, hasStarted, pausedAt == nil,
+              scenePhase == .active, !showingFinishConfirmation, !savedCompletion,
+              !showingDiscardConfirmation else { return }
+        // Reuse the existing audio coach, with a short opt-in local cue and
+        // no changes to the athlete's global coach configuration.
+        stopRecoverySpeech()
         let speaker = StrengthAudioCoachSpeaker()
-        eveningSpeaker = speaker
+        recoverySpeaker = speaker
         var config = StrengthAudioCoachConfiguration()
         config.enabled = true
         config.language = ATHLTHLocalization.isNorwegian ? .norwegian : .english
-        config.speechRate = 0.39
-        config.speechVolume = 0.38
+        config.speechRate = eveningActive ? 0.39 : 0.46
+        config.speechVolume = eveningActive ? 0.38 : 0.75
         config.duckOtherAudio = false
-        let title = block.title
-        let message = [title, block.notes ?? ""].filter { !$0.isEmpty }.joined(separator: ". ")
-        speaker.speak(english: message, norwegian: message, configuration: config,
+        speaker.speak(english: english, norwegian: norwegian, configuration: config,
                       rememberForReplay: false)
+    }
+
+    @MainActor
+    private func checkRecoverySideCue(at date: Date) {
+        guard canUseEveningMode, !gymMode, hasStarted, !savedCompletion,
+              pausedAt == nil, scenePhase == .active, !showingFinishConfirmation,
+              !showingDiscardConfirmation, let block = currentBlock,
+              let duration = block.durationSeconds,
+              ATHLTHWellnessSideCuePolicy.shouldNotify(
+                  guideID: block.wellnessGuideID, duration: duration,
+                  elapsed: date.timeIntervalSince(stepEnteredAt),
+                  alreadyDelivered: sideCueDeliveredForStep == block.id
+              ) else { return }
+        sideCueDeliveredForStep = block.id
+        if recoveryHaptics { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
+        speakRecoveryMessage(english: "Gently switch sides.", norwegian: "Bytt side rolig.")
     }
 
     private var localGymDisplay: some View {
@@ -1273,6 +1322,7 @@ struct StructuredWorkoutSessionView: View {
     }
 
     private func checkTimedMode(at date: Date) {
+        checkRecoverySideCue(at: date)
         // Timed wellness uses the existing step clock and completion journal.
         // Never advance while paused, while reviewing completion or before start.
         if hasStarted, !savedCompletion, pausedAt == nil,
@@ -1323,6 +1373,16 @@ struct StructuredWorkoutSessionView: View {
             return position < guide.inhale
                 ? ATHLTHLocalization.choose(english: "Breathe in gently", norwegian: "Pust rolig inn")
                 : ATHLTHLocalization.choose(english: "Breathe out gently", norwegian: "Pust rolig ut")
+        }
+        if let halfway = ATHLTHWellnessSideCuePolicy.switchTime(
+            guideID: block.wellnessGuideID, duration: duration
+        ) {
+            if elapsed >= halfway && elapsed < halfway + 4 {
+                return ATHLTHLocalization.choose(english: "Gently switch sides", norwegian: "Bytt side rolig")
+            }
+            return elapsed < halfway
+                ? ATHLTHLocalization.choose(english: "Side 1 of 2", norwegian: "Side 1 av 2")
+                : ATHLTHLocalization.choose(english: "Side 2 of 2", norwegian: "Side 2 av 2")
         }
         return ATHLTHLocalization.choose(english: "Time remaining", norwegian: "Tid igjen")
     }

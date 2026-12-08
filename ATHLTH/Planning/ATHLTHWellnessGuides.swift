@@ -47,6 +47,20 @@ struct ATHLTHWellnessGuide: Identifiable, Hashable {
         }
     }
 
+    // Explicitly authored two-sided stations, not an inference from the
+    // localized title or a cue for movements that continuously alternate.
+    var switchesSideHalfway: Bool {
+        Self.twoSidedIDs.contains(id)
+    }
+
+    private static let twoSidedIDs: Set<String> = [
+        "neck", "shoulder", "hip", "calves", "triceps", "rear-shoulder",
+        "wrist-flexor", "wrist-extensor", "thoracic-rotation", "quadriceps",
+        "figure-four", "soleus", "ankle-rock", "seated-spinal-twist",
+        "side-bend", "knees-to-chest", "hamstrings", "mobility-ankle",
+        "roll-quads", "roll-calves", "roll-glutes"
+    ]
+
     var focusTitle: String {
         switch focusKey {
         case "upper": return ATHLTHLocalization.choose(
@@ -438,5 +452,25 @@ struct ATHLTHRecoveryRecipe: Identifiable {
                 sortOrder: 9000
             )
         }
+    }
+}
+
+
+/// All cues are derived from the existing pause-adjusted live step clock.
+/// Missing metadata (legacy recipes) must not create a guessed side change.
+enum ATHLTHWellnessSideCuePolicy {
+    static func switchTime(guideID: String?, duration: TimeInterval) -> TimeInterval? {
+        guard duration.isFinite, duration >= 30,
+              let guide = ATHLTHWellnessGuide.all.first(where: { $0.id == guideID }),
+              guide.switchesSideHalfway else { return nil }
+        return duration / 2
+    }
+
+    static func shouldNotify(guideID: String?, duration: TimeInterval, elapsed: TimeInterval,
+                             alreadyDelivered: Bool) -> Bool {
+        guard !alreadyDelivered, let halfway = switchTime(guideID: guideID, duration: duration),
+              elapsed.isFinite else { return false }
+        // A backgrounded or resumed session must not play stale cues.
+        return elapsed >= halfway && elapsed < halfway + 2.5
     }
 }

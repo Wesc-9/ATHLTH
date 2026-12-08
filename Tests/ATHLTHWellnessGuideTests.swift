@@ -20,4 +20,13 @@ final class ATHLTHWellnessGuideTests: XCTestCase {
             $0.inhale == 0 || $0.exhale > 0
         })
     }
+    func testSideCueUsesAuthoredGuideAndDoesNotReplayStaleCue() {
+        XCTAssertEqual(ATHLTHWellnessSideCuePolicy.switchTime(guideID: "calves", duration: 90), 45)
+        XCTAssertNil(ATHLTHWellnessSideCuePolicy.switchTime(guideID: "calm-46", duration: 90))
+        XCTAssertNil(ATHLTHWellnessSideCuePolicy.switchTime(guideID: nil, duration: 90))
+        XCTAssertFalse(ATHLTHWellnessSideCuePolicy.shouldNotify(guideID: "calves", duration: 90, elapsed: 44, alreadyDelivered: false))
+        XCTAssertTrue(ATHLTHWellnessSideCuePolicy.shouldNotify(guideID: "calves", duration: 90, elapsed: 45, alreadyDelivered: false))
+        XCTAssertFalse(ATHLTHWellnessSideCuePolicy.shouldNotify(guideID: "calves", duration: 90, elapsed: 46, alreadyDelivered: true))
+        XCTAssertFalse(ATHLTHWellnessSideCuePolicy.shouldNotify(guideID: "calves", duration: 90, elapsed: 70, alreadyDelivered: false))
+    }
 }
