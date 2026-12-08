@@ -7180,7 +7180,7 @@ struct WorkoutTemplateBuilderView: View {
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
                     }
                 }.padding(20).frame(maxWidth: 650).frame(maxWidth: .infinity)
             }
@@ -8904,7 +8904,7 @@ struct WorkoutTemplateBuilderView: View {
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
             .background(
-                emphasized ? ATHLTHPlanDesign.selectedSurface : .white,
+                emphasized ? ATHLTHPlanDesign.selectedSurface : ATHLTHPlanDesign.surface,
                 in: RoundedRectangle(cornerRadius: 16)
             )
             .overlay {
