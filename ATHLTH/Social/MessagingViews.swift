@@ -2452,9 +2452,7 @@ private struct MessagePersonRow: View {
             12
         )
         .background(
-            Color.white.opacity(
-                0.88
-            ),
+            Color.white,
             in: RoundedRectangle(
                 cornerRadius: 22,
                 style: .continuous
@@ -2474,13 +2472,7 @@ private struct MessagePersonRow: View {
                 lineWidth: 0.8
             )
         }
-        .shadow(
-            color:
-                Color.black
-                    .opacity(0.035),
-            radius: 10,
-            y: 4
-        )
+
     }
 
     private var previewText: String {
@@ -3111,20 +3103,7 @@ private struct MessageConversationRow: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(
-            LinearGradient(
-                colors:
-                    unreadCount > 0
-                        ? [
-                            Color.white.opacity(0.98),
-                            ATHLTHTheme.cardWarm.opacity(0.90)
-                        ]
-                        : [
-                            Color.white.opacity(0.92),
-                            Color.white.opacity(0.82)
-                        ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
+            unreadCount > 0 ? ATHLTHTheme.cardWarm : Color.white,
             in: RoundedRectangle(
                 cornerRadius: 22,
                 style: .continuous
@@ -3142,15 +3121,7 @@ private struct MessageConversationRow: View {
                 lineWidth: 0.8
             )
         }
-        .shadow(
-            color: ATHLTHTheme.accentDeep.opacity(
-                unreadCount > 0
-                    ? 0.045
-                    : 0.025
-            ),
-            radius: 10,
-            y: 4
-        )
+
         .contentShape(Rectangle())
     }
 

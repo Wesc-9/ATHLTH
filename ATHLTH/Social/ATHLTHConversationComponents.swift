@@ -330,23 +330,7 @@ extension View {
     func athlthConversationPanelChrome()
         -> some View {
         self
-            .background(
-                LinearGradient(
-                    colors: [
-                        Color.white
-                            .opacity(0.995),
-                        Color.white
-                            .opacity(0.965),
-                        ATHLTHTheme
-                            .cardWarm
-                            .opacity(0.28)
-                    ],
-                    startPoint:
-                        .topLeading,
-                    endPoint:
-                        .bottomTrailing
-                )
-            )
+            .background(Color.white)
             .clipShape(
                 UnevenRoundedRectangle(
                     topLeadingRadius: 32,
@@ -372,27 +356,13 @@ extension View {
                     lineWidth: 1
                 )
             }
-            .shadow(
-                color:
-                    ATHLTHTheme
-                        .accentDeep
-                        .opacity(0.08),
-                radius: 18,
-                x: 0,
-                y: -3
-            )
+
     }
 
     func athlthConversationComposerChrome()
         -> some View {
         self
-            .background(
-                Color.white
-                    .opacity(0.92)
-            )
-            .background(
-                .ultraThinMaterial
-            )
+            .background(Color.white)
             .overlay(
                 alignment: .top
             ) {

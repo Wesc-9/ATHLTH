@@ -22,7 +22,8 @@ struct DirectMessageThreadView: View {
     @State private var realtimeConnected = false
     @State private var loadingOlderMessages = false
     @State private var visibleMessageCount = ATHLTHDirectMessageDisplayPolicy.pageSize
-    @State private var readingAnchor: String?
+    @State private var threadScroll = ThreadScrollContext()
+    @State private var renderMemo = ThreadRenderMemo()
     @State private var nearThreadBottom = true
     @State private var pendingOwnSendScroll = false
     @State private var restoredReadingPosition = false
@@ -555,18 +556,19 @@ struct DirectMessageThreadView: View {
     @ViewBuilder
     private func messagesView(_ conversationID: UUID) -> some View {
         let messages = messaging.messages(in: conversationID)
-        // Ordinary text rows never need to scan the complete message history
-        // for invitation replies. Limit attachment lookups to relevant records.
-        let workoutMessages = messages.filter { $0.attachmentKind == .workout }
-        let challengeMessages = messages.filter { $0.attachmentKind == .challenge }
         let ownProfile = currentUserProfileCard
-        let lifecycleEvents = challengeLifecycleEventsWithFriend
-        let standaloneInvites = challengeInvitationsWithoutMessages(messages)
-        let fullTimeline = threadTimelineItems(
-            messages: messages,
-            lifecycleEvents: lifecycleEvents,
-            challengeInvitations: standaloneInvites
-        )
+        // Reuse the timeline and attachment indexes until the underlying
+        // message/challenge data changes, not on every scroll or composer update.
+        let fullTimeline = renderMemo.timeline(
+            conversation: conversationID, owner: session.profile.userID,
+            friend: friend.userID, messages: messages,
+            challenges: challengeStore.visibleChallenges,
+            norwegian: ATHLTHLocalization.isNorwegian
+        ) {
+            threadTimelineItems(messages: messages,
+                lifecycleEvents: challengeLifecycleEventsWithFriend,
+                challengeInvitations: challengeInvitationsWithoutMessages(messages))
+        }
         let timeline = Array(fullTimeline.suffix(ATHLTHDirectMessageDisplayPolicy.visibleCount(
             requested: visibleMessageCount, available: fullTimeline.count)))
         let canLoadOlder = timeline.count < fullTimeline.count || messaging.canLoadOlderMessages(in: conversationID)
@@ -590,9 +592,7 @@ struct DirectMessageThreadView: View {
                         .frame(minHeight: 44)
                         .disabled(loadingOlderMessages)
                     }
-                    if messages.isEmpty &&
-                        standaloneInvites.isEmpty &&
-                        lifecycleEvents.isEmpty {
+                    if fullTimeline.isEmpty {
                         ContentUnavailableView(
                             ATHLTHLocalization
                                 .choose(
@@ -622,8 +622,23 @@ struct DirectMessageThreadView: View {
                     ForEach(timeline) { item in
                         switch item {
                         case .message(let message):
+                            let details = renderMemo.details(for: message) {
+                                let workouts = renderMemo.workoutMessages(for: message)
+                                return ThreadMessageDetails(
+                                    inviteResponse: plannedInviteResponse(for: message, in: workouts),
+                                    agreedWorkout: latestSharedWorkout(for: message, in: workouts),
+                                    lifecycleUpdate: latestWorkoutLifecycle(for: message, in: workouts),
+                                    workoutChangeDecision: workoutChangeDecision(for: message, in: workouts),
+                                    challengeChangeResponse: proposalResponse(for: message, in: renderMemo.challengeMessages)
+                                )
+                            }
+                            let challengeID = message.attachmentKind == .challenge
+                                ? (message.sourceObjectID ?? renderMemo.snapshot(message, as: ATHLTHChallenge.self)?.id)
+                                : nil
                             MessageBubble(
                                 message: message,
+                                renderMemo: renderMemo,
+                                linkedChallenge: challengeID.flatMap { renderMemo.challenge(id: $0) },
                                 friend: friend,
                                 currentUserID:
                                     messaging
@@ -636,23 +651,15 @@ struct DirectMessageThreadView: View {
                                 onPreviewAttachment: {
                                     selectedPreviewAttachment = message
                                 },
-                                inviteResponse: plannedInviteResponse(
-                                    for: message, in: workoutMessages
-                                ),
+                                inviteResponse: details.inviteResponse,
                                 respondingToInvite: respondingToPlannedInviteID == message.id,
                                 onRespondToInvite: { accept in
                                     respondToPlannedInvite(message, accept: accept)
                                 },
                                 onWithdrawInvite: { withdrawPlannedInvite(message) },
-                                agreedWorkout: latestSharedWorkout(
-                                    for: message, in: workoutMessages
-                                ),
-                                lifecycleUpdate: latestWorkoutLifecycle(
-                                    for: message, in: workoutMessages
-                                ),
-                                workoutChangeDecision: workoutChangeDecision(
-                                    for: message, in: workoutMessages
-                                ),
+                                agreedWorkout: details.agreedWorkout,
+                                lifecycleUpdate: details.lifecycleUpdate,
+                                workoutChangeDecision: details.workoutChangeDecision,
                                 reviewingWorkoutChange: respondingToWorkoutProposalID ==
                                     message.id,
                                 onProposeWorkoutChange: {
@@ -674,9 +681,7 @@ struct DirectMessageThreadView: View {
                                 onCancelChallenge: { challenge in
                                     cancelSharedChallenge(challenge)
                                 },
-                                challengeChangeResponse: proposalResponse(
-                                    for: message, in: challengeMessages
-                                ),
+                                challengeChangeResponse: details.challengeChangeResponse,
                                 respondingToProposal: respondingToProposalID ==
                                     message.id,
                                 onReviewProposal: { accept in
@@ -798,17 +803,35 @@ struct DirectMessageThreadView: View {
                 geometry.contentSize.height > geometry.containerSize.height + 80 &&
                     geometry.visibleRect.minY < 20
             } action: { wasAtTop, isAtTop in
+                threadScroll.isAtTop = isAtTop
                 if restoredReadingPosition && !wasAtTop && isAtTop && canLoadOlder {
-                    loadOlderThreadPage(conversationID, anchor: timeline.first?.id,
-                                        available: fullTimeline.count, proxy: proxy)
+                    if threadScroll.isScrolling {
+                        threadScroll.pendingOlderPage = true
+                    } else {
+                        loadOlderThreadPage(conversationID, anchor: timeline.first?.id,
+                                            available: fullTimeline.count, proxy: proxy)
+                    }
+                }
+                if !isAtTop { threadScroll.pendingOlderPage = false }
+            }
+            .onScrollPhaseChange { _, phase in
+                threadScroll.isScrolling = phase != .idle
+                if phase == .idle, threadScroll.pendingOlderPage {
+                    threadScroll.pendingOlderPage = false
+                    if threadScroll.isAtTop && restoredReadingPosition && canLoadOlder {
+                        loadOlderThreadPage(conversationID, anchor: timeline.first?.id,
+                                            available: fullTimeline.count, proxy: proxy)
+                    }
                 }
             }
-            .scrollPosition(id: $readingAnchor, anchor: .top)
-            .onChange(of: readingAnchor) { _, anchor in
+            // The scroll binding is owned by a small modifier; changing the
+            // topmost row no longer invalidates the entire conversation view.
+            .modifier(ThreadReadingAnchorModifier { anchor in
+                threadScroll.anchor = anchor
                 guard restoredReadingPosition, let owner = draftOwner else { return }
                 messaging.setThreadReadingPosition(nearThreadBottom ? nil : anchor,
                     count: visibleMessageCount, in: conversationID, owner: owner)
-            }
+            })
             .onChange(of: messaging.composerPreviews[conversationID]?.id) { _, previewID in
                 if previewID != nil {
                     withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("thread-bottom", anchor: .bottom) }
@@ -822,7 +845,7 @@ struct DirectMessageThreadView: View {
                     withAnimation(.easeOut(duration: 0.2)) {
                         proxy.scrollTo("thread-bottom", anchor: .bottom)
                     }
-                } else if let readingAnchor, let index = fullTimeline.firstIndex(where: { $0.id == readingAnchor }) {
+                } else if let readingAnchor = threadScroll.anchor, let index = fullTimeline.firstIndex(where: { $0.id == readingAnchor }) {
                     visibleMessageCount = max(visibleMessageCount, fullTimeline.count - index)
                 }
             }
@@ -833,7 +856,7 @@ struct DirectMessageThreadView: View {
                     visibleMessageCount = max(saved.count, fullTimeline.count - index)
                     await Task.yield()
                     proxy.scrollTo(saved.anchor, anchor: .top)
-                    readingAnchor = saved.anchor
+                    threadScroll.anchor = saved.anchor
                 } else {
                     await Task.yield()
                     proxy.scrollTo("thread-bottom", anchor: .bottom)
@@ -851,7 +874,7 @@ struct DirectMessageThreadView: View {
                             .font(.headline)
                             .foregroundStyle(ATHLTHTheme.accentDeep)
                             .frame(width: 44, height: 44)
-                            .background(.regularMaterial, in: Circle())
+                            .background(Color.white, in: Circle())
                     }
                     .accessibilityLabel(ATHLTHLocalization.choose(
                         english: "Jump to latest message", norwegian: "Gå til nyeste melding"))
@@ -874,7 +897,7 @@ struct DirectMessageThreadView: View {
             await Task.yield()
             if let anchor {
                 proxy.scrollTo(anchor, anchor: .top)
-                readingAnchor = anchor
+                threadScroll.anchor = anchor
             }
         }
     }
@@ -3070,6 +3093,141 @@ private struct ThreadChallengeDetailsDestination: Identifiable {
     let id: UUID
 }
 
+/// Per-conversation, non-publishing render caches. These are bounded by
+/// the store's existing message window and discarded with the conversation.
+private final class ThreadScrollContext {
+    var anchor: String?
+    var isScrolling = false
+    var isAtTop = false
+    var pendingOlderPage = false
+}
+
+private struct ThreadReadingAnchorModifier: ViewModifier {
+    @State private var anchor: String?
+    let onAnchor: (String?) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition(id: $anchor, anchor: .top)
+            .onChange(of: anchor) { _, value in onAnchor(value) }
+    }
+}
+
+private struct ThreadMessageDetails {
+    let inviteResponse: PlannedWorkoutInviteResponse?
+    let agreedWorkout: PlannedSession?
+    let lifecycleUpdate: WorkoutInviteLifecycleUpdate?
+    let workoutChangeDecision: WorkoutChangeDecision?
+    let challengeChangeResponse: ChallengeChangeProposalResponse?
+}
+
+private final class ThreadRenderMemo {
+    private var conversation: UUID?
+    private var owner: UUID?
+    private var friend: UUID?
+    private var messages: [DirectMessageRecord] = []
+    private var challenges: [ATHLTHChallenge] = []
+    private var norwegian: Bool?
+    private var validUntil = Date.distantPast
+    private var cachedTimeline: [ThreadTimelineItem] = []
+    private var workouts: [DirectMessageRecord] = []
+    private var workoutsBySource: [UUID: [DirectMessageRecord]] = [:]
+    private(set) var challengeMessages: [DirectMessageRecord] = []
+    private var challengesByID: [UUID: ATHLTHChallenge] = [:]
+    private var rowDetails: [UUID: ThreadMessageDetails] = [:]
+    private enum Decoded {
+        case missing
+        case value(Any)
+    }
+    private struct DecodedEntry {
+        let payload: String?
+        var values: [ObjectIdentifier: Decoded] = [:]
+    }
+    private var decoded: [UUID: DecodedEntry] = [:]
+
+    func timeline(conversation: UUID, owner: UUID, friend: UUID,
+                  messages: [DirectMessageRecord], challenges: [ATHLTHChallenge],
+                  norwegian: Bool, build: () -> [ThreadTimelineItem]) -> [ThreadTimelineItem] {
+        let now = Date()
+        let messageChanged = self.conversation != conversation || self.owner != owner ||
+            self.friend != friend || self.messages != messages
+        let challengeChanged = self.challenges != challenges || self.conversation != conversation ||
+            self.owner != owner || self.friend != friend
+        if messageChanged {
+            self.conversation = conversation
+            self.owner = owner
+            self.friend = friend
+            self.messages = messages
+            workouts = messages.filter { $0.attachmentKind == .workout }
+            workoutsBySource.removeAll(keepingCapacity: true)
+            for workout in workouts {
+                if let source = workout.sourceObjectID {
+                    workoutsBySource[source, default: []].append(workout)
+                }
+            }
+            challengeMessages = messages.filter { $0.attachmentKind == .challenge }
+            rowDetails.removeAll(keepingCapacity: true)
+            decoded.removeAll(keepingCapacity: true)
+        }
+        if challengeChanged {
+            self.challenges = challenges
+            challengesByID = Dictionary(challenges.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+        if messageChanged || challengeChanged || self.norwegian != norwegian || now >= validUntil {
+            self.norwegian = norwegian
+            cachedTimeline = build()
+            // Preserve time-dependent expiry without recalculating during every frame.
+            validUntil = challenges.compactMap { $0.rules.endsAt }
+                .filter { $0 > now }.min() ?? .distantFuture
+        }
+        return cachedTimeline
+    }
+
+    func challenge(id: UUID) -> ATHLTHChallenge? { challengesByID[id] }
+
+    func workoutMessages(for message: DirectMessageRecord) -> [DirectMessageRecord] {
+        guard message.attachmentKind == .workout else { return [] }
+        if message.shareVersion == 2, let source = message.sourceObjectID {
+            return workoutsBySource[source] ?? []
+        }
+        // A proposal is authorized against its decoded workout ID, not
+        // necessarily the optional metadata ID on the message.
+        return workouts
+    }
+
+    func details(for message: DirectMessageRecord, build: () -> ThreadMessageDetails) -> ThreadMessageDetails {
+        if let value = rowDetails[message.id] { return value }
+        guard message.attachmentKind != nil else {
+            return ThreadMessageDetails(inviteResponse: nil, agreedWorkout: nil,
+                lifecycleUpdate: nil, workoutChangeDecision: nil, challengeChangeResponse: nil)
+        }
+        let value = build()
+        rowDetails[message.id] = value
+        return value
+    }
+
+    func snapshot<T: Decodable>(_ message: DirectMessageRecord, as type: T.Type) -> T? {
+        guard message.attachmentPayload != nil else { return nil }
+        let key = ObjectIdentifier(type)
+        if decoded[message.id]?.payload != message.attachmentPayload {
+            decoded[message.id] = DecodedEntry(payload: message.attachmentPayload)
+        }
+        if let cached = decoded[message.id]?.values[key] {
+            switch cached {
+            case .missing: return nil
+            case .value(let value): return value as? T
+            }
+        }
+        let value = message.decodeSnapshot(type)
+        if let value {
+            decoded[message.id]?.values[key] = .value(value)
+        } else {
+            decoded[message.id]?.values[key] = .missing
+        }
+        return value
+    }
+}
+
 private enum ThreadTimelineItem: Identifiable {
     case message(DirectMessageRecord)
     case challengeInvite(ATHLTHChallenge, Date)
@@ -3939,9 +4097,9 @@ private struct ThreadChallengeTimelineRow: View {
 }
 
 private struct MessageBubble: View {
-    @EnvironmentObject private var challengeStore: ChallengeStore
-
     let message: DirectMessageRecord
+    let renderMemo: ThreadRenderMemo
+    let linkedChallenge: ATHLTHChallenge?
     let friend: SocialProfileCard
     let currentUserID: UUID?
     let currentUserProfile: SocialProfileCard
@@ -3973,8 +4131,8 @@ private struct MessageBubble: View {
     private var isStructuredWorkoutStatus: Bool {
         guard message.attachmentKind == .workout else { return false }
         switch message.shareVersion {
-        case 5: return message.decodeSnapshot(WorkoutChangeDecision.self) != nil
-        case 6: return message.decodeSnapshot(WorkoutInviteLifecycleUpdate.self) != nil
+        case 5: return renderMemo.snapshot(message, as: WorkoutChangeDecision.self) != nil
+        case 6: return renderMemo.snapshot(message, as: WorkoutInviteLifecycleUpdate.self) != nil
         default: return false
         }
     }
@@ -4031,12 +4189,8 @@ private struct MessageBubble: View {
         guard
             message.attachmentKind ==
                 .challenge,
-            let challengeID =
-                message.sourceObjectID,
-            let challenge =
-                challengeStore.challenge(
-                    id: challengeID
-                )
+            message.sourceObjectID != nil,
+            let challenge = linkedChallenge
         else {
             return nil
         }
@@ -4178,7 +4332,7 @@ private struct MessageBubble: View {
             VStack(alignment: isMine ? .trailing : .leading, spacing: 6) {
                 if message.attachmentKind == .challenge &&
                    message.shareVersion == 2,
-                   let proposal = message.decodeSnapshot(ChallengeChangeProposal.self) {
+                   let proposal = renderMemo.snapshot(message, as: ChallengeChangeProposal.self) {
                     ChallengeProposalCard(
                         proposal: proposal,
                         response: challengeChangeResponse,
@@ -4189,14 +4343,11 @@ private struct MessageBubble: View {
                     )
                 } else if message.attachmentKind == .challenge &&
                           message.shareVersion == 3,
-                          let response = message.decodeSnapshot(ChallengeChangeProposalResponse.self) {
+                          let response = renderMemo.snapshot(message, as: ChallengeChangeProposalResponse.self) {
                     ChallengeProposalResponseCard(response: response)
                 } else if message.attachmentKind == .challenge {
                     let challengeID = message.sourceObjectID ??
-                        message.decodeSnapshot(ATHLTHChallenge.self)?.id
-                    let linkedChallenge = challengeID.flatMap {
-                        challengeStore.challenge(id: $0)
-                    }
+                        renderMemo.snapshot(message, as: ATHLTHChallenge.self)?.id
                     ThreadChallengeInvitationBubble(
                         challenge: linkedChallenge,
                         fallbackTitle: message.attachmentTitle ??
@@ -4230,7 +4381,7 @@ private struct MessageBubble: View {
                     )
                 } else if message.attachmentKind == .workout &&
                           message.shareVersion == 4,
-                          let proposal = message.decodeSnapshot(WorkoutChangeProposal.self) {
+                          let proposal = renderMemo.snapshot(message, as: WorkoutChangeProposal.self) {
                     ThreadWorkoutChangeProposalCard(
                         proposal: proposal,
                         decision: workoutChangeDecision,
@@ -4241,7 +4392,7 @@ private struct MessageBubble: View {
                     )
                 } else if message.attachmentKind == .workout &&
                           message.shareVersion == 5,
-                          let decision = message.decodeSnapshot(WorkoutChangeDecision.self) {
+                          let decision = renderMemo.snapshot(message, as: WorkoutChangeDecision.self) {
                     Label(
                         decision.approved
                             ? ATHLTHLocalization.choose(
@@ -4258,13 +4409,11 @@ private struct MessageBubble: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHTheme.accentDeep)
                     .padding(14)
-                    .background(.ultraThinMaterial,
+                    .background(ATHLTHTheme.cardWarm,
                                 in: RoundedRectangle(cornerRadius: 16))
                 } else if message.attachmentKind == .workout &&
                            message.shareVersion == 6,
-                           let lifecycle = message.decodeSnapshot(
-                                WorkoutInviteLifecycleUpdate.self
-                           ) {
+                           let lifecycle = renderMemo.snapshot(message, as: WorkoutInviteLifecycleUpdate.self) {
                     Label(
                         lifecycle.kind == .cancelled
                             ? ATHLTHLocalization.choose(
@@ -4283,7 +4432,7 @@ private struct MessageBubble: View {
                     .padding(14)
                     .athlthTrainTogetherCard(radius: 15)
                 } else if isPlannedInvitation,
-                          let workout = message.decodeSnapshot(PlannedSession.self) {
+                          let workout = renderMemo.snapshot(message, as: PlannedSession.self) {
                     ThreadWorkoutInvitationCard(
                         workout: agreedWorkout ?? lifecycleUpdate?.updatedWorkout ?? workout,
                         response: inviteResponse,
@@ -4360,7 +4509,7 @@ private struct MessageBubble: View {
                         }
 
                         if isPlannedInvitation {
-                            if let meeting = message.decodeSnapshot(PlannedSession.self)?.meetingPoint {
+                            if let meeting = renderMemo.snapshot(message, as: PlannedSession.self)?.meetingPoint {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Label(meeting.name, systemImage: "mappin.circle.fill")
                                         .font(.caption.weight(.semibold))
@@ -4507,28 +4656,8 @@ private struct MessageBubble: View {
                             11
                         )
                         .background(
-                            isMine
-                                ? AnyShapeStyle(
-                                    LinearGradient(
-                                        colors: [
-                                            ATHLTHPlanDesign.outgoingMessage,
-                                            ATHLTHPlanDesign.outgoingMessage.opacity(0.94)
-                                        ],
-                                        startPoint:
-                                            .topLeading,
-                                        endPoint:
-                                            .bottomTrailing
-                                    )
-                                )
-                                : AnyShapeStyle(
-                                    Color.white
-                                        .opacity(0.96)
-                                ),
-                            in:
-                                RoundedRectangle(
-                                    cornerRadius: 20,
-                                    style: .continuous
-                                )
+                            isMine ? ATHLTHPlanDesign.outgoingMessage : Color.white,
+                            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
                         )
                         .overlay {
                             if !isMine {
@@ -4543,18 +4672,7 @@ private struct MessageBubble: View {
                                 )
                             }
                         }
-                        .shadow(
-                            color:
-                                isMine
-                                    ? ATHLTHPlanDesign
-                                        .outgoingMessage
-                                        .opacity(0.10)
-                                    : ATHLTHTheme
-                                        .accentDeep
-                                        .opacity(0.04),
-                            radius: 8,
-                            y: 3
-                        )
+
                 }
 
                 HStack(spacing: 4) {
