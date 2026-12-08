@@ -68,7 +68,20 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                     }
                 }
             }
-            if intake.focus != .running && intake.focus != .walking {
+            if intake.focus == .recovery {
+                Picker(workoutText("Recovery goal", "Restitusjonsform"), selection: Binding(
+                    get: { intake.recoveryGoal ?? "automatic" },
+                    set: { value in var updated = intake; updated.recoveryGoal = value; updated.ownOnly = false; onChange(updated) })) {
+                    Text(workoutText("Varied recovery", "Variert restitusjon")).tag("automatic")
+                    Text(workoutText("Breathing and calm", "Pust og avspenning")).tag("calm")
+                    Text(workoutText("Mobility", "Mobilitet")).tag("mobility")
+                    Text(workoutText("After running", "Etter løping")).tag("post-run")
+                    Text(workoutText("After leg day", "Etter beintrening")).tag("post-legs")
+                    Text(workoutText("Upper body", "Overkropp")).tag("upper")
+                    Text(workoutText("Self-massage", "Egenmassasje")).tag("massage")
+                }
+            }
+            if intake.focus != .running && intake.focus != .walking && intake.focus != .recovery {
                 Picker(workoutText("Goal", "Treningsmål"), selection: Binding(
                     get: { intake.strengthGoal ?? "general" },
                     set: { goal in var updated = intake; updated.strengthGoal = goal == "general" ? nil : goal; onChange(updated) })) {
@@ -85,7 +98,7 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                 }
             }
             DatePicker(workoutText("Date", "Dato"), selection: binding(\.date), in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
-            Stepper(workoutText("Duration", "Varighet") + ": \(intake.minutes) min", value: binding(\.minutes), in: 15...60, step: 5)
+            Stepper(workoutText("Duration", "Varighet") + ": \(intake.minutes) min", value: binding(\.minutes), in: (intake.focus == .recovery ? 5...60 : 15...60), step: 5)
             Stepper(workoutText("Alternatives", "Alternativer") + ": \(intake.alternatives)", value: binding(\.alternatives), in: 1...3)
             Picker(workoutText("Place", "Treningssted"), selection: binding(\.place)) {
                 ForEach([ATHLTHCoachChatPlanIntake.Place.gym, .home, .outdoors], id: \.self) { Text($0.title).tag($0) }
@@ -101,12 +114,16 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                     "Velg et nivå og utstyr som passer begge. Ingen helseopplysninger fra treningspartneren hentes."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Toggle(workoutText("Only my exercises", "Kun mine øvelser"), isOn: binding(\.ownOnly))
+            if intake.focus != .recovery {
+                Toggle(workoutText("Only my exercises", "Kun mine øvelser"), isOn: binding(\.ownOnly))
+            }
             Toggle(workoutText("Remember these preferences", "Husk disse preferansene"), isOn: Binding(
                 get: { intake.rememberPreferences == true },
                 set: { value in var updated = intake; updated.rememberPreferences = value; onChange(updated) }))
                 .font(.subheadline)
-            Text(workoutText("Only available library exercises. Nothing is scheduled yet.", "Kun tilgjengelige bibliotekøvelser. Ingenting planlegges ennå."))
+            Text(intake.focus == .recovery
+                 ? workoutText("Uses guided exercises without equipment. Rest is also a valid choice.", "Bruker veiledede øvelser uten utstyr. Hvile er også et alternativ.")
+                 : workoutText("Only available library exercises. Nothing is scheduled yet.", "Kun tilgjengelige bibliotekøvelser. Ingenting planlegges ennå."))
                 .font(.caption).foregroundStyle(.secondary)
             Button { onGenerate(intake) } label: {
                 Text(workoutText("Submit", "Send inn skjema")).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity)

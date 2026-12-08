@@ -1046,6 +1046,18 @@ struct StructuredWorkoutSessionView: View {
         }
     }
 
+    private func wellnessCue(for block: WorkoutTemplateBlock, elapsed: TimeInterval, duration: TimeInterval) -> String {
+        let guide = ATHLTHWellnessGuide.all.first { $0.id == block.wellnessGuideID }
+        if let guide, guide.category == .zen, guide.inhale > 0, guide.exhale > 0 {
+            let cycle = guide.inhale + guide.exhale
+            let position = Int(elapsed) % cycle
+            return position < guide.inhale
+                ? ATHLTHLocalization.choose(english: "Breathe in gently", norwegian: "Pust rolig inn")
+                : ATHLTHLocalization.choose(english: "Breathe out gently", norwegian: "Pust rolig ut")
+        }
+        return ATHLTHLocalization.choose(english: "Time remaining", norwegian: "Tid igjen")
+    }
+
     private func currentBlockCard(
         _ block: WorkoutTemplateBlock
     ) -> some View {
@@ -1082,9 +1094,9 @@ struct StructuredWorkoutSessionView: View {
                             .foregroundStyle(.white)
                         ProgressView(value: min(1, elapsed / seconds))
                             .tint(.white)
-                        Text(ATHLTHLocalization.choose(english: "Time remaining", norwegian: "Tid igjen"))
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.75))
+                        Text(wellnessCue(for: block, elapsed: elapsed, duration: seconds))
+                            .font(.headline)
+                            .foregroundStyle(.white.opacity(0.88))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .onChange(of: context.date) { _, date in checkTimedMode(at: date) }

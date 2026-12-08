@@ -2,7 +2,7 @@ import Foundation
 
 struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
     enum Focus: String, CaseIterable, Codable {
-        case fullBody, back, legs, chest, shoulders, arms, core, running, walking
+        case fullBody, back, legs, chest, shoulders, arms, core, running, walking, recovery
         var title: String {
             let no: String
             let en: String
@@ -16,6 +16,7 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
             case .core: (en, no) = ("Core", "Kjerne")
             case .running: (en, no) = ("Running", "Løping")
             case .walking: (en, no) = ("Walking", "Gåing")
+            case .recovery: (en, no) = ("Recovery & wellbeing", "Restitusjon og velvære")
             }
             return ATHLTHLocalization.choose(english: en, norwegian: no)
         }
@@ -48,6 +49,7 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
     // Optional and backwards-compatible; stores only the requested goal.
     var strengthGoal: String? = nil
     var enduranceGoal: String? = nil
+    var recoveryGoal: String? = nil
     var focus: Focus = .fullBody
     var place: ATHLTHCoachChatPlanIntake.Place = .gym
     var experience: ATHLTHCoachChatPlanIntake.Experience = .beginner
@@ -93,7 +95,28 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         } else if text.contains("i morgen") || text.contains("tomorrow") {
             intake.date = calendar.date(byAdding: .day, value: 1, to: intake.date) ?? intake.date
         }
-        if text.contains("rygg") || text.contains("back") { intake.focus = .back }
+        let recoveryRequest = ["restitusjonsøkt", "restitusjon etter", "recovery workout", "recovery after",
+                               "mobilitetsøkt", "mobility session", "utstrekking", "uttøying",
+                               "foam rolling", "avspenning", "pusteøvelse", "breathing exercise"].contains { text.contains($0) }
+        if recoveryRequest {
+            intake.focus = .recovery
+            if ["pust", "avspenning", "breathing", "relaxation"].contains(where: { text.contains($0) }) {
+                intake.recoveryGoal = "calm"
+            } else if ["mobilitet", "mobility", "utstrekking", "uttøying"].contains(where: { text.contains($0) }) {
+                intake.recoveryGoal = "mobility"
+            } else if ["løp", "run"].contains(where: { text.contains($0) }) {
+                intake.recoveryGoal = "post-run"
+            } else if ["bein", "legs", "leg day"].contains(where: { text.contains($0) }) {
+                intake.recoveryGoal = "post-legs"
+            } else if ["overkropp", "upper body"].contains(where: { text.contains($0) }) {
+                intake.recoveryGoal = "upper"
+            } else if text.contains("foam rolling") {
+                intake.recoveryGoal = "massage"
+            }
+            intake.minutes = 15
+            if let range = text.range(of: #"\b(?:5|10|15|20|25|30|35|40|45|50|55|60)\s*(?:minutter|min|minutes)\b"#, options: .regularExpression),
+               let minutes = Int(text[range].prefix(while: { $0.isNumber })) { intake.minutes = minutes }
+        } else if text.contains("rygg") || text.contains("back") { intake.focus = .back }
         else if text.contains("bryst") || text.contains("chest") { intake.focus = .chest }
         else if text.contains("skuld") || text.contains("shoulder") { intake.focus = .shoulders }
         else if text.contains("arm") || text.contains("biceps") || text.contains("triceps") { intake.focus = .arms }
@@ -168,8 +191,15 @@ enum ATHLTHCoachChatWorkoutFactory {
                            aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:],
                            favoriteExerciseIDs: Set<UUID> = [],
                            excludedExerciseIDs: Set<UUID> = []) -> [ATHLTHCoachChatWorkoutDraft] {
-        guard (1...3).contains(intake.alternatives), (15...60).contains(intake.minutes),
+        guard (1...3).contains(intake.alternatives),
+              (intake.focus == .recovery ? 5...60 : 15...60).contains(intake.minutes),
               intake.date >= Calendar.current.startOfDay(for: Date()) else { return [] }
+        if intake.focus == .recovery {
+            // Only authored guides; no invented exercises or individual medical claims.
+            // Do not use personal health or partner data to generate shared sessions.
+            guard !intake.ownOnly else { return [] }
+            return ATHLTHRecoveryCoachRecipes.drafts(intake)
+        }
         // A shared recipe may be accepted by an athlete whose experience,
         // equipment and consent are unknown. Never infer their ability from
         // the initiating account or disclose personal prescribed loads.
@@ -382,5 +412,58 @@ enum ATHLTHCoachChatWorkoutFactory {
             drafts.append(ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether))
         }
         return drafts
+    }
+}
+
+
+/// Explicit recovery requests use the shared authored wellness catalog.
+/// A duration is a budget, not a reason to extend a single stretch for minutes.
+@MainActor
+enum ATHLTHRecoveryCoachRecipes {
+    static func drafts(_ intake: ATHLTHCoachChatWorkoutIntake) -> [ATHLTHCoachChatWorkoutDraft] {
+        let preferred: [String]
+        switch intake.recoveryGoal {
+        case "calm": preferred = ["calm", "bedtime"]
+        case "mobility": preferred = ["morning", "hips-back"]
+        case "post-run": preferred = ["post-run", "morning", "calm"]
+        case "post-legs": preferred = ["post-legs", "hips-back", "calm"]
+        case "upper": preferred = ["upper", "morning", "calm"]
+        case "massage": preferred = ["upper", "post-legs"]
+        default: preferred = ["morning", "calm", "hips-back"]
+        }
+        let budget = intake.minutes * 60
+        let candidates = preferred.compactMap { key in
+            ATHLTHRecoveryRecipe.all.first { $0.slug == "athlth-recovery-" + key }
+        }
+        return candidates.prefix(intake.alternatives).compactMap { recipe in
+            var steps: [ATHLTHRecoveryRecipeStep] = []
+            var remaining = budget
+            for step in recipe.steps {
+                guard let guide = step.guide else { continue }
+                // Coach has no verified equipment list in this flow.
+                // Exclude roller/bicycle requirements rather than assume access.
+                guard !guide.id.hasPrefix("roll-"), guide.id != "easy-cycle" else { continue }
+                guard remaining >= 30 else { break }
+                let seconds = min(remaining, min(step.seconds, guide.seconds))
+                steps.append(ATHLTHRecoveryRecipeStep(guideID: guide.id, seconds: seconds))
+                remaining -= seconds
+            }
+            // Fill the remaining requested time with gentle, equipment-free
+            // movement or natural breathing, never prolonged static stretching.
+            let fillerID = intake.recoveryGoal == "calm" ? "mindful-calm" : "easy-movement"
+            while remaining >= 15 {
+                let seconds = min(remaining, 300)
+                steps.append(ATHLTHRecoveryRecipeStep(guideID: fillerID, seconds: seconds))
+                remaining -= seconds
+            }
+            guard !steps.isEmpty else { return nil }
+            var workout = ATHLTHRecoveryPlannedWorkoutFactory.make(
+                mode: .combined, steps: steps, date: intake.date, title: recipe.title,
+                notes: ATHLTHLocalization.choose(english: "Optional gentle activity. Adjust or rest if needed.",
+                                                 norwegian: "Frivillig rolig aktivitet. Tilpass eller hvil ved behov.")
+            )
+            workout.scheduledStart = nil
+            return ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether)
+        }
     }
 }

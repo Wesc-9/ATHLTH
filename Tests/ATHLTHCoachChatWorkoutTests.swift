@@ -176,4 +176,17 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         let restored = try JSONDecoder().decode(RecoveryCoachMessage.self, from: JSONEncoder().encode(message))
         XCTAssertEqual(restored.workoutIntake, intake)
     }
+    @MainActor
+    func testExplicitRecoveryRequestUsesAuthoredGuidesAndDurationBudget() {
+        let intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: "Planlegg en restitusjonsøkt etter løping på 10 minutter")
+        XCTAssertEqual(intake.focus, .recovery)
+        XCTAssertEqual(intake.recoveryGoal, "post-run")
+        XCTAssertEqual(intake.minutes, 10)
+        let drafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: [])
+        XCTAssertEqual(drafts.count, 1)
+        XCTAssertEqual(drafts.first?.workout.durationMinutes, 10)
+        XCTAssertTrue(drafts.first?.workout.resolvedWorkoutBlocks.allSatisfy {
+            $0.wellnessGuideID != nil && $0.wellnessKind != nil
+        } == true)
+    }
 }

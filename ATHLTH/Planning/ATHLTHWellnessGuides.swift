@@ -253,6 +253,7 @@ enum ATHLTHWellnessBlockFactory {
             notes: guide.instructions,
             phase: guide.category == .zen ? .recovery : phase
         )
+        block.wellnessGuideID = guide.id
         switch guide.category {
         case .zen: block.wellnessKind = .meditation
         case .stretching: block.wellnessKind = .stretching

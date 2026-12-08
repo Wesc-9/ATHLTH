@@ -331,6 +331,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
     var compoundExerciseProtocolID: String? = nil
     /// Optional, so historic note blocks continue decoding unchanged.
     var wellnessKind: WorkoutWellnessKind? = nil
+    var wellnessGuideID: String? = nil
     /// Non-running timed activities remain distinct from running metrics.
     var activityTag: String? = nil
     /// Ephemeral, stable identity for live drag ordering. Never persisted:
@@ -399,6 +400,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         lhs.compoundExerciseFamilyID == rhs.compoundExerciseFamilyID &&
         lhs.compoundExerciseProtocolID == rhs.compoundExerciseProtocolID &&
         lhs.wellnessKind == rhs.wellnessKind &&
+        lhs.wellnessGuideID == rhs.wellnessGuideID &&
         lhs.activityTag == rhs.activityTag
     }
 
@@ -462,6 +464,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         hasher.combine(compoundExerciseFamilyID)
         hasher.combine(compoundExerciseProtocolID)
         hasher.combine(wellnessKind)
+        hasher.combine(wellnessGuideID)
         hasher.combine(activityTag)
     }
 
@@ -533,6 +536,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         case compoundExerciseFamilyID = "compound_exercise_family_id"
         case compoundExerciseProtocolID = "compound_exercise_protocol_id"
         case wellnessKind = "wellness_kind"
+        case wellnessGuideID = "wellness_guide_id"
         case activityTag = "activity_tag"
     }
 
