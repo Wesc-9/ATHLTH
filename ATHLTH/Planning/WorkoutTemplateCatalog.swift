@@ -5032,6 +5032,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var showingExercisePicker = false
     @State private var showingRunningExercisePicker = false
     @State private var cardioPickerWalking: Bool? = nil
+    @State private var combinedCardioPicker = false
     @State private var resumeExercisePickerAfterWake = false
     @State private var resumeRunningPickerAfterWake = false
     @State private var resumeAuxiliarySheetAfterWake: String?
@@ -6465,6 +6466,9 @@ struct WorkoutTemplateBuilderView: View {
                             showingExercisePicker = true
                             resumeExercisePickerAfterWake = false
                         } else if resumeRunningPickerAfterWake {
+                            if initialActivity == nil && !studioAdvanced {
+                                combinedCardioPicker = true
+                            }
                             showingRunningExercisePicker = true
                             resumeRunningPickerAfterWake = false
                         } else if resumeAuxiliarySheetAfterWake != nil {
@@ -8114,13 +8118,14 @@ struct WorkoutTemplateBuilderView: View {
                     ATHLTHRunningExercisePickerView(
                         userID: session.profile.userID,
                         phase: selectedPhase, walkingOnly: cardioPickerWalking ?? (initialActivity == .walking),
-                        compact: cardioPickerWalking != nil
+                        compact: cardioPickerWalking != nil,
+                        combinedCardio: combinedCardioPicker
                     ) { selected in
                         appendRunningExerciseBlocks(selected)
                         showingRunningExercisePicker = false
                     }
                     .toolbar {
-                        if cardioPickerWalking == nil {
+                        if cardioPickerWalking == nil && !combinedCardioPicker {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button(tr("Close", "Lukk")) {
                                     showingRunningExercisePicker = false
@@ -8130,7 +8135,7 @@ struct WorkoutTemplateBuilderView: View {
                     }
                 }
                 .presentationSizing(wideLibraryPickerSizing)
-                .presentationDetents(cardioPickerWalking != nil ? [.medium, .large] : [.large])
+                .presentationDetents(combinedCardioPicker ? [.large] : (cardioPickerWalking != nil ? [.medium, .large] : [.large]))
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(24)
             })
@@ -8631,20 +8636,17 @@ struct WorkoutTemplateBuilderView: View {
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 8)], spacing: 8) {
                 if initialActivity == nil {
-                    basicAddAction(title: tr("Running", "Løping"),
-                        detail: tr("Add running", "Legg til løping"),
+                    basicAddAction(title: tr("Running and walking", "Løping og gå"),
+                        detail: tr("Choose running or walking, indoors or outdoors", "Velg løping eller gåing, ute eller på tredemølle"),
                         symbol: "figure.run", emphasized: true) {
-                        studioActionAddRun(.main)
+                        selectedPhase = .main
+                        cardioPickerWalking = nil
+                        combinedCardioPicker = true
+                        showingRunningExercisePicker = true
                         persistWorkoutDraft()
                     }
-                    .accessibilityIdentifier("athlth-basic-free-running")
-                    basicAddAction(title: tr("Walking", "Gå"),
-                        detail: tr("Add walking", "Legg til gåing"),
-                        symbol: "figure.walk", emphasized: true) {
-                        studioActionAddWalk(.main)
-                        persistWorkoutDraft()
-                    }
-                    .accessibilityIdentifier("athlth-basic-free-walking")
+                    .accessibilityIdentifier("athlth-basic-cardio")
+                    basicRouteAction(inline: true)
                     basicAddAction(title: tr("Free strength", "Fri styrke"),
                         detail: tr("Add strength training", "Legg til styrketrening"),
                         symbol: "dumbbell", emphasized: false) {
@@ -8749,7 +8751,7 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 .accessibilityIdentifier("athlth-basic-add-workout")
 
-                if usesDirectTrainTogetherSetup && basicRouteEligible && !basicShowsGearInsteadOfRoute {
+                if initialActivity != nil && basicRouteEligible && !basicShowsGearInsteadOfRoute {
                     basicRouteAction(inline: true)
                 }
 
@@ -8782,9 +8784,6 @@ struct WorkoutTemplateBuilderView: View {
                     compactInline: true
                 )
                 .accessibilityIdentifier("athlth-basic-workout-gear")
-            }
-            if basicRouteEligible && !basicShowsGearInsteadOfRoute && !usesDirectTrainTogetherSetup {
-                basicRouteAction(inline: false)
             }
         }
     }
@@ -8879,7 +8878,7 @@ struct WorkoutTemplateBuilderView: View {
         HStack(spacing: 9) {
             if inline {
                 basicAddAction(
-                    title: activeRoute?.title ?? tr("Choose route", "Velg rute"),
+                    title: activeRoute?.title ?? tr("Routes", "Ruter"),
                     detail: activeRouteID == nil
                         ? tr("Choose a route from the library", "Velg fra rutebiblioteket")
                         : tr("Change selected route", "Endre valgt rute"),
@@ -9817,6 +9816,7 @@ struct WorkoutTemplateBuilderView: View {
         selectedPhase = phase
         switch initialActivity {
         case nil, .running, .walking, .strength:
+            combinedCardioPicker = false
             cardioPickerWalking = false
             showingRunningExercisePicker = true
         case .cycling:
@@ -9832,6 +9832,7 @@ struct WorkoutTemplateBuilderView: View {
     @inline(never)
     private func studioActionAddWalk(_ phase: WorkoutPhaseKind) {
         selectedPhase = phase
+        combinedCardioPicker = false
         cardioPickerWalking = true
         showingRunningExercisePicker = true
 
@@ -12048,6 +12049,7 @@ struct WorkoutTemplateBuilderView: View {
         }
         // A running workout must never open the strength/equipment catalog.
         if groupID == nil && (initialActivity == .running || initialActivity == .walking) {
+            combinedCardioPicker = false
             cardioPickerWalking = nil
             showingRunningExercisePicker = true
         } else {
