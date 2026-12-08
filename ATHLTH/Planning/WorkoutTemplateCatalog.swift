@@ -8940,7 +8940,10 @@ struct WorkoutTemplateBuilderView: View {
                    let group = blocks[item.id].groupID,
                    let kind = blocks[item.id].groupKind, kind.isStrengthGroup {
                     if blocks.firstIndex(where: { $0.groupID == group }) == item.id {
-                        basicStrengthFormatCard(group, kind: kind)
+                        HStack(alignment: .top, spacing: 4) {
+                            basicStrengthFormatCard(group, kind: kind)
+                            overviewSectionReorderHandle(group)
+                        }
                     }
                 } else {
                 let portion = Array(blocks.dropFirst(item.id)
@@ -9054,9 +9057,15 @@ struct WorkoutTemplateBuilderView: View {
                     }
                     }
 
+                    if let first = portion.first, let group = first.groupID,
+                       blocks.firstIndex(where: { $0.groupID == group }) == item.id,
+                       portion.allSatisfy({ $0.groupID == group }),
+                       portion.count == blocks.filter({ $0.groupID == group }).count {
+                        overviewSectionReorderHandle(group)
+                    }
                     if portion.count == 1, let first = portion.first {
                         if canReorderOverviewStep(first) {
-                            overviewReorderHandle(first)
+                            overviewSectionReorderHandle(first.editorDragID)
                         }
                         Menu {
                             Button { openStudioStepEditor(blockID: first.editorDragID) } label: { Label("Rediger", systemImage: "pencil") }
@@ -9226,17 +9235,16 @@ struct WorkoutTemplateBuilderView: View {
                     in: RoundedRectangle(cornerRadius: 17))
     }
 
-    // Reuse the canonical phase-aware reorder policy. Compound exercises,
-    // recovery steps and groups retain their existing structure in the builder.
+    // Reuse the canonical phase-aware reorder policy. Only entire groups
+    // and ordinary ungrouped exercises are movable in the overview.
     private func canReorderOverviewStep(_ block: WorkoutTemplateBlock) -> Bool {
         block.groupID == nil && block.compoundExerciseID == nil &&
             block.assessmentMethod == nil && !block.isRestOrActiveRecovery &&
             (block.kind == .run || block.kind == .exercise)
     }
 
-    private func overviewReorderHandle(_ block: WorkoutTemplateBlock) -> some View {
-        let id = block.editorDragID
-        return Image(systemName: "line.3.horizontal")
+    private func overviewSectionReorderHandle(_ id: UUID) -> some View {
+        Image(systemName: "line.3.horizontal")
             .font(.caption.weight(.semibold))
             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             .frame(width: 30, height: 44)
@@ -9251,13 +9259,18 @@ struct WorkoutTemplateBuilderView: View {
                 hoveredID: $hoveredSectionID, reorder: reorderOverviewSteps
             ))
             .accessibilityLabel(tr("Reorder exercise", "Endre rekkefølge"))
-            .accessibilityHint(tr("Drag onto another exercise in this phase.", "Dra til en annen øvelse i samme øktdel."))
+            .accessibilityHint(tr("Drag onto another item in this phase.", "Dra til en annen del i samme øktdel."))
     }
 
     private func reorderOverviewSteps(_ sourceID: UUID, _ targetID: UUID) {
-        guard let source = blocks.first(where: { $0.editorDragID == sourceID }),
-              let target = blocks.first(where: { $0.editorDragID == targetID }),
-              canReorderOverviewStep(source), canReorderOverviewStep(target),
+        guard let sourceSection = timelineSections.first(where: { $0.id == sourceID }),
+              let targetSection = timelineSections.first(where: { $0.id == targetID }),
+              blocks.indices.contains(sourceSection.start),
+              blocks.indices.contains(targetSection.start) else { return }
+        let source = blocks[sourceSection.start]
+        let target = blocks[targetSection.start]
+        guard (source.groupID != nil || canReorderOverviewStep(source)),
+              (target.groupID != nil || canReorderOverviewStep(target)),
               source.resolvedPhase == target.resolvedPhase else { return }
         moveDraggedSection(sourceID, over: targetID)
         persistWorkoutDraft()
