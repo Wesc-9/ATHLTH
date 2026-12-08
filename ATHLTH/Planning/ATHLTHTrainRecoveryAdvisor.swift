@@ -19,6 +19,83 @@ enum ATHLTHTrainRecoveryAdvisor {
         return readiness
     }
 
+    /// Uses the same remaining-load estimate as Insights. The number is
+    /// not a diagnosis or proof that a particular exercise accelerates recovery.
+    struct WellnessSuggestion {
+        let recipe: ATHLTHRecoveryRecipe
+        let muscleGroups: [String]
+        let preferRest: Bool
+        let limitedEvidence: Bool
+    }
+
+    static func wellnessSuggestion(
+        statuses: [MuscleRecoveryStatus],
+        selfReportedEnergy: Int?,
+        readiness: RecoveryReadinessSummary?,
+        now: Date = Date()
+    ) -> WellnessSuggestion? {
+        let recent = statuses.filter { status in
+            status.soreness != .none || status.lastTrainedAt.map {
+                $0 <= now && now.timeIntervalSince($0) <= Double(MuscleRecoveryEngine.historyDays) * 86_400
+            } == true
+        }
+        let loaded = recent.filter {
+            $0.currentLoadScore(at: now) > 1 - Double(MuscleRecoveryStatus.readyPercent) / 100
+        }.sorted {
+            let left = $0.currentLoadScore(at: now), right = $1.currentLoadScore(at: now)
+            return left == right ? $0.muscleGroup < $1.muscleGroup : left > right
+        }
+        let highSoreness = recent.contains { $0.soreness == .high }
+        let lowEnergy = selfReportedEnergy.map { (1...2).contains($0) } ?? false
+        let lowReadiness = readiness.map { $0.baselineDays >= 5 && $0.score != nil &&
+            ($0.state == .recover || $0.state == .takeItEasy) } ?? false
+        let preferRest = highSoreness || lowEnergy || lowReadiness ||
+            loaded.contains { $0.currentLoadScore(at: now) >= 0.84 }
+        let focus = Array(loaded.prefix(3).map(\.muscleGroup))
+        let guideIDs: [String]
+        if preferRest {
+            guideIDs = ["mindful-calm", "calm-46"]
+        } else {
+            let mapping: [String: [String]] = [
+                "Chest": ["shoulder", "mobility-shoulder"],
+                "Back": ["mobility-spine", "lats"],
+                "Lower Back": ["mobility-spine", "knees-to-chest"],
+                "Shoulders": ["mobility-shoulder", "rear-shoulder"],
+                "Arms": ["triceps", "wrist-flexor", "wrist-extensor"],
+                "Core": ["mobility-spine", "side-bend"],
+                "Glutes": ["mobility-hip", "figure-four"],
+                "Quads": ["quadriceps", "mobility-hip"],
+                "Hamstrings": ["hamstrings", "mobility-hip"],
+                "Calves": ["mobility-ankle", "calves"],
+                "Adductors": ["mobility-hip", "butterfly"],
+                "Hip Flexors": ["mobility-hip", "hip"],
+                "Shins": ["mobility-ankle", "ankle-rock"],
+                "Feet": ["mobility-ankle", "ankle-rock"]
+            ]
+            var seen = Set<String>()
+            // Do not prescribe rolling equipment or loaded exercise.
+            guideIDs = (focus.flatMap { mapping[$0] ?? [] } + ["mindful-calm"])
+                .filter { seen.insert($0).inserted }
+        }
+        let items = guideIDs.prefix(6).compactMap { id -> (String, Int)? in
+            guard let guide = ATHLTHWellnessGuide.all.first(where: { $0.id == id }) else { return nil }
+            return (id, guide.seconds)
+        }
+        if focus.isEmpty && !preferRest {
+            guard let general = ATHLTHRecoveryRecipe.all.first(where: { $0.slug == "athlth-recovery-morning" }) else { return nil }
+            return WellnessSuggestion(recipe: general, muscleGroups: [], preferRest: false, limitedEvidence: recent.isEmpty)
+        }
+        guard !items.isEmpty else { return nil }
+        let recipe = ATHLTHRecoveryRecipe(
+            id: UUID(uuidString: "BA571A00-0000-4000-8000-000000000099")!,
+            slug: "athlth-recovery-personal",
+            titleNO: preferRest ? "Rolig avspenning" : "Tilpasset restitusjon",
+            titleEN: preferRest ? "Gentle relaxation" : "Personal recovery",
+            items: items
+        )
+        return WellnessSuggestion(recipe: recipe, muscleGroups: focus, preferRest: preferRest, limitedEvidence: recent.isEmpty)
+    }
+
     enum Signal: Hashable {
         case lowSelfReportedEnergy
         case lowRecentReadiness

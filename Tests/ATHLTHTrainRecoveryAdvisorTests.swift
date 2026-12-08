@@ -227,4 +227,25 @@ final class ATHLTHTrainRecoveryAdvisorTests: XCTestCase {
         )
         XCTAssertTrue(result.isEmpty)
     }
+    func testWellnessSuggestionUsesLoadedMusclesWithoutInventingEvidence() throws {
+        let now = Date()
+        let status = MuscleRecoveryStatus(
+            muscleGroup: "Calves", lastTrainedAt: now, completedSets: 8,
+            estimatedRecoveryHours: 24, soreness: .none,
+            recoveryDoses: [MuscleRecoveryDose(endedAt: now, load: 0.5, recoveryHours: 24)]
+        )
+        let suggestion = try XCTUnwrap(ATHLTHTrainRecoveryAdvisor.wellnessSuggestion(
+            statuses: [status], selfReportedEnergy: nil, readiness: nil, now: now))
+        XCTAssertEqual(suggestion.muscleGroups, ["Calves"])
+        XCTAssertTrue(suggestion.recipe.items.contains { $0.0 == "mobility-ankle" })
+        XCTAssertFalse(suggestion.preferRest)
+        let tired = try XCTUnwrap(ATHLTHTrainRecoveryAdvisor.wellnessSuggestion(
+            statuses: [status], selfReportedEnergy: 1, readiness: nil, now: now))
+        XCTAssertTrue(tired.preferRest)
+        XCTAssertTrue(tired.recipe.steps.allSatisfy { $0.guide?.category == .zen })
+        let unknown = try XCTUnwrap(ATHLTHTrainRecoveryAdvisor.wellnessSuggestion(
+            statuses: [], selfReportedEnergy: nil, readiness: nil, now: now))
+        XCTAssertTrue(unknown.limitedEvidence)
+        XCTAssertTrue(unknown.muscleGroups.isEmpty)
+    }
 }

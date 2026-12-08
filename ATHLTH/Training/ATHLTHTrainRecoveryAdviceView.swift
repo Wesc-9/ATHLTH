@@ -21,6 +21,9 @@ struct ATHLTHTrainRecoveryAdviceView: View {
     @State private var showUndoConfirmation = false
     @State private var undoWorkoutID: UUID?
     @State private var selectedRecoveryRecipe: ATHLTHRecoveryRecipe?
+    @State private var muscleStatuses: [MuscleRecoveryStatus] = []
+    @State private var muscleRequest = UUID()
+    @State private var loadingMuscleEvidence = false
 
     private let ink = Color(red: 0.18, green: 0.18, blue: 0.18)
     private let muted = Color(red: 0.46, green: 0.44, blue: 0.43)
@@ -126,6 +129,19 @@ struct ATHLTHTrainRecoveryAdviceView: View {
                 .padding(.bottom, 30)
             }
             .scrollIndicators(.hidden)
+            .task(id: useHealthSignals) { await refreshMuscleEvidence() }
+            .onChange(of: strength.workoutHistory) { _, _ in
+                Task { await refreshMuscleEvidence() }
+            }
+            .onChange(of: session.profile.userID) { _, _ in
+                muscleStatuses = []
+                muscleRequest = UUID()
+                useHealthSignals = false
+                Task { await refreshMuscleEvidence() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("athlth.dailyCheckInDidUpdate"))) { _ in
+                Task { await refreshMuscleEvidence() }
+            }
             .sheet(item: $selectedRecoveryRecipe) { recipe in
                 ATHLTHRecoveryRestPlanningSheet(
                     planID: planID, includesRestDay: false, initialRecipe: recipe
@@ -187,24 +203,70 @@ struct ATHLTHTrainRecoveryAdviceView: View {
         .preferredColorScheme(.light)
     }
 
+    @MainActor
+    private func refreshMuscleEvidence() async {
+        let owner = session.profile.userID
+        let request = UUID()
+        muscleRequest = request
+        muscleStatuses = []
+        loadingMuscleEvidence = true
+        defer { if muscleRequest == request { loadingMuscleEvidence = false } }
+        let ratings = RecoverySorenessStore(accountID: owner).todayRatings
+        let history = strength.workoutHistory
+        var load = RecoveryTrendSnapshot.empty.trainingLoad
+        // HealthKit movement evidence is used only after the existing opt-in.
+        if useHealthSignals && health.healthDataAvailable && health.hasRequestedAuthorization &&
+            !health.shouldDeferAutomaticHealthWork {
+            load = await health.recoveryTrendSnapshot(days: 28).trainingLoad
+        }
+        let snapshot = await RecoveryDerivedSnapshotBuilder.build(
+            history: history, sorenessRatings: ratings, activityLoad: load
+        )
+        guard !Task.isCancelled, session.profile.userID == owner, muscleRequest == request else { return }
+        muscleStatuses = snapshot.statuses
+    }
+
+    private func muscleLabel(_ key: String) -> String {
+        let labels: [String: String] = [
+            "Chest": "Bryst", "Back": "Rygg", "Lower Back": "Korsrygg", "Shoulders": "Skuldre",
+            "Arms": "Armer", "Core": "Kjerne", "Glutes": "Sete", "Quads": "Fremside lår",
+            "Hamstrings": "Bakside lår", "Calves": "Legger", "Adductors": "Innside lår",
+            "Hip Flexors": "Hofteleddsbøyere", "Shins": "Fremside legg", "Feet": "Føtter"
+        ]
+        return tr(key, labels[key] ?? key)
+    }
+
     private var recoveryRecipeCard: some View {
-        let lowEnergy = selectedEnergy.map { $0 <= 2 } ?? false
-        let lowReadiness = freshReadiness.map { $0.state == .recover || $0.state == .takeItEasy } ?? false
-        let key = lowEnergy || lowReadiness ? "athlth-recovery-calm"
-            : (!proposals.isEmpty ? "athlth-recovery-upper" : "athlth-recovery-morning")
+        let suggestion = ATHLTHTrainRecoveryAdvisor.wellnessSuggestion(
+            statuses: muscleStatuses, selfReportedEnergy: selectedEnergy, readiness: freshReadiness
+        )
         return VStack(alignment: .leading, spacing: 10) {
             Text(tr("Optional recovery workout", "Forslag til restitusjonsøkt"))
                 .font(.headline)
                 .foregroundStyle(ATHLTHPlanDesign.ink)
-            if let recipe = ATHLTHRecoveryRecipe.all.first(where: { $0.slug == key }) {
+            if loadingMuscleEvidence {
+                ProgressView(tr("Reading training history", "Vurderer treningshistorikk"))
+                    .font(.caption)
+            } else if let suggestion {
+                let recipe = suggestion.recipe
                 Text(recipe.title + " · \(recipe.minutes) min")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                Text(lowEnergy || lowReadiness
-                     ? tr("A short, calm session is an option if you feel tired. Rest is also a valid choice.",
-                          "En kort, rolig økt kan være et alternativ ved lav energi. Hvile er også et godt valg.")
-                     : tr("Optional gentle movement for wellbeing. Choose the exercises and adjust them to comfort.",
-                          "Frivillig rolig bevegelse for velvære. Velg øvelser og tilpass etter hvordan det føles."))
+                if !suggestion.muscleGroups.isEmpty {
+                    Label(tr("Estimated load", "Beregnet muskelbelastning") + ": " +
+                          suggestion.muscleGroups.map(muscleLabel).joined(separator: ", "),
+                          systemImage: "figure.strengthtraining.traditional")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                }
+                Text(suggestion.preferRest
+                     ? tr("Rest is a good choice today. Calm breathing is optional; avoid painful or strenuous movement.",
+                          "Hvile er et godt valg i dag. Rolig pust er valgfritt; unngå smertefulle eller krevende bevegelser.")
+                     : suggestion.limitedEvidence
+                     ? tr("Not enough muscle evidence. This is a general optional routine, not a personalized recovery assessment.",
+                          "For lite muskeldata. Dette er en generell, valgfri rutine, ikke en personlig restitusjonsvurdering.")
+                     : tr("Based on the same muscle load estimates as Insights. Optional movement for wellbeing; adjust to comfort.",
+                          "Basert på samme muskelberegning som Innsikt. Frivillig bevegelse for velvære; tilpass etter hvordan det føles."))
                     .font(.caption)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 Button {
