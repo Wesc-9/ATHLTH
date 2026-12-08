@@ -4894,9 +4894,22 @@ struct ATHLTHPlanCopyDay: Identifiable, Hashable {
     var id: Int { weekIndex * 7 + weekday }
 }
 
+/// Account-scoped scratch invitation settings. Keep the ID stable on retry.
+struct ATHLTHInlineWorkoutFriendPlan: Codable, Hashable {
+    var id = UUID()
+    var isVisible = false
+    var friendIDs: Set<UUID> = []
+    var physicalMeetup = true
+    var meetingPoint: PlannedWorkoutMeetingPoint? = nil
+
+    var partnerID: UUID? {
+        friendIDs.count == 1 ? friendIDs.first : nil
+    }
+}
+
 private enum ATHLTHWorkoutExtraDestination: String, Identifiable {
     case gear
-    case planWithFriend
+    case friendMeetingPoint
     case spotify
     case heartRateAndPace
     case basicExercise
@@ -5033,6 +5046,7 @@ struct WorkoutTemplateBuilderView: View {
     @SceneStorage("athlth.workoutStudio.inspectorWidth") private var studioInspectorFraction = 0.34
     @State private var showingStudioStepSongPicker = false
     @State private var selectedWorkoutExtra: ATHLTHWorkoutExtraDestination?
+    @State private var inlineFriendPlan = ATHLTHInlineWorkoutFriendPlan()
     @AppStorage("athlth.watch.preferredQuickRunCompetition")
     private var quickRunWatchCompetitionStart = false
     @State private var selectedBasicTargetBlockIDs: Set<UUID>?
@@ -5120,6 +5134,7 @@ struct WorkoutTemplateBuilderView: View {
     private let onAddStandalone: ((PlannedSession) -> Bool)?
     private let onSaveSharedRevision: ((PlannedSession) async -> String?)?
     private let onFinalizeSharedWorkout: ((PlannedSession) async -> String?)?
+    private let onInvitePlannedFriend: ((PlannedSession, ATHLTHInlineWorkoutFriendPlan) async -> String?)?
     /// The imported-session planner keeps its compact grouped Basic view in
     /// SessionEditorView. Switching modes returns the complete unsaved recipe.
     private let onSwitchToBasic: ((PlannedSession) -> Void)?
@@ -5191,7 +5206,8 @@ struct WorkoutTemplateBuilderView: View {
         quickStartFooter: ((Bool, Bool, @escaping () -> PlannedSession?) -> AnyView)? = nil,
         quickStartCompleted: Binding<Bool>? = nil,
         quickStartBusy: Bool = false,
-        onQuickStartOptions: (() -> Void)? = nil
+        onQuickStartOptions: (() -> Void)? = nil,
+        onInvitePlannedFriend: ((PlannedSession, ATHLTHInlineWorkoutFriendPlan) async -> String?)? = nil
     ) {
         let startBlank = ATHLTHWorkoutDraftRecoveryPolicy.beginsNewStandaloneScratch(
             initialTitle: initialTitle,
@@ -5302,6 +5318,7 @@ struct WorkoutTemplateBuilderView: View {
         self.onAddStandalone = onAddStandalone
         self.onSaveSharedRevision = onSaveSharedRevision
         self.onFinalizeSharedWorkout = onFinalizeSharedWorkout
+        self.onInvitePlannedFriend = onInvitePlannedFriend
         self.onSwitchToBasic = onSwitchToBasic
         self.onValidateSave = onValidateSave
         self.saveButtonTitle = saveButtonTitle
@@ -5371,6 +5388,7 @@ struct WorkoutTemplateBuilderView: View {
         // Persist Basic-generated block positions, not ephemeral editor UUIDs.
         let basicOwnedBlockIndices: [Int]?
         let pendingIntervalFormat: ATHLTHPendingIntervalFormatDraft?
+        let inlineFriendPlan: ATHLTHInlineWorkoutFriendPlan?
     }
 
     static func checkpointKey(userID: UUID, context: String) -> String {
@@ -5436,6 +5454,9 @@ struct WorkoutTemplateBuilderView: View {
         )
         guard explicitlyResumedScratch || matchingSource else { return }
         title = stored.title
+        if onInvitePlannedFriend != nil, let plan = stored.inlineFriendPlan {
+            inlineFriendPlan = plan
+        }
         blocks = ATHLTHCircuitRoundRestPolicy.normalized(
             ATHLTHWorkoutSetExpansion.collapsingLegacySets(
                 in: stored.blocks
@@ -5573,6 +5594,7 @@ struct WorkoutTemplateBuilderView: View {
         case "routeBuilder": showingStudioRouteBuilder = true
         case "copyPicker": showingCopyPicker = true
         case "workoutReview": showingWorkoutReview = true
+        case "extra:planWithFriend": openInlineFriendPlan()
         case ATHLTHPendingIntervalFormatDraft.presentationKey:
             newIntervalFormat = pendingIntervalFormat
         default:
@@ -5597,7 +5619,7 @@ struct WorkoutTemplateBuilderView: View {
                ) {
                 // A legacy unscoped exercise checkpoint must not edit an
                 // arbitrary first block after restoration.
-                if extra != .basicExercise { selectedWorkoutExtra = extra }
+                if extra != .basicExercise && (extra != .friendMeetingPoint || inlineFriendPlan.physicalMeetup && inlineFriendPlan.partnerID != nil && onInvitePlannedFriend != nil) { selectedWorkoutExtra = extra }
             } else if key.hasPrefix("step:"),
                       let index = Int(key.dropFirst("step:".count)),
                       blocks.indices.contains(index) {
@@ -5694,7 +5716,8 @@ struct WorkoutTemplateBuilderView: View {
                 ? blocks.indices.filter {
                     studioBasicOwnedBlockIDs.contains(blocks[$0].editorDragID)
                   } : nil,
-            pendingIntervalFormat: pendingIntervalFormat
+            pendingIntervalFormat: pendingIntervalFormat,
+            inlineFriendPlan: onInvitePlannedFriend != nil && inlineFriendPlan.isVisible ? inlineFriendPlan : nil
         )
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         UserDefaults.standard.set(data, forKey: draftStorageKey)
@@ -6067,10 +6090,7 @@ struct WorkoutTemplateBuilderView: View {
     private func workoutExtrasMenu(compact: Bool) -> some View {
         ATHLTHWorkoutExtrasMenu(
             onGear: { selectedWorkoutExtra = .gear },
-            onPlanWithFriend: {
-                persistWorkoutDraft()
-                selectedWorkoutExtra = .planWithFriend
-            },
+            onPlanWithFriend: openInlineFriendPlan,
             onSpotify: { selectedWorkoutExtra = .spotify },
             onHeartRateAndPace: {
                 selectedBasicTargetBlockIDs = nil
@@ -6094,10 +6114,7 @@ struct WorkoutTemplateBuilderView: View {
             showsGear: studioAdvanced || !isPlannedWorkout || !basicHasStandaloneGear,
             showsExpandedLabel: !compact && !compactPlanWorkoutSettings && isPlannedWorkout &&
                 !studioAdvanced,
-            showsPlanWithFriend: isPlannedWorkout && !studioAdvanced
-                ? (onSaveSharedRevision == nil && onFinalizeSharedWorkout == nil)
-                : (!compactPlanWorkoutSettings ||
-                    (onSaveSharedRevision == nil && onFinalizeSharedWorkout == nil)),
+            showsPlanWithFriend: onInvitePlannedFriend != nil,
             showsGhostRace: isPlannedWorkout && !studioAdvanced
                 ? initialActivity == .running
                 : (!compactPlanWorkoutSettings || initialActivity == .running),
@@ -6152,15 +6169,12 @@ struct WorkoutTemplateBuilderView: View {
                     detail: tr("Shoes and devices", "Sko og enheter")
                 ) { selectedWorkoutExtra = .gear }
 
-                if onSaveSharedRevision == nil && onFinalizeSharedWorkout == nil {
+                if onInvitePlannedFriend != nil {
                     workoutSettingButton(
                         tr("Plan with a friend", "Planlegg med en venn"),
                         icon: "person.2",
-                        detail: tr("Build together", "Bygg økten sammen")
-                    ) {
-                        persistWorkoutDraft()
-                        selectedWorkoutExtra = .planWithFriend
-                    }
+                        detail: tr("Invite to this workout", "Inviter til denne økten")
+                    ) { openInlineFriendPlan() }
                 }
 
                 if initialActivity == .running {
@@ -6303,7 +6317,7 @@ struct WorkoutTemplateBuilderView: View {
             editorWithDraftLifecycle
         }
         .environment(\.athlthAdvancedWorkoutColors, usesAdvancedColors)
-        .interactiveDismissDisabled((onSaveSharedRevision != nil || onFinalizeSharedWorkout != nil) && collaborationInviteSending)
+        .interactiveDismissDisabled(collaborationInviteSending)
         .sheet(isPresented: $showingWorkoutReview) {
             ATHLTHWorkoutReviewSheet(
                 title: workoutSnapshot().title,
@@ -7220,11 +7234,9 @@ struct WorkoutTemplateBuilderView: View {
                         selectedWorkoutExtra = .ghostRace
                     }
                 }
-                if onSaveSharedRevision == nil && onFinalizeSharedWorkout == nil {
-                    workbenchAction(tr("Train together", "Tren sammen"), symbol: "person.2") {
-                        persistWorkoutDraft()
-                        selectedWorkoutExtra = .planWithFriend
-                    }
+                if onInvitePlannedFriend != nil {
+                    workbenchAction(tr("Plan with a friend", "Planlegg med en venn"), symbol: "person.2", action: openInlineFriendPlan)
+                    inlineFriendPlanSection
                 }
                 workoutExtrasMenu
             }
@@ -7339,6 +7351,7 @@ struct WorkoutTemplateBuilderView: View {
                     if isPlannedWorkout {
                         if studioAdvanced {
                             studioPlanWorkspace
+                            inlineFriendPlanSection
                         } else {
                             AnyView(simplePlannedWorkoutComposer)
                         }
@@ -7357,6 +7370,7 @@ struct WorkoutTemplateBuilderView: View {
                         workoutOverview
                         durationSettings
                         timeline
+                        inlineFriendPlanSection
                     }
                     if !usesDirectTrainTogetherSetup && onSaveSharedRevision == nil &&
                         onFinalizeSharedWorkout == nil && session.signedIn {
@@ -7428,6 +7442,7 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
             .onChange(of: session.profile.userID) { _, _ in
+                inlineFriendPlan = .init()
                 showingWorkoutReviewCoach = false
                 showingWorkbenchCoach = false
                 workbenchCoachOwner = nil
@@ -7436,13 +7451,14 @@ struct WorkoutTemplateBuilderView: View {
             }
             .onChange(of: session.signedIn) { _, signedIn in
                 if !signedIn {
+                    inlineFriendPlan = .init()
                     showingWorkbenchCoach = false
                     workbenchCoachOwner = nil
                     workbenchCoachDrafts = []
                     workbenchCoachPrompt = ""
                 }
             }
-            .disabled(quickStartBusy)
+            .disabled(quickStartBusy || collaborationInviteSending)
             // Mode choice belongs to the shared workout editor rather than
             // either Basic or Advanced content. Keep it pinned while scrolling
             // so the user can switch modes at any point without leaving
@@ -7714,15 +7730,17 @@ struct WorkoutTemplateBuilderView: View {
                             }
                         }
                     }
-                case .planWithFriend:
-                    NavigationStack {
-                        TrainTogetherPostCreateView(
-                            // The athlete is already editing this workout.
-                            // Forward its full draft even before a timeline block
-                            // has been added; never restart the source picker.
-                            initialWorkout: workoutSnapshot()
-                        )
-                    }
+                case .friendMeetingPoint:
+                    ATHLTHCompetitionMeetingPointPicker(
+                        settings: .constant(.init()),
+                        initialSharedPoint: inlineFriendPlan.meetingPoint,
+                        onSaveSharedPoint: { point in
+                            inlineFriendPlan.meetingPoint = inlineFriendPlan.physicalMeetup ? point : nil
+                            persistWorkoutDraft()
+                            return nil
+                        },
+                        confirmsNearbySelection: true
+                    )
                 case .spotify:
                     ATHLTHWorkoutSpotifyOptionsSheet(
                         playlist: $selectedSpotifyPlaylist,
@@ -8611,6 +8629,7 @@ struct WorkoutTemplateBuilderView: View {
                     .accessibilityIdentifier("athlth-basic-free-strength-45min")
                 }
             }
+            inlineFriendPlanSection
             // Keep the existing availability and gear behavior. Only the
             // direct friend flow moves the route action into the action grid.
             if basicHasStandaloneGear {
@@ -8631,6 +8650,77 @@ struct WorkoutTemplateBuilderView: View {
             if basicRouteEligible && !basicShowsGearInsteadOfRoute && !usesDirectTrainTogetherSetup {
                 basicRouteAction(inline: false)
             }
+        }
+    }
+
+    private func openInlineFriendPlan() {
+        guard onInvitePlannedFriend != nil, session.signedIn else { return }
+        inlineFriendPlan.isVisible = true
+        persistWorkoutDraft()
+    }
+
+    @ViewBuilder
+    private var inlineFriendPlanSection: some View {
+        if inlineFriendPlan.isVisible, onInvitePlannedFriend != nil, session.signedIn {
+            ATHLTHPlanSurface {
+                VStack(alignment: .leading, spacing: 12) {
+                    WorkoutFriendPicker(
+                        selectedFriendIDs: Binding(
+                            get: { inlineFriendPlan.friendIDs },
+                            set: { ids in
+                                if ids != inlineFriendPlan.friendIDs {
+                                    inlineFriendPlan.id = UUID()
+                                }
+                                inlineFriendPlan.friendIDs = ids
+                                if ids.isEmpty { inlineFriendPlan.meetingPoint = nil }
+                                persistWorkoutDraft()
+                            }
+                        ),
+                        maximumPartners: 1,
+                        invitationTitle: tr("Train with a friend", "Tren med en venn"),
+                        mutualOnly: true,
+                        initiallyExpanded: true
+                    )
+                    if inlineFriendPlan.partnerID != nil {
+                        Divider()
+                        WorkoutSocialModePicker(mode: Binding(
+                            get: { inlineFriendPlan.physicalMeetup ? .physical : .remote },
+                            set: { mode in
+                                inlineFriendPlan.physicalMeetup = mode == .physical
+                                if !inlineFriendPlan.physicalMeetup { inlineFriendPlan.meetingPoint = nil }
+                                persistWorkoutDraft()
+                            }
+                        ))
+                        if inlineFriendPlan.physicalMeetup {
+                            Button {
+                                selectedWorkoutExtra = .friendMeetingPoint
+                            } label: {
+                                HStack {
+                                    Image(systemName: "mappin.and.ellipse")
+                                    Text(inlineFriendPlan.meetingPoint?.name ?? tr("Choose training place", "Velg treningssted"))
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(studioInk)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("athlth-inline-friend-meeting-place")
+                            if inlineFriendPlan.meetingPoint != nil {
+                                Button(tr("Remove place", "Fjern sted")) {
+                                    inlineFriendPlan.meetingPoint = nil
+                                    persistWorkoutDraft()
+                                }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(studioAccent)
+                            }
+                        }
+                    }
+                }
+            }
+            .accessibilityIdentifier("athlth-inline-workout-friend-plan")
         }
     }
 
@@ -11484,8 +11574,8 @@ struct WorkoutTemplateBuilderView: View {
         persistWorkoutDraft()
     }
 
-    private func libraryBoundSnapshot() -> PlannedSession? {
-        var workout = workoutSnapshot()
+    private func libraryBoundSnapshot(id: UUID? = nil) -> PlannedSession? {
+        var workout = workoutSnapshot(id: id)
         let report = ATHLTHWorkoutExerciseBinding.bind(
             &workout, library: exerciseLibrary.allExercises
         )
@@ -11685,9 +11775,11 @@ struct WorkoutTemplateBuilderView: View {
                 Button {
                     saveWorkout()
                 } label: {
-                    Label(saveButtonTitle ?? (isPlannedWorkout
-                        ? tr("Save and continue", "Lagre og gå videre")
-                        : tr("Save workout", "Lagre treningsøkt")),
+                    Label(inlineFriendPlan.partnerID != nil && onInvitePlannedFriend != nil
+                        ? tr("Invite and open lobby", "Inviter og åpne lobby")
+                        : (saveButtonTitle ?? (isPlannedWorkout
+                            ? tr("Save and continue", "Lagre og gå videre")
+                            : tr("Save workout", "Lagre treningsøkt"))),
                           systemImage: "checkmark.circle.fill")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(ATHLTHTheme.primaryText)
@@ -12098,7 +12190,7 @@ struct WorkoutTemplateBuilderView: View {
         return resolvedWorkoutKind
     }
 
-    private func workoutSnapshot() -> PlannedSession {
+    private func workoutSnapshot(id: UUID? = nil) -> PlannedSession {
         let requestedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let suggestedBasicTitle: String = {
             guard isPlannedWorkout && !studioAdvanced,
@@ -12141,7 +12233,7 @@ struct WorkoutTemplateBuilderView: View {
         }
 
         var workout = PlannedSession(
-            id: collaborationWorkoutID ?? UUID(),
+            id: id ?? collaborationWorkoutID ?? UUID(),
             title: cleanTitle,
             kind: basicFreeRunningKind,
             scheduledStart: nil,
@@ -12201,9 +12293,30 @@ struct WorkoutTemplateBuilderView: View {
 
     private func saveWorkout() {
         actionNotice = nil
-        guard canSave, let workout = libraryBoundSnapshot() else { return }
+        let invitation = onInvitePlannedFriend != nil && inlineFriendPlan.partnerID != nil
+            ? inlineFriendPlan : nil
+        guard canSave, let workout = libraryBoundSnapshot(id: invitation?.id) else { return }
         if let issue = onValidateSave?(workout) {
             actionNotice = issue
+            return
+        }
+        if let invitation, let invite = onInvitePlannedFriend {
+            guard !collaborationInviteSending else { return }
+            collaborationInviteSending = true
+            persistWorkoutDraft()
+            Task { @MainActor in
+                let error = await invite(workout, invitation)
+                collaborationInviteSending = false
+                if let error {
+                    actionNotice = error
+                    return
+                }
+                draftFinished = true
+                pendingDraftCheckpoint?.cancel()
+                pendingDraftCheckpoint = nil
+                UserDefaults.standard.removeObject(forKey: draftStorageKey)
+                closeWorkoutEditor()
+            }
             return
         }
         if let finalize = onFinalizeSharedWorkout ?? onSaveSharedRevision {

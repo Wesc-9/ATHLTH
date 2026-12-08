@@ -16,13 +16,24 @@ struct WorkoutFriendPicker: View {
 
     var maximumPartners = 5
     var invitationTitle: String? = nil
+    var mutualOnly = false
+
+    init(selectedFriendIDs: Binding<Set<UUID>>, maximumPartners: Int = 5,
+         invitationTitle: String? = nil, mutualOnly: Bool = false,
+         initiallyExpanded: Bool = false) {
+        _selectedFriendIDs = selectedFriendIDs
+        self.maximumPartners = maximumPartners
+        self.invitationTitle = invitationTitle
+        self.mutualOnly = mutualOnly
+        _isExpanded = State(initialValue: initiallyExpanded)
+    }
 
     private var highlightedPartners: [SocialProfileCard] {
         let chosen = social.resolvedQuickTrainPartners(selectedFriendIDs)
         let others = social.trainingPartners.filter {
             !selectedFriendIDs.contains($0.userID)
         }
-        return chosen + Array(others.prefix(max(0, maximumPartners - chosen.count)))
+        return chosen + Array(others.prefix(max(0, (mutualOnly ? 5 : maximumPartners) - chosen.count)))
     }
 
     private var searchablePartners: [SocialProfileCard] {
@@ -34,7 +45,8 @@ struct WorkoutFriendPicker: View {
             : selected + social.trainingPartners
         var seen = Set<UUID>()
         return pool.filter { profile in
-            guard seen.insert(profile.userID).inserted else { return false }
+            guard (!mutualOnly || social.isMutualFollow(profile.userID)),
+                  seen.insert(profile.userID).inserted else { return false }
             return query.count < 2 ||
                 profile.resolvedName.localizedStandardContains(query) ||
                 (profile.username ?? "").localizedStandardContains(query)
@@ -147,6 +159,7 @@ struct WorkoutFriendPicker: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(
+                                !(mutualOnly && maximumPartners == 1) &&
                                 selectedFriendIDs.count >= maximumPartners &&
                                 !selectedFriendIDs.contains(friend.userID)
                             )
@@ -265,6 +278,7 @@ struct WorkoutFriendPicker: View {
                             .buttonStyle(.plain)
                             .foregroundStyle(ATHLTHPlanDesign.ink)
                             .disabled(
+                                !(mutualOnly && maximumPartners == 1) &&
                                 selectedFriendIDs.count >= maximumPartners &&
                                 !selectedFriendIDs.contains(friend.userID)
                             )
@@ -274,7 +288,10 @@ struct WorkoutFriendPicker: View {
                             english: "Athletes", norwegian: "Personer"
                         ))
                     } footer: {
-                        Text(ATHLTHLocalization.choose(
+                        Text(mutualOnly ? ATHLTHLocalization.choose(
+                            english: "Choose a mutual training partner.",
+                            norwegian: "Velg en gjensidig treningspartner."
+                        ) : ATHLTHLocalization.choose(
                             english: "Choose up to \(maximumPartners) athletes. New contacts receive a message request.",
                             norwegian: "Velg opptil \(maximumPartners) personer. Nye kontakter får en meldingsforespørsel."
                         ))
@@ -291,7 +308,7 @@ struct WorkoutFriendPicker: View {
                 .task(id: searchText) {
                     let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
                         .trimmingCharacters(in: CharacterSet(charactersIn: "@"))
-                    guard query.count >= 2 else {
+                    guard !mutualOnly, query.count >= 2 else {
                         remotePartners = []
                         return
                     }
@@ -349,9 +366,12 @@ struct WorkoutFriendPicker: View {
     }
 
     private func toggle(_ friend: SocialProfileCard) {
-        guard friend.userID != social.currentUserID else { return }
+        guard friend.userID != social.currentUserID,
+              !mutualOnly || social.isMutualFollow(friend.userID) else { return }
         if selectedFriendIDs.contains(friend.userID) {
             selectedFriendIDs.remove(friend.userID)
+        } else if mutualOnly && maximumPartners == 1 {
+            selectedFriendIDs = [friend.userID]
         } else if selectedFriendIDs.count < maximumPartners {
             social.rememberQuickTrainPartner(friend)
             selectedFriendIDs.insert(friend.userID)

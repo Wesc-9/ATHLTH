@@ -5300,12 +5300,15 @@ struct SessionEditorView: View {
     /// this owner can approve the revision. The original editor stays open.
     @MainActor
     private func invitePartnerToBuild(
-        _ draft: PlannedSession
+        _ draft: PlannedSession,
+        inlinePlan: ATHLTHInlineWorkoutFriendPlan? = nil
     ) async -> String? {
+        let invitePhysical = inlinePlan?.physicalMeetup ?? physicalMeetup
+        let inviteCollaborative = inlinePlan == nil && allowInviteeExercises
         guard isStandalone, onPreparedWorkout == nil,
               selectedScratchWorkoutType != nil,
               !collaborationInvitationSent,
-              let partnerID = selectedPartnerID,
+              let partnerID = inlinePlan?.partnerID ?? selectedPartnerID,
               social.trainingPartners.contains(where: {
                   $0.userID == partnerID
               }) else {
@@ -5320,12 +5323,12 @@ struct SessionEditorView: View {
         // agreed. A date in the past would make the message instantly look
         // cancelled to the recipient.
         workout.scheduledStart = scheduledTime > Date() ? scheduledTime : nil
-        workout.trainTogetherMode = physicalMeetup ? .physical : .sameWorkout
+        workout.trainTogetherMode = invitePhysical ? .physical : .sameWorkout
         workout.invitedPartnerID = partnerID
-        workout.allowInviteeExercises = allowInviteeExercises
+        workout.allowInviteeExercises = inviteCollaborative
         workout.trainTogetherAllowsSolo = nil
-        workout.trainTogetherIndoor = directPartnerID != nil ? directSetupIndoor : nil
-        workout.meetingPoint = physicalMeetup ? meetingPoint : nil
+        workout.trainTogetherIndoor = directPartnerID != nil ? directSetupIndoor : draft.trainTogetherIndoor
+        workout.meetingPoint = invitePhysical ? (inlinePlan != nil ? inlinePlan?.meetingPoint : meetingPoint) : nil
         workout.reminderMinutesBefore = reminderMinutesBefore > 0 ? reminderMinutesBefore : nil
         guard let bound = libraryBoundWorkout(workout) else {
             return ATHLTHLocalization.choose(
@@ -5350,8 +5353,8 @@ struct SessionEditorView: View {
             try await liveDraft.create(
                 workout: bound,
                 partnerID: partnerID,
-                isCollaborative: allowInviteeExercises,
-                isPhysical: physicalMeetup,
+                isCollaborative: inviteCollaborative,
+                isPhysical: invitePhysical,
                 paceMode: "none",
                 paceSeconds: nil
             )
@@ -5412,8 +5415,11 @@ struct SessionEditorView: View {
     /// The final save is asynchronous: keep the builder open if publishing
     /// fails, and hand off the exact persisted workout only on success.
     @MainActor
-    private func finalizeSharedWorkoutAndQueueLobby(_ workout: PlannedSession) async -> String? {
-        guard scheduledTime > Date() else {
+    private func finalizeSharedWorkoutAndQueueLobby(
+        _ workout: PlannedSession,
+        inlinePlan: ATHLTHInlineWorkoutFriendPlan? = nil
+    ) async -> String? {
+        guard inlinePlan != nil || scheduledTime > Date() else {
             return ATHLTHLocalization.choose(
                 english: "Choose a future workout date before inviting.",
                 norwegian: "Velg en fremtidig dato før du sender invitasjonen."
@@ -5431,7 +5437,7 @@ struct SessionEditorView: View {
                 norwegian: "Denne invitasjonen er allerede sendt."
             )
         }
-        if let error = await invitePartnerToBuild(workout) { return error }
+        if let error = await invitePartnerToBuild(workout, inlinePlan: inlinePlan) { return error }
         guard let saved = collaborationInviteBaseline, saved.id == workout.id else {
             return ATHLTHLocalization.choose(
                 english: "Could not locate the saved shared workout.",
@@ -6653,7 +6659,13 @@ struct SessionEditorView: View {
                         onPreparedWorkout == nil && selectedScratchWorkoutType != nil
                         ? { workout in await finalizeSharedWorkoutAndQueueLobby(workout) } : nil,
                     initialRunEnvironment: directPartnerID != nil
-                        ? (directSetupIndoor ? .indoor : .outdoor) : nil
+                        ? (directSetupIndoor ? .indoor : .outdoor) : nil,
+                    onInvitePlannedFriend: isStandalone && selectedPartnerID == nil &&
+                        onPreparedWorkout == nil && selectedScratchWorkoutType != nil &&
+                        !saveToActivePlan && !showingImportedAdvancedWorkout
+                        ? { workout, plan in
+                            await finalizeSharedWorkoutAndQueueLobby(workout, inlinePlan: plan)
+                        } : nil
                 )
                 .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
                 .interactiveDismissDisabled(

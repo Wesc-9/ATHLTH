@@ -11,20 +11,15 @@ import re
 builder = Path("ATHLTH/Planning/WorkoutTemplateCatalog.swift").read_text()
 composer = Path("ATHLTH/Social/TrainTogetherMarketplaceViews.swift").read_text()
 
-start = builder.find("case .planWithFriend:")
-end = builder.find("case .spotify:", start)
-assert start >= 0 and end > start, "Missing Train Together settings action"
-action = builder[start:end]
-assert re.search(
-    r"TrainTogetherPostCreateView\s*\(\s*"
-    r"(?:\/\/[^\n]*\n\s*)*"
-    r"initialWorkout:\s*workoutSnapshot\(\)",
-    action,
-), "Planner must pass the current workout regardless of empty blocks"
-assert not re.search(
-    r"initialWorkout:\s*blocks\.isEmpty\s*\?\s*nil",
-    action,
-), "Planner must never reopen workout selection for an existing draft"
+# The workout editor now reveals its existing friend strip in place.
+assert "onPlanWithFriend: openInlineFriendPlan" in builder
+assert "TrainTogetherPostCreateView(" not in builder, "Do not navigate to Train Together from the editor"
+assert "inlineFriendPlanSection" in builder and "WorkoutFriendPicker(" in builder
+assert "WorkoutSocialModePicker(mode:" in builder
+assert "ATHLTHCompetitionMeetingPointPicker(" in builder
+assert "libraryBoundSnapshot(id: invitation?.id)" in builder
+assert "await invite(workout, invitation)" in builder
+assert "inlineFriendPlan: onInvitePlannedFriend != nil" in builder
 # Basic can legitimately create an open Free Run block when the visible
 # timeline is empty. The snapshot must still preserve all authored blocks
 # and must not mutate the original timeline just for the invitation.
@@ -58,7 +53,7 @@ assert "preparedWorkoutSummary(preparedWorkout)" in view, (
 assert "guard var workout = preparedWorkout else { return }" in view, (
     "Publishing must use the full original workout payload"
 )
-print("PASS: Train Together from workout Settings reuses the live draft.")
+print("PASS: inline friend selection sends the final, library-bound workout snapshot.")
 
 
 # Direct Train Together collects logistics before the shared workout editor.
@@ -87,3 +82,14 @@ assert "guard directPartnerID == nil || hasSelectedWorkoutSource else { return }
     "Do not prepare the full workout editor before direct invitation source selection"
 )
 print("PASS: Direct Train Together logistics, recipient, pace and deferred preparation.")
+
+# Inline standalone invitations reuse the existing publishing and room handoff.
+assert "await finalizeSharedWorkoutAndQueueLobby(workout, inlinePlan: plan)" in direct_editor
+assert "invitePartnerToBuild(workout, inlinePlan: inlinePlan)" in direct_editor
+assert "let inviteCollaborative = inlinePlan == nil && allowInviteeExercises" in direct_editor
+assert "workout.meetingPoint = invitePhysical ?" in direct_editor
+assert "queuedSharedLobbyWorkout = saved" in direct_editor
+picker = Path("ATHLTH/Social/SocialWorkoutViews.swift").read_text()
+assert "initiallyExpanded: Bool = false" in picker
+assert "mutualOnly && maximumPartners == 1" in picker
+print("PASS: inline friend invitation reuses shared room and mutual friend picker.")
