@@ -5527,6 +5527,31 @@ struct SessionEditorView: View {
     // thread stack during UISheetPresentationController presentation.
     // AnyView only at stable section boundaries caps generic type depth.
     var body: some View {
+        if ATHLTHDeviceRole.isIPad && directPartnerID != nil && isStandalone && existingWorkout == nil {
+            AnyView(sessionEditorNavigation.presentationSizing(
+                DirectTrainTogetherPresentationSizing(
+                    width: max(320, UIScreen.main.bounds.width - 48),
+                    height: max(320, UIScreen.main.bounds.height - 64)
+                )
+            ))
+        } else {
+            AnyView(sessionEditorNavigation)
+        }
+    }
+
+    private struct DirectTrainTogetherPresentationSizing: PresentationSizing {
+        let width: CGFloat
+        let height: CGFloat
+
+        func proposedSize(
+            for root: PresentationSizingRoot,
+            context: PresentationSizingContext
+        ) -> ProposedViewSize {
+            ProposedViewSize(width: width, height: height)
+        }
+    }
+
+    private var sessionEditorNavigation: some View {
         NavigationStack {
             if let workout = presentedSharedLobbyWorkout {
                 AnyView(
@@ -5816,158 +5841,13 @@ struct SessionEditorView: View {
         let onContinue: () -> Void
 
         var body: some View {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("Avtal hvordan dere vil trene før dere setter sammen økten.")
-                        .font(.subheadline)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    ATHLTHPlanSurface {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Øktdetaljer").font(.headline)
-                            TextField("Navn på treningsøkten", text: $directSetupName)
-                                .textFieldStyle(.plain)
-                                .font(.body)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 12)
-                                .frame(minHeight: 44)
-                                .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .strokeBorder(ATHLTHPlanDesign.accent.opacity(0.18), lineWidth: 0.8)
-                                        .allowsHitTesting(false)
-                                }
-                            // The picker range changes only at minute boundaries, not on
-                            // every unrelated store notification or keystroke.
-                            TimelineView(.everyMinute) { context in
-                                DatePicker("Dato og klokkeslett", selection: $scheduledTime,
-                                           in: context.date..., displayedComponents: [.date, .hourAndMinute])
-                            }
-                            Text("Dere godkjenner økten før trening. Vennen kan foreslå et annet tidspunkt.")
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        }
-                    }
-                    participants
-                    ATHLTHPlanSurface {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Oppsett av økten").font(.headline)
-                            choiceRow("Send ferdig økt", subtitle: "Du setter opp. Vennen godkjenner.",
-                                      icon: "doc.text", selected: !allowInviteeExercises) {
-                                allowInviteeExercises = false
-                            }
-                            choiceRow("Lag en sammen", subtitle: "Begge kan legge til og endre øvelser.",
-                                      icon: "person.2", selected: allowInviteeExercises) {
-                                allowInviteeExercises = true
-                            }
-                        }
-                    }
-                    ATHLTHPlanSurface {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Gjennomføring").font(.headline)
-                            choiceRow("Fysisk sammen", subtitle: "Dere møtes på samme sted.",
-                                      icon: "person.2.fill", selected: physicalMeetup) {
-                                physicalMeetup = true
-                            }
-                            choiceRow("Hver for dere", subtitle: "Samme økt, hvert deres sted.",
-                                      icon: "network", selected: !physicalMeetup) {
-                                physicalMeetup = false
-                            }
-                            Divider().padding(.vertical, 2)
-                            Text("Treningsmiljø")
-                                .font(.subheadline.weight(.semibold))
-                            if dynamicTypeSize.isAccessibilitySize {
-                                VStack(spacing: 8) { environmentChoices }
-                            } else {
-                                HStack(spacing: 8) { environmentChoices }
-                            }
-                            if physicalMeetup {
-                                Divider()
-                                HStack(alignment: .center, spacing: 8) {
-                                    Text(ATHLTHLocalization.choose(english: "Training place", norwegian: "Treningssted"))
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                                    Spacer(minLength: 4)
-                                    if meetingPoint != nil {
-                                        Button(ATHLTHLocalization.choose(english: "Remove place", norwegian: "Fjern sted")) {
-                                            meetingPoint = nil
-                                        }
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                        .frame(minHeight: 44)
-                                        .buttonStyle(.plain)
-                                        .accessibilityIdentifier("athlth-direct-remove-training-place")
-                                    }
-                                }
-                                Button(action: onChooseMeetingPoint) {
-                                    HStack(spacing: 10) {
-                                        Image(systemName: "mappin.and.ellipse")
-                                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(meetingPoint?.name ?? ATHLTHLocalization.choose(
-                                                english: "Address, gym, sports venue or hotel",
-                                                norwegian: "Adresse, treningssenter, idrettsanlegg eller hotell"
-                                            ))
-                                            .font(.caption)
-                                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                            if let meetingPoint, meetingPoint.address != meetingPoint.name {
-                                                Text(meetingPoint.address)
-                                                    .font(.caption)
-                                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                            }
-                                        }
-                                        Spacer(minLength: 4)
-                                        Image(systemName: "chevron.right")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                    }
-                                    .frame(minHeight: 44)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("athlth-direct-training-place")
-                                if meetingPoint != nil {
-                                    TextField("Oppmøtebeskrivelse (valgfritt)", text: meetingInstructions, axis: .vertical)
-                                        .font(.subheadline)
-                                        .lineLimit(1...3)
-                                        .padding(10)
-                                        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55),
-                                                    in: RoundedRectangle(cornerRadius: 12))
-                                }
-                            }
-                        }
-                    }
-                    HStack(spacing: 6) {
-                        Label("Påminn meg", systemImage: "bell")
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        Spacer()
-                        Picker("Påminn meg", selection: $reminderMinutesBefore) {
-                            Text("Av").tag(0)
-                            Text("15 min før").tag(15)
-                            Text("30 min før").tag(30)
-                            Text("1 time før").tag(60)
-                            Text("2 timer før").tag(120)
-                        }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                        .font(.caption)
-                        .frame(minHeight: 44)
-                    }
-                    .padding(.horizontal, 4)
+            GeometryReader { geometry in
+                if ATHLTHDeviceRole.isIPad && geometry.size.width >= 820 &&
+                    !dynamicTypeSize.isAccessibilitySize {
+                    wideSetup
+                } else {
+                    compactSetup
                 }
-                .padding(18)
-                .frame(maxWidth: 650)
-                .frame(maxWidth: .infinity)
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                TimelineView(.everyMinute) { _ in
-                    directTrainTogetherContinueButton
-                }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: 650)
-                    .frame(maxWidth: .infinity)
-                    .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea(edges: .bottom))
             }
             .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
             .tint(ATHLTHPlanDesign.accentInk)
@@ -5982,6 +5862,212 @@ struct SessionEditorView: View {
                 }
             }
         }
+
+        @ViewBuilder
+        private var setupCards: some View {
+            Text("Avtal hvordan dere vil trene før dere setter sammen økten.")
+                .font(.subheadline)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            ATHLTHPlanSurface {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Øktdetaljer").font(.headline)
+                    TextField("Navn på treningsøkten", text: $directSetupName)
+                        .textFieldStyle(.plain)
+                        .font(.body)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 12)
+                        .frame(minHeight: 44)
+                        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(ATHLTHPlanDesign.accent.opacity(0.18), lineWidth: 0.8)
+                                .allowsHitTesting(false)
+                        }
+                    // The picker range changes only at minute boundaries, not on
+                    // every unrelated store notification or keystroke.
+                    TimelineView(.everyMinute) { context in
+                        DatePicker("Dato og klokkeslett", selection: $scheduledTime,
+                                   in: context.date..., displayedComponents: [.date, .hourAndMinute])
+                    }
+                    Text("Dere godkjenner økten før trening. Vennen kan foreslå et annet tidspunkt.")
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+            }
+            participants
+            ATHLTHPlanSurface {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Oppsett av økten").font(.headline)
+                    choiceRow("Send ferdig økt", subtitle: "Du setter opp. Vennen godkjenner.",
+                              icon: "doc.text", selected: !allowInviteeExercises) {
+                        allowInviteeExercises = false
+                    }
+                    choiceRow("Lag en sammen", subtitle: "Begge kan legge til og endre øvelser.",
+                              icon: "person.2", selected: allowInviteeExercises) {
+                        allowInviteeExercises = true
+                    }
+                }
+            }
+        }
+
+        @ViewBuilder
+        private var executionCards: some View {
+            ATHLTHPlanSurface {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Gjennomføring").font(.headline)
+                    choiceRow("Fysisk sammen", subtitle: "Dere møtes på samme sted.",
+                              icon: "person.2.fill", selected: physicalMeetup) {
+                        physicalMeetup = true
+                    }
+                    choiceRow("Hver for dere", subtitle: "Samme økt, hvert deres sted.",
+                              icon: "network", selected: !physicalMeetup) {
+                        physicalMeetup = false
+                    }
+                    Divider().padding(.vertical, 2)
+                    Text("Treningsmiljø")
+                        .font(.subheadline.weight(.semibold))
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(spacing: 8) { environmentChoices }
+                    } else {
+                        HStack(spacing: 8) { environmentChoices }
+                    }
+                    if physicalMeetup {
+                        Divider()
+                        HStack(alignment: .center, spacing: 8) {
+                            Text(ATHLTHLocalization.choose(english: "Training place", norwegian: "Treningssted"))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                            Spacer(minLength: 4)
+                            if meetingPoint != nil {
+                                Button(ATHLTHLocalization.choose(english: "Remove place", norwegian: "Fjern sted")) {
+                                    meetingPoint = nil
+                                }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                .frame(minHeight: 44)
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("athlth-direct-remove-training-place")
+                            }
+                        }
+                        Button(action: onChooseMeetingPoint) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "mappin.and.ellipse")
+                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(meetingPoint?.name ?? ATHLTHLocalization.choose(
+                                        english: "Address, gym, sports venue or hotel",
+                                        norwegian: "Adresse, treningssenter, idrettsanlegg eller hotell"
+                                    ))
+                                    .font(.caption)
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                    if let meetingPoint, meetingPoint.address != meetingPoint.name {
+                                        Text(meetingPoint.address)
+                                            .font(.caption)
+                                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                    }
+                                }
+                                Spacer(minLength: 4)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("athlth-direct-training-place")
+                        if meetingPoint != nil {
+                            TextField("Oppmøtebeskrivelse (valgfritt)", text: meetingInstructions, axis: .vertical)
+                                .font(.subheadline)
+                                .lineLimit(1...3)
+                                .padding(10)
+                                .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55),
+                                            in: RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
+                }
+            }
+            HStack(spacing: 6) {
+                Label("Påminn meg", systemImage: "bell")
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                Spacer()
+                Picker("Påminn meg", selection: $reminderMinutesBefore) {
+                    Text("Av").tag(0)
+                    Text("15 min før").tag(15)
+                    Text("30 min før").tag(30)
+                    Text("1 time før").tag(60)
+                    Text("2 timer før").tag(120)
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .font(.caption)
+                .frame(minHeight: 44)
+            }
+            .padding(.horizontal, 4)
+        }
+
+        private var wideSetup: some View {
+            HStack(alignment: .top, spacing: 24) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        setupCards
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 18)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .accessibilityIdentifier("athlth-train-together-setup-left")
+
+                VStack(spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            executionCards
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, 18)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+
+                    continueFooter
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .accessibilityIdentifier("athlth-train-together-setup-right")
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            .accessibilityIdentifier("athlth-train-together-wide-setup")
+        }
+
+        private var compactSetup: some View {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    setupCards
+                    executionCards
+                }
+                .padding(18)
+                .frame(maxWidth: 650)
+                .frame(maxWidth: .infinity)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                continueFooter
+                    .padding(.horizontal, 18)
+                    .frame(maxWidth: 650)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+
+        private var continueFooter: some View {
+            TimelineView(.everyMinute) { _ in
+                directTrainTogetherContinueButton
+            }
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea(edges: .bottom))
+        }
+
 
         private var meetingInstructions: Binding<String> {
             Binding(get: { meetingPoint?.instructions ?? "" }, set: { value in
