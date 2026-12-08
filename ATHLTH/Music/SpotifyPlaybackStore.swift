@@ -903,6 +903,11 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
         }
     }
 
+    func finishWorkoutStepSongs(workoutID: UUID) {
+        guard stepSongWorkoutID == workoutID else { return }
+        endLinkedWorkoutPlaybackSession()
+    }
+
     func endLinkedWorkoutPlaybackSession() {
         if workoutRepeatStep != nil { appRemote?.playerAPI?.setRepeatMode(.off, callback: nil) }
         workoutRepeatStep = nil

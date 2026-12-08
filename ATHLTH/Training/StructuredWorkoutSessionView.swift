@@ -444,6 +444,7 @@ struct StructuredWorkoutSessionView: View {
                     ATHLTHCrossDeviceWorkoutStore.shared.endStructuredSession(
                         workoutID: workout.id
                     )
+                    spotify.finishWorkoutStepSongs(workoutID: workout.id)
                     dismiss()
                 }
                 Button(ATHLTHLocalization.choose(
@@ -1791,6 +1792,7 @@ struct StructuredWorkoutSessionView: View {
         ATHLTHCrossDeviceWorkoutStore.shared.endStructuredSession(
             workoutID: workout.id
         )
+        spotify.finishWorkoutStepSongs(workoutID: workout.id)
         savedCompletion = true
     }
 
