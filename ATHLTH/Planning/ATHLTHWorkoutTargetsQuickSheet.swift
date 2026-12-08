@@ -12,6 +12,7 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
     /// A selected exercise opens directly here; global target editing is unchanged.
     var exerciseTitle: String? = nil
     var routeLockedBlockIDs: Set<UUID> = []
+    var embedded = false
     @Environment(\.locale) private var locale
 
     private var isExerciseEditor: Bool { exerciseTitle != nil }
@@ -301,6 +302,24 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
         .accessibilityIdentifier("athlth-basic-shared-running-targets")
     }
 
+    private func inclineValue(recovery: Bool) -> Binding<Double> {
+        Binding(get: {
+            matchingBlocks(recovery: recovery).first(where: { ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) })?.treadmillInclinePercent ?? 0
+        }, set: { value in
+            for index in blocks.indices where isTarget(blocks[index], recovery: recovery) && ATHLTHRunningLibraryExerciseAdapter.isTreadmill(blocks[index]) {
+                blocks[index].isIndoor = true
+                blocks[index].treadmillInclinePercent = value
+            }
+        })
+    }
+
+    private var embeddedTargets: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !matchingBlocks(recovery: false).isEmpty { targetCard(recovery: false) }
+            if !matchingBlocks(recovery: true).isEmpty { targetCard(recovery: true) }
+        }
+    }
+
     private func targetCard(recovery: Bool) -> some View {
         let target = matchingBlocks(recovery: recovery)
         let pace = paceValue(recovery: recovery)
@@ -396,6 +415,16 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
                     }
                 }
             }
+            if target.contains(where: { ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) }) {
+                Divider()
+                Stepper(value: inclineValue(recovery: recovery), in: 0...20, step: 0.5) {
+                    HStack {
+                        Label(tr("Incline", "Stigning"), systemImage: "mountain.2")
+                        Spacer()
+                        Text(inclineValue(recovery: recovery).wrappedValue.formatted(.number.precision(.fractionLength(0...1))) + " %")
+                    }
+                }
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -462,6 +491,7 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
     }
 
     var body: some View {
+        if embedded { embeddedTargets } else {
         NavigationStack {
             Group {
                 if blocks.isEmpty {
@@ -498,6 +528,7 @@ struct ATHLTHWorkoutTargetsQuickSheet: View {
                     Button(tr("Done", "Ferdig")) { dismiss() }
                 }
             }
+        }
         }
     }
 }

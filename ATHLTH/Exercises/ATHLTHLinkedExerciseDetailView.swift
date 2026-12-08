@@ -13,6 +13,7 @@ struct ATHLTHLinkedExerciseDetailView: View {
     var originalCreatorID: UUID? = nil
     var originalCreatorUsername: String? = nil
     var originalExerciseID: UUID? = nil
+    var workoutEditor: AnyView? = nil
 
     @State private var imported = false
 
@@ -159,7 +160,7 @@ struct ATHLTHLinkedExerciseDetailView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if !plannedTargets.isEmpty {
+                if workoutEditor == nil && !plannedTargets.isEmpty {
                     workoutTargetsStrip
                         .padding(.top, 8)
                         .padding(.bottom, 10)
@@ -188,7 +189,8 @@ struct ATHLTHLinkedExerciseDetailView: View {
                 ExerciseDetailView(
                     entry: displayEntry,
                     selectionTitle: nil,
-                    onSelect: nil
+                    onSelect: nil,
+                    workoutEditor: workoutEditor
                 )
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {

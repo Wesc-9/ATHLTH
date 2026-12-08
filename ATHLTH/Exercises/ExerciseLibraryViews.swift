@@ -2416,6 +2416,7 @@ struct ExerciseDetailView: View {
     let onSelect: ((ExerciseLibraryEntry) -> Void)?
     var onDeleted: (() -> Void)? = nil
     var selectionDisabled = false
+    var workoutEditor: AnyView? = nil
 
     @State private var showingDelete = false
     @State private var showingEdit = false
@@ -2480,6 +2481,7 @@ struct ExerciseDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 artwork
+                if let workoutEditor { workoutEditor }
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(library.localizedExerciseName(currentEntry))

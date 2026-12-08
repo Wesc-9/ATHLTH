@@ -3487,7 +3487,8 @@ enum ATHLTHWorkoutLibraryPersonalization {
         blocks.recoveringLegacyStructuredTargets().map { original in
             var block = original
             block.targetPaceSecondsPerKilometer = nil
-            block.treadmillInclinePercent = nil
+            block.treadmillInclinePercent = ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) ? 0 : nil
+            if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) { block.isIndoor = true }
             // Retain structured targetHeartRateZone and percent bounds even
             // for catalogues that do not use sourceIntensityZoneLabel.
             // These are relative intensity prescriptions, not personal BPM.
@@ -5009,6 +5010,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var quickStepDraft: WorkoutTemplateBlock?
     @State private var showingWorkoutReviewCoach = false
     @State private var selectedExerciseInfo: WorkoutTemplateBlock?
+    @State private var overviewExerciseTargetIDs: Set<UUID> = []
     @State private var selectedExerciseReplacement: WorkoutTemplateBlock?
     @State private var selectedPhase: WorkoutPhaseKind = .main
     @State private var expandedBlockIndex: Int?
@@ -6698,7 +6700,7 @@ struct WorkoutTemplateBuilderView: View {
                 runningEnvironment: !usesDirectTrainTogetherSetup
                     ? Binding(get: { studioBasicRunEnvironment }, set: { value in
                         studioBasicRunEnvironment = value
-                        for index in blocks.indices where blocks[index].kind == .run {
+                        for index in blocks.indices where blocks[index].kind == .run || blocks[index].kind == .exercise {
                             blocks[index] = ATHLTHPlannedRunStepEditor.applyingIndoor(value != .outdoor, to: blocks[index])
                         }
                         if value != .outdoor { selectedRouteID = nil }
@@ -7975,7 +7977,10 @@ struct WorkoutTemplateBuilderView: View {
                 .presentationDetents([.medium, .large])
             }
             .sheet(item: $selectedExerciseInfo.keepingPresentedItemWhenInactive(scenePhase)) { block in
-                ATHLTHLinkedExerciseDetailView(block: block)
+                ATHLTHLinkedExerciseDetailView(block: block, workoutEditor: overviewExerciseEditor(block))
+            }
+            .onChange(of: selectedExerciseInfo == nil) { _, closed in
+                if closed { overviewExerciseTargetIDs = []; persistWorkoutDraft() }
             }
             .sheet(item: $selectedExerciseReplacement) { block in
                 StrengthAIExerciseReplacementPicker(choices: compatibleAlternatives(for: block)) { entry in
@@ -8929,8 +8934,7 @@ struct WorkoutTemplateBuilderView: View {
         let visibleCount = basicContentsExpanded ? items.count : min(6, items.count)
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label(tr("Workout", "Treningsøkt"),
-                      systemImage: "list.bullet")
+                Text(tr("Workout", "Treningsøkt"))
                     .font(.headline)
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                 Spacer(minLength: 4)
@@ -8944,9 +8948,11 @@ struct WorkoutTemplateBuilderView: View {
                    let group = blocks[item.id].groupID,
                    let kind = blocks[item.id].groupKind, kind.isStrengthGroup {
                     if blocks.firstIndex(where: { $0.groupID == group }) == item.id {
-                        HStack(alignment: .top, spacing: 4) {
-                            basicStrengthFormatCard(group, kind: kind)
-                            overviewSectionReorderHandle(group)
+                        overviewDraggable(group) {
+                            HStack(alignment: .top, spacing: 4) {
+                                overviewSectionReorderHandle(group)
+                                basicStrengthFormatCard(group, kind: kind)
+                            }
                         }
                     }
                 } else {
@@ -8965,17 +8971,19 @@ struct WorkoutTemplateBuilderView: View {
                     for: portion,
                     defaultActivity: initialActivity == .walking ? .walking : .running
                 )
-                let canQuickEdit = portion.count == 1 && portion.first.map { $0.groupID == nil && !$0.isRestOrActiveRecovery && $0.assessmentMethod == nil && ($0.kind == .run || $0.kind == .exercise) } == true
-                HStack(spacing: 7) {
+                let reorderID: UUID? = portion.first.flatMap { first in
+                    if let group = first.groupID, blocks.firstIndex(where: { $0.groupID == group }) == item.id,
+                       portion.count == blocks.filter({ $0.groupID == group }).count { return group }
+                    return portion.count == 1 && canReorderOverviewStep(first) ? first.editorDragID : nil
+                }
+                overviewDraggable(reorderID) {
+                HStack(spacing: 5) {
+                    if let reorderID { overviewSectionReorderHandle(reorderID) }
                     VStack(alignment: .leading, spacing: 0) {
                     Button {
-                        if portion.contains(where: { $0.kind == .run }) &&
-                           portion.allSatisfy({ $0.kind == .run || $0.kind == .rest }) {
-                            selectedBasicTargetBlockIDs = Set(
-                                portion.map(\.editorDragID)
-                            )
-                            selectedBasicExerciseTitle = displayName
-                            selectedWorkoutExtra = .basicExercise
+                        if let first = portion.first, first.kind == .run || first.kind == .exercise {
+                            overviewExerciseTargetIDs = Set(portion.map(\.editorDragID))
+                            selectedExerciseInfo = first
                         } else if let first = portion.first {
                             openStudioStepEditor(blockID: first.editorDragID)
                         }
@@ -8997,17 +9005,13 @@ struct WorkoutTemplateBuilderView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(ATHLTHPlanDesign.ink)
                                     .lineLimit(2)
-                                if !canQuickEdit && !item.detail.isEmpty {
+                                if !item.detail.isEmpty {
                                     Text(item.detail)
                                         .font(.caption)
                                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                                         .lineLimit(2)
                                 }
-                                if !canQuickEdit {
                                 HStack(spacing: 9) {
-                                    if let first = portion.first, portion.count == 1, first.kind == .run {
-                                        Label(first.isIndoor == true ? "Inne" : "Ute", systemImage: first.isIndoor == true ? "house" : "tree")
-                                    }
                                     if let seconds, seconds > 0 {
                                         Label("~\(Int((seconds / 60).rounded())) min",
                                               systemImage: "clock")
@@ -9023,8 +9027,7 @@ struct WorkoutTemplateBuilderView: View {
                                     }
                                 }
                                 .font(.caption2.weight(.medium))
-                                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                }
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right")
@@ -9037,50 +9040,14 @@ struct WorkoutTemplateBuilderView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("athlth-basic-selected-exercise")
                     .accessibilityHint(tr("Edit workout targets", "Rediger øktmål"))
-                    if canQuickEdit, let first = portion.first {
-                        Button { openQuickStep(first.editorDragID) } label: {
-                            HStack(spacing: 5) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    if !item.detail.isEmpty { Text(item.detail).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(2) }
-                                    HStack(spacing: 8) {
-                                        if first.kind == .run {
-                                            Label(first.isIndoor == true ? "Inne" : "Ute", systemImage: first.isIndoor == true ? "house" : "tree")
-                                        }
-                                        if let seconds, seconds > 0 {
-                                            Label(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds), systemImage: "clock")
-                                        }
-                                        if let effortZones {
-                                            Label(effortZones.lowerBound == effortZones.upperBound ? "S\(effortZones.lowerBound)" : "S\(effortZones.lowerBound)–S\(effortZones.upperBound)", systemImage: "heart")
-                                        }
-                                    }.font(.caption2.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.bronze)
-                                }
-                                Spacer(minLength: 0)
-                                Image(systemName: "slider.horizontal.3").font(.caption).foregroundStyle(ATHLTHTrainDesign.bronze)
-                            }.padding(.leading, 58).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityLabel("Hurtigjustering: " + displayName)
-                    }
-                    }
-
-                    if let first = portion.first, let group = first.groupID,
-                       blocks.firstIndex(where: { $0.groupID == group }) == item.id,
-                       portion.allSatisfy({ $0.groupID == group }),
-                       portion.count == blocks.filter({ $0.groupID == group }).count {
-                        overviewSectionReorderHandle(group)
                     }
                     if portion.count == 1, let first = portion.first {
-                        if canReorderOverviewStep(first) {
-                            overviewSectionReorderHandle(first.editorDragID)
-                        }
                         Menu {
-                            Button { openStudioStepEditor(blockID: first.editorDragID) } label: { Label("Rediger", systemImage: "pencil") }
                             if supportsCompatibleReplacement(first) {
                                 Button { selectedExerciseReplacement = first } label: { Label("Bytt øvelse", systemImage: "arrow.left.arrow.right") }
                             }
                             if first.exerciseID != nil || first.exerciseSlug != nil {
-                                Button { selectedExerciseInfo = first } label: { Label("Om øvelsen", systemImage: "info.circle") }
-                            }
-                            if let exerciseID = first.exerciseID {
-                                LibraryFavoriteButton(kind: .exercise, itemID: exerciseID.uuidString, title: displayName, subtitle: "", icon: item.symbol)
+                                Button { overviewExerciseTargetIDs = [first.editorDragID]; selectedExerciseInfo = first } label: { Label("Om øvelsen", systemImage: "info.circle") }
                             }
                             if first.groupID == nil && first.compoundExerciseID == nil && first.assessmentMethod == nil && !first.isRestOrActiveRecovery && (first.kind == .run || first.kind == .exercise) {
                                 Button { studioActionDuplicate(first.editorDragID) } label: { Label("Dupliser", systemImage: "plus.square.on.square") }
@@ -9088,7 +9055,9 @@ struct WorkoutTemplateBuilderView: View {
                             if first.groupID == nil {
                                 Menu {
                                     ForEach(WorkoutPhaseKind.allCases.filter { $0 != .recovery }) { phase in
-                                        Button(phase.title) { studioActionMove(first.editorDragID, phase, nil) }
+                                        Button { studioActionMove(first.editorDragID, phase, nil) } label: {
+                                            Label(phase.title, systemImage: first.resolvedPhase == phase ? "checkmark" : phase.symbol)
+                                        }
                                     }
                                 } label: { Label("Flytt til øktdel", systemImage: "arrow.up.arrow.down") }
                             }
@@ -9097,6 +9066,7 @@ struct WorkoutTemplateBuilderView: View {
                             Image(systemName: "ellipsis").foregroundStyle(ATHLTHTrainDesign.bronze)
                                 .frame(minWidth: 28, minHeight: 44)
                         }
+                        if first.kind == .run || first.kind == .exercise { overviewEnvironmentIcon(first) }
                     }
 
                     Button {
@@ -9117,6 +9087,16 @@ struct WorkoutTemplateBuilderView: View {
                 .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65),
                             in: RoundedRectangle(cornerRadius: 17))
                 .accessibilityElement(children: .contain)
+                }
+                }
+                if let phase = blocks.indices.contains(item.id) ? blocks[item.id].resolvedPhase : nil,
+                   (phase != .main || blocks.contains(where: { $0.resolvedPhase != .main })),
+                   items.first(where: { $0.id > item.id }).map({ blocks.indices.contains($0.id) && blocks[$0.id].resolvedPhase == phase }) != true {
+                    Text(phase.title)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.trailing, 5)
                 }
             }
             if items.count > 6 {
@@ -9249,21 +9229,69 @@ struct WorkoutTemplateBuilderView: View {
 
     private func overviewSectionReorderHandle(_ id: UUID) -> some View {
         Image(systemName: "line.3.horizontal")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            .frame(width: 30, height: 44)
-            .contentShape(Rectangle())
-            .onDrag {
-                draggingSectionID = id
-                hoveredSectionID = nil
-                return NSItemProvider(object: id.uuidString as NSString)
-            }
-            .onDrop(of: [UTType.plainText], delegate: ATHLTHWorkoutTimelineDropDelegate(
-                targetID: id, activeID: $draggingSectionID,
-                hoveredID: $hoveredSectionID, reorder: reorderOverviewSteps
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .frame(width: 15, height: 44)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func overviewDraggable<Content: View>(_ id: UUID?, @ViewBuilder content: () -> Content) -> some View {
+        if let id {
+            content()
+                .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 17))
+                .onDrag {
+                    draggingSectionID = id
+                    hoveredSectionID = nil
+                    return NSItemProvider(object: id.uuidString as NSString)
+                }
+                .onDrop(of: [UTType.plainText], delegate: ATHLTHWorkoutTimelineDropDelegate(
+                    targetID: id, activeID: $draggingSectionID,
+                    hoveredID: $hoveredSectionID, reorder: reorderOverviewSteps
+                ))
+                .accessibilityHint(tr("Hold and drag the card to reorder", "Hold inne og dra kortet for å flytte"))
+        } else { content() }
+    }
+
+    @ViewBuilder private func overviewEnvironmentIcon(_ block: WorkoutTemplateBlock) -> some View {
+        let treadmill = ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)
+        let indoor = treadmill || (block.isIndoor ?? (studioBasicRunEnvironment != .outdoor))
+        if treadmill {
+            Image(systemName: "house").font(.caption2).foregroundStyle(.secondary)
+                .accessibilityLabel(tr("Indoor treadmill", "Tredemølle innendørs"))
+        } else {
+            Menu {
+                ForEach([false, true], id: \.self) { value in
+                    Button {
+                        guard let index = blocks.firstIndex(where: { $0.editorDragID == block.editorDragID }) else { return }
+                        blocks[index] = ATHLTHPlannedRunStepEditor.applyingIndoor(value, to: blocks[index])
+                        persistWorkoutDraft()
+                    } label: {
+                        Label(value ? tr("Indoor", "Inne") : tr("Outdoor", "Ute"), systemImage: value == indoor ? "checkmark" : value ? "house" : "tree")
+                    }
+                }
+            } label: {
+                Image(systemName: indoor ? "house" : "tree")
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .frame(minWidth: 24, minHeight: 44)
+            }.accessibilityLabel(tr("Exercise environment", "Miljø for øvelse"))
+        }
+    }
+
+    private func overviewExerciseEditor(_ block: WorkoutTemplateBlock) -> AnyView? {
+        guard !studioAdvanced, let index = blocks.firstIndex(where: { $0.editorDragID == block.editorDragID }) else { return nil }
+        if block.kind == .run {
+            let ids = overviewExerciseTargetIDs.isEmpty ? Set([block.editorDragID]) : overviewExerciseTargetIDs
+            return AnyView(ATHLTHWorkoutTargetsQuickSheet(
+                blocks: $blocks, advanced: false, includedBlockIDs: ids,
+                exerciseTitle: block.title,
+                routeLockedBlockIDs: Set(blocks.indices.compactMap { i in routeForRunBlock(i) != nil ? blocks[i].editorDragID : nil }),
+                embedded: true
             ))
-            .accessibilityLabel(tr("Reorder exercise", "Endre rekkefølge"))
-            .accessibilityHint(tr("Drag onto another item in this phase.", "Dra til en annen del i samme øktdel."))
+        }
+        if block.kind == .exercise && block.assessmentMethod == nil && block.individualSetTargets?.isEmpty != false && block.compoundExerciseID == nil {
+            return AnyView(ATHLTHOverviewStrengthTargets(block: $blocks[index]))
+        }
+        return nil
     }
 
     private func reorderOverviewSteps(_ sourceID: UUID, _ targetID: UUID) {
@@ -12357,6 +12385,10 @@ struct WorkoutTemplateBuilderView: View {
             ? [ATHLTHPlannedRunStepEditor.inheritingIndoor(studioBasicRunEnvironment != .outdoor, to: ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock())]
             : blocks
 
+        snapshotBlocks = snapshotBlocks.map { block in
+            ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)
+                ? ATHLTHPlannedRunStepEditor.applyingIndoor(true, to: block) : block
+        }
         if usesDirectTrainTogetherSetup {
             snapshotBlocks = snapshotBlocks.map {
                 ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock($0, environment: studioBasicRunEnvironment)
@@ -12979,6 +13011,25 @@ private struct ATHLTHStudioExerciseInfoRow: View {
 
 
 /// A local draft: Cancel has no side effects, Save updates only the original block.
+private struct ATHLTHOverviewStrengthTargets: View {
+    @Binding var block: WorkoutTemplateBlock
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Mål i treningsøkten").font(.headline)
+            Stepper("\(block.setCount ?? 1) sett", value: Binding(get: { block.setCount ?? 1 }, set: { block.setCount = $0 }), in: 1...20)
+            if block.durationSeconds != nil {
+                ATHLTHPlannedDurationEditor(durationSeconds: $block.durationSeconds)
+            } else if block.targetRepetitionsMaximum == nil {
+                Stepper("\(block.repetitions ?? 10) reps", value: Binding(get: { block.repetitions ?? 10 }, set: { block.repetitions = $0 }), in: 1...100)
+            }
+            Toggle("Vektmål", isOn: Binding(get: { block.targetWeightKilograms != nil }, set: { block.targetWeightKilograms = $0 ? 0 : nil }))
+            if let weight = block.targetWeightKilograms {
+                Stepper(weight.formatted(.number.precision(.fractionLength(0...1))) + " kg", value: Binding(get: { block.targetWeightKilograms ?? 0 }, set: { block.targetWeightKilograms = $0 }), in: 0...500, step: 0.5)
+            }
+        }.padding(14).athlthPlanCard(radius: 17)
+    }
+}
+
 private struct ATHLTHStudioQuickStepSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: WorkoutTemplateBlock
