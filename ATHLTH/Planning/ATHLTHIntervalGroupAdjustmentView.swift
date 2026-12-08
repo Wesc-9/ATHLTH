@@ -669,6 +669,9 @@ private struct ATHLTHIntervalActivityPicker: View {
             if recovery {
                 block = ATHLTHActiveRecovery.convert(block, active: choice != .rest)
             }
+            if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) && !choice.treadmill && !recovery {
+                block.title = ATHLTHCardioChoice.ordinary.title(walking: choice.walking)
+            }
             block.exerciseID = nil
             block.exerciseSnapshot = nil
             block.exerciseSlug = choice.slug

@@ -3,6 +3,21 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
+    func testNewInlineIntervalsUseActiveRunningRecovery() {
+        let blocks = ATHLTHPlanInlineGroupFactory.intervals(
+            rounds: 3, workSeconds: 60, recoverySeconds: 30,
+            includeFinalRecovery: false
+        )
+        XCTAssertEqual(blocks.count, 5)
+        let efforts = blocks.filter { !$0.isRestOrActiveRecovery }
+        let pauses = blocks.filter(\.isRestOrActiveRecovery)
+        XCTAssertEqual(efforts.count, 3)
+        XCTAssertEqual(pauses.count, 2)
+        XCTAssertTrue(efforts.allSatisfy { $0.exerciseSlug == "running" && $0.cardioActivity == .running })
+        XCTAssertTrue(pauses.allSatisfy { $0.isActiveRecovery && $0.cardioActivity == .running })
+        XCTAssertFalse(blocks.last?.isRestOrActiveRecovery ?? true)
+    }
+
     @MainActor
     private func recipe() -> (UUID, [WorkoutTemplateBlock]) {
         let blocks = ATHLTHRunningExercisePreset.thirtyThirty.blocks(in: .main)

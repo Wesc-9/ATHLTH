@@ -195,7 +195,7 @@ enum ATHLTHPlanInlineGroupFactory {
                 sequence: result.count + 1, kind: .run,
                 title: ATHLTHLocalization.choose(
                     english: "Effort \(index)", norwegian: "Drag \(index)"
-                ), exerciseSlug: nil, distanceMeters: nil,
+                ), exerciseSlug: "running", distanceMeters: nil,
                 repetitions: nil, durationSeconds: Double(workSeconds),
                 targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main
             )
@@ -215,6 +215,9 @@ enum ATHLTHPlanInlineGroupFactory {
                     targetWeightKilograms: nil, loadNote: nil,
                     notes: nil, phase: .main
                 )
+                rest = ATHLTHActiveRecovery.convert(rest, active: true)
+                rest.cardioActivity = .running
+                rest.exerciseSlug = "running"
                 rest.groupID = id
                 rest.groupKind = .intervals
                 rest.groupRounds = 1

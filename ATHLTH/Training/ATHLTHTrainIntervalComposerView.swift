@@ -51,7 +51,7 @@ struct ATHLTHTrainIntervalComposerView: View {
     @State private var customHalfwayText = ""
     @State private var reportEffortPace = false
     @State private var reportGroupDistance = false
-    @State private var recoveryStyle: ATHLTHRunningRecoveryStyle = .passive
+    @State private var recoveryStyle: ATHLTHRunningRecoveryStyle = .activeJog
     @State private var motivateBeforeFinish = false
     @State private var motivationLeadSeconds = 15
 

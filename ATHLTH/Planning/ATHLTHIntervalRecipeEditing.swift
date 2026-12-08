@@ -70,7 +70,7 @@ enum ATHLTHIntervalRecipeEditing {
         let efforts = existing.filter { $0.kind == .run && !$0.isActiveRecovery }
         let rests = existing.filter(\.isRestOrActiveRecovery)
         guard let firstEffort = efforts.first else { return nil }
-        let firstRest = rests.first ?? passiveRecovery(
+        let firstRest = rests.first ?? defaultRecovery(
             groupID: groupID, phase: firstEffort.resolvedPhase
         )
         var replaced: [WorkoutTemplateBlock] = []
@@ -344,7 +344,7 @@ enum ATHLTHIntervalRecipeEditing {
         return first...last
     }
 
-    private static func passiveRecovery(
+    private static func defaultRecovery(
         groupID: UUID, phase: WorkoutPhaseKind
     ) -> WorkoutTemplateBlock {
         var rest = WorkoutTemplateBlock(
@@ -355,6 +355,9 @@ enum ATHLTHIntervalRecipeEditing {
             durationSeconds: 60, targetWeightKilograms: nil,
             loadNote: nil, notes: nil, phase: phase
         )
+        rest = ATHLTHActiveRecovery.convert(rest, active: true)
+        rest.cardioActivity = .running
+        rest.exerciseSlug = "running"
         rest.groupID = groupID
         rest.groupKind = .intervals
         rest.groupRounds = 1
