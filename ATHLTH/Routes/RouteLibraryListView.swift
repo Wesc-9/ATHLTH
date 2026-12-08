@@ -597,6 +597,7 @@ struct RouteLibraryListView: View {
 
             }
 
+            ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(PublicRouteBrowseFilter.allCases) { option in
                     Button {
@@ -617,8 +618,10 @@ struct RouteLibraryListView: View {
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(publicFilter == option ? [.isSelected] : [])
                 }
-                Spacer(minLength: 0)
             }
+            .padding(.trailing, 16)
+            }
+            .padding(.trailing, -16)
         }
     }
 

@@ -2118,6 +2118,7 @@ struct TrainingPlanLibraryView: View {
                     }
                     if searchExpanded || !query.isEmpty { inlineSearch }
                     categoryStrip
+                        .padding(.trailing, -(alphabet.targets.isEmpty ? 18 : 42))
                         .id("all-training-plans")
 
 
@@ -2306,6 +2307,7 @@ struct TrainingPlanLibraryView: View {
                         categoryButton(category)
                     }
                 }
+                .padding(.trailing, 42)
             }
             .id(selectedCategory)
         }
@@ -5866,7 +5868,9 @@ struct LibraryFavoritesView: View {
                         }
                     }
                     .padding(.vertical, 2)
+                    .padding(.trailing, 42)
                 }
+                .padding(.trailing, -(alphabet.targets.isEmpty ? 18 : 42))
                 }
 
                 if favorites.pendingSyncCount > 0 {

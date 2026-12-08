@@ -1903,6 +1903,7 @@ struct ExerciseLibraryView: View {
                         }
                         }
                         .padding(.vertical, 2)
+                        .padding(.trailing, 16)
                     }
                     .id(browseActivity?.rawValue ?? "all-activities")
                     .onAppear {
@@ -1920,6 +1921,7 @@ struct ExerciseLibraryView: View {
                 }
             }
             .frame(height: dynamicTypeSize.isAccessibilitySize ? 62 : 48)
+            .padding(.trailing, -16)
             .accessibilityLabel(ATHLTHLocalization.choose(
                 english: "Activity and exercise filters", norwegian: "Treningsform og øvelsesfiltre"
             ))
@@ -1952,11 +1954,13 @@ struct ExerciseLibraryView: View {
                         .accessibilityIdentifier("exercise-equipment-filter")
                         .anchorPreference(key: ATHLTHEquipmentFilterAnchor.self, value: .bounds) { $0 }
                     }
+                    .padding(.trailing, 16)
                 }
                 .frame(height: dynamicTypeSize.isAccessibilitySize ? 62 : 44)
+                .padding(.trailing, -16)
             }
         }
-        .padding(.horizontal)
+        .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 6)
     }

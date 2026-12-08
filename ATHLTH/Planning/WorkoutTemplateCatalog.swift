@@ -2095,10 +2095,14 @@ struct WorkoutTemplateLibraryView: View {
 
                 if !usesPickerSourceTabs && initialCategory != .running {
                     libraryCategoryFilters
+                        .padding(.trailing, -(alphabetIndex.targets.isEmpty ? 18 : 42))
                 }
 
                 if !isStrengthScope && (initialCategory != nil || isRunningScope) {
                     activityDiscoveryFilters
+                        .padding(.trailing, -(usesPickerSourceTabs
+                            ? ATHLTHLibraryAlphabetLayout.trailing
+                            : (alphabetIndex.targets.isEmpty ? 18 : 42)))
                 }
 
                 if visibleEntries.isEmpty && visibleRunningTemplates.isEmpty &&
@@ -2806,6 +2810,9 @@ struct WorkoutTemplateLibraryView: View {
                         }
                     }
                     .padding(.vertical, 2)
+                    // End spacing scrolls with the chips; it is not a
+                    // fixed blank wall alongside the alphabet index.
+                    .padding(.trailing, 42)
                 }
                 .id(isStrengthScope ? "strength-muscles" : "workout-activities")
             }
@@ -3055,7 +3062,8 @@ struct WorkoutTemplateLibraryView: View {
             .font(.caption.weight(.medium))
             .buttonStyle(.plain)
             .padding(.vertical, 1)
-            .padding(.horizontal, 1)
+            .padding(.leading, 1)
+            .padding(.trailing, 42)
         }
         .accessibilityIdentifier("workout-compact-filters")
     }

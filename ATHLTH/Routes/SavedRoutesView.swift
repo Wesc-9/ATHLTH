@@ -268,7 +268,7 @@ struct SavedRoutesView: View {
             LazyVStack(spacing: 10) {
                 heroHeader
                 if !session.savedRoutes.isEmpty {
-                    searchAndFilters
+                    searchAndFilters(trailingInset: alphabet.targets.isEmpty ? 16 : 40)
                     if sort == .nearest && !hasLocation { locationExplanation }
                     if viewMode == .map && !visibleRoutes.isEmpty { overviewMap }
                 }
@@ -445,7 +445,7 @@ struct SavedRoutesView: View {
         }
     }
 
-    private var searchAndFilters: some View {
+    private func searchAndFilters(trailingInset: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if searchExpanded {
             HStack(spacing: 10) {
@@ -493,7 +493,9 @@ struct SavedRoutesView: View {
                         .accessibilityAddTraits(filter == option ? [.isSelected] : [])
                     }
                 }
+                .padding(.trailing, trailingInset)
             }
+            .padding(.trailing, -trailingInset)
         }
     }
 
