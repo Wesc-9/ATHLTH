@@ -155,6 +155,149 @@ enum ATHLTHWorkoutCompactOutline {
     }
 }
 
+
+/// Overview-only projection: a stored format is always a single card,
+/// even when its last effort or varied targets break a legacy repeat pattern.
+enum ATHLTHBasicFormatProjection {
+    struct Item: Identifiable {
+        let id: Int
+        let representedSteps: Int
+        let title: String
+        let detail: String
+        let symbol: String
+    }
+
+    static func items(for blocks: [WorkoutTemplateBlock]) -> [Item] {
+        let legacy = ATHLTHBasicRunningExerciseOutline.items(for: blocks)
+        let byStart = Dictionary(legacy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var result: [Item] = []
+        var index = 0
+        while index < blocks.count {
+            let block = blocks[index]
+            let original = byStart[index]
+            if let group = block.groupID, let kind = block.groupKind {
+                let count = blocks.dropFirst(index).prefix { $0.groupID == group && $0.groupKind == kind }.count
+                let members = Array(blocks[index..<(index + count)])
+                let summary = Summary(kind: kind, members: members)
+                result.append(Item(id: index, representedSteps: count, title: summary.title,
+                                   detail: summary.detail, symbol: kind.symbol))
+                index += count
+            } else {
+                let available = blocks.dropFirst(index).prefix { $0.groupID == nil }.count
+                let count = max(1, min(original?.representedSteps ?? 1, available))
+                result.append(Item(id: index, representedSteps: count,
+                                   title: original?.title ?? block.title,
+                                   detail: original?.detail ?? block.targetText ?? "",
+                                   symbol: original?.symbol ?? block.kind.systemImage))
+                index += count
+            }
+        }
+        return result
+    }
+
+    struct Summary {
+        let title: String
+        let detail: String
+        let lines: [String]
+
+        init(kind: WorkoutBlockGroupKind, members: [WorkoutTemplateBlock]) {
+            func tr(_ en: String, _ no: String) -> String {
+                ATHLTHLocalization.choose(english: en, norwegian: no)
+            }
+            func duration(_ seconds: Double) -> String {
+                ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)
+            }
+            if kind == .intervals {
+                let execution = members.expandedForExecution()
+                let efforts = execution.filter { $0.kind == .run && !$0.isActiveRecovery }
+                let pauses = execution.filter(\.isRestOrActiveRecovery)
+                if let seconds = efforts.first?.durationSeconds, !efforts.isEmpty,
+                   efforts.allSatisfy({ $0.durationSeconds == seconds }) {
+                    title = "\(efforts.count) × " + duration(seconds) + " " + tr("intervals", "intervall")
+                } else if let meters = efforts.first?.distanceMeters, !efforts.isEmpty,
+                          efforts.allSatisfy({ $0.distanceMeters == meters && $0.durationSeconds == nil }) {
+                    title = "\(efforts.count) × " + ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(meters)
+                } else {
+                    title = kind.title
+                }
+                var parts = ["\(efforts.count) " + tr("efforts", "drag"), "\(pauses.count) " + tr("recoveries", "pauser")]
+                if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: members) { parts.append(duration(seconds)) }
+                detail = parts.joined(separator: " · ")
+                func activity(_ step: WorkoutTemplateBlock) -> String {
+                    if step.isRestOrActiveRecovery && !step.isActiveRecovery { return tr("Rest", "Pause uten bevegelse") }
+                    let treadmill = step.treadmillInclinePercent != nil || ATHLTHRunningLibraryExerciseAdapter.isTreadmill(step)
+                    if step.isActiveRecovery && !treadmill && step.cardioActivity != .walking { return tr("Easy jog", "Rolig jogg") }
+                    return (treadmill ? ATHLTHCardioChoice.treadmill : .ordinary).title(walking: step.cardioActivity == .walking)
+                }
+                func line(_ steps: [WorkoutTemplateBlock], label: String) -> String? {
+                    guard let first = steps.first else { return nil }
+                    let names = steps.map(activity)
+                    let name = names.allSatisfy { $0 == names.first } ? activity(first) : tr("Varied activity", "Variert aktivitet")
+                    var values = [label + ": " + name]
+                    if let seconds = first.durationSeconds, steps.allSatisfy({ $0.durationSeconds == seconds }) {
+                        values.append(duration(seconds))
+                    } else if let meters = first.distanceMeters, steps.allSatisfy({ $0.distanceMeters == meters && $0.durationSeconds == nil }) {
+                        values.append(ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(meters))
+                    } else if steps.count > 1 {
+                        values.append(tr("Varied targets", "Varierte mål"))
+                    }
+                    return values.joined(separator: " · ")
+                }
+                lines = [line(efforts, label: tr("Effort", "Drag")), line(pauses, label: tr("Recovery", "Pause"))].compactMap { $0 }
+            } else {
+                let stations = members.filter { !$0.isRestOrActiveRecovery }
+                let rounds = members.first?.groupRounds ?? 1
+                title = kind.title
+                var parts = ["\(stations.count) " + (kind == .dropSet ? tr("stages", "vekttrinn") : tr("exercises", "øvelser"))]
+                switch kind {
+                case .amrap: parts.append(duration(members.first?.groupClockSeconds ?? 720))
+                case .emom:
+                    parts.append("\(rounds) " + tr("cycles", "sykluser"))
+                    parts.append(duration(members.first?.groupClockSeconds ?? 60) + tr("/station", "/stasjon"))
+                case .dropSet: break
+                default:
+                    parts.append("\(rounds) " + tr("rounds", "runder"))
+                    if rounds > 1, let rest = members.last, rest.isRestOrActiveRecovery,
+                       let seconds = rest.durationSeconds {
+                        parts.append(tr("Rest ", "Pause ") + duration(seconds))
+                    }
+                }
+                detail = parts.joined(separator: " · ")
+                lines = stations.map { station in
+                    let name = ATHLTHWorkoutSelectionOverview.baseExerciseTitle(station)
+                    if kind == .dropSet {
+                        let targets = [station.targetWeightKilograms.map { "\($0.formatted(.number.precision(.fractionLength(0...1)))) kg" },
+                                       station.repetitions.map { "\($0) reps" }].compactMap { $0 }
+                        return ([name] + targets).joined(separator: " · ")
+                    }
+                    return name
+                }
+            }
+        }
+    }
+}
+
+struct ATHLTHBasicFormatNames: View {
+    let lines: [String]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Text("\(index + 1).")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .frame(minWidth: 16, alignment: .leading)
+                    Text(line)
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// Shared read-only workout overview. The stored exercise names and targets
 /// are visible in Simple form; a tap opens the executable details.
 struct ATHLTHWorkoutCompactOutlineView: View {
@@ -171,7 +314,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
 
     @State private var inspectedGroupExercise: ExerciseSelection?
 
-    @State private var inspectedItem: ATHLTHSimpleWorkoutOutline.Item?
+    @State private var inspectedItem: ATHLTHBasicFormatProjection.Item?
 
     private var ink: Color { ATHLTHPlanDesign.ink }
     private var muted: Color { ATHLTHPlanDesign.secondaryInk }
@@ -182,7 +325,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     }
 
     var body: some View {
-        let items = ATHLTHBasicRunningExerciseOutline.items(for: blocks)
+        let items = ATHLTHBasicFormatProjection.items(for: blocks)
         VStack(alignment: .leading, spacing: 12) {
             Text(tr("WORKOUT OVERVIEW", "ØKTOVERSIKT"))
                 .font(.caption2.weight(.semibold))
@@ -221,13 +364,13 @@ struct ATHLTHWorkoutCompactOutlineView: View {
         }
     }
 
-    private func portion(_ item: ATHLTHSimpleWorkoutOutline.Item) -> [WorkoutTemplateBlock] {
+    private func portion(_ item: ATHLTHBasicFormatProjection.Item) -> [WorkoutTemplateBlock] {
         Array(blocks.dropFirst(item.id).prefix(item.representedSteps))
     }
 
     /// The same source-range projection used in the Simple recipe preview.
     /// Expand only the selected item after an explicit tap.
-    private func compactItem(_ item: ATHLTHSimpleWorkoutOutline.Item) -> some View {
+    private func compactItem(_ item: ATHLTHBasicFormatProjection.Item) -> some View {
         let members = portion(item)
         let strengthFormat = members.first?.groupKind?.isStrengthGroup == true
         return Button {
@@ -265,44 +408,9 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(tint)
                 }
-                if strengthFormat, let first = members.first {
-                    ForEach(Array(members.enumerated()), id: \.offset) { index, step in
-                        let roundRest = index == members.count - 1 &&
-                            step.isRestOrActiveRecovery &&
-                            first.groupKind?.canInsertRoundPause == true
-                        if !roundRest || (first.groupRounds ?? 1) > 1 {
-                            HStack(spacing: 7) {
-                                if showsExerciseArtwork && !step.isRestOrActiveRecovery {
-                                    ATHLTHCompactOutlineArtwork(block: step, routes: previewRoutes)
-                                        .accessibilityHidden(true)
-                                } else {
-                                    Image(systemName: step.isRestOrActiveRecovery ? "pause.circle" : step.kind.systemImage)
-                                        .font(.caption)
-                                        .foregroundStyle(tint)
-                                        .frame(width: 20)
-                                }
-                                Text(roundRest ? tr("Rest between rounds", "Pause mellom rundene") : displayTitle(step))
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(step.isRestOrActiveRecovery ? muted : ink)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 6)
-                                Text(step.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ??
-                                     step.repetitions.map { "\($0) reps" } ?? "")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(tint)
-                            }
-                        }
-                    }
-                }
-                if let kind = members.first?.groupKind, kind.isStrengthGroup {
-                    Text(ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(kind: kind, members: members))
-                        .font(.caption2).foregroundStyle(muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if let id = members.first?.groupID,
-                          let summary = ATHLTHIntervalRecipeEditing.summary(for: id, in: ATHLTHIntervalRecipeEditing.forEditing(members)) {
-                    Text(ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(summary))
-                        .font(.caption2).foregroundStyle(muted)
-                        .fixedSize(horizontal: false, vertical: true)
+                if let kind = members.first?.groupKind {
+                    ATHLTHBasicFormatNames(lines: ATHLTHBasicFormatProjection.Summary(kind: kind, members: members).lines)
+                        .padding(.leading, 4)
                 }
             }
             .padding(10)
@@ -318,7 +426,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
         .accessibilityIdentifier("athlth-workout-outline-item-\(item.id)")
     }
 
-    private func detailSheet(_ item: ATHLTHSimpleWorkoutOutline.Item) -> some View {
+    private func detailSheet(_ item: ATHLTHBasicFormatProjection.Item) -> some View {
         let rows = ATHLTHWorkoutSelectionOverview.rows(for: portion(item))
         return NavigationStack {
             ScrollView {

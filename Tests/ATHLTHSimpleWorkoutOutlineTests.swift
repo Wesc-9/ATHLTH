@@ -509,6 +509,33 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         XCTAssertEqual(remaining.first?.title, "Cool down")
     }
 
+    func testOverviewKeepsFinalIntervalEffortInSameFormatCard() {
+        let group = UUID()
+        var recipe: [WorkoutTemplateBlock] = []
+        for i in 0..<12 {
+            var effort = block("Effort", phase: .main, index: recipe.count + 1, duration: 60)
+            effort.groupID = group
+            effort.groupKind = .intervals
+            effort.groupRounds = 1
+            recipe.append(effort)
+            if i < 11 {
+                var pause = block("Pause", kind: .rest, phase: .recovery, index: recipe.count + 1, duration: 60)
+                pause.groupID = group
+                pause.groupKind = .intervals
+                pause.groupRounds = 1
+                recipe.append(pause)
+            }
+        }
+        let original = recipe
+        let items = ATHLTHBasicFormatProjection.items(for: recipe)
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items.first?.representedSteps, 23)
+        XCTAssertTrue(items.first?.title.contains("12") == true)
+        let summary = ATHLTHBasicFormatProjection.Summary(kind: .intervals, members: recipe)
+        XCTAssertEqual(summary.lines.count, 2)
+        XCTAssertEqual(recipe, original)
+    }
+
     func testBasicFourByFourCardRetainsActiveRecoveriesForDrillDown() {
         let group = UUID()
         var timeline: [WorkoutTemplateBlock] = []
