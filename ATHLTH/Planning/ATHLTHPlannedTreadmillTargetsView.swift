@@ -21,6 +21,7 @@ struct ATHLTHPlannedTreadmillTargetsView: View {
                 treadmillDisplay: true,
                 targetPaceMaxSecondsPerKilometer: $block.targetPaceMaxSecondsPerKilometer
             )
+            if ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) {
             Stepper(value: Binding(
                 get: { block.treadmillInclinePercent ?? 0 },
                 set: { block.treadmillInclinePercent = min(max($0, 0), 20) }
@@ -32,6 +33,7 @@ struct ATHLTHPlannedTreadmillTargetsView: View {
                         .number.precision(.fractionLength(1))) + " %")
                         .fontWeight(.semibold)
                 }
+            }
             }
             Text(tr(
                 "These are targets for your workout, not remote controls for the treadmill.",

@@ -316,6 +316,9 @@ enum ATHLTHExerciseBrowseActivity: String, CaseIterable, Identifiable {
         let slug = sourceIdentifier ?? ""
         let categoryKey = (category ?? "").lowercased().replacingOccurrences(of: "_", with: " ")
         let primary = single(name: name, category: category, bodyPart: bodyPart)
+        if ATHLTHRunningLibraryExerciseAdapter.isInclineTreadmill(title: name, slug: sourceIdentifier) {
+            return ATHLTHRunningLibraryExerciseAdapter.isWalkingTreadmill(name, slug: sourceIdentifier) ? [.walking] : [.running]
+        }
         if primary == .running || primary == .walking { return [primary] }
         if ["treadmill-running", "athlth-native-treadmill-running", "treadmill-run"].contains(slug) { return [.running] }
         if ["incline-treadmill-walk", "treadmill-walking", "athlth-native-treadmill-walking"].contains(slug) ||

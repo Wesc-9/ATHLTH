@@ -575,6 +575,8 @@ final class ExerciseLibraryStore: ObservableObject {
         guard ATHLTHLocalization.isNorwegian, entry.source != .custom else {
             return entry.name
         }
+        if entry.sourceIdentifier == "incline-treadmill-walk" { return "Gå på tredemølle med stigning" }
+        if ["athlth-native-treadmill-walking", "treadmill-walking"].contains(entry.sourceIdentifier ?? "") { return "Gå på tredemølle" }
         if let reviewed = NorwegianExerciseText.name(for: entry.sourceIdentifier),
            !reviewed.isEmpty {
             return reviewed
@@ -1215,6 +1217,7 @@ final class ExerciseLibraryStore: ObservableObject {
 
     static let featuredNativeExerciseSlugs: Set<String> = Set([
         "athlth-native-treadmill-walking",
+        "athlth-native-incline-treadmill-running",
         "athlth-native-v-ups",
         "athlth-native-weighted-v-ups",
         "athlth-native-90-degree-crunch",
@@ -2250,10 +2253,14 @@ final class ExerciseLibraryStore: ObservableObject {
     ]
 
     private static let nativeSeeds: [NativeExerciseSeed] = [
-            .init(slug: "treadmill-walking", name: "Treadmill Walking", norwegianName: "Gåing på tredemølle",
+            .init(slug: "treadmill-walking", name: "Treadmill Walking", norwegianName: "Gå på tredemølle",
                   primary: "Full Body", secondary: [], equipment: ["Treadmill"],
                   englishInstruction: "Walk at a comfortable pace with an upright posture. Adjust speed and incline as desired.",
                   norwegianInstruction: "Gå i ønsket tempo med oppreist holdning. Tilpass fart og stigning etter behov."),
+            .init(slug: "incline-treadmill-running", name: "Incline Treadmill Running", norwegianName: "Løping på tredemølle med stigning",
+                  primary: "Full Body", secondary: [], equipment: ["Treadmill"],
+                  englishInstruction: "Run at a controlled pace on an inclined treadmill. Adjust speed and incline to your fitness and workout goal.",
+                  norwegianInstruction: "Løp i kontrollert tempo på tredemølle med stigning. Tilpass fart og stigning til form og mål."),
             .init(slug: "pogo-jumps", name: "Pogo Jumps", norwegianName: "Ankelhopp",
                   primary: "Calves", secondary: ["Quads"], equipment: ["Bodyweight"],
                   englishInstruction: "Stand tall with soft knees; make small repeated ankle-driven jumps. Land quietly and keep contact brief.", norwegianInstruction: "Stå oppreist med myke knær. Gjør små gjentatte hopp fra anklene. Land mykt og hold bakkekontakten kort."),
@@ -2742,7 +2749,7 @@ final class ExerciseLibraryStore: ObservableObject {
                 sourceIdentifier: sourceID,
                 summary: seed.englishInstruction,
                 tips: coreCollectionTips[seed.slug].map { [$0.english] } ?? [],
-                category: seed.slug == "treadmill-walking" ? "cardio" : expandedExerciseMetadata[seed.slug]?.category ?? ((isWeightedPlank || coreCollectionDifficulty[seed.slug] != nil) ? "core" : "strength"),
+                category: ["treadmill-walking", "incline-treadmill-running"].contains(seed.slug) ? "cardio" : expandedExerciseMetadata[seed.slug]?.category ?? ((isWeightedPlank || coreCollectionDifficulty[seed.slug] != nil) ? "core" : "strength"),
                 difficulty: expandedExerciseMetadata[seed.slug]?.difficulty ?? coreCollectionDifficulty[seed.slug] ?? (isWeightedPlank ? "Intermediate" : "All levels"),
                 bodyPart: seed.primary,
                 imageStartURL: front,

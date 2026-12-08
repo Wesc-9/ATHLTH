@@ -766,7 +766,9 @@ struct ATHLTHQuickCardioExerciseSheet: View {
                         if followsTarget {
                             field("Fart", text: $speed, unit: "km/t")
                         }
-                        field("Stigning", text: $incline, unit: "%")
+                        if ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) {
+                            field("Stigning", text: $incline, unit: "%")
+                        }
                     }
                 }
             }
@@ -782,7 +784,7 @@ struct ATHLTHQuickCardioExerciseSheet: View {
                         if treadmill {
                             copy.targetPaceSecondsPerKilometer = followsTarget ? value(speed).map { 3600 / $0 } : nil
                             copy.targetPaceMaxSecondsPerKilometer = nil
-                            copy.treadmillInclinePercent = value(incline) ?? 0
+                            copy.treadmillInclinePercent = ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) ? (value(incline) ?? 0) : 0
                             copy.isIndoor = true
                         }
                         onSave(copy)
@@ -805,14 +807,13 @@ struct ATHLTHQuickCardioExerciseSheet: View {
 
 struct ATHLTHQuickCardioChoice: View {
     let walking: Bool
-    let onChoose: (Bool) -> Void
+    let onChoose: (ATHLTHCardioChoice) -> Void
     var body: some View {
         Menu {
-            Button { onChoose(false) } label: {
-                Label(walking ? "Gåing" : "Løping", systemImage: walking ? "figure.walk" : "figure.run")
-            }
-            Button { onChoose(true) } label: {
-                Label(walking ? "Gåing på tredemølle" : "Løping på tredemølle", systemImage: "figure.run.treadmill")
+            ForEach(ATHLTHCardioChoice.allCases) { choice in
+                Button { onChoose(choice) } label: {
+                    Label(choice.title(walking: walking), systemImage: choice.symbol(walking: walking))
+                }
             }
         } label: {
             HStack(spacing: 10) {
@@ -821,7 +822,7 @@ struct ATHLTHQuickCardioChoice: View {
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                     .frame(width: 29, height: 29)
                     .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 8))
-                Text(walking ? "Gåing" : "Løping").font(.subheadline.weight(.semibold))
+                Text(walking ? "Gå" : "Løping").font(.subheadline.weight(.semibold))
                 Spacer()
                 Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }

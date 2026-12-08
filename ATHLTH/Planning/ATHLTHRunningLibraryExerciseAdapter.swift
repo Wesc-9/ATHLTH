@@ -3,7 +3,53 @@ import Foundation
 /// Make the library's Running cardio exercise use the exact same run step
 /// editor and execution model as 'Add running exercise'. This also upgrades
 /// an older Running row when the athlete explicitly opens it for editing.
+enum ATHLTHCardioChoice: CaseIterable, Identifiable {
+    case ordinary, treadmill, incline
+    var id: Self { self }
+    func title(walking: Bool) -> String {
+        switch (walking, self) {
+        case (true, .ordinary): return ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå")
+        case (true, .treadmill): return ATHLTHLocalization.choose(english: "Treadmill walking", norwegian: "Gå på tredemølle")
+        case (true, .incline): return ATHLTHLocalization.choose(english: "Incline treadmill walk", norwegian: "Gå på tredemølle med stigning")
+        case (false, .ordinary): return ATHLTHLocalization.choose(english: "Running", norwegian: "Løping")
+        case (false, .treadmill): return ATHLTHLocalization.choose(english: "Treadmill running", norwegian: "Løping på tredemølle")
+        case (false, .incline): return ATHLTHLocalization.choose(english: "Incline treadmill running", norwegian: "Løping på tredemølle med stigning")
+        }
+    }
+    func symbol(walking: Bool) -> String {
+        self == .ordinary ? (walking ? "figure.walk" : "figure.run") : "figure.run.treadmill"
+    }
+    @MainActor
+    func libraryBlock(walking: Bool, entries: [ExerciseLibraryEntry], phase: WorkoutPhaseKind) -> WorkoutTemplateBlock? {
+        let entry = entries.first { entry in
+            guard entry.source != .custom else { return false }
+            let name = entry.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let slug = entry.sourceIdentifier
+            let inclined = ATHLTHRunningLibraryExerciseAdapter.isInclineTreadmill(title: name, slug: slug)
+            switch (walking, self) {
+            case (true, .ordinary): return ["walking", "walk", "gå", "gange"].contains(name)
+            case (false, .ordinary): return ["running", "run", "løping", "løp"].contains(name)
+            case (true, .treadmill): return !inclined && ATHLTHRunningLibraryExerciseAdapter.isWalkingTreadmill(name, slug: slug)
+            case (false, .treadmill): return !inclined && ATHLTHRunningLibraryExerciseAdapter.isBasicTreadmillRunTitle(name)
+            case (true, .incline): return inclined && ATHLTHRunningLibraryExerciseAdapter.isWalkingTreadmill(name, slug: slug)
+            case (false, .incline): return inclined && !ATHLTHRunningLibraryExerciseAdapter.isWalkingTreadmill(name, slug: slug)
+            }
+        }
+        guard let entry else { return nil }
+        return ATHLTHRunningLibraryExerciseAdapter.block(for: entry, phase: phase)
+    }
+}
+
 enum ATHLTHRunningLibraryExerciseAdapter {
+    static func isInclineTreadmill(title: String, slug: String?) -> Bool {
+        let key = title.lowercased()
+        return ["incline-treadmill-walk", "athlth-native-incline-treadmill-running"].contains(slug ?? "") ||
+            (["incline", "stigning"].contains { key.contains($0) } &&
+             ["treadmill", "tredemølle", "mølle"].contains { key.contains($0) })
+    }
+    static func supportsIncline(_ block: WorkoutTemplateBlock) -> Bool {
+        isInclineTreadmill(title: block.title, slug: block.exerciseSlug)
+    }
     static func isBasicTreadmillRunTitle(_ title: String) -> Bool {
         ["løping på tredemølle", "løp på tredemølle", "løping på mølle", "løp på mølle", "treadmill running",
          "treadmill run", "running on a treadmill", "running (treadmill)", "tredemølle", "treadmill"]
@@ -12,11 +58,11 @@ enum ATHLTHRunningLibraryExerciseAdapter {
 
     static func isWalkingTreadmill(_ title: String, slug: String?) -> Bool {
         let normalized = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return ["walking on a treadmill", "treadmill walking", "gå på mølle", "gå på tredemølle", "gåing på tredemølle", "gange på tredemølle", "gåing på tredemølle med stigning", "incline treadmill walk"].contains(normalized) || ["incline-treadmill-walk", "treadmill-walking", "athlth-native-treadmill-walking"].contains(slug ?? "")
+        return ["walking on a treadmill", "treadmill walking", "gå på mølle", "gå på tredemølle", "gåing på tredemølle", "gange på tredemølle", "gåing på tredemølle med stigning", "gå på tredemølle med stigning", "incline treadmill walk"].contains(normalized) || ["incline-treadmill-walk", "treadmill-walking", "athlth-native-treadmill-walking"].contains(slug ?? "")
     }
 
     static func isTreadmill(_ block: WorkoutTemplateBlock) -> Bool {
-        isBasicTreadmillRunTitle(block.title) || isWalkingTreadmill(block.title, slug: block.exerciseSlug) || ["treadmill-running", "athlth-native-treadmill-running", "treadmill-run"].contains(block.exerciseSlug ?? "")
+        isBasicTreadmillRunTitle(block.title) || supportsIncline(block) || isWalkingTreadmill(block.title, slug: block.exerciseSlug) || ["treadmill-running", "athlth-native-treadmill-running", "treadmill-run"].contains(block.exerciseSlug ?? "")
     }
 
     @MainActor
@@ -51,11 +97,8 @@ enum ATHLTHRunningLibraryExerciseAdapter {
         var block = source
         block.kind = .run
         block.cardioActivity = isWalking ? .walking : .running
-        block.title = isWalking ? ATHLTHRunningExercisePreset.freeCardio(walking: true, treadmill: walkingTreadmill).title : isTreadmill
-            ? ATHLTHLocalization.choose(
-                english: "Treadmill running", norwegian: "Løping på tredemølle"
-            )
-            : ATHLTHLocalization.choose(english: "Running", norwegian: "Løping")
+        let choice: ATHLTHCardioChoice = supportsIncline(source) ? .incline : (isTreadmill || walkingTreadmill ? .treadmill : .ordinary)
+        block.title = choice.title(walking: isWalking)
         if isTreadmill || walkingTreadmill {
             if block.isIndoor == nil { block.isIndoor = true }
             if block.isIndoor == true { block.treadmillInclinePercent = block.treadmillInclinePercent ?? 0 }

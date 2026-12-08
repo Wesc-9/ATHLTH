@@ -59,6 +59,18 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
         }
     }
 
+    func testInclineTreadmillRemainsDistinctFromFlatAndOutdoorCardio() {
+        for (title, walking) in [("Incline treadmill running", false), ("Gå på tredemølle med stigning", true)] {
+            let block = ATHLTHRunningLibraryExerciseAdapter.adapt(libraryStep(title))
+            XCTAssertEqual(block.kind, .run)
+            XCTAssertEqual(block.cardioActivity, walking ? .walking : .running)
+            XCTAssertEqual(block.isIndoor, true)
+            XCTAssertTrue(ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block))
+        }
+        XCTAssertFalse(ATHLTHRunningLibraryExerciseAdapter.supportsIncline(libraryStep("Running")))
+        XCTAssertFalse(ATHLTHRunningLibraryExerciseAdapter.supportsIncline(libraryStep("Treadmill running")))
+    }
+
     func testProgressivePresetContainsIncreasingActualPaceTargets() {
         let steps = ATHLTHRunningExercisePreset.progressive.blocks(in: .main)
         XCTAssertEqual(steps.count, 3)

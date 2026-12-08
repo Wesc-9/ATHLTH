@@ -196,7 +196,7 @@ enum ATHLTHRunningExercisePreset: String, CaseIterable, Identifiable {
 
     static func freeCardio(walking: Bool, treadmill: Bool, phase: WorkoutPhaseKind = .main) -> WorkoutTemplateBlock {
         let title = walking
-            ? (treadmill ? tr("Treadmill walking", "Gåing på tredemølle") : tr("Walking", "Gåing"))
+            ? (treadmill ? tr("Treadmill walking", "Gå på tredemølle") : tr("Walking", "Gå"))
             : (treadmill ? tr("Treadmill running", "Løping på tredemølle") : tr("Running", "Løping"))
         var block = Self.run(title: title, seconds: 0, effort: 0, phase: phase)
         block.durationSeconds = nil

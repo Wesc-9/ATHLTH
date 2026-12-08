@@ -267,13 +267,6 @@ enum ATHLTHCompoundExerciseCatalog {
                 found.append(item)
             }
         }
-        for treadmill in [false] {
-            let step = ATHLTHRunningExercisePreset.freeCardio(walking: true, treadmill: treadmill)
-            let id = UUID(uuidString: treadmill ? "B4100000-0000-0000-0000-000000000102" : "B4100000-0000-0000-0000-000000000101")!
-            if let item = make(sourceID: id, title: step.title, source: [step], isPersonal: false) {
-                found.append(item)
-            }
-        }
         for section in saved where section.explicitlySavedAsExercise == true {
             if let item = make(sourceID: section.sourceWorkoutID,
                                title: section.title, source: section.blocks,
