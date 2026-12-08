@@ -24,16 +24,19 @@ enum ATHLTHCoachRouteIntent {
         } else if lower.contains("løpetur") || lower.contains("løpe ") || lower.contains("running") {
             brief.selectActivity(.running)
         }
-        let distance = number(in: lower, pattern: #"(?<![/\d:])\d+(?:[,.]\d+)?\s*km\b"#)
-        let time = number(in: lower, pattern: #"\d+\s*(?:minutter|min|minutes)"#)
-        if let range = explicitDistanceRange(in: lower) {
+        let lengthText = routeLengthText(lower)
+        let distance = number(in: lengthText, pattern: #"(?<![/\d:])\d+(?:[,.]\d+)?\s*km\b"#)
+        let time = explicitDuration(in: lower)
+        if let pace = explicitPace(in: lower) { brief.paceMinutesPerKilometer = pace }
+        if let range = explicitDistanceRange(in: lengthText) {
             brief.useDistance = true
             brief.distanceKilometers = range.lowerBound
             brief.maximumDistanceKilometers = range.upperBound
         } else if let distance, (0.8...30).contains(distance) {
             brief.useDistance = true
-            brief.distanceKilometers = distance
-            brief.maximumDistanceKilometers = nil
+            let maximumOnly = lengthText.range(of: #"(?:maks(?:imalt)?|opptil|inntil|under|up to|at most|maximum)\s*\d+(?:[,.]\d+)?\s*km"#, options: .regularExpression) != nil
+            brief.distanceKilometers = maximumOnly ? 0 : distance
+            brief.maximumDistanceKilometers = maximumOnly ? distance : nil
         } else if time != nil {
             brief.useDistance = false
         }
@@ -166,8 +169,9 @@ enum ATHLTHCoachRouteIntent {
         }
         // An explicit range or exact number from the athlete takes priority
         // over the language model's interpretation of the same text.
-        let explicitRange = explicitDistanceRange(in: input)
-        let exact = number(in: input.lowercased(), pattern: #"(?<![/\d:])\d+(?:[,.]\d+)?\s*km\b"#)
+        let lengthText = routeLengthText(input.lowercased())
+        let explicitRange = explicitDistanceRange(in: lengthText)
+        let exact = number(in: lengthText, pattern: #"(?<![/\d:])\d+(?:[,.]\d+)?\s*km\b"#)
         if explicitRange == nil && exact == nil {
             if let from = patch.distanceFrom, from.isFinite, (0...30).contains(from) {
                 if let to = patch.distanceTo, to.isFinite, (0.8...30).contains(to), from <= to {
@@ -187,13 +191,14 @@ enum ATHLTHCoachRouteIntent {
             if let value = patch.useDistance { result.useDistance = value }
         }
         if let time = patch.durationMinutes, (15...180).contains(time),
-           number(in: input.lowercased(), pattern: #"\d+\s*(?:minutter|min|minutes)"#) == nil {
+           explicitDuration(in: input.lowercased()) == nil {
             result.durationMinutes = time
             result.useDuration = true
-        } else if patch.durationMinutes == nil, let value = patch.useDuration {
+        } else if explicitDuration(in: input.lowercased()) == nil, patch.durationMinutes == nil, let value = patch.useDuration {
             result.useDuration = value
         }
-        if let pace = patch.paceMinutesPerKilometer, pace.isFinite, (2...60).contains(pace) { result.paceMinutesPerKilometer = pace }
+        if let pace = explicitPace(in: input.lowercased()) { result.paceMinutesPerKilometer = pace }
+        else if let pace = patch.paceMinutesPerKilometer, pace.isFinite, (2...60).contains(pace) { result.paceMinutesPerKilometer = pace }
         if let value = patch.surface.flatMap(ATHLTHCoachRouteBrief.Surface.init(rawValue:)) { result.surface = value }
         if let value = patch.setting.flatMap(ATHLTHCoachRouteBrief.Setting.init(rawValue:)) { result.setting = value }
         if let values = patch.surroundings {
@@ -223,6 +228,24 @@ enum ATHLTHCoachRouteIntent {
               let b = Double(input[last].replacingOccurrences(of: ",", with: ".")),
               (0.8...30).contains(a), (0.8...30).contains(b), a <= b else { return nil }
         return a...b
+    }
+
+    private static func routeLengthText(_ value: String) -> String {
+        // A radius is not workout length. Strip explicitly labelled
+        // distance-to-start phrases before looking for route kilometers.
+        value.replacingOccurrences(of: #"(?:innenfor|innen|radius(?: på)?|maks avstand til start(?:sted)?|within|radius of)\s*\d+(?:[,.]\d+)?\s*km\b"#, with: "", options: .regularExpression)
+    }
+
+    private static func explicitDuration(in value: String) -> Double? {
+        number(in: value, pattern: #"(?<![\d:])\d+\s*(?:minutter|minutes|min)\b(?!\s*/\s*km)"#)
+    }
+
+    static func explicitPace(in value: String) -> Double? {
+        let pattern = #"(?<![\d:])([0-9]+(?::[0-9]{2}|[,.][0-9]+)?)\s*(?:min(?:utter)?\s*/\s*km|min(?:utter)?\s+per\s+km)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+              let match = regex.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
+              let range = Range(match.range(at: 1), in: value) else { return nil }
+        return ATHLTHCoachRouteBrief.parsePace(String(value[range]))
     }
 
     private static func number(in value: String, pattern: String) -> Double? {
