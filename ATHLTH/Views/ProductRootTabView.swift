@@ -4177,7 +4177,7 @@ struct ATHLTHHomeView: View {
         // The running transfer carries intervals, pace and target alerts to
         // iPhone just like the Watch path, even without a training plan.
         let runTransfer: WatchRunningWorkoutTransfer? =
-            workout.kind == .running
+            (workout.kind == .running || (workout.kind == .walking && !workout.resolvedWorkoutBlocks.isEmpty))
                 ? PlannedWorkoutWatchBuilder.runningTransfer(
                     from: workout,
                     routeAlerts: routeAlerts,
@@ -4388,7 +4388,7 @@ struct ATHLTHHomeView: View {
         let autoPause = !treadmill &&
             (workout.autoPauseEnabled ?? settings.autoPauseOutdoorWorkouts)
         var runningTransfer: WatchRunningWorkoutTransfer =
-            workout.kind == .running
+            (workout.kind == .running || (workout.kind == .walking && !workout.resolvedWorkoutBlocks.isEmpty))
                 ? PlannedWorkoutWatchBuilder.runningTransfer(
                     from: workout,
                     routeAlerts: routeAlerts,

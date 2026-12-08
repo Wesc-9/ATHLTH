@@ -423,6 +423,8 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
     @State private var durationMinutes = 20
     @State private var recipeSteps: [ATHLTHRecoveryRecipeStep] = []
     @State private var recipeTitle: String?
+    @State private var measuredRecoveryWalk = false
+    @State private var recoveryWalkZone = 0
     @State private var showingGuideLibrary = false
     @State private var pendingMode: Mode?
     @State private var confirmingModeChange = false
@@ -440,6 +442,8 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         let savedAt: Date
         var steps: [ATHLTHRecoveryRecipeStep]? = nil
         var title: String? = nil
+        var measuredWalk: Bool? = nil
+        var walkZone: Int? = nil
     }
 
     private var checkpointsStandaloneHome: Bool {
@@ -472,6 +476,8 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         notes = record.notes
         recipeSteps = record.steps ?? []
         recipeTitle = record.title
+        measuredRecoveryWalk = record.measuredWalk ?? false
+        recoveryWalkZone = min(2, max(0, record.walkZone ?? 0))
         if record.steps == nil { seedRecipeIfNeeded() }
     }
 
@@ -484,7 +490,8 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
             guideID: selectedGuideID,
             durationMinutes: durationMinutes,
             notes: notes,
-            savedAt: Date(), steps: recipeSteps, title: recipeTitle
+            savedAt: Date(), steps: recipeSteps, title: recipeTitle,
+            measuredWalk: measuredRecoveryWalk, walkZone: recoveryWalkZone
         )
         if let data = try? JSONEncoder().encode(record) {
             UserDefaults.standard.set(data, forKey: recoveryCheckpointKey)
@@ -574,6 +581,10 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
 
     private var totalSeconds: Int { recipeSteps.reduce(0) { $0 + $1.seconds } }
 
+    private var canMeasureRecoveryWalk: Bool {
+        mode == .recovery && recipeSteps.count == 1 && recipeSteps.first?.guideID == "easy-walk"
+    }
+
     private func seedRecipeIfNeeded() {
         guard mode != .rest, mode != .combined, recipeSteps.isEmpty,
               let guide = (mode == .recovery
@@ -660,8 +671,16 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
                 restoreRecoveryCheckpoint()
                 seedRecipeIfNeeded()
             }
-            .onChange(of: mode) { _, _ in persistRecoveryCheckpoint() }
-            .onChange(of: recipeSteps) { _, _ in persistRecoveryCheckpoint() }
+            .onChange(of: mode) { _, _ in
+                if !canMeasureRecoveryWalk { measuredRecoveryWalk = false }
+                persistRecoveryCheckpoint()
+            }
+            .onChange(of: recipeSteps) { _, _ in
+                if !canMeasureRecoveryWalk { measuredRecoveryWalk = false }
+                persistRecoveryCheckpoint()
+            }
+            .onChange(of: measuredRecoveryWalk) { _, _ in persistRecoveryCheckpoint() }
+            .onChange(of: recoveryWalkZone) { _, _ in persistRecoveryCheckpoint() }
             .onChange(of: recipeTitle) { _, _ in persistRecoveryCheckpoint() }
             .confirmationDialog(tr("Change recovery type?", "Bytte restitusjonsform?"),
                                 isPresented: $confirmingModeChange, titleVisibility: .visible) {
@@ -940,6 +959,27 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
                     .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
+            if canMeasureRecoveryWalk {
+                Divider()
+                Toggle(isOn: $measuredRecoveryWalk) {
+                    Label(tr("Record outdoor walk", "Registrer gåtur utendørs"), systemImage: "location")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                }
+                .tint(ATHLTHPlanDesign.accentInk)
+                if measuredRecoveryWalk {
+                    Picker(tr("Target heart rate zone", "Ønsket pulssone"), selection: $recoveryWalkZone) {
+                        Text(tr("No target", "Uten mål")).tag(0)
+                        Text(tr("Zone 1", "Sone 1")).tag(1)
+                        Text(tr("Zone 2", "Sone 2")).tag(2)
+                    }
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(tr("Uses the normal walking recorder on iPhone or Apple Watch, including distance and available heart-rate measurements. Keep the pace comfortable.",
+                            "Bruker vanlig gåøkt på iPhone eller Apple Watch, med distanse og tilgjengelige pulsmålinger. Hold tempoet behagelig."))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+            }
             Text(tr("Choose comfortable movements. Stop if you experience pain or dizziness.",
                     "Velg behagelige bevegelser. Stopp ved smerte eller svimmelhet."))
                 .font(.caption)
@@ -1036,10 +1076,13 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         } else {
             plannedStart = date
         }
-        let planned = ATHLTHRecoveryPlannedWorkoutFactory.make(
-            mode: mode, steps: recipeSteps, date: plannedStart,
-            title: recipeTitle, notes: notes
-        )
+        let planned = (canMeasureRecoveryWalk && measuredRecoveryWalk
+            ? ATHLTHRecoveryPlannedWorkoutFactory.measuredWalk(
+                steps: recipeSteps, date: plannedStart, zone: recoveryWalkZone, notes: notes
+            ) : nil) ?? ATHLTHRecoveryPlannedWorkoutFactory.make(
+                mode: mode, steps: recipeSteps, date: plannedStart,
+                title: recipeTitle, notes: notes
+            )
 
         if allowPlanSelection, let selectedPlanID, let destinationDay {
             session.addSession(planned, toDay: destinationDay.dayID, inPlan: selectedPlanID)
@@ -1056,6 +1099,38 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
 /// The planner and calendar use an ordinary persisted PlannedSession with
 /// executable wellness blocks. Rest days intentionally contain no blocks.
 enum ATHLTHRecoveryPlannedWorkoutFactory {
+    /// A measured recovery walk uses the real walking recorder.
+    /// Mixed recipes remain in their full guided player.
+    static func measuredWalk(
+        steps: [ATHLTHRecoveryRecipeStep], date: Date, zone: Int, notes: String
+    ) -> PlannedSession? {
+        guard steps.count == 1, let step = steps.first, step.guideID == "easy-walk",
+              let guide = step.guide, (15...10_800).contains(step.seconds),
+              (0...2).contains(zone) else { return nil }
+        var block = WorkoutTemplateBlock(
+            sequence: 1, kind: .run, title: guide.title,
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+            durationSeconds: Double(step.seconds), targetWeightKilograms: nil,
+            loadNote: nil, notes: guide.instructions, phase: .main
+        )
+        block.cardioActivity = .walking
+        block.isIndoor = false
+        block.manuallyAdvance = false
+        block.targetHeartRateZone = zone == 0 ? nil : zone
+        let trimmed = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        var workout = PlannedSession(
+            id: UUID(),
+            title: ATHLTHLocalization.choose(english: "Active recovery – walking", norwegian: "Aktiv restitusjon – gåing"),
+            kind: .walking, scheduledStart: date,
+            durationMinutes: Int(ceil(Double(step.seconds) / 60)),
+            targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+            routeID: nil, exercises: [], notes: trimmed.isEmpty ? nil : trimmed,
+            workoutCategory: "walking"
+        )
+        workout.workoutBlocks = [block]
+        return workout
+    }
+
     static func make(
         mode: ATHLTHRecoveryRestPlanningSheet.Mode,
         steps: [ATHLTHRecoveryRecipeStep], date: Date, title: String?, notes: String

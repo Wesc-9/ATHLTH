@@ -171,4 +171,18 @@ final class ATHLTHPlannedDayWellnessAndPlacesTests: XCTestCase {
         XCTAssertEqual(blocks.last?.resolvedPhase, .main)
         XCTAssertEqual(blocks.last?.targetHeartRateZone, 4)
     }
+    func testMeasuredRecoveryWalkPreservesRealWalkingTransfer() throws {
+        let steps = [ATHLTHRecoveryRecipeStep(guideID: "easy-walk", seconds: 600)]
+        let workout = try XCTUnwrap(ATHLTHRecoveryPlannedWorkoutFactory.measuredWalk(
+            steps: steps, date: Date(), zone: 1, notes: "Rolig"))
+        XCTAssertEqual(workout.kind, .walking)
+        XCTAssertEqual(workout.resolvedWorkoutBlocks.first?.cardioActivity, .walking)
+        XCTAssertEqual(workout.resolvedWorkoutBlocks.first?.durationSeconds, 600)
+        XCTAssertEqual(workout.resolvedWorkoutBlocks.first?.targetHeartRateZone, 1)
+        XCTAssertEqual(ATHLTHPlannedWorkoutCaptureRoute.resolve(workout, device: .appleWatch), .watchEndurance)
+        XCTAssertEqual(ATHLTHPlannedWorkoutCaptureRoute.resolve(workout, device: .iPhone), .phoneEndurance)
+        XCTAssertNil(ATHLTHRecoveryPlannedWorkoutFactory.measuredWalk(
+            steps: steps + [ATHLTHRecoveryRecipeStep(guideID: "calm-46", seconds: 60)],
+            date: Date(), zone: 1, notes: ""))
+    }
 }
