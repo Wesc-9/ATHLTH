@@ -609,7 +609,7 @@ struct ATHLTHWorkoutRecipePreview: View {
 
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @EnvironmentObject private var session: AppSessionStore
-    @AppStorage("athlth.workoutPreview.advanced.v1") private var advanced = false
+    @State private var advanced = false
     @State private var selectedExercise: WorkoutTemplateBlock?
     @State private var editingStep: IndexedWorkoutStep?
     @State private var inspectedCardioStep: IndexedWorkoutStep?
@@ -862,14 +862,17 @@ struct ATHLTHWorkoutRecipePreview: View {
 
     /// Keep the detail switch at the top instead of a full-width row.
     private var compactModePicker: some View {
-        Picker(tr("Detail level", "Detaljnivå"), selection: detailAdvancedMode ?? $advanced) {
-            Text(tr("Simple", "Enkel")).tag(false)
-            Text(tr("Advanced", "Avansert")).tag(true)
+        Button {
+            let disclosure = detailAdvancedMode ?? $advanced
+            disclosure.wrappedValue.toggle()
+        } label: {
+            Label(isAdvanced ? tr("Hide details", "Skjul detaljer") : tr("Show details", "Vis detaljer"),
+                  systemImage: isAdvanced ? "chevron.up" : "list.bullet")
+                .font(.caption.weight(.semibold))
         }
-        .pickerStyle(.menu)
+        .buttonStyle(.plain)
         .tint(recipeTint)
-        .font(.caption.weight(.semibold))
-        .accessibilityIdentifier("workout-recipe-detail-mode")
+        .accessibilityIdentifier("workout-recipe-details")
     }
 
     /// A quick understanding of WHAT to do, not 26 individual settings.

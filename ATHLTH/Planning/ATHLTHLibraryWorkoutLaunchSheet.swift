@@ -252,7 +252,7 @@ struct ATHLTHLibraryWorkoutLaunchSheet: View {
     @State private var coachDraft = AudioCoachDraft()
     @State private var showingCoach = false
     @State private var showingSpotify = false
-    @State private var advanced = true
+    @State private var advanced = false
 
     init(
         title: String, summary: String, category: String, symbol: String,

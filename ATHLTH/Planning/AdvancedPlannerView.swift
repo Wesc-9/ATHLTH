@@ -3923,24 +3923,6 @@ private struct SessionTrainingPartnerSelectionSheet: View {
     }
 }
 
-private enum SessionEditorMode: String, CaseIterable, Identifiable {
-    case basic
-    case advanced
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .basic: return ATHLTHLocalization.choose(
-            english: "Simple", norwegian: "Enkel"
-        )
-        case .advanced: return ATHLTHLocalization.choose(
-            english: "Advanced", norwegian: "Avansert"
-        )
-        }
-    }
-}
-
 private enum HeartRateTargetMode: String, CaseIterable, Identifiable {
     case zone
     case custom
@@ -4274,9 +4256,6 @@ struct SessionEditorView: View {
     @State private var scheduledTime = Date()
     @State private var saveToActivePlan = false
 
-    // Legacy host always presents the compact overview; the shared Studio
-    // owns detailed recipe editing. Old persisted mode is ignored.
-    @State private var editorMode: SessionEditorMode = .basic
     @State private var requestedWorkoutBuilder = false
     @State private var didPresentImportedOverview = false
     @State private var selectedGearIDs: Set<UUID> = []
@@ -4838,14 +4817,6 @@ struct SessionEditorView: View {
                             in: 0...100,
                             step: 0.5
                         )
-                        if editorMode == .advanced {
-                            Text(ATHLTHLocalization.choose(
-                                english: "0 km means no distance target. A structured run can estimate distance automatically.",
-                                norwegian: "0 km betyr uten distansemål. En strukturert løpeøkt kan beregne distansen automatisk."
-                            ))
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        }
                     }
 
                     if kind == .running {
@@ -5503,76 +5474,54 @@ struct SessionEditorView: View {
                     }
                 }
 
-                // Imported structured recipes use the same canonical
-                // timeline builder as Quick Train and Plan Studio.
-                if editorMode == .advanced &&
-                    selectedScratchWorkoutType == nil {
-                    Button {
-                        showingUnifiedWorkoutComposer = true
-                    } label: {
-                        Label(
-                            ATHLTHLocalization.choose(
-                                english: "Edit workout timeline",
-                                norwegian: "Rediger øktstruktur"
-                            ),
-                            systemImage: "slider.horizontal.3"
-                        )
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(minHeight: 44)
-                    }
-                }
-
-                if editorMode == .basic {
-                    ForEach(Array(previewBlocks.prefix(4))) { block in
-                        HStack(spacing: 12) {
-                            Image(systemName: block.kind.systemImage)
-                                .font(.subheadline)
-                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                .frame(width: 32, height: 32)
-                                .background(ATHLTHPlanDesign.selectedSurface,
-                                            in: Circle())
-                            Text(ATHLTHWorkoutStepCopy.title(
-                                for: block, workoutTitle: resolvedWorkoutTitle,
-                                compact: true
-                            ))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                            .lineLimit(2)
-                            Spacer(minLength: 4)
-                            if let seconds = block.durationSeconds,
-                               seconds > 0 {
-                                Text(ATHLTHWorkoutDurationEstimator
-                                    .conciseDuration(seconds))
-                                    .font(.caption)
-                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                    .monospacedDigit()
-                            }
-                        }
-                        .frame(minHeight: 44)
-                    }
-                    if previewBlocks.count > 4 {
-                        Text(ATHLTHLocalization.choose(
-                            english: "+ \(previewBlocks.count - 4) more parts",
-                            norwegian: "+ \(previewBlocks.count - 4) flere deler"
+                ForEach(Array(previewBlocks.prefix(4))) { block in
+                    HStack(spacing: 12) {
+                        Image(systemName: block.kind.systemImage)
+                            .font(.subheadline)
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(width: 32, height: 32)
+                            .background(ATHLTHPlanDesign.selectedSurface,
+                                        in: Circle())
+                        Text(ATHLTHWorkoutStepCopy.title(
+                            for: block, workoutTitle: resolvedWorkoutTitle,
+                            compact: true
                         ))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .lineLimit(2)
+                        Spacer(minLength: 4)
+                        if let seconds = block.durationSeconds,
+                           seconds > 0 {
+                            Text(ATHLTHWorkoutDurationEstimator
+                                .conciseDuration(seconds))
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                .monospacedDigit()
+                        }
                     }
-                    Button {
-                        openWorkoutBuilderFromOverview()
-                    } label: {
-                        Label(
-                            ATHLTHLocalization.choose(
-                                english: "Workout builder",
-                                norwegian: "Øktbygger"
-                            ),
-                            systemImage: "slider.horizontal.3"
-                        )
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(minHeight: 44)
-                    }
+                    .frame(minHeight: 44)
+                }
+                if previewBlocks.count > 4 {
+                    Text(ATHLTHLocalization.choose(
+                        english: "+ \(previewBlocks.count - 4) more parts",
+                        norwegian: "+ \(previewBlocks.count - 4) flere deler"
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                Button {
+                    openWorkoutBuilderFromOverview()
+                } label: {
+                    Label(
+                        ATHLTHLocalization.choose(
+                            english: "Workout builder",
+                            norwegian: "Øktbygger"
+                        ),
+                        systemImage: "slider.horizontal.3"
+                    )
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(minHeight: 44)
                 }
             }
             .listRowBackground(ATHLTHPlanDesign.surface)
@@ -5686,22 +5635,9 @@ struct SessionEditorView: View {
 
             workoutBasicsSection
 
-            if editorMode == .basic {
-                basicWorkoutChoiceSection
-                // A walking route is useful in Basic as well as Advanced.
-                // Persist through the same selectedRouteID and session model.
-                if kind == .walking {
-                    routeBuilder
-                }
-            } else {
-                if kind == .running {
-                    if !selectedRunningWorkouts.isEmpty ||
-                        workoutPlanningPreviewBlocks.isEmpty {
-                        runningBuilder
-                    }
-                    plannedRunGuidanceSection
-                }
-                workoutSourcesSection
+            basicWorkoutChoiceSection
+            if kind == .walking {
+                routeBuilder
             }
 
             if selectedScratchWorkoutType != nil {
@@ -5740,22 +5676,6 @@ struct SessionEditorView: View {
                 partnerPlanningSection
             }
             plannedWorkoutLogisticsSection
-
-            if editorMode == .advanced {
-                advancedOptions
-            }
-
-            if editorMode == .advanced {
-                if kind == .strength || !plannedExercises.isEmpty {
-                    strengthBuilder
-                }
-                if kind == .running && runEnvironment == .outdoor {
-                    routeBuilder
-                }
-                if kind == .walking {
-                    routeBuilder
-                }
-            }
 
             if kind == .recovery || kind == .mobility {
                 Section(ATHLTHLocalization.choose(english: "Recovery / Mobility", norwegian: "Restitusjon / bevegelighet")) {
@@ -6769,8 +6689,7 @@ struct SessionEditorView: View {
             .sheet(item: $exerciseBeingEdited) { exercise in
                 PlannedExerciseEditorView(
                     exercise: exercise,
-                    advancedMode:
-                        editorMode == .advanced
+                    advancedMode: false
                 ) { updated in
                     if let index = plannedExercises.firstIndex(
                         where: { $0.id == updated.id }
@@ -7952,39 +7871,7 @@ struct SessionEditorView: View {
                         }
                     }
 
-                    if index > 0 && editorMode == .advanced {
-                        Button {
-                            toggleSuperset(at: index)
-                        } label: {
-                            Label(
-                                planned.supersetGroupID == nil
-                                    ? ATHLTHLocalization.choose(
-                                        english: "Connect to previous as superset",
-                                        norwegian: "Koble til forrige som supersett"
-                                    )
-                                    : ATHLTHLocalization.choose(
-                                        english: "Remove superset",
-                                        norwegian: "Fjern supersett"
-                                    ),
-                                systemImage: planned.supersetGroupID == nil
-                                    ? "link" : "link.badge.plus"
-                            )
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.accent)
-                            .padding(.horizontal, 12)
-                            .frame(height: 28)
-                            .background(
-                                ATHLTHPlanDesign.selectedSurface,
-                                in: Capsule()
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .listRowInsets(
-                            EdgeInsets(top: 1, leading: 86, bottom: 4, trailing: 14)
-                        )
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                    }
+
                 }
                 .onMove { offsets, destination in
                     plannedExercises.move(
@@ -10420,7 +10307,7 @@ struct SessionEditorView: View {
             physicalMeetup: physicalMeetup,
             scheduledTimeEnabled: scheduledTimeEnabled,
             saveToActivePlan: saveToActivePlan,
-            editorModeRaw: editorMode.rawValue,
+            editorModeRaw: "basic", // legacy draft field, not a user preference
             targetPaceEnabled: targetPaceEnabled,
             heartRateTargetEnabled: heartRateTargetEnabled,
             heartRateTargetModeRaw: heartRateTargetMode.rawValue,
@@ -10461,8 +10348,6 @@ struct SessionEditorView: View {
         physicalMeetup = draft.physicalMeetup ?? (draft.workout.trainTogetherMode != .sameWorkout)
         directSetupIndoor = draft.workout.trainTogetherIndoor ?? (runEnvironment != .outdoor)
         directSetupName = draft.workout.title
-        // Legacy stored editor mode is accepted for decoding, never applied.
-        editorMode = .basic
         targetPaceEnabled = draft.targetPaceEnabled
         heartRateTargetEnabled = draft.heartRateTargetEnabled
         heartRateTargetMode = HeartRateTargetMode(

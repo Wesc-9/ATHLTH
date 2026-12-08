@@ -1314,7 +1314,7 @@ struct WorkoutTemplateLibraryView: View {
             }
         }
     }
-    @AppStorage("athlth.workoutPreview.advanced.v1") private var advancedMode = false
+    @State private var advancedMode = false
     @State private var pendingCatalogAddition: WorkoutTemplateCatalogEntry?
     @State private var pendingRunningAddition: RunningWorkoutTemplate?
     // Prepared once on selection, never rebuilt during sheet layout.
@@ -3509,7 +3509,7 @@ struct WorkoutTemplateDetailView: View {
 
     let entry: WorkoutTemplateCatalogEntry
 
-    @AppStorage("athlth.workoutPreview.advanced.v1") private var advancedMode = false
+    @State private var advancedMode = false
     @State private var showingWorkout = false
     @State private var showingLaunchSelection = false
     @State private var pendingLaunchWorkout: PlannedSession?
@@ -3878,12 +3878,11 @@ struct WorkoutTemplateDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Picker(tr("Detail level", "Detaljnivå"), selection: $advancedMode) {
-                    Text(tr("Simple", "Enkel")).tag(false)
-                    Text(tr("Advanced", "Avansert")).tag(true)
+                Button { advancedMode.toggle() } label: {
+                    Label(advancedMode ? tr("Hide details", "Skjul detaljer") : tr("Show details", "Vis detaljer"),
+                          systemImage: advancedMode ? "chevron.up" : "list.bullet")
                 }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("workout-recipe-detail-mode")
+                .accessibilityIdentifier("workout-recipe-details")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -12326,8 +12325,9 @@ struct WorkoutTemplateBuilderView: View {
             exercises: [],
             notes: nil
         )
-        workout.workoutBlocks = quickStartOpenStrength ? nil : snapshotBlocks
+        workout.workoutBlocks = snapshotBlocks
         if quickStartOpenStrength {
+            workout.workoutBlocks = nil
             workout.notes = "Open strength session · exercises can be added during training"
         }
         if usesDirectTrainTogetherSetup {

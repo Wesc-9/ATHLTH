@@ -93,3 +93,24 @@ picker = Path("ATHLTH/Social/SocialWorkoutViews.swift").read_text()
 assert "initiallyExpanded: Bool = false" in picker
 assert "mutualOnly && maximumPartners == 1" in picker
 print("PASS: inline friend invitation reuses shared room and mutual friend picker.")
+
+
+# One overview and one detailed editor, never a persistent build-mode preference.
+quick = Path("ATHLTH/Planning/QuickStartFlowViews.swift").read_text()
+revision = Path("ATHLTH/Social/TrainTogetherLiveDraftRoomView.swift").read_text()
+ipad_entry = Path("ATHLTH/Studio/ATHLTHStudioWorkoutEntryView.swift").read_text()
+settings_view = Path("ATHLTH/Settings/ATHLTHSettingsView.swift").read_text()
+assert "private var studioPlanWorkspace: AnyView {\n        plannedStudio" in builder
+assert "workoutBuilderToolbarButton" in builder
+assert "onSwitchToBasic(snapshot)" not in builder
+assert "quickStartFooter(canSave, requiresDetailedExecution" in builder
+assert "private enum SessionEditorMode" not in direct_editor
+assert "editorModeIndex" not in direct_editor
+assert "initialStudioAdvanced:" not in composer
+assert "initialStudioAdvanced:" not in revision
+assert 'draftContext: "quick-walk-overview"' in quick
+assert 'draftContext: "quick-strength-overview"' in quick
+assert "settings.recordAdvancedSetup(" not in quick
+assert "modeSelector" not in ipad_entry
+assert "options: WorkoutSetupPreference.allCases" not in settings_view
+print("PASS: shared workout overview entry, separate detailed builder and no global workout mode chooser.")
