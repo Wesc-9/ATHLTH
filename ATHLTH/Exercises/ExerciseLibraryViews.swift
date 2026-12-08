@@ -662,7 +662,7 @@ struct ExerciseLibraryView: View {
         let activity = ATHLTHExerciseBrowseActivity.compound(item)
         return VStack(alignment: .leading, spacing: 0) {
             NavigationLink {
-                ATHLTHCompoundExerciseDetailView(exercise: item, insertionPhase: insertionPhase, onSelect: onSelectCompound)
+                ATHLTHCompoundExerciseDetailView(exercise: item, insertionPhase: insertionPhase, onSelect: onSelectCompound, selectionDisabled: !selectionEnabled)
                     .onAppear { lastOpenedExerciseID = item.id }
             } label: {
                 if displayMode == .grid {
@@ -2353,6 +2353,49 @@ struct ExerciseLibraryView: View {
     }
 }
 
+/// One pinned selection footer for single and compound library exercises.
+struct ATHLTHExerciseSelectionFooter: View {
+    var title: String? = nil
+    var disabled = false
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Button(action: action) {
+                Label(
+                    title ?? ATHLTHLocalization.choose(
+                        english: "Add to workout", norwegian: "Legg til i økten"
+                    ),
+                    systemImage: "plus.circle.fill"
+                )
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 62)
+                .background(
+                    LinearGradient(
+                        colors: [ATHLTHTrainDesign.bronze, ATHLTHTrainDesign.gold],
+                        startPoint: .leading, endPoint: .trailing
+                    ),
+                    in: RoundedRectangle(cornerRadius: 24)
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(disabled)
+            .opacity(disabled ? 0.45 : 1)
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+            .accessibilityIdentifier("athlth-exercise-add-to-workout")
+        }
+        .background(ATHLTHTrainDesign.canvas)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(ATHLTHTrainDesign.rule.opacity(0.5))
+                .frame(height: 0.7)
+        }
+    }
+}
+
 struct ExerciseDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: ExerciseLibraryStore
@@ -2888,44 +2931,9 @@ struct ExerciseDetailView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let onSelect {
-                VStack(spacing: 0) {
-                    Button {
-                        onSelect(currentEntry)
-                        dismiss()
-                    } label: {
-                        Label(
-                            selectionTitle ?? ATHLTHLocalization.choose(
-                                english: "Add to workout",
-                                norwegian: "Legg til i økten"
-                            ),
-                            systemImage: "plus.circle.fill"
-                        )
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 62)
-                        .background(
-                            LinearGradient(
-                                colors: [
-                                    ATHLTHTrainDesign.bronze,
-                                    ATHLTHTrainDesign.gold
-                                ],
-                                startPoint: .leading, endPoint: .trailing
-                            ),
-                            in: RoundedRectangle(cornerRadius: 24)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(selectionDisabled)
-                    .opacity(selectionDisabled ? 0.45 : 1)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                    .padding(.bottom, 10)
-                }
-                .background(ATHLTHTrainDesign.canvas)
-                .overlay(alignment: .top) {
-                    Rectangle()
-                        .fill(ATHLTHTrainDesign.rule.opacity(0.5))
-                        .frame(height: 0.7)
+                ATHLTHExerciseSelectionFooter(title: selectionTitle, disabled: selectionDisabled) {
+                    onSelect(currentEntry)
+                    dismiss()
                 }
             }
         }

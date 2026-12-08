@@ -114,6 +114,29 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         XCTAssertFalse(decoded.last?.isRestOrActiveRecovery ?? true)
     }
 
+    func testDetailSelectionUsesEditedRecipeAndFreshIDsWithoutSavingPersonalCopy() throws {
+        let entries = ATHLTHCompoundExerciseCatalog.build(
+            running: RunningWorkoutLibraryStore.builtInTemplates,
+            workoutCatalog: [], saved: []
+        )
+        let compound = try XCTUnwrap(entries.first {
+            ATHLTHCompoundExerciseCatalog.fourByFourRecovery($0.blocks) == 120
+        })
+        var edited = compound.blocksForReuse()
+        let recovery = try XCTUnwrap(edited.firstIndex(where: { $0.isRestOrActiveRecovery }))
+        edited[recovery].durationSeconds = 75
+        let inserted = ATHLTHIntervalRecipeEditing.forEditing(
+            compound.blocksForReuse(in: .main, sourceBlocks: edited)
+        )
+        XCTAssertEqual(inserted.filter { !$0.isRestOrActiveRecovery }.count, 4)
+        XCTAssertEqual(inserted.filter { $0.isRestOrActiveRecovery }.count, 3)
+        XCTAssertEqual(inserted.first(where: { $0.isRestOrActiveRecovery })?.durationSeconds, 75)
+        XCTAssertFalse(inserted.last?.isRestOrActiveRecovery ?? true)
+        XCTAssertNotEqual(edited.first?.editorDragID, inserted.first?.editorDragID)
+        XCTAssertNotEqual(edited.first?.groupID, inserted.first?.groupID)
+        XCTAssertEqual(ATHLTHCompoundExerciseCatalog.fourByFourRecovery(compound.blocks), 120)
+    }
+
     func testPrivateSavedMainIsNotPublishedAndReuseDoesNotMutateOriginal() throws {
         let source = try XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first)
         let base = ATHLTHCompoundExerciseCatalog.mainBlocks(

@@ -223,6 +223,8 @@ struct ATHLTHCompoundExerciseDetailView: View {
     var insertionPhase: WorkoutPhaseKind = .main
     var onSelect: (([WorkoutTemplateBlock]) -> Void)? = nil
 
+    var selectionDisabled = false
+
     @State private var savedPersonalCopy = false
     @State private var intervalDraft: [WorkoutTemplateBlock]? = nil
     @State private var editInterval: UUID? = nil
@@ -553,26 +555,12 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 )
             }
         }
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if let onSelect {
-                Button {
+                ATHLTHExerciseSelectionFooter(disabled: selectionDisabled) {
                     onSelect(exercise.blocksForReuse(in: insertionPhase, sourceBlocks: intervalDraft))
                     dismiss()
-                } label: {
-                    Label(
-                        ATHLTHLocalization.choose(
-                            english: "Add main exercise", norwegian: "Legg til hovedøvelse"
-                        ),
-                        systemImage: "plus"
-                    )
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 52)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(ATHLTHAdvancedWorkoutPalette.ink)
-                .background(ATHLTHTheme.premiumGold, in: Capsule())
-                .padding(12)
-                .background(.regularMaterial)
             }
         }
         .environment(\.athlthAdvancedWorkoutColors, true)

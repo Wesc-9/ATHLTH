@@ -19,7 +19,7 @@ struct ATHLTHRunningExercisePickerView: View {
                 dismiss()
             },
             selectionTitle: ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"),
-            selectionActionTitle: ATHLTHLocalization.choose(english: "Add exercise", norwegian: "Legg til øvelse"),
+            selectionActionTitle: ATHLTHLocalization.choose(english: "Add to workout", norwegian: "Legg til i økten"),
             onSelect: { entry in
                 onSelect([ATHLTHRunningLibraryExerciseAdapter.block(for: entry, phase: phase)])
                 dismiss()
