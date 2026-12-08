@@ -62,6 +62,61 @@ final class ATHLTHCoachRouteIntentTests: XCTestCase {
         XCTAssertNil(result.maximumDistanceKilometers)
     }
 
+    func testNorwegianNatureDistanceRangePreservesBothBounds() {
+        for text in ["Ønsker løype i naturen på rundt 3-5km", "3 til 5 km i naturen", "mellom 3 og 5 km i naturen", "3 km–5 km i naturen"] {
+            let brief = ATHLTHCoachRouteIntent.initialBrief(from: text)
+            XCTAssertEqual(brief.distanceKilometers, 3, text)
+            XCTAssertEqual(brief.maximumDistanceKilometers, 5, text)
+            XCTAssertEqual(brief.setting, .quietNature, text)
+            XCTAssertEqual(brief.targetMeters, 4_000, text)
+        }
+    }
+
+    func testDecimalRangeAndExplicitPace() {
+        let brief = ATHLTHCoachRouteIntent.initialBrief(from: "Løperute 3,2–4,7 km, tempo 5:30 min/km")
+        XCTAssertEqual(brief.distanceKilometers, 3.2)
+        XCTAssertEqual(brief.maximumDistanceKilometers, 4.7)
+        XCTAssertEqual(brief.paceMinutesPerKilometer, 5.5)
+        XCTAssertFalse(brief.useDuration)
+    }
+
+    func testUpperBoundOnlyDoesNotInventLowerBound() {
+        let brief = ATHLTHCoachRouteIntent.initialBrief(from: "Finn en løype på maks 5 km")
+        XCTAssertEqual(brief.distanceKilometers, 0)
+        XCTAssertEqual(brief.maximumDistanceKilometers, 5)
+    }
+
+    func testLocalModelCannotCollapseExplicitRange() throws {
+        let input = "Ønsker løype i naturen på rundt 3-5km"
+        let local = ATHLTHCoachRouteIntent.initialBrief(from: input)
+        let patch = try XCTUnwrap(ATHLTHCoachRouteIntent.decodePatch(
+            #"{"distanceFrom":5,"distanceTo":5,"surface":"path","routeShape":"loop","surroundings":["forest"]}"#
+        ))
+        let result = ATHLTHCoachRouteIntent.applying(patch, to: local, input: input)
+        XCTAssertEqual(result.distanceKilometers, 3)
+        XCTAssertEqual(result.maximumDistanceKilometers, 5)
+        XCTAssertEqual(result.surface, .path)
+        XCTAssertEqual(result.routeShape, .loop)
+        XCTAssertEqual(result.surroundings, [.forest])
+    }
+
+    func testInvalidModelValuesDoNotReplaceValidPreferences() throws {
+        var local = ATHLTHCoachRouteBrief()
+        local.routeShape = .loop
+        local.distanceKilometers = 4
+        let patch = try XCTUnwrap(ATHLTHCoachRouteIntent.decodePatch(
+            #"{"distanceFrom":-2,"paceMinutesPerKilometer":99,"routeShape":"unknown","surface":"unknown"}"#
+        ))
+        XCTAssertEqual(ATHLTHCoachRouteIntent.applying(patch, to: local, input: "rolig rute"), local)
+        XCTAssertNil(ATHLTHCoachRouteIntent.decodePatch("not JSON"))
+    }
+
+    func testStartRadiusIsNotRouteLength() {
+        let brief = ATHLTHCoachRouteIntent.initialBrief(from: "Løype 3–5 km innenfor 2 km")
+        XCTAssertEqual(brief.distanceKilometers, 3)
+        XCTAssertEqual(brief.maximumDistanceKilometers, 5)
+    }
+
     func testRejectsMissingLengthAndTime() {
         var brief = ATHLTHCoachRouteBrief()
         brief.useDistance = false
