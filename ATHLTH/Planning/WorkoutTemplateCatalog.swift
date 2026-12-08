@@ -5290,7 +5290,10 @@ struct WorkoutTemplateBuilderView: View {
         self.initialActivity = initialActivity
         self.onScheduledTimeChanged = onScheduledTimeChanged
         // The old preferred Simple/Advanced mode no longer controls entry.
-        _studioAdvanced = State(initialValue: opensWorkoutBuilder)
+        let usesOverview = onSaveToPlan != nil || onAddStandalone != nil ||
+            onSaveSharedRevision != nil || quickStartFooter != nil
+        _studioAdvanced = State(initialValue: usesOverview
+            ? opensWorkoutBuilder : (initialStudioAdvanced ?? (initialActivity == nil)))
         _studioBasicRunMode = State(initialValue:
             ATHLTHBasicFreeRunPolicy.initialMode(
                 blocks: initialRecipe, routeID: initialRouteID

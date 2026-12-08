@@ -1830,7 +1830,7 @@ struct RunQuickStartSheet: View {
     // until their authoritative plan admission can be migrated separately.
     private var usesDirectRunStudio: Bool {
         ATHLTHScratchComposerPresentationPolicy.usesDirectQuickRunStudio(
-            resolved: didResolveSetupMode, advanced: isAdvancedSetup,
+            resolved: didResolveSetupMode, advanced: true,
             forceBasic: forceBasicSetup, planLinked: plannedSession != nil,
             customRouteWarmup: routeWarmup.enabled, childEditorPresented: showingDetailedWorkoutBuilder
         )
@@ -2020,7 +2020,7 @@ struct RunQuickStartSheet: View {
                                 english: "Workout settings", norwegian: "Øktinnstillinger"
                             ))
                             .accessibilityIdentifier("athlth-quick-run-settings")
-                            runSetupModeButton
+                            if plannedSession == nil { runSetupModeButton }
                         }
                     }
                 }
@@ -2165,7 +2165,8 @@ struct RunQuickStartSheet: View {
                         english: "Use in Quick Train",
                         norwegian: "Bruk i Quick Train"
                     ),
-                    initialRunEnvironment: environment
+                    initialRunEnvironment: environment,
+                    opensWorkoutBuilder: !openRunBuilderWithCoach
                 )
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
@@ -2255,9 +2256,7 @@ struct RunQuickStartSheet: View {
         }
 
         if !didResolveSetupMode {
-            isAdvancedSetup = forceBasicSetup
-                ? false
-                : settings.resolvedAdvancedSetup(for: .running)
+            isAdvancedSetup = false
             // Only a new free run uses the preferred environment.
             // Routes, templates and planned/competition sessions retain their own configuration.
             if plannedSession == nil && mode == .free && selectedRoute == nil &&
@@ -2362,7 +2361,6 @@ struct RunQuickStartSheet: View {
             initialExtras: directRunInitialExtras,
             draftContext: "quick-run-advanced",
             initialActivity: .running,
-            initialStudioAdvanced: true,
             onValidateSave: { ATHLTHQuickRunTimelineAdapter.validationError(for: $0) },
             initialRunEnvironment: environment,
             quickStartFooter: { canStart, advanced, snapshot in
@@ -2409,7 +2407,7 @@ struct RunQuickStartSheet: View {
             return false
         }
         directRunSimplePresentation = !advanced
-        settings.recordAdvancedSetup(advanced, for: .running)
+        // Do not persist a recipe's complexity as a global UI preference.
         // Do not replace the editor's source title, route or recipe.
         // A failed launch must still reopen the same account-scoped draft.
         directRunLaunchSnapshot = workout
@@ -2494,10 +2492,16 @@ struct RunQuickStartSheet: View {
     }
 
     private var runSetupModeButton: some View {
-        ATHLTHQuickStartSetupModeButton(advanced: isAdvancedSetup) {
-            isAdvancedSetup.toggle()
-            settings.recordAdvancedSetup(isAdvancedSetup, for: .running)
+        Button {
+            if mode == .route, selectedRoute != nil { routeBuilderPhase = .main }
+            showingDetailedWorkoutBuilder = true
+        } label: {
+            Label(ATHLTHLocalization.choose(english: "Workout builder", norwegian: "Øktbygger"),
+                  systemImage: "slider.horizontal.3")
+                .font(.subheadline.weight(.semibold))
         }
+        .accessibilityIdentifier("athlth-quick-run-builder")
+        .disabled(plannedSession != nil)
     }
 
     private var chosenRunType: ATHLTHQuickStartType {
@@ -4607,9 +4611,16 @@ struct WalkQuickStartSheet: View {
                         .accessibilityLabel(ATHLTHLocalization.choose(
                             english: "Workout settings", norwegian: "Øktinnstillinger"))
                         .accessibilityIdentifier("athlth-quick-walk-settings")
-                        ATHLTHQuickStartSetupModeButton(advanced: isAdvancedSetup) {
-                            isAdvancedSetup.toggle()
-                            settings.recordAdvancedSetup(isAdvancedSetup, for: .walking)
+                        if plannedSession == nil {
+                            Button {
+                                if selectedWalkingRoute != nil { walkRoutePhase = .main }
+                                showingWalkBuilder = true
+                            } label: {
+                                Label(ATHLTHLocalization.choose(english: "Workout builder", norwegian: "Øktbygger"),
+                                      systemImage: "slider.horizontal.3")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .accessibilityIdentifier("athlth-quick-walk-builder")
                         }
                     }
                 }
@@ -4695,7 +4706,8 @@ struct WalkQuickStartSheet: View {
                             english: "Use outdoor walking phases and rests in a walking workout.",
                             norwegian: "Bruk utendørs gådeler og pauser i en gåøkt.")
                     },
-                    saveButtonTitle: ATHLTHLocalization.choose(english: "Use in Quick Train", norwegian: "Bruk i Quick Train")
+                    saveButtonTitle: ATHLTHLocalization.choose(english: "Use in Quick Train", norwegian: "Bruk i Quick Train"),
+                    opensWorkoutBuilder: !openWalkBuilderWithCoach
                 )
                 .presentationDetents([.large])
             }
@@ -4719,7 +4731,7 @@ struct WalkQuickStartSheet: View {
                     selectedFriendIDs = invited
                 }
                 if !didLoadAudioCoachDefaults {
-                    isAdvancedSetup = forceBasicSetup ? false : settings.resolvedAdvancedSetup(for: .walking)
+                    isAdvancedSetup = false
                 }
                 // Scheduled walking workouts retain their planned course
                 // when launched from the calendar or a training plan.
@@ -5226,8 +5238,8 @@ struct StrengthQuickStartSheet: View {
                         strengthAdvancedBuilder
                     } label: {
                         Label(ATHLTHLocalization.choose(
-                            english: "Advanced workout builder",
-                            norwegian: "Avansert øktbygger"
+                            english: "Workout builder",
+                            norwegian: "Øktbygger"
                         ), systemImage: "slider.horizontal.3")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ATHLTHTrainDesign.bronze)
@@ -5308,7 +5320,8 @@ struct StrengthQuickStartSheet: View {
             },
             saveButtonTitle: ATHLTHLocalization.choose(
                 english: "Continue to start", norwegian: "Gå videre til start"
-            )
+            ),
+            opensWorkoutBuilder: true
         )
     }
 

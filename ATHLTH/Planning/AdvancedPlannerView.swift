@@ -4667,10 +4667,15 @@ struct SessionEditorView: View {
     /// The same mode controls the complete shared editor, not just one field.
     /// Switching views keeps the canonical workout draft and all phase targets.
     private var workoutEditorModeControl: some View {
-        ATHLTHPlannerModeSwitch(advanced: Binding(
-            get: { editorMode == .advanced },
-            set: { editorModeIndex.wrappedValue = $0 ? 1 : 0 }
-        ))
+        Button {
+            editorModeIndex.wrappedValue = editorMode == .advanced ? 0 : 1
+        } label: {
+            Label(editorMode == .advanced
+                  ? ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")
+                  : ATHLTHLocalization.choose(english: "Workout builder", norwegian: "Øktbygger"),
+                  systemImage: editorMode == .advanced ? "checkmark" : "slider.horizontal.3")
+                .font(.subheadline.weight(.semibold))
+        }
         .accessibilityIdentifier("workout-editor-mode")
     }
 
@@ -6665,7 +6670,8 @@ struct SessionEditorView: View {
                         !saveToActivePlan && !showingImportedAdvancedWorkout
                         ? { workout, plan in
                             await finalizeSharedWorkoutAndQueueLobby(workout, inlinePlan: plan)
-                        } : nil
+                        } : nil,
+                    opensWorkoutBuilder: showingImportedAdvancedWorkout
                 )
                 .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
                 .interactiveDismissDisabled(
