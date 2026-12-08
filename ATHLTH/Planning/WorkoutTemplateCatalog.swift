@@ -9089,9 +9089,6 @@ struct WorkoutTemplateBuilderView: View {
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             }
                             Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -9243,8 +9240,6 @@ struct WorkoutTemplateBuilderView: View {
                             Text(member.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ??
                                  member.repetitions.map { "\($0) reps" } ?? "")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            Image(systemName: "chevron.right").font(.caption2)
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }
                         .frame(minHeight: 44)
