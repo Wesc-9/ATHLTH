@@ -5091,6 +5091,7 @@ struct WorkoutTemplateBuilderView: View {
         let id: UUID
     }
     @State private var basicFormatSelection: BasicFormatSelection?
+    @State private var expandedBasicFormats: Set<UUID> = []
     @State private var basicFormatStepAfterDismiss: UUID?
     @State private var studioEditorWidth: CGFloat = 0
     @State private var workbenchHistory = ATHLTHWorkoutWorkbenchHistory()
@@ -9204,11 +9205,15 @@ struct WorkoutTemplateBuilderView: View {
     private func basicFormatCard(_ group: UUID, kind: WorkoutBlockGroupKind, start: Int, count: Int) -> some View {
         let members = Array(blocks.dropFirst(start).prefix(count))
         let summary = ATHLTHBasicFormatProjection.Summary(kind: kind, members: members)
+        let expanded = expandedBasicFormats.contains(group)
         return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 5) {
                 overviewSectionReorderHandle(group)
                 Button {
-                    basicFormatSelection = BasicFormatSelection(id: group)
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        if expanded { expandedBasicFormats.remove(group) }
+                        else { expandedBasicFormats.insert(group) }
+                    }
                 } label: {
                     HStack(spacing: 12) {
                         ATHLTHWorkoutFormatArtwork(kind: kind, size: 46)
@@ -9223,13 +9228,14 @@ struct WorkoutTemplateBuilderView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right")
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(expanded ? tr("Expanded", "Åpent") : tr("Collapsed", "Lukket"))
                 .accessibilityIdentifier("athlth-basic-format-" + kind.rawValue)
                 Button {
                     removeBasicContent(startingAt: start, representedSteps: count)
@@ -9242,18 +9248,118 @@ struct WorkoutTemplateBuilderView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(tr("Remove", "Fjern") + " " + summary.title)
             }
-            Button {
-                basicFormatSelection = BasicFormatSelection(id: group)
-            } label: {
-                ATHLTHBasicFormatNames(lines: summary.lines)
-                    .padding(.leading, 20)
-                    .contentShape(Rectangle())
+            if expanded {
+                basicExpandedFormatContent(group, kind: kind, members: members)
+            } else {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        expandedBasicFormats.insert(group)
+                    }
+                } label: {
+                    ATHLTHBasicFormatNames(lines: summary.lines)
+                        .padding(.leading, 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(12)
         .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65),
                     in: RoundedRectangle(cornerRadius: 17))
+    }
+
+    @ViewBuilder
+    private func basicExpandedFormatContent(_ group: UUID, kind: WorkoutBlockGroupKind, members: [WorkoutTemplateBlock]) -> some View {
+        Divider()
+        HStack(spacing: 8) {
+            if kind == .circuit || kind == .superset || kind == .emom {
+                let rounds = members.first?.groupRounds ?? 1
+                Menu {
+                    ForEach(1...20, id: \.self) { count in
+                        Button {
+                            studioActionSetSupersetRounds(group, count)
+                            persistWorkoutDraft()
+                        } label: {
+                            if count == rounds { Label("\(count)", systemImage: "checkmark") }
+                            else { Text("\(count)") }
+                        }
+                    }
+                } label: {
+                    Label("\(rounds) " + (kind == .emom ? tr("cycles", "sykluser") : tr("rounds", "runder")), systemImage: "repeat")
+                        .font(.caption.weight(.semibold))
+                }
+            }
+            Spacer(minLength: 0)
+            Button {
+                basicFormatSelection = BasicFormatSelection(id: group)
+            } label: {
+                Label(tr("Format settings", "Formatinnstillinger"), systemImage: "slider.horizontal.3")
+                    .font(.caption.weight(.medium))
+            }
+            .buttonStyle(.plain)
+        }
+        .foregroundStyle(ATHLTHTrainDesign.bronze)
+        .frame(minHeight: 36)
+        if kind.isStrengthGroup {
+            Text(ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(kind: kind, members: members))
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        } else if let interval = ATHLTHIntervalRecipeEditing.summary(for: group, in: blocks) {
+            Text(ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(interval))
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }
+        ForEach(Array(members.enumerated()), id: \.element.editorDragID) { index, member in
+            if !member.isRestOrActiveRecovery || !kind.canInsertRoundPause ||
+                index != members.count - 1 || (members.first?.groupRounds ?? 1) > 1 {
+                basicExpandedFormatRow(member, kind: kind,
+                    roundPause: kind.canInsertRoundPause && index == members.count - 1 && member.isRestOrActiveRecovery)
+            }
+        }
+    }
+
+    private func basicExpandedFormatRow(_ member: WorkoutTemplateBlock, kind: WorkoutBlockGroupKind, roundPause: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                openStudioStepEditor(blockID: member.editorDragID)
+            } label: {
+                HStack(spacing: 10) {
+                    if member.isRestOrActiveRecovery {
+                        Image(systemName: member.isActiveRecovery ? "figure.walk" : "pause.circle")
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            .frame(width: 40)
+                    } else {
+                        blockArtwork(member, size: 40).accessibilityHidden(true)
+                    }
+                    Text(roundPause ? tr("Rest between rounds", "Pause mellom rundene") :
+                        ATHLTHWorkoutSelectionOverview.baseExerciseTitle(member))
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Text(member.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ??
+                         member.repetitions.map { "\($0) reps" } ?? member.targetText ?? "")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if supportsCompatibleReplacement(member) {
+                HStack {
+                    Spacer()
+                    Button(tr("Exercise details", "Øvelsesdetaljer")) { selectedExerciseInfo = member }
+                    Button(tr("Find alternatives", "Finn alternativer")) { selectedExerciseReplacement = member }
+                }
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     @ViewBuilder

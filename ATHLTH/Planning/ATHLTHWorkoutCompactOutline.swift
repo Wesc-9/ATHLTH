@@ -315,6 +315,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     @State private var inspectedGroupExercise: ExerciseSelection?
 
     @State private var inspectedItem: ATHLTHBasicFormatProjection.Item?
+    @State private var expandedFormats: Set<UUID> = []
 
     private var ink: Color { ATHLTHPlanDesign.ink }
     private var muted: Color { ATHLTHPlanDesign.secondaryInk }
@@ -349,6 +350,10 @@ struct ATHLTHWorkoutCompactOutlineView: View {
         .background(Color.white.opacity(0.95),
                     in: RoundedRectangle(cornerRadius: 21))
         .accessibilityIdentifier("athlth-compact-workout-outline")
+        .sheet(item: $inspectedGroupExercise) { selection in
+            ATHLTHLinkedExerciseDetailView(block: selection.block)
+                .presentationDetents([.large])
+        }
         .sheet(item: $inspectedItem) { item in
             Group {
                 let members = portion(item)
@@ -373,10 +378,17 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     private func compactItem(_ item: ATHLTHBasicFormatProjection.Item) -> some View {
         let members = portion(item)
         let strengthFormat = members.first?.groupKind?.isStrengthGroup == true
-        return Button {
-            inspectedItem = item
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
+        let group = members.first?.groupID
+        let expanded = group.map { expandedFormats.contains($0) } ?? false
+        return VStack(alignment: .leading, spacing: 8) {
+            Button {
+                if let group {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        if expanded { expandedFormats.remove(group) }
+                        else { expandedFormats.insert(group) }
+                    }
+                } else { inspectedItem = item }
+            } label: {
                 HStack(alignment: .center, spacing: 9) {
                     if let kind = members.first?.groupKind {
                         ATHLTHWorkoutFormatArtwork(kind: kind)
@@ -404,22 +416,44 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                         }
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
+                    Image(systemName: group == nil ? "chevron.right" : (expanded ? "chevron.up" : "chevron.down"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(tint)
                 }
-                if let kind = members.first?.groupKind {
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if let kind = members.first?.groupKind {
+                if expanded {
+                    Divider()
+                    ForEach(ATHLTHWorkoutSelectionOverview.rows(for: members)) { row in
+                        if row.isPause {
+                            detailedPauseRow(row)
+                        } else if opensLibraryExerciseDetails && row.isExercise {
+                            Button {
+                                inspectedGroupExercise = ExerciseSelection(block: row.first)
+                            } label: {
+                                HStack {
+                                    exerciseRow(row)
+                                    Image(systemName: "chevron.right").font(.caption)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            exerciseRow(row)
+                        }
+                    }
+                } else {
                     ATHLTHBasicFormatNames(lines: ATHLTHBasicFormatProjection.Summary(kind: kind, members: members).lines)
                         .padding(.leading, 4)
                 }
             }
+        }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(ATHLTHPlanDesign.selectedSurface.opacity(0.35),
                         in: RoundedRectangle(cornerRadius: 14))
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
         .accessibilityHint(opensLibraryExerciseDetails && members.first?.kind == .exercise && !strengthFormat
             ? tr("Show exercise details", "Vis øvelsesdetaljer")
             : tr("Show detailed workout timeline", "Vis detaljert tidslinje"))

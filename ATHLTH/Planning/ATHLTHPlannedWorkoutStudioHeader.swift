@@ -415,14 +415,16 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
     }
 
     private func basicMetricLayout<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        // Keep metrics in a single horizontal row. At accessibility sizes,
-        // allow horizontal scrolling instead of splitting the metric strip.
+        // Explicit one-row layout in all sizes. When the intrinsic width
+        // exceeds the screen, scroll horizontally rather than wrap or clip.
         let row = content()
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 4) { row }
+                .fixedSize(horizontal: true, vertical: false)
                 .frame(maxWidth: .infinity)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 8) { row }
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
     }
@@ -500,7 +502,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
-        .frame(minWidth: 36, maxWidth: .infinity, alignment: .top)
+        .frame(minWidth: 44, alignment: .top)
         .padding(.horizontal, 1)
         .accessibilityElement(children: .combine)
     }
