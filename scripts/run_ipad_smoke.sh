@@ -260,7 +260,16 @@ validate_screen() {
     test -s "$screenshot"
 
     entropy=$(magick "$screenshot" -colorspace Gray -format "%[entropy]" info:)
-    echo "iPad $label screenshot entropy (attempt $attempt): $entropy"
+    echo "iPad $label full-frame screenshot entropy (attempt $attempt): $entropy"
+    if [ "$label" = "safe-startup" ]; then
+      # The real recovery card occupies a small, centered area on iPad.
+      # Full-frame entropy diluted its visible text and buttons below the
+      # threshold on both 11- and 13-inch captures. Inspect the actual card,
+      # excluding status bar and corner indicators; retain the same threshold
+      # and independent PID-specific recovery appearance assertion below.
+      entropy=$(magick "$screenshot" -gravity center -crop 60%x30%+0+0 +repage -colorspace Gray -format "%[entropy]" info:)
+      echo "iPad $label content-region screenshot entropy (attempt $attempt): $entropy"
+    fi
 
     if python3 - "$entropy" <<'PY'
 import sys
@@ -324,10 +333,13 @@ for ATTEMPT in 1 2 3; do
     validate_screen "production-root-$ATTEMPT"
   fi
   PRODUCTION_LOG="$RUNNER_TEMP/athlth-ipad-production-root-$ATTEMPT.log"
-  simctl_bounded "verify production Studio appearance" 65 spawn "$UDID" log show --last 3m --style compact \
+  # Screenshot transport retries can take more than three minutes.
+  # Keep PID-specific evidence from the same live process in the window.
+  simctl_bounded "verify production Studio appearance" 65 spawn "$UDID" log show --last 10m --style compact \
     --predicate "processIdentifier == $PRODUCTION_PID AND subsystem == \"com.wesc9.athlth\" AND (category == \"iPadSmoke\" OR category == \"StudioSmoke\")" > "$PRODUCTION_LOG" 2>&1
-  grep -Fq "ATHLTH production iPad Studio root appeared" "$PRODUCTION_LOG"
-  grep -Fq "Studio destination appeared: overview" "$PRODUCTION_LOG"
+  cat "$PRODUCTION_LOG"
+  grep -Fq "ATHLTH production iPad Studio root appeared" "$PRODUCTION_LOG" || { echo "::error::Missing production Studio root appearance on attempt $ATTEMPT (PID $PRODUCTION_PID)."; exit 1; }
+  grep -Fq "Studio destination appeared: overview" "$PRODUCTION_LOG" || { echo "::error::Missing Studio overview appearance on attempt $ATTEMPT (PID $PRODUCTION_PID)."; exit 1; }
   # The journal must be cleared by the actual stable-mount timer.
   python3 - "$JOURNAL" <<'PY'
 import json, pathlib, sys
