@@ -172,22 +172,29 @@ private final class StrengthAIExerciseService {
         var valid = Set<Int>()
         let order = (ranked ?? []).filter { candidates.indices.contains($0) && valid.insert($0).inserted }
         let rankedIndices = order + candidates.indices.filter { !valid.contains($0) }
-        let priority = rankedIndices.enumerated().map { offset, index in
-            (offset: offset, index: index, score: candidates[index].suitability)
-        }.sorted {
-            $0.score == $1.score ? $0.offset < $1.offset : $0.score > $1.score
-        }.map(\.index)
+        let scoredIndices: [(offset: Int, index: Int, score: Int)] = rankedIndices.enumerated().map { pair in
+            (pair.offset, pair.element, candidates[pair.element].suitability)
+        }
+        let sortedIndices = scoredIndices.sorted { lhs, rhs in
+            if lhs.score == rhs.score { return lhs.offset < rhs.offset }
+            return lhs.score > rhs.score
+        }
+        let priority: [Int] = sortedIndices.map { $0.index }
         var indices: [Int] = []
         var uncovered = focus
         var families = Set<String>()
         while !uncovered.isEmpty && indices.count < request.exerciseCount {
             let remaining = priority.filter { !indices.contains($0) }
-            let best = remaining.enumerated().max { lhs, rhs in
-                let l = coverage(candidates[lhs.element]).intersection(uncovered).count
-                let r = coverage(candidates[rhs.element]).intersection(uncovered).count
-                return l == r ? lhs.offset > rhs.offset : l < r
-            }?.element
-            guard let best, !coverage(candidates[best]).intersection(uncovered).isEmpty else { break }
+            var bestIndex: Int?
+            var bestCoverage = 0
+            for index in remaining {
+                let count = coverage(candidates[index]).intersection(uncovered).count
+                if count > bestCoverage {
+                    bestIndex = index
+                    bestCoverage = count
+                }
+            }
+            guard let best = bestIndex else { break }
             indices.append(best)
             uncovered.subtract(coverage(candidates[best]))
             families.insert(candidates[best].family)
@@ -371,12 +378,18 @@ struct StrengthAIExercisePlannerView: View {
         guard let original = exerciseLibrary.selectableExercises.first(where: { $0.id == id }) else {
             return availableReplacements
         }
-        return availableReplacements.enumerated().map { offset, entry in
-            (offset: offset, entry: entry, score: ATHLTHUniversalCoachPolicy.substitutionScore(
-                original: original, candidate: entry, favoriteIDs: coachFavoriteIDs))
-        }.sorted {
-            $0.score == $1.score ? $0.offset < $1.offset : $0.score > $1.score
-        }.map(\.entry)
+        let favorites = coachFavoriteIDs
+        let replacements = availableReplacements
+        let scored = replacements.enumerated().map { pair in
+            let score = ATHLTHUniversalCoachPolicy.substitutionScore(
+                original: original, candidate: pair.element, favoriteIDs: favorites)
+            return (offset: pair.offset, entry: pair.element, score: score)
+        }
+        let sorted = scored.sorted { lhs, rhs in
+            if lhs.score == rhs.score { return lhs.offset < rhs.offset }
+            return lhs.score > rhs.score
+        }
+        return sorted.map { $0.entry }
     }
 
     private var hasEnoughExercises: Bool {
