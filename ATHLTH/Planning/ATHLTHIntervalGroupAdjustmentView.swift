@@ -641,6 +641,7 @@ struct ATHLTHIntervalEditActions: View {
  
 /// Select the movement independently of interval timing and intensity.
 private struct ATHLTHIntervalActivityPicker: View {
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @Binding var block: WorkoutTemplateBlock
     let recovery: Bool
 
@@ -675,6 +676,12 @@ private struct ATHLTHIntervalActivityPicker: View {
             block.exerciseID = nil
             block.exerciseSnapshot = nil
             block.exerciseSlug = choice.slug
+            if choice != .rest,
+               let entry = (choice.treadmill ? ATHLTHCardioChoice.treadmill : .ordinary)
+                   .libraryEntry(walking: choice.walking, entries: exerciseLibrary.selectableExercises) {
+                block.exerciseID = entry.id
+                block.exerciseSlug = entry.sourceIdentifier ?? choice.slug
+            }
             block.routeID = nil
             if choice == .rest {
                 block.cardioActivity = nil

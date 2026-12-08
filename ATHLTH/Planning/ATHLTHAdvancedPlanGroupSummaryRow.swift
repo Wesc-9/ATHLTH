@@ -45,12 +45,7 @@ struct ATHLTHAdvancedPlanGroupSummaryRow: View {
                 }
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: kind.symbol)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(gold)
-                        .frame(width: 34, height: 34)
-                        .background(ATHLTHTrainDesign.paleGold.opacity(0.62),
-                                    in: RoundedRectangle(cornerRadius: 10))
+                    ATHLTHWorkoutFormatArtwork(kind: kind, size: 38)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(kind.title)
                             .font(.subheadline.weight(.semibold))
@@ -105,6 +100,18 @@ struct ATHLTHAdvancedPlanGroupSummaryRow: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+            if kind.isStrengthGroup {
+                Text(ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(kind: kind, members: blocks))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let id = blocks.first?.groupID,
+                      let summary = ATHLTHIntervalRecipeEditing.summary(for: id, in: ATHLTHIntervalRecipeEditing.forEditing(blocks)) {
+                Text(ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(summary))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(10)

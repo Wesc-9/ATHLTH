@@ -50,6 +50,33 @@ struct ATHLTHWorkoutFormatHeader: View {
     }
 }
 
+/// A single artwork identity for each training format, shared by the
+/// format picker, editable canvas and library / plan previews.
+struct ATHLTHWorkoutFormatArtwork: View {
+    let kind: WorkoutBlockGroupKind
+    var size: CGFloat = 42
+
+    private var assetName: String {
+        switch kind {
+        case .intervals: return "FormatIntervals"
+        case .circuit: return "FormatCircuit"
+        case .superset: return "FormatSuperset"
+        case .emom: return "FormatEMOM"
+        case .amrap: return "FormatAMRAP"
+        case .dropSet: return "FormatDropSet"
+        }
+    }
+
+    var body: some View {
+        Image(assetName)
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.23))
+            .accessibilityHidden(true)
+    }
+}
+
 struct ATHLTHWorkoutFormatRow: View {
     @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     let kind: WorkoutBlockGroupKind
@@ -81,11 +108,7 @@ struct ATHLTHWorkoutFormatRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: kind.symbol)
-                    .font(.system(size: 21, weight: .medium)).foregroundStyle(gold)
-                    .frame(width: 43, height: 48)
-                    .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 12))
-                    .accessibilityHidden(true)
+                ATHLTHWorkoutFormatArtwork(kind: kind, size: 46)
                 Rectangle().fill(gold.opacity(0.45)).frame(width: 1, height: 42).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(kind.title).font(.subheadline.weight(.semibold)).foregroundStyle(ink)
@@ -358,6 +381,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     @State private var intervalStepAfterDismiss: UUID?
     @State private var collapsedSupersetGroups: Set<UUID> = []
     @State private var intervalToAdjust: IntervalSelection?
+    @State private var strengthFormatToAdjust: IntervalSelection?
     @State private var intervalPendingDeletion: UUID?
     @State private var draggingID: UUID?
     @State private var dragDestination: ReorderDestination?
@@ -651,6 +675,11 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             ) { replacement in
                 onAdjustInterval(selection.id, replacement)
             }
+        }
+        .sheet(item: $strengthFormatToAdjust) { selection in
+            strengthFormatDetails(selection.id)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
         .confirmationDialog(
             ATHLTHLocalization.choose(
@@ -1257,23 +1286,15 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         let exercises = members.filter { $0.kind == .exercise }
         let rounds = min(max(members.first?.groupRounds ?? 1, 1), 20)
         let clock = members.first?.groupClockSeconds
-        let transition = Int(members.first?.restBetweenSetsSeconds ?? 0)
         let collapsed = collapsedSupersetGroups.contains(id)
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 9) {
-                Image(systemName: kind.symbol)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(bronze)
-                    .frame(width: 38, height: 38)
-                    .background(groupGoldIcon, in: RoundedRectangle(cornerRadius: 11))
-
                 Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        if collapsed { collapsedSupersetGroups.remove(id) }
-                        else { collapsedSupersetGroups.insert(id) }
-                    }
+                    strengthFormatToAdjust = IntervalSelection(id: id)
                 } label: {
+                    HStack(spacing: 9) {
+                    ATHLTHWorkoutFormatArtwork(kind: kind)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(kind.title)
                         .font(.subheadline.weight(.semibold))
@@ -1284,12 +1305,32 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                         .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: collapsed ? "chevron.down" : "chevron.up")
+                    Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ink)
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .frame(minHeight: 44)
+                .accessibilityHint(ATHLTHLocalization.choose(english: "Edit format settings", norwegian: "Rediger formatinnstillinger"))
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        if collapsed { collapsedSupersetGroups.remove(id) }
+                        else { collapsedSupersetGroups.insert(id) }
+                    }
+                } label: {
+                    Image(systemName: collapsed ? "chevron.down" : "chevron.up")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ink)
+                        .frame(width: 30, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(ATHLTHLocalization.choose(
+                    english: collapsed ? "Show exercises" : "Hide exercises",
+                    norwegian: collapsed ? "Vis øvelser" : "Skjul øvelser"
+                ))
 
                 Menu {
                     if kind != .amrap && kind != .dropSet {
@@ -1378,15 +1419,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             }
 
             if !collapsed {
-                if kind == .superset {
-                    Label(ATHLTHLocalization.choose(
-                        english: "Between stations: \(transition) s",
-                        norwegian: "Mellom stasjoner: \(transition) sek"
-                    ), systemImage: "arrow.right.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-                if exercises.count < kind.minimumStrengthExercises {
+                 if exercises.count < kind.minimumStrengthExercises {
                     Label(ATHLTHLocalization.choose(
                         english: kind == .circuit
                             ? "Add at least three exercises to complete the circuit."
@@ -1448,13 +1481,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                         norwegian: "Legg til en pause og trykk på den for å endre varighet."))
                 }
 
-                groupExplanationLine(
-                    title: kind.title,
-                    detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(
-                        kind: kind, members: members
-                    )
-                )
-
                 if kind.allowsAdditionalStations || kind == .dropSet {
                     Button {
                         if kind == .dropSet {
@@ -1489,6 +1515,12 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(bronze)
             }
+            groupExplanationLine(
+                title: kind.title,
+                detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(
+                    kind: kind, members: members
+                )
+            )
         }
         .padding(11)
         .background(groupGoldSurface,
@@ -1496,6 +1528,101 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 16)
                 .strokeBorder(workoutGold.opacity(inlineSelectedID == id ? 1 : 0.40), lineWidth: inlineSelectedID == id ? 1.6 : 0.8)
+        }
+    }
+
+    private func strengthFormatDetails(_ id: UUID) -> some View {
+        let members = blocks.filter { $0.groupID == id }
+        let kind = members.first?.groupKind ?? .superset
+        let rounds = min(max(members.first?.groupRounds ?? 1, 1), 20)
+        let clock = members.first?.groupClockSeconds
+        let transition = Int(members.first?.restBetweenSetsSeconds ?? 0)
+        return NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 12) {
+                        ATHLTHWorkoutFormatArtwork(kind: kind, size: 64)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(kind.title).font(.title2.weight(.semibold)).foregroundStyle(ink)
+                            Text(groupSummary(kind: kind, exerciseCount: members.filter { $0.kind == .exercise }.count, rounds: rounds, clockSeconds: clock))
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 16) {
+                        if kind != .amrap && kind != .dropSet {
+                            Stepper(value: Binding(
+                                get: { rounds }, set: { onSetSupersetRounds(id, $0) }
+                            ), in: 1...20) {
+                                Text("\(rounds) " + ATHLTHLocalization.choose(
+                                    english: kind == .emom ? "cycles" : "rounds",
+                                    norwegian: kind == .emom ? "sykluser" : "runder"))
+                            }
+                        }
+                        if kind == .amrap {
+                            Stepper(value: Binding(
+                                get: { Int((clock ?? 720) / 60) },
+                                set: { onSetGroupClock(id, Double($0 * 60)) }
+                            ), in: 1...60) {
+                                Text(ATHLTHLocalization.choose(english: "Time limit", norwegian: "Tidsgrense") + " · \(Int((clock ?? 720) / 60)) min")
+                            }
+                        }
+                        if kind == .emom {
+                            Picker(ATHLTHLocalization.choose(english: "Time per station", norwegian: "Tid per stasjon"), selection: Binding(
+                                get: { Int(clock ?? 60) }, set: { onSetGroupClock(id, Double($0)) }
+                            )) {
+                                ForEach(Array(Set([60, 90, 120, 180, Int(clock ?? 60)])).sorted(), id: \.self) { seconds in
+                                    Text("\(seconds) s").tag(seconds)
+                                }
+                            }
+                        }
+                        if kind == .superset {
+                            Picker(ATHLTHLocalization.choose(english: "Station transition", norwegian: "Pause ved øvelsesbytte"), selection: Binding(
+                                get: { transition }, set: { onSetStationTransition(id, $0) }
+                            )) {
+                                ForEach(Array(Set([0, 10, 15, 30, 45, 60, transition])).sorted(), id: \.self) { seconds in
+                                    Text("\(seconds) s").tag(seconds)
+                                }
+                            }
+                        }
+                        if kind.canInsertRoundPause {
+                            let rest = members.last.flatMap { $0.isRestOrActiveRecovery ? $0 : nil }
+                            HStack {
+                                Text(ATHLTHLocalization.choose(english: "Rest between rounds", norwegian: "Pause mellom rundene"))
+                                Spacer()
+                                Text(rest?.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ?? ATHLTHLocalization.choose(english: "None", norwegian: "Ingen"))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(ATHLTHLocalization.choose(
+                                english: "Tap the recovery row in the workout to change its duration.",
+                                norwegian: "Trykk på pausekortet i økten for å endre varigheten."
+                            )).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if kind == .dropSet {
+                            Text(ATHLTHLocalization.choose(
+                                english: "Weight and repetitions are edited in each weight stage.",
+                                norwegian: "Vekt og repetisjoner redigeres på hvert vekttrinn."
+                            )).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    .tint(bronze)
+                    .padding(14)
+                    .background(paper, in: RoundedRectangle(cornerRadius: 16))
+                    groupExplanationLine(title: kind.title, detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(kind: kind, members: members))
+                }
+                .padding(16)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+            }
+            .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas).ignoresSafeArea())
+            .navigationTitle(ATHLTHLocalization.choose(english: "Format settings", norwegian: "Formatinnstillinger"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")) {
+                        strengthFormatToAdjust = nil
+                    }
+                }
+            }
         }
     }
 
@@ -1543,12 +1670,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     intervalToAdjust = IntervalSelection(id: id)
                 } label: {
                     HStack(spacing: 9) {
-                    Image("ATHLTHTrackIntervals")
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 42, height: 42)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                        .accessibilityHidden(true)
+                    ATHLTHWorkoutFormatArtwork(kind: .intervals)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(compact?.displayTitle ?? summary?.displayName ?? ATHLTHLocalization.choose(
                             english: "Interval sequence", norwegian: "Intervallrekke"

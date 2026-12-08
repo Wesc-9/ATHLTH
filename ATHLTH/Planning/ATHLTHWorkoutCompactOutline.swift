@@ -235,7 +235,9 @@ struct ATHLTHWorkoutCompactOutlineView: View {
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .center, spacing: 9) {
-                    if showsExerciseArtwork, !strengthFormat,
+                    if let kind = members.first?.groupKind {
+                        ATHLTHWorkoutFormatArtwork(kind: kind)
+                    } else if showsExerciseArtwork, !strengthFormat,
                        let first = members.first, !first.isRestOrActiveRecovery {
                         ATHLTHCompactOutlineArtwork(block: first, routes: previewRoutes)
                             .accessibilityHidden(true)
@@ -291,6 +293,16 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                             }
                         }
                     }
+                }
+                if let kind = members.first?.groupKind, kind.isStrengthGroup {
+                    Text(ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(kind: kind, members: members))
+                        .font(.caption2).foregroundStyle(muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if let id = members.first?.groupID,
+                          let summary = ATHLTHIntervalRecipeEditing.summary(for: id, in: ATHLTHIntervalRecipeEditing.forEditing(members)) {
+                    Text(ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(summary))
+                        .font(.caption2).foregroundStyle(muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(10)

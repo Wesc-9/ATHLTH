@@ -9,8 +9,8 @@ final class ATHLTHAdvancedInlinePlanGroupTests: XCTestCase {
             includeFinalRecovery: false
         )
         XCTAssertEqual(blocks.count, 7)
-        XCTAssertEqual(blocks.filter { $0.kind == .run }.count, 4)
-        XCTAssertEqual(blocks.filter { $0.kind == .rest }.count, 3)
+        XCTAssertEqual(blocks.filter { $0.kind == .run && !$0.isActiveRecovery }.count, 4)
+        XCTAssertEqual(blocks.filter(\.isActiveRecovery).count, 3)
         XCTAssertEqual(blocks.map(\.durationSeconds),
                        [30, 30, 30, 30, 30, 30, 30])
         XCTAssertTrue(blocks.allSatisfy {
@@ -34,7 +34,7 @@ final class ATHLTHAdvancedInlinePlanGroupTests: XCTestCase {
             includeFinalRecovery: true
         )
         XCTAssertEqual(blocks.count, 8)
-        XCTAssertEqual(blocks.last?.kind, .rest)
+        XCTAssertEqual(blocks.last?.isActiveRecovery, true)
         XCTAssertEqual(blocks.last?.durationSeconds, 15)
         XCTAssertEqual(blocks.expandedForExecution().count, 8)
         XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(
