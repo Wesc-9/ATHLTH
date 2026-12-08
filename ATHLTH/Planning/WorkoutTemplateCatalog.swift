@@ -2845,16 +2845,6 @@ struct WorkoutTemplateLibraryView: View {
 
     @ViewBuilder
     private var strengthMuscleFilterChips: some View {
-        let allSelected = selectedStrengthMuscles.isEmpty && selectedMuscleFocus == "all"
-        Button {
-            selectedStrengthMuscles.removeAll()
-            selectedMuscleFocus = "all"
-        } label: {
-            filterChip(focusName("all"), systemImage: "square.grid.2x2", selected: allSelected)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(allSelected ? [.isSelected] : [])
-
         ForEach(strengthMuscleChoices, id: \.self) { muscle in
             let selected = selectedStrengthMuscles.contains(muscle)
             Button {
