@@ -2,6 +2,20 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHWorkoutDurationEstimatorTests: XCTestCase {
+    func testOverviewIncludesKnownWorkoutDespiteOpenCardio() throws {
+        let free = block(.run, "Free run")
+        let work = block(.run, "Effort", seconds: 60)
+        let pause = block(.rest, "Pause", seconds: 60)
+        let strength = block(.exercise, "Squat", reps: 10)
+        let source = [free, work, pause, strength]
+        XCTAssertNil(ATHLTHWorkoutDurationEstimator.previewSeconds(for: source))
+        let estimate = try XCTUnwrap(ATHLTHWorkoutDurationEstimator.overviewDuration(for: source))
+        XCTAssertEqual(estimate.seconds, 175)
+        XCTAssertTrue(estimate.isPartial)
+        XCTAssertNil(ATHLTHWorkoutDurationEstimator.overviewDuration(for: [free]))
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.overviewDuration(for: [work, pause])?.isPartial, false)
+    }
+
     func testStrengthSetsAndRestProduceUsableApproximation() {
         var strength = block(.exercise, "Squat", reps: 10)
         strength.setCount = 3

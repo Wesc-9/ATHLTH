@@ -293,6 +293,24 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
                        2...3)
     }
 
+    func testOverviewDistanceRetainsBoundedCardioWithOpenRun() throws {
+        let open = makeRunBlock()
+        let timed = makeRunBlock(seconds: 600, pace: 300)
+        let distance = try XCTUnwrap(ATHLTHPlannedWorkoutMetrics.overviewDistance(for: [open, timed]))
+        XCTAssertEqual(distance.kilometers, 2, accuracy: 0.001)
+        XCTAssertTrue(distance.isPartial)
+        XCTAssertNil(ATHLTHPlannedWorkoutMetrics.previewDistance(for: [open, timed]))
+        XCTAssertNil(ATHLTHPlannedWorkoutMetrics.overviewDistance(for: [open]))
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.overviewDistance(for: [timed])?.isPartial, false)
+    }
+
+    func testOverviewHidesDefaultInclineAndKeepsExplicitHillTargets() {
+        let flat = makeRunBlock(indoor: true, incline: 0)
+        let hill = makeRunBlock(indoor: true, incline: 4)
+        XCTAssertNil(ATHLTHPlannedWorkoutMetrics.overviewInclineRange(for: [flat]))
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.overviewInclineRange(for: [flat, hill]), 0...4)
+    }
+
     func testNeverInventStrengthOrOpenEndedCardioDistances() {
         var strength = makeRunBlock(seconds: 900)
         strength.kind = .exercise

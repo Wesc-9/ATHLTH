@@ -74,7 +74,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
 
     private struct Metrics {
         let durationRange: ClosedRange<TimeInterval>?
-        let seconds: TimeInterval?
+        let duration: ATHLTHWorkoutDurationEstimator.OverviewDuration?
         let distance: ATHLTHPlannedWorkoutMetrics.DistancePreview?
         let location: ATHLTHPlannedWorkoutMetrics.RunningLocation?
         let pace: Double?
@@ -100,16 +100,16 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 for: efforts.isEmpty ? blocks : efforts)
             return Metrics(
                 durationRange: range,
-                seconds: ATHLTHWorkoutDurationEstimator.previewSeconds(
+                duration: ATHLTHWorkoutDurationEstimator.overviewDuration(
                     for: blocks, defaultActivity: defaultCardioActivity),
-                distance: ATHLTHPlannedWorkoutMetrics.previewDistance(
+                distance: ATHLTHPlannedWorkoutMetrics.overviewDistance(
                     for: blocks, defaultActivity: defaultCardioActivity),
                 location: ATHLTHPlannedWorkoutMetrics.runningLocation(for: blocks, sharedEnvironment: sharedTrainingEnvironment),
                 pace: ATHLTHPlannedWorkoutMetrics.commonPaceSecondsPerKilometer(for: blocks),
                 variablePace: ATHLTHPlannedWorkoutMetrics.hasVariablePace(for: blocks),
                 zone: zone,
                 legacyFourByFour: zone == nil && ATHLTHCompoundExerciseCatalog.fourByFourRecovery(blocks) != nil,
-                incline: ATHLTHPlannedWorkoutMetrics.treadmillInclineRange(for: blocks)
+                incline: ATHLTHPlannedWorkoutMetrics.overviewInclineRange(for: blocks)
             )
         }
     }
@@ -129,10 +129,12 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 return "~ \(lower)–\(upper) min"
             }
         }
-        if let seconds = metrics.seconds {
-            return "~ " + ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)
+        if let estimate = metrics.duration {
+            return "~ " + ATHLTHWorkoutDurationEstimator.conciseDuration(estimate.seconds) +
+                (estimate.isPartial ? " +" : "")
         }
-        return durationMinutes.map { "~ \($0) min" } ?? "–"
+        // A calendar slot is not an exercise target for free training.
+        return blocks.isEmpty && readOnly ? (durationMinutes.map { "~ \($0) min" } ?? "–") : "–"
     }
 
     private func distanceText(_ previewDistance: ATHLTHPlannedWorkoutMetrics.DistancePreview?) -> String {
@@ -141,7 +143,8 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         let number = kilometers.formatted(
             .number.precision(.fractionLength(1)).locale(locale)
         )
-        return (previewDistance.usesEstimatedDistance ? "~ " : "") + number + " km"
+        return (previewDistance.usesEstimatedDistance ? "~ " : "") + number + " km" +
+            (previewDistance.isPartial ? " +" : "")
     }
 
      /// Never display an inferred average as the athlete's target tempo.
@@ -350,6 +353,14 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                     ATHLTHThreeMinuteAllOutProtocol()
                 }
 
+                if metrics.duration?.isPartial == true || previewDistance?.isPartial == true {
+                    Text(ATHLTHLocalization.choose(
+                        english: "+ means additional open-ended activity is not included in the estimate.",
+                        norwegian: "+ betyr at aktivitet uten sluttmål kommer i tillegg til estimatet."
+                    ))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                }
                 if previewDistance?.usesAssumedPace == true {
                     Text(ATHLTHLocalization.choose(
                         english: "Distance is estimated from the available duration and intensity. Pace is shown only when you set a target.",

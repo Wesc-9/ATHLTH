@@ -111,6 +111,7 @@ enum ATHLTHPlannedWorkoutMetrics {
         let kilometers: Double
         let usesAssumedPace: Bool
         let usesEstimatedDistance: Bool
+        var isPartial: Bool = false
     }
 
     /// Zoned's Z6 is mapped to the ATHLTH five-zone system. A source range
@@ -176,9 +177,17 @@ enum ATHLTHPlannedWorkoutMetrics {
         return 360
     }
 
-    static func previewDistance(
+    static func overviewDistance(
         for blocks: [WorkoutTemplateBlock],
         defaultActivity: WorkoutCardioActivity = .running
+    ) -> DistancePreview? {
+        previewDistance(for: blocks, defaultActivity: defaultActivity, allowPartial: true)
+    }
+
+    static func previewDistance(
+        for blocks: [WorkoutTemplateBlock],
+        defaultActivity: WorkoutCardioActivity = .running,
+        allowPartial: Bool = false
     ) -> DistancePreview? {
         guard !blocks.isEmpty else { return nil }
         let steps = blocks.expandedForExecution()
@@ -186,11 +195,13 @@ enum ATHLTHPlannedWorkoutMetrics {
         var totalMeters = 0.0
         var assumed = false
         var estimatedDistance = false
+        var partial = false
         var hasMovement = false
 
         for step in steps {
             if step.kind == .note && step.activityTag == "cycling" {
-                // Do not report a total workout distance that omits cycling.
+                // Only an explicitly partial overview may omit cycling.
+                if allowPartial { partial = true; continue }
                 return nil
             }
             let active = step.kind == .run ||
@@ -230,7 +241,8 @@ enum ATHLTHPlannedWorkoutMetrics {
                 estimatedDistance = true
                 hasMovement = true
             } else {
-                // No bounded time or distance means no meaningful estimate.
+                // Do not invent a distance for an open-ended activity.
+                if allowPartial { partial = true; continue }
                 return nil
             }
             guard totalMeters.isFinite, totalMeters > 0 else { return nil }
@@ -240,7 +252,8 @@ enum ATHLTHPlannedWorkoutMetrics {
         return DistancePreview(
             kilometers: totalMeters / 1_000,
             usesAssumedPace: assumed,
-            usesEstimatedDistance: estimatedDistance
+            usesEstimatedDistance: estimatedDistance,
+            isPartial: partial
         )
     }
 
@@ -268,6 +281,13 @@ enum ATHLTHPlannedWorkoutMetrics {
             .filter { $0.isFinite && $0 > 0 }
         guard let first = targets.first else { return false }
         return targets.contains { abs($0 - first) >= 0.5 }
+    }
+
+    /// Zero is the default treadmill setting, not useful overview metadata.
+    /// Keep actual nonzero targets in the summary; never infer route gradients.
+    static func overviewInclineRange(for blocks: [WorkoutTemplateBlock]) -> ClosedRange<Double>? {
+        guard let range = treadmillInclineRange(for: blocks), range.upperBound > 0 else { return nil }
+        return range
     }
 
     static func treadmillInclineRange(

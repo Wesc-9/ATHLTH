@@ -43,6 +43,25 @@ enum ATHLTHWorkoutDurationEstimator {
                          defaultActivity: defaultActivity)
     }
 
+    struct OverviewDuration: Equatable {
+        let seconds: TimeInterval
+        let isPartial: Bool
+    }
+
+    /// Unlike strict scheduling, the overview may show the estimated
+    /// subtotal of bounded steps when an open-ended activity is also present.
+    static func overviewDuration(
+        for blocks: [WorkoutTemplateBlock],
+        defaultActivity: WorkoutCardioActivity = .running
+    ) -> OverviewDuration? {
+        if let total = previewSeconds(for: blocks, defaultActivity: defaultActivity) {
+            return OverviewDuration(seconds: total, isPartial: false)
+        }
+        guard let subtotal = calculateSeconds(for: blocks, fallbackPace: true,
+                                               defaultActivity: defaultActivity, allowPartial: true) else { return nil }
+        return OverviewDuration(seconds: subtotal, isPartial: true)
+    }
+
     /// Planning range only: time-targeted intervals are fixed, while
     /// distance-targeted cardio is uncertain even at a chosen goal pace.
     /// For missing pace, a wider ±25% assumption (capped at ±10 min) is
@@ -104,7 +123,8 @@ enum ATHLTHWorkoutDurationEstimator {
     private static func calculateSeconds(
         for blocks: [WorkoutTemplateBlock],
         fallbackPace: Bool,
-        defaultActivity: WorkoutCardioActivity = .running
+        defaultActivity: WorkoutCardioActivity = .running,
+        allowPartial: Bool = false
     ) -> TimeInterval? {
         guard !blocks.isEmpty else { return nil }
         let steps = blocks.expandedForExecution()
@@ -145,6 +165,7 @@ enum ATHLTHWorkoutDurationEstimator {
                     // An approximate four seconds per repetition plus setup.
                     seconds += Double(reps) * 4 + 15
                 } else {
+                    if allowPartial && block.durationSeconds == nil && block.repetitions == nil { continue }
                     return nil
                 }
             case .run:
@@ -164,14 +185,19 @@ enum ATHLTHWorkoutDurationEstimator {
                     }
                     seconds += meters / 1_000 * pace
                 } else {
-                    // Open-ended distance/time is never given a fake estimate.
+                    // Do not invent a duration for an open step. An overview
+                    // may still show the subtotal of the remaining steps.
+                    if allowPartial && block.durationSeconds == nil && block.distanceMeters == nil { continue }
                     return nil
                 }
             case .rest:
                 // A pause without a time target is unbounded. Silently
                 // treating it as zero understates the entire workout.
-                guard let time = block.durationSeconds,
-                      time.isFinite, time >= 0 else { return nil }
+                guard let time = block.durationSeconds else {
+                    if allowPartial { continue }
+                    return nil
+                }
+                guard time.isFinite, time >= 0 else { return nil }
                 seconds += time
             case .note:
                 // A note with an explicit duration is a REAL timed phase:
@@ -191,8 +217,9 @@ enum ATHLTHWorkoutDurationEstimator {
                     }
                 } else if block.wellnessKind != nil ||
                             ATHLTHWorkoutActivityTagPolicy.activity(for: block) != nil {
-                    // Timed cycling and wellness must never silently become
-                    // zero-duration workouts when the time target is missing.
+                    // Unknown timed activity is excluded only from a marked
+                    // overview subtotal, never treated as zero in scheduling.
+                    if allowPartial { continue }
                     return nil
                 }
             }
