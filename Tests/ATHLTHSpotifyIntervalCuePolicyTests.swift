@@ -57,6 +57,26 @@ final class ATHLTHSpotifyIntervalCuePolicyTests: XCTestCase {
         ))
     }
 
+    func testBatchAssignsOnlySelectedStepsIncludingWarmupAndCooldown() {
+        var warmup = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+        warmup.phase = .warmup
+        warmup.editorDragID = UUID()
+        var main = warmup
+        main.phase = .main
+        main.editorDragID = UUID()
+        var cooldown = warmup
+        cooldown.phase = .cooldown
+        cooldown.editorDragID = UUID()
+        let track = ATHLTHSpotifyIntervalTrack(id: exampleID, title: "Song", artist: "Artist", durationMilliseconds: 240_000)
+        let updated = ATHLTHSpotifyStepSongAssignment.applying(track, to: [warmup, main, cooldown], selectedIDs: [warmup.editorDragID, cooldown.editorDragID])
+        XCTAssertEqual(updated.map(\.spotifyTrack), [track, nil, track])
+        XCTAssertEqual(updated[1], main)
+        let removed = ATHLTHSpotifyStepSongAssignment.applying(nil, to: updated, selectedIDs: [warmup.editorDragID])
+        XCTAssertNil(removed[0].spotifyTrack)
+        XCTAssertEqual(removed[2].spotifyTrack, track)
+        XCTAssertEqual(removed.map(\.editorDragID), updated.map(\.editorDragID))
+    }
+
     func testSongSelectionRoundTripsAndDurationIsReadable() throws {
         let track = ATHLTHSpotifyIntervalTrack(
             id: exampleID, title: "My favorite", artist: "Artist",

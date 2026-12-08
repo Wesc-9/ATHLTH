@@ -8,6 +8,8 @@ struct ATHLTHWorkoutSpotifyOptionsSheet: View {
     @Binding var autoplay: Bool?
     @Binding var intervalTrack: ATHLTHSpotifyIntervalTrack?
     let supportsIntervals: Bool
+    var workoutSteps: Binding<[WorkoutTemplateBlock]>? = nil
+    @State private var showingStepSongs = false
     @State private var showingPlaylistPicker = false
     @State private var showingIntervalTrackPicker = false
     @State private var showingSmartMusicSetup = false
@@ -50,8 +52,29 @@ struct ATHLTHWorkoutSpotifyOptionsSheet: View {
                     .tint(ATHLTHTrainDesign.bronze)
                 }
 
-                // Hidden for non-running workouts and collapsed otherwise.
-                // Spotify is never a mandatory step in training setup.
+                if let workoutSteps {
+                    Section {
+                        Button {
+                            showingStepSongs = true
+                        } label: {
+                            HStack {
+                                Label(tr("Songs for workout steps", "Sang per deløkt"), systemImage: "music.note")
+                                Spacer()
+                                let count = workoutSteps.wrappedValue.filter { $0.spotifyTrack != nil }.count
+                                Text(count == 0 ? tr("Choose", "Velg") : "\(count)")
+                                    .foregroundStyle(.secondary)
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(workoutSteps.wrappedValue.isEmpty)
+                    } footer: {
+                        Text(tr("Choose the song and exactly which steps should start it.", "Velg sang og nøyaktig hvilke deløkter som skal starte den."))
+                    }
+                }
+
+                // Keep existing automatic effort music and smart profiles separate.
+                // Explicit step songs take priority at playback.
                 if supportsIntervals {
                 Section {
                     DisclosureGroup(
@@ -117,14 +140,14 @@ struct ATHLTHWorkoutSpotifyOptionsSheet: View {
                         }
                         Text(tr(
                             "Repeat one song or choose from your saved favorites by duration and intensity. iPhone playback is best-effort; Apple Watch is unchanged.",
-                            "Gjenta én sang, eller velg blant egne favoritter etter varighet og intensitet. Avspilling på iPhone kan bli forsinket. Apple Watch er uendret."
+                            "Automatisk musikk på drag brukes når deløkten ikke har en egen sang. Avspilling på iPhone kan bli forsinket. Apple Watch er uendret."
                         ))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     } label: {
                         HStack {
                             Label(
-                                tr("Song for intervals", "Sang på drag"),
+                                tr("Automatic interval music", "Automatisk musikk på drag"),
                                 systemImage: "waveform"
                             )
                             Spacer()
@@ -162,6 +185,11 @@ struct ATHLTHWorkoutSpotifyOptionsSheet: View {
                     Button(tr("Done", "Ferdig")) { dismiss() }
                 }
             }
+            .sheet(isPresented: $showingStepSongs) {
+                if let workoutSteps {
+                    ATHLTHSpotifyStepSongsView(blocks: workoutSteps)
+                }
+            }
             .sheet(isPresented: $showingPlaylistPicker) {
                 SpotifyPlaylistPickerView(
                     title: tr("Workout playlist", "Spilleliste for økten"),
@@ -178,6 +206,159 @@ struct ATHLTHWorkoutSpotifyOptionsSheet: View {
                 if newID == nil && oldID != nil { autoplay = false }
                 if newID != nil && autoplay == nil { autoplay = true }
             }
+        }
+    }
+}
+
+
+/// Batch assignment writes directly to the same canonical blocks as the
+/// individual step editor; selecting a song alone never changes the workout.
+struct ATHLTHSpotifyStepSongsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var blocks: [WorkoutTemplateBlock]
+    @State private var selectedIDs: Set<UUID> = []
+    @State private var track: ATHLTHSpotifyIntervalTrack?
+    @State private var showingSongPicker = false
+    @State private var confirmRemoval = false
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private func ids(in phase: WorkoutPhaseKind) -> Set<UUID> {
+        Set(blocks.filter { $0.resolvedPhase == phase }.map(\.editorDragID))
+    }
+
+    private func toggle(_ ids: Set<UUID>) {
+        if ids.isSubset(of: selectedIDs) { selectedIDs.subtract(ids) }
+        else { selectedIDs.formUnion(ids) }
+    }
+
+    private var validSelection: Set<UUID> {
+        selectedIDs.intersection(Set(blocks.map(\.editorDragID)))
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button {
+                        showingSongPicker = true
+                    } label: {
+                        HStack {
+                            Image(systemName: "music.note")
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(track?.title ?? tr("Choose a song", "Velg en sang")).foregroundStyle(.primary)
+                                if let track { Text(track.artist).font(.caption).foregroundStyle(.secondary) }
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.buttonStyle(.plain)
+                } header: {
+                    Text(tr("Song", "Sang"))
+                }
+                Section {
+                    Button {
+                        toggle(Set(blocks.map(\.editorDragID)))
+                    } label: {
+                        Label(tr("Select all steps", "Velg alle deløkter"),
+                              systemImage: !blocks.isEmpty && validSelection.count == blocks.count ? "checkmark.circle.fill" : "circle")
+                    }
+                    .buttonStyle(.plain)
+                    ForEach(WorkoutPhaseKind.allCases) { phase in
+                        let phaseIDs = ids(in: phase)
+                        if !phaseIDs.isEmpty {
+                            Button {
+                                toggle(phaseIDs)
+                            } label: {
+                                HStack {
+                                    Image(systemName: phaseIDs.isSubset(of: selectedIDs) ? "checkmark.circle.fill" : "circle")
+                                    Text(phase.title).fontWeight(.semibold)
+                                    Spacer()
+                                    Text("\(phaseIDs.intersection(selectedIDs).count)/\(phaseIDs.count)").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }.buttonStyle(.plain)
+                            ForEach(Array(blocks.enumerated()).filter { $0.element.resolvedPhase == phase }, id: \.element.editorDragID) { row in
+                                let block = row.element
+                                Button {
+                                    toggle([block.editorDragID])
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: selectedIDs.contains(block.editorDragID) ? "checkmark.circle.fill" : "circle")
+                                            .foregroundStyle(selectedIDs.contains(block.editorDragID) ? ATHLTHTrainDesign.bronze : Color.secondary)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text("\(row.offset + 1). " + ATHLTHWorkoutNameSuggestion.displayStepTitle(block))
+                                                .foregroundStyle(.primary)
+                                            if let song = block.spotifyTrack {
+                                                Label(song.title, systemImage: "music.note")
+                                                    .font(.caption).foregroundStyle(.secondary)
+                                            }
+                                        }
+                                        Spacer(minLength: 0)
+                                    }.padding(.leading, 12)
+                                }.buttonStyle(.plain)
+                                .accessibilityAddTraits(selectedIDs.contains(block.editorDragID) ? .isSelected : [])
+                            }
+                        }
+                    }
+                } header: {
+                    Text(tr("Choose workout steps", "Velg deløkter"))
+                } footer: {
+                    Text(tr("The song is requested at the start of each selected step. Other steps keep their own music.", "Sangen forsøkes startet ved starten av hver valgte deløkt. Andre deløkter beholder sin egen musikk."))
+                }
+                Section {
+                    Button {
+                        confirmRemoval = true
+                    } label: {
+                        Label(tr("Remove song from selected steps", "Fjern sang fra valgte deløkter"), systemImage: "minus.circle")
+                    }
+                    .disabled(!blocks.contains { validSelection.contains($0.editorDragID) && $0.spotifyTrack != nil })
+                }
+            }
+            .navigationTitle(tr("Songs for workout steps", "Sang per deløkt"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("Close", "Lukk")) { dismiss() }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button {
+                    guard let track else { return }
+                    blocks = ATHLTHSpotifyStepSongAssignment.applying(track, to: blocks, selectedIDs: validSelection)
+                    dismiss()
+                } label: {
+                    Text(tr("Apply to selected steps", "Legg til i valgte deløkter") + " (\(validSelection.count))")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(ATHLTHTheme.accentDeep)
+                .disabled(track == nil || validSelection.isEmpty)
+                .padding(16)
+                .background(.regularMaterial)
+            }
+            .sheet(isPresented: $showingSongPicker) {
+                ATHLTHSpotifyIntervalTrackPicker(selection: $track, forWorkoutStep: true)
+            }
+            .confirmationDialog(tr("Remove songs from selected steps?", "Fjerne sang fra valgte deløkter?"), isPresented: $confirmRemoval, titleVisibility: .visible) {
+                Button(tr("Remove", "Fjern"), role: .destructive) {
+                    blocks = ATHLTHSpotifyStepSongAssignment.applying(nil, to: blocks, selectedIDs: validSelection)
+                    selectedIDs.removeAll()
+                }
+            }
+        }
+    }
+}
+
+enum ATHLTHSpotifyStepSongAssignment {
+    static func applying(_ song: ATHLTHSpotifyIntervalTrack?, to blocks: [WorkoutTemplateBlock], selectedIDs: Set<UUID>) -> [WorkoutTemplateBlock] {
+        blocks.map { source in
+            guard selectedIDs.contains(source.editorDragID) else { return source }
+            var block = source
+            block.spotifyTrack = song
+            return block
         }
     }
 }

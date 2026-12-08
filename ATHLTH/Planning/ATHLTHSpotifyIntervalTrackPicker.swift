@@ -6,6 +6,7 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var spotify: SpotifyPlaybackStore
     @Binding var selection: ATHLTHSpotifyIntervalTrack?
+    var forWorkoutStep = false
 
     @State private var searchText = ""
     @State private var pastedLink = ""
@@ -72,12 +73,11 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
                         .buttonStyle(.plain)
                     }
                 } header: {
-                    Text(tr("Choose a favorite song", "Velg favorittsang"))
+                    Text(tr("Choose a song", "Velg sang"))
                 } footer: {
-                    Text(tr(
-                        "A selected song is requested from the beginning for every work interval. The workout never waits for Spotify.",
-                        "Den valgte sangen forsøkes startet fra begynnelsen ved hvert arbeidsdrag. Treningsøkten venter aldri på Spotify."
-                    ))
+                    Text(forWorkoutStep
+                         ? tr("The song is requested when the selected workout step starts. The workout never waits for Spotify.", "Sangen forsøkes startet når den valgte deløkten starter. Treningsøkten venter aldri på Spotify.")
+                         : tr("A selected song is requested from the beginning for every work interval. The workout never waits for Spotify.", "Den valgte sangen forsøkes startet fra begynnelsen ved hvert arbeidsdrag. Treningsøkten venter aldri på Spotify."))
                 }
 
                 Section {
@@ -108,7 +108,7 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
                     }
                 }
             }
-            .navigationTitle(tr("Interval song", "Intervallsang"))
+            .navigationTitle(tr("Choose song", "Velg sang"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

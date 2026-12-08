@@ -150,12 +150,22 @@ struct ATHLTHWorkoutPersonalOptions: Codable, Hashable {
     /// An exact song for each execution step. Existing saved presets have no
     /// such dictionary; they must keep their previously saved Coach/Spotify.
     var stepSongs: [Int: ATHLTHSpotifyIntervalTrack] = [:]
+    var clearedStepSongIndices: Set<Int> = []
 
     init() {}
 
+    func applyingStepSongs(to blocks: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
+        blocks.enumerated().map { index, source in
+            var block = source
+            if clearedStepSongIndices.contains(index) { block.spotifyTrack = nil }
+            else if let song = stepSongs[index] { block.spotifyTrack = song }
+            return block
+        }
+    }
+
     private enum CodingKeys: String, CodingKey {
         case audioCoachConfiguration, spotifyPlaylist
-        case spotifyAutoplayOnStart, spotifyIntervalTrack, stepSongs
+        case spotifyAutoplayOnStart, spotifyIntervalTrack, stepSongs, clearedStepSongIndices
     }
 
     init(from decoder: Decoder) throws {
@@ -175,6 +185,7 @@ struct ATHLTHWorkoutPersonalOptions: Codable, Hashable {
         stepSongs = try values.decodeIfPresent(
             [Int: ATHLTHSpotifyIntervalTrack].self, forKey: .stepSongs
         ) ?? [:]
+        clearedStepSongIndices = try values.decodeIfPresent(Set<Int>.self, forKey: .clearedStepSongIndices) ?? []
     }
 }
 

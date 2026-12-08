@@ -3562,7 +3562,7 @@ struct WorkoutTemplateDetailView: View {
     ) {
         guard !hasActiveWorkout else { return }
         var planned = entry.plannedSession(useOriginalID: true)
-        planned.workoutBlocks = blocks
+        planned.workoutBlocks = choice == .withoutPersonalSettings ? blocks : options.applyingStepSongs(to: blocks)
         if choice != .withoutPersonalSettings {
             if let coach = options.audioCoachConfiguration {
                 planned.audioCoachConfiguration = coach
@@ -3992,7 +3992,22 @@ struct WorkoutTemplateDetailView: View {
                 intervalTrack: $personalOptions.spotifyIntervalTrack,
                 supportsIntervals: displayedBlocks.contains {
                     $0.kind == .run && $0.cardioActivity != .walking
-                }
+                },
+                workoutSteps: Binding(get: {
+                    personalOptions.applyingStepSongs(to: displayedBlocks)
+                }, set: { updated in
+                    let original = displayedBlocks
+                    guard updated.count == original.count else { return }
+                    for index in updated.indices where updated[index].editorDragID == original[index].editorDragID {
+                        let song = updated[index].spotifyTrack
+                        personalOptions.stepSongs[index] = song == original[index].spotifyTrack ? nil : song
+                        if song == nil && original[index].spotifyTrack != nil {
+                            personalOptions.clearedStepSongIndices.insert(index)
+                        } else {
+                            personalOptions.clearedStepSongIndices.remove(index)
+                        }
+                    }
+                })
             )
         }
         .sheet(
@@ -4107,7 +4122,7 @@ struct WorkoutTemplateDetailView: View {
         .sheet(isPresented: $showingEditor) {
             WorkoutTemplateBuilderView(
                 initialTitle: entry.title,
-                initialBlocks: displayedBlocks,
+                initialBlocks: personalOptions.applyingStepSongs(to: displayedBlocks),
                 draftContext: "catalog-copy-\(entry.slug)",
                 sourceTemplateID: entry.id
             )
@@ -7392,11 +7407,7 @@ struct WorkoutTemplateBuilderView: View {
                 Divider()
                 AnyView(blockDetails(index))
                     .id(id)
-                if studioAdvanced {
-                    workbenchAction(tr("More details and music", "Flere detaljer og musikk"), symbol: "slider.horizontal.3") {
-                        studioStepEditorSelection = ATHLTHWorkoutStudioStepEditorSelection(blockID: id, blocks: blocks)
-                    }
-                } else {
+                Group {
                     workbenchAction(blocks[index].spotifyTrack?.title ?? tr("Song for this segment", "Sang for denne øktdelen"), symbol: "music.note") {
                         showingStudioStepSongPicker = true
                     }
@@ -7416,7 +7427,7 @@ struct WorkoutTemplateBuilderView: View {
         .accessibilityIdentifier("athlth-ipad-workbench-step-inspector")
         .sheet(isPresented: $showingStudioStepSongPicker.keepingPresentedWhenInactive(scenePhase)) {
             if let id = inlineStudioStepID, let index = blocks.firstIndex(where: { $0.editorDragID == id }) {
-                ATHLTHSpotifyIntervalTrackPicker(selection: $blocks[index].spotifyTrack)
+                ATHLTHSpotifyIntervalTrackPicker(selection: $blocks[index].spotifyTrack, forWorkoutStep: true)
             }
         })
     }
@@ -7824,7 +7835,8 @@ struct WorkoutTemplateBuilderView: View {
                         intervalTrack: $spotifyIntervalTrack,
                         supportsIntervals: blocks.contains {
                             $0.kind == .run && $0.cardioActivity != .walking
-                        }
+                        },
+                        workoutSteps: $blocks
                     )
                 case .basicExercise:
                     ATHLTHWorkoutTargetsQuickSheet(
@@ -8011,7 +8023,7 @@ struct WorkoutTemplateBuilderView: View {
                 .presentationDetents([.medium, .large])
             }
             .sheet(item: $selectedExerciseInfo.keepingPresentedItemWhenInactive(scenePhase)) { block in
-                ATHLTHLinkedExerciseDetailView(block: block, workoutEditor: overviewExerciseEditor(block))
+                ATHLTHLinkedExerciseDetailView(block: block)
             }
             .onChange(of: selectedExerciseInfo == nil) { _, closed in
                 if closed { overviewExerciseTargetIDs = []; persistWorkoutDraft() }
@@ -8577,7 +8589,7 @@ struct WorkoutTemplateBuilderView: View {
                 .sheet(isPresented: $showingStudioStepSongPicker.keepingPresentedWhenInactive(scenePhase)) {
                     if let index = selection.index(in: blocks) {
                         ATHLTHSpotifyIntervalTrackPicker(
-                            selection: $blocks[index].spotifyTrack
+                            selection: $blocks[index].spotifyTrack, forWorkoutStep: true
                         )
                     }
                 }
@@ -9027,14 +9039,7 @@ struct WorkoutTemplateBuilderView: View {
                     VStack(alignment: .leading, spacing: 0) {
                     Button {
                         if let first = portion.first {
-                            if canOpenInlineStepInspector {
-                                openStudioStepEditor(blockID: first.editorDragID)
-                            } else if first.kind == .run || first.kind == .exercise {
-                                overviewExerciseTargetIDs = Set(portion.map(\.editorDragID))
-                                selectedExerciseInfo = first
-                            } else {
-                                openStudioStepEditor(blockID: first.editorDragID)
-                            }
+                            openStudioStepEditor(blockID: first.editorDragID)
                         }
                     } label: {
                         HStack(spacing: 12) {
