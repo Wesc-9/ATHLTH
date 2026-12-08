@@ -275,7 +275,16 @@ enum ATHLTHQuickRunTimelineAdapter {
             )
         }
         var liveSteps = steps
-        let openSingle = liveSteps.count == 1 && liveSteps.first?.measure == .open && liveSteps.first?.phase == "work"
+        // An open-ended goal is still a structured work step. Only a
+        // genuinely target-free single run may discard its workout identity.
+        let openSingle = liveSteps.count == 1 &&
+            liveSteps.first?.measure == .open &&
+            liveSteps.first?.phase == "work" &&
+            liveSteps.first?.targetPaceMinSecondsPerKilometer == nil &&
+            liveSteps.first?.targetPaceMaxSecondsPerKilometer == nil &&
+            liveSteps.first?.targetHeartRateZone == nil &&
+            liveSteps.first?.intensityText == nil &&
+            (liveSteps.first?.targetTreadmillInclinePercent ?? 0) == 0
         if openSingle { liveSteps[0].phase = "free" }
         var result = WatchRunningWorkoutTransfer(
             title: title,
