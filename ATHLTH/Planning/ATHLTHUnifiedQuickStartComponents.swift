@@ -784,7 +784,7 @@ struct ATHLTHQuickCardioExerciseSheet: View {
                         if treadmill {
                             copy.targetPaceSecondsPerKilometer = followsTarget ? value(speed).map { 3600 / $0 } : nil
                             copy.targetPaceMaxSecondsPerKilometer = nil
-                            copy.treadmillInclinePercent = ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) ? (value(incline) ?? 0) : 0
+                            copy.treadmillInclinePercent = ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) ? (value(incline) ?? 0) : (block.treadmillInclinePercent ?? 0)
                             copy.isIndoor = true
                         }
                         onSave(copy)

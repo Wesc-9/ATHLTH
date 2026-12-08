@@ -638,7 +638,8 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         }
         if isIndoor == true, let treadmillInclinePercent,
            treadmillInclinePercent.isFinite,
-           (0...20).contains(treadmillInclinePercent) {
+           (0...20).contains(treadmillInclinePercent),
+           treadmillInclinePercent > 0 || ATHLTHRunningLibraryExerciseAdapter.supportsIncline(self) {
             parts.append(String(format: "%.1f %% stigning", treadmillInclinePercent))
         }
 
@@ -8048,21 +8049,24 @@ struct WorkoutTemplateBuilderView: View {
                 NavigationStack {
                     ATHLTHRunningExercisePickerView(
                         userID: session.profile.userID,
-                        phase: selectedPhase, walkingOnly: cardioPickerWalking ?? (initialActivity == .walking)
+                        phase: selectedPhase, walkingOnly: cardioPickerWalking ?? (initialActivity == .walking),
+                        compact: cardioPickerWalking != nil
                     ) { selected in
                         appendRunningExerciseBlocks(selected)
                         showingRunningExercisePicker = false
                     }
                     .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(tr("Close", "Lukk")) {
-                                showingRunningExercisePicker = false
+                        if cardioPickerWalking == nil {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(tr("Close", "Lukk")) {
+                                    showingRunningExercisePicker = false
+                                }
                             }
                         }
                     }
                 }
                 .presentationSizing(wideLibraryPickerSizing)
-                .presentationDetents([.large])
+                .presentationDetents(cardioPickerWalking != nil ? [.medium, .large] : [.large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(24)
             })

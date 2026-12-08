@@ -8,13 +8,37 @@ struct ATHLTHRunningExercisePickerView: View {
     let userID: UUID
     let phase: WorkoutPhaseKind
     var walkingOnly = false
+    var compact = false
     let onSelect: ([WorkoutTemplateBlock]) -> Void
 
     var body: some View {
+        if compact {
+            compactChoices
+        } else {
+            ExerciseLibraryView(
+                initialActivity: walkingOnly ? .walking : .running,
+                insertionPhase: phase,
+                onSelectCompound: { blocks in
+                    onSelect(ATHLTHIntervalRecipeEditing.forEditing(blocks))
+                    dismiss()
+                },
+                selectionTitle: ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"),
+                selectionActionTitle: ATHLTHLocalization.choose(english: "Add to workout", norwegian: "Legg til i økten"),
+                onSelect: { entry in
+                    onSelect([ATHLTHRunningLibraryExerciseAdapter.block(for: entry, phase: phase)])
+                    dismiss()
+                }
+            )
+        }
+    }
+
+    private var compactChoices: some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(ATHLTHCardioChoice.allCases) { choice in
+                let available = choice.libraryEntry(walking: walkingOnly, entries: exerciseLibrary.selectableExercises)
                 Button {
-                    guard let block = choice.libraryBlock(walking: walkingOnly, entries: exerciseLibrary.selectableExercises, phase: phase) else { return }
+                    guard let entry = available else { return }
+                    let block = ATHLTHRunningLibraryExerciseAdapter.block(for: entry, phase: phase)
                     onSelect([block])
                     dismiss()
                 } label: {
@@ -30,7 +54,7 @@ struct ATHLTHRunningExercisePickerView: View {
                     .athlthTrainPaper()
                 }
                 .buttonStyle(.plain)
-                .disabled(choice.libraryBlock(walking: walkingOnly, entries: exerciseLibrary.selectableExercises, phase: phase) == nil)
+                .disabled(available == nil)
             }
             Spacer(minLength: 0)
         }
