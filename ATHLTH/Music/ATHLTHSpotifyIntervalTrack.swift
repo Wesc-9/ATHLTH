@@ -12,6 +12,17 @@ enum ATHLTHSpotifyStepPlaybackMode: String, Codable, Hashable, CaseIterable, Ide
     }
 }
 
+enum ATHLTHSpotifyPlaylistStart: String, Codable, Hashable, CaseIterable, Identifiable {
+    case beginning, random
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .beginning: return ATHLTHLocalization.choose(english: "From beginning", norwegian: "Fra begynnelsen")
+        case .random: return ATHLTHLocalization.choose(english: "Random start", norwegian: "Tilfeldig start")
+        }
+    }
+}
+
 /// An optional, athlete-chosen Spotify track for timed running efforts.
 /// A workout with no selection behaves exactly as it did before.
 struct ATHLTHSpotifyIntervalTrack: Identifiable, Codable, Hashable {
@@ -23,6 +34,28 @@ struct ATHLTHSpotifyIntervalTrack: Identifiable, Codable, Hashable {
     var smartProfile: ATHLTHSpotifyMusicProfile? = nil
     /// Optional for backward compatibility with saved songs.
     var stepPlaybackMode: ATHLTHSpotifyStepPlaybackMode? = nil
+    var stepPlaylist: SpotifyPlaylistReference? = nil
+    var playlistStart: ATHLTHSpotifyPlaylistStart? = nil
+
+    var playbackURI: String { stepPlaylist?.uri ?? uri }
+    var isStepPlaylist: Bool { stepPlaylist != nil }
+    var hasValidStepSource: Bool {
+        if let playlist = stepPlaylist {
+            return playlist.id == id && playlist.uri == "spotify:playlist:\(id)" && ATHLTHSpotifyIntervalCuePolicy.validSpotifyTrackID("spotify:track:\(id)") != nil
+        }
+        return ATHLTHSpotifyIntervalCuePolicy.validSpotifyTrackID(uri) != nil
+    }
+    var playbackModeTitle: String {
+        let mode = stepPlaybackMode ?? .continueInOrder
+        return isStepPlaylist && mode == .repeatSong ? ATHLTHLocalization.choose(english: "Repeat playlist", norwegian: "Gjenta spillelisten") : mode.title
+    }
+    static func playlist(_ source: SpotifyPlaylistReference, start: ATHLTHSpotifyPlaylistStart = .beginning, mode: ATHLTHSpotifyStepPlaybackMode = .continueInOrder) -> Self {
+        var selection = Self(id: source.id, title: source.name, artist: source.ownerName ?? "", durationMilliseconds: 0)
+        selection.stepPlaylist = source
+        selection.playlistStart = start
+        selection.stepPlaybackMode = mode
+        return selection
+    }
 
     var uri: String { "spotify:track:\(id)" }
     var durationLabel: String {

@@ -100,6 +100,18 @@ final class ATHLTHSpotifyIntervalCuePolicyTests: XCTestCase {
         }
     }
 
+    func testPlaylistStepSelectionPreservesSourceAndStartMode() throws {
+        let playlist = SpotifyPlaylistReference(id: exampleID, name: "Training", uri: "spotify:playlist:\(exampleID)", artworkURL: nil, ownerName: nil)
+        let selection = ATHLTHSpotifyIntervalTrack.playlist(playlist, start: .beginning, mode: .shuffle)
+        XCTAssertTrue(selection.hasValidStepSource)
+        XCTAssertEqual(selection.playbackURI, playlist.uri)
+        XCTAssertEqual(selection.playlistStart, .beginning)
+        XCTAssertEqual(try JSONDecoder().decode(ATHLTHSpotifyIntervalTrack.self, from: JSONEncoder().encode(selection)), selection)
+        let random = ATHLTHSpotifyIntervalTrack.playlist(playlist, start: .random, mode: .repeatSong)
+        XCTAssertEqual(random.playlistStart, .random)
+        XCTAssertEqual(random.stepPlaybackMode, .repeatSong)
+    }
+
     func testSongSelectionRoundTripsAndDurationIsReadable() throws {
         let track = ATHLTHSpotifyIntervalTrack(
             id: exampleID, title: "My favorite", artist: "Artist",

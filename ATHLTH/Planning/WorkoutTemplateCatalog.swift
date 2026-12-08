@@ -7421,11 +7421,11 @@ struct WorkoutTemplateBuilderView: View {
                 AnyView(blockDetails(index))
                     .id(id)
                 Group {
-                    workbenchAction(blocks[index].spotifyTrack?.title ?? tr("Song for this segment", "Sang for denne øktdelen"), symbol: "music.note") {
+                    workbenchAction(blocks[index].spotifyTrack?.title ?? tr("Music for this segment", "Musikk for denne øktdelen"), symbol: "music.note") {
                         showingStudioStepSongPicker = true
                     }
                     if blocks[index].spotifyTrack != nil {
-                        Button(tr("Remove song", "Fjern sang"), role: .destructive) {
+                        Button(tr("Remove music", "Fjern musikk"), role: .destructive) {
                             blocks[index].spotifyTrack = nil
                             persistWorkoutDraft()
                         }
@@ -8532,8 +8532,8 @@ struct WorkoutTemplateBuilderView: View {
                                         Image(systemName: "music.note")
                                             .foregroundStyle(studioAccent)
                                         VStack(alignment: .leading, spacing: 3) {
-                                            Text(tr("Song for this segment",
-                                                    "Sang for denne øktdelen"))
+                                            Text(tr("Music for this segment",
+                                                    "Musikk for denne øktdelen"))
                                                 .font(.subheadline.weight(.semibold))
                                             Text(blocks[index].spotifyTrack?.title ??
                                                 tr("Choose a song", "Velg en sang"))
@@ -8548,7 +8548,7 @@ struct WorkoutTemplateBuilderView: View {
                                 }
                                 .buttonStyle(.plain)
                                 if blocks[index].spotifyTrack != nil {
-                                    Button(tr("Remove song", "Fjern sang"),
+                                    Button(tr("Remove music", "Fjern musikk"),
                                            role: .destructive) {
                                         blocks[index].spotifyTrack = nil
                                     }

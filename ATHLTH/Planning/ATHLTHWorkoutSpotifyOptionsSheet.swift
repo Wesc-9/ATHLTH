@@ -58,7 +58,7 @@ struct ATHLTHWorkoutSpotifyOptionsSheet: View {
                             showingStepSongs = true
                         } label: {
                             HStack {
-                                Label(tr("Songs for workout steps", "Sang per deløkt"), systemImage: "music.note")
+                                Label(tr("Music for workout steps", "Musikk per deløkt"), systemImage: "music.note")
                                 Spacer()
                                 let count = workoutSteps.wrappedValue.filter { $0.spotifyTrack != nil }.count + workoutSteps.wrappedValue.filter { ATHLTHSpotifyStepSongAssignment.hasSetRests($0) && $0.spotifySetRestTrack != nil }.count
                                 Text(count == 0 ? tr("Choose", "Velg") : "\(count)")
@@ -220,6 +220,9 @@ struct ATHLTHSpotifyStepSongsView: View {
     @State private var selectedSetRestIDs: Set<UUID> = []
     @State private var track: ATHLTHSpotifyIntervalTrack?
     @State private var playbackMode: ATHLTHSpotifyStepPlaybackMode = .continueInOrder
+    @State private var playlistStart: ATHLTHSpotifyPlaylistStart = .beginning
+    @State private var playlist: SpotifyPlaylistReference?
+    @State private var showingPlaylistPicker = false
     @State private var showingSongPicker = false
     @State private var confirmRemoval = false
 
@@ -264,20 +267,38 @@ struct ATHLTHSpotifyStepSongsView: View {
                         HStack {
                             Image(systemName: "music.note")
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(track?.title ?? tr("Choose a song", "Velg en sang")).foregroundStyle(.primary)
-                                if let track { Text(track.artist).font(.caption).foregroundStyle(.secondary) }
+                                Text(track?.isStepPlaylist == false ? (track?.title ?? tr("Choose a song", "Velg en sang")) : tr("Choose a song", "Velg en sang")).foregroundStyle(.primary)
+                                if let track, !track.isStepPlaylist { Text(track.artist).font(.caption).foregroundStyle(.secondary) }
                             }
                             Spacer()
                             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                         }
                     }.buttonStyle(.plain)
+                    Button {
+                        showingPlaylistPicker = true
+                    } label: {
+                        HStack {
+                            Image(systemName: "music.note.list")
+                            Text(track?.isStepPlaylist == true ? (track?.title ?? tr("Choose playlist", "Velg spilleliste")) : tr("Choose playlist", "Velg spilleliste"))
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.buttonStyle(.plain)
+                    if track?.isStepPlaylist == true {
+                        Picker(tr("Start playlist", "Start spillelisten"), selection: $playlistStart) {
+                            ForEach(ATHLTHSpotifyPlaylistStart.allCases) { start in
+                                Text(start.title).tag(start)
+                            }
+                        }
+                    }
                     Picker(tr("Playback", "Avspilling"), selection: $playbackMode) {
                         ForEach(ATHLTHSpotifyStepPlaybackMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
+                            Text(track?.isStepPlaylist == true && mode == .repeatSong ? tr("Repeat playlist", "Gjenta spillelisten") : mode.title).tag(mode)
                         }
                     }
                 } header: {
-                    Text(tr("Song", "Sang"))
+                    Text(tr("Music source", "Musikkvalg"))
                 } footer: {
                     Text(tr("Repeat ends when the next workout step starts. Shuffle follows Spotify's available queue.", "Gjenta avsluttes ved neste deløkt. Tilfeldig avspilling følger tilgjengelig kø i Spotify."))
                 }
@@ -320,7 +341,7 @@ struct ATHLTHSpotifyStepSongsView: View {
                                                     .font(.caption).foregroundStyle(.secondary)
                                             }
                                             if let song = block.spotifyTrack {
-                                                Label(song.title + " · " + (song.stepPlaybackMode ?? .continueInOrder).title, systemImage: "music.note")
+                                                Label(song.title + " · " + song.playbackModeTitle, systemImage: "music.note")
                                                     .font(.caption).foregroundStyle(.secondary)
                                             }
                                         }
@@ -351,7 +372,7 @@ struct ATHLTHSpotifyStepSongsView: View {
                                         Text("\((block.setCount ?? 1) - 1) × " + ATHLTHWorkoutDurationEstimator.conciseDuration(block.restBetweenSetsSeconds ?? 0))
                                             .font(.caption).foregroundStyle(.secondary)
                                         if let song = block.spotifySetRestTrack {
-                                            Text(song.title + " · " + (song.stepPlaybackMode ?? .continueInOrder).title).font(.caption).foregroundStyle(.secondary)
+                                            Text(song.title + " · " + song.playbackModeTitle).font(.caption).foregroundStyle(.secondary)
                                         }
                                     }
                                     Spacer()
@@ -373,7 +394,7 @@ struct ATHLTHSpotifyStepSongsView: View {
                     .disabled(!blocks.contains { (validSelection.contains($0.editorDragID) && $0.spotifyTrack != nil) || (validSetRestSelection.contains($0.editorDragID) && $0.spotifySetRestTrack != nil) })
                 }
             }
-            .navigationTitle(tr("Songs for workout steps", "Sang per deløkt"))
+            .navigationTitle(tr("Music for workout steps", "Musikk per deløkt"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -384,6 +405,7 @@ struct ATHLTHSpotifyStepSongsView: View {
                 Button {
                     guard var track else { return }
                     track.stepPlaybackMode = playbackMode
+                    if track.isStepPlaylist { track.playlistStart = playlistStart }
                     blocks = ATHLTHSpotifyStepSongAssignment.applying(track, to: blocks, selectedIDs: validSelection, setRestIDs: validSetRestSelection)
                     dismiss()
                 } label: {
@@ -398,7 +420,17 @@ struct ATHLTHSpotifyStepSongsView: View {
                 .background(.regularMaterial)
             }
             .sheet(isPresented: $showingSongPicker) {
-                ATHLTHSpotifyIntervalTrackPicker(selection: $track, forWorkoutStep: true, showsPlaybackMode: false)
+                ATHLTHSpotifyIntervalTrackPicker(selection: $track, forWorkoutStep: true, showsPlaybackMode: false, allowsPlaylist: false)
+            }
+            .sheet(isPresented: $showingPlaylistPicker) {
+                SpotifyPlaylistPickerView(title: tr("Choose playlist", "Velg spilleliste"), selection: $playlist)
+            }
+            .onChange(of: playlist) { _, value in
+                if let value { track = .playlist(value, start: playlistStart, mode: playbackMode) }
+                else if track?.isStepPlaylist == true { track = nil }
+            }
+            .onChange(of: track) { _, value in
+                if value?.isStepPlaylist == false { playlist = nil }
             }
             .confirmationDialog(tr("Remove songs from selected steps?", "Fjerne sang fra valgte deløkter?"), isPresented: $confirmRemoval, titleVisibility: .visible) {
                 Button(tr("Remove", "Fjern"), role: .destructive) {

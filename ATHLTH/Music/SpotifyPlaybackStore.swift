@@ -704,7 +704,7 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
             appRemote?.playerAPI?.setRepeatMode(.off, callback: nil)
         }
         guard let track,
-              ATHLTHSpotifyIntervalCuePolicy.validSpotifyTrackID(track.uri) != nil,
+              track.hasValidStepSource,
               stepIndex >= 0,
               !playedStepSongs.contains(stepIndex),
               !workoutAutoplayGate.wasManuallyPaused
@@ -720,10 +720,23 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
               let player = appRemote?.playerAPI
         else { return }
 
-        playedStepSongs.insert(stepIndex)
         let mode = track.stepPlaybackMode ?? .continueInOrder
+        // Shuffle must be set BEFORE starting a playlist, otherwise Spotify
+        // may choose a different initial song using its previous setting.
+        if track.isStepPlaylist {
+            let randomStart = track.playlistStart == .random
+            let applied: Bool = await withCheckedContinuation { continuation in
+                player.setShuffle(randomStart) { _, error in
+                    continuation.resume(returning: error == nil)
+                }
+            }
+            guard applied, stepSongWorkoutID == workoutID, stepSongGeneration == generation,
+                  latestStepSongIndex == stepIndex, !playedStepSongs.contains(stepIndex),
+                  !workoutAutoplayGate.wasManuallyPaused else { return }
+        }
+        playedStepSongs.insert(stepIndex)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            player.play(track.uri) { [weak self] _, error in
+            player.play(track.playbackURI) { [weak self] _, error in
                 Task { @MainActor in
                     if let self, self.stepSongWorkoutID == workoutID,
                        self.stepSongGeneration == generation,
@@ -736,8 +749,12 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
                             self.watchTrackTitle = track.title
                             self.watchArtistName = track.artist
                             self.lastStartedAt = Date()
-                            player.setShuffle(mode == .shuffle, callback: nil)
-                            player.setRepeatMode(mode == .repeatSong ? .track : .off, callback: nil)
+                            player.setShuffle(mode == .shuffle || (track.isStepPlaylist && track.playlistStart == .random), callback: nil)
+                            if mode == .repeatSong {
+                                player.setRepeatMode(track.isStepPlaylist ? .context : .track, callback: nil)
+                            } else {
+                                player.setRepeatMode(.off, callback: nil)
+                            }
                             self.workoutRepeatStep = mode == .repeatSong ? stepIndex : nil
                         }
                     }

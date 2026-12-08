@@ -8,6 +8,10 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
     @Binding var selection: ATHLTHSpotifyIntervalTrack?
     var forWorkoutStep = false
     var showsPlaybackMode = true
+    var allowsPlaylist = true
+    @State private var playlist: SpotifyPlaylistReference?
+    @State private var playlistStart: ATHLTHSpotifyPlaylistStart = .beginning
+    @State private var showingPlaylistPicker = false
     @State private var playbackMode: ATHLTHSpotifyStepPlaybackMode = .continueInOrder
 
     @State private var searchText = ""
@@ -23,6 +27,35 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
     var body: some View {
         NavigationStack {
             Form {
+                if forWorkoutStep && allowsPlaylist {
+                    Section {
+                        Button {
+                            showingPlaylistPicker = true
+                        } label: {
+                            HStack {
+                                Label(tr("Playlist", "Spilleliste"), systemImage: "music.note.list")
+                                Spacer()
+                                Text(playlist?.name ?? tr("Choose", "Velg")).foregroundStyle(.secondary)
+                            }
+                        }
+                        if let playlist {
+                            Picker(tr("Start playlist", "Start spillelisten"), selection: $playlistStart) {
+                                ForEach(ATHLTHSpotifyPlaylistStart.allCases) { start in
+                                    Text(start.title).tag(start)
+                                }
+                            }
+                            Picker(tr("Playlist playback", "Avspilling av spilleliste"), selection: $playbackMode) {
+                                ForEach(ATHLTHSpotifyStepPlaybackMode.allCases) { mode in
+                                    Text(mode == .repeatSong ? tr("Repeat playlist", "Gjenta spillelisten") : mode.title).tag(mode)
+                                }
+                            }
+                            Button(tr("Use playlist", "Bruk spillelisten")) {
+                                selection = .playlist(playlist, start: playlistStart, mode: playbackMode)
+                                dismiss()
+                            }
+                        }
+                    }
+                }
                 if forWorkoutStep && showsPlaybackMode {
                     Section {
                         Picker(tr("Playback", "Avspilling"), selection: $playbackMode) {
@@ -30,7 +63,7 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
                                 Text(mode.title).tag(mode)
                             }
                         }
-                        if selection != nil {
+                        if selection != nil && selection?.isStepPlaylist != true {
                             Button(tr("Save playback setting", "Lagre avspillingsvalg")) {
                                 if let track = selection { selection = configured(track) }
                                 dismiss()
@@ -125,8 +158,15 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
                     }
                 }
             }
-            .onAppear { playbackMode = selection?.stepPlaybackMode ?? .continueInOrder }
-            .navigationTitle(tr("Choose song", "Velg sang"))
+            .onAppear {
+                playbackMode = selection?.stepPlaybackMode ?? .continueInOrder
+                playlist = selection?.stepPlaylist
+                playlistStart = selection?.playlistStart ?? .beginning
+            }
+            .sheet(isPresented: $showingPlaylistPicker) {
+                SpotifyPlaylistPickerView(title: tr("Choose playlist", "Velg spilleliste"), selection: $playlist)
+            }
+            .navigationTitle(forWorkoutStep && allowsPlaylist ? tr("Choose music", "Velg musikk") : tr("Choose song", "Velg sang"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
