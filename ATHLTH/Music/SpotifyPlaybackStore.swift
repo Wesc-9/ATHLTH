@@ -749,7 +749,7 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
                             self.watchTrackTitle = track.title
                             self.watchArtistName = track.artist
                             self.lastStartedAt = Date()
-                            player.setShuffle(mode == .shuffle || (track.isStepPlaylist && track.playlistStart == .random), callback: nil)
+                            player.setShuffle(mode == .shuffle, callback: nil)
                             if mode == .repeatSong {
                                 player.setRepeatMode(track.isStepPlaylist ? .context : .track, callback: nil)
                             } else {

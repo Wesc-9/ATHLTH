@@ -69,7 +69,7 @@ struct ATHLTHWorkoutSpotifyOptionsSheet: View {
                         .buttonStyle(.plain)
                         .disabled(workoutSteps.wrappedValue.isEmpty)
                     } footer: {
-                        Text(tr("Choose the song and exactly which steps should start it.", "Velg sang og nøyaktig hvilke deløkter som skal starte den."))
+                        Text(tr("Choose a song or playlist and the steps that should start it.", "Velg sang eller spilleliste og hvilke deløkter som skal starte musikken."))
                     }
                 }
 
@@ -300,7 +300,7 @@ struct ATHLTHSpotifyStepSongsView: View {
                 } header: {
                     Text(tr("Music source", "Musikkvalg"))
                 } footer: {
-                    Text(tr("Repeat ends when the next workout step starts. Shuffle follows Spotify's available queue.", "Gjenta avsluttes ved neste deløkt. Tilfeldig avspilling følger tilgjengelig kø i Spotify."))
+                    Text(tr("Repeat ends at the next step. A fixed start with shuffle starts from the beginning before Spotify shuffles the rest.", "Gjentakelse avsluttes ved neste deløkt. Ved fast start med tilfeldig avspilling starter spillelisten fra begynnelsen før Spotify blander resten."))
                 }
                 Section {
                     Button {
@@ -383,13 +383,13 @@ struct ATHLTHSpotifyStepSongsView: View {
                 } header: {
                     Text(tr("Choose workout steps", "Velg deløkter"))
                 } footer: {
-                    Text(tr("The song is requested at the start of each selected step. Other steps keep their own music.", "Sangen forsøkes startet ved starten av hver valgte deløkt. Andre deløkter beholder sin egen musikk."))
+                    Text(tr("Music is requested at the start of each selected step. Other steps keep their own music.", "Musikken forsøkes startet ved hver valgte deløkt. Andre deløkter beholder sin egen musikk."))
                 }
                 Section {
                     Button {
                         confirmRemoval = true
                     } label: {
-                        Label(tr("Remove song from selected steps", "Fjern sang fra valgte deløkter"), systemImage: "minus.circle")
+                        Label(tr("Remove song from selected steps", "Fjern musikk fra valgte deløkter"), systemImage: "minus.circle")
                     }
                     .disabled(!blocks.contains { (validSelection.contains($0.editorDragID) && $0.spotifyTrack != nil) || (validSetRestSelection.contains($0.editorDragID) && $0.spotifySetRestTrack != nil) })
                 }
@@ -432,7 +432,7 @@ struct ATHLTHSpotifyStepSongsView: View {
             .onChange(of: track) { _, value in
                 if value?.isStepPlaylist == false { playlist = nil }
             }
-            .confirmationDialog(tr("Remove songs from selected steps?", "Fjerne sang fra valgte deløkter?"), isPresented: $confirmRemoval, titleVisibility: .visible) {
+            .confirmationDialog(tr("Remove songs from selected steps?", "Fjerne musikk fra valgte deløkter?"), isPresented: $confirmRemoval, titleVisibility: .visible) {
                 Button(tr("Remove", "Fjern"), role: .destructive) {
                     blocks = ATHLTHSpotifyStepSongAssignment.applying(nil, to: blocks, selectedIDs: validSelection, setRestIDs: validSetRestSelection)
                     selectedIDs.removeAll()
