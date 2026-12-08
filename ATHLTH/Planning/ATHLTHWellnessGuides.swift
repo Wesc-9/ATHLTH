@@ -375,7 +375,11 @@ struct ATHLTHRecoveryRecipeStep: Identifiable, Codable, Equatable {
         guard let guide else { return nil }
         var block = ATHLTHWellnessBlockFactory.block(for: guide, phase: .main)
         block.sequence = sequence
+        // All recovery-recipe steps are peer stations in one ordered section.
+        // Do not let phase grouping move a breathing step out of its sequence.
+        block.phase = .main
         block.durationSeconds = Double(max(15, min(10_800, seconds)))
+        block.manuallyAdvance = false
         return block
     }
 }

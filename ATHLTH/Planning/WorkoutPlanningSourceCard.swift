@@ -424,6 +424,8 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
     @State private var recipeSteps: [ATHLTHRecoveryRecipeStep] = []
     @State private var recipeTitle: String?
     @State private var showingGuideLibrary = false
+    @State private var pendingMode: Mode?
+    @State private var confirmingModeChange = false
     @State private var notes = ""
     @State private var errorMessage: String?
     @State private var hasRestoredCheckpoint = false
@@ -502,12 +504,15 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         allowPlanSelection: Bool = true,
         includesRestDay: Bool = true,
         initialMode: Mode = .recovery,
+        initialRecipe: ATHLTHRecoveryRecipe? = nil,
         onSaved: (() -> Void)? = nil
     ) {
         fixedPlanID = planID
         self.allowPlanSelection = allowPlanSelection
         self.includesRestDay = includesRestDay
-        _mode = State(initialValue: initialMode)
+        _mode = State(initialValue: initialRecipe == nil ? initialMode : .combined)
+        _recipeSteps = State(initialValue: initialRecipe?.steps ?? [])
+        _recipeTitle = State(initialValue: initialRecipe?.title)
         fixedDayID = dayID
         self.onSaved = onSaved
         _selectedPlanID = State(initialValue: planID)
@@ -580,12 +585,26 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
 
     private func selectMode(_ choice: Mode) {
         guard choice != mode else { return }
+        if choice == .rest || choice == .combined {
+            mode = choice
+            recipeTitle = nil
+            errorMessage = nil
+            return
+        }
+        if recipeSteps.count > 1 || recipeTitle != nil {
+            pendingMode = choice
+            confirmingModeChange = true
+            return
+        }
+        applyMode(choice)
+    }
+
+    private func applyMode(_ choice: Mode) {
         mode = choice
         recipeTitle = nil
         errorMessage = nil
-        if choice == .rest || choice == .combined { return }
-        // Changing the add-filter does not silently delete an existing recipe.
-        if recipeSteps.isEmpty { seedRecipeIfNeeded() }
+        recipeSteps = []
+        seedRecipeIfNeeded()
     }
 
     private func tr(_ en: String, _ no: String) -> String {
@@ -644,6 +663,18 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
             .onChange(of: mode) { _, _ in persistRecoveryCheckpoint() }
             .onChange(of: recipeSteps) { _, _ in persistRecoveryCheckpoint() }
             .onChange(of: recipeTitle) { _, _ in persistRecoveryCheckpoint() }
+            .confirmationDialog(tr("Change recovery type?", "Bytte restitusjonsform?"),
+                                isPresented: $confirmingModeChange, titleVisibility: .visible) {
+                Button(tr("Keep exercises and combine", "Behold øvelsene og kombiner")) {
+                    mode = .combined
+                    pendingMode = nil
+                }
+                Button(tr("Replace workout content", "Bytt ut øktinnhold"), role: .destructive) {
+                    if let pendingMode { applyMode(pendingMode) }
+                    pendingMode = nil
+                }
+                Button(tr("Cancel", "Avbryt"), role: .cancel) { pendingMode = nil }
+            }
             .sheet(isPresented: $showingGuideLibrary) {
                 NavigationStack {
                     ATHLTHRecoveryWellnessLibraryView(

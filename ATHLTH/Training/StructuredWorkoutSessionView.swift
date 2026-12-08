@@ -1004,6 +1004,17 @@ struct StructuredWorkoutSessionView: View {
     }
 
     private func checkTimedMode(at date: Date) {
+        // Timed wellness uses the existing step clock and completion journal.
+        // Never advance while paused, while reviewing completion or before start.
+        if hasStarted, !savedCompletion, pausedAt == nil,
+           !showingFinishConfirmation, let block = currentBlock,
+           block.wellnessKind != nil, block.executionGroupID == nil,
+           block.manuallyAdvance != true, !completedBlockIDs.contains(block.id),
+           let seconds = block.durationSeconds, seconds > 0,
+           date.timeIntervalSince(stepEnteredAt) >= seconds {
+            completeCurrentAndAdvance()
+            return
+        }
         guard !savedCompletion, pausedAt == nil, let block = currentBlock,
               let id = block.executionGroupID,
               let started = modeStarts[id],
@@ -1059,6 +1070,26 @@ struct StructuredWorkoutSessionView: View {
                 }
             }
             liveTargets(for: block)
+            if block.wellnessKind != nil, let seconds = block.durationSeconds, seconds > 0 {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let effective = ATHLTHStructuredWorkoutClock.at(context.date, pause: pausedAt) ?? context.date
+                    let elapsed = hasStarted ? max(0, effective.timeIntervalSince(stepEnteredAt)) : 0
+                    let remaining = max(0, seconds - elapsed)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(Self.clockText(remaining))
+                            .font(.system(size: 46, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                        ProgressView(value: min(1, elapsed / seconds))
+                            .tint(.white)
+                        Text(ATHLTHLocalization.choose(english: "Time remaining", norwegian: "Tid igjen"))
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onChange(of: context.date) { _, date in checkTimedMode(at: date) }
+                }
+            }
             HStack {
                 Label(block.isActiveRecovery
                           ? ATHLTHLocalization.choose(

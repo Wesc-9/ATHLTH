@@ -20,6 +20,7 @@ struct ATHLTHTrainRecoveryAdviceView: View {
     @State private var resultMessage: String?
     @State private var showUndoConfirmation = false
     @State private var undoWorkoutID: UUID?
+    @State private var selectedRecoveryRecipe: ATHLTHRecoveryRecipe?
 
     private let ink = Color(red: 0.18, green: 0.18, blue: 0.18)
     private let muted = Color(red: 0.46, green: 0.44, blue: 0.43)
@@ -99,6 +100,7 @@ struct ATHLTHTrainRecoveryAdviceView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     heading
                     inputCard
+                    recoveryRecipeCard
                     if let plan {
                         if proposals.isEmpty {
                             noProposals
@@ -124,6 +126,11 @@ struct ATHLTHTrainRecoveryAdviceView: View {
                 .padding(.bottom, 30)
             }
             .scrollIndicators(.hidden)
+            .sheet(item: $selectedRecoveryRecipe) { recipe in
+                ATHLTHRecoveryRestPlanningSheet(
+                    planID: planID, includesRestDay: false, initialRecipe: recipe
+                )
+            }
             .background(paper.ignoresSafeArea())
             .navigationTitle(tr("Recovery suggestions", "Restitusjonsforslag"))
             .navigationBarTitleDisplayMode(.inline)
@@ -178,6 +185,44 @@ struct ATHLTHTrainRecoveryAdviceView: View {
             }
         }
         .preferredColorScheme(.light)
+    }
+
+    private var recoveryRecipeCard: some View {
+        let lowEnergy = selectedEnergy.map { $0 <= 2 } ?? false
+        let lowReadiness = freshReadiness.map { $0.state == .recover || $0.state == .takeItEasy } ?? false
+        let key = lowEnergy || lowReadiness ? "athlth-recovery-calm"
+            : (!proposals.isEmpty ? "athlth-recovery-upper" : "athlth-recovery-morning")
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(tr("Optional recovery workout", "Forslag til restitusjonsøkt"))
+                .font(.headline)
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+            if let recipe = ATHLTHRecoveryRecipe.all.first(where: { $0.slug == key }) {
+                Text(recipe.title + " · \(recipe.minutes) min")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                Text(lowEnergy || lowReadiness
+                     ? tr("A short, calm session is an option if you feel tired. Rest is also a valid choice.",
+                          "En kort, rolig økt kan være et alternativ ved lav energi. Hvile er også et godt valg.")
+                     : tr("Optional gentle movement for wellbeing. Choose the exercises and adjust them to comfort.",
+                          "Frivillig rolig bevegelse for velvære. Velg øvelser og tilpass etter hvordan det føles."))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                Button {
+                    selectedRecoveryRecipe = recipe
+                } label: {
+                    Label(tr("Review and schedule", "Se gjennom og planlegg"), systemImage: "calendar.badge.plus")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8) }
     }
 
     private var heading: some View {

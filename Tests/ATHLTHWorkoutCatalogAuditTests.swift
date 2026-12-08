@@ -18,8 +18,9 @@ final class ATHLTHWorkoutCatalogAuditTests: XCTestCase {
         XCTAssertEqual(premium.count, 36)
         XCTAssertEqual(zoned.count, 240, "Swimming is intentionally excluded")
         XCTAssertEqual(gymCoach.count, 40)
-        XCTAssertEqual(combined.count, 359,
-                       "3 HYROX + 40 curated + 36 premium + 240 Zoned + 40 GymCoach")
+        XCTAssertEqual(ATHLTHRecoveryRecipe.catalogEntries.count, 8)
+        XCTAssertEqual(combined.count, 367,
+                       "3 HYROX + 40 curated + 36 premium + 240 Zoned + 40 GymCoach + 8 recovery")
         XCTAssertEqual(Set(combined.map(\.id)).count, combined.count)
         XCTAssertEqual(Set(combined.map(\.slug)).count, combined.count)
         XCTAssertEqual(Set(RunningWorkoutLibraryStore.builtInTemplates.map(\.id)).count, 54)
