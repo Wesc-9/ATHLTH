@@ -5006,10 +5006,30 @@ private struct ExploreFacilityDetailView: View {
                     }.buttonStyle(.plain).accessibilityLabel("Lukk")
                 }
                 Divider()
-                if let address = facility.item.placemark.title {
-                    Label(address, systemImage: "mappin.and.ellipse")
-                        .font(.subheadline)
+                Menu {
+                    Button {
+                        facility.item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+                    } label: {
+                        Label("Veibeskrivelse", systemImage: "location.fill")
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "mappin.and.ellipse")
+                        Text(facility.item.placemark.title ?? facility.name)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHTheme.primaryText)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint("Vis veibeskrivelse")
+                .accessibilityIdentifier("athlth-explore-facility-address")
                 if let location {
                     let coordinate = facility.item.placemark.coordinate
                     let meters = location.distance(from: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude))
@@ -5058,11 +5078,6 @@ private struct ExploreFacilityDetailView: View {
                             .presentationDragIndicator(.visible)
                     }
                 }
-                Button {
-                    facility.item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
-                } label: {
-                    Label("Veibeskrivelse", systemImage: "location.fill").frame(maxWidth: .infinity)
-                }.buttonStyle(.borderedProminent).tint(ATHLTHTheme.accentDeep)
             }
             .padding(20)
             .padding(.top, 10)
