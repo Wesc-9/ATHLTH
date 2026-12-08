@@ -12,6 +12,7 @@ struct ATHLTHStrengthGroupRow: View {
     let onReorderMove: (CGPoint) -> Void
     let onReorderEnd: () -> Void
     var position = 1
+    var onReorderCancel: (() -> Void)? = nil
 
     @State private var expanded = false
     @State private var editingSet: SetSelection?
@@ -160,7 +161,8 @@ struct ATHLTHStrengthGroupRow: View {
                 setsExpanded: expanded,
                 onToggleSets: {
                     withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
-                }
+                },
+                onReorderCancel: onReorderCancel
             )
 
             if expanded {

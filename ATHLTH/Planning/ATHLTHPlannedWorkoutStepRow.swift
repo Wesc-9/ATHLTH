@@ -31,6 +31,8 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     var onQuickEdit: (() -> Void)? = nil
     var onReplace: (() -> Void)? = nil
     var onInfo: (() -> Void)? = nil
+    var onReorderCancel: (() -> Void)? = nil
+    @GestureState private var reorderGestureActive = false
 
     @State private var horizontalDrag: CGFloat = 0
     @State private var measuredRowWidth: CGFloat = 320
@@ -177,12 +179,22 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                 minimumDistance: 0,
                 coordinateSpace: .named("athlthWorkoutStudio")
             ))
+            .updating($reorderGestureActive) { gesture, active, _ in
+                if case .second(true, _) = gesture { active = true }
+            }
             .onChanged { gesture in
                 if case .second(true, let drag?) = gesture {
                     onReorderMove(drag.location)
                 }
             }
-            .onEnded { _ in onReorderEnd() }
+            .onEnded { gesture in
+                if case .second(true, let drag?) = gesture {
+                    onReorderMove(drag.location)
+                    onReorderEnd()
+                } else {
+                    onReorderCancel?()
+                }
+            }
     }
 
     // Subtle movement confirms the gesture without exposing a red tray.
@@ -260,6 +272,12 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                 .frame(width: 21, height: rowHeight)
                 .contentShape(Rectangle())
                 .gesture(reorderGesture)
+                .onChange(of: reorderGestureActive) { wasActive, isActive in
+                    // GestureState resets even when SwiftUI cancels the drag
+                    // without invoking onEnded (scroll, interruption, etc.).
+                    if wasActive && !isActive { onReorderCancel?() }
+                }
+                .onDisappear { onReorderCancel?() }
                 .accessibilityLabel(ATHLTHLocalization.choose(
                     english: "Drag to reorder step", norwegian: "Dra for å flytte deløkten"
                 ))

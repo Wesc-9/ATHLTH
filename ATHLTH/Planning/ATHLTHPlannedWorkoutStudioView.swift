@@ -1,4 +1,5 @@
 import SwiftUI
+import Observation
 
 /// A single reference and dispatcher replaces the large tuple of closures in
 /// the workout editor. Each SwiftUI render captures its current bindings once;
@@ -200,6 +201,18 @@ private final class ATHLTHStudioScrollFrameCache {
     var phaseFrames: [WorkoutPhaseKind: CGRect] = [:]
 }
 
+/// The floating preview is the only view that observes per-frame finger motion.
+@Observable private final class ATHLTHStudioDragMotion {
+    var center: CGPoint = .zero
+}
+
+private struct ATHLTHStudioDragPosition: ViewModifier {
+    let motion: ATHLTHStudioDragMotion
+    func body(content: Content) -> some View {
+        content.position(motion.center)
+    }
+}
+
 /// The single Plan-specific presentation for the unified workout recipe.
 /// No parallel workout model: every row is a real editable WorkoutTemplateBlock.
 /// Phases are optional; an empty scratch workout has no preset sections.
@@ -347,6 +360,13 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     @State private var intervalToAdjust: IntervalSelection?
     @State private var intervalPendingDeletion: UUID?
     @State private var draggingID: UUID?
+    @State private var dragDestination: ReorderDestination?
+    @Environment(\.scenePhase) private var scenePhase
+
+    private enum ReorderDestination: Equatable {
+        case step(WorkoutPhaseKind, UUID?)
+        case member(UUID)
+    }
     @State private var addSheetRequest: AddSheetRequest?
     @State private var queuedAddAction: AddSheetAction?
     @State private var addSubpageOverride: AddPage?
@@ -387,7 +407,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         let id: UUID
         var showRecovery = false
     }
-    @State private var dragPoint: CGPoint = .zero
+    @State private var dragMotion = ATHLTHStudioDragMotion()
     @State private var dragFingerOffsetY: CGFloat = 0
     @State private var dragGeometry = ATHLTHStudioScrollFrameCache()
 
@@ -694,8 +714,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 count
             ))
         }
-        // The floating copy follows the finger independently of the rows
-        // changing places. The original keeps its layout slot during dragging.
+        // Keep the source row mounted until release. Only the lightweight
+        // preview follows the finger; the canonical recipe changes once on drop.
         .overlay(alignment: .topLeading) {
             if let draggingID,
                let block = blocks.first(where: { $0.editorDragID == draggingID }),
@@ -711,18 +731,26 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     onMoveBy: { _ in },
                     onMoveToPhase: { _ in },
                     onReorderMove: { _ in },
-                    onReorderEnd: {}
+                    onReorderEnd: {},
+                    allowsStructuralEditing: false
                 )
                 .frame(width: frame.width, height: frame.height)
                 .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface),
                             in: RoundedRectangle(cornerRadius: 13))
                 .scaleEffect(1.035)
                 .shadow(color: .black.opacity(0.19), radius: 12, y: 7)
-                .position(x: frame.midX, y: dragPoint.y - dragFingerOffsetY)
+                .modifier(ATHLTHStudioDragPosition(motion: dragMotion))
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 .zIndex(100)
             }
+        }
+        .onDisappear { cancelLiveReorder() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { cancelLiveReorder() }
+        }
+        .onChange(of: advanced) { _, isAdvanced in
+            if !isAdvanced { cancelLiveReorder() }
         }
     }
 
@@ -1155,8 +1183,9 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                                         onReorderMove: { point in
                                             liveReorder(item.id, finger: point)
                                         },
-                                        onReorderEnd: endLiveReorder,
-                                        position: item.position + 1
+                                        onReorderEnd: { endLiveReorder(item.id) },
+                                        position: item.position + 1,
+                                        onReorderCancel: { cancelLiveReorder(item.id) }
                                     )
                                     .onGeometryChange(for: CGRect.self) { geometry in
                                         geometry.frame(in: .named("athlthWorkoutStudio"))
@@ -1165,6 +1194,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                                             dragGeometry.rowFrames[item.id] = frame
                                         }
                                     }
+                                    .overlay { reorderTargetMarker(item.id) }
                                     .opacity(draggingID == item.id ? 0.13 : 1)
                                 }
                             case .step:
@@ -1189,9 +1219,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 21)
                 .strokeBorder(
-                    libraryDropPhase == phase ? bronze :
+                    libraryDropPhase == phase || dragDestination == .step(phase, nil) ? bronze :
                         (selectedPhase == phase ? workoutGold.opacity(0.70)
-                        : workoutGold.opacity(0.27)), lineWidth: libraryDropPhase == phase ? 2 : 1
+                        : workoutGold.opacity(0.27)),
+                    lineWidth: libraryDropPhase == phase || dragDestination == .step(phase, nil) ? 2 : 1
                 )
         }
         .dropDestination(for: String.self) { values, _ in
@@ -1770,14 +1801,15 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     liveReorder(block.editorDragID, finger: point)
                 }
             },
-            onReorderEnd: endLiveReorder,
+            onReorderEnd: { endLiveReorder(block.editorDragID) },
             titleOverride: titleOverride,
             onDuplicate: (block.kind == .run || block.kind == .exercise) && block.groupID == nil &&
                 !block.isRestOrActiveRecovery && block.assessmentMethod == nil && block.compoundExerciseID == nil
                 ? { onDuplicate(block.editorDragID) } : nil,
             onQuickEdit: block.groupID == nil && !block.isRestOrActiveRecovery && block.assessmentMethod == nil && (block.kind == .run || block.kind == .exercise) ? { _ = actions.perform(.quickEdit(block.editorDragID)) } : nil,
             onReplace: block.kind == .exercise && (block.repetitions ?? 0) > 0 && block.durationSeconds == nil && block.individualSetTargets?.isEmpty != false && block.compoundExerciseID == nil && block.sourceLoadAlternativesKilograms?.isEmpty != false && (block.groupKind == nil || block.groupKind == .circuit || block.groupKind == .superset) ? { _ = actions.perform(.replaceExercise(block.editorDragID)) } : nil,
-            onInfo: block.exerciseID != nil || block.exerciseSlug != nil ? { _ = actions.perform(.exerciseInfo(block.editorDragID)) } : nil
+            onInfo: block.exerciseID != nil || block.exerciseSlug != nil ? { _ = actions.perform(.exerciseInfo(block.editorDragID)) } : nil,
+            onReorderCancel: { cancelLiveReorder(block.editorDragID) }
         )
         .overlay {
             if inlineSelectedID == block.editorDragID {
@@ -1794,6 +1826,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 dragGeometry.rowFrames[block.editorDragID] = frame
             }
         }
+        .overlay { reorderTargetMarker(block.editorDragID) }
         .opacity(draggingID == block.editorDragID ? 0.13 : 1)
     }
 
@@ -1806,117 +1839,142 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         onMove(id, phase, nil)
     }
 
-    /// The ordinary drag policy moves a whole group. Within supersets or
-    /// circuits, move only the selected station among its siblings.
+    /// Start once and update only the floating view's position per gesture event.
+    private func trackReorder(_ id: UUID, finger: CGPoint) -> CGFloat? {
+        if draggingID == nil {
+            guard let startFrame = dragGeometry.rowFrames[id] else { return nil }
+            dragFingerOffsetY = finger.y - startFrame.midY
+            dragMotion.center = CGPoint(x: startFrame.midX, y: startFrame.midY)
+            dragDestination = nil
+            draggingID = id
+        }
+        guard draggingID == id else { return nil }
+        let centerY = finger.y - dragFingerOffsetY
+        dragMotion.center = CGPoint(x: dragMotion.center.x, y: centerY)
+        return centerY
+    }
+
+    private func updateReorderDestination(_ destination: ReorderDestination?) {
+        if dragDestination != destination { dragDestination = destination }
+    }
+
+    private func crossedNeighbor(
+        in rows: [WorkoutTemplateBlock], source id: UUID, centerY: CGFloat
+    ) -> UUID? {
+        guard let index = rows.firstIndex(where: { $0.editorDragID == id }) else { return nil }
+        if let crossed = rows.dropFirst(index + 1).last(where: { neighbor in
+            guard let frame = dragGeometry.rowFrames[neighbor.editorDragID] else { return false }
+            return centerY >= frame.midY
+        }) {
+            return crossed.editorDragID
+        }
+        return rows.prefix(index).first(where: { neighbor in
+            guard let frame = dragGeometry.rowFrames[neighbor.editorDragID] else { return false }
+            return centerY <= frame.midY
+        })?.editorDragID
+    }
+
+    /// Stations can move only among exercises in the same strength group.
+    /// Keep recovery placement and group membership intact.
     private func liveReorderSupersetMember(_ id: UUID, finger: CGPoint) {
         guard let block = blocks.first(where: { $0.editorDragID == id }),
               let groupID = block.groupID,
-              block.groupKind?.isStrengthGroup == true else { return }
-        if draggingID == nil {
-            guard let startFrame = dragGeometry.rowFrames[id] else { return }
-            dragFingerOffsetY = finger.y - startFrame.midY
-            draggingID = id
-        }
-        guard draggingID == id else { return }
-        dragPoint = finger
-        let centerY = finger.y - dragFingerOffsetY
+              block.groupKind?.isStrengthGroup == true,
+              block.kind == .exercise,
+              let centerY = trackReorder(id, finger: finger) else { return }
         let members = blocks.filter {
-            $0.groupID == groupID && $0.groupKind == block.groupKind
+            $0.groupID == groupID && $0.groupKind == block.groupKind && $0.kind == .exercise
         }
-        guard let index = members.firstIndex(where: {
-            $0.editorDragID == id
-        }) else { return }
-        if index + 1 < members.count {
-            let below = members.dropFirst(index + 1)
-            if let crossed = below.last(where: { neighbor in
-                guard let frame = dragGeometry.rowFrames[neighbor.editorDragID]
-                else { return false }
-                return centerY >= frame.midY
-            }) {
-                onMoveSupersetMember(id, crossed.editorDragID)
-                return
-            }
+        guard let first = members.first, let last = members.last,
+              let firstFrame = dragGeometry.rowFrames[first.editorDragID],
+              let lastFrame = dragGeometry.rowFrames[last.editorDragID],
+              centerY >= firstFrame.minY - 12, centerY <= lastFrame.maxY + 12 else {
+            updateReorderDestination(nil)
+            return
         }
-        if index > 0 {
-            let above = members.prefix(index)
-            if let crossed = above.first(where: { neighbor in
-                guard let frame = dragGeometry.rowFrames[neighbor.editorDragID]
-                else { return false }
-                return centerY <= frame.midY
-            }) {
-                onMoveSupersetMember(id, crossed.editorDragID)
-            }
-        }
+        updateReorderDestination(crossedNeighbor(in: members, source: id, centerY: centerY).map {
+            .member($0)
+        })
     }
 
     private func liveReorder(_ id: UUID, finger: CGPoint) {
-        guard let item = blocks.first(where: { $0.editorDragID == id }) else { return }
-        if draggingID == nil {
-            guard let startFrame = dragGeometry.rowFrames[id] else { return }
-            dragFingerOffsetY = finger.y - startFrame.midY
-            draggingID = id
-        }
-        guard draggingID == id else { return }
-        dragPoint = finger
-        let centerY = finger.y - dragFingerOffsetY
+        guard let item = blocks.first(where: { $0.editorDragID == id }),
+              let centerY = trackReorder(id, finger: finger) else { return }
         let currentPhase = presentationPhase(for: item)
-
-        // Moving across sections uses the same authoritative move callback
-        // as the workout editor. Empty phases are also valid destinations.
-        if let destination = phases.first(where: { phase in
+        guard let destination = phases.first(where: { phase in
             guard let frame = dragGeometry.phaseFrames[phase] else { return false }
-            return centerY >= frame.minY + 10 && centerY <= frame.maxY - 10
-        }), destination != currentPhase {
-            withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.86)) {
-                visiblePhases.insert(destination)
-                collapsedPhases.remove(destination)
-                selectedPhase = destination
-                onMove(id, destination, nil)
-            }
+            return centerY >= frame.minY && centerY <= frame.maxY
+        }) else {
+            updateReorderDestination(nil)
             return
         }
-
-        let rows = entries(in: currentPhase)
-        guard let currentIndex = rows.firstIndex(where: {
-            $0.editorDragID == id
-        }) else { return }
-
-        // Each time the floating row's center passes a neighbor's midpoint,
-        // reorder the underlying timeline immediately. All other rows
-        // animate into their new positions while the copy follows the finger.
-        if currentIndex + 1 < rows.count {
-            let below = rows.dropFirst(currentIndex + 1)
-            if let crossed = below.last(where: { other in
-                guard let frame = dragGeometry.rowFrames[other.editorDragID] else {
-                    return false
-                }
-                return centerY >= frame.midY
-            }) {
-                withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.86)) {
-                    onMove(id, currentPhase, crossed.editorDragID)
-                }
-                return
-            }
-        }
-
-        if currentIndex > 0 {
-            let above = rows.prefix(currentIndex)
-            if let crossed = above.first(where: { other in
-                guard let frame = dragGeometry.rowFrames[other.editorDragID] else {
-                    return false
-                }
-                return centerY <= frame.midY
-            }) {
-                withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.86)) {
-                    onMove(id, currentPhase, crossed.editorDragID)
-                }
-            }
+        let rows = entries(in: destination)
+        if destination == currentPhase {
+            updateReorderDestination(crossedNeighbor(in: rows, source: id, centerY: centerY).map {
+                .step(destination, $0)
+            })
+        } else {
+            // Choose the nearest mounted row; an empty/collapsed phase
+            // remains a valid drop destination using the shared phase policy.
+            let target = collapsedPhases.contains(destination) ? nil : rows.compactMap { row -> (UUID, CGFloat)? in
+                guard let frame = dragGeometry.rowFrames[row.editorDragID],
+                      let phaseFrame = dragGeometry.phaseFrames[destination],
+                      phaseFrame.intersects(frame) else { return nil }
+                return (row.editorDragID, abs(frame.midY - centerY))
+            }.min(by: { $0.1 < $1.1 })?.0
+            updateReorderDestination(.step(destination, target))
         }
     }
 
-    private func endLiveReorder() {
-        withAnimation(.easeOut(duration: 0.16)) {
+    @ViewBuilder
+    private func reorderTargetMarker(_ id: UUID) -> some View {
+        if let source = draggingID,
+           let sourceIndex = blocks.firstIndex(where: { $0.editorDragID == source }),
+           let targetIndex = blocks.firstIndex(where: { $0.editorDragID == id }),
+           (dragDestination == .member(id) ||
+            (dragDestination == .step(presentationPhase(for: blocks[targetIndex]), id))) {
+            VStack(spacing: 0) {
+                if sourceIndex < targetIndex { Spacer(minLength: 0) }
+                Capsule().fill(workoutGold).frame(height: 3).padding(.horizontal, 6)
+                if sourceIndex > targetIndex { Spacer(minLength: 0) }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func cancelLiveReorder(_ id: UUID? = nil) {
+        guard let active = draggingID, id == nil || id == active else { return }
+        // Never animate the removal of the lifted card. In particular a
+        // cancelled gesture must not leave an opaque preview over the editor.
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
             draggingID = nil
+            dragDestination = nil
+            dragFingerOffsetY = 0
+        }
+    }
+
+    private func endLiveReorder(_ id: UUID) {
+        guard draggingID == id else { return }
+        let destination = dragDestination
+        cancelLiveReorder(id)
+        // One canonical move, one recipe normalization and draft checkpoint.
+        // No mutation can destroy the row that owns an in-flight gesture.
+        switch destination {
+        case .step(let phase, let target):
+            if let item = blocks.first(where: { $0.editorDragID == id }),
+               presentationPhase(for: item) != phase {
+                visiblePhases.insert(phase)
+                collapsedPhases.remove(phase)
+                selectedPhase = phase
+            }
+            onMove(id, phase, target)
+        case .member(let target):
+            onMoveSupersetMember(id, target)
+        case nil:
+            break
         }
     }
 
