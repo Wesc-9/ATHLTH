@@ -5098,7 +5098,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var pendingBasicLibraryWorkout: PlannedSession?
     @State private var confirmingBasicLibraryReplacement = false
     @State private var studioBasicOwnedBlockIDs: Set<UUID> = []
-    @State private var basicContentsExpanded = false
+    @State private var basicContentsExpanded = true
     @State private var studioBasicWorkoutTitle: String?
     @State private var showingCopyPicker = false
     @State private var showingWorkoutReview = false
@@ -7501,10 +7501,8 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
             .disabled(quickStartBusy || collaborationInviteSending)
-            // Mode choice belongs to the shared workout editor rather than
-            // either Basic or Advanced content. Keep it pinned while scrolling
-            // so the user can switch modes at any point without leaving
-            // the current workout or losing its draft.
+            // Keep access to the detailed builder pinned while scrolling.
+            // The overview and builder share the current workout draft.
             .safeAreaInset(edge: .top, spacing: 0) {
                 if isPlannedWorkout && studioFullscreenEditing {
                     HStack(spacing: 2) {
@@ -7893,8 +7891,8 @@ struct WorkoutTemplateBuilderView: View {
                     saveBar
                 }
             }
-            .navigationTitle(isPlannedWorkout && studioAdvanced
-                ? tr("Workout builder", "Øktbygger")
+            .navigationTitle(isPlannedWorkout
+                ? (studioAdvanced ? tr("Workout builder", "Øktbygger") : tr("Workout overview", "Øktoversikt"))
                 : quickStartFooter != nil
                     ? tr("Start workout", "Start treningsøkt")
                     : onSaveToPlan == nil
@@ -8927,7 +8925,7 @@ struct WorkoutTemplateBuilderView: View {
         let visibleCount = basicContentsExpanded ? items.count : min(6, items.count)
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label(tr("Workout content", "Øktinnhold"),
+                Label(tr("Workout", "Treningsøkt"),
                       systemImage: "list.bullet")
                     .font(.headline)
                     .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -9057,6 +9055,9 @@ struct WorkoutTemplateBuilderView: View {
                     }
 
                     if portion.count == 1, let first = portion.first {
+                        if canReorderOverviewStep(first) {
+                            overviewReorderHandle(first)
+                        }
                         Menu {
                             Button { openStudioStepEditor(blockID: first.editorDragID) } label: { Label("Rediger", systemImage: "pencil") }
                             if supportsCompatibleReplacement(first) {
@@ -9225,6 +9226,43 @@ struct WorkoutTemplateBuilderView: View {
                     in: RoundedRectangle(cornerRadius: 17))
     }
 
+    // Reuse the canonical phase-aware reorder policy. Compound exercises,
+    // recovery steps and groups retain their existing structure in the builder.
+    private func canReorderOverviewStep(_ block: WorkoutTemplateBlock) -> Bool {
+        block.groupID == nil && block.compoundExerciseID == nil &&
+            block.assessmentMethod == nil && !block.isRestOrActiveRecovery &&
+            (block.kind == .run || block.kind == .exercise)
+    }
+
+    private func overviewReorderHandle(_ block: WorkoutTemplateBlock) -> some View {
+        let id = block.editorDragID
+        return Image(systemName: "line.3.horizontal")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            .frame(width: 30, height: 44)
+            .contentShape(Rectangle())
+            .onDrag {
+                draggingSectionID = id
+                hoveredSectionID = nil
+                return NSItemProvider(object: id.uuidString as NSString)
+            }
+            .onDrop(of: [UTType.plainText], delegate: ATHLTHWorkoutTimelineDropDelegate(
+                targetID: id, activeID: $draggingSectionID,
+                hoveredID: $hoveredSectionID, reorder: reorderOverviewSteps
+            ))
+            .accessibilityLabel(tr("Reorder exercise", "Endre rekkefølge"))
+            .accessibilityHint(tr("Drag onto another exercise in this phase.", "Dra til en annen øvelse i samme øktdel."))
+    }
+
+    private func reorderOverviewSteps(_ sourceID: UUID, _ targetID: UUID) {
+        guard let source = blocks.first(where: { $0.editorDragID == sourceID }),
+              let target = blocks.first(where: { $0.editorDragID == targetID }),
+              canReorderOverviewStep(source), canReorderOverviewStep(target),
+              source.resolvedPhase == target.resolvedPhase else { return }
+        moveDraggedSection(sourceID, over: targetID)
+        persistWorkoutDraft()
+    }
+
     private func openQuickStep(_ id: UUID) {
         guard let step = blocks.first(where: { $0.editorDragID == id }), step.groupID == nil,
               !step.isRestOrActiveRecovery, step.assessmentMethod == nil,
@@ -9313,7 +9351,7 @@ struct WorkoutTemplateBuilderView: View {
             selectedRouteID = nil
         }
         if blocks.isEmpty {
-            basicContentsExpanded = false
+            basicContentsExpanded = true
             studioBasicWorkoutTitle = nil
         }
         savedToMyWorkouts = false
