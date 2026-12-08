@@ -40,6 +40,9 @@ struct ATHLTHInsightsView: View {
     @State private var muscleSummary: ATHLTHInsightsMuscleSummary = .empty
     @State private var muscleRecoveryStatuses: [MuscleRecoveryStatus] = []
     @State private var muscleRecoveryRequest = UUID()
+    @State private var recoveryHistory = ATHLTHRecoveryHistorySummary()
+    @State private var recoveryHistoryRevision: Data?
+    @State private var recoveryHistoryDay: Date?
 
     @State private var trendSnapshot: HealthProgressSnapshot?
     @State private var isLoadingTrend = false
@@ -105,6 +108,7 @@ struct ATHLTHInsightsView: View {
                 guard isActive else { return }
                 checkInStore.reloadFromStorage()
                 refreshDailyFormHistory()
+                refreshRecoveryHistory()
                 updateWorkoutProjection(health.workouts)
                 updateMuscleProjection(strength.workoutHistory)
                 // Keep the already-rendered insight snapshots on quick tab
@@ -144,6 +148,10 @@ struct ATHLTHInsightsView: View {
                 muscleSummary = .empty
                 muscleRecoveryStatuses = []
                 muscleRecoveryRequest = UUID()
+                recoveryHistory = .init()
+                recoveryHistoryRevision = nil
+                recoveryHistoryDay = nil
+                if isActive { refreshRecoveryHistory() }
                 sessionBaselines = .empty
                 cachedPersonalFindings = []
                 dailyFormHistory = []
@@ -157,6 +165,7 @@ struct ATHLTHInsightsView: View {
                 guard isActive else { return }
                 checkInStore.reloadFromStorage()
                 refreshDailyFormHistory()
+                refreshRecoveryHistory()
                 updateWorkoutProjection(health.workouts)
                 updateMuscleProjection(strength.workoutHistory)
             }
@@ -167,6 +176,10 @@ struct ATHLTHInsightsView: View {
                 refreshDailyFormHistory()
                 refreshMuscleRecovery(strength.workoutHistory)
                 updatePersonalFindings()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .athlthTrainingDataDidChange)) { notification in
+                guard isActive, notification.object as? UUID == session.profile.userID else { return }
+                refreshRecoveryHistory()
             }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("athlth.workoutFeedbackDidUpdate"))) { _ in
                 if isActive { refreshWorkoutFeedback() }
@@ -341,8 +354,73 @@ struct ATHLTHInsightsView: View {
                 trainingLoad: recoverySnapshot.trainingLoad,
                 trainingDays: trainingDays
             )
+            recoveryHistoryCard
         }
     }
+
+    private func refreshRecoveryHistory() {
+        let owner = session.profile.userID
+        let revision = StructuredWorkoutCompletionStore.storageRevision(userID: owner)
+        let day = Calendar.current.startOfDay(for: Date())
+        guard revision != recoveryHistoryRevision || day != recoveryHistoryDay else { return }
+        recoveryHistoryRevision = revision
+        recoveryHistoryDay = day
+        recoveryHistory = ATHLTHRecoveryHistorySummary.make(
+            from: StructuredWorkoutCompletionStore.load(userID: owner)
+        )
+    }
+
+    private var recoveryHistoryCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(tr("Recovery & wellbeing", "Restitusjon og velvære"), systemImage: "leaf")
+                .font(.headline)
+                .foregroundStyle(ATHLTHInsightsStyle.ink)
+            Text(tr("Last 7 days · guided sessions", "Siste 7 dager · veiledede økter"))
+                .font(.caption)
+                .foregroundStyle(ATHLTHTrainDesign.secondary)
+            if recoveryHistory.sessions == 0 {
+                Text(tr("No completed guided recovery sessions in this period.",
+                        "Ingen gjennomførte veiledede restitusjonsøkter i perioden."))
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+            } else {
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(recoveryHistory.sessions)").font(.title2.weight(.semibold).monospacedDigit())
+                        Text(tr("Sessions", "Økter")).font(.caption)
+                    }
+                    Spacer()
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(Int(recoveryHistory.seconds / 60)) min").font(.title2.weight(.semibold).monospacedDigit())
+                        Text(tr("Active time", "Aktiv tid")).font(.caption)
+                    }
+                    Spacer()
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(recoveryHistory.activeDays)/7").font(.title2.weight(.semibold).monospacedDigit())
+                        Text(tr("Days", "Dager")).font(.caption)
+                    }
+                }
+                .foregroundStyle(ATHLTHInsightsStyle.ink)
+                ForEach(recoveryHistory.recent) { item in
+                    Divider()
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(item.title).font(.subheadline.weight(.medium))
+                        Spacer()
+                        Text(item.endedAt.formatted(date: .abbreviated, time: .omitted))
+                            .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
+                }
+            }
+            Text(tr("Recorded guided activity, not a measure of how recovered you are.",
+                    "Registrert veiledet aktivitet, ikke et mål på hvor restituert du er."))
+                .font(.caption)
+                .foregroundStyle(ATHLTHTrainDesign.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .athlthInsightsSurface()
+    }
+
     private var developmentSection: some View {
         Group {
             whatChangedCard

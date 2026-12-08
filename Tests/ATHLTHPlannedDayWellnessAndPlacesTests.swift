@@ -185,4 +185,20 @@ final class ATHLTHPlannedDayWellnessAndPlacesTests: XCTestCase {
             steps: steps + [ATHLTHRecoveryRecipeStep(guideID: "calm-46", seconds: 60)],
             date: Date(), zone: 1, notes: ""))
     }
+    func testRecoveryHistoryCountsOnlyCompletedWellnessReceipts() {
+        let now = Date()
+        func receipt(category: String, completed: Int = 1) -> StructuredWorkoutCompletion {
+            StructuredWorkoutCompletion(id: UUID(), workoutTemplateID: nil, sourceWorkoutID: UUID(),
+                title: "Test", category: category, startedAt: now.addingTimeInterval(-120),
+                endedAt: now, completedBlockCount: completed, totalBlockCount: 1,
+                activeDurationSeconds: 100)
+        }
+        let recovery = receipt(category: "recovery")
+        let history = ATHLTHRecoveryHistorySummary.make(
+            from: [recovery, recovery, receipt(category: "strength"), receipt(category: "mobility", completed: 0)],
+            now: now)
+        XCTAssertEqual(history.sessions, 1)
+        XCTAssertEqual(history.seconds, 100)
+        XCTAssertEqual(history.activeDays, 1)
+    }
 }
