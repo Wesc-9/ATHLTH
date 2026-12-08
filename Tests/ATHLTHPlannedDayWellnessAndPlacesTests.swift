@@ -67,6 +67,30 @@ final class ATHLTHPlannedDayWellnessAndPlacesTests: XCTestCase {
         XCTAssertTrue(edit.scheduledSessions(from: [sample]).isEmpty)
     }
 
+    func testRecoveryPlannerBuildsTimedCalendarRecipe() throws {
+        let date = Date(timeIntervalSince1970: 1_800_001_234)
+        let guide = try XCTUnwrap(ATHLTHWellnessGuide.all.first { $0.category == .zen })
+        let planned = ATHLTHRecoveryPlannedWorkoutFactory.make(
+            mode: .zen, guide: guide, date: date, durationMinutes: 20, notes: "Test"
+        )
+        XCTAssertEqual(planned.scheduledStart, date)
+        XCTAssertEqual(planned.kind, .recovery)
+        XCTAssertFalse(planned.isExplicitRestDay)
+        XCTAssertEqual(planned.resolvedWorkoutBlocks.first?.wellnessKind, .meditation)
+        XCTAssertEqual(planned.resolvedWorkoutBlocks.first?.durationSeconds, Double(guide.seconds))
+        XCTAssertEqual(planned.notes, "Test")
+        let active = ATHLTHRecoveryPlannedWorkoutFactory.make(
+            mode: .recovery, guide: nil, date: date, durationMinutes: 20, notes: ""
+        )
+        XCTAssertEqual(active.resolvedWorkoutBlocks.first?.durationSeconds, 1200)
+        XCTAssertEqual(active.durationMinutes, 20)
+        let rest = ATHLTHRecoveryPlannedWorkoutFactory.make(
+            mode: .rest, guide: nil, date: date, durationMinutes: 20, notes: ""
+        )
+        XCTAssertTrue(rest.isExplicitRestDay)
+        XCTAssertTrue(rest.resolvedWorkoutBlocks.isEmpty)
+    }
+
     func testQuickRestDayUsesSelectedCalendarDateWithoutWorkoutLoad() {
         let selected = Date(timeIntervalSince1970: 1_800_001_234)
         let rest = ATHLTHRestDayQuickScheduling.session(for: selected)

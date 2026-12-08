@@ -304,7 +304,7 @@ private struct ATHLTHCompactPlanActionCard: View {
                     .foregroundStyle(ATHLTHTheme.accentDeep)
                     .frame(width: 48, height: 48)
                     .background(
-                        ATHLTHTheme.recoveryBlueSoft,
+                        ATHLTHPlanDesign.selectedSurface,
                         in: RoundedRectangle(cornerRadius: 15, style: .continuous)
                     )
 
@@ -546,241 +546,65 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         guides.first { $0.id == selectedGuideID } ?? guides.first
     }
 
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private var canSchedule: Bool {
+        if allowPlanSelection && selectedPlanID != nil && selectedDay == nil { return false }
+        if mode == .rest { return selectedDay?.hasWorkouts != true }
+        if mode == .zen || mode == .stretching { return selectedGuide != nil }
+        return true
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 17) {
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text("ATHLTH · RECOVERY")
-                            .font(.caption2.weight(.bold))
-                            .tracking(2)
-                            .foregroundStyle(ATHLTHTheme.accentDeep)
-                        Text(ATHLTHLocalization.choose(
-                            english: "Recovery & wellbeing",
-                            norwegian: "Restitusjon og velvære"
-                        ))
-                        .font(.system(size: 28, weight: .semibold, design: .rounded))
-                        Text(ATHLTHLocalization.choose(
-                            english: "Breathe, stretch, recover or plan a rest day.",
-                            norwegian: "Pust, tøy ut, hent deg inn eller planlegg hviledag."
-                        ))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    }
-                    VStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 18) {
+                    scheduleCard
+                    sectionHeader(tr("Recovery type", "Restitusjonsform"),
+                                  subtitle: tr("Choose how you want to recover.", "Velg hvordan du vil hente deg inn."))
+                    VStack(spacing: 8) {
                         ForEach(Mode.allCases.filter { includesRestDay || $0 != .rest }) { choice in
-                            Button {
-                                mode = choice
-                                errorMessage = nil
-                            } label: {
-                                HStack(alignment: .top, spacing: 12) {
-                                    Image(systemName: choice.symbol)
-                                        .font(.title3)
-                                        .foregroundStyle(ATHLTHTheme.recoveryBlue)
-                                        .frame(width: 42, height: 42)
-                                        .background(
-                                            ATHLTHTheme.recoveryBlueSoft,
-                                            in: RoundedRectangle(cornerRadius: 13)
-                                        )
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        Text(choice.title)
-                                            .font(.headline)
-                                            .foregroundStyle(ATHLTHTheme.primaryText)
-                                        Text(choice.explanation)
-                                            .font(.caption)
-                                            .foregroundStyle(ATHLTHTheme.mutedText)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                    Spacer(minLength: 5)
-                                    Image(systemName: mode == choice ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(ATHLTHTheme.accentDeep)
-                                }
-                                .padding(15)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(
-                                    mode == choice ? ATHLTHTheme.recoveryBlueSoft.opacity(0.55) : .white,
-                                    in: RoundedRectangle(cornerRadius: 18)
-                                )
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 18)
-                                        .stroke(
-                                            mode == choice ? ATHLTHTheme.recoveryBlue : ATHLTHTheme.border,
-                                            lineWidth: mode == choice ? 1.4 : 0.8
-                                        )
-                                }
-                            }
-                            .buttonStyle(.plain)
+                            modeRow(choice)
                         }
                     }
-
-                    if mode == .zen || mode == .stretching {
-                        VStack(alignment: .leading, spacing: 11) {
-                            Text(ATHLTHLocalization.choose(
-                                english: "Guided exercises", norwegian: "Veiledede øvelser"
-                            ))
-                            .font(.headline)
-                            ForEach(guides) { guide in
-                                Button {
-                                    selectedGuideID = guide.id
-                                } label: {
-                                    HStack(spacing: 9) {
-                                        Image(systemName: guide.icon).frame(width: 26)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(guide.title).font(.subheadline.weight(.semibold))
-                                            Text(guide.durationText)
-                                                .font(.caption)
-                                                .foregroundStyle(ATHLTHTheme.mutedText)
-                                        }
-                                        Spacer()
-                                        Image(systemName: selectedGuide?.id == guide.id
-                                            ? "checkmark.circle.fill" : "circle")
-                                    }
-                                    .foregroundStyle(ATHLTHTheme.primaryText)
-                                    .padding(12)
-                                    .background(
-                                        selectedGuide?.id == guide.id
-                                            ? ATHLTHTheme.recoveryBlueSoft : Color.white,
-                                        in: RoundedRectangle(cornerRadius: 14)
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            if let guide = selectedGuide {
-                                ATHLTHWellnessGuideTimer(guide: guide)
-                                    .id(guide.id)
-                            }
-                        }
-                        .padding(15)
-                        .background(
-                            ATHLTHTheme.surfaceStone.opacity(0.48),
-                            in: RoundedRectangle(cornerRadius: 20)
-                        )
-                    }
-
-                    VStack(alignment: .leading, spacing: 15) {
-                        Text(ATHLTHLocalization.choose(
-                            english: "Schedule", norwegian: "Planlegg"
-                        ))
-                        .font(.headline)
-
-                        if allowPlanSelection && fixedPlanID == nil {
-                            Picker(
-                                ATHLTHLocalization.choose(
-                                    english: "Add to", norwegian: "Legg til i"
-                                ),
-                                selection: $selectedPlanID
-                            ) {
-                                Text(ATHLTHLocalization.choose(
-                                    english: "Extra calendar entry",
-                                    norwegian: "Ekstra i kalenderen"
-                                ))
-                                .tag(nil as UUID?)
-
-                                ForEach(session.trainingPlans) { plan in
-                                    Text(plan.title).tag(plan.id as UUID?)
-                                }
-                            }
-                            .onChange(of: selectedPlanID) { _, _ in
-                                selectedDayID = nil
-                                errorMessage = nil
-                            }
-                        }
-
-                        if allowPlanSelection && selectedPlanID != nil {
-                            if fixedDayID == nil {
-                                Picker(
-                                    ATHLTHLocalization.choose(
-                                        english: "Choose plan day",
-                                        norwegian: "Velg dag i treningsplanen"
-                                    ),
-                                    selection: $selectedDayID
-                                ) {
-                                    Text(ATHLTHLocalization.choose(
-                                        english: "Select day", norwegian: "Velg dag"
-                                    ))
-                                    .tag(nil as UUID?)
-                                    ForEach(availableDays) { day in
-                                        Text(day.title).tag(day.dayID as UUID?)
-                                    }
-                                }
-                            } else if let selectedDay {
-                                Label(selectedDay.title, systemImage: "calendar")
-                                    .font(.subheadline)
-                            }
-
-                            if mode != .rest && selectedDay != nil {
-                                DatePicker(
-                                    ATHLTHLocalization.choose(
-                                        english: "Time", norwegian: "Tidspunkt"
-                                    ),
-                                    selection: $date,
-                                    displayedComponents: .hourAndMinute
-                                )
-                            }
-
-                            if mode == .rest && selectedDay?.hasWorkouts == true {
-                                Label(
-                                    ATHLTHLocalization.choose(
-                                        english: "This day already has training. Remove those sessions before marking the day as rest.",
-                                        norwegian: "Dagen har allerede trening. Fjern øktene før du markerer den som hviledag."
-                                    ),
-                                    systemImage: "exclamationmark.triangle"
-                                )
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHTheme.accentDeep)
-                            }
-                        } else {
-                            DatePicker(
-                                ATHLTHLocalization.choose(
-                                    english: "Date", norwegian: "Dato"
-                                ),
-                                selection: $date,
-                                in: Calendar.current.startOfDay(for: Date())...,
-                                displayedComponents: mode == .rest
-                                    ? [.date] : [.date, .hourAndMinute]
-                            )
-                        }
-
-                        if mode == .recovery {
-                            Stepper(
-                                ATHLTHLocalization.format(
-                                    english: "%d minutes of easy recovery",
-                                    norwegian: "%d minutter rolig restitusjon",
-                                    durationMinutes
-                                ),
-                                value: $durationMinutes,
-                                in: 5...180,
-                                step: 5
-                            )
-                        }
-
-                        TextField(
-                            ATHLTHLocalization.choose(
-                                english: "Optional notes", norwegian: "Notater (valgfritt)"
-                            ),
-                            text: $notes,
-                            axis: .vertical
-                        )
-                        .lineLimit(2...4)
-                    }
-                    .padding(16)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 20))
-
+                    if mode != .rest { contentCard }
+                    notesCard
                     if let errorMessage {
                         Label(errorMessage, systemImage: "exclamationmark.triangle")
                             .font(.caption)
                             .foregroundStyle(.red)
                     }
+                    Label(
+                        mode == .rest
+                            ? tr("A rest day is saved in your calendar without a workout.", "Hviledagen legges i kalenderen uten en treningsøkt.")
+                            : tr("Your workout is saved in the calendar. Start it from the scheduled workout when you're ready.", "Økten legges i kalenderen. Start den fra den planlagte økten når du er klar."),
+                        systemImage: mode == .rest ? "moon.stars" : "calendar.badge.checkmark"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
                 }
                 .padding(18)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
             }
+            .scrollIndicators(.hidden)
             .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
-            .navigationTitle(ATHLTHLocalization.choose(
-                english: "Recovery & wellbeing", norwegian: "Restitusjon og velvære"
-            ))
+            .navigationTitle(tr("Recovery & wellbeing", "Restitusjon og velvære"))
             .navigationBarTitleDisplayMode(.inline)
+            .tint(ATHLTHPlanDesign.accentInk)
             .onAppear { restoreRecoveryCheckpoint() }
-            .onChange(of: mode) { _, _ in persistRecoveryCheckpoint() }
+            .onChange(of: mode) { _, _ in
+                if !guides.contains(where: { $0.id == selectedGuideID }),
+                   let first = guides.first {
+                    selectedGuideID = first.id
+                }
+                errorMessage = nil
+                persistRecoveryCheckpoint()
+            }
             .onChange(of: selectedGuideID) { _, _ in persistRecoveryCheckpoint() }
             .onChange(of: durationMinutes) { _, _ in persistRecoveryCheckpoint() }
             .onChange(of: date) { _, _ in persistRecoveryCheckpoint() }
@@ -800,13 +624,257 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(ATHLTHLocalization.choose(
-                        english: "Save", norwegian: "Lagre"
+                        english: "Schedule", norwegian: "Planlegg"
                     )) { save() }
                     .fontWeight(.semibold)
-                    .disabled(allowPlanSelection && selectedPlanID != nil && selectedDay == nil)
+                    .disabled(!canSchedule)
                 }
             }
         }
+    }
+
+
+    private func sectionHeader(_ title: String, subtitle: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(.title3, design: .serif).weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var scheduleCard: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: "calendar")
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(width: 44, height: 44)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+                sectionHeader(tr("Schedule", "Planlegg"),
+                              subtitle: tr("Set the day and time.", "Velg dato og tidspunkt."))
+            }
+            if allowPlanSelection && fixedPlanID == nil {
+                Picker(
+                    ATHLTHLocalization.choose(
+                        english: "Add to", norwegian: "Legg til i"
+                    ),
+                    selection: $selectedPlanID
+                ) {
+                    Text(ATHLTHLocalization.choose(
+                        english: "Extra calendar entry",
+                        norwegian: "Ekstra i kalenderen"
+                    ))
+                    .tag(nil as UUID?)
+
+                    ForEach(session.trainingPlans) { plan in
+                        Text(plan.title).tag(plan.id as UUID?)
+                    }
+                }
+                .onChange(of: selectedPlanID) { _, _ in
+                    selectedDayID = nil
+                    errorMessage = nil
+                }
+            }
+
+            if allowPlanSelection && selectedPlanID != nil {
+                if fixedDayID == nil {
+                    Picker(
+                        ATHLTHLocalization.choose(
+                            english: "Choose plan day",
+                            norwegian: "Velg dag i treningsplanen"
+                        ),
+                        selection: $selectedDayID
+                    ) {
+                        Text(ATHLTHLocalization.choose(
+                            english: "Select day", norwegian: "Velg dag"
+                        ))
+                        .tag(nil as UUID?)
+                        ForEach(availableDays) { day in
+                            Text(day.title).tag(day.dayID as UUID?)
+                        }
+                    }
+                } else if let selectedDay {
+                    Label(selectedDay.title, systemImage: "calendar")
+                        .font(.subheadline)
+                }
+
+                if mode != .rest && selectedDay != nil {
+                    DatePicker(
+                        ATHLTHLocalization.choose(
+                            english: "Time", norwegian: "Tidspunkt"
+                        ),
+                        selection: $date,
+                        displayedComponents: .hourAndMinute
+                    )
+                }
+
+                if mode == .rest && selectedDay?.hasWorkouts == true {
+                    Label(
+                        ATHLTHLocalization.choose(
+                            english: "This day already has training. Remove those sessions before marking the day as rest.",
+                            norwegian: "Dagen har allerede trening. Fjern øktene før du markerer den som hviledag."
+                        ),
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHTheme.accentDeep)
+                }
+            } else {
+                DatePicker(
+                    ATHLTHLocalization.choose(
+                        english: "Date", norwegian: "Dato"
+                    ),
+                    selection: $date,
+                    in: Calendar.current.startOfDay(for: Date())...,
+                    displayedComponents: mode == .rest
+                        ? [.date] : [.date, .hourAndMinute]
+                )
+            }
+
+
+        }
+        .padding(16)
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 22))
+        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8) }
+    }
+
+    private func modeRow(_ choice: Mode) -> some View {
+        let selected = mode == choice
+        return Button {
+            mode = choice
+            errorMessage = nil
+        } label: {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: choice.symbol)
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(width: 44, height: 44)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(choice.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(choice.explanation)
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(selected ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.secondaryInk)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(selected ? ATHLTHPlanDesign.selectedSurface : ATHLTHPlanDesign.surface,
+                        in: RoundedRectangle(cornerRadius: 18))
+            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(
+                selected ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.outline,
+                lineWidth: selected ? 1.3 : 0.8) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityIdentifier("athlth-recovery-mode-" + choice.rawValue)
+    }
+
+    private var contentCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeader(tr("Workout content", "Øktinnhold"))
+            if mode == .recovery {
+                HStack(spacing: 12) {
+                    Image(systemName: "timer")
+                        .font(.title2)
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(durationMinutes) min")
+                            .font(.title2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                        Text(tr("Easy movement", "Rolig bevegelse"))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    Spacer(minLength: 4)
+                    Stepper(value: $durationMinutes, in: 5...180, step: 5) {
+                        Text(tr("Duration", "Varighet"))
+                    }
+                    .labelsHidden()
+                    .accessibilityLabel(tr("Duration", "Varighet"))
+                    .accessibilityValue("\(durationMinutes) min")
+                }
+                Text(tr("Choose a comfortable pace. The timer is available when you start the scheduled session.",
+                        "Velg et behagelig tempo. Nedtellingen er tilgjengelig når du starter den planlagte økten."))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            } else {
+                // The planner shows only the static guide. No live timer,
+                // recording or completed session can be started here.
+                Menu {
+                    ForEach(guides) { guide in
+                        Button {
+                            selectedGuideID = guide.id
+                        } label: {
+                            Label(guide.title + " · " + guide.durationText,
+                                  systemImage: selectedGuide?.id == guide.id ? "checkmark" : guide.icon)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: selectedGuide?.icon ?? "figure.flexibility")
+                            .font(.title3)
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(selectedGuide?.title ?? tr("Choose exercise", "Velg øvelse"))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                            if let guide = selectedGuide {
+                                Text(guide.durationText + " · " + guide.focusTitle)
+                                    .font(.caption)
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    }
+                    .padding(12)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .accessibilityIdentifier("athlth-recovery-guide-picker")
+                if let guide = selectedGuide {
+                    Text(guide.instructions)
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 22))
+        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8) }
+    }
+
+    private var notesCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader(tr("Notes", "Notater"))
+            TextField(tr("Optional notes", "Legg til notater (valgfritt)"), text: $notes, axis: .vertical)
+                .font(.subheadline)
+                .lineLimit(2...4)
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+        }
+        .padding(16)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 22))
+        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8) }
     }
 
     private func save() {
@@ -861,23 +929,9 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         } else {
             plannedStart = date
         }
-        let cleanNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        let combinedNotes = [guide?.instructions ?? "", cleanNotes]
-            .filter { !$0.isEmpty }.joined(separator: "\n\n")
-        let planned = PlannedSession(
-            id: UUID(),
-            title: guide?.title ?? mode.title,
-            kind: mode == .stretching ? .mobility : .recovery,
-            scheduledStart: plannedStart,
-            durationMinutes: isRest ? nil :
-                (guide.map { Int(ceil(Double($0.seconds) / 60.0)) } ?? durationMinutes),
-            targetDistanceKilometers: nil,
-            targetPaceSecondsPerKilometer: nil,
-            routeID: nil,
-            exercises: [],
-            notes: combinedNotes.isEmpty ? nil : combinedNotes,
-            workoutCategory: isRest ? "rest_day" :
-                (guide.map { "wellness." + $0.id } ?? "recovery")
+        let planned = ATHLTHRecoveryPlannedWorkoutFactory.make(
+            mode: mode, guide: guide, date: plannedStart,
+            durationMinutes: durationMinutes, notes: notes
         )
 
         if allowPlanSelection, let selectedPlanID, let destinationDay {
@@ -891,6 +945,45 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
     }
 }
 
+
+/// The planner and calendar use an ordinary persisted PlannedSession with
+/// executable wellness blocks. Rest days intentionally contain no blocks.
+enum ATHLTHRecoveryPlannedWorkoutFactory {
+    static func make(
+        mode: ATHLTHRecoveryRestPlanningSheet.Mode,
+        guide: ATHLTHWellnessGuide?, date: Date, durationMinutes: Int, notes: String
+    ) -> PlannedSession {
+        let isRest = mode == .rest
+        let guided = (mode == .zen || mode == .stretching) ? guide : nil
+        let minutes = max(5, min(180, durationMinutes))
+        let cleanNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        var planned = PlannedSession(
+            id: UUID(), title: guided?.title ?? mode.title,
+            kind: mode == .stretching ? .mobility : .recovery,
+            scheduledStart: isRest ? Calendar.current.startOfDay(for: date) : date,
+            durationMinutes: isRest ? nil : (guided.map { Int(ceil(Double($0.seconds) / 60)) } ?? minutes),
+            targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+            routeID: nil, exercises: [], notes: cleanNotes.isEmpty ? nil : cleanNotes,
+            workoutCategory: isRest ? "rest_day" : (guided.map { "wellness." + $0.id } ?? "recovery")
+        )
+        if let guided {
+            planned.workoutBlocks = [ATHLTHWellnessBlockFactory.block(for: guided, phase: .main)]
+        } else if !isRest {
+            var block = WorkoutTemplateBlock(
+                sequence: 1, kind: .note, title: mode.title,
+                exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                durationSeconds: Double(minutes * 60), targetWeightKilograms: nil,
+                loadNote: nil, notes: ATHLTHLocalization.choose(
+                    english: "Keep the movement light and comfortable.",
+                    norwegian: "Hold bevegelsen rolig og behagelig."
+                ), phase: .main
+            )
+            block.wellnessKind = .mobility
+            planned.workoutBlocks = [block]
+        }
+        return planned
+    }
+}
 
 /// Creates the exact same persisted rest-day model as the full recovery planner,
 /// without opening a second sheet when the athlete has already picked a date.

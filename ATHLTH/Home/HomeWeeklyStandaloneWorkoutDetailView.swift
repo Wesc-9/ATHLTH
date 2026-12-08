@@ -155,7 +155,9 @@ struct HomeWeeklyStandaloneWorkoutDetailView: View {
             } else if !isLocked && onStartWorkout != nil &&
                         (currentWorkout.kind == .running ||
                          currentWorkout.kind == .walking ||
-                         currentWorkout.kind == .strength) {
+                         currentWorkout.kind == .strength ||
+                         currentWorkout.kind == .recovery ||
+                         currentWorkout.kind == .mobility) {
                 startActionFooter
             }
         }
@@ -682,16 +684,19 @@ struct HomeWeeklyStandaloneWorkoutDetailView: View {
                     enabled: true
                 )
 
-                launchButton(
-                    title: "Apple Watch",
-                    systemImage: "applewatch",
-                    device: .appleWatch,
-                    prominent: false,
-                    enabled: watchConnection.isVerifiedForLiveLaunch
-                )
+                if currentWorkout.kind != .recovery && currentWorkout.kind != .mobility {
+                    launchButton(
+                        title: "Apple Watch",
+                        systemImage: "applewatch",
+                        device: .appleWatch,
+                        prominent: false,
+                        enabled: watchConnection.isVerifiedForLiveLaunch
+                    )
+                }
             }
 
-            if !watchConnection.isVerifiedForLiveLaunch {
+            if currentWorkout.kind != .recovery && currentWorkout.kind != .mobility &&
+                !watchConnection.isVerifiedForLiveLaunch {
                 Text(ATHLTHLocalization.choose(
                     english: "Apple Watch is unavailable. You can still start on iPhone.",
                     norwegian: "Apple Watch er ikke tilgjengelig. Du kan fortsatt starte på iPhone."
