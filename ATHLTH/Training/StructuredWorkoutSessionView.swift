@@ -1521,14 +1521,12 @@ struct StructuredWorkoutSessionView: View {
         emomWaitingForMinute = false
         // Selection is read from the canonical execution block, never from a
         // second music timer. Do not wait for playback or the network.
-        if block.spotifyTrack != nil {
-            let index = currentIndex
-            let track = block.spotifyTrack
-            Task { @MainActor in
-                await spotify.playWorkoutStepSong(
-                    track, workoutID: workout.id, stepIndex: index
-                )
-            }
+        let index = currentIndex
+        let track = block.spotifyTrack
+        Task { @MainActor in
+            await spotify.playWorkoutStepSong(
+                track, workoutID: workout.id, stepIndex: index
+            )
         }
         if let id = block.executionGroupID, modeStarts[id] == nil {
             modeStarts[id] = Date()

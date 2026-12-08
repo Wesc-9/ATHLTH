@@ -1,5 +1,17 @@
 import Foundation
 
+enum ATHLTHSpotifyStepPlaybackMode: String, Codable, Hashable, CaseIterable, Identifiable {
+    case continueInOrder, repeatSong, shuffle
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .continueInOrder: return ATHLTHLocalization.choose(english: "Continue in order", norwegian: "Spill videre i rekkefølge")
+        case .repeatSong: return ATHLTHLocalization.choose(english: "Repeat during step", norwegian: "Gjenta sangen i deløkten")
+        case .shuffle: return ATHLTHLocalization.choose(english: "Continue shuffled", norwegian: "Spill videre tilfeldig")
+        }
+    }
+}
+
 /// An optional, athlete-chosen Spotify track for timed running efforts.
 /// A workout with no selection behaves exactly as it did before.
 struct ATHLTHSpotifyIntervalTrack: Identifiable, Codable, Hashable {
@@ -9,6 +21,8 @@ struct ATHLTHSpotifyIntervalTrack: Identifiable, Codable, Hashable {
     var durationMilliseconds: Int
     /// Absent in all existing workouts; never enables automation by default.
     var smartProfile: ATHLTHSpotifyMusicProfile? = nil
+    /// Optional for backward compatibility with saved songs.
+    var stepPlaybackMode: ATHLTHSpotifyStepPlaybackMode? = nil
 
     var uri: String { "spotify:track:\(id)" }
     var durationLabel: String {

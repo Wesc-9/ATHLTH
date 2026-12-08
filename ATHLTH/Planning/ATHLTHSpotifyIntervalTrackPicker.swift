@@ -7,6 +7,8 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
     @EnvironmentObject private var spotify: SpotifyPlaybackStore
     @Binding var selection: ATHLTHSpotifyIntervalTrack?
     var forWorkoutStep = false
+    var showsPlaybackMode = true
+    @State private var playbackMode: ATHLTHSpotifyStepPlaybackMode = .continueInOrder
 
     @State private var searchText = ""
     @State private var pastedLink = ""
@@ -21,6 +23,21 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
     var body: some View {
         NavigationStack {
             Form {
+                if forWorkoutStep && showsPlaybackMode {
+                    Section {
+                        Picker(tr("Playback", "Avspilling"), selection: $playbackMode) {
+                            ForEach(ATHLTHSpotifyStepPlaybackMode.allCases) { mode in
+                                Text(mode.title).tag(mode)
+                            }
+                        }
+                        if selection != nil {
+                            Button(tr("Save playback setting", "Lagre avspillingsvalg")) {
+                                if let track = selection { selection = configured(track) }
+                                dismiss()
+                            }
+                        }
+                    }
+                }
                 Section {
                     HStack(spacing: 9) {
                         TextField(
@@ -47,7 +64,7 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
 
                     ForEach(results) { track in
                         Button {
-                            selection = track
+                            selection = configured(track)
                             dismiss()
                         } label: {
                             HStack(spacing: 12) {
@@ -108,6 +125,7 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
                     }
                 }
             }
+            .onAppear { playbackMode = selection?.stepPlaybackMode ?? .continueInOrder }
             .navigationTitle(tr("Choose song", "Velg sang"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -116,6 +134,12 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
                 }
             }
         }
+    }
+
+    private func configured(_ source: ATHLTHSpotifyIntervalTrack) -> ATHLTHSpotifyIntervalTrack {
+        var track = source
+        if forWorkoutStep && showsPlaybackMode { track.stepPlaybackMode = playbackMode }
+        return track
     }
 
     @MainActor
@@ -145,7 +169,7 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
         message = nil
         defer { busy = false }
         do {
-            selection = try await spotify.resolveIntervalTrackLink(pastedLink)
+            selection = configured(try await spotify.resolveIntervalTrackLink(pastedLink))
             dismiss()
         } catch {
             message = tr(

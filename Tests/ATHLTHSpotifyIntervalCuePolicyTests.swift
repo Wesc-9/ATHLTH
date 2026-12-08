@@ -77,6 +77,15 @@ final class ATHLTHSpotifyIntervalCuePolicyTests: XCTestCase {
         XCTAssertEqual(removed.map(\.editorDragID), updated.map(\.editorDragID))
     }
 
+    func testStepPlaybackModeRoundTripsAndLegacyDefaultsRemainOptional() throws {
+        var track = ATHLTHSpotifyIntervalTrack(id: exampleID, title: "Song", artist: "Artist", durationMilliseconds: 240_000)
+        XCTAssertNil(track.stepPlaybackMode)
+        for mode in ATHLTHSpotifyStepPlaybackMode.allCases {
+            track.stepPlaybackMode = mode
+            XCTAssertEqual(try JSONDecoder().decode(ATHLTHSpotifyIntervalTrack.self, from: JSONEncoder().encode(track)).stepPlaybackMode, mode)
+        }
+    }
+
     func testSongSelectionRoundTripsAndDurationIsReadable() throws {
         let track = ATHLTHSpotifyIntervalTrack(
             id: exampleID, title: "My favorite", artist: "Artist",

@@ -218,6 +218,7 @@ struct ATHLTHSpotifyStepSongsView: View {
     @Binding var blocks: [WorkoutTemplateBlock]
     @State private var selectedIDs: Set<UUID> = []
     @State private var track: ATHLTHSpotifyIntervalTrack?
+    @State private var playbackMode: ATHLTHSpotifyStepPlaybackMode = .continueInOrder
     @State private var showingSongPicker = false
     @State private var confirmRemoval = false
 
@@ -226,7 +227,11 @@ struct ATHLTHSpotifyStepSongsView: View {
     }
 
     private func ids(in phase: WorkoutPhaseKind) -> Set<UUID> {
-        Set(blocks.filter { $0.resolvedPhase == phase }.map(\.editorDragID))
+        Set(blocks.filter { selectionPhase($0) == phase }.map(\.editorDragID))
+    }
+
+    private func selectionPhase(_ block: WorkoutTemplateBlock) -> WorkoutPhaseKind {
+        block.isRestOrActiveRecovery ? .recovery : block.resolvedPhase
     }
 
     private func toggle(_ ids: Set<UUID>) {
@@ -255,8 +260,15 @@ struct ATHLTHSpotifyStepSongsView: View {
                             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                         }
                     }.buttonStyle(.plain)
+                    Picker(tr("Playback", "Avspilling"), selection: $playbackMode) {
+                        ForEach(ATHLTHSpotifyStepPlaybackMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
                 } header: {
                     Text(tr("Song", "Sang"))
+                } footer: {
+                    Text(tr("Repeat ends when the next workout step starts. Shuffle follows Spotify's available queue.", "Gjenta avsluttes ved neste deløkt. Tilfeldig avspilling følger tilgjengelig kø i Spotify."))
                 }
                 Section {
                     Button {
@@ -279,7 +291,7 @@ struct ATHLTHSpotifyStepSongsView: View {
                                     Text("\(phaseIDs.intersection(selectedIDs).count)/\(phaseIDs.count)").font(.caption).foregroundStyle(.secondary)
                                 }
                             }.buttonStyle(.plain)
-                            ForEach(Array(blocks.enumerated()).filter { $0.element.resolvedPhase == phase }, id: \.element.editorDragID) { row in
+                            ForEach(Array(blocks.enumerated()).filter { selectionPhase($0.element) == phase }, id: \.element.editorDragID) { row in
                                 let block = row.element
                                 Button {
                                     toggle([block.editorDragID])
@@ -290,8 +302,13 @@ struct ATHLTHSpotifyStepSongsView: View {
                                         VStack(alignment: .leading, spacing: 3) {
                                             Text("\(row.offset + 1). " + ATHLTHWorkoutNameSuggestion.displayStepTitle(block))
                                                 .foregroundStyle(.primary)
+                                                .strikethrough(false)
+                                            if block.isRestOrActiveRecovery {
+                                                Text((block.isActiveRecovery ? tr("Active recovery", "Aktiv pause") : tr("Rest", "Pause")) + (block.durationSeconds.map { " · " + ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ?? ""))
+                                                    .font(.caption).foregroundStyle(.secondary)
+                                            }
                                             if let song = block.spotifyTrack {
-                                                Label(song.title, systemImage: "music.note")
+                                                Label(song.title + " · " + (song.stepPlaybackMode ?? .continueInOrder).title, systemImage: "music.note")
                                                     .font(.caption).foregroundStyle(.secondary)
                                             }
                                         }
@@ -325,7 +342,8 @@ struct ATHLTHSpotifyStepSongsView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 Button {
-                    guard let track else { return }
+                    guard var track else { return }
+                    track.stepPlaybackMode = playbackMode
                     blocks = ATHLTHSpotifyStepSongAssignment.applying(track, to: blocks, selectedIDs: validSelection)
                     dismiss()
                 } label: {
@@ -340,7 +358,7 @@ struct ATHLTHSpotifyStepSongsView: View {
                 .background(.regularMaterial)
             }
             .sheet(isPresented: $showingSongPicker) {
-                ATHLTHSpotifyIntervalTrackPicker(selection: $track, forWorkoutStep: true)
+                ATHLTHSpotifyIntervalTrackPicker(selection: $track, forWorkoutStep: true, showsPlaybackMode: false)
             }
             .confirmationDialog(tr("Remove songs from selected steps?", "Fjerne sang fra valgte deløkter?"), isPresented: $confirmRemoval, titleVisibility: .visible) {
                 Button(tr("Remove", "Fjern"), role: .destructive) {

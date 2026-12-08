@@ -210,6 +210,8 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
     private var stepSongsByIndex: [Int: ATHLTHSpotifyIntervalTrack] = [:]
     private var playedStepSongs = Set<Int>()
     private var stepSongGeneration = UUID()
+    private var latestStepSongIndex = -1
+    private var workoutRepeatStep: Int?
     private var intervalCueObserver: NSObjectProtocol?
     private var pkceSession: SpotifyPKCESession?
     private var webAuthenticationSession: ASWebAuthenticationSession?
@@ -377,9 +379,9 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
                   let index = notification.userInfo?["stepIndex"] as? Int
             else { return }
             Task { @MainActor [weak self] in
-                guard let self, let song = self.stepSongsByIndex[index] else { return }
+                guard let self else { return }
                 await self.playWorkoutStepSong(
-                    song, workoutID: workoutID, stepIndex: index
+                    self.stepSongsByIndex[index], workoutID: workoutID, stepIndex: index
                 )
             }
         }
@@ -664,6 +666,8 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
         playedStepSongs.removeAll()
         stepSongsByIndex.removeAll()
         stepSongGeneration = UUID()
+        latestStepSongIndex = -1
+        workoutRepeatStep = nil
     }
 
     /// Only map when the saved recipe and running engine have the same
@@ -693,8 +697,13 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
         workoutID: UUID,
         stepIndex: Int
     ) async {
-        guard stepSongWorkoutID == workoutID,
-              let track,
+        guard stepSongWorkoutID == workoutID, stepIndex >= latestStepSongIndex else { return }
+        latestStepSongIndex = stepIndex
+        if let repeatIndex = workoutRepeatStep, repeatIndex != stepIndex {
+            workoutRepeatStep = nil
+            appRemote?.playerAPI?.setRepeatMode(.off, callback: nil)
+        }
+        guard let track,
               ATHLTHSpotifyIntervalCuePolicy.validSpotifyTrackID(track.uri) != nil,
               stepIndex >= 0,
               !playedStepSongs.contains(stepIndex),
@@ -705,17 +714,20 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
         guard await connectAppRemoteForControls(),
               stepSongWorkoutID == workoutID,
               stepSongGeneration == generation,
+              latestStepSongIndex == stepIndex,
               !playedStepSongs.contains(stepIndex),
               !workoutAutoplayGate.wasManuallyPaused,
               let player = appRemote?.playerAPI
         else { return }
 
         playedStepSongs.insert(stepIndex)
+        let mode = track.stepPlaybackMode ?? .continueInOrder
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             player.play(track.uri) { [weak self] _, error in
                 Task { @MainActor in
                     if let self, self.stepSongWorkoutID == workoutID,
-                       self.stepSongGeneration == generation {
+                       self.stepSongGeneration == generation,
+                       self.latestStepSongIndex == stepIndex {
                         if let error {
                             self.lastErrorMessage = error.localizedDescription
                         } else {
@@ -724,6 +736,9 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
                             self.watchTrackTitle = track.title
                             self.watchArtistName = track.artist
                             self.lastStartedAt = Date()
+                            player.setShuffle(mode == .shuffle, callback: nil)
+                            player.setRepeatMode(mode == .repeatSong ? .track : .off, callback: nil)
+                            self.workoutRepeatStep = mode == .repeatSong ? stepIndex : nil
                         }
                     }
                     continuation.resume()
@@ -889,6 +904,13 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
     }
 
     func endLinkedWorkoutPlaybackSession() {
+        if workoutRepeatStep != nil { appRemote?.playerAPI?.setRepeatMode(.off, callback: nil) }
+        workoutRepeatStep = nil
+        stepSongWorkoutID = nil
+        stepSongGeneration = UUID()
+        latestStepSongIndex = -1
+        stepSongsByIndex.removeAll()
+        playedStepSongs.removeAll()
         prepareIntervalTrack(nil, workoutID: nil)
         // End the request and stop automatic reconnects. Leave the music
         // untouched: the athlete may want it to continue after training.
