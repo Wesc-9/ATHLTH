@@ -8302,21 +8302,30 @@ struct WorkoutTemplateBuilderView: View {
                     .font(.caption)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             } else if kind == .circuit {
-                // Keep the exercise library visible above the fixed footer.
-                // The first four stations fit in the bounded vertical list.
-                // Additional stations scroll within it, not across the screen.
-                ScrollView(.vertical) {
-                    LazyVStack(spacing: 6) {
-                        ForEach(Array(stations.enumerated()), id: \.element.editorDragID) { offset, station in
-                            formatPickerStationRow(station, offset: offset, groupID: groupID,
-                                                   kind: kind, stationCount: stations.count, vertical: true)
-                                .frame(height: circuitStationRowHeight)
+                // Only three rows occupy the footer; retain the whole list
+                // and scroll to the new station without moving the library.
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical) {
+                        LazyVStack(spacing: 6) {
+                            ForEach(Array(stations.enumerated()), id: \.element.editorDragID) { offset, station in
+                                formatPickerStationRow(station, offset: offset, groupID: groupID,
+                                                       kind: kind, stationCount: stations.count, vertical: true)
+                                    .frame(height: circuitStationRowHeight)
+                                    .id(station.editorDragID)
+                            }
+                        }
+                    }
+                    .frame(height: CGFloat(min(stations.count, 3)) * circuitStationRowHeight +
+                        CGFloat(max(0, min(stations.count, 3) - 1)) * 6)
+                    .scrollDisabled(stations.count <= 3)
+                    .onChange(of: stations.map(\.editorDragID), initial: true) { old, new in
+                        guard let latest = new.last,
+                              old == new || new.count > old.count else { return }
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            proxy.scrollTo(latest, anchor: .bottom)
                         }
                     }
                 }
-                .frame(height: CGFloat(min(stations.count, 4)) * circuitStationRowHeight +
-                    CGFloat(max(0, min(stations.count, 4) - 1)) * 6)
-                .scrollDisabled(stations.count <= 4)
                 .accessibilityIdentifier("format-picker-selected-stations")
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -9785,6 +9794,14 @@ struct WorkoutTemplateBuilderView: View {
             return true
         case .move(let id, let phase, let targetID):
             studioActionMove(id, phase, targetID)
+            return true
+        case .extractStation(let id, let phase, let targetID):
+            let updated = ATHLTHStudioBlockReorder.extractingStation(id, to: phase, over: targetID, in: blocks)
+            guard updated != blocks else { return false }
+            studioVisiblePhases.insert(phase)
+            blocks = updated
+            expandedBlockIndex = nil
+            persistWorkoutDraft()
             return true
         case .duplicate(let id):
             studioActionDuplicate(id)

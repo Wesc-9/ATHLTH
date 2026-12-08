@@ -3,6 +3,49 @@ import Foundation
 /// Reorder one workout step or its entire interval/superset group.
 /// The stored timeline, not just its visual position, is updated.
 enum ATHLTHStudioBlockReorder {
+    /// Moving a station is distinct from moving the format header.
+    /// A drop-set stage is not an independent station and remains atomic.
+    static func canExtractStation(_ block: WorkoutTemplateBlock) -> Bool {
+        guard block.kind == .exercise, block.groupID != nil else { return false }
+        switch block.groupKind {
+        case .circuit, .superset, .emom, .amrap: return true
+        default: return false
+        }
+    }
+
+    static func extractingStation(
+        _ id: UUID, to phase: WorkoutPhaseKind, over target: UUID?,
+        in source: [WorkoutTemplateBlock]
+    ) -> [WorkoutTemplateBlock] {
+        guard let index = source.firstIndex(where: { $0.editorDragID == id }),
+              canExtractStation(source[index]), let group = source[index].groupID,
+              target != id else { return source }
+        var detached = source[index]
+        detached.groupID = nil
+        detached.groupKind = nil
+        detached.groupRounds = nil
+        detached.groupClockSeconds = nil
+        detached.executionGroupKind = nil
+        detached.executionGroupID = nil
+        detached.executionRound = nil
+        detached.executionTotalRounds = nil
+        detached.executionGroupClockSeconds = nil
+        detached.executionStationCount = nil
+        detached.sourceSupersetGroupIndex = nil
+        detached.restBetweenSetsSeconds = nil
+        detached.setCount = max(1, detached.individualSetTargets?.count ?? 1)
+        var prepared = source
+        prepared[index] = detached
+        // A group with no remaining stations must not retain an orphaned pause.
+        if !prepared.contains(where: { $0.groupID == group && $0.kind == .exercise }) {
+            prepared.removeAll { $0.groupID == group }
+        }
+        let safeTarget = target.flatMap { candidate in
+            prepared.contains(where: { $0.editorDragID == candidate }) ? candidate : nil
+        }
+        return moving(id, to: phase, over: safeTarget, in: prepared)
+    }
+
     static func moving(
         _ id: UUID,
         to phase: WorkoutPhaseKind,

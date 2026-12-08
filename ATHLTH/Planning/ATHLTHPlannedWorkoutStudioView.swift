@@ -176,6 +176,7 @@ enum ATHLTHPlannedStudioAction {
     case replaceExercise(UUID)
     case inspectInterval(UUID, Bool)
     case move(UUID, WorkoutPhaseKind, UUID?)
+    case extractStation(UUID, WorkoutPhaseKind, UUID?)
     case duplicate(UUID)
     case remove(UUID)
     case removePhase(WorkoutPhaseKind)
@@ -390,6 +391,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     private enum ReorderDestination: Equatable {
         case step(WorkoutPhaseKind, UUID?)
         case member(UUID)
+        case extractedStation(WorkoutPhaseKind, UUID?)
     }
     @State private var addSheetRequest: AddSheetRequest?
     @State private var queuedAddAction: AddSheetAction?
@@ -1251,10 +1253,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 21)
                 .strokeBorder(
-                    libraryDropPhase == phase || dragDestination == .step(phase, nil) ? bronze :
+                    libraryDropPhase == phase || dragDestination == .step(phase, nil) || dragDestination == .extractedStation(phase, nil) ? bronze :
                         (selectedPhase == phase ? workoutGold.opacity(0.70)
                         : workoutGold.opacity(0.27)),
-                    lineWidth: libraryDropPhase == phase || dragDestination == .step(phase, nil) ? 2 : 1
+                    lineWidth: libraryDropPhase == phase || dragDestination == .step(phase, nil) || dragDestination == .extractedStation(phase, nil) ? 2 : 1
                 )
         }
         .dropDestination(for: String.self) { values, _ in
@@ -1914,7 +1916,15 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 }
             },
             onMoveToPhase: { destination in
-                moveToPhase(block.editorDragID, destination)
+                if ATHLTHStudioBlockReorder.canExtractStation(block) && destination != phase {
+                    cancelLiveReorder()
+                    visiblePhases.insert(destination)
+                    collapsedPhases.remove(destination)
+                    selectedPhase = destination
+                    _ = actions.perform(.extractStation(block.editorDragID, destination, nil))
+                } else {
+                    moveToPhase(block.editorDragID, destination)
+                }
             },
             onReorderMove: { point in
                 if supersetIndex != nil {
@@ -1996,8 +2006,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         })?.editorDragID
     }
 
-    /// Stations can move only among exercises in the same strength group.
-    /// Keep recovery placement and group membership intact.
+    /// Reorder inside the format, or explicitly extract a station when
+    /// dropping on another workout phase. Never move the whole group here.
     private func liveReorderSupersetMember(_ id: UUID, finger: CGPoint) {
         guard let block = blocks.first(where: { $0.editorDragID == id }),
               let groupID = block.groupID,
@@ -2011,7 +2021,22 @@ struct ATHLTHPlannedWorkoutStudioView: View {
               let firstFrame = dragGeometry.rowFrames[first.editorDragID],
               let lastFrame = dragGeometry.rowFrames[last.editorDragID],
               centerY >= firstFrame.minY - 12, centerY <= lastFrame.maxY + 12 else {
-            updateReorderDestination(nil)
+            guard ATHLTHStudioBlockReorder.canExtractStation(block),
+                  let destination = phases.first(where: { phase in
+                      guard phase != presentationPhase(for: block),
+                            let frame = dragGeometry.phaseFrames[phase] else { return false }
+                      return centerY >= frame.minY && centerY <= frame.maxY
+                  }) else {
+                updateReorderDestination(nil)
+                return
+            }
+            let target = collapsedPhases.contains(destination) ? nil : entries(in: destination).compactMap { row -> (UUID, CGFloat)? in
+                guard let frame = dragGeometry.rowFrames[row.editorDragID],
+                      let phaseFrame = dragGeometry.phaseFrames[destination],
+                      phaseFrame.intersects(frame) else { return nil }
+                return (row.editorDragID, abs(frame.midY - centerY))
+            }.min(by: { $0.1 < $1.1 })?.0
+            updateReorderDestination(.extractedStation(destination, target))
             return
         }
         updateReorderDestination(crossedNeighbor(in: members, source: id, centerY: centerY).map {
@@ -2054,7 +2079,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
            let sourceIndex = blocks.firstIndex(where: { $0.editorDragID == source }),
            let targetIndex = blocks.firstIndex(where: { $0.editorDragID == id }),
            (dragDestination == .member(id) ||
-            (dragDestination == .step(presentationPhase(for: blocks[targetIndex]), id))) {
+            (dragDestination == .step(presentationPhase(for: blocks[targetIndex]), id)) ||
+            (dragDestination == .extractedStation(presentationPhase(for: blocks[targetIndex]), id))) {
             VStack(spacing: 0) {
                 if sourceIndex < targetIndex { Spacer(minLength: 0) }
                 Capsule().fill(workoutGold).frame(height: 3).padding(.horizontal, 6)
@@ -2095,6 +2121,11 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             onMove(id, phase, target)
         case .member(let target):
             onMoveSupersetMember(id, target)
+        case .extractedStation(let phase, let target):
+            visiblePhases.insert(phase)
+            collapsedPhases.remove(phase)
+            selectedPhase = phase
+            _ = actions.perform(.extractStation(id, phase, target))
         case nil:
             break
         }

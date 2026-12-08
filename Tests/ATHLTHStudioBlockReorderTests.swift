@@ -193,6 +193,52 @@ final class ATHLTHStudioBlockReorderTests: XCTestCase {
         XCTAssertEqual(result.map(\.sequence), [1, 2, 3])
     }
 
+    func testExtractCircuitStationPreservesRemainingGroupAndPause() {
+        let group = UUID()
+        let stations = (1...4).map { number -> WorkoutTemplateBlock in
+            var item = step("Station \(number)", phase: .main, groupID: group)
+            item.kind = .exercise
+            item.groupKind = .circuit
+            item.groupRounds = 3
+            item.repetitions = 10
+            item.targetWeightKilograms = 20
+            return item
+        }
+        var pause = step("Pause", phase: .main, groupID: group)
+        pause.kind = .rest
+        pause.groupKind = .circuit
+        pause.groupRounds = 3
+        let result = ATHLTHStudioBlockReorder.extractingStation(
+            stations[0].editorDragID, to: .warmup, over: nil, in: stations + [pause]
+        )
+        XCTAssertEqual(result.first?.editorDragID, stations[0].editorDragID)
+        XCTAssertEqual(result.first?.resolvedPhase, .warmup)
+        XCTAssertNil(result.first?.groupID)
+        XCTAssertNil(result.first?.groupRounds)
+        XCTAssertEqual(result.first?.setCount, 1)
+        XCTAssertEqual(result.first?.targetWeightKilograms, 20)
+        XCTAssertEqual(result.first?.repetitions, 10)
+        XCTAssertEqual(result.dropFirst().map(\.editorDragID), (Array(stations.dropFirst()) + [pause]).map(\.editorDragID))
+        XCTAssertTrue(result.dropFirst().allSatisfy { $0.groupID == group && $0.groupRounds == 3 })
+    }
+
+    func testExtractLastStationRemovesOrphanedPause() {
+        let group = UUID()
+        var station = step("Station", phase: .main, groupID: group)
+        station.kind = .exercise
+        station.groupKind = .circuit
+        var pause = step("Pause", phase: .main, groupID: group)
+        pause.kind = .rest
+        pause.groupKind = .circuit
+        let result = ATHLTHStudioBlockReorder.extractingStation(
+            station.editorDragID, to: .cooldown, over: nil, in: [station, pause]
+        )
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result.first?.editorDragID, station.editorDragID)
+        XCTAssertNil(result.first?.groupKind)
+        XCTAssertEqual(result.first?.resolvedPhase, .cooldown)
+    }
+
     func testNativeDragTokenRoundTripAndEditorIsolation() {
         let id = UUID(), editor = UUID(), otherEditor = UUID()
         let exercise = ATHLTHStudioDragPayload.exercise(id)
