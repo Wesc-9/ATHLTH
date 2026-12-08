@@ -77,6 +77,20 @@ final class ATHLTHSpotifyIntervalCuePolicyTests: XCTestCase {
         XCTAssertEqual(removed.map(\.editorDragID), updated.map(\.editorDragID))
     }
 
+    func testGeneratedSetRestsReceiveTheirOwnSongWithoutChangingExerciseSong() {
+        var exercise = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+        exercise.kind = .exercise
+        exercise.setCount = 3
+        exercise.restBetweenSetsSeconds = 90
+        let track = ATHLTHSpotifyIntervalTrack(id: exampleID, title: "Rest song", artist: "Artist", durationMilliseconds: 240_000)
+        let assigned = ATHLTHSpotifyStepSongAssignment.applying(track, to: [exercise], selectedIDs: [], setRestIDs: [exercise.editorDragID])
+        XCTAssertNil(assigned[0].spotifyTrack)
+        let expanded = assigned.expandedForExecution()
+        XCTAssertEqual(expanded.count, 5)
+        XCTAssertEqual(expanded.filter { $0.kind == .rest }.map(\.spotifyTrack), [track, track])
+        XCTAssertTrue(expanded.filter { $0.kind == .exercise }.allSatisfy { $0.spotifyTrack == nil })
+    }
+
     func testStepPlaybackModeRoundTripsAndLegacyDefaultsRemainOptional() throws {
         var track = ATHLTHSpotifyIntervalTrack(id: exampleID, title: "Song", artist: "Artist", durationMilliseconds: 240_000)
         XCTAssertNil(track.stepPlaybackMode)

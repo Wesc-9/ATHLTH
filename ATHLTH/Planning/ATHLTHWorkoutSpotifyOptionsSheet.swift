@@ -60,7 +60,7 @@ struct ATHLTHWorkoutSpotifyOptionsSheet: View {
                             HStack {
                                 Label(tr("Songs for workout steps", "Sang per deløkt"), systemImage: "music.note")
                                 Spacer()
-                                let count = workoutSteps.wrappedValue.filter { $0.spotifyTrack != nil }.count
+                                let count = workoutSteps.wrappedValue.filter { $0.spotifyTrack != nil }.count + workoutSteps.wrappedValue.filter { ATHLTHSpotifyStepSongAssignment.hasSetRests($0) && $0.spotifySetRestTrack != nil }.count
                                 Text(count == 0 ? tr("Choose", "Velg") : "\(count)")
                                     .foregroundStyle(.secondary)
                                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
@@ -217,6 +217,7 @@ struct ATHLTHSpotifyStepSongsView: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var blocks: [WorkoutTemplateBlock]
     @State private var selectedIDs: Set<UUID> = []
+    @State private var selectedSetRestIDs: Set<UUID> = []
     @State private var track: ATHLTHSpotifyIntervalTrack?
     @State private var playbackMode: ATHLTHSpotifyStepPlaybackMode = .continueInOrder
     @State private var showingSongPicker = false
@@ -241,6 +242,16 @@ struct ATHLTHSpotifyStepSongsView: View {
 
     private var validSelection: Set<UUID> {
         selectedIDs.intersection(Set(blocks.map(\.editorDragID)))
+    }
+    private var setRestIDs: Set<UUID> {
+        Set(blocks.filter(ATHLTHSpotifyStepSongAssignment.hasSetRests).map(\.editorDragID))
+    }
+    private var validSetRestSelection: Set<UUID> {
+        selectedSetRestIDs.intersection(setRestIDs)
+    }
+    private var selectedCount: Int { validSelection.count + validSetRestSelection.count }
+    private var allSelected: Bool {
+        !blocks.isEmpty && validSelection.count == blocks.count && validSetRestSelection == setRestIDs
     }
 
     var body: some View {
@@ -272,10 +283,11 @@ struct ATHLTHSpotifyStepSongsView: View {
                 }
                 Section {
                     Button {
-                        toggle(Set(blocks.map(\.editorDragID)))
+                        if allSelected { selectedIDs.removeAll(); selectedSetRestIDs.removeAll() }
+                        else { selectedIDs = Set(blocks.map(\.editorDragID)); selectedSetRestIDs = setRestIDs }
                     } label: {
                         Label(tr("Select all steps", "Velg alle deløkter"),
-                              systemImage: !blocks.isEmpty && validSelection.count == blocks.count ? "checkmark.circle.fill" : "circle")
+                              systemImage: allSelected ? "checkmark.circle.fill" : "circle")
                     }
                     .buttonStyle(.plain)
                     ForEach(WorkoutPhaseKind.allCases) { phase in
@@ -319,6 +331,34 @@ struct ATHLTHSpotifyStepSongsView: View {
                             }
                         }
                     }
+                    if !setRestIDs.isEmpty {
+                        Button {
+                            if setRestIDs.isSubset(of: selectedSetRestIDs) { selectedSetRestIDs.removeAll() }
+                            else { selectedSetRestIDs.formUnion(setRestIDs) }
+                        } label: {
+                            Label(tr("Rest between sets", "Pauser mellom sett"), systemImage: setRestIDs.isSubset(of: selectedSetRestIDs) ? "checkmark.circle.fill" : "circle")
+                                .fontWeight(.semibold)
+                        }.buttonStyle(.plain)
+                        ForEach(blocks.filter(ATHLTHSpotifyStepSongAssignment.hasSetRests), id: \.editorDragID) { block in
+                            Button {
+                                if selectedSetRestIDs.contains(block.editorDragID) { selectedSetRestIDs.remove(block.editorDragID) }
+                                else { selectedSetRestIDs.insert(block.editorDragID) }
+                            } label: {
+                                HStack {
+                                    Image(systemName: selectedSetRestIDs.contains(block.editorDragID) ? "checkmark.circle.fill" : "circle")
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(block.title).strikethrough(false)
+                                        Text("\((block.setCount ?? 1) - 1) × " + ATHLTHWorkoutDurationEstimator.conciseDuration(block.restBetweenSetsSeconds ?? 0))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                        if let song = block.spotifySetRestTrack {
+                                            Text(song.title + " · " + (song.stepPlaybackMode ?? .continueInOrder).title).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Spacer()
+                                }.padding(.leading, 12)
+                            }.buttonStyle(.plain)
+                        }
+                    }
                 } header: {
                     Text(tr("Choose workout steps", "Velg deløkter"))
                 } footer: {
@@ -330,7 +370,7 @@ struct ATHLTHSpotifyStepSongsView: View {
                     } label: {
                         Label(tr("Remove song from selected steps", "Fjern sang fra valgte deløkter"), systemImage: "minus.circle")
                     }
-                    .disabled(!blocks.contains { validSelection.contains($0.editorDragID) && $0.spotifyTrack != nil })
+                    .disabled(!blocks.contains { (validSelection.contains($0.editorDragID) && $0.spotifyTrack != nil) || (validSetRestSelection.contains($0.editorDragID) && $0.spotifySetRestTrack != nil) })
                 }
             }
             .navigationTitle(tr("Songs for workout steps", "Sang per deløkt"))
@@ -344,16 +384,16 @@ struct ATHLTHSpotifyStepSongsView: View {
                 Button {
                     guard var track else { return }
                     track.stepPlaybackMode = playbackMode
-                    blocks = ATHLTHSpotifyStepSongAssignment.applying(track, to: blocks, selectedIDs: validSelection)
+                    blocks = ATHLTHSpotifyStepSongAssignment.applying(track, to: blocks, selectedIDs: validSelection, setRestIDs: validSetRestSelection)
                     dismiss()
                 } label: {
-                    Text(tr("Apply to selected steps", "Legg til i valgte deløkter") + " (\(validSelection.count))")
+                    Text(tr("Apply to selected steps", "Legg til i valgte deløkter") + " (\(selectedCount))")
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(ATHLTHTheme.accentDeep)
-                .disabled(track == nil || validSelection.isEmpty)
+                .disabled(track == nil || selectedCount == 0)
                 .padding(16)
                 .background(.regularMaterial)
             }
@@ -362,8 +402,9 @@ struct ATHLTHSpotifyStepSongsView: View {
             }
             .confirmationDialog(tr("Remove songs from selected steps?", "Fjerne sang fra valgte deløkter?"), isPresented: $confirmRemoval, titleVisibility: .visible) {
                 Button(tr("Remove", "Fjern"), role: .destructive) {
-                    blocks = ATHLTHSpotifyStepSongAssignment.applying(nil, to: blocks, selectedIDs: validSelection)
+                    blocks = ATHLTHSpotifyStepSongAssignment.applying(nil, to: blocks, selectedIDs: validSelection, setRestIDs: validSetRestSelection)
                     selectedIDs.removeAll()
+                    selectedSetRestIDs.removeAll()
                 }
             }
         }
@@ -371,11 +412,15 @@ struct ATHLTHSpotifyStepSongsView: View {
 }
 
 enum ATHLTHSpotifyStepSongAssignment {
-    static func applying(_ song: ATHLTHSpotifyIntervalTrack?, to blocks: [WorkoutTemplateBlock], selectedIDs: Set<UUID>) -> [WorkoutTemplateBlock] {
+    static func hasSetRests(_ block: WorkoutTemplateBlock) -> Bool {
+        block.kind == .exercise && block.groupID == nil && (block.setCount ?? 1) > 1 && (block.restBetweenSetsSeconds ?? 0) > 0
+    }
+
+    static func applying(_ song: ATHLTHSpotifyIntervalTrack?, to blocks: [WorkoutTemplateBlock], selectedIDs: Set<UUID>, setRestIDs: Set<UUID> = []) -> [WorkoutTemplateBlock] {
         blocks.map { source in
-            guard selectedIDs.contains(source.editorDragID) else { return source }
             var block = source
-            block.spotifyTrack = song
+            if selectedIDs.contains(source.editorDragID) { block.spotifyTrack = song }
+            if setRestIDs.contains(source.editorDragID) && hasSetRests(source) { block.spotifySetRestTrack = song }
             return block
         }
     }

@@ -293,6 +293,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
     /// Optional Spotify song for this exact effort, recovery or timed set.
     /// Never required for training and absent in all older saved workouts.
     var spotifyTrack: ATHLTHSpotifyIntervalTrack? = nil
+    var spotifySetRestTrack: ATHLTHSpotifyIntervalTrack? = nil
     /// Planned treadmill gradient in percent: never treated as measured data.
     var treadmillInclinePercent: Double? = nil
     // Optional fields preserve compatibility with all existing saved workouts.
@@ -375,6 +376,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         lhs.sourceLoadAlternativesKilograms == rhs.sourceLoadAlternativesKilograms &&
         lhs.targetEffortRPE == rhs.targetEffortRPE &&
         lhs.spotifyTrack == rhs.spotifyTrack &&
+        lhs.spotifySetRestTrack == rhs.spotifySetRestTrack &&
         lhs.treadmillInclinePercent == rhs.treadmillInclinePercent &&
         lhs.setCount == rhs.setCount &&
         lhs.restBetweenSetsSeconds == rhs.restBetweenSetsSeconds &&
@@ -437,6 +439,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         hasher.combine(sourceLoadAlternativesKilograms)
         hasher.combine(targetEffortRPE)
         hasher.combine(spotifyTrack)
+        hasher.combine(spotifySetRestTrack)
         hasher.combine(treadmillInclinePercent)
         hasher.combine(setCount)
         hasher.combine(restBetweenSetsSeconds)
@@ -507,6 +510,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         case sourceLoadAlternativesKilograms = "source_load_alternatives_kg"
         case targetEffortRPE = "target_effort_rpe"
         case spotifyTrack = "spotify_step_track"
+        case spotifySetRestTrack = "spotify_set_rest_track"
         case treadmillInclinePercent = "treadmill_incline_percent"
         case setCount = "set_count"
         case restBetweenSetsSeconds = "rest_between_sets_seconds"
@@ -777,7 +781,7 @@ extension Array where Element == WorkoutTemplateBlock {
                     if set < sets,
                        let rest = current.restBetweenSetsSeconds,
                        rest > 0 {
-                        append(WorkoutTemplateBlock(
+                        var restBlock = WorkoutTemplateBlock(
                             sequence: 0,
                             kind: .rest,
                             title: ATHLTHLocalization.choose(
@@ -790,7 +794,9 @@ extension Array where Element == WorkoutTemplateBlock {
                             loadNote: nil,
                             notes: nil,
                             phase: .recovery
-                        ))
+                        )
+                        restBlock.spotifyTrack = current.spotifySetRestTrack
+                        append(restBlock)
                     }
                 }
             }
@@ -4005,6 +4011,13 @@ struct WorkoutTemplateDetailView: View {
                             personalOptions.clearedStepSongIndices.insert(index)
                         } else {
                             personalOptions.clearedStepSongIndices.remove(index)
+                        }
+                        let restSong = updated[index].spotifySetRestTrack
+                        personalOptions.setRestSongs[index] = restSong == original[index].spotifySetRestTrack ? nil : restSong
+                        if restSong == nil && original[index].spotifySetRestTrack != nil {
+                            personalOptions.clearedSetRestSongIndices.insert(index)
+                        } else {
+                            personalOptions.clearedSetRestSongIndices.remove(index)
                         }
                     }
                 })
