@@ -1122,9 +1122,16 @@ enum WorkoutLaunchCoordinator {
             if let recording = phoneWorkout.active {
                 // Exact per-drag and recovery songs for a private Running
                 // Library preset. No song choice mutates the source recipe.
-                var originalSteps: [WorkoutTemplateBlock] =
-                    plannedRunningWorkout?.resolvedWorkoutBlocks ??
-                    configuration.workout?.recipePreviewBlocks ?? []
+                var originalSteps: [WorkoutTemplateBlock]
+                if let plannedRunningWorkout {
+                    originalSteps = plannedRunningWorkout.resolvedWorkoutBlocks
+                } else if let quick = configuration.advancedWorkout {
+                    // Match the exact expanded timeline used by
+                    // ATHLTHQuickRunTimelineAdapter.transfer.
+                    originalSteps = ATHLTHUniversalWorkoutExecutionRecipe(workout: quick).blocks.expandedForExecution()
+                } else {
+                    originalSteps = configuration.workout?.recipePreviewBlocks ?? []
+                }
                 if let songs = configuration.workout?.launchStepSongs {
                     for (index, song) in songs
                         where originalSteps.indices.contains(index) {
