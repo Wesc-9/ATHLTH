@@ -379,7 +379,9 @@ struct WorkoutGearSelectionCard: View {
 
     @Binding var selectedGearIDs: Set<UUID>
     let activity: WorkoutActivity
+    var compactInline = false
     @State private var isExpanded = false
+    @State private var searchText = ""
 
     private var eligibleItems: [ProfileGearItem] {
         gear.activeItems(for: activity)
@@ -401,6 +403,10 @@ struct WorkoutGearSelectionCard: View {
                 norwegian: "Valgfritt · velg utstyr"
             )
         }
+        if compactInline {
+            let names = selected.prefix(2).map(\.name).joined(separator: " · ")
+            return selected.count > 2 ? names + " · +" + String(selected.count - 2) : names
+        }
         if let shoe = selected.first(where: { $0.category == .shoes }) {
             let otherCount = selected.count - 1
             if otherCount > 0 {
@@ -416,6 +422,21 @@ struct WorkoutGearSelectionCard: View {
     }
 
     var body: some View {
+        Group {
+            if compactInline {
+                inlineCard
+            } else {
+                standardCard
+            }
+        }
+        .task {
+            if !compactInline && gear.items.isEmpty {
+                await gear.refresh()
+            }
+        }
+    }
+
+    private var standardCard: some View {
         ATHLTHPlanSurface(ghost: false, density: .compact) {
             Button {
                 withAnimation(.easeInOut(duration: 0.20)) {
@@ -544,11 +565,158 @@ struct WorkoutGearSelectionCard: View {
                 }
             }
         }
-        .task {
-            if gear.items.isEmpty {
-                await gear.refresh()
+    }
+
+    private func tr(_ english: String, _ norwegian: String) -> String {
+        ATHLTHLocalization.choose(english: english, norwegian: norwegian)
+    }
+
+    private var filteredInlineItems: [ProfileGearItem] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return eligibleItems }
+        return eligibleItems.filter {
+            $0.name.localizedCaseInsensitiveContains(query) ||
+            $0.category.shortTitle.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    private var inlineCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.20)) { isExpanded.toggle() }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "shoeprints.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(width: 34, height: 34)
+                        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(tr("Workout gear", "Utstyr for økten"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                        Text(selectionSummary)
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .frame(minHeight: 48)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isExpanded ? tr("Expanded", "Utvidet") : tr("Collapsed", "Lukket"))
+            .accessibilityIdentifier("athlth-inline-workout-gear-toggle")
+
+            if isExpanded {
+                Divider().overlay(ATHLTHPlanDesign.warmDivider)
+                    .padding(.horizontal, 12)
+                VStack(alignment: .leading, spacing: 10) {
+                    if eligibleItems.isEmpty {
+                        Text(tr("No equipment registered yet.", "Du har ikke registrert utstyr ennå."))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    } else {
+                        if eligibleItems.count > 5 {
+                            HStack(spacing: 8) {
+                                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                                TextField(tr("Find your equipment", "Søk i ditt utstyr"), text: $searchText)
+                                    .font(.subheadline)
+                                    .textFieldStyle(.plain)
+                                if !searchText.isEmpty {
+                                    Button { searchText = "" } label: {
+                                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                    }.buttonStyle(.plain)
+                                }
+                            }
+                            .padding(9)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        if filteredInlineItems.isEmpty {
+                            Text(tr("No matching equipment", "Fant ingen treff"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            let rows = filteredInlineItems
+                            if rows.count > 4 {
+                                ScrollView {
+                                    LazyVStack(spacing: 6) {
+                                        ForEach(rows) { item in inlineSelectionRow(item) }
+                                    }
+                                }
+                                .frame(height: 184)
+                            } else {
+                                VStack(spacing: 6) {
+                                    ForEach(rows) { item in inlineSelectionRow(item) }
+                                }
+                            }
+                        }
+                    }
+                    HStack(spacing: 12) {
+                        if !selectedGearIDs.isEmpty {
+                            Button(tr("Clear selection", "Fjern alle")) {
+                                selectedGearIDs.removeAll()
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .buttonStyle(.plain)
+                        }
+                        Spacer(minLength: 0)
+                        NavigationLink {
+                            ProfileGearManagerView()
+                        } label: {
+                            Label(eligibleItems.isEmpty ? tr("Add equipment", "Legg til utstyr") : tr("Manage equipment", "Administrer utstyr"), systemImage: eligibleItems.isEmpty ? "plus.circle" : "slider.horizontal.3")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(12)
+                .task {
+                    if gear.items.isEmpty { await gear.refresh() }
+                }
+                .accessibilityIdentifier("athlth-inline-workout-gear-content")
             }
         }
+        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.45), in: RoundedRectangle(cornerRadius: 15))
+        .overlay {
+            RoundedRectangle(cornerRadius: 15)
+                .strokeBorder(ATHLTHPlanDesign.warmDivider, lineWidth: 0.8)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func inlineSelectionRow(_ item: ProfileGearItem) -> some View {
+        let selected = selectedGearIDs.contains(item.id)
+        return Button { toggle(item) } label: {
+            HStack(spacing: 9) {
+                Image(systemName: item.category.systemImage)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(width: 24)
+                Text(item.name)
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(selected ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.secondaryInk.opacity(0.65))
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 40)
+            .background(ATHLTHPlanDesign.selectedSurface.opacity(selected ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func gearSectionLabel(

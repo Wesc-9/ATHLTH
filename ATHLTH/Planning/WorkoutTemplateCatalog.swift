@@ -8776,19 +8776,12 @@ struct WorkoutTemplateBuilderView: View {
             // Keep the existing availability and gear behavior. Only the
             // direct friend flow moves the route action into the action grid.
             if basicHasStandaloneGear {
-                    Button {
-                        selectedWorkoutExtra = .gear
-                    } label: {
-                        Label(tr("Workout gear", "Utstyr for økten"),
-                              systemImage: "shoeprints.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ATHLTHTrainDesign.bronze)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(ATHLTHPlanDesign.selectedSurface,
-                                        in: RoundedRectangle(cornerRadius: 15))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("athlth-basic-workout-gear")
+                WorkoutGearSelectionCard(
+                    selectedGearIDs: $selectedWorkoutGearIDs,
+                    activity: initialActivity == .walking ? .walking : .running,
+                    compactInline: true
+                )
+                .accessibilityIdentifier("athlth-basic-workout-gear")
             }
             if basicRouteEligible && !basicShowsGearInsteadOfRoute && !usesDirectTrainTogetherSetup {
                 basicRouteAction(inline: false)
