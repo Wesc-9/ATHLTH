@@ -4972,6 +4972,22 @@ private struct ATHLTHWideLibraryPickerSizing: PresentationSizing {
     }
 }
 
+/// The editor's visibility must not select the workout execution mode.
+@MainActor
+enum ATHLTHWorkoutOverviewPresentationPolicy {
+    static func startsInBuilder(explicitRequest: Bool, restoredBuilderOpen: Bool? = nil) -> Bool {
+        restoredBuilderOpen ?? explicitRequest
+    }
+
+    static func requiresDetailedExecution(_ blocks: [WorkoutTemplateBlock]) -> Bool {
+        let efforts = blocks.filter { !$0.isRestOrActiveRecovery }
+        return efforts.count > 1 || blocks.contains {
+            $0.groupID != nil || $0.isRestOrActiveRecovery ||
+            $0.resolvedPhase == .warmup || $0.resolvedPhase == .cooldown
+        }
+    }
+}
+
 struct WorkoutTemplateBuilderView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -5293,7 +5309,8 @@ struct WorkoutTemplateBuilderView: View {
         let usesOverview = onSaveToPlan != nil || onAddStandalone != nil ||
             onSaveSharedRevision != nil || quickStartFooter != nil
         _studioAdvanced = State(initialValue: usesOverview
-            ? opensWorkoutBuilder : (initialStudioAdvanced ?? (initialActivity == nil)))
+            ? ATHLTHWorkoutOverviewPresentationPolicy.startsInBuilder(explicitRequest: opensWorkoutBuilder)
+            : (initialStudioAdvanced ?? (initialActivity == nil)))
         _studioBasicRunMode = State(initialValue:
             ATHLTHBasicFreeRunPolicy.initialMode(
                 blocks: initialRecipe, routeID: initialRouteID
@@ -5505,7 +5522,9 @@ struct WorkoutTemplateBuilderView: View {
         }
         selectedPhase = stored.selectedPhase ?? selectedPhase
         // Legacy global Advanced preference must not reopen the builder.
-        studioAdvanced = stored.workoutBuilderOpen ?? studioAdvanced
+        studioAdvanced = ATHLTHWorkoutOverviewPresentationPolicy.startsInBuilder(
+            explicitRequest: studioAdvanced, restoredBuilderOpen: stored.workoutBuilderOpen
+        )
         if let restored = stored.studioDate,
            restored.timeIntervalSinceReferenceDate > 0 {
             let restoredTime = focusedPlannerDay.map {
@@ -6820,7 +6839,10 @@ struct WorkoutTemplateBuilderView: View {
                 )
                 HStack(alignment: .top, spacing: 8) {
                     workbenchPanel {
-                        if !studioAdvanced { studioPlanHeader }
+                        if !studioAdvanced {
+                            studioPlanHeader
+                            overviewCoachActions
+                        }
                         if studioAdvanced {
                             workbenchPhaseOverview
                             if acceptsLibraryExerciseDrops {
@@ -7267,6 +7289,23 @@ struct WorkoutTemplateBuilderView: View {
         }
     }
 
+    @ViewBuilder
+    private var overviewCoachActions: some View {
+        if !usesDirectTrainTogetherSetup && onSaveSharedRevision == nil &&
+            onFinalizeSharedWorkout == nil && session.signedIn {
+            workbenchAction(tr("Build with ATHLTH Coach", "Bygg med ATHLTH Coach"), symbol: "sparkles") {
+                openWorkbenchCoach()
+            }
+            .accessibilityIdentifier("athlth-studio-universal-coach")
+            if !blocks.isEmpty && collaborationWorkoutID == nil {
+                workbenchAction(tr("Review workout with Coach", "Forbedre med ATHLTH Coach"), symbol: "checkmark.seal") {
+                    showingWorkoutReviewCoach = true
+                }
+                .accessibilityIdentifier("athlth-studio-review-coach")
+            }
+        }
+    }
+
     private func workbenchAction(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
@@ -7395,17 +7434,8 @@ struct WorkoutTemplateBuilderView: View {
                         timeline
                         inlineFriendPlanSection
                     }
-                    if !studioAdvanced && !usesDirectTrainTogetherSetup && onSaveSharedRevision == nil &&
-                        onFinalizeSharedWorkout == nil && session.signedIn {
-                        workbenchAction(tr("Build with ATHLTH Coach", "Bygg med ATHLTH Coach"), symbol: "sparkles") {
-                            openWorkbenchCoach()
-                        }
-                        .accessibilityIdentifier("athlth-studio-universal-coach")
-                        if !blocks.isEmpty && collaborationWorkoutID == nil {
-                            workbenchAction(tr("Review workout with Coach", "Forbedre med ATHLTH Coach"), symbol: "checkmark.seal") {
-                                showingWorkoutReviewCoach = true
-                            }.accessibilityIdentifier("athlth-studio-review-coach")
-                        }
+                    if !isPlannedWorkout || !studioAdvanced {
+                        overviewCoachActions
                     }
                     if !compactPlanWorkoutSettings && !usesDirectTrainTogetherSetup && quickStartFooter == nil {
                         if isPlannedWorkout && !studioAdvanced {
@@ -12341,11 +12371,7 @@ struct WorkoutTemplateBuilderView: View {
 
     // Execution presentation depends on recipe complexity, not editor visibility.
     private var requiresDetailedExecution: Bool {
-        let efforts = blocks.filter { !$0.isRestOrActiveRecovery }
-        return efforts.count > 1 || blocks.contains {
-            $0.groupID != nil || $0.isRestOrActiveRecovery ||
-            $0.resolvedPhase == .warmup || $0.resolvedPhase == .cooldown
-        }
+        ATHLTHWorkoutOverviewPresentationPolicy.requiresDetailedExecution(blocks)
     }
 
     private func prepareQuickStartSnapshot() -> PlannedSession? {

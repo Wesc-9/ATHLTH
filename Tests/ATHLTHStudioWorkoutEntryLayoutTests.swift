@@ -74,6 +74,25 @@ final class ATHLTHStudioWorkoutEntryLayoutTests: XCTestCase {
             .isDisjoint(with: Set(second.dropFirst(result.count).compactMap(\.groupID))))
     }
 
+    func testWorkoutOverviewIsDefaultAndOnlyExplicitBuilderStateIsRestored() {
+        XCTAssertFalse(ATHLTHWorkoutOverviewPresentationPolicy.startsInBuilder(explicitRequest: false))
+        XCTAssertTrue(ATHLTHWorkoutOverviewPresentationPolicy.startsInBuilder(explicitRequest: true))
+        XCTAssertTrue(ATHLTHWorkoutOverviewPresentationPolicy.startsInBuilder(explicitRequest: false, restoredBuilderOpen: true))
+        XCTAssertFalse(ATHLTHWorkoutOverviewPresentationPolicy.startsInBuilder(explicitRequest: true, restoredBuilderOpen: false))
+    }
+
+    func testActualRecipeDeterminesExecutionPresentationIndependentlyOfEditor() {
+        let freeRun = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+        let intervals = ATHLTHRunningExercisePreset.fourByFour.blocks(in: .main)
+        XCTAssertFalse(ATHLTHWorkoutOverviewPresentationPolicy.requiresDetailedExecution([]))
+        XCTAssertFalse(ATHLTHWorkoutOverviewPresentationPolicy.requiresDetailedExecution([freeRun]))
+        XCTAssertTrue(ATHLTHWorkoutOverviewPresentationPolicy.requiresDetailedExecution(intervals))
+        let before = intervals
+        _ = ATHLTHWorkoutOverviewPresentationPolicy.startsInBuilder(explicitRequest: true)
+        _ = ATHLTHWorkoutOverviewPresentationPolicy.startsInBuilder(explicitRequest: false)
+        XCTAssertEqual(intervals, before)
+    }
+
     func testSidebarUsesOneNativeControllerAndDoesNotNeedCustomHamburger() {
         XCTAssertEqual(ATHLTHStudioSidebarLayoutPolicy.fixedWidth, 280)
     }
