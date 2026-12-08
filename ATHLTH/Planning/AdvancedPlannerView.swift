@@ -5452,7 +5452,7 @@ struct SessionEditorView: View {
         let previewBlocks = workoutPlanningPreviewBlocks
         if !previewBlocks.isEmpty {
             Section(ATHLTHLocalization.choose(
-                english: "Workout structure", norwegian: "Øktstruktur"
+                english: "Workout", norwegian: "Treningsøkt"
             )) {
                 HStack(spacing: 8) {
                     Label(
@@ -5474,7 +5474,7 @@ struct SessionEditorView: View {
                     }
                 }
 
-                ForEach(Array(previewBlocks.prefix(4))) { block in
+                ForEach(previewBlocks) { block in
                     HStack(spacing: 12) {
                         Image(systemName: block.kind.systemImage)
                             .font(.subheadline)
@@ -5500,14 +5500,6 @@ struct SessionEditorView: View {
                         }
                     }
                     .frame(minHeight: 44)
-                }
-                if previewBlocks.count > 4 {
-                    Text(ATHLTHLocalization.choose(
-                        english: "+ \(previewBlocks.count - 4) more parts",
-                        norwegian: "+ \(previewBlocks.count - 4) flere deler"
-                    ))
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
                 Button {
                     openWorkoutBuilderFromOverview()
