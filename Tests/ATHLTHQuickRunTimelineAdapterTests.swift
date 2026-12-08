@@ -334,6 +334,7 @@ final class ATHLTHQuickRunTimelineAdapterTests: XCTestCase {
             ))
             XCTAssertEqual(transfer.steps.count, 1)
             XCTAssertEqual(transfer.steps[0].phase, "work")
+            XCTAssertEqual(transfer.sourceWorkoutID, goal.id)
             switch kind {
             case .distance:
                 XCTAssertEqual(transfer.steps[0].measure, .distance)
