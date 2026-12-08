@@ -884,6 +884,12 @@ struct WorkoutTemplateCatalogEntry: Identifiable, Codable, Hashable {
             .capitalized
     }
 
+    // Display localization must not change the canonical catalog category,
+    // which is also used for matching, source filters and saved workouts.
+    var localizedCategoryTitle: String {
+        ATHLTHWorkoutLibraryCategoryLabel.title(categoryTitle)
+    }
+
     var workoutKind: WorkoutKind {
         switch category {
         case "running":
@@ -1215,6 +1221,27 @@ enum ATHLTHWorkoutLibraryActivityScope: String {
         }
         let pure = Self.isPureRunning(entry.blocks, declaredRunning: ATHLTHPlannedWorkoutType.running.matches(entry))
         return self == .runningOnly ? pure : !pure
+    }
+}
+
+enum ATHLTHWorkoutLibraryCategoryLabel {
+    static func title(_ category: String) -> String {
+        switch category.lowercased() {
+        case "all":
+            return ATHLTHLocalization.choose(english: "All", norwegian: "Alle")
+        case "hybrid":
+            return ATHLTHLocalization.choose(english: "Hybrid", norwegian: "Kombinert")
+        case "recovery":
+            return ATHLTHLocalization.choose(english: "Recovery", norwegian: "Restitusjon")
+        case "cardio":
+            return ATHLTHLocalization.choose(english: "Cardio", norwegian: "Kondisjon")
+        case "stretching":
+            return ATHLTHLocalization.choose(english: "Stretching", norwegian: "Uttøying")
+        case "other":
+            return ATHLTHLocalization.choose(english: "Other", norwegian: "Annet")
+        default:
+            return ATHLTHPlannedWorkoutType(rawValue: category.lowercased())?.title ?? category
+        }
     }
 }
 
@@ -1617,10 +1644,6 @@ struct WorkoutTemplateLibraryView: View {
         }
     }
 
-    private let strengthFocuses = [
-        "all", "chest", "back", "legs", "shoulders",
-        "arms", "glutes", "fullbody", "core", "home"
-    ]
     private let strengthLevels = ["all", "Beginner", "Intermediate", "Advanced", "Expert"]
 
     /// These are anatomical filters, not an additional strength library.
@@ -1958,7 +1981,7 @@ struct WorkoutTemplateLibraryView: View {
             let source = workout.workoutTemplateID.flatMap { originals[$0] } ??
                 workout.sharedSourceSessionID.flatMap { originals[$0] }
             guard filter.matches(workout, catalogEntry: source),
-                  initialCategory != .strength ||
+                  !isStrengthScope ||
                     selectedWorkoutLevel == "all" ||
                     (source.map(levelMatches) ?? false)
             else { return false }
@@ -2076,13 +2099,6 @@ struct WorkoutTemplateLibraryView: View {
 
                 if !isStrengthScope && (initialCategory != nil || isRunningScope) {
                     activityDiscoveryFilters
-                }
-
-                if initialCategory == nil &&
-                    (selectedCategory == "Strength" ||
-                    selectedMuscleFocus != "all" ||
-                    selectedWorkoutLevel != "all") {
-                    libraryStrengthLevelFilters
                 }
 
                 if visibleEntries.isEmpty && visibleRunningTemplates.isEmpty &&
@@ -2747,108 +2763,120 @@ struct WorkoutTemplateLibraryView: View {
 
     private var libraryCategoryFilters: AnyView {
         AnyView(
-            ScrollView(
-                .horizontal,
-                showsIndicators: false
-            ) {
-                HStack(spacing: 8) {
-                    if unifiedScope == nil && !publicOnly && !usesPickerSourceTabs {
-                    Button {
-                        favoritesOnly.toggle()
-                    } label: {
-                        filterChip(
-                            ATHLTHLocalization.choose(
-                                english: "Favorites", norwegian: "Favoritter"
-                            ),
-                            systemImage: "star.fill",
-                            selected: favoritesOnly
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("athlth-workout-filter-favorites")
-
-                    Button {
-                        mineOnly.toggle()
-                    } label: {
-                        filterChip(
-                            ATHLTHLocalization.choose(
-                                english: "Mine", norwegian: "Mine"
-                            ),
-                            systemImage: "person.crop.circle",
-                            selected: mineOnly
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(
-                        mineOnly ? [.isSelected] : []
-                    )
-                    .accessibilityIdentifier("athlth-workout-filter-mine")
-                    }
-
-                    if initialCategory == .strength {
-                        // Only muscle chips remain on this row. The source
-                        // tabs and overflow menu own their separate filters.
-                        Button {
-                            selectedStrengthMuscles.removeAll()
-                        } label: {
-                            filterChip(
-                                ATHLTHLocalization.choose(
-                                    english: "All", norwegian: "Alle"
-                                ),
-                                systemImage: "square.grid.2x2",
-                                selected: selectedStrengthMuscles.isEmpty
-                            )
-                            .frame(minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
-
-                        ForEach(strengthMuscleChoices, id: \.self) { muscle in
-                            let selected = selectedStrengthMuscles.contains(muscle)
+            HStack(spacing: 8) {
+                // Match the exercise library: the selected parent stays
+                // pinned while the athlete scrolls its dependent filters.
+                if initialCategory == nil && isStrengthScope {
+                    libraryActivityChip("Strength", pinned: true)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 8) {
+                        if unifiedScope == nil && !publicOnly && !usesPickerSourceTabs {
                             Button {
-                                toggleStrengthMuscle(muscle)
+                                favoritesOnly.toggle()
                             } label: {
                                 filterChip(
-                                    focusName(muscle),
-                                    systemImage: strengthMuscleIcon(muscle),
-                                    selected: selected
+                                    ATHLTHLocalization.choose(english: "Favorites", norwegian: "Favoritter"),
+                                    systemImage: "star.fill", selected: favoritesOnly
                                 )
-                                .frame(minHeight: 44)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityAddTraits(
-                                selected ? [.isSelected] : []
-                            )
-                        }
-                    }
+                            .accessibilityAddTraits(favoritesOnly ? [.isSelected] : [])
+                            .accessibilityIdentifier("athlth-workout-filter-favorites")
 
-                    if initialCategory == nil {
-                    ForEach(categories.filter { activityScope != .other || $0 != "Running" }, id: \.self) {
-                        category in
-                        Button {
-                            selectedCategory = ATHLTHLibraryFilterLayout.toggled(selectedCategory, category, all: "All")
-                            clearStrengthFilters()
-                            selectedMuscleFocus = "all"
-                            selectedRunningType = nil
-                        } label: {
-                            filterChip(
-                                category == "Running"
-                                    ? ATHLTHLocalization.choose(
-                                        english: "Running",
-                                        norwegian: "Løping"
-                                    )
-                                    : category,
-                                systemImage: nil,
-                                selected:
-                                    selectedCategory ==
-                                    category
-                            )
+                            Button {
+                                mineOnly.toggle()
+                            } label: {
+                                filterChip(
+                                    ATHLTHLocalization.choose(english: "Mine", norwegian: "Mine"),
+                                    systemImage: "person.crop.circle", selected: mineOnly
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(mineOnly ? [.isSelected] : [])
+                            .accessibilityIdentifier("athlth-workout-filter-mine")
                         }
-                        .buttonStyle(.plain)
+                        if isStrengthScope {
+                            strengthMuscleFilterChips
+                        } else if initialCategory == nil {
+                            ForEach(categories.filter { activityScope != .other || $0 != "Running" }, id: \.self) { category in
+                                libraryActivityChip(category)
+                            }
+                        }
                     }
-                    }
+                    .padding(.vertical, 2)
+                }
+                .id(isStrengthScope ? "strength-muscles" : "workout-activities")
+            }
+            .frame(height: dynamicTypeSize.isAccessibilitySize ? 62 : 48)
+            .accessibilityLabel(ATHLTHLocalization.choose(
+                english: "Workout activity and muscle filters", norwegian: "Treningsform og muskelgruppefiltre"
+            ))
+        )
+    }
+
+    private func libraryActivityChip(_ category: String, pinned: Bool = false) -> some View {
+        let selected = selectedCategory == category
+        return Button {
+            selectedCategory = ATHLTHLibraryFilterLayout.toggled(selectedCategory, category, all: "All")
+            clearStrengthFilters()
+            selectedMuscleFocus = "all"
+            selectedRunningType = nil
+        } label: {
+            HStack(spacing: 6) {
+                if pinned { Image(systemName: "dumbbell.fill") }
+                Text(ATHLTHWorkoutLibraryCategoryLabel.title(category))
+                if pinned {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityHidden(true)
                 }
             }
-        )
+            .athlthLibraryFilterChrome(selected: selected)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityIdentifier("athlth-workout-category-" + category.lowercased())
+        .accessibilityHint(pinned ? ATHLTHLocalization.choose(
+            english: "Clear activity and related filters", norwegian: "Fjern treningsform og tilhørende filtre"
+        ) : "")
+    }
+
+    @ViewBuilder
+    private var strengthMuscleFilterChips: some View {
+        let allSelected = selectedStrengthMuscles.isEmpty && selectedMuscleFocus == "all"
+        Button {
+            selectedStrengthMuscles.removeAll()
+            selectedMuscleFocus = "all"
+        } label: {
+            filterChip(focusName("all"), systemImage: "square.grid.2x2", selected: allSelected)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(allSelected ? [.isSelected] : [])
+
+        ForEach(strengthMuscleChoices, id: \.self) { muscle in
+            let selected = selectedStrengthMuscles.contains(muscle)
+            Button {
+                toggleStrengthMuscle(muscle)
+            } label: {
+                filterChip(focusName(muscle), systemImage: strengthMuscleIcon(muscle), selected: selected)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? [.isSelected] : [])
+            .accessibilityIdentifier("athlth-workout-muscle-" + muscle)
+        }
+
+        // Retain the existing home-workout metadata filter in general browsing.
+        if initialCategory == nil {
+            Button {
+                selectedMuscleFocus = selectedMuscleFocus == "home" ? "all" : "home"
+            } label: {
+                filterChip(focusName("home"), systemImage: "house", selected: selectedMuscleFocus == "home")
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selectedMuscleFocus == "home" ? [.isSelected] : [])
+        }
     }
 
     private var strengthRefinementCount: Int {
@@ -2915,37 +2943,6 @@ struct WorkoutTemplateLibraryView: View {
                         clearStrengthRefinements()
                     }
                 }
-            }
-        )
-    }
-
-    private var libraryStrengthLevelFilters: AnyView {
-        AnyView(
-            VStack(alignment: .leading, spacing: 9) {
-                Text(ATHLTHLocalization.choose(
-                    english: "MUSCLE GROUP", norwegian: "MUSKELGRUPPE"
-                ))
-                .font(.caption2.weight(.semibold))
-                .tracking(1.1)
-                .foregroundStyle(ATHLTHTheme.mutedText)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 7) {
-                        ForEach(strengthFocuses, id: \.self) { focus in
-                            Button {
-                                selectedCategory = "Strength"
-                                selectedMuscleFocus = ATHLTHLibraryFilterLayout.toggled(selectedMuscleFocus, focus, all: "all")
-                            } label: {
-                                filterChip(
-                                    focusName(focus),
-                                    systemImage: nil,
-                                    selected: selectedMuscleFocus == focus
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-
             }
         )
     }
@@ -3779,7 +3776,7 @@ struct WorkoutTemplateDetailView: View {
                     subtitle: entry.summary,
                     icon: entry.systemImage,
                     height: 205,
-                    eyebrow: entry.category.uppercased(),
+                    eyebrow: entry.localizedCategoryTitle.uppercased(),
                     metadata: heroMetadata
                 )
 
