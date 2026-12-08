@@ -4911,7 +4911,6 @@ private enum ATHLTHWorkoutExtraDestination: String, Identifiable {
     case gear
     case friendMeetingPoint
     case spotify
-    case heartRateAndPace
     case basicExercise
     case audioCoach
     case ghostRace
@@ -5003,6 +5002,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var hoveredGroupMemberID: UUID?
     @State private var exerciseTargetGroupID: UUID?
     @State private var pendingNewGroupKind: WorkoutBlockGroupKind?
+    @ScaledMetric(relativeTo: .subheadline) private var circuitStationRowHeight: CGFloat = 48
     @State private var formatPickerRounds = 3
     @State private var formatPickerClock: TimeInterval = 60
     @State private var confirmingFormatExerciseChange = false
@@ -6092,10 +6092,6 @@ struct WorkoutTemplateBuilderView: View {
             onGear: { selectedWorkoutExtra = .gear },
             onPlanWithFriend: openInlineFriendPlan,
             onSpotify: { selectedWorkoutExtra = .spotify },
-            onHeartRateAndPace: {
-                selectedBasicTargetBlockIDs = nil
-                selectedWorkoutExtra = .heartRateAndPace
-            },
             onAudioCoach: openAudioCoach,
             onGhostRace: {
                 loadGuidanceDefaultsIfNeeded()
@@ -6153,15 +6149,6 @@ struct WorkoutTemplateBuilderView: View {
                         spotifyIntervalTrack?.title ??
                         tr("Playlist and songs", "Musikk og sanger")
                 ) { selectedWorkoutExtra = .spotify }
-
-                workoutSettingButton(
-                    tr("Goals", "Mål og tempo"),
-                    icon: "scope",
-                    detail: tr("Heart rate, pace", "Puls og fart")
-                ) {
-                    selectedBasicTargetBlockIDs = nil
-                    selectedWorkoutExtra = .heartRateAndPace
-                }
 
                 workoutSettingButton(
                     tr("Gear", "Utstyr"),
@@ -7750,11 +7737,6 @@ struct WorkoutTemplateBuilderView: View {
                             $0.kind == .run && $0.cardioActivity != .walking
                         }
                     )
-                case .heartRateAndPace:
-                    ATHLTHWorkoutTargetsQuickSheet(
-                        blocks: $blocks, advanced: studioAdvanced,
-                        includedBlockIDs: selectedBasicTargetBlockIDs
-                    )
                 case .basicExercise:
                     ATHLTHWorkoutTargetsQuickSheet(
                         blocks: $blocks, advanced: false,
@@ -8094,6 +8076,41 @@ struct WorkoutTemplateBuilderView: View {
         persistWorkoutDraft()
     }
 
+    private func formatPickerStationRow(
+        _ station: WorkoutTemplateBlock, offset: Int, groupID: UUID,
+        kind: WorkoutBlockGroupKind, stationCount: Int, vertical: Bool
+    ) -> some View {
+        HStack(spacing: vertical ? 10 : 5) {
+            Text("\(offset + 1)")
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .frame(minWidth: vertical ? 20 : 0)
+            Text(kind == .dropSet
+                 ? station.title + (station.repetitions.map { " · \($0) reps" } ?? "")
+                 : station.title)
+                .font(vertical ? .subheadline.weight(.medium) : .caption.weight(.medium))
+                .lineLimit(vertical ? 2 : 1)
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .accessibilityLabel(station.title)
+            if vertical { Spacer(minLength: 4) }
+            if kind != .dropSet || stationCount > kind.minimumStrengthExercises {
+                Button {
+                    removeFormatPickerStation(station.editorDragID, groupID: groupID, kind: kind)
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .frame(width: vertical ? 44 : 30, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr("Remove ", "Fjern ") + station.title)
+            }
+        }
+        .padding(.leading, 10)
+        .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 12))
+    }
+
     private func formatPickerFooter(
         groupID: UUID, kind: WorkoutBlockGroupKind, members: [WorkoutTemplateBlock], stations: [WorkoutTemplateBlock]
     ) -> some View {
@@ -8145,36 +8162,29 @@ struct WorkoutTemplateBuilderView: View {
                 Text(tr("Tap + to add stations", "Trykk + for å legge til øvelser"))
                     .font(.caption)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            } else if kind == .circuit {
+                // Keep the exercise library visible above the fixed footer.
+                // The first four stations fit in the bounded vertical list.
+                // Additional stations scroll within it, not across the screen.
+                ScrollView(.vertical) {
+                    LazyVStack(spacing: 6) {
+                        ForEach(Array(stations.enumerated()), id: \.element.editorDragID) { offset, station in
+                            formatPickerStationRow(station, offset: offset, groupID: groupID,
+                                                   kind: kind, stationCount: stations.count, vertical: true)
+                                .frame(height: circuitStationRowHeight)
+                        }
+                    }
+                }
+                .frame(height: CGFloat(min(stations.count, 4)) * circuitStationRowHeight +
+                    CGFloat(max(0, min(stations.count, 4) - 1)) * 6)
+                .scrollDisabled(stations.count <= 4)
+                .accessibilityIdentifier("format-picker-selected-stations")
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 7) {
                         ForEach(Array(stations.enumerated()), id: \.element.editorDragID) { offset, station in
-                            HStack(spacing: 5) {
-                                Text("\(offset + 1)")
-                                    .font(.caption2.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                Text(kind == .dropSet
-                                     ? station.title + (station.repetitions.map { " · \($0) reps" } ?? "")
-                                     : station.title)
-                                    .font(.caption.weight(.medium))
-                                    .lineLimit(1)
-                                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                                if kind != .dropSet || stations.count > kind.minimumStrengthExercises {
-                                Button {
-                                    removeFormatPickerStation(station.editorDragID, groupID: groupID, kind: kind)
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .font(.subheadline)
-                                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                        .frame(width: 30, height: 44)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(tr("Remove ", "Fjern ") + station.title)
-                                }
-                            }
-                            .padding(.leading, 10)
-                            .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 12))
+                            formatPickerStationRow(station, offset: offset, groupID: groupID,
+                                                   kind: kind, stationCount: stations.count, vertical: false)
                         }
                     }
                 }

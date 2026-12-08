@@ -7,7 +7,7 @@ struct ATHLTHWorkoutExtrasMenu: View {
     let onGear: () -> Void
     let onPlanWithFriend: () -> Void
     let onSpotify: () -> Void
-    let onHeartRateAndPace: () -> Void
+    var onHeartRateAndPace: (() -> Void)? = nil
     let onAudioCoach: () -> Void
     let onGhostRace: () -> Void
     let onNavigation: () -> Void
@@ -56,10 +56,6 @@ struct ATHLTHWorkoutExtrasMenu: View {
             }
             Button(action: onSpotify) {
                 Label("Spotify", systemImage: "music.note")
-            }
-            Button(action: onHeartRateAndPace) {
-                Label(tr("Heart rate and pace", "Puls og tempo"),
-                      systemImage: "heart.text.square")
             }
             Button(action: onAudioCoach) {
                 Label("Audio Coach", systemImage: "waveform")
