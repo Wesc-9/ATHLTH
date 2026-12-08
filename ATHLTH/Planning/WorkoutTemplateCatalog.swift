@@ -9130,7 +9130,7 @@ struct WorkoutTemplateBuilderView: View {
                         VStack(spacing: 0) {
                         Menu {
                             if supportsCompatibleReplacement(first) {
-                                Button { selectedExerciseReplacement = first } label: { Label("Bytt øvelse", systemImage: "arrow.left.arrow.right") }
+                                Button { selectedExerciseReplacement = first } label: { Label(tr("Find alternatives", "Finn alternativer"), systemImage: "arrow.left.arrow.right") }
                             }
                             if first.exerciseID != nil || first.exerciseSlug != nil {
                                 Button { overviewExerciseTargetIDs = [first.editorDragID]; selectedExerciseInfo = first } label: { Label("Om øvelsen", systemImage: "info.circle") }
@@ -9319,9 +9319,15 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func basicExpandedFormatRow(_ member: WorkoutTemplateBlock, kind: WorkoutBlockGroupKind, roundPause: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 4) {
             Button {
-                openStudioStepEditor(blockID: member.editorDragID)
+                if !member.isRestOrActiveRecovery && member.kind == .exercise &&
+                    (member.exerciseID != nil || member.exerciseSlug != nil) {
+                    overviewExerciseTargetIDs = [member.editorDragID]
+                    selectedExerciseInfo = member
+                } else {
+                    openStudioStepEditor(blockID: member.editorDragID)
+                }
             } label: {
                 HStack(spacing: 10) {
                     if member.isRestOrActiveRecovery {
@@ -9332,7 +9338,7 @@ struct WorkoutTemplateBuilderView: View {
                         blockArtwork(member, size: 40).accessibilityHidden(true)
                     }
                     Text(roundPause ? tr("Rest between rounds", "Pause mellom rundene") :
-                        ATHLTHWorkoutSelectionOverview.baseExerciseTitle(member))
+                        localizedBlockTitle(member))
                         .font(.subheadline)
                         .foregroundStyle(ATHLTHPlanDesign.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -9341,25 +9347,81 @@ struct WorkoutTemplateBuilderView: View {
                          member.repetitions.map { "\($0) reps" } ?? member.targetText ?? "")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .lineLimit(1)
                 }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if supportsCompatibleReplacement(member) {
-                HStack {
-                    Spacer()
-                    Button(tr("Exercise details", "Øvelsesdetaljer")) { selectedExerciseInfo = member }
-                    Button(tr("Find alternatives", "Finn alternativer")) { selectedExerciseReplacement = member }
-                }
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .buttonStyle(.plain)
-            }
+            basicFormatExerciseMenu(member, kind: kind)
         }
+    }
+
+    private func basicFormatExerciseMenu(_ member: WorkoutTemplateBlock, kind: WorkoutBlockGroupKind) -> some View {
+        let stations = blocks.filter {
+            $0.groupID == member.groupID && $0.kind == .exercise && !$0.isRestOrActiveRecovery
+        }
+        let index = stations.firstIndex { $0.editorDragID == member.editorDragID }
+        let canMove = ATHLTHStudioBlockReorder.canExtractStation(member)
+        return Menu {
+            Button {
+                openStudioStepEditor(blockID: member.editorDragID)
+            } label: {
+                Label(tr("Edit targets", "Rediger mål"), systemImage: "slider.horizontal.3")
+            }
+            if supportsCompatibleReplacement(member) {
+                Button {
+                    selectedExerciseReplacement = member
+                } label: {
+                    Label(tr("Find alternatives", "Finn alternativer"), systemImage: "arrow.left.arrow.right")
+                }
+            }
+            if canMove, let index {
+                if index > 0 {
+                    Button {
+                        studioActionMoveSupersetMember(member.editorDragID, stations[index - 1].editorDragID)
+                        persistWorkoutDraft()
+                    } label: { Label(tr("Move up", "Flytt opp"), systemImage: "arrow.up") }
+                }
+                if index + 1 < stations.count {
+                    Button {
+                        studioActionMoveSupersetMember(member.editorDragID, stations[index + 1].editorDragID)
+                        persistWorkoutDraft()
+                    } label: { Label(tr("Move down", "Flytt ned"), systemImage: "arrow.down") }
+                }
+                Menu {
+                    ForEach(WorkoutPhaseKind.allCases.filter { $0 != .recovery && $0 != member.resolvedPhase }) { phase in
+                        Button {
+                            let updated = ATHLTHStudioBlockReorder.extractingStation(member.editorDragID, to: phase, over: nil, in: blocks)
+                            guard updated != blocks else { return }
+                            studioVisiblePhases.insert(phase)
+                            blocks = updated
+                            expandedBlockIndex = nil
+                            persistWorkoutDraft()
+                        } label: { Label(phase.title, systemImage: phase.symbol) }
+                    }
+                } label: {
+                    Label(tr("Move to section", "Flytt til øktdel"), systemImage: "arrow.up.arrow.down")
+                }
+            }
+            if let group = member.groupID, !member.isRestOrActiveRecovery,
+               kind.isStrengthGroup && (kind != .dropSet || stations.count > kind.minimumStrengthExercises) {
+                Divider()
+                Button(role: .destructive) {
+                    removeFormatPickerStation(member.editorDragID, groupID: group, kind: kind)
+                } label: {
+                    Label(tr("Remove exercise", "Fjern øvelse"), systemImage: "trash")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("Exercise options", "Øvelsesvalg") + ": " + localizedBlockTitle(member))
     }
 
     @ViewBuilder

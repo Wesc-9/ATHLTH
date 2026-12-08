@@ -277,24 +277,35 @@ enum ATHLTHBasicFormatProjection {
     }
 }
 
+/// A collapsed format is a preview, not a second exercise list.
 struct ATHLTHBasicFormatNames: View {
     let lines: [String]
+
+    static func preview(_ lines: [String]) -> (text: String, remaining: Int) {
+        let names = lines.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let visible = names.count > 2 ? 1 : names.count
+        return (names.prefix(visible).joined(separator: " · "), max(0, names.count - visible))
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Text("\(index + 1).")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        .frame(minWidth: 16, alignment: .leading)
-                    Text(line)
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+        let summary = Self.preview(lines)
+        if !summary.text.isEmpty {
+            HStack(spacing: 6) {
+                Text(summary.text)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if summary.remaining > 0 {
+                    Text("+\(summary.remaining)")
+                        .monospacedDigit()
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
+            .font(.caption2)
+            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(lines.joined(separator: ", "))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -509,6 +509,17 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         XCTAssertEqual(remaining.first?.title, "Cool down")
     }
 
+    @MainActor
+    func testCollapsedFormatPreviewNeverListsAllLargeGroupStations() {
+        let preview = ATHLTHBasicFormatNames.preview(["A", "B", "C", "D", "E", "F"])
+        XCTAssertEqual(preview.text, "A")
+        XCTAssertEqual(preview.remaining, 5)
+        let pair = ATHLTHBasicFormatNames.preview(["Drag", "Pause"])
+        XCTAssertEqual(pair.text, "Drag · Pause")
+        XCTAssertEqual(pair.remaining, 0)
+        XCTAssertEqual(ATHLTHBasicFormatNames.preview([]).remaining, 0)
+    }
+
     func testOverviewKeepsFinalIntervalEffortInSameFormatCard() {
         let group = UUID()
         var recipe: [WorkoutTemplateBlock] = []
