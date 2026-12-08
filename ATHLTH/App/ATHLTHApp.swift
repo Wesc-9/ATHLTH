@@ -902,8 +902,8 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
                     initialBlocks: presentation.blocks,
                     draftContext: "ci-interval-sheet-reopen-fixture",
                     initialActivity: .running,
-                    initialStudioAdvanced: true,
-                    onAddStandalone: { _ in false }
+                    onAddStandalone: { _ in false },
+                    onCloseRequested: {}
                 )
             }
         } else if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-workout-studio") {
@@ -920,7 +920,6 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
                     initialBlocks: intervalFixture,
                     draftContext: "ci-interval-performance-fixture",
                     initialActivity: .running,
-                    initialStudioAdvanced: true,
                     onAddStandalone: { _ in false }
                 )
             }
