@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A single grid of images for both entry routes, so the design and
-/// per-account adaptive order cannot drift between planned and scratch.
+/// Existing workouts open the unified library directly. The activity
+/// grid is reserved for creating a new workout or competition.
 enum ATHLTHWorkoutTypePickerPurpose {
     case useExisting, createFromScratch, competition
 }
@@ -26,7 +26,6 @@ struct ATHLTHPlannedWorkoutTypePickerView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var strengthWorkouts: StrengthWorkoutStore
-    @State private var path: [ATHLTHPlannedWorkoutType] = []
     @State private var orderedTypes = ATHLTHPlannedWorkoutType.defaultOrder
     @State private var createInsteadOfImport = false
 
@@ -43,7 +42,50 @@ struct ATHLTHPlannedWorkoutTypePickerView: View {
     private let canvas = Color(red: 0.988, green: 0.984, blue: 0.973)
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
+            if purpose == .useExisting && !createInsteadOfImport {
+                existingWorkoutLibrary
+            } else {
+                activityGrid
+            }
+        }
+        .tint(ATHLTHTheme.accentDeep)
+    }
+
+    private var existingWorkoutLibrary: some View {
+        WorkoutTemplateLibraryView(
+            onSelectPlanned: { workout in
+                let type = ATHLTHPlannedWorkoutType.from(workout)
+                ATHLTHPlannedWorkoutTypeUsageStore.record(type, userID: session.profile.userID)
+                onSelect(workout, type)
+            }
+        )
+        .navigationTitle(ATHLTHLocalization.choose(
+            english: "Workouts", norwegian: "Treningsøkter"
+        ))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(ATHLTHLocalization.choose(english: "Back", norwegian: "Tilbake")) {
+                    dismiss()
+                }
+                .accessibilityIdentifier("athlth-workout-type-back")
+            }
+            // Partner-specific entry points can still create a workout
+            // without leaving the picker. Ordinary library imports do not
+            // need this extra action because their source card owns it.
+            if offersBothSources {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(ATHLTHLocalization.choose(english: "Build yourself", norwegian: "Sett sammen selv")) {
+                        createInsteadOfImport = true
+                    }
+                    .accessibilityIdentifier("athlth-shared-workout-create")
+                }
+            }
+        }
+    }
+
+    private var activityGrid: some View {
             GeometryReader { viewport in
                 // Six categories fit in three rows on a regular iPhone.
                 // Short windows and larger accessibility text can still scroll.
@@ -94,18 +136,6 @@ struct ATHLTHPlannedWorkoutTypePickerView: View {
                             .fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(.horizontal, 3)
-
-                        if offersBothSources {
-                            Picker(
-                                ATHLTHLocalization.choose(english: "Workout source", norwegian: "Innhold i økten"),
-                                selection: $createInsteadOfImport
-                            ) {
-                                Text(ATHLTHLocalization.choose(english: "Build yourself", norwegian: "Sett sammen selv")).tag(true)
-                                Text(ATHLTHLocalization.choose(english: "From library", norwegian: "Fra biblioteket")).tag(false)
-                            }
-                            .pickerStyle(.segmented)
-                            .accessibilityIdentifier("athlth-shared-workout-source")
-                        }
 
                         LazyVGrid(columns: columns, spacing: compact ? 10 : 12) {
                             ForEach(orderedTypes) { type in
@@ -158,26 +188,14 @@ struct ATHLTHPlannedWorkoutTypePickerView: View {
                     Button(ATHLTHLocalization.choose(
                         english: "Back", norwegian: "Tilbake"
                     )) {
-                        dismiss()
+                        if offersBothSources && createInsteadOfImport {
+                            createInsteadOfImport = false
+                        } else {
+                            dismiss()
+                        }
                     }
                     .accessibilityIdentifier("athlth-workout-type-back")
                 }
-            }
-            .navigationDestination(for: ATHLTHPlannedWorkoutType.self) { type in
-                WorkoutTemplateLibraryView(
-                    onSelectPlanned: { workout in
-                        // Opening a category isn't usage. Picking a concrete
-                        // session counts, and returns to the existing editor.
-                        ATHLTHPlannedWorkoutTypeUsageStore.record(
-                            type, userID: session.profile.userID
-                        )
-                        onSelect(workout, type)
-                    },
-                    initialCategory: type
-                )
-                .navigationTitle(type.title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar(.visible, for: .navigationBar)
             }
             .task(id: session.profile.userID) {
                 orderedTypes = ATHLTHPlannedWorkoutTypeUsageStore.ordered(
@@ -186,8 +204,6 @@ struct ATHLTHPlannedWorkoutTypePickerView: View {
                     strengthHistory: strengthWorkouts.workoutHistory
                 )
             }
-        }
-        .tint(ATHLTHTheme.accentDeep)
     }
 
     private func cardHeight(availableHeight: CGFloat, compact: Bool) -> CGFloat {
@@ -205,8 +221,6 @@ struct ATHLTHPlannedWorkoutTypePickerView: View {
             onCreateNew?(type)
         } else if createsNewWorkout {
             onCreateNew?(type)
-        } else if path.isEmpty {
-            path.append(type)
         }
     }
 

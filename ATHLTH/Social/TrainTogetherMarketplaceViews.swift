@@ -2935,9 +2935,10 @@ struct TrainTogetherPostCreateView:
         }) {
             ATHLTHPlannedWorkoutTypePickerView(
                 purpose: sharedPickerPurpose,
-                onCreateNew: { activity in
-                    queueSharedWorkoutEditor(activity: activity, source: nil)
-                },
+                onCreateNew: sharedPickerPurpose == .createFromScratch
+                    ? { activity in
+                        queueSharedWorkoutEditor(activity: activity, source: nil)
+                    } : nil,
                 onSelect: { workout, _ in
                     queueSharedWorkoutEditor(
                         activity: ATHLTHPlannedWorkoutType.from(workout),
@@ -3076,11 +3077,8 @@ struct TrainTogetherPostCreateView:
         activity: ATHLTHPlannedWorkoutType,
         source: PlannedSession?
     ) {
-        if let start = source?.scheduledStart, start > Date() {
-            sharedEditorDate = start
-        } else {
-            sharedEditorDate = scheduledStart
-        }
+        // Import workout content, not the source's calendar placement.
+        sharedEditorDate = scheduledStart
         queuedSharedWorkoutEditor = SharedEditorSelection(activity: activity, source: source)
         showingPlannedWorkoutPicker = false
     }

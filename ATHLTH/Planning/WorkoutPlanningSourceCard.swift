@@ -99,12 +99,12 @@ struct WorkoutPlanningSourceCard: View {
 
                 sourceTile(
                     title: ATHLTHLocalization.choose(
-                        english: "Use a planned workout",
-                        norwegian: "Bruk planlagt økt"
+                        english: "Choose workout",
+                        norwegian: "Velg treningsøkt"
                     ),
                     subtitle: ATHLTHLocalization.choose(
-                        english: "Choose and adjust a workout you've already planned.",
-                        norwegian: "Hent og tilpass en økt du allerede har planlagt."
+                        english: "Choose and adapt a workout from the library.",
+                        norwegian: "Velg og tilpass en økt fra biblioteket."
                     ),
                     icon: "calendar",
                     imageName: "GoalStrength",

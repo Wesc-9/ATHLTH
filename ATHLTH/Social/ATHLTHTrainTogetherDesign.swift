@@ -95,11 +95,11 @@ struct ATHLTHTrainTogetherWorkoutSourceCard: View {
 
             sourceChoice(
                 title: ATHLTHLocalization.choose(
-                    english: "Use a planned workout", norwegian: "Bruk en planlagt økt"
+                    english: "Choose workout", norwegian: "Velg treningsøkt"
                 ),
                 subtitle: ATHLTHLocalization.choose(
-                    english: "Choose an existing complete session.",
-                    norwegian: "Velg en eksisterende komplett treningsøkt."
+                    english: "Choose and adapt a workout from the library.",
+                    norwegian: "Velg og tilpass en økt fra biblioteket."
                 ),
                 icon: "calendar.badge.checkmark",
                 action: onUsePlanned
