@@ -132,6 +132,52 @@ enum ATHLTHIntelligenceEngine {
         return false
     }
 
+    /// Interpret only athlete-authored text on the device. No location,
+    /// training history or remote provider is used. The route layer validates
+    /// the response and computes real routes separately.
+    static func localRoutePreferences(_ input: String) async throws -> String? {
+        guard isLocalAvailable else { return nil }
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            let session = LanguageModelSession(instructions: """
+                Interpret a Norwegian Bokmål or English walking, running or hiking route request.
+                Return only one JSON object, no markdown. Include ONLY keys explicitly requested
+                or clearly implied by the athlete; omit all others. Never invent a distance,
+                duration, pace, place, geometry, or default. Keep both endpoints of a range.
+                Allowed keys and values:
+                activity: walking, running, hike
+                hikePreference: any, forest, nature, mountain, water, cabin
+                distanceFrom, distanceTo: kilometers; exact target uses distanceFrom alone.
+                Maximum-only uses distanceTo alone. Range 3–5 km uses both 3 and 5.
+                durationMinutes: minutes; paceMinutesPerKilometer: decimal minutes/km
+                useDistance, useDuration: booleans, only if explicitly requested
+                surface: mixed, asphalt, gravel, path, mountain
+                setting: any, streets, central, quietNature
+                surroundings: array of forest, coast, mountain, water, park, city
+                elevation: flat, any, hilly
+                avoidBusyRoads: boolean
+                routeShape: automatic, oneWay, outAndBack, loop
+                startScope: current, nearby, city, map, custom
+                startRadiusKilometers: maximum distance to start, not route length
+                startQuery: named starting place only when explicitly given (requires map search)
+                preferNewRoutes: boolean
+                Interpret negations and preserve all explicitly requested constraints.
+                Never provide coordinates or claim that a route exists.
+                """)
+            do {
+                let response = try await session.respond(to: String(input.prefix(1200)))
+                try Task.checkCancellation()
+                return response.content
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                return nil
+            }
+        }
+        #endif
+        return nil
+    }
+
     /// Synthetic data only; no HealthKit, identity, workout, prompt history
     /// or network fallback. No session is allocated until an explicit tap.
     static func runLocalDiagnostic(enabled: Bool, isAdministrator: Bool,
