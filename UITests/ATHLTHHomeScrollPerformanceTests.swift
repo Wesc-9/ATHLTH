@@ -30,6 +30,7 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-workout-studio"]
         app.launch()
+        try enterWorkoutBuilder(app)
         let scroll = app.scrollViews["athlth-workout-studio-scroll"]
         XCTAssertTrue(scroll.waitForExistence(timeout: 60))
         let header = app.buttons["athlth-interval-full-sequence"].firstMatch
@@ -80,6 +81,7 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
             open.tap()
             let cancel = app.buttons["athlth-workout-studio-cancel"].firstMatch
             XCTAssertTrue(cancel.waitForExistence(timeout: 30), "Workout sheet failed on iteration \(iteration)")
+            try enterWorkoutBuilder(app)
             let interval = app.buttons["athlth-interval-full-sequence"].firstMatch
             let scroll = app.scrollViews["athlth-workout-studio-scroll"].firstMatch
             if scroll.exists {
@@ -92,6 +94,11 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
                 // The wide iPad workbench has separate scroll panels.
                 XCTAssertTrue(app.descendants(matching: .any)["athlth-ipad-workout-workbench"].firstMatch.waitForExistence(timeout: 15))
             }
+            let finishBuilder = app.buttons["athlth-workout-builder-done"].firstMatch
+            XCTAssertTrue(finishBuilder.waitForExistence(timeout: 15))
+            XCTAssertTrue(finishBuilder.isHittable)
+            finishBuilder.tap()
+            XCTAssertTrue(cancel.waitForExistence(timeout: 15))
             XCTAssertTrue(cancel.isHittable, "Cannot cancel workout on iteration \(iteration)")
             cancel.tap()
 
@@ -117,6 +124,19 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
                            "Workout launcher did not recover on iteration \(iteration)")
             XCTAssertEqual(app.state, .runningForeground)
         }
+    }
+
+    // The production setup now starts in the overview. Exercise the same
+    // explicit transition the athlete uses, rather than relying on a retired
+    // initial Simple/Advanced preference in the fixture.
+    @MainActor
+    private func enterWorkoutBuilder(_ app: XCUIApplication) throws {
+        let openBuilder = app.buttons["athlth-workout-builder-open"].firstMatch
+        XCTAssertTrue(openBuilder.waitForExistence(timeout: 30), "Missing workout overview builder action")
+        XCTAssertTrue(openBuilder.isHittable)
+        openBuilder.tap()
+        let finishBuilder = app.buttons["athlth-workout-builder-done"].firstMatch
+        XCTAssertTrue(finishBuilder.waitForExistence(timeout: 15), "Builder failed to open")
     }
 
     // Exact build 153 symbolication identified ChallengeCreationView.
