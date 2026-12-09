@@ -10,6 +10,7 @@ struct CommunityEventWeatherSnapshot:
     let precipitationProbabilityPercent: Int?
     let windSpeedKilometersPerHour: Double?
     let symbolName: String
+    var isDaylight: Bool? = nil
 }
 
 @MainActor
@@ -38,6 +39,7 @@ final class CommunityEventWeatherStore:
             let weatherCode: [Int]
             let precipitationProbability: [Int]?
             let windSpeed: [Double]?
+            let isDay: [Int]?
 
             enum CodingKeys:
                 String,
@@ -54,6 +56,7 @@ final class CommunityEventWeatherStore:
                     "precipitation_probability"
                 case windSpeed =
                     "wind_speed_10m"
+                case isDay = "is_day"
             }
         }
 
@@ -63,7 +66,8 @@ final class CommunityEventWeatherStore:
     func load(
         latitude: Double,
         longitude: Double,
-        startsAt: Date
+        startsAt: Date,
+        includeDaylight: Bool = false
     ) async {
         isLoading = true
         forecastUnavailable = false
@@ -100,14 +104,14 @@ final class CommunityEventWeatherStore:
             URLQueryItem(
                 name: "hourly",
                 value:
-                    [
+                    ([
                         "temperature_2m",
                         "apparent_temperature",
                         "weather_code",
                         "precipitation_probability",
                         "wind_speed_10m"
-                    ]
-                    .joined(
+                    ] + (includeDaylight ? ["is_day"] : [])
+                    ).joined(
                         separator: ","
                     )
             ),
@@ -246,7 +250,10 @@ final class CommunityEventWeatherStore:
                                 decoded
                                     .hourly
                                     .weatherCode[index]
-                        )
+                        ),
+                    isDaylight: value(decoded.hourly.isDay, at: index).flatMap { flag in
+                        flag == 1 ? true : flag == 0 ? false : nil
+                    }
                 )
         } catch {
             snapshot = nil

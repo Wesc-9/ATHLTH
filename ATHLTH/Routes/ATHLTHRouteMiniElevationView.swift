@@ -175,6 +175,31 @@ enum ATHLTHRouteTerrainElevation {
         }
     }
 
+    /// Two concurrent candidates at most, matching the service connection
+    /// budget. Cancellation is forwarded to every pending lookup.
+    static func loadBatch(_ routes: [TrainingRoute]) async -> [UUID: [Double]] {
+        var output: [UUID: [Double]] = [:]
+        for start in stride(from: 0, to: routes.count, by: 2) {
+            guard !Task.isCancelled else { return [:] }
+            let batch = Array(routes[start..<min(start + 2, routes.count)])
+            let tasks = batch.map { route in
+                Task { @MainActor in await load(route) }
+            }
+            let values = await withTaskCancellationHandler {
+                var result: [UUID: [Double]] = [:]
+                for (route, task) in zip(batch, tasks) {
+                    if let heights = await task.value { result[route.id] = heights }
+                }
+                return result
+            } onCancel: {
+                for task in tasks { task.cancel() }
+            }
+            guard !Task.isCancelled else { return [:] }
+            output.merge(values) { _, new in new }
+        }
+        return output
+    }
+
     static func load(_ route: TrainingRoute) async -> [Double]? {
         if let values = cached(route) { return values }
         let key = Key(owner: route.ownerID, id: route.id)

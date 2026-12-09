@@ -283,7 +283,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
             .task(id: weatherRouteID) {
                 guard let id = weatherRouteID, let item = selected, item.id == id else { return }
                 let weather = CommunityEventWeatherStore()
-                await weather.load(latitude: item.start.latitude, longitude: item.start.longitude, startsAt: Date())
+                await weather.load(latitude: item.start.latitude, longitude: item.start.longitude,
+                                   startsAt: Date(), includeDaylight: true)
                 guard !Task.isCancelled, weatherRouteID == id, selectedID == id else { return }
                 routeWeatherSnapshot = weather.forecastUnavailable ? nil : weather.snapshot
                 routeWeatherLoading = false
@@ -960,6 +961,10 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     if let wind = weather.windSpeedKilometersPerHour { Text(String(format: "Vind: %.0f km/t", wind)).font(.caption) }
                     if let rain = weather.precipitationProbabilityPercent { Text("Sannsynlighet for nedbør: \(rain) %").font(.caption) }
                     Text(weather.forecastAt.formatted(date: .abbreviated, time: .shortened)).font(.caption2)
+                    if weather.isDaylight == false {
+                        Label("Mørkt ved prognosetidspunktet. Vurder lys og refleks.", systemImage: "moon.stars")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     if weather.temperatureCelsius <= 2 && (weather.precipitationProbabilityPercent ?? 0) >= 30 {
                         Label("Mulig glatte forhold ved nedbør og lave temperaturer.", systemImage: "exclamationmark.triangle")
                             .font(.caption).foregroundStyle(.secondary)
@@ -1436,6 +1441,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 var summaries: [UUID: ATHLTHRouteMiniElevationPolicy.Summary] = [:]
                 var labels: [UUID: String] = [:]
                 var penalties: [UUID: Double] = [:]
+                var surfaceCategories: [UUID: Set<String>] = [:]
+                var terrainRoutes: [TrainingRoute] = []
                 for item in results {
                     try Task.checkCancellation()
                     let route = TrainingRoute(id: item.id, ownerID: account, title: "Coach preview",
@@ -1444,15 +1451,22 @@ struct ATHLTHCoachRouteGeneratorView: View {
                         }, distanceKilometers: item.distanceMeters / 1000, elevationGainMeters: nil,
                         importedFilename: nil, createdAt: Date())
                     let raw = item.sourceTrail?.source == "kartverket_turrutebasen" ? item.sourceTrail?.surfaceSummary : ATHLTHRouteDetailsPolicy.kartverketSurfaceRaw(for: route, candidates: availableTrails)
-                    let categories = Set(ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(raw).keys)
+                    surfaceCategories[item.id] = Set(ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(raw).keys)
                     labels[item.id] = ATHLTHRouteDetailsPolicy.kartverketSurfaceLabel(raw)
-                    if checkTerrain, let heights = await ATHLTHRouteTerrainElevation.load(route),
-                       let summary = ATHLTHRouteMiniElevationPolicy.terrainSummary(heights) {
-                        summaries[item.id] = summary
+                    if checkTerrain { terrainRoutes.append(route) }
+                }
+                if checkTerrain {
+                    let heights = await ATHLTHRouteTerrainElevation.loadBatch(terrainRoutes)
+                    try Task.checkCancellation()
+                    for (id, values) in heights {
+                        summaries[id] = ATHLTHRouteMiniElevationPolicy.terrainSummary(values)
                     }
+                }
+                for item in results {
                     penalties[item.id] = ATHLTHCoachRouteGenerator.preferencePenalty(
-                        brief: selectedBrief, ascentMeters: summaries[item.id]?.ascentMeters,
-                        distanceMeters: item.distanceMeters, surfaceCategories: categories)
+                        brief: selectedBrief,
+                        ascentMeters: summaries[item.id]?.ascentMeters ?? item.sourceTrail?.elevationGainMeters,
+                        distanceMeters: item.distanceMeters, surfaceCategories: surfaceCategories[item.id] ?? [])
                 }
                 // Measured/known preferences precede distance tie-breaking.
                 func rank(_ item: ATHLTHCoachRouteSuggestion) -> Double {

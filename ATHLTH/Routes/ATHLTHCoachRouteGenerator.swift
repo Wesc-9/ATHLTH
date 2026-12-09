@@ -482,6 +482,7 @@ enum ATHLTHCoachRouteGenerator {
                                     distanceFromUserMeters: userDistance,
                                     score: distanceError + timeError * 0.15 +
                                         (shape == .oneWay ? 0 : 0.1) +
+                                        (shape == .loop ? ATHLTHCoachRouteDiversity.loopRetraceRatio(traced.coordinates) * 0.30 : 0) +
                                         Double(index) * 0.0001,
                                     variation: index + 1,
                                     shape: shape
@@ -852,6 +853,26 @@ enum ATHLTHCoachRouteDiversity {
         let ratio = (target - cumulative[index - 1]) / (cumulative[index] - cumulative[index - 1])
         let a = points[index - 1], b = points[index]
         return MKMapPoint(x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio).coordinate
+    }
+
+    /// Penalize a loop that repeatedly traverses the same segment in
+    /// opposite directions. Nearby junctions alone are not enough.
+    static func loopRetraceRatio(_ coordinates: [CLLocationCoordinate2D]) -> Double {
+        let points = samples(coordinates)
+        guard points.count >= 8 else { return 0 }
+        var repeated = 0
+        let segmentCount = points.count - 1
+        for i in 0..<segmentCount {
+            let a = points[i], b = points[i + 1]
+            guard i >= 4, a.distance(to: b) >= 15 else { continue }
+            let isReverse = (0..<(i - 2)).contains { j in
+                a.distance(to: points[j + 1]) <= 20 &&
+                b.distance(to: points[j]) <= 20 &&
+                points[j].distance(to: points[j + 1]) >= 15
+            }
+            if isReverse { repeated += 1 }
+        }
+        return Double(repeated) / Double(segmentCount)
     }
 
     static func isNearDuplicate(_ a: [CLLocationCoordinate2D], _ b: [CLLocationCoordinate2D]) -> Bool {

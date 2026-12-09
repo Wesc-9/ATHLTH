@@ -204,4 +204,15 @@ final class ATHLTHCoachRouteDistancePolicyTests: XCTestCase {
         XCTAssertNil(ATHLTHCoachRouteDiversity.coordinate(at: 0.5, in: [a,a]))
     }
 
+
+    @MainActor
+    func testLoopRetracePenaltyDistinguishesOutAndBackFromOpenLoop() {
+        let a = CLLocationCoordinate2D(latitude: 63.44, longitude: 10.41)
+        let b = CLLocationCoordinate2D(latitude: 63.45, longitude: 10.41)
+        let c = CLLocationCoordinate2D(latitude: 63.45, longitude: 10.42)
+        let d = CLLocationCoordinate2D(latitude: 63.44, longitude: 10.42)
+        XCTAssertGreaterThan(ATHLTHCoachRouteDiversity.loopRetraceRatio([a,b,a]), 0.20)
+        XCTAssertLessThan(ATHLTHCoachRouteDiversity.loopRetraceRatio([a,b,c,d,a]), 0.05)
+    }
+
 }
