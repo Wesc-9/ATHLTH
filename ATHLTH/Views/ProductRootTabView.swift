@@ -5096,6 +5096,7 @@ struct ATHLTHTrainView: View {
                 english: "Library", norwegian: "Bibliotek"
             ))
             .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(ATHLTHDeviceRole.isIPad)
         }
         .navigationDestination(item: $personalLibrarySection) { section in
             ATHLTHPersonalLibraryDestinationView(
@@ -7837,7 +7838,8 @@ struct ATHLTHTrainView: View {
                 pendingPlannedEnduranceWorkout = nil
                 pendingRunningTemplate = workout
             },
-            onOpenPlan: openPlanFromTrainingLibrary
+            onOpenPlan: openPlanFromTrainingLibrary,
+            onClose: ATHLTHDeviceRole.isIPad ? { showingLibrary = false } : nil
         )
     }
 

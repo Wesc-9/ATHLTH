@@ -130,6 +130,9 @@ struct TrainingLibraryHomeView: View {
 
     let onStartRunning: (RunningWorkoutTemplate) -> Void
     var onOpenPlan: ((UUID) -> Void)? = nil
+    // The iPad library destination uses one trailing close action.
+    // Other hosts retain the existing favorites shortcut.
+    var onClose: (() -> Void)? = nil
     @State private var showingRecoveryRestPlanner = false
 
     private let ink = ATHLTHPlanDesign.ink
@@ -165,15 +168,26 @@ struct TrainingLibraryHomeView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    LibraryFavoritesView(onStartRunning: onStartRunning)
-                } label: {
-                    Image(systemName: "star")
-                        .foregroundStyle(gold)
-                        .frame(minWidth: 44, minHeight: 44)
+                if let onClose {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(ink)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel(tr("Close library", "Lukk bibliotek"))
+                    .accessibilityIdentifier("athlth-library-hub-close")
+                } else {
+                    NavigationLink {
+                        LibraryFavoritesView(onStartRunning: onStartRunning)
+                    } label: {
+                        Image(systemName: "star")
+                            .foregroundStyle(gold)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel(tr("Favorites", "Favoritter"))
+                    .accessibilityIdentifier("athlth-library-hub-favorites")
                 }
-                .accessibilityLabel(tr("Favorites", "Favoritter"))
-                .accessibilityIdentifier("athlth-library-hub-favorites")
             }
         }
         .sheet(isPresented: $showingRecoveryRestPlanner) {
