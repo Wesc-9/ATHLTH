@@ -33,6 +33,23 @@ final class ATHLTHWorkoutSelectionOverviewTests: XCTestCase {
         )
     }
 
+    func testWallPushUpsUseReviewedNorwegianTitleInSavedWorkoutOverview() {
+        let previous = UserDefaults.standard.string(forKey: "settings.language")
+        UserDefaults.standard.set("nb", forKey: "settings.language")
+        defer {
+            if let previous {
+                UserDefaults.standard.set(previous, forKey: "settings.language")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "settings.language")
+            }
+        }
+        let legacy = strength("Wall armhevings · 1/3", slug: "wall-push-ups")
+        XCTAssertEqual(ATHLTHWorkoutSelectionOverview.baseExerciseTitle(legacy), "Armheving mot vegg")
+        let titleOnly = strength("Wall armhevings", slug: "")
+        XCTAssertEqual(ATHLTHWorkoutSelectionOverview.baseExerciseTitle(titleOnly), "Armheving mot vegg")
+        XCTAssertEqual(legacy.title, "Wall armhevings · 1/3")
+    }
+
     func testThreeSetsHaveTwoBetweenSetPausesAndOneExercise() {
         let workout = [strength()]
         let metrics = ATHLTHWorkoutSelectionOverview.metrics(for: workout)

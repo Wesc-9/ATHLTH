@@ -510,13 +510,16 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
     }
 
     @MainActor
-    func testCollapsedFormatPreviewNeverListsAllLargeGroupStations() {
-        let preview = ATHLTHBasicFormatNames.preview(["A", "B", "C", "D", "E", "F"])
-        XCTAssertEqual(preview.text, "A")
-        XCTAssertEqual(preview.remaining, 5)
+    func testCollapsedFormatPreviewOffersCompletePrefixesWithAccurateHiddenCounts() {
+        let candidates = ATHLTHBasicFormatNames.previewCandidates(["A", "B", "", "C", "D", "E", "F"])
+        XCTAssertEqual(candidates.map(\.remaining), [0, 1, 2, 3, 4, 5])
+        XCTAssertEqual(candidates[0].text, "A · B · C · D · E · F")
+        XCTAssertEqual(candidates[3].text, "A · B · C")
+        XCTAssertEqual(candidates[5].text, "A")
         let pair = ATHLTHBasicFormatNames.preview(["Drag", "Pause"])
         XCTAssertEqual(pair.text, "Drag · Pause")
         XCTAssertEqual(pair.remaining, 0)
+        XCTAssertTrue(ATHLTHBasicFormatNames.previewCandidates([]).isEmpty)
         XCTAssertEqual(ATHLTHBasicFormatNames.preview([]).remaining, 0)
     }
 

@@ -281,10 +281,23 @@ enum ATHLTHWorkoutSelectionOverview {
     static func baseExerciseTitle(_ block: WorkoutTemplateBlock) -> String {
         guard block.kind == .exercise else { return block.title }
         let pieces = block.title.components(separatedBy: " · ")
-        guard pieces.count > 1,
-              let suffix = pieces.last,
-              numberedSet(suffix) != nil else { return block.title }
-        return pieces.dropLast().joined(separator: " · ")
+        let title: String
+        if pieces.count > 1, let suffix = pieces.last, numberedSet(suffix) != nil {
+            title = pieces.dropLast().joined(separator: " · ")
+        } else {
+            title = block.title
+        }
+        // Older recipes can retain a partially translated display title.
+        // Correct the reviewed public exercise without changing its identity
+        // or rewriting saved workouts.
+        if ATHLTHLocalization.isNorwegian {
+            let normalized = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if block.exerciseSlug == "wall-push-ups" ||
+                ["wall armhevings", "wall armheving", "wall push-ups", "wall push up", "wall push ups", "wall push-up"].contains(normalized) {
+                return NorwegianExerciseText.name(for: "wall-push-ups") ?? "Armheving mot vegg"
+            }
+        }
+        return title
     }
 
     private static func numberedSet(_ suffix: String) -> (index: Int, total: Int)? {

@@ -281,30 +281,51 @@ enum ATHLTHBasicFormatProjection {
 struct ATHLTHBasicFormatNames: View {
     let lines: [String]
 
-    static func preview(_ lines: [String]) -> (text: String, remaining: Int) {
+    /// Longest complete prefix first. Keep the hidden count accurate for
+    /// each candidate, including the space occupied by the count itself.
+    static func previewCandidates(_ lines: [String]) -> [(text: String, remaining: Int)] {
         let names = lines.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        let visible = names.count > 2 ? 1 : names.count
-        return (names.prefix(visible).joined(separator: " · "), max(0, names.count - visible))
+        return (0..<names.count).reversed().map { index in
+            let visible = index + 1
+            return (names.prefix(visible).joined(separator: " · "), names.count - visible)
+        }
+    }
+
+    static func preview(_ lines: [String]) -> (text: String, remaining: Int) {
+        previewCandidates(lines).first ?? ("", 0)
     }
 
     var body: some View {
-        let summary = Self.preview(lines)
-        if !summary.text.isEmpty {
-            HStack(spacing: 6) {
-                Text(summary.text)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if summary.remaining > 0 {
-                    Text("+\(summary.remaining)")
-                        .monospacedDigit()
-                        .fixedSize(horizontal: true, vertical: false)
+        let candidates = Self.previewCandidates(lines)
+        if let fallback = candidates.last {
+            ViewThatFits(in: .horizontal) {
+                ForEach(0..<max(0, candidates.count - 1), id: \.self) { index in
+                    summaryRow(candidates[index], allowsTruncation: false)
                 }
+                // The first name alone may still exceed a very narrow
+                // screen or accessibility text size. Only then truncate.
+                summaryRow(fallback, allowsTruncation: true)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .font(.caption2)
             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(lines.joined(separator: ", "))
+        }
+    }
+
+    private func summaryRow(_ summary: (text: String, remaining: Int), allowsTruncation: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text(summary.text)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: !allowsTruncation, vertical: false)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if summary.remaining > 0 {
+                Text("+\(summary.remaining)")
+                    .monospacedDigit()
+                    .fixedSize(horizontal: true, vertical: false)
+            }
         }
     }
 }
