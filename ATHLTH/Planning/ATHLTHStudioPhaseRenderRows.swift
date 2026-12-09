@@ -31,6 +31,8 @@ enum ATHLTHStudioPhaseRenderRows {
         let phase: WorkoutPhaseKind
         let expanded: Bool
         let walking: Bool
+        let norwegian: Bool
+        let localeIdentifier: String
 
         init(blocks: [WorkoutTemplateBlock], visiblePhases: Set<WorkoutPhaseKind>,
              phase: WorkoutPhaseKind, expanded: Bool, walking: Bool) {
@@ -40,6 +42,8 @@ enum ATHLTHStudioPhaseRenderRows {
             self.phase = phase
             self.expanded = expanded
             self.walking = walking
+            self.norwegian = ATHLTHLocalization.isNorwegian
+            self.localeIdentifier = Locale.current.identifier
         }
     }
 
@@ -54,6 +58,7 @@ enum ATHLTHStudioPhaseRenderRows {
         let members: [UUID: [Member]]
         private let intervalSummaries: [UUID: ATHLTHIntervalRecipeEditing.Summary]
         private let compactIntervals: [UUID: CompactInterval]
+        private let strengthExplanations: [UUID: String]
 
         init(_ blocks: [WorkoutTemplateBlock]) {
             var groups: [UUID: [Member]] = [:]
@@ -65,7 +70,12 @@ enum ATHLTHStudioPhaseRenderRows {
             members = groups
             var summaries: [UUID: ATHLTHIntervalRecipeEditing.Summary] = [:]
             var compact: [UUID: CompactInterval] = [:]
+            var explanations: [UUID: String] = [:]
             for (id, group) in groups {
+                if let kind = group.first?.element.groupKind, kind.isStrengthGroup {
+                    explanations[id] = GroupExplanation.strength(
+                        kind: kind, members: group.map(\.element).filter { $0.groupKind == kind })
+                }
                 guard let first = group.first, let last = group.last,
                       first.element.groupKind == .intervals,
                       group.count == last.offset - first.offset + 1 else { continue }
@@ -77,6 +87,11 @@ enum ATHLTHStudioPhaseRenderRows {
             }
             intervalSummaries = summaries
             compactIntervals = compact
+            strengthExplanations = explanations
+        }
+
+        func strengthExplanation(_ id: UUID) -> String {
+            strengthExplanations[id] ?? ""
         }
 
         func intervalSummary(_ id: UUID) -> ATHLTHIntervalRecipeEditing.Summary? {

@@ -370,14 +370,11 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     }
 
     @State private var phasePendingDeletion: WorkoutPhaseKind?
-    @State private var collapsedPhases: Set<WorkoutPhaseKind> = []
     @State private var phaseProjectionMemo = ATHLTHBoundedProjectionMemo<
         ATHLTHStudioPhaseRenderRows.ProjectionKey, ATHLTHStudioPhaseRenderRows.Projection
     >(capacity: 4)
     @State private var intervalDetails: IntervalSelection?
     @State private var intervalStepAfterDismiss: UUID?
-    @State private var collapsedSupersetGroups: Set<UUID> = []
-    @State private var collapsedIntervalGroups: Set<UUID> = []
     @State private var intervalToAdjust: IntervalSelection?
     @State private var strengthFormatToAdjust: IntervalSelection?
     @State private var intervalPendingDeletion: UUID?
@@ -499,7 +496,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
 
             if ATHLTHDeviceRole.isIPad, showsEmbeddedDragLibrary, let onDropLibraryExercise {
                 ATHLTHStudioDragExerciseLibrary { id in
-                    if onDropLibraryExercise(id, selectedPhase, nil) { collapsedPhases.remove(selectedPhase) }
+                    _ = onDropLibraryExercise(id, selectedPhase, nil)
                 }
             }
 
@@ -1037,7 +1034,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 Button {
                     visiblePhases.insert(phase)
                     selectedPhase = phase
-                    collapsedPhases.remove(phase)
                 } label: {
                     Label(phase.title, systemImage: phase.symbol)
                 }
@@ -1068,7 +1064,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             accepted = onNativeMove?(id, phase, target) ?? false
         }
         if accepted {
-            collapsedPhases.remove(phase)
             selectedPhase = phase
         }
         return accepted
@@ -1143,7 +1138,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     }
 
     private func phaseCard(_ phase: WorkoutPhaseKind) -> some View {
-        let expanded = advanced && !collapsedPhases.contains(phase)
+        let expanded = advanced
         let key = ATHLTHStudioPhaseRenderRows.ProjectionKey(
             blocks: blocks, visiblePhases: visiblePhases, phase: phase,
             expanded: expanded, walking: activity == .walking
@@ -1166,32 +1161,19 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     .frame(width: 39, height: 39)
                     .background(groupGoldIcon, in: RoundedRectangle(cornerRadius: 11))
 
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        if expanded { collapsedPhases.insert(phase) }
-                        else { collapsedPhases.remove(phase) }
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(phase.title)
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(ink)
-                        Text("\(rows.count) " +
-                            ATHLTHLocalization.choose(
-                                english: "steps", norwegian: "deløkter"
-                            ) + (durationSeconds.map {
-                                " · ~" + ATHLTHWorkoutDurationEstimator.conciseDuration($0)
-                            } ?? ""))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(phase.title)
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(ink)
-                        .font(.caption.weight(.semibold))
+                    Text("\(rows.count) " +
+                        ATHLTHLocalization.choose(english: "steps", norwegian: "deløkter") +
+                        (durationSeconds.map { " · ~" + ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ?? ""))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
-                .frame(minHeight: 44)
+                .frame(minHeight: 44, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
 
                 Menu {
                     Button(role: .destructive) {
@@ -1233,7 +1215,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                             case .strengthGroup(let groupID):
                                 strengthGroupCard(groupID, rows: rows, phase: phase,
                                                   position: item.position + 1,
-                                                  indexedMembers: projection.groups.members[groupID] ?? [])
+                                                  indexedMembers: projection.groups.members[groupID] ?? [],
+                                                  explanation: projection.groups.strengthExplanation(groupID))
                             case .intervalGroup(let groupID):
                                 intervalGroupCard(groupID, rows: rows, phase: phase,
                                                   position: item.position + 1, groups: projection.groups)
@@ -1323,14 +1306,14 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     /// premium group editor and the same ordered workout execution engine.
     private func strengthGroupCard(
         _ id: UUID, rows: [WorkoutTemplateBlock], phase: WorkoutPhaseKind, position: Int,
-        indexedMembers: [ATHLTHStudioPhaseRenderRows.GroupIndex.Member]
+        indexedMembers: [ATHLTHStudioPhaseRenderRows.GroupIndex.Member], explanation: String
     ) -> some View {
         let kind = indexedMembers.first?.element.groupKind ?? .superset
-        let members = indexedMembers.map(\.element).filter { $0.groupKind == kind }
+        let matchingMembers = indexedMembers.filter { $0.element.groupKind == kind }
+        let members = matchingMembers.map(\.element)
         let exercises = members.filter { $0.kind == .exercise }
         let rounds = min(max(members.first?.groupRounds ?? 1, 1), 20)
         let clock = members.first?.groupClockSeconds
-        let collapsed = collapsedSupersetGroups.contains(id)
 
         return VStack(alignment: .leading, spacing: 3) {
             formatHeader(first: members.first, position: position, phase: phase) {
@@ -1358,23 +1341,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 .buttonStyle(.plain)
                 .frame(minHeight: 44)
                 .accessibilityHint(ATHLTHLocalization.choose(english: "Edit format settings", norwegian: "Rediger formatinnstillinger"))
-
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        if collapsed { collapsedSupersetGroups.remove(id) }
-                        else { collapsedSupersetGroups.insert(id) }
-                    }
-                } label: {
-                    Image(systemName: collapsed ? "chevron.down" : "chevron.up")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ink)
-                        .frame(width: 30, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(ATHLTHLocalization.choose(
-                    english: collapsed ? "Show exercises" : "Hide exercises",
-                    norwegian: collapsed ? "Vis øvelser" : "Skjul øvelser"
-                ))
 
                 Menu {
                     if kind != .amrap && kind != .dropSet {
@@ -1441,7 +1407,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     Divider()
                     Button {
                         onUngroupSuperset(id)
-                        collapsedSupersetGroups.remove(id)
                     } label: {
                         Label(ATHLTHLocalization.choose(
                             english: "Ungroup", norwegian: "Løs opp gruppe"
@@ -1449,7 +1414,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     }
                     Button(role: .destructive) {
                         onDeleteSuperset(id)
-                        collapsedSupersetGroups.remove(id)
                     } label: {
                         Label(ATHLTHLocalization.choose(
                             english: "Delete \(kind.title)", norwegian: "Slett \(kind.title.lowercased())"
@@ -1462,8 +1426,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 }
             }
 
-            if !collapsed {
-                 if exercises.count < kind.minimumStrengthExercises {
+            if exercises.count < kind.minimumStrengthExercises {
                     Label(ATHLTHLocalization.choose(
                         english: kind == .circuit
                             ? "Add at least three exercises to complete the circuit."
@@ -1477,20 +1440,28 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 }
 
                 LazyVStack(spacing: 3) {
-                    ForEach(Array(members.enumerated()), id: \.element.editorDragID) { index, member in
-                        let position = rows.firstIndex(where: {
-                            $0.editorDragID == member.editorDragID
-                        }).map { $0 + 1 } ?? (index + 1)
+                    ForEach(Array(matchingMembers.enumerated()), id: \.element.element.editorDragID) { index, indexed in
+                        let member = indexed.element
                         let isRoundPause = kind.canInsertRoundPause &&
-                            member.editorDragID == members.last?.editorDragID &&
-                            member.isRestOrActiveRecovery
+                            index == matchingMembers.count - 1 && member.isRestOrActiveRecovery
                         stepRow(
-                            member, position: position, phase: phase,
+                            member, position: indexed.offset + 1, phase: phase,
                             phaseRows: rows,
                             titleOverride: isRoundPause
                                 ? ATHLTHLocalization.choose(english: "Rest between rounds", norwegian: "Pause mellom rundene")
-                                : nil
+                                : nil,
+                            groupMembers: members, groupMemberIndex: index
                         )
+                    }
+                }
+                .padding(.leading, 15)
+                .overlay(alignment: .leading) {
+                    if !members.isEmpty {
+                        ATHLTHStudioFormatFlow()
+                            .stroke(bronze.opacity(0.65), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+                            .frame(width: 12)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
                 }
 
@@ -1546,27 +1517,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     .buttonStyle(.plain)
                 }
 
-            } else if exercises.count < kind.minimumStrengthExercises &&
-                      kind.allowsAdditionalStations {
-                Button {
-                    collapsedSupersetGroups.remove(id)
-                    onAddExerciseToSuperset(phase, id)
-                } label: {
-                    Label(ATHLTHLocalization.choose(
-                        english: "Add next exercise", norwegian: "Legg til neste øvelse"
-                    ), systemImage: "plus.circle")
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(bronze)
-            }
-            if !collapsed {
-                groupExplanationLine(
-                    title: kind.title,
-                    detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(
-                        kind: kind, members: members
-                    )
-                )
-            }
+            groupExplanationLine(
+                title: kind.title,
+                detail: explanation
+            )
         }
         .overlay {
             if inlineSelectedID == id {
@@ -1708,7 +1662,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         let members = groups.members[id] ?? []
         let summary = groups.intervalSummary(id)
         let compact = groups.compactInterval(id)
-        let collapsed = collapsedIntervalGroups.contains(id)
 
         return VStack(alignment: .leading, spacing: 3) {
             formatHeader(first: members.first?.element, position: position, phase: phase) {
@@ -1749,22 +1702,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 .accessibilityHint(ATHLTHLocalization.choose(
                     english: "Adjust interval", norwegian: "Juster intervall"
                 ))
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        if collapsed { collapsedIntervalGroups.remove(id) }
-                        else { collapsedIntervalGroups.insert(id) }
-                    }
-                } label: {
-                    Image(systemName: collapsed ? "chevron.down" : "chevron.up")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ink)
-                        .frame(width: 30, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(ATHLTHLocalization.choose(
-                    english: collapsed ? "Show intervals" : "Hide intervals",
-                    norwegian: collapsed ? "Vis intervaller" : "Skjul intervaller"))
-
                 Menu {
                     // This sequence is presented locally by the studio. The
                     // optional host inspect action does not control its availability.
@@ -1834,7 +1771,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 .accessibilityIdentifier("athlth-interval-options")
             }
 
-            if !collapsed, let compact {
+            if let compact {
                 ATHLTHCompactIntervalRows(
                     compact: compact,
                     onEffort: {
@@ -1845,7 +1782,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     }
                 )
             }
-            if !collapsed, let summary {
+            if let summary {
                 groupExplanationLine(
                     title: ATHLTHLocalization.choose(english: "Interval", norwegian: "Intervall"),
                     detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(summary)
@@ -1939,17 +1876,19 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         phase: WorkoutPhaseKind,
         phaseRows: [WorkoutTemplateBlock]? = nil,
         editOverride: (() -> Void)? = nil,
-        titleOverride: String? = nil
+        titleOverride: String? = nil,
+        groupMembers: [WorkoutTemplateBlock]? = nil,
+        groupMemberIndex: Int? = nil
     ) -> some View {
         // Reuse the containing phase snapshot. Re-filtering all blocks for
         // each of 35+ rows made rendering quadratic under parent updates.
         let rows = phaseRows ?? entries(in: phase)
-        let supersetMembers = block.groupKind?.isStrengthGroup == true
+        let supersetMembers = groupMembers ?? (block.groupKind?.isStrengthGroup == true
             ? rows.filter {
                 $0.groupID == block.groupID && $0.groupKind == block.groupKind
             }
-            : []
-        let supersetIndex = supersetMembers.firstIndex(where: {
+            : [])
+        let supersetIndex = groupMembers != nil ? groupMemberIndex : supersetMembers.firstIndex(where: {
             $0.editorDragID == block.editorDragID
         })
         return ATHLTHPlannedWorkoutStepRow(
@@ -1977,7 +1916,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 if ATHLTHStudioBlockReorder.canExtractStation(block) && destination != phase {
                     cancelLiveReorder()
                     visiblePhases.insert(destination)
-                    collapsedPhases.remove(destination)
                     selectedPhase = destination
                     _ = actions.perform(.extractStation(block.editorDragID, destination, nil))
                 } else {
@@ -2024,7 +1962,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         // Shared canonical move for exercise, rest, interval and strength.
         // The underlying recipe changes, not merely this card's position.
         visiblePhases.insert(phase)
-        collapsedPhases.remove(phase)
         selectedPhase = phase
         onMove(id, phase, nil)
     }
@@ -2088,7 +2025,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 updateReorderDestination(nil)
                 return
             }
-            let target = collapsedPhases.contains(destination) ? nil : entries(in: destination).compactMap { row -> (UUID, CGFloat)? in
+            let target = entries(in: destination).compactMap { row -> (UUID, CGFloat)? in
                 guard let frame = dragGeometry.rowFrames[row.editorDragID],
                       let phaseFrame = dragGeometry.phaseFrames[destination],
                       phaseFrame.intersects(frame) else { return nil }
@@ -2121,7 +2058,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         } else {
             // Choose the nearest mounted row; an empty/collapsed phase
             // remains a valid drop destination using the shared phase policy.
-            let target = collapsedPhases.contains(destination) ? nil : rows.compactMap { row -> (UUID, CGFloat)? in
+            let target = rows.compactMap { row -> (UUID, CGFloat)? in
                 guard let frame = dragGeometry.rowFrames[row.editorDragID],
                       let phaseFrame = dragGeometry.phaseFrames[destination],
                       phaseFrame.intersects(frame) else { return nil }
@@ -2173,7 +2110,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             if let item = blocks.first(where: { $0.editorDragID == id }),
                presentationPhase(for: item) != phase {
                 visiblePhases.insert(phase)
-                collapsedPhases.remove(phase)
                 selectedPhase = phase
             }
             onMove(id, phase, target)
@@ -2181,7 +2117,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             onMoveSupersetMember(id, target)
         case .extractedStation(let phase, let target):
             visiblePhases.insert(phase)
-            collapsedPhases.remove(phase)
             selectedPhase = phase
             _ = actions.perform(.extractStation(id, phase, target))
         case nil:
@@ -2480,6 +2415,30 @@ struct ATHLTHStudioDragExerciseLibrary: View {
         .buttonStyle(.plain)
         .draggable(ATHLTHStudioDragPayload.exercise(entry.id).encoded)
         .accessibilityHint(ATHLTHLocalization.choose(english: "Drag to a workout section or tap to add.", norwegian: "Dra til en øktdel eller trykk for å legge til."))
+    }
+}
+
+/// A single drawing, not one connector view per exercise. The line starts
+/// alongside the first station and points only toward the last station.
+private struct ATHLTHStudioFormatFlow: Shape {
+    func path(in rect: CGRect) -> Path {
+        let left = rect.minX + 2
+        let right = rect.maxX - 1
+        let top = rect.minY + min(20, rect.height / 3)
+        let bottom = rect.maxY - min(20, rect.height / 3)
+        var path = Path()
+        path.move(to: CGPoint(x: right, y: top))
+        path.addLine(to: CGPoint(x: left + 3, y: top))
+        path.addQuadCurve(to: CGPoint(x: left, y: top + 3),
+                          control: CGPoint(x: left, y: top))
+        path.addLine(to: CGPoint(x: left, y: bottom - 3))
+        path.addQuadCurve(to: CGPoint(x: left + 3, y: bottom),
+                          control: CGPoint(x: left, y: bottom))
+        path.addLine(to: CGPoint(x: right, y: bottom))
+        path.move(to: CGPoint(x: right - 4, y: bottom - 4))
+        path.addLine(to: CGPoint(x: right, y: bottom))
+        path.addLine(to: CGPoint(x: right - 4, y: bottom + 4))
+        return path
     }
 }
 
