@@ -813,12 +813,18 @@ extension Array where Element == WorkoutTemplateBlock {
 enum ATHLTHActiveRecovery {
     /// The same timer and interval group survive switching passive/active.
     static func convert(_ source: WorkoutTemplateBlock, active: Bool) -> WorkoutTemplateBlock {
+        if active && source.isActiveRecovery { return source }
         var block = source
         if active {
             block.kind = .run
-            block.title = ATHLTHLocalization.choose(english: "Active recovery · easy jog", norwegian: "Aktiv pause · rolig jogg")
+            block.title = ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause")
             block.activityTag = "active_recovery"
-            block.cardioActivity = .running
+            block.cardioActivity = .walking
+            block.exerciseSlug = "walking"
+            block.exerciseID = nil
+            block.exerciseSnapshot = nil
+            block.treadmillInclinePercent = nil
+            block.targetPaceMaxSecondsPerKilometer = nil
             block.durationSeconds = block.durationSeconds ?? 60
             block.distanceMeters = nil
             block.targetPaceSecondsPerKilometer = nil
@@ -834,6 +840,12 @@ enum ATHLTHActiveRecovery {
             block.title = ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause")
             block.activityTag = nil
             block.cardioActivity = nil
+            block.exerciseSlug = nil
+            block.exerciseID = nil
+            block.exerciseSnapshot = nil
+            block.treadmillInclinePercent = nil
+            block.isIndoor = nil
+            block.targetPaceMaxSecondsPerKilometer = nil
             block.distanceMeters = nil
             block.targetPaceSecondsPerKilometer = nil
             block.targetHeartRateZone = nil
@@ -11484,12 +11496,12 @@ struct WorkoutTemplateBuilderView: View {
                 }
             )) {
                 Text(tr("Rest", "Hvile")).tag(false)
-                Text(tr("Active jog", "Aktiv jogg")).tag(true)
+                Text(tr("Active recovery", "Aktiv pause")).tag(true)
             }
             .pickerStyle(.segmented)
             Text(tr(
-                "Active recovery keeps the timer running while you jog lightly. Adjust time and HR zone below.",
-                "Ved aktiv pause jogger du rolig mens tiden går. Juster tid og pulssone nedenfor."
+                "Active recovery defaults to walking. Choose an activity and adjust time and HR zone below.",
+                "Aktiv pause bruker Gå som standard. Velg øvelse og juster tid og pulssone nedenfor."
             ))
             .font(.caption)
             .foregroundStyle(studioInk.opacity(0.65))
@@ -12528,7 +12540,9 @@ struct WorkoutTemplateBuilderView: View {
         } else {
             active.phase = preservingSelectedPhase ? selectedPhase : .recovery
         }
-        insertBlock(active, toGroup: groupID)
+        let linked = ATHLTHIntervalCardioExercise.bindingMissingReferences(
+            [active], entries: exerciseLibrary.selectableExercises).first ?? active
+        insertBlock(linked, toGroup: groupID)
     }
 
     private func addFreeStrengthBlock(

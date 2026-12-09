@@ -216,8 +216,8 @@ enum ATHLTHPlanInlineGroupFactory {
                     notes: nil, phase: .main
                 )
                 rest = ATHLTHActiveRecovery.convert(rest, active: true)
-                rest.cardioActivity = .running
-                rest.exerciseSlug = "running"
+                rest.cardioActivity = .walking
+                rest.exerciseSlug = "walking"
                 rest.groupID = id
                 rest.groupKind = .intervals
                 rest.groupRounds = 1

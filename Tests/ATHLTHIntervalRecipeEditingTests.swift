@@ -4,7 +4,7 @@ import XCTest
 
 final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
     @MainActor
-    func testNewInlineIntervalsUseActiveRunningRecovery() {
+    func testNewInlineIntervalsUseActiveWalkingRecovery() {
         let blocks = ATHLTHPlanInlineGroupFactory.intervals(
             rounds: 3, workSeconds: 60, recoverySeconds: 30,
             includeFinalRecovery: false
@@ -15,7 +15,7 @@ final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
         XCTAssertEqual(efforts.count, 3)
         XCTAssertEqual(pauses.count, 2)
         XCTAssertTrue(efforts.allSatisfy { $0.exerciseSlug == "running" && $0.cardioActivity == .running })
-        XCTAssertTrue(pauses.allSatisfy { $0.isActiveRecovery && $0.cardioActivity == .running })
+        XCTAssertTrue(pauses.allSatisfy { $0.isActiveRecovery && $0.cardioActivity == .walking && $0.exerciseSlug == "walking" })
         XCTAssertFalse(blocks.last?.isRestOrActiveRecovery ?? true)
     }
 
@@ -157,7 +157,7 @@ final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
         XCTAssertNil(copied[3].targetPaceSecondsPerKilometer)
         XCTAssertEqual(copied[3].treadmillInclinePercent, 1.5)
         XCTAssertEqual(copied[3].isIndoor, true)
-        XCTAssertEqual(copied[3].exerciseSlug, "treadmill-running")
+        XCTAssertEqual(copied[3].exerciseSlug, "treadmill-walking")
     }
 
     @MainActor

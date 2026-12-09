@@ -147,7 +147,8 @@ enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
     init(block: WorkoutTemplateBlock) {
         let walking = block.cardioActivity == .walking ||
             (block.cardioActivity == nil && (block.exerciseSlug == "walking" ||
-                ATHLTHRunningLibraryExerciseAdapter.isWalkingTreadmill(block.title, slug: block.exerciseSlug)))
+                ATHLTHRunningLibraryExerciseAdapter.isWalkingTreadmill(block.title, slug: block.exerciseSlug) ||
+                (block.isActiveRecovery && block.exerciseSlug == nil && block.exerciseID == nil)))
         let treadmill = block.treadmillInclinePercent != nil ||
             ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)
         self = treadmill ? (walking ? .treadmillWalk : .treadmillRun) : (walking ? .walk : .run)
@@ -156,13 +157,34 @@ enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
     /// Preserve explicit custom/route references. Legacy unbound interval
     /// cardio gets a portable library slug even while the catalog is loading.
     static func addingMissingReference(_ block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
-        guard block.groupKind == .intervals, block.kind == .run,
+        guard (block.groupKind == .intervals || block.isActiveRecovery), block.kind == .run,
               block.exerciseID == nil, block.exerciseSnapshot == nil,
               block.routeID == nil, block.exerciseSlug == nil || block.exerciseSlug == ""
         else { return block }
         var result = block
-        result.exerciseSlug = Self(block: block).slug
+        let choice = Self(block: block)
+        result.exerciseSlug = choice.slug
+        if result.cardioActivity == nil, result.isActiveRecovery {
+            result.cardioActivity = choice.walking ? .walking : .running
+        }
         return result
+    }
+
+    @MainActor
+    func applying(to source: WorkoutTemplateBlock,
+                  entries: [ExerciseLibraryEntry]) -> WorkoutTemplateBlock {
+        var block = source
+        block.cardioActivity = walking ? .walking : .running
+        block.exerciseID = nil
+        block.exerciseSnapshot = nil
+        block.exerciseSlug = slug
+        block.routeID = nil
+        block.isIndoor = treadmill
+        block.treadmillInclinePercent = treadmill ? (source.treadmillInclinePercent ?? 0) : nil
+        if block.isActiveRecovery {
+            block.title = ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause")
+        }
+        return Self.bindingMissingReferences([block], entries: entries).first ?? block
     }
 
     @MainActor
@@ -173,7 +195,7 @@ enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
         var attempted = Set<Self>()
         return blocks.map { original in
             var block = addingMissingReference(original)
-            guard block.groupKind == .intervals, block.kind == .run,
+            guard (block.groupKind == .intervals || block.isActiveRecovery), block.kind == .run,
                   block.exerciseID == nil, block.exerciseSnapshot == nil, block.routeID == nil else { return block }
             let choice = Self(block: block)
             guard block.exerciseSlug == choice.slug else { return block }

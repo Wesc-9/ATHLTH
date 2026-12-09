@@ -20,6 +20,7 @@ enum ATHLTHWorkoutRunEnvironmentSync {
 /// One run/walk activity editor backed by the existing WorkoutTemplateBlock.
 /// Reused for planned workouts and saved structured workouts.
 struct ATHLTHPlannedRunStepEditor: View {
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @Binding var block: WorkoutTemplateBlock
     var routeDistanceMeters: Double? = nil
     @Environment(\.locale) private var locale
@@ -164,11 +165,14 @@ struct ATHLTHPlannedRunStepEditor: View {
 
             if showsRecoveryActivityPicker && Self.allowsRecoveryActivitySelection(for: block) {
                 Picker(tr("Recovery activity", "Aktivitet i pausen"), selection: Binding(
-                    get: { block.cardioActivity == .walking },
-                    set: { block.cardioActivity = $0 ? .walking : .running }
+                    get: { ATHLTHIntervalCardioExercise(block: block) },
+                    set: { choice in
+                        block = choice.applying(to: block, entries: exerciseLibrary.selectableExercises)
+                    }
                 )) {
-                    Text(tr("Easy jog", "Rolig jogg")).tag(false)
-                    Text(tr("Walk", "Gå")).tag(true)
+                    ForEach([ATHLTHIntervalCardioExercise.walk, .treadmillWalk, .run, .treadmillRun], id: \.self) { choice in
+                        Text(choice.title).tag(choice)
+                    }
                 }
                 .pickerStyle(.menu)
                 .tint(ATHLTHTrainDesign.bronze)

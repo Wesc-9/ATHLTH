@@ -166,7 +166,7 @@ enum ATHLTHIntervalRecipeEditing {
                 updated[index].kind = active ? .run : .rest
                 updated[index].activityTag = active ? "active_recovery" : nil
                 updated[index].cardioActivity =
-                    active ? (sharedRecovery.cardioActivity ?? .running) : nil
+                    active ? (sharedRecovery.cardioActivity ?? .walking) : nil
                 updated[index].exerciseSlug = active ? sharedRecovery.exerciseSlug : nil
                 updated[index].exerciseID = active ? sharedRecovery.exerciseID : nil
                 updated[index].exerciseSnapshot = active ? sharedRecovery.exerciseSnapshot : nil
@@ -378,8 +378,8 @@ enum ATHLTHIntervalRecipeEditing {
             loadNote: nil, notes: nil, phase: phase
         )
         rest = ATHLTHActiveRecovery.convert(rest, active: true)
-        rest.cardioActivity = .running
-        rest.exerciseSlug = "running"
+        rest.cardioActivity = .walking
+        rest.exerciseSlug = "walking"
         rest.groupID = groupID
         rest.groupKind = .intervals
         rest.groupRounds = 1

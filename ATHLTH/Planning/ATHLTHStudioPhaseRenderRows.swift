@@ -166,7 +166,7 @@ enum ATHLTHStudioPhaseRenderRows {
                     $0.kind == .run && $0.treadmillInclinePercent != nil
                 }
                 activeRecoveryActivity = Target(items.map {
-                    $0.isActiveRecovery ? ($0.cardioActivity ?? .running) : nil
+                    $0.isActiveRecovery ? ($0.cardioActivity ?? .walking) : nil
                 })
             }
         }

@@ -158,10 +158,12 @@ enum ATHLTHRunningExercisePreset: String, CaseIterable, Identifiable {
                 fast.notes = tr("Comfortably fast; adjust effort or pace.",
                                 "Kontrollert raskt. Juster intensitet eller tempo.")
                 var easy = Self.run(
-                    title: tr("Easy jog", "Rolig jogg") + " \(index + 1)",
+                    title: tr("Active recovery", "Aktiv pause") + " \(index + 1)",
                     seconds: seconds, effort: 2, phase: phase
                 )
                 easy.activityTag = "active_recovery"
+                easy.cardioActivity = .walking
+                easy.exerciseSlug = "walking"
                 easy.targetHeartRateZone = 2
                 return [fast, easy]
             }
@@ -256,7 +258,11 @@ enum ATHLTHRunningExercisePreset: String, CaseIterable, Identifiable {
             )
             pause.kind = activeRecovery ? .run : .rest
             pause.activityTag = activeRecovery ? "active_recovery" : nil
-            pause.cardioActivity = activeRecovery ? .running : nil
+            pause.cardioActivity = activeRecovery ? .walking : nil
+            if activeRecovery {
+                pause.title = tr("Active recovery", "Aktiv pause") + " \(round)"
+                pause.exerciseSlug = "walking"
+            }
             pause.targetHeartRateZone = activeRecovery ? 1 : nil
             pause.groupID = groupID
             pause.groupKind = .intervals

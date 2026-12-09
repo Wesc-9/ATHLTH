@@ -41,7 +41,7 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
         walk.cardioActivity = .walking
         let walkText = ATHLTHWorkoutStepGuidance.detail(for: walk, in: recipe).instructions
         XCTAssertTrue(walkText.hasPrefix(ATHLTHLocalization.choose(english: "Walk gently", norwegian: "Gå rolig")))
-        XCTAssertEqual(pause.cardioActivity, .running)
+        XCTAssertEqual(pause.cardioActivity, .walking)
     }
 
     func testFiveKilometerEffortsCollapseWithoutAddingFinalRecovery() throws {
