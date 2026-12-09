@@ -248,7 +248,7 @@ enum ATHLTHRunningExercisePreset: String, CaseIterable, Identifiable {
             running.groupID = groupID
             running.groupKind = .intervals
             running.groupRounds = 1
-            steps.append(running)
+            steps.append(ATHLTHIntervalCardioExercise.addingMissingReference(running))
 
             var pause = run(
                 title: "\(recoveryLabel) \(round)", seconds: recovery,
@@ -261,7 +261,7 @@ enum ATHLTHRunningExercisePreset: String, CaseIterable, Identifiable {
             pause.groupID = groupID
             pause.groupKind = .intervals
             pause.groupRounds = 1
-            steps.append(pause)
+            steps.append(ATHLTHIntervalCardioExercise.addingMissingReference(pause))
         }
         return steps
     }

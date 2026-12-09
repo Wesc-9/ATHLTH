@@ -44,6 +44,7 @@ struct ATHLTHCompactIntervalRows: View {
     // Opt in only from the detailed editor; library previews stay unchanged.
     var flowAnnotation: String? = nil
     var showsPosition = true
+    var showsLibraryExercises = false
 
     private var ink: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink }
     private var paper: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface }
@@ -74,18 +75,20 @@ struct ATHLTHCompactIntervalRows: View {
             }
             VStack(spacing: 5) {
                 intervalCompactRow(
-                    title: compact.effortTitle,
-                    symbol: compact.effortTitle == ATHLTHLocalization.choose(
-                        english: "Walking interval", norwegian: "Gåintervall"
-                    ) ? "figure.walk" : "figure.run",
-                    value: compact.effort, label: "1", targets: compact.effortTargets
+                    title: showsLibraryExercises
+                        ? (compact.effortExercise?.title ?? ATHLTHLocalization.choose(english: "Varied exercises", norwegian: "Varierte øvelser"))
+                        : compact.effortTitle,
+                    symbol: compact.effortExercise.map { $0.cardioChoice.symbol(walking: $0.walking) } ?? "figure.run",
+                    value: compact.effort, label: "1", targets: compact.effortTargets,
+                    reference: compact.effortReference, exercise: compact.effortExercise
                 ) { onEffort() }
                 if compact.hasRecovery {
                     intervalCompactRow(
                         title: compact.recoveryTitle,
-                        symbol: compact.recoveryTargets.activeRecoveryActivity.isSet
-                            ? "figure.walk" : "pause.fill",
-                        value: compact.recovery, label: "2", targets: compact.recoveryTargets
+                        symbol: compact.recoveryExercise.map { $0.cardioChoice.symbol(walking: $0.walking) }
+                            ?? (compact.recoveryTargets.activeRecoveryActivity.isSet ? "figure.walk" : "pause.fill"),
+                        value: compact.recovery, label: "2", targets: compact.recoveryTargets,
+                        reference: compact.recoveryReference, exercise: compact.recoveryExercise
                     ) { onRecovery() }
                 }
             }
@@ -129,6 +132,7 @@ struct ATHLTHCompactIntervalRows: View {
     private func intervalCompactRow(
         title: String, symbol: String, value: String, label: String,
         targets: ATHLTHStudioPhaseRenderRows.CompactInterval.RowTargets,
+        reference: WorkoutTemplateBlock?, exercise: ATHLTHIntervalCardioExercise?,
         action: @escaping () -> Void
     ) -> some View {
         let zone = intervalTargetText(targets.zone) {
@@ -141,7 +145,7 @@ struct ATHLTHCompactIntervalRows: View {
         let otherTarget = intervalTargetText(targets.pace) {
             intervalPaceText($0, treadmill: targets.treadmill)
         } ?? intervalTargetText(targets.rpe) { "RPE \($0)" }
-        let activity = label == "1"
+        let legacyActivity = label == "1"
             ? (targets.treadmill
                 ? ATHLTHCardioChoice.treadmill.title(walking: symbol == "figure.walk")
                 : ATHLTHCardioChoice.ordinary.title(walking: symbol == "figure.walk"))
@@ -151,6 +155,11 @@ struct ATHLTHCompactIntervalRows: View {
                     ? ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå")
                     : ATHLTHLocalization.choose(english: "Easy jog", norwegian: "Rolig jogg")
             }
+
+        let activity: String? = showsLibraryExercises
+            ? (label == "1" ? nil : (exercise?.title ?? (targets.activeRecoveryActivity.isSet
+                ? ATHLTHLocalization.choose(english: "Varied", norwegian: "Varierer") : nil)))
+            : legacyActivity
 
         return Button(action: action) {
             HStack(spacing: 6) {
@@ -162,11 +171,16 @@ struct ATHLTHCompactIntervalRows: View {
                         .padding(.vertical, 5)
                         .background(groupGoldIcon, in: Capsule())
                 }
-                Image(systemName: symbol)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(workoutGoldInk)
-                    .frame(width: 20)
-                    .accessibilityHidden(true)
+                if showsLibraryExercises, let reference {
+                    ATHLTHIntervalLibraryArtwork(block: reference, symbol: symbol)
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(workoutGoldInk)
+                        .frame(width: 20)
+                        .accessibilityHidden(true)
+                }
                 // On narrow screens or large Dynamic Type, the chips move
                 // below the name rather than clipping or hiding a target.
                 ViewThatFits(in: .horizontal) {
@@ -239,4 +253,23 @@ struct ATHLTHCompactIntervalRows: View {
         }
     }
 
+}
+
+
+/// Library image uses the existing bounded reference and thumbnail caches.
+private struct ATHLTHIntervalLibraryArtwork: View {
+    @EnvironmentObject private var library: ExerciseLibraryStore
+    let block: WorkoutTemplateBlock
+    let symbol: String
+
+    var body: some View {
+        if let entry = library.entryForWorkoutArtwork(block) {
+            ExerciseArtwork(entry: entry, size: 36).equatable()
+        } else {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(ATHLTHTheme.planGoldInk)
+                .frame(width: 36, height: 36)
+        }
+    }
 }

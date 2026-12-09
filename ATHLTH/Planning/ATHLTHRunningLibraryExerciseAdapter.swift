@@ -124,3 +124,67 @@ enum ATHLTHRunningLibraryExerciseAdapter {
         return block
     }
 }
+
+
+/// The interval role and the chosen library activity are independent.
+/// Never turn an active recovery into a strength exercise or change its targets.
+enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
+    case run, walk, treadmillRun, treadmillWalk
+
+    var walking: Bool { self == .walk || self == .treadmillWalk }
+    var treadmill: Bool { self == .treadmillRun || self == .treadmillWalk }
+    var cardioChoice: ATHLTHCardioChoice { treadmill ? .treadmill : .ordinary }
+    var title: String { cardioChoice.title(walking: walking) }
+    var slug: String {
+        switch self {
+        case .run: return "running"
+        case .walk: return "walking"
+        case .treadmillRun: return "treadmill-running"
+        case .treadmillWalk: return "treadmill-walking"
+        }
+    }
+
+    init(block: WorkoutTemplateBlock) {
+        let walking = block.cardioActivity == .walking ||
+            (block.cardioActivity == nil && (block.exerciseSlug == "walking" ||
+                ATHLTHRunningLibraryExerciseAdapter.isWalkingTreadmill(block.title, slug: block.exerciseSlug)))
+        let treadmill = block.treadmillInclinePercent != nil ||
+            ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)
+        self = treadmill ? (walking ? .treadmillWalk : .treadmillRun) : (walking ? .walk : .run)
+    }
+
+    /// Preserve explicit custom/route references. Legacy unbound interval
+    /// cardio gets a portable library slug even while the catalog is loading.
+    static func addingMissingReference(_ block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
+        guard block.groupKind == .intervals, block.kind == .run,
+              block.exerciseID == nil, block.exerciseSnapshot == nil,
+              block.routeID == nil, block.exerciseSlug == nil || block.exerciseSlug == ""
+        else { return block }
+        var result = block
+        result.exerciseSlug = Self(block: block).slug
+        return result
+    }
+
+    @MainActor
+    static func bindingMissingReferences(_ blocks: [WorkoutTemplateBlock],
+                                         entries: [ExerciseLibraryEntry]) -> [WorkoutTemplateBlock] {
+        // Four library lookups at most per edit transaction, never per frame.
+        var references: [Self: ExerciseLibraryEntry] = [:]
+        var attempted = Set<Self>()
+        return blocks.map { original in
+            var block = addingMissingReference(original)
+            guard block.groupKind == .intervals, block.kind == .run,
+                  block.exerciseID == nil, block.exerciseSnapshot == nil, block.routeID == nil else { return block }
+            let choice = Self(block: block)
+            guard block.exerciseSlug == choice.slug else { return block }
+            if attempted.insert(choice).inserted {
+                references[choice] = choice.cardioChoice.libraryEntry(walking: choice.walking, entries: entries)
+            }
+            if let entry = references[choice] {
+                block.exerciseID = entry.id
+                block.exerciseSlug = entry.sourceIdentifier ?? choice.slug
+            }
+            return block
+        }
+    }
+}

@@ -1806,7 +1806,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     flowAnnotation: summary.flatMap {
                         ATHLTHStudioPhaseRenderRows.FlowAnnotation.interval(efforts: $0.rounds)
                     },
-                    showsPosition: false
+                    showsPosition: false,
+                    showsLibraryExercises: true
                 )
             }
             if let summary {

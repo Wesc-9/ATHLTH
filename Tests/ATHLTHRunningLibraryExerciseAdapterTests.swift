@@ -128,6 +128,32 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
         }
     }
 
+    func testIntervalReferencePreservesRoleTargetsAndIdentity() {
+        for choice in ATHLTHIntervalCardioExercise.allCases {
+            var original = libraryStep(choice.title)
+            original.kind = .run
+            original.groupID = UUID()
+            original.groupKind = .intervals
+            original.activityTag = "active_recovery"
+            original.cardioActivity = choice.walking ? .walking : .running
+            original.treadmillInclinePercent = choice.treadmill ? 3 : nil
+            original.exerciseSlug = nil
+            original.targetHeartRateZone = 1
+            original.durationSeconds = 60
+            let linked = ATHLTHIntervalCardioExercise.addingMissingReference(original)
+            XCTAssertEqual(linked.exerciseSlug, choice.slug)
+            XCTAssertEqual(ATHLTHIntervalCardioExercise(block: linked), choice)
+            XCTAssertEqual(linked.editorDragID, original.editorDragID)
+            XCTAssertEqual(linked.groupID, original.groupID)
+            XCTAssertTrue(linked.isActiveRecovery)
+            XCTAssertEqual(linked.durationSeconds, 60)
+            XCTAssertEqual(linked.targetHeartRateZone, 1)
+            var expected = original
+            expected.exerciseSlug = choice.slug
+            XCTAssertEqual(linked, expected)
+        }
+    }
+
     func testNeverConvertsStrengthOrGroupedExercises() {
         XCTAssertEqual(ATHLTHRunningLibraryExerciseAdapter.adapt(
             libraryStep("Squat")).kind, .exercise)

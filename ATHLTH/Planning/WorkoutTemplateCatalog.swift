@@ -6358,6 +6358,8 @@ struct WorkoutTemplateBuilderView: View {
             .onAppear {
                 guard !draftActive else { return }
                 restoreWorkoutDraft()
+                blocks = ATHLTHIntervalCardioExercise.bindingMissingReferences(
+                    blocks, entries: exerciseLibrary.selectableExercises)
                 if !draftRestored {
                     collapsedGroupIDs = Set(blocks.compactMap(\.groupID))
                 }
@@ -11813,7 +11815,9 @@ struct WorkoutTemplateBuilderView: View {
         ) { recipe in
             guard pendingIntervalFormat?.id == draft.id, !recipe.isEmpty else { return }
             discardIntervalFormat(id: draft.id, persist: false)
-            blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(recipe, into: blocks, destination: draft.phase)
+            let linked = ATHLTHIntervalCardioExercise.bindingMissingReferences(
+                recipe, entries: exerciseLibrary.selectableExercises)
+            blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(linked, into: blocks, destination: draft.phase)
             studioVisiblePhases.insert(draft.phase)
             selectedPhase = draft.phase
             persistWorkoutDraft()
@@ -12336,7 +12340,9 @@ struct WorkoutTemplateBuilderView: View {
             studioBasicRunEnvironment = .indoor
         }
         blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(
-            inserted, into: blocks, destination: destination
+            ATHLTHIntervalCardioExercise.bindingMissingReferences(
+                inserted, entries: exerciseLibrary.selectableExercises),
+            into: blocks, destination: destination
         )
         persistWorkoutDraft()
     }
@@ -12401,7 +12407,8 @@ struct WorkoutTemplateBuilderView: View {
         rest.groupID = id
         rest.groupKind = .intervals
         rest.groupRounds = 4
-        return [run, rest]
+        return ATHLTHIntervalCardioExercise.bindingMissingReferences(
+            [run, rest], entries: exerciseLibrary.selectableExercises)
     }
 
     /// Moving one interval effort must bring every recovery in that group.

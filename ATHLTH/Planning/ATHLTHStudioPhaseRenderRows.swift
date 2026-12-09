@@ -179,10 +179,22 @@ enum ATHLTHStudioPhaseRenderRows {
         let effortTargets: RowTargets
         let recoveryTargets: RowTargets
         let effortTitle: String
+        // A uniform activity may use its actual library artwork; never
+        // portray a mixed sequence as one specific exercise.
+        let effortExercise: ATHLTHIntervalCardioExercise?
+        let recoveryExercise: ATHLTHIntervalCardioExercise?
+        let effortReference: WorkoutTemplateBlock?
+        let recoveryReference: WorkoutTemplateBlock?
 
         init(summary: ATHLTHIntervalRecipeEditing.Summary, members: [WorkoutTemplateBlock]) {
             let efforts = members.filter { $0.kind == .run && !$0.isActiveRecovery }
             let rests = members.filter(\.isRestOrActiveRecovery)
+            let effortChoices = Set(efforts.map { ATHLTHIntervalCardioExercise(block: $0) })
+            let recoveryChoices = Set(rests.filter(\.isActiveRecovery).map { ATHLTHIntervalCardioExercise(block: $0) })
+            effortExercise = effortChoices.count == 1 ? effortChoices.first : nil
+            recoveryExercise = recoveryChoices.count == 1 && rests.allSatisfy(\.isActiveRecovery) ? recoveryChoices.first : nil
+            effortReference = effortExercise == nil ? nil : efforts.first.map(ATHLTHIntervalCardioExercise.addingMissingReference)
+            recoveryReference = recoveryExercise == nil ? nil : rests.first.map(ATHLTHIntervalCardioExercise.addingMissingReference)
             let effortSeconds = Self.uniform(efforts.map(\.durationSeconds))
             let restSeconds = Self.uniform(rests.map(\.durationSeconds))
             if efforts.count == 4 && effortSeconds == 240 {

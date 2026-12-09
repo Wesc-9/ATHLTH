@@ -4,6 +4,7 @@ import SwiftUI
 /// athlete actually modifies are propagated; changing the repetition count
 /// alone must not silently erase per-effort or per-recovery overrides.
 struct ATHLTHIntervalGroupAdjustmentView: View {
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     @Environment(\.dismiss) private var dismiss
 
@@ -405,7 +406,8 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                             .foregroundStyle(bronze)
                         Spacer()
                         Button {
-                            onSave(draft)
+                            onSave(ATHLTHIntervalCardioExercise.bindingMissingReferences(
+                                draft, entries: exerciseLibrary.selectableExercises))
                             dismiss()
                         } label: {
                             Text(tr("Done", "Ferdig"))
@@ -682,8 +684,11 @@ private struct ATHLTHIntervalActivityPicker: View {
             if recovery {
                 block = ATHLTHActiveRecovery.convert(block, active: choice != .rest)
             }
-            if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) && !choice.treadmill && !recovery {
-                block.title = ATHLTHCardioChoice.ordinary.title(walking: choice.walking)
+            // The activity is a library exercise; the recovery role stays
+            // in activityTag and is not inferred from the displayed title.
+            if choice != .rest && !recovery {
+                block.title = (choice.treadmill ? ATHLTHCardioChoice.treadmill : .ordinary)
+                    .title(walking: choice.walking)
             }
             block.exerciseID = nil
             block.exerciseSnapshot = nil
