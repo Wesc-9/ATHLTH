@@ -367,11 +367,12 @@ struct StructuredWorkoutSessionView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if eveningActive {
-                        eveningContent
-                    } else {
+            checkpointObservers
+        }
+    }
+
+    @ViewBuilder
+    private var sessionTopControls: some View {
                     if !savedCompletion {
                         HStack(spacing: 9) {
                             ATHLTHLiveWorkoutControlButton(kind: .minimize) {
@@ -423,6 +424,11 @@ struct StructuredWorkoutSessionView: View {
                             }
                         }
                     }
+    }
+
+    @ViewBuilder
+    private var standardSessionContent: some View {
+        sessionTopControls
                     if gymMode && !savedCompletion {
                         localGymDisplay
                     } else {
@@ -455,8 +461,17 @@ struct StructuredWorkoutSessionView: View {
                     if savedCompletion {
                         completionConfirmation
                     }
-                    }
+    }
+
+    private var sessionScroll: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if eveningActive {
+                    eveningContent
+                } else {
+                    standardSessionContent
                 }
+            }
                 .disabled(gymControlsLocked && !savedCompletion)
                 .padding(18)
                 .padding(.bottom, 110)
@@ -483,6 +498,10 @@ struct StructuredWorkoutSessionView: View {
                     .environment(\.colorScheme, .dark)
                 }
             }
+    }
+
+    private var sessionPresentation: some View {
+        sessionScroll
             .interactiveDismissDisabled(gymControlsLocked && !savedCompletion)
             .onChange(of: gymMode) { _, enabled in
                 if !enabled { gymControlsLocked = false }
@@ -567,6 +586,10 @@ struct StructuredWorkoutSessionView: View {
             .sheet(isPresented: $showingFinishConfirmation) {
                 finishConfirmationContent
             }
+    }
+
+    private var sessionLifecycle: some View {
+        sessionPresentation
             .onAppear { startOrRestoreSession() }
             .onDisappear {
                 stopRecoverySpeech()
@@ -621,6 +644,10 @@ struct StructuredWorkoutSessionView: View {
             .onChange(of: showingDiscardConfirmation) { _, reviewing in
                 if reviewing { stopRecoverySpeech() }
             }
+    }
+
+    private var socialProgressSession: some View {
+        sessionLifecycle
             .task(id: social.recordingWorkoutSessionID) {
                 guard let sessionID = social.recordingWorkoutSessionID, let userID = social.currentUserID else { return }
                 while !Task.isCancelled && !savedCompletion {
@@ -637,6 +664,10 @@ struct StructuredWorkoutSessionView: View {
                     do { try await Task.sleep(for: .seconds(3)) } catch { break }
                 }
             }
+    }
+
+    private var checkpointObservers: some View {
+        socialProgressSession
             .onChange(of: completedBlockIDs) { _, _ in
                 persistCheckpoint()
             }
@@ -661,7 +692,6 @@ struct StructuredWorkoutSessionView: View {
             .onChange(of: enteredWeight) { _, _ in
                 persistCheckpoint()
             }
-        }
     }
 
     // Separate the finish sheet and admission lifecycle from the large SwiftUI
