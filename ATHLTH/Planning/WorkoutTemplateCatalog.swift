@@ -9910,7 +9910,7 @@ struct WorkoutTemplateBuilderView: View {
     private func makePlannedStudio() -> AnyView {
         let actions = ATHLTHPlannedStudioActions(
             canDropLibraryExercise: acceptsLibraryExerciseDrops,
-            canMoveNativeBlock: ATHLTHDeviceRole.isIPad && session.signedIn,
+            canMoveNativeBlock: session.signedIn,
             canInspectInterval: studioPanelCount == 3,
             dispatch: { action in performPlannedStudioAction(action) }
         )
@@ -10686,8 +10686,9 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func moveStudioNativeBlock(_ id: UUID, to phase: WorkoutPhaseKind, before target: UUID?) -> Bool {
-        guard ATHLTHDeviceRole.isIPad, session.signedIn,
-              blocks.contains(where: { $0.editorDragID == id }),
+        guard session.signedIn,
+              let source = blocks.first(where: { $0.editorDragID == id }),
+              (ATHLTHDeviceRole.isIPad || source.groupID != nil),
               validStudioDropTarget(target, phase: phase) else { return false }
         let updated = ATHLTHStudioBlockReorder.moving(
             id, to: phase, over: target, in: blocks, insertBeforeTarget: true

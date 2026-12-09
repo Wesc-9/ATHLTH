@@ -177,6 +177,38 @@ final class ATHLTHStudioBlockReorderTests: XCTestCase {
         XCTAssertTrue(result.suffix(2).allSatisfy { $0.groupID == group })
     }
 
+    func testFormatHeaderDropFromMainToWarmupPreservesCircuitAndIntervalRecipes() {
+        for kind: WorkoutBlockGroupKind in [.intervals, .circuit, .superset, .emom, .amrap, .dropSet] {
+            let group = UUID()
+            var first = step("First", phase: .main, groupID: group)
+            first.groupKind = kind
+            first.kind = kind == .intervals ? .run : .exercise
+            first.targetHeartRateZone = 4
+            first.repetitions = 10
+            var second = step("Second", phase: .main, groupID: group)
+            second.groupKind = kind
+            second.kind = .rest
+            second.durationSeconds = 30
+            let warmup = step("Warmup", phase: .warmup)
+            let main = step("Main", phase: .main)
+            let source = [warmup, main, first, second]
+            let result = ATHLTHStudioBlockReorder.moving(
+                first.editorDragID, to: .warmup, over: warmup.editorDragID,
+                in: source, insertBeforeTarget: true
+            )
+            XCTAssertEqual(result.map(\.editorDragID),
+                           [first.editorDragID, second.editorDragID, warmup.editorDragID, main.editorDragID])
+            XCTAssertEqual(result.prefix(2).map(\.resolvedPhase), [.warmup, .warmup])
+            XCTAssertEqual(result.prefix(2).map(\.groupID), [group, group])
+            for (original, moved) in zip([first, second], result.prefix(2)) {
+                var expected = original
+                expected.phase = .warmup
+                expected.sequence = moved.sequence
+                XCTAssertEqual(moved, expected)
+            }
+        }
+    }
+
     func testNativeMoveBetweenPhasesRetainsWholeGroupAndTargets() {
         let group = UUID()
         var a = step("Effort", phase: .warmup, groupID: group)

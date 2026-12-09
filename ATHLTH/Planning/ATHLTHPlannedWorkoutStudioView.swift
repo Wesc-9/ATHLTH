@@ -377,6 +377,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     @State private var intervalDetails: IntervalSelection?
     @State private var intervalStepAfterDismiss: UUID?
     @State private var collapsedSupersetGroups: Set<UUID> = []
+    @State private var collapsedIntervalGroups: Set<UUID> = []
     @State private var intervalToAdjust: IntervalSelection?
     @State private var strengthFormatToAdjust: IntervalSelection?
     @State private var intervalPendingDeletion: UUID?
@@ -1056,10 +1057,11 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     }
 
     private func receiveLibraryExercise(_ values: [String], phase: WorkoutPhaseKind, before target: UUID? = nil) -> Bool {
-        guard ATHLTHDeviceRole.isIPad, let payload = ATHLTHStudioDragPayload.decode(values) else { return false }
+        guard let payload = ATHLTHStudioDragPayload.decode(values) else { return false }
         let accepted: Bool
         switch payload {
         case .exercise(let id):
+            guard ATHLTHDeviceRole.isIPad else { return false }
             accepted = onDropLibraryExercise?(id, phase, target) ?? false
         case .block:
             guard let id = payload.localBlockID(in: nativeDragEditorID) else { return false }
@@ -1074,9 +1076,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
 
     @ViewBuilder
     private func nativeDragRow<Content: View>(
-        id: UUID, phase: WorkoutPhaseKind, @ViewBuilder content: () -> Content
+        id: UUID, phase: WorkoutPhaseKind, isFormat: Bool = false,
+        @ViewBuilder content: () -> Content
     ) -> some View {
-        if ATHLTHDeviceRole.isIPad, onNativeMove != nil {
+        if ATHLTHDeviceRole.isIPad, onNativeMove != nil, !isFormat {
             HStack(alignment: .top, spacing: 4) {
                 Image(systemName: "line.3.horizontal")
                     .font(.subheadline.weight(.semibold))
@@ -1091,9 +1094,52 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             .modifier(ATHLTHStudioRowDropTarget { values in
                 receiveLibraryExercise(values, phase: phase, before: id)
             })
+        } else if onNativeMove != nil, !isFormat {
+            content()
+                .modifier(ATHLTHStudioRowDropTarget { values in
+                    receiveLibraryExercise(values, phase: phase, before: id)
+                })
         } else {
             content()
         }
+    }
+
+    /// Same grip, number column and neutral surface as ordinary exercise rows.
+    /// Only the group header carries the whole-group drag token.
+    private func formatHeader<Content: View>(
+        first: WorkoutTemplateBlock?, position: Int, phase: WorkoutPhaseKind,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        HStack(spacing: 4) {
+            if let first, onNativeMove != nil {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(ink.opacity(0.31))
+                    .frame(width: 21, height: 58)
+                    .contentShape(Rectangle())
+                    .draggable(ATHLTHStudioDragPayload.block(editor: nativeDragEditorID, id: first.editorDragID).encoded)
+                    .accessibilityLabel(ATHLTHLocalization.choose(
+                        english: "Drag entire workout group", norwegian: "Dra hele treningsgruppen"))
+            } else {
+                Color.clear.frame(width: 21, height: 58)
+            }
+            HStack(spacing: 8) {
+                Text("\(position)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(bronze)
+                    .frame(width: 21)
+                content()
+            }
+            .padding(.leading, 9)
+            .padding(.trailing, 4)
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .background(advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas,
+                        in: RoundedRectangle(cornerRadius: 15))
+        }
+        .modifier(ATHLTHStudioRowDropTarget { values in
+            guard let first else { return false }
+            return receiveLibraryExercise(values, phase: phase, before: first.editorDragID)
+        })
     }
 
     private func phaseCard(_ phase: WorkoutPhaseKind) -> some View {
@@ -1114,9 +1160,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         let displayRows = projection.displayRows
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 11) {
-                Image(systemName: "line.3.horizontal")
-                    .foregroundStyle(ink.opacity(0.42))
-                    .accessibilityHidden(true)
                 Image(systemName: phase.symbol)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(bronze)
@@ -1184,14 +1227,16 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     // individual gestures, menus and expensive labels.
                     LazyVStack(spacing: 3) {
                         ForEach(displayRows) { item in
-                            nativeDragRow(id: item.block.editorDragID, phase: phase) {
+                            nativeDragRow(id: item.block.editorDragID, phase: phase,
+                                          isFormat: item.block.groupID != nil) {
                             switch item.kind {
                             case .strengthGroup(let groupID):
                                 strengthGroupCard(groupID, rows: rows, phase: phase,
+                                                  position: item.position + 1,
                                                   indexedMembers: projection.groups.members[groupID] ?? [])
                             case .intervalGroup(let groupID):
                                 intervalGroupCard(groupID, rows: rows, phase: phase,
-                                                  groups: projection.groups)
+                                                  position: item.position + 1, groups: projection.groups)
                             case .strengthSets:
                                 if let liveIndex = blocks.firstIndex(where: {
                                     $0.editorDragID == item.id
@@ -1259,7 +1304,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             libraryDropPhase = nil
             return receiveLibraryExercise(values, phase: phase)
         } isTargeted: { targeted in
-            guard ATHLTHDeviceRole.isIPad, onDropLibraryExercise != nil || onNativeMove != nil else { return }
+            guard onDropLibraryExercise != nil || onNativeMove != nil else { return }
             if targeted { libraryDropPhase = phase }
             else if libraryDropPhase == phase { libraryDropPhase = nil }
         }
@@ -1277,7 +1322,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     /// Superset and circuit are separate persisted kinds, sharing one
     /// premium group editor and the same ordered workout execution engine.
     private func strengthGroupCard(
-        _ id: UUID, rows: [WorkoutTemplateBlock], phase: WorkoutPhaseKind,
+        _ id: UUID, rows: [WorkoutTemplateBlock], phase: WorkoutPhaseKind, position: Int,
         indexedMembers: [ATHLTHStudioPhaseRenderRows.GroupIndex.Member]
     ) -> some View {
         let kind = indexedMembers.first?.element.groupKind ?? .superset
@@ -1287,13 +1332,13 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         let clock = members.first?.groupClockSeconds
         let collapsed = collapsedSupersetGroups.contains(id)
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 9) {
+        return VStack(alignment: .leading, spacing: 3) {
+            formatHeader(first: members.first, position: position, phase: phase) {
                 Button {
                     strengthFormatToAdjust = IntervalSelection(id: id)
                 } label: {
                     HStack(spacing: 9) {
-                    ATHLTHWorkoutFormatArtwork(kind: kind)
+                    ATHLTHWorkoutFormatArtwork(kind: kind, size: 40)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(kind.title)
                         .font(.subheadline.weight(.semibold))
@@ -1514,19 +1559,20 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(bronze)
             }
-            groupExplanationLine(
-                title: kind.title,
-                detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(
-                    kind: kind, members: members
+            if !collapsed {
+                groupExplanationLine(
+                    title: kind.title,
+                    detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(
+                        kind: kind, members: members
+                    )
                 )
-            )
+            }
         }
-        .padding(11)
-        .background(groupGoldSurface,
-                    in: RoundedRectangle(cornerRadius: 16))
         .overlay {
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(workoutGold.opacity(inlineSelectedID == id ? 1 : 0.40), lineWidth: inlineSelectedID == id ? 1.6 : 0.8)
+            if inlineSelectedID == id {
+                RoundedRectangle(cornerRadius: 15).strokeBorder(workoutGold, lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
         }
     }
 
@@ -1656,20 +1702,21 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     /// Only two summary rows on the workout canvas; the complete ordered
     /// recipe remains editable in its own detail sheet.
     private func intervalGroupCard(
-        _ id: UUID, rows: [WorkoutTemplateBlock], phase: WorkoutPhaseKind,
+        _ id: UUID, rows: [WorkoutTemplateBlock], phase: WorkoutPhaseKind, position: Int,
         groups: ATHLTHStudioPhaseRenderRows.GroupIndex
     ) -> some View {
         let members = groups.members[id] ?? []
         let summary = groups.intervalSummary(id)
         let compact = groups.compactInterval(id)
+        let collapsed = collapsedIntervalGroups.contains(id)
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 9) {
+        return VStack(alignment: .leading, spacing: 3) {
+            formatHeader(first: members.first?.element, position: position, phase: phase) {
                 Button {
                     intervalToAdjust = IntervalSelection(id: id)
                 } label: {
                     HStack(spacing: 9) {
-                    ATHLTHWorkoutFormatArtwork(kind: .intervals)
+                    ATHLTHWorkoutFormatArtwork(kind: .intervals, size: 40)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(compact?.displayTitle ?? summary?.displayName ?? ATHLTHLocalization.choose(
                             english: "Interval sequence", norwegian: "Intervallrekke"
@@ -1702,6 +1749,21 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 .accessibilityHint(ATHLTHLocalization.choose(
                     english: "Adjust interval", norwegian: "Juster intervall"
                 ))
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        if collapsed { collapsedIntervalGroups.remove(id) }
+                        else { collapsedIntervalGroups.insert(id) }
+                    }
+                } label: {
+                    Image(systemName: collapsed ? "chevron.down" : "chevron.up")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ink)
+                        .frame(width: 30, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(ATHLTHLocalization.choose(
+                    english: collapsed ? "Show intervals" : "Hide intervals",
+                    norwegian: collapsed ? "Vis intervaller" : "Skjul intervaller"))
 
                 Menu {
                     // This sequence is presented locally by the studio. The
@@ -1772,7 +1834,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 .accessibilityIdentifier("athlth-interval-options")
             }
 
-            if let compact {
+            if !collapsed, let compact {
                 ATHLTHCompactIntervalRows(
                     compact: compact,
                     onEffort: {
@@ -1783,7 +1845,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     }
                 )
             }
-            if let summary {
+            if !collapsed, let summary {
                 groupExplanationLine(
                     title: ATHLTHLocalization.choose(english: "Interval", norwegian: "Intervall"),
                     detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(summary)
@@ -1791,13 +1853,11 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             }
 
         }
-        .padding(10)
-        .background(groupGoldSurface,
-                    in: RoundedRectangle(cornerRadius: 16))
         .overlay {
-            RoundedRectangle(cornerRadius: 16).strokeBorder(
-                workoutGold.opacity(inlineSelectedID == id ? 1 : 0.40), lineWidth: inlineSelectedID == id ? 1.6 : 0.8
-            )
+            if inlineSelectedID == id {
+                RoundedRectangle(cornerRadius: 15).strokeBorder(workoutGold, lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
         }
     }
 
