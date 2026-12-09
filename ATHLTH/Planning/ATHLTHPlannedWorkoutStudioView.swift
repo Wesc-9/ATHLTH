@@ -341,10 +341,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         _ = actions.perform(.edit(id))
     }
     var inlineSelectedID: UUID? = nil
-    private var onInspectInterval: ((UUID, Bool) -> Void)? {
-        guard actions.canInspectInterval else { return nil }
-        return { [actions] id, recovery in _ = actions.perform(.inspectInterval(id, recovery)) }
-    }
     private func onMove(_ id: UUID, _ phase: WorkoutPhaseKind, _ targetID: UUID?) {
         _ = actions.perform(.move(id, phase, targetID))
     }
@@ -1708,14 +1704,14 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 ))
 
                 Menu {
-                    if onInspectInterval != nil {
-                        Button {
-                            intervalDetails = IntervalSelection(id: id)
-                        } label: {
-                            Label(ATHLTHLocalization.choose(english: "Full interval sequence", norwegian: "Hele intervalloppsettet"), systemImage: "list.number")
-                        }
-                        .accessibilityIdentifier("athlth-interval-full-sequence")
+                    // This sequence is presented locally by the studio. The
+                    // optional host inspect action does not control its availability.
+                    Button {
+                        intervalDetails = IntervalSelection(id: id)
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "Full interval sequence", norwegian: "Hele intervalloppsettet"), systemImage: "list.number")
                     }
+                    .accessibilityIdentifier("athlth-interval-full-sequence")
                     Button {
                         intervalToAdjust = IntervalSelection(id: id)
                     } label: {
