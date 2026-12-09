@@ -463,7 +463,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
             }
         } label: {
             metric(runningLocationSymbol(location),
-                   ATHLTHLocalization.choose(english: "Setting", norwegian: "Miljø"),
+                   ATHLTHLocalization.choose(english: "Setting", norwegian: "Miljø") + " ⌄",
                    shortLocationTitle(location))
                 .frame(minHeight: 44)
         }
@@ -494,12 +494,15 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 .foregroundStyle(ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
         }
-        .frame(minWidth: 44, minHeight: 44, alignment: .top)
+        .frame(minWidth: 44, alignment: .top)
         .padding(.horizontal, 1)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(title))
-        .accessibilityValue(Text(value))
+        .accessibilityElement(children: .combine)
     }
 }
 
