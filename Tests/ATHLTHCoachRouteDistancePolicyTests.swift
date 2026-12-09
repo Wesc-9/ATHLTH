@@ -179,6 +179,7 @@ final class ATHLTHCoachRouteDistancePolicyTests: XCTestCase {
         XCTAssertNil(ATHLTHCoachRouteBrief.parsePace("0"))
     }
 
+    @MainActor
     func testRouteDiversityRejectsReversedGeometryButAllowsDifferentBranches() {
         func point(_ latitude: Double, _ longitude: Double) -> CLLocationCoordinate2D {
             CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
@@ -189,6 +190,18 @@ final class ATHLTHCoachRouteDistancePolicyTests: XCTestCase {
         XCTAssertTrue(ATHLTHCoachRouteDiversity.isNearDuplicate(a, Array(a.reversed())))
         XCTAssertFalse(ATHLTHCoachRouteDiversity.isNearDuplicate(a, b))
         XCTAssertFalse(ATHLTHCoachRouteDiversity.isNearDuplicate([], a))
+    }
+
+
+    @MainActor
+    func testProfileSelectionUsesTravelledDistanceNotVertexCount() throws {
+        let a = CLLocationCoordinate2D(latitude: 63.44, longitude: 10.41)
+        let b = CLLocationCoordinate2D(latitude: 63.44, longitude: 10.411)
+        let c = CLLocationCoordinate2D(latitude: 63.44, longitude: 10.42)
+        let midpoint = try XCTUnwrap(ATHLTHCoachRouteDiversity.coordinate(at: 0.5, in: [a,b,c]))
+        XCTAssertEqual(midpoint.longitude, 10.415, accuracy: 0.0001)
+        XCTAssertNil(ATHLTHCoachRouteDiversity.coordinate(at: .nan, in: [a,b,c]))
+        XCTAssertNil(ATHLTHCoachRouteDiversity.coordinate(at: 0.5, in: [a,a]))
     }
 
 }

@@ -833,6 +833,27 @@ enum ATHLTHCoachRouteDiversity {
         }
     }
 
+    /// Locate a fraction along actual travelled distance, not vertex index.
+    static func coordinate(at fraction: Double, in coordinates: [CLLocationCoordinate2D]) -> CLLocationCoordinate2D? {
+        guard fraction.isFinite, coordinates.count >= 2,
+              coordinates.allSatisfy(CLLocationCoordinate2DIsValid) else { return nil }
+        let points = coordinates.map { MKMapPoint($0) }
+        var cumulative = [0.0]
+        for (a, b) in zip(points, points.dropFirst()) {
+            cumulative.append(cumulative.last! + a.distance(to: b))
+        }
+        guard let total = cumulative.last, total.isFinite, total > 0 else { return nil }
+        let target = min(1, max(0, fraction)) * total
+        if target == 0 { return coordinates.first }
+        if target == total { return coordinates.last }
+        guard let index = (1..<points.count).first(where: {
+            cumulative[$0] >= target && cumulative[$0] > cumulative[$0 - 1]
+        }) else { return nil }
+        let ratio = (target - cumulative[index - 1]) / (cumulative[index] - cumulative[index - 1])
+        let a = points[index - 1], b = points[index]
+        return MKMapPoint(x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio).coordinate
+    }
+
     static func isNearDuplicate(_ a: [CLLocationCoordinate2D], _ b: [CLLocationCoordinate2D]) -> Bool {
         let first = samples(a), second = samples(b)
         guard !first.isEmpty, !second.isEmpty else { return false }
