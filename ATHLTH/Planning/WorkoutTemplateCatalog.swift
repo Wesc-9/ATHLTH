@@ -1376,6 +1376,7 @@ struct WorkoutTemplateLibraryView: View {
     @State private var pendingTargetSteps: [WorkoutTemplateBlock] = []
     @State private var previewedWorkoutSource: SelectedWorkoutSource?
     @State private var detailedWorkoutSource: SelectedWorkoutSource?
+    @State private var inspectedWorkoutSource: SelectedWorkoutSource?
     @State private var detailAddAfterDismiss: SelectedWorkoutSource?
     // Complete the choice only once the unified target sheet is dismissed.
     @State private var previewGoalAfterDismiss: (
@@ -2051,6 +2052,45 @@ struct WorkoutTemplateLibraryView: View {
     }
 
     var body: some View {
+        GeometryReader { geometry in
+            let inspectorWidth = ATHLTHDeviceRole.isIPad && onSelectPlanned == nil
+                ? ATHLTHStudioLibraryInspectorPolicy.width(
+                    availableWidth: geometry.size.width,
+                    accessibility: dynamicTypeSize.isAccessibilitySize)
+                : nil
+            HStack(spacing: 0) {
+                libraryContent(usesInspector: inspectorWidth != nil)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if let inspectorWidth, let source = inspectedWorkoutSource, session.signedIn {
+                    Divider()
+                    NavigationStack {
+                        inspectorDetail(source)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button {
+                                        inspectedWorkoutSource = nil
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .frame(minWidth: 44, minHeight: 44)
+                                    }
+                                    .accessibilityLabel(ATHLTHLocalization.choose(
+                                        english: "Close workout details", norwegian: "Lukk øktdetaljer"))
+                                }
+                            }
+                    }
+                    .id(source.id)
+                    .frame(width: inspectorWidth)
+                    .accessibilityIdentifier("athlth-ipad-library-workout-inspector")
+                }
+            }
+        }
+        .onChange(of: session.profile.userID) { _, _ in inspectedWorkoutSource = nil }
+        .onChange(of: session.signedIn) { _, signedIn in
+            if !signedIn { inspectedWorkoutSource = nil }
+        }
+    }
+
+    private func libraryContent(usesInspector: Bool) -> some View {
         // The library can contain hundreds of imported interval recipes.
         // Search/sort once per view update, not for every empty-state check,
         // alphabet index and lazy-grid ForEach in the same render pass.
@@ -2189,7 +2229,7 @@ struct WorkoutTemplateLibraryView: View {
                             pickerSavedTile(workout)
                                 .id(workout.id)
                         } else {
-                            ownedWorkoutTile(workout)
+                            ownedWorkoutTile(workout, usesInspector: usesInspector)
                                 .id(workout.id)
                         }
                     }
@@ -2201,6 +2241,11 @@ struct WorkoutTemplateLibraryView: View {
                                 Button {
                                     detailedWorkoutSource = .catalog(entry)
                                 } label: {
+                                    catalogTile(entry)
+                                }
+                                .buttonStyle(.plain)
+                            } else if usesInspector {
+                                Button { inspectedWorkoutSource = .catalog(entry) } label: {
                                     catalogTile(entry)
                                 }
                                 .buttonStyle(.plain)
@@ -2256,6 +2301,11 @@ struct WorkoutTemplateLibraryView: View {
                                 Button {
                                     detailedWorkoutSource = .running(workout)
                                 } label: {
+                                    runningTile(workout)
+                                }
+                                .buttonStyle(.plain)
+                            } else if usesInspector {
+                                Button { inspectedWorkoutSource = .running(workout) } label: {
                                     runningTile(workout)
                                 }
                                 .buttonStyle(.plain)
@@ -3144,36 +3194,23 @@ struct WorkoutTemplateLibraryView: View {
         ))
     }
 
-    private func ownedWorkoutTile(_ workout: PlannedSession) -> some View {
+    private func ownedWorkoutTile(_ workout: PlannedSession, usesInspector: Bool) -> some View {
         let entry = ownedWorkoutPresentation(workout)
         return ZStack(alignment: .topTrailing) {
-            NavigationLink {
-                ScrollView {
-                    ATHLTHWorkoutRecipePreview(
-                        title: workout.title, summary: workout.notes ?? "",
-                        category: entry.category, symbol: entry.systemImage,
-                        difficulty: entry.difficulty,
-                        durationMinutes: workout.durationMinutes,
-                        blocks: entry.blocks
-                    )
-                    .padding(18)
+            Group {
+                if usesInspector {
+                    Button { inspectedWorkoutSource = .saved(workout) } label: {
+                        ownedWorkoutLabel(workout, entry: entry)
+                    }
+                } else {
+                    NavigationLink {
+                        savedWorkoutDetail(workout)
+                    } label: {
+                        ownedWorkoutLabel(workout, entry: entry)
+                    }
                 }
-                .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
-                .navigationTitle(workout.title)
-                .navigationBarTitleDisplayMode(.inline)
-            } label: {
-                ATHLTHWorkoutCatalogTile(
-                    entry: entry,
-                    catalogRevision: catalog.contentRevision,
-                    compact: displayMode == .grid,
-                    includePreview: false,
-                    history: ATHLTHLibraryWorkoutHistory.savedWorkout(
-                        id: workout.id, completions: ownedCompletionHistory
-                    )
-                )
             }
             .buttonStyle(.plain)
-
             LibraryFavoriteButton(
                 kind: .workout, itemID: workout.id.uuidString,
                 title: workout.title, subtitle: workout.kind.title,
@@ -3183,10 +3220,54 @@ struct WorkoutTemplateLibraryView: View {
         }
         .contextMenu {
             Button(role: .destructive) {
+                if inspectedWorkoutSource?.id == SelectedWorkoutSource.saved(workout).id {
+                    inspectedWorkoutSource = nil
+                }
                 session.deleteSavedWorkoutTemplate(workout.id)
             } label: {
                 Label(ATHLTHLocalization.choose(english: "Delete", norwegian: "Slett"), systemImage: "trash")
             }
+        }
+    }
+
+    private func ownedWorkoutLabel(_ workout: PlannedSession, entry: WorkoutTemplateCatalogEntry) -> some View {
+                ATHLTHWorkoutCatalogTile(
+                    entry: entry,
+                    catalogRevision: catalog.contentRevision,
+                    compact: displayMode == .grid,
+                    includePreview: false,
+                    history: ATHLTHLibraryWorkoutHistory.savedWorkout(
+                        id: workout.id, completions: ownedCompletionHistory
+                    )
+                )
+    }
+
+    private func savedWorkoutDetail(_ workout: PlannedSession) -> some View {
+        let entry = ownedWorkoutPresentation(workout)
+        return ScrollView {
+            ATHLTHWorkoutRecipePreview(
+                title: workout.title, summary: workout.notes ?? "",
+                category: entry.category, symbol: entry.systemImage,
+                difficulty: entry.difficulty,
+                durationMinutes: workout.durationMinutes, blocks: entry.blocks
+            )
+            .padding(18)
+        }
+        .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+        .navigationTitle(workout.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private func inspectorDetail(_ source: SelectedWorkoutSource) -> some View {
+        switch source {
+        case .catalog(let entry):
+            WorkoutTemplateDetailView(entry: entry)
+        case .running(let workout):
+            RunningWorkoutDetailView(workout: workout, selectionTitle: nil,
+                                     onSelect: nil, onStart: onStartRunning)
+        case .saved(let workout):
+            savedWorkoutDetail(workout)
         }
     }
 
