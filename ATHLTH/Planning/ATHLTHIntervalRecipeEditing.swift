@@ -240,6 +240,28 @@ enum ATHLTHIntervalRecipeEditing {
             result[index].targetHeartRatePercentMin = first.targetHeartRatePercentMin
             result[index].targetHeartRatePercentMax = first.targetHeartRatePercentMax
         }
+        for index in range where result[index].kind == .run {
+            let before = ATHLTHIntervalCardioExercise(block: source[index])
+            // Legacy titles may themselves contain "treadmill". The copied
+            // environment is authoritative for this explicit copy command.
+            let treadmill = first.treadmillInclinePercent != nil ||
+                ATHLTHRunningLibraryExerciseAdapter.isTreadmill(first)
+            let walking = before.walking
+            let after: ATHLTHIntervalCardioExercise = treadmill
+                ? (walking ? .treadmillWalk : .treadmillRun)
+                : (walking ? .walk : .run)
+            guard before != after, source[index].routeID == nil,
+                  source[index].exerciseSnapshot == nil ||
+                    source[index].exerciseSlug == before.slug else { continue }
+            result[index].exerciseID = nil
+            result[index].exerciseSnapshot = nil
+            result[index].exerciseSlug = after.slug
+            if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(source[index]) && !after.treadmill {
+                result[index].title = result[index].isActiveRecovery
+                    ? ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause")
+                    : after.title
+            }
+        }
         return result
     }
 

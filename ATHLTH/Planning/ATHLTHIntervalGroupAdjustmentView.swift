@@ -686,9 +686,11 @@ private struct ATHLTHIntervalActivityPicker: View {
             }
             // The activity is a library exercise; the recovery role stays
             // in activityTag and is not inferred from the displayed title.
-            if choice != .rest && !recovery {
-                block.title = (choice.treadmill ? ATHLTHCardioChoice.treadmill : .ordinary)
-                    .title(walking: choice.walking)
+            if choice != .rest {
+                block.title = recovery
+                    ? ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause")
+                    : (choice.treadmill ? ATHLTHCardioChoice.treadmill : .ordinary)
+                        .title(walking: choice.walking)
             }
             block.exerciseID = nil
             block.exerciseSnapshot = nil

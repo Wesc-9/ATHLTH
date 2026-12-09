@@ -157,6 +157,7 @@ final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
         XCTAssertNil(copied[3].targetPaceSecondsPerKilometer)
         XCTAssertEqual(copied[3].treadmillInclinePercent, 1.5)
         XCTAssertEqual(copied[3].isIndoor, true)
+        XCTAssertEqual(copied[3].exerciseSlug, "treadmill-running")
     }
 
     @MainActor

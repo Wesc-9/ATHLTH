@@ -10482,7 +10482,8 @@ struct WorkoutTemplateBuilderView: View {
         if let updated = ATHLTHIntervalRecipeEditing.copyingFirstEffortTargets(
             in: blocks, groupID: id
         ) {
-            blocks = updated
+            blocks = ATHLTHIntervalCardioExercise.bindingMissingReferences(
+                updated, entries: exerciseLibrary.selectableExercises)
             persistWorkoutDraft()
         }
 
