@@ -1243,7 +1243,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                                         },
                                         onReorderEnd: { endLiveReorder(item.id) },
                                         position: item.position + 1,
-                                        onReorderCancel: { cancelLiveReorder(item.id) }
+                                        onReorderCancel: { cancelLiveReorder(item.id) },
+                                        alwaysShowsSets: true
                                     )
                                     .onGeometryChange(for: CGRect.self) { geometry in
                                         geometry.frame(in: .named("athlthWorkoutStudio"))
@@ -1427,95 +1428,95 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             }
 
             if exercises.count < kind.minimumStrengthExercises {
+                Label(ATHLTHLocalization.choose(
+                    english: kind == .circuit
+                        ? "Add at least three exercises to complete the circuit."
+                        : "Add exercises to complete this group.",
+                    norwegian: kind == .circuit
+                        ? "Legg til minst tre øvelser for å fullføre sirkeltreningen."
+                        : "Legg til flere øvelser for å fullføre gruppen."
+                ), systemImage: "info.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+
+            LazyVStack(spacing: 3) {
+                ForEach(Array(matchingMembers.enumerated()), id: \.element.element.editorDragID) { index, indexed in
+                    let member = indexed.element
+                    let isRoundPause = kind.canInsertRoundPause &&
+                        index == matchingMembers.count - 1 && member.isRestOrActiveRecovery
+                    stepRow(
+                        member, position: indexed.offset + 1, phase: phase,
+                        phaseRows: rows,
+                        titleOverride: isRoundPause
+                            ? ATHLTHLocalization.choose(english: "Rest between rounds", norwegian: "Pause mellom rundene")
+                            : nil,
+                        groupMembers: members, groupMemberIndex: index
+                    )
+                }
+            }
+            .padding(.leading, 15)
+            .overlay(alignment: .leading) {
+                if !members.isEmpty {
+                    ATHLTHStudioFormatFlow()
+                        .stroke(bronze.opacity(0.65), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+                        .frame(width: 12)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+
+            if kind.canInsertRoundPause &&
+                !members.contains(where: { $0.isRestOrActiveRecovery }) {
+                Button {
+                    onAddRestToSuperset(phase, id)
+                } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: "pause.circle")
+                            .foregroundStyle(bronze)
+                        Text(ATHLTHLocalization.choose(
+                            english: "Rest between rounds", norwegian: "Pause mellom rundene"))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(ink)
+                        Spacer(minLength: 4)
+                        Text("0 " + ATHLTHLocalization.choose(english: "sec", norwegian: "sek"))
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "plus.circle")
+                            .foregroundStyle(bronze)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 44)
+                    .background(groupGoldIcon, in: RoundedRectangle(cornerRadius: 10))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("athlth-group-add-round-rest")
+                .accessibilityHint(ATHLTHLocalization.choose(
+                    english: "Add a rest interval, then tap it to change duration.",
+                    norwegian: "Legg til en pause og trykk på den for å endre varighet."))
+            }
+
+            if kind.allowsAdditionalStations || kind == .dropSet {
+                Button {
+                    if kind == .dropSet {
+                        onAddDropStage(id)
+                    } else {
+                        onAddExerciseToSuperset(phase, id)
+                    }
+                } label: {
                     Label(ATHLTHLocalization.choose(
-                        english: kind == .circuit
-                            ? "Add at least three exercises to complete the circuit."
-                            : "Add exercises to complete this group.",
-                        norwegian: kind == .circuit
-                            ? "Legg til minst tre øvelser for å fullføre sirkeltreningen."
-                            : "Legg til flere øvelser for å fullføre gruppen."
-                    ), systemImage: "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                        english: kind == .dropSet ? "Add weight drop" : "Add exercise",
+                        norwegian: kind == .dropSet ? "Legg til vekttrinn" : "Legg til øvelse"
+                    ), systemImage: "plus.circle")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(bronze)
+                    .frame(maxWidth: .infinity, minHeight: 42)
+                    .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface),
+                                in: RoundedRectangle(cornerRadius: 12))
                 }
-
-                LazyVStack(spacing: 3) {
-                    ForEach(Array(matchingMembers.enumerated()), id: \.element.element.editorDragID) { index, indexed in
-                        let member = indexed.element
-                        let isRoundPause = kind.canInsertRoundPause &&
-                            index == matchingMembers.count - 1 && member.isRestOrActiveRecovery
-                        stepRow(
-                            member, position: indexed.offset + 1, phase: phase,
-                            phaseRows: rows,
-                            titleOverride: isRoundPause
-                                ? ATHLTHLocalization.choose(english: "Rest between rounds", norwegian: "Pause mellom rundene")
-                                : nil,
-                            groupMembers: members, groupMemberIndex: index
-                        )
-                    }
-                }
-                .padding(.leading, 15)
-                .overlay(alignment: .leading) {
-                    if !members.isEmpty {
-                        ATHLTHStudioFormatFlow()
-                            .stroke(bronze.opacity(0.65), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
-                            .frame(width: 12)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
-
-                if kind.canInsertRoundPause &&
-                    !members.contains(where: { $0.isRestOrActiveRecovery }) {
-                    Button {
-                        onAddRestToSuperset(phase, id)
-                    } label: {
-                        HStack(spacing: 9) {
-                            Image(systemName: "pause.circle")
-                                .foregroundStyle(bronze)
-                            Text(ATHLTHLocalization.choose(
-                                english: "Rest between rounds", norwegian: "Pause mellom rundene"))
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(ink)
-                            Spacer(minLength: 4)
-                            Text("0 " + ATHLTHLocalization.choose(english: "sec", norwegian: "sek"))
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                            Image(systemName: "plus.circle")
-                                .foregroundStyle(bronze)
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 44)
-                        .background(groupGoldIcon, in: RoundedRectangle(cornerRadius: 10))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("athlth-group-add-round-rest")
-                    .accessibilityHint(ATHLTHLocalization.choose(
-                        english: "Add a rest interval, then tap it to change duration.",
-                        norwegian: "Legg til en pause og trykk på den for å endre varighet."))
-                }
-
-                if kind.allowsAdditionalStations || kind == .dropSet {
-                    Button {
-                        if kind == .dropSet {
-                            onAddDropStage(id)
-                        } else {
-                            onAddExerciseToSuperset(phase, id)
-                        }
-                    } label: {
-                        Label(ATHLTHLocalization.choose(
-                            english: kind == .dropSet ? "Add weight drop" : "Add exercise",
-                            norwegian: kind == .dropSet ? "Legg til vekttrinn" : "Legg til øvelse"
-                        ), systemImage: "plus.circle")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(bronze)
-                        .frame(maxWidth: .infinity, minHeight: 42)
-                        .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface),
-                                    in: RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(.plain)
-                }
+                .buttonStyle(.plain)
+            }
 
             groupExplanationLine(
                 title: kind.title,

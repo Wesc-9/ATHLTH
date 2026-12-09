@@ -81,6 +81,23 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
         XCTAssertNil(ATHLTHIntervalRecipeEditing.summary(for: id, in: separated))
     }
 
+    func testIndexedStrengthFormatsReuseExplanationAndOriginalPositions() {
+        for kind: WorkoutBlockGroupKind in [.circuit, .superset, .emom, .amrap, .dropSet] {
+            let id = UUID()
+            let members = [
+                block("Squat", group: id, groupKind: kind),
+                block("Lunge", group: id, groupKind: kind),
+                block("Rest", kind: .rest, group: id, groupKind: kind)
+            ]
+            let source = [block("Other")] + members
+            let index = ATHLTHStudioPhaseRenderRows.GroupIndex(source)
+            XCTAssertEqual(index.members[id]?.map(\.offset), [1, 2, 3])
+            XCTAssertEqual(index.members[id]?.map(\.element.editorDragID), members.map(\.editorDragID))
+            XCTAssertEqual(index.strengthExplanation(id),
+                           ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(kind: kind, members: members))
+        }
+    }
+
     func testBatchPhaseClassificationMatchesSingleRowPolicy() {
         let intervalID = UUID()
         var warmup = block("Warmup", kind: .run)

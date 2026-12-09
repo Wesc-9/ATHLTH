@@ -13,6 +13,9 @@ struct ATHLTHStrengthGroupRow: View {
     let onReorderEnd: () -> Void
     var position = 1
     var onReorderCancel: (() -> Void)? = nil
+    // The detailed workout builder is always open; other callers retain
+    // their existing compact, expandable presentation.
+    var alwaysShowsSets = false
 
     @State private var expanded = false
     @State private var editingSet: SetSelection?
@@ -158,14 +161,14 @@ struct ATHLTHStrengthGroupRow: View {
                 onReorderMove: onReorderMove,
                 onReorderEnd: onReorderEnd,
                 targetSummaryOverride: "\(setCount) " + tr("sets", "sett"),
-                setsExpanded: expanded,
-                onToggleSets: {
+                setsExpanded: alwaysShowsSets || expanded,
+                onToggleSets: alwaysShowsSets ? nil : {
                     withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
                 },
                 onReorderCancel: onReorderCancel
             )
 
-            if expanded {
+            if alwaysShowsSets || expanded {
                 LazyVStack(spacing: 3) {
                     ForEach(0..<setCount, id: \.self) { index in
                         setRow(index)
