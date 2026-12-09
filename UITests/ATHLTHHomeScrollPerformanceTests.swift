@@ -33,7 +33,7 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         try enterWorkoutBuilder(app)
         let scroll = app.scrollViews["athlth-workout-studio-scroll"]
         XCTAssertTrue(scroll.waitForExistence(timeout: 60))
-        let header = app.buttons["athlth-interval-full-sequence"].firstMatch
+        let header = app.buttons["athlth-interval-adjust"].firstMatch
         for _ in 0..<5 {
             if header.exists && header.isHittable { break }
             scroll.swipeUp()
@@ -43,6 +43,22 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         XCTAssertTrue(app.buttons["athlth-interval-compact-A2"].firstMatch.exists)
         XCTAssertFalse(app.scrollViews["athlth-interval-detail-scroll"].exists)
         header.tap()
+        let adjustment = app.navigationBars.matching(NSPredicate(
+            format: "identifier == %@ OR identifier == %@", "Adjust interval", "Juster intervall"
+        )).firstMatch
+        XCTAssertTrue(adjustment.waitForExistence(timeout: 15))
+        let cancelAdjustment = adjustment.buttons.matching(NSPredicate(
+            format: "label == %@ OR label == %@", "Cancel", "Avbryt"
+        )).firstMatch
+        XCTAssertTrue(cancelAdjustment.exists && cancelAdjustment.isHittable)
+        cancelAdjustment.tap()
+        XCTAssertTrue(adjustment.waitForNonExistence(timeout: 15))
+        let options = app.buttons["athlth-interval-options"].firstMatch
+        XCTAssertTrue(options.waitForExistence(timeout: 15) && options.isHittable)
+        options.tap()
+        let sequence = app.buttons["athlth-interval-full-sequence"].firstMatch
+        XCTAssertTrue(sequence.waitForExistence(timeout: 15) && sequence.isHittable)
+        sequence.tap()
         let detail = app.scrollViews["athlth-interval-detail-scroll"]
         XCTAssertTrue(detail.waitForExistence(timeout: 15))
         // Verify each real, editable step, not a container or a text label.
@@ -82,7 +98,7 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
             let cancel = app.buttons["athlth-workout-studio-cancel"].firstMatch
             XCTAssertTrue(cancel.waitForExistence(timeout: 30), "Workout sheet failed on iteration \(iteration)")
             try enterWorkoutBuilder(app)
-            let interval = app.buttons["athlth-interval-full-sequence"].firstMatch
+            let interval = app.buttons["athlth-interval-adjust"].firstMatch
             let scroll = app.scrollViews["athlth-workout-studio-scroll"].firstMatch
             if scroll.exists {
                 for _ in 0..<5 {

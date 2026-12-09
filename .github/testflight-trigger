@@ -452,3 +452,5 @@ ATHLTH 3.1.9 — user-authorized overnight TestFlight upload 2026-12-09. Include
 ATHLTH 3.1.9 — authorized retry 2026-12-09 after confirmed StructuredWorkoutSessionView Swift type-check timeout across simulator builds. Extract finish confirmation and session admission lifecycle without changing behavior. Previous TestFlight job skipped before signing/upload. Preserve all six exact-commit gates and signed archive validation.
 
 ATHLTH 3.1.9 authorized retry after persistent StructuredWorkoutSessionView type-check timeout; split view builder and modifier chains into independent opaque view properties. Prior upload skipped; preserve all six gates and signing.
+
+ATHLTH 3.1.9 — gated retry 2026-12-09 after confirmed UI test navigation mismatch in workout studio on iPhone and iPad. Verify adjustment header and overflow full sequence separately, preserve seven editable step assertions and scroll measurements. Prior upload job skipped. All six exact-commit gates mandatory.

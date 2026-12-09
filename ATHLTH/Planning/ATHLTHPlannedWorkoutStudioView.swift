@@ -1702,9 +1702,9 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 }
                 .buttonStyle(.plain)
                 .frame(minHeight: 44)
-                .accessibilityIdentifier("athlth-interval-full-sequence")
+                .accessibilityIdentifier("athlth-interval-adjust")
                 .accessibilityHint(ATHLTHLocalization.choose(
-                    english: "Open the complete interval sequence", norwegian: "Åpne hele intervalloppsettet"
+                    english: "Adjust interval", norwegian: "Juster intervall"
                 ))
 
                 Menu {
@@ -1714,6 +1714,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                         } label: {
                             Label(ATHLTHLocalization.choose(english: "Full interval sequence", norwegian: "Hele intervalloppsettet"), systemImage: "list.number")
                         }
+                        .accessibilityIdentifier("athlth-interval-full-sequence")
                     }
                     Button {
                         intervalToAdjust = IntervalSelection(id: id)
@@ -1772,6 +1773,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                         .frame(width: 37, height: 44)
                         .foregroundStyle(ink)
                 }
+                .accessibilityIdentifier("athlth-interval-options")
             }
 
             if let compact {
