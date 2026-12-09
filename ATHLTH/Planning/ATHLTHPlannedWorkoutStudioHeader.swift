@@ -361,16 +361,6 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 }
-                if previewDistance?.usesAssumedPace == true {
-                    Text(ATHLTHLocalization.choose(
-                        english: "Distance is estimated from the available duration and intensity. Pace is shown only when you set a target.",
-                        norwegian: "Distanse estimeres fra tilgjengelig tid og intensitet. Tempo vises først når du setter et måltempo."
-                    ))
-                    .font(.system(size: 10))
-                    .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHPlanDesign.secondaryInk))
-                }
-
-
             }
         }
         .accessibilityIdentifier("athlth-planned-shared-workout-details")
