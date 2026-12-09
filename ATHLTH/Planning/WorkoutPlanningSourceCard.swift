@@ -894,34 +894,6 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
                         .foregroundStyle(ATHLTHPlanDesign.accentInk)
                 }
             }
-            Button {
-                showingRecoveryCoach = true
-            } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(width: 33, height: 33)
-                        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 11))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tr("ATHLTH Coach", "ATHLTH Coach"))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                        Text(tr("Create a gentle recovery session", "Lag en tilpasset restitusjonsøkt"))
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                }
-                .padding(9)
-                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("athlth-recovery-coach")
             if recipeSteps.isEmpty {
                 Text(tr("No exercises selected", "Ingen øvelser lagt til"))
                     .font(.caption)
@@ -981,6 +953,34 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
                     .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
+            Button {
+                showingRecoveryCoach = true
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(width: 33, height: 33)
+                        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 11))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tr("ATHLTH Coach", "ATHLTH Coach"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                        Text(tr("Create a gentle recovery session", "Lag en tilpasset restitusjonsøkt"))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                }
+                .padding(9)
+                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-recovery-coach")
             if canMeasureRecoveryWalk {
                 Divider()
                 Toggle(isOn: $measuredRecoveryWalk) {
