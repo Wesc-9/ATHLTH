@@ -109,8 +109,8 @@ final class ATHLTHPlanJourneyTests: XCTestCase {
         // at the canonical first mode-selection step.
         XCTAssertNotEqual(firstNewPlan.id, anotherNewPlan.id)
         XCTAssertNotEqual(firstNewPlan.id, resumedPlan.id)
-        XCTAssertEqual(ATHLTHPlanJourney.sequence(advanced: true).first, .mode)
-        XCTAssertEqual(ATHLTHPlanJourney.sequence(advanced: false).first, .mode)
+        XCTAssertEqual(ATHLTHPlanJourney.sequence(advanced: true).first, .goal)
+        XCTAssertEqual(ATHLTHPlanJourney.sequence(advanced: false).first, .goal)
     }
 
     func testClosingAndReopeningComposerReturnsToSavedStage() throws {
@@ -180,14 +180,14 @@ final class ATHLTHPlanJourneyTests: XCTestCase {
         XCTAssertEqual(drafts.recentDraftID(userID: secondUser), second.draftID)
     }
 
-    func testSimpleStartsWithModeAndSkipsAdvancedQuestions() {
+    func testLegacySimpleJourneyStartsAtGoal() {
         let stages = ATHLTHPlanJourney.sequence(advanced: false)
-        XCTAssertEqual(stages, [.mode, .goal, .goalDetails, .basics])
+        XCTAssertEqual(stages, [.goal, .goalDetails, .basics])
         XCTAssertFalse(stages.contains(.profile))
         XCTAssertFalse(stages.contains(.week))
         XCTAssertNil(ATHLTHPlanJourney.position(of: .review, advanced: false))
         XCTAssertNil(ATHLTHPlanJourney.next(after: .basics, advanced: false))
-        XCTAssertEqual(ATHLTHPlanJourney.next(after: .mode, advanced: false), .goal)
+        XCTAssertEqual(ATHLTHPlanJourney.restoredStep("mode", advanced: false), .goal)
         XCTAssertEqual(ATHLTHPlanJourney.next(after: .goal, advanced: false), .goalDetails)
         XCTAssertEqual(ATHLTHPlanJourney.next(after: .goalDetails, advanced: false), .basics)
         XCTAssertEqual(ATHLTHPlanJourney.previous(before: .basics, advanced: false), .goalDetails)
@@ -196,16 +196,16 @@ final class ATHLTHPlanJourneyTests: XCTestCase {
     func testAdvancedChoosesPlanningMethodWithinSetup() {
         XCTAssertEqual(
             ATHLTHPlanJourney.sequence(advanced: true),
-            [.mode, .goal, .goalDetails, .basics, .week, .review]
+            [.goal, .goalDetails, .basics, .week, .review]
         )
         XCTAssertFalse(ATHLTHPlanJourney.sequence(advanced: true).contains(.profile))
         XCTAssertFalse(ATHLTHPlanJourney.sequence(advanced: true).contains(.approach))
-        XCTAssertEqual(ATHLTHPlanJourney.displayedCount(advanced: true), 6)
+        XCTAssertEqual(ATHLTHPlanJourney.displayedCount(advanced: true), 5)
         XCTAssertNil(ATHLTHPlanJourney.position(of: .approach, advanced: true))
-        XCTAssertEqual(ATHLTHPlanJourney.position(of: .goalDetails, advanced: true), 3)
-        XCTAssertEqual(ATHLTHPlanJourney.position(of: .basics, advanced: true), 4)
-        XCTAssertEqual(ATHLTHPlanJourney.position(of: .week, advanced: true), 5)
-        XCTAssertEqual(ATHLTHPlanJourney.position(of: .review, advanced: true), 6)
+        XCTAssertEqual(ATHLTHPlanJourney.position(of: .goalDetails, advanced: true), 2)
+        XCTAssertEqual(ATHLTHPlanJourney.position(of: .basics, advanced: true), 3)
+        XCTAssertEqual(ATHLTHPlanJourney.position(of: .week, advanced: true), 4)
+        XCTAssertEqual(ATHLTHPlanJourney.position(of: .review, advanced: true), 5)
         XCTAssertEqual(ATHLTHPlanJourney.next(after: .basics, advanced: true), .week)
         XCTAssertEqual(ATHLTHPlanJourney.previous(before: .week, advanced: true), .basics)
     }
@@ -221,13 +221,13 @@ final class ATHLTHPlanJourneyTests: XCTestCase {
         XCTAssertEqual(ATHLTHPlanJourney.restoredStep("review", advanced: true), .review)
         XCTAssertEqual(ATHLTHPlanJourney.restoredStep("basics", advanced: false), .basics)
         XCTAssertEqual(ATHLTHPlanJourney.restoredStep("week", advanced: false), .basics)
-        XCTAssertEqual(ATHLTHPlanJourney.restoredStep("futureStage", advanced: true), .mode)
+        XCTAssertEqual(ATHLTHPlanJourney.restoredStep("futureStage", advanced: true), .goal)
     }
 
     func testEveryNextAndPreviousStepIsReversible() {
         for isAdvanced in [false, true] {
             let stages = ATHLTHPlanJourney.sequence(advanced: isAdvanced)
-            XCTAssertNil(ATHLTHPlanJourney.previous(before: .mode, advanced: isAdvanced))
+            XCTAssertNil(ATHLTHPlanJourney.previous(before: .goal, advanced: isAdvanced))
             XCTAssertNil(ATHLTHPlanJourney.next(after: .review, advanced: isAdvanced))
             for index in 0..<(stages.count - 1) {
                 let current = stages[index]

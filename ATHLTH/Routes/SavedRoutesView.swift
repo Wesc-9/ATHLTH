@@ -591,7 +591,7 @@ struct SavedRoutesView: View {
     private func compactRouteRow(_ entry: PositionedSavedRoute) -> some View {
         let route = entry.route
         return HStack(spacing: 12) {
-            NavigationLink {
+            ATHLTHStudioLibraryDetailLink(id: route.id.uuidString) {
                 RouteDetailView(route: route)
             } label: {
                 HStack(spacing: 12) {
@@ -736,7 +736,7 @@ struct SavedRoutesView: View {
     private func compactSavedRouteTile(_ entry: PositionedSavedRoute) -> some View {
         let route = entry.route
         return VStack(alignment: .leading, spacing: 7) {
-            NavigationLink {
+            ATHLTHStudioLibraryDetailLink(id: route.id.uuidString) {
                 RouteDetailView(route: route)
             } label: {
                 VStack(alignment: .leading, spacing: 7) {
@@ -887,7 +887,7 @@ struct SavedRoutesView: View {
             )
 
             HStack(spacing: 12) {
-                NavigationLink {
+                ATHLTHStudioLibraryDetailLink(id: route.id.uuidString) {
                     RouteDetailView(route: route)
                 } label: {
                     Label(tr("Details", "Detaljer"), systemImage: "arrow.up.right")

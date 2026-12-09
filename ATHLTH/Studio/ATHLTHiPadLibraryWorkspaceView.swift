@@ -115,7 +115,6 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
     @EnvironmentObject private var library: ExerciseLibraryStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var inspectedExerciseID: UUID?
-    @State private var showSavedRouteStudio = false
 
     private let ink = ATHLTHStudioStyle.ink
     private let gold = ATHLTHStudioStyle.gold
@@ -388,20 +387,12 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
         case .workouts:
             ATHLTHUnifiedWorkoutsLibraryView()
         case .trainingPlans:
-            ATHLTHUnifiedPlansLibraryView()
+            ATHLTHStudioLibraryDetailWorkspace {
+                ATHLTHUnifiedPlansLibraryView()
+            }
         case .routes:
-            VStack(spacing: 0) {
-                Picker(ATHLTHLocalization.choose(english: "Route workspace", norwegian: "Rutearbeidsområde"), selection: $showSavedRouteStudio) {
-                    Text(ATHLTHLocalization.choose(english: "Explore routes", norwegian: "Utforsk ruter")).tag(false)
-                    Text(ATHLTHLocalization.choose(english: "My routes", norwegian: "Mine ruter")).tag(true)
-                }
-                .pickerStyle(.segmented)
-                .padding(12)
-                if showSavedRouteStudio {
-                    ATHLTHStudioRouteWorkspaceView()
-                } else {
-                    RouteLibraryListView(source: .database)
-                }
+            ATHLTHStudioLibraryDetailWorkspace {
+                RouteLibraryListView(source: .database)
             }
         }
     }
@@ -468,5 +459,85 @@ enum ATHLTHStudioLibraryLayoutPolicy {
     static func focusesLibrary(_ page: ATHLTHStudioLibraryPage?) -> Bool {
         guard let page else { return false }
         return page != .overview
+    }
+}
+
+
+/// Only the library list receives this action; nested detail navigation
+/// remains ordinary navigation. Narrow windows keep the original push flow.
+private struct ATHLTHLibraryInspectKey: EnvironmentKey {
+    static let defaultValue: ((String, AnyView) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var athlthLibraryInspect: ((String, AnyView) -> Void)? {
+        get { self[ATHLTHLibraryInspectKey.self] }
+        set { self[ATHLTHLibraryInspectKey.self] = newValue }
+    }
+}
+
+struct ATHLTHStudioLibraryDetailLink<Destination: View, Label: View>: View {
+    @Environment(\.athlthLibraryInspect) private var inspect
+    let id: String
+    @ViewBuilder let destination: () -> Destination
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        if let inspect {
+            Button { inspect(id, AnyView(destination())) } label: { label() }
+        } else {
+            NavigationLink(destination: destination, label: label)
+        }
+    }
+}
+
+struct ATHLTHStudioLibraryDetailWorkspace<Content: View>: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var selectedID: String?
+    @State private var selectedDetail: AnyView?
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = ATHLTHStudioLibraryInspectorPolicy.width(
+                availableWidth: geometry.size.width,
+                accessibility: dynamicTypeSize.isAccessibilitySize)
+            HStack(spacing: 0) {
+                content()
+                    .environment(\.athlthLibraryInspect, width == nil ? nil : { id, detail in
+                        selectedID = id
+                        selectedDetail = detail
+                    })
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if let width, let selectedID, let selectedDetail, session.signedIn {
+                    Divider()
+                    NavigationStack {
+                        selectedDetail
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button(action: close) {
+                                        Image(systemName: "xmark")
+                                            .frame(minWidth: 44, minHeight: 44)
+                                    }
+                                    .accessibilityLabel(ATHLTHLocalization.choose(
+                                        english: "Close details", norwegian: "Lukk detaljer"))
+                                }
+                            }
+                    }
+                    .id(selectedID)
+                    .frame(width: width)
+                    .accessibilityIdentifier("athlth-ipad-library-detail-inspector")
+                }
+            }
+            .onChange(of: width == nil) { _, narrow in if narrow { close() } }
+        }
+        .onChange(of: session.profile.userID) { _, _ in close() }
+        .onChange(of: session.signedIn) { _, signedIn in if !signedIn { close() } }
+    }
+
+    private func close() {
+        selectedID = nil
+        selectedDetail = nil
     }
 }

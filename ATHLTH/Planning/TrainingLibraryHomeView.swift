@@ -2452,7 +2452,7 @@ struct TrainingPlanLibraryView: View {
 
     private func planGridItem(_ entry: TrainingPlanCatalogEntry) -> some View {
         ZStack(alignment: .topTrailing) {
-            NavigationLink {
+            ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
                 TrainingPlanCatalogDetailView(
                     entry: entry, onPlanCreated: onPlanCreated
                 )
@@ -2513,7 +2513,7 @@ struct TrainingPlanLibraryView: View {
 
     private func planListItem(_ entry: TrainingPlanCatalogEntry) -> some View {
         ZStack(alignment: .topTrailing) {
-            NavigationLink {
+            ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
                 TrainingPlanCatalogDetailView(
                     entry: entry, onPlanCreated: onPlanCreated
                 )
@@ -4219,6 +4219,7 @@ struct MyTrainingPlansLibraryView: View {
     var onOpenPlan: ((UUID) -> Void)? = nil
     var onCreatePlan: (() -> Void)? = nil
     var showsFavoritesFilter = true
+    @Environment(\.athlthLibraryInspect) private var inspect
 
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
@@ -4709,7 +4710,7 @@ struct MyTrainingPlansLibraryView: View {
                 if let onOpenPlan {
                     Button { onOpenPlan(plan.id) } label: { featuredPlanContent(plan, active: active) }
                 } else {
-                    NavigationLink {
+                    ATHLTHStudioLibraryDetailLink(id: plan.id.uuidString) {
                         ScrollView {
                             AdvancedPlannerView(planID: plan.id).padding()
                         }
@@ -4893,17 +4894,26 @@ struct MyTrainingPlansLibraryView: View {
         VStack(alignment: .leading, spacing: 8) {
             Group {
                 if reusable {
-                    Button {
-                        scheduleCompactTemplate(plan)
-                    } label: {
-                        compactPersonalPlanBody(plan, reusable: true)
+                    if let inspect {
+                        Button {
+                            inspect(plan.id.uuidString, AnyView(
+                                ATHLTHReusablePlanLibraryPreview(plan: plan,
+                                    onSchedule: { scheduleCompactTemplate(plan) })
+                            ))
+                        } label: { compactPersonalPlanBody(plan, reusable: true) }
+                    } else {
+                        Button {
+                            scheduleCompactTemplate(plan)
+                        } label: {
+                            compactPersonalPlanBody(plan, reusable: true)
+                        }
                     }
                 } else if let onOpenPlan {
                     Button { onOpenPlan(plan.id) } label: {
                         compactPersonalPlanBody(plan, reusable: false)
                     }
                 } else {
-                    NavigationLink {
+                    ATHLTHStudioLibraryDetailLink(id: plan.id.uuidString) {
                         ScrollView {
                             AdvancedPlannerView(planID: plan.id)
                                 .padding()
@@ -5964,7 +5974,7 @@ struct LibraryFavoritesView: View {
                     LazyVGrid(columns: favoriteColumns, spacing: 10) {
                         ForEach(page) { item in
                             HStack(spacing: 8) {
-                                NavigationLink {
+                                ATHLTHStudioLibraryDetailLink(id: item.id) {
                                     favoriteDestination(item)
                                         .onAppear { lastOpenedFavoriteID = item.id }
                                 } label: {
@@ -6149,8 +6159,10 @@ struct LibraryFavoritesView: View {
                     AdvancedPlannerView(planID: id)
                         .padding()
                 }
+            } else if let id = UUID(uuidString: item.itemID),
+                      let plan = session.planTemplates.first(where: { $0.id == id }) {
+                ATHLTHReusablePlanLibraryPreview(plan: plan, onSchedule: nil)
             } else {
-                // Reusable personal plans are held by the account store.
                 MyTrainingPlansLibraryView()
             }
 
@@ -6401,6 +6413,63 @@ struct LibraryFavoritesView: View {
             return Color.indigo
         case .route:
             return Color.green
+        }
+    }
+}
+
+
+/// A reusable template can be inspected without creating a scheduled copy.
+private struct ATHLTHReusablePlanLibraryPreview: View {
+    let plan: TrainingPlan
+    let onSchedule: (() -> Void)?
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                Text(plan.title)
+                    .font(.title2.weight(.semibold))
+                Text(plan.summary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                ForEach(Array(plan.weeks.enumerated()), id: \.offset) { index, week in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(ATHLTHLocalization.choose(
+                            english: "Week \(index + 1)", norwegian: "Uke \(index + 1)"))
+                            .font(.headline)
+                        ForEach(week.days) { day in
+                            ForEach(day.sessions) { workout in
+                                HStack {
+                                    Image(systemName: workout.kind.systemImage)
+                                    Text(workout.title)
+                                    Spacer(minLength: 0)
+                                    Text("\(workout.durationMinutes) min")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .font(.subheadline)
+                            }
+                        }
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
+                }
+            }
+            .padding(18)
+        }
+        .background(ATHLTHPlanDesign.canvas)
+        .navigationTitle(plan.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) {
+            if let onSchedule {
+                Button(action: onSchedule) {
+                    Text(ATHLTHLocalization.choose(english: "Schedule plan", norwegian: "Bruk planen"))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(ATHLTHTheme.accentDeep)
+                .padding()
+            }
         }
     }
 }

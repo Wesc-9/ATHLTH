@@ -889,7 +889,7 @@ struct RouteLibraryListView: View {
 
     private func databaseCompactTile(_ entry: RouteLibraryEntry) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            NavigationLink {
+            ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
                 RouteLibraryDetailLoader(
                     routeID: entry.id,
                     sourceType: entry.sourceType ?? "community",
@@ -990,7 +990,7 @@ struct RouteLibraryListView: View {
             .task(id: entry.id) { await loadRouteDetail(entry.id) }
 
             HStack(alignment: .top, spacing: 10) {
-                NavigationLink {
+                ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
                     RouteLibraryDetailLoader(
                         routeID: entry.id,
                         sourceType: entry.sourceType ?? "community",
@@ -1073,7 +1073,7 @@ struct RouteLibraryListView: View {
             )
 
             HStack(spacing: 12) {
-                NavigationLink {
+                ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
                     RouteLibraryDetailLoader(
                         routeID: entry.id,
                         sourceType: entry.sourceType ?? "community",
@@ -1116,7 +1116,7 @@ struct RouteLibraryListView: View {
 
     private func databaseCompactRow(_ entry: RouteLibraryEntry) -> some View {
         HStack(spacing: 10) {
-            NavigationLink {
+            ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
                 RouteLibraryDetailLoader(
                     routeID: entry.id,
                     sourceType: entry.sourceType ?? "community",
@@ -1481,7 +1481,7 @@ struct RouteLibraryListView: View {
             ZStack(
                 alignment: .topTrailing
             ) {
-                NavigationLink {
+                ATHLTHStudioLibraryDetailLink(id: route.id.uuidString) {
                     RouteDetailView(
                         route: route,
                         ghostCompetitionSetup: ghostCompetitionSetup
@@ -1683,7 +1683,7 @@ struct RouteLibraryListView: View {
         _ entry: RouteLibraryEntry
     ) -> some View {
         HStack(spacing: 8) {
-            NavigationLink {
+            ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
                 RouteLibraryDetailLoader(
                     routeID: entry.id,
                     sourceType: entry.sourceType ?? "community",
