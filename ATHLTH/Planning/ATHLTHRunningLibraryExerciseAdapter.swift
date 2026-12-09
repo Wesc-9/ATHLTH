@@ -144,6 +144,10 @@ enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
         }
     }
 
+    init(walking: Bool, treadmill: Bool) {
+        self = treadmill ? (walking ? .treadmillWalk : .treadmillRun) : (walking ? .walk : .run)
+    }
+
     init(block: WorkoutTemplateBlock) {
         let walking = block.cardioActivity == .walking ||
             (block.cardioActivity == nil && (block.exerciseSlug == "walking" ||
@@ -183,6 +187,8 @@ enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
         block.treadmillInclinePercent = treadmill ? (source.treadmillInclinePercent ?? 0) : nil
         if block.isActiveRecovery {
             block.title = ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause")
+        } else {
+            block.title = title
         }
         return Self.bindingMissingReferences([block], entries: entries).first ?? block
     }

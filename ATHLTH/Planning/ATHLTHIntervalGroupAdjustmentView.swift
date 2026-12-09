@@ -654,77 +654,125 @@ struct ATHLTHIntervalEditActions: View {
 
  
 /// Select the movement independently of interval timing and intensity.
-private struct ATHLTHIntervalActivityPicker: View {
+/// Shared compact selector for interval efforts, active recoveries and
+/// standalone active recovery. Two movement choices and one environment
+/// modifier map directly to the four existing library identities.
+struct ATHLTHIntervalActivityPicker: View {
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     @Binding var block: WorkoutTemplateBlock
     let recovery: Bool
+    var allowsPassiveRecovery = true
 
-    private enum Choice: String, CaseIterable {
-        case run, walk, treadmillRun, treadmillWalk, rest
-        var walking: Bool { self == .walk || self == .treadmillWalk }
-        var treadmill: Bool { self == .treadmillRun || self == .treadmillWalk }
-        var slug: String? {
-            switch self {
-            case .run: return "running"
-            case .walk: return "walking"
-            case .treadmillRun: return "treadmill-running"
-            case .treadmillWalk: return "treadmill-walking"
-            case .rest: return nil
-            }
-        }
+    private var active: Bool { !recovery || block.isActiveRecovery }
+    private var selection: ATHLTHIntervalCardioExercise {
+        active ? ATHLTHIntervalCardioExercise(block: block) : .walk
+    }
+    private var ink: Color {
+        advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink
+    }
+    private var accent: Color {
+        advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze
+    }
+    private var selectedSurface: Color {
+        advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface
     }
 
-    private var selection: Binding<Choice> {
-        Binding(get: {
-            if recovery && !block.isActiveRecovery { return .rest }
-            let treadmill = block.treadmillInclinePercent != nil || ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)
-            let walking = block.cardioActivity == .walking
-            return treadmill ? (walking ? .treadmillWalk : .treadmillRun) : (walking ? .walk : .run)
-        }, set: { choice in
-            if recovery {
-                block = ATHLTHActiveRecovery.convert(block, active: choice != .rest)
-            }
-            // The activity is a library exercise; the recovery role stays
-            // in activityTag and is not inferred from the displayed title.
-            if choice != .rest {
-                block.title = recovery
-                    ? ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause")
-                    : (choice.treadmill ? ATHLTHCardioChoice.treadmill : .ordinary)
-                        .title(walking: choice.walking)
-            }
-            block.exerciseID = nil
-            block.exerciseSnapshot = nil
-            block.exerciseSlug = choice.slug
-            if choice != .rest,
-               let entry = (choice.treadmill ? ATHLTHCardioChoice.treadmill : .ordinary)
-                   .libraryEntry(walking: choice.walking, entries: exerciseLibrary.selectableExercises) {
-                block.exerciseID = entry.id
-                block.exerciseSlug = entry.sourceIdentifier ?? choice.slug
-            }
-            block.routeID = nil
-            if choice == .rest {
-                block.cardioActivity = nil
-                block.isIndoor = nil
-                block.treadmillInclinePercent = nil
-                return
-            }
-            block.cardioActivity = choice.walking ? .walking : .running
-            block.isIndoor = choice.treadmill
-            block.treadmillInclinePercent = choice.treadmill ? (block.treadmillInclinePercent ?? 0) : nil
-        })
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private func select(walking: Bool, treadmill: Bool) {
+        let choice = ATHLTHIntervalCardioExercise(walking: walking, treadmill: treadmill)
+        guard !active || selection != choice else { return }
+        let source = recovery ? ATHLTHActiveRecovery.convert(block, active: true) : block
+        block = choice.applying(to: source, entries: exerciseLibrary.selectableExercises)
     }
 
     var body: some View {
-        Picker(ATHLTHLocalization.choose(english: "Exercise", norwegian: "Øvelse"), selection: selection) {
-            ForEach(Choice.allCases.filter { recovery || $0 != .rest }, id: \.self) { choice in
-                Text(choice == .rest
-                    ? ATHLTHLocalization.choose(english: "Rest without movement", norwegian: "Pause uten bevegelse")
-                    : (choice.treadmill ? ATHLTHCardioChoice.treadmill : .ordinary).title(walking: choice.walking))
-                    .tag(choice)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(tr("Exercise", "Øvelse"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(accent)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if recovery && allowsPassiveRecovery {
+                    Button {
+                        if active {
+                            block = ATHLTHActiveRecovery.convert(block, active: false)
+                        } else {
+                            select(walking: true, treadmill: false)
+                        }
+                    } label: {
+                        Label(active ? tr("Passive rest", "Passiv pause") : tr("Active recovery", "Aktiv pause"),
+                              systemImage: active ? "pause.circle" : "figure.walk")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(accent)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("athlth-interval-passive-recovery")
+                }
             }
+            HStack(spacing: 8) {
+                HStack(spacing: 3) {
+                    choiceButton(title: tr("Walk", "Gå"), symbol: "figure.walk",
+                                 selected: active && selection.walking) {
+                        select(walking: true, treadmill: selection.treadmill)
+                    }
+                    choiceButton(title: tr("Running", "Løping"), symbol: "figure.run",
+                                 selected: active && !selection.walking) {
+                        select(walking: false, treadmill: selection.treadmill)
+                    }
+                }
+                .padding(3)
+                .background(ink.opacity(0.045), in: RoundedRectangle(cornerRadius: 14))
+
+                choiceButton(title: tr("Treadmill", "Tredemølle"), symbol: "figure.run.treadmill",
+                             selected: active && selection.treadmill) {
+                    select(walking: selection.walking, treadmill: !selection.treadmill)
+                }
+                .padding(3)
+                .background(ink.opacity(0.045), in: RoundedRectangle(cornerRadius: 14))
+                .accessibilityIdentifier("athlth-interval-treadmill-toggle")
+            }
+            Text(active ? selection.title : tr("Rest without movement", "Pause uten bevegelse"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
-        .pickerStyle(.menu)
-        .tint(ATHLTHTrainDesign.bronze)
-        .frame(minHeight: 44)
+    }
+
+    private func choiceButton(title: String, symbol: String, selected: Bool,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 19, weight: .medium))
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.caption2.weight(selected ? .semibold : .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(selected ? accent : ink)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .padding(.horizontal, 3)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 11).fill(selectedSurface)
+                }
+            }
+            .overlay {
+                if selected {
+                    RoundedRectangle(cornerRadius: 11)
+                        .strokeBorder(accent.opacity(0.35), lineWidth: 0.8)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

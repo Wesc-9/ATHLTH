@@ -128,6 +128,30 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testTwoAxisIntervalSelectorMapsToFourLibraryExercises() {
+        XCTAssertEqual(ATHLTHIntervalCardioExercise(walking: true, treadmill: false), .walk)
+        XCTAssertEqual(ATHLTHIntervalCardioExercise(walking: true, treadmill: true), .treadmillWalk)
+        XCTAssertEqual(ATHLTHIntervalCardioExercise(walking: false, treadmill: false), .run)
+        XCTAssertEqual(ATHLTHIntervalCardioExercise(walking: false, treadmill: true), .treadmillRun)
+        var source = libraryStep("Active recovery")
+        source.kind = .run
+        source.activityTag = "active_recovery"
+        source.cardioActivity = .walking
+        source.durationSeconds = 60
+        source.targetHeartRateZone = 1
+        for choice in ATHLTHIntervalCardioExercise.allCases {
+            let selected = choice.applying(to: source, entries: [])
+            XCTAssertEqual(ATHLTHIntervalCardioExercise(block: selected), choice)
+            XCTAssertEqual(selected.exerciseSlug, choice.slug)
+            XCTAssertEqual(selected.editorDragID, source.editorDragID)
+            XCTAssertEqual(selected.durationSeconds, 60)
+            XCTAssertEqual(selected.targetHeartRateZone, 1)
+            XCTAssertTrue(selected.isActiveRecovery)
+            XCTAssertEqual(selected.isIndoor, choice.treadmill)
+        }
+    }
+
     func testIntervalReferencePreservesRoleTargetsAndIdentity() {
         for choice in ATHLTHIntervalCardioExercise.allCases {
             var original = libraryStep(choice.title)
