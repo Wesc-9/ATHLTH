@@ -83,6 +83,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @State private var suggestions: [ATHLTHCoachRouteSuggestion] = []
     @State private var selectedID: UUID?
     @State private var mapPosition: MapCameraPosition = .automatic
+    @State private var mapCues: [ATHLTHExploreRouteMapPolicy.Cue] = []
+    @State private var showingSettings = true
     @State private var isGenerating = false
     @State private var failureMessage: String?
     @State private var customTitle = ""
@@ -101,7 +103,6 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @State private var terrainResults: [UUID: ATHLTHRouteMiniElevationPolicy.Summary] = [:]
     @State private var terrainFailureID: UUID?
     @State private var surfaceLabels: [UUID: String] = [:]
-    @State private var previewRoutes: [UUID: TrainingRoute] = [:]
     @State private var generationTask: Task<Void, Never>?
     @State private var allowTerrainLookup: Bool
 
@@ -116,39 +117,57 @@ struct ATHLTHCoachRouteGeneratorView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if selected == nil || showingSettings {
                 Section {
-                    Label(
-                        tr("Choose what matters. ATHLTH Coach creates a route using real map data.",
-                           "Velg det som er viktig for deg. ATHLTH Coach lager en rute med ekte kartdata."),
-                        systemImage: brief.activity == .walking ? "figure.walk" : "figure.run"
-                    )
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                }
-                .listRowBackground(ATHLTHPlanDesign.selectedSurface)
-
-                Section(tr("Coach request", "Ønsket rute")) {
-                    TextField(tr("e.g. Flat 8 km loop", "F.eks. flat rundløype på 8 km"), text: $routeRequest, axis: .vertical)
-                        .lineLimit(1...3)
-                    Button {
-                        interpretRequest()
-                    } label: {
-                        HStack {
-                            if isInterpreting { ProgressView() }
-                            Label(tr("Interpret request", "Bruk ønskene mine"), systemImage: "sparkles")
+                    HStack(spacing: 10) {
+                        Image(systemName: "sparkles")
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        TextField(tr("Describe your route", "Beskriv ønsket rute"), text: $routeRequest)
+                            .submitLabel(.search)
+                            .onSubmit { interpretRequest() }
+                            .accessibilityIdentifier("athlth-coach-route-request")
+                        Button {
+                            interpretRequest()
+                        } label: {
+                            Group {
+                                if isInterpreting { ProgressView() }
+                                else { Image(systemName: "arrow.up.circle.fill").font(.title2) }
+                            }
+                            .frame(width: 44, height: 44)
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
                         }
-                    }
-                    .disabled(routeRequest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isGenerating || isInterpreting)
-                    if session.activePlan != nil || !session.standalonePlannedSessions.isEmpty {
-                        Button(action: applyTodayPlan) {
-                            Label(tr("Use today's planned workout", "Bruk dagens planlagte økt"), systemImage: "calendar")
-                        }.disabled(isGenerating)
+                        .buttonStyle(.borderless)
+                        .disabled(routeRequest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isGenerating || isInterpreting)
+                        .accessibilityLabel(tr("Interpret request", "Bruk ønskene mine"))
+                        if session.activePlan != nil || !session.standalonePlannedSessions.isEmpty {
+                            Menu {
+                                Button(action: applyTodayPlan) {
+                                    Label(tr("Use today's planned workout", "Bruk dagens planlagte økt"), systemImage: "calendar")
+                                }
+                            } label: {
+                                Image(systemName: "ellipsis.circle")
+                                    .font(.title3)
+                                    .frame(minWidth: 32, minHeight: 44)
+                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            }
+                            .disabled(isGenerating)
+                            .accessibilityLabel(tr("More route options", "Flere rutevalg"))
+                        }
                     }
                     if let selectedPlanTitle {
                         Text(selectedPlanTitle).font(.caption.weight(.semibold))
                     }
                     if let requestMessage {
                         Text(requestMessage).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if selected != nil {
+                    Section {
+                        Button {
+                            showingSettings = false
+                        } label: {
+                            Label(tr("Return to route", "Tilbake til ruteforslag"), systemImage: "map")
+                        }
                     }
                 }
 
@@ -400,116 +419,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     }
                 }
 
-                if !suggestions.isEmpty {
-                    Section(tr("ATHLTH Coach's route suggestions", "Ruteforslag fra coach")) {
-                        ForEach(suggestions) { item in
-                            Button {
-                                selectedID = item.id
-                                updateMap(for: item)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 9) {
-                                if let route = previewRoutes[item.id] {
-                                    RouteMapSnapshotThumbnail(route: route, height: 106, allowsLiveSnapshot: false)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                        .accessibilityHidden(true)
-                                }
-                                HStack(spacing: 12) {
-                                    Image(systemName: selectedID == item.id
-                                          ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(item.id == suggestions.first?.id
-                                             ? tr("Coach recommendation", "Coach anbefaler")
-                                             : tr("Alternative", "Alternativ") + " \((suggestions.firstIndex(where: { $0.id == item.id }) ?? 0) + 1)")
-                                            .font(.subheadline.weight(.semibold))
-                                        if let trail = item.sourceTrail {
-                                            Text(trail.name).font(.caption.weight(.medium))
-                                            Text(trail.source == "kartverket_turrutebasen" ? "Kartverket · Turrutebasen" : "Kartlagt turløype · OpenStreetMap")
-                                                .font(.caption2).foregroundStyle(.secondary)
-                                        }
-                                        if brief.prefersNatureRoute && item.sourceTrail == nil {
-                                            Text(tr("Nature and surface not verified", "Natur og underlag ikke bekreftet"))
-                                                .font(.caption2).foregroundStyle(.secondary)
-                                        }
-                                        if let label = surfaceLabels[item.id] {
-                                            Text(label).font(.caption2).foregroundStyle(.secondary)
-                                        }
-                                        if let gain = terrainResults[item.id]?.ascentMeters ?? item.sourceTrail?.elevationGainMeters {
-                                            Text(String(format: "≈%.0f hm", gain)).font(.caption2).foregroundStyle(.secondary)
-                                        }
-                                        Text(item.shape.title)
-                                            .font(.caption2.weight(.medium))
-                                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                        Text(String(format: "%.1f km · ca. %.0f min",
-                                                    item.distanceMeters / 1000,
-                                                    item.predictedRunMinutes))
-                                            .font(.caption)
-                                        if let distance = distanceToStart(item) {
-                                            Text(String(format: "%.1f km i luftlinje til start", distance / 1000))
-                                                .font(.caption2)
-                                        }
-                                    }
-                                    Spacer()
-                                }
-                                .foregroundStyle(ATHLTHPlanDesign.ink)
-                                }.padding(.vertical, 7)
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        if let selected {
-                            Map(position: $mapPosition, interactionModes: [.pan, .zoom]) {
-                                MapPolyline(coordinates: selected.coordinates)
-                                    .stroke(ATHLTHTrainDesign.bronze, lineWidth: 5)
-                                ForEach(ATHLTHExploreRouteMapPolicy.travelCues(for: selected.coordinates, maximum: 9)) { cue in
-                                    Annotation(tr("Direction", "Retning"), coordinate: cue.coordinate, anchor: .center) {
-                                        Image(systemName: "chevron.up")
-                                            .font(.system(size: cue.id == -1 ? 14 : 11, weight: .heavy))
-                                            .foregroundStyle(.white)
-                                            .rotationEffect(.degrees(cue.bearingDegrees))
-                                            .frame(width: cue.id == -1 ? 24 : 19, height: cue.id == -1 ? 24 : 19)
-                                            .background(ATHLTHTrainDesign.bronze, in: Circle())
-                                            .overlay { Circle().stroke(.white, lineWidth: 1.5) }
-                                    }
-                                    .annotationTitles(.hidden)
-                                }
-                                Annotation(tr("Start", "Start"), coordinate: selected.coordinates.first ?? selected.start) {
-                                    Image(systemName: "mappin.circle.fill")
-                                        .font(.title2)
-                                        .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                }
-                                if selected.shape == .oneWay,
-                                   let destination = selected.coordinates.last {
-                                    Annotation(tr("Finish", "Mål"), coordinate: destination) {
-                                        Image(systemName: "flag.checkered.circle.fill")
-                                            .font(.title2)
-                                            .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                    }
-                                }
-                            }
-                            .mapStyle(.standard(pointsOfInterest: .excludingAll))
-                            .frame(height: 235)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                            .accessibilityLabel(tr("Route preview", "Forhåndsvisning av ruten"))
-                            surfaceSummary(for: selected)
-                            terrainCheck(for: selected)
-                            recommendationDetails(for: selected)
-                            weatherDetails(for: selected)
-                            refinementControls
-
-                            TextField(tr("Route name (optional)", "Rutenavn (valgfritt)"),
-                                      text: $customTitle)
-                            Button {
-                                save(selected)
-                            } label: {
-                                Label(tr("Save selected route", "Lagre valgt rute"),
-                                      systemImage: "checkmark.circle.fill")
-                                    .font(.headline)
-                                    .frame(maxWidth: .infinity, minHeight: 42)
-                            }
-                            .tint(ATHLTHTrainDesign.bronze)
-                        }
-                    }
+                } else if let selected {
+                    routeResultSections(selected)
                 }
             }
             .disabled(isInterpreting)
@@ -584,11 +495,143 @@ struct ATHLTHCoachRouteGeneratorView: View {
         }
     }
 
+    private static let standardDistances = [0.8] + Array(stride(from: 1.0, through: 30.0, by: 0.5))
+
     private func distancePickerValues(including value: Double) -> [Double] {
-        var values = Set(stride(from: 1.0, through: 30.0, by: 0.5))
-        values.insert(0.8)
-        if value.isFinite, (0.8...30).contains(value) { values.insert(value) }
-        return values.sorted()
+        let values = Self.standardDistances
+        guard value.isFinite, (0.8...30).contains(value), !values.contains(value) else { return values }
+        return (values + [value]).sorted()
+    }
+
+    // Only the chosen route owns a live map. Alternative cards are text-only,
+    // so scrolling or weather updates never build duplicate map previews.
+    @ViewBuilder
+    private func routeResultSections(_ item: ATHLTHCoachRouteSuggestion) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center) {
+                    Label(item.id == suggestions.first?.id
+                          ? tr("Coach recommendation", "Coach anbefaler")
+                          : tr("Selected route", "Valgt rute"), systemImage: "sparkles")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    Spacer(minLength: 4)
+                    Button {
+                        showingSettings = true
+                    } label: {
+                        Label(tr("Edit", "Endre"), systemImage: "slider.horizontal.3")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.borderless)
+                }
+                Text(item.sourceTrail?.name ?? routeShapeName(item.shape))
+                    .font(.system(.title2, design: .serif).weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                ATHLTHCoachSelectedRouteMap(item: item, initialPosition: mapPosition, cues: mapCues)
+                    .equatable()
+                    .id(item.id)
+                HStack(alignment: .top, spacing: 12) {
+                    resultMetric("point.topleft.down.to.point.bottomright.curvepath",
+                                 String(format: "%.1f km", item.distanceMeters / 1000), tr("Distance", "Distanse"))
+                    resultMetric("clock", String(format: "ca. %.0f min", item.predictedRunMinutes), tr("Duration", "Varighet"))
+                    resultMetric("mountain.2", (terrainResults[item.id]?.ascentMeters ?? item.sourceTrail?.elevationGainMeters)
+                        .map { String(format: "≈%.0f hm", $0) } ?? "–", tr("Elevation gain", "Stigning"))
+                }
+                Divider()
+                Label(surfaceLabels[item.id] ?? tr("Surface unknown", "Underlag ukjent"), systemImage: "road.lanes")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                Label(item.shape.title, systemImage: routeShapeIcon(item.shape))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                if let trail = item.sourceTrail {
+                    Text(trail.source == "kartverket_turrutebasen" ? "Kartverket · Turrutebasen" : "Kartlagt turløype · OpenStreetMap")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 8)
+        }
+        .listRowBackground(ATHLTHPlanDesign.surface)
+
+        if suggestions.count > 1 {
+            Section(tr("Other routes", "Andre ruteforslag")) {
+                ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, candidate in
+                    Button {
+                        selectedID = candidate.id
+                        updateMap(for: candidate)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: selectedID == candidate.id ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(candidate.sourceTrail?.name ?? (index == 0 ? tr("Recommended", "Anbefalt") :
+                                    tr("Alternative", "Alternativ") + " \(index + 1)"))
+                                    .font(.subheadline.weight(.semibold))
+                                Text(candidate.shape.title)
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            Text(String(format: "%.1f km", candidate.distanceMeters / 1000))
+                                .font(.subheadline.weight(.medium)).monospacedDigit()
+                        }
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedID == candidate.id ? [.isSelected] : [])
+                }
+            }
+        }
+
+        Section {
+            DisclosureGroup {
+                terrainCheck(for: item)
+                surfaceSummary(for: item)
+            } label: {
+                Label(tr("Terrain and surface", "Terreng og underlag"), systemImage: "mountain.2")
+                    .font(.subheadline.weight(.medium))
+            }
+            DisclosureGroup {
+                recommendationDetails(for: item)
+            } label: {
+                Label(tr("Why this route?", "Hvorfor denne ruten?"), systemImage: "sparkles")
+                    .font(.subheadline.weight(.medium))
+            }
+            DisclosureGroup {
+                weatherDetails(for: item)
+            } label: {
+                Label(tr("Weather at start", "Vær ved startstedet"), systemImage: "cloud.sun")
+                    .font(.subheadline.weight(.medium))
+            }
+            DisclosureGroup {
+                refinementControls
+            } label: {
+                Label(tr("Refine route", "Tilpass ruteforslaget"), systemImage: "slider.horizontal.3")
+                    .font(.subheadline.weight(.medium))
+            }
+        }
+        Section {
+            TextField(tr("Route name (optional)", "Rutenavn (valgfritt)"), text: $customTitle)
+            Button {
+                generate()
+            } label: {
+                Label(tr("Find another route", "Finn ny rute"), systemImage: "arrow.clockwise")
+            }
+            .disabled(isGenerating || isInterpreting || hasUninterpretedRequest)
+        }
+    }
+
+    private func resultMetric(_ icon: String, _ value: String, _ title: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            Text(value).font(.subheadline.weight(.semibold)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.75)
+            Text(title).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     private var routeCreationFooter: some View {
@@ -601,6 +644,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
             Button {
                 if hasUninterpretedRequest {
                     interpretRequest()
+                } else if let selected, !showingSettings {
+                    save(selected)
                 } else {
                     generate()
                 }
@@ -609,7 +654,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     if isGenerating || isInterpreting { ProgressView().tint(.white) }
                     Label(isInterpreting ? tr("Interpreting…", "Tolker ønskene…") :
                             isGenerating ? tr("Finding routes…", "Finner ruter…") :
-                            tr("Create route", "Lag rute"), systemImage: "sparkles")
+                            (selected != nil && !showingSettings && !hasUninterpretedRequest
+                             ? tr("Save selected route", "Lagre rute") : tr("Create route", "Lag rute")),
+                          systemImage: selected != nil && !showingSettings && !hasUninterpretedRequest ? "checkmark.circle.fill" : "sparkles")
                         .font(.headline)
                 }
                 .frame(maxWidth: .infinity, minHeight: 48)
@@ -919,7 +966,6 @@ struct ATHLTHCoachRouteGeneratorView: View {
         let newRoutes = preferNewRoutes
         let account = session.profile.userID
         surfaceLabels = [:]
-        previewRoutes = [:]
         terrainRequestedID = nil
         terrainResults = [:]
         terrainFailureID = nil
@@ -952,7 +998,6 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 var summaries: [UUID: ATHLTHRouteMiniElevationPolicy.Summary] = [:]
                 var labels: [UUID: String] = [:]
                 var penalties: [UUID: Double] = [:]
-                var previews: [UUID: TrainingRoute] = [:]
                 for item in results {
                     try Task.checkCancellation()
                     let route = TrainingRoute(id: item.id, ownerID: account, title: "Coach preview",
@@ -960,7 +1005,6 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             RouteCoordinate(latitude: $0.element.latitude, longitude: $0.element.longitude, altitude: nil, sequence: $0.offset)
                         }, distanceKilometers: item.distanceMeters / 1000, elevationGainMeters: nil,
                         importedFilename: nil, createdAt: Date())
-                    previews[item.id] = route
                     let raw = item.sourceTrail?.source == "kartverket_turrutebasen" ? item.sourceTrail?.surfaceSummary : ATHLTHRouteDetailsPolicy.kartverketSurfaceRaw(for: route, candidates: availableTrails)
                     let categories = Set(ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(raw).keys)
                     labels[item.id] = ATHLTHRouteDetailsPolicy.kartverketSurfaceLabel(raw)
@@ -1000,10 +1044,12 @@ struct ATHLTHCoachRouteGeneratorView: View {
                       checkTerrain == allowTerrainLookup, newRoutes == preferNewRoutes, session.profile.userID == account else { return }
                 terrainResults = summaries
                 surfaceLabels = labels
-                previewRoutes = previews
                 suggestions = results
                 selectedID = results.first?.id
-                if let first = results.first { updateMap(for: first) }
+                if let first = results.first {
+                    updateMap(for: first)
+                    showingSettings = false
+                }
             } catch is CancellationError {
                 return
             } catch {
@@ -1014,6 +1060,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
     }
 
     private func updateMap(for result: ATHLTHCoachRouteSuggestion) {
+        mapCues = ATHLTHExploreRouteMapPolicy.travelCues(for: result.coordinates, maximum: 5)
         let latitudes = result.coordinates.map(\.latitude)
         let longitudes = result.coordinates.map(\.longitude)
         guard let minLat = latitudes.min(), let maxLat = latitudes.max(),
@@ -1070,5 +1117,62 @@ struct ATHLTHCoachRouteGeneratorView: View {
         // Reuse the existing publication path, not a parallel route database.
         Task { await routeDiscovery.publish(route) }
         dismiss()
+    }
+}
+
+
+/// Keep camera gestures local to this map. Route geometry and cues are immutable
+/// for a suggestion ID; parent edits and disclosure updates do not rebuild it.
+private struct ATHLTHCoachSelectedRouteMap: View, Equatable {
+    let item: ATHLTHCoachRouteSuggestion
+    let cues: [ATHLTHExploreRouteMapPolicy.Cue]
+    @State private var position: MapCameraPosition
+
+    init(item: ATHLTHCoachRouteSuggestion, initialPosition: MapCameraPosition,
+         cues: [ATHLTHExploreRouteMapPolicy.Cue]) {
+        self.item = item
+        self.cues = cues
+        _position = State(initialValue: initialPosition)
+    }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.item.id == rhs.item.id
+    }
+
+    var body: some View {
+        Map(position: $position, interactionModes: [.pan, .zoom]) {
+            MapPolyline(coordinates: item.coordinates)
+                .stroke(.white.opacity(0.9), lineWidth: 7)
+            MapPolyline(coordinates: item.coordinates)
+                .stroke(ATHLTHPlanDesign.accentInk, lineWidth: 4)
+            ForEach(cues) { cue in
+                Annotation("Retning", coordinate: cue.coordinate, anchor: .center) {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 9, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .rotationEffect(.degrees(cue.bearingDegrees))
+                        .frame(width: 16, height: 16)
+                        .background(ATHLTHPlanDesign.accentInk, in: Circle())
+                        .overlay { Circle().stroke(.white, lineWidth: 1) }
+                }
+                .annotationTitles(.hidden)
+            }
+            Annotation("Start", coordinate: item.coordinates.first ?? item.start) {
+                Image(systemName: "mappin.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            }
+            if item.shape == .oneWay, let finish = item.coordinates.last {
+                Annotation("Mål", coordinate: finish) {
+                    Image(systemName: "flag.checkered.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                }
+            }
+        }
+        .mapStyle(.standard(pointsOfInterest: .excludingAll))
+        .frame(height: 260)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .accessibilityLabel(ATHLTHLocalization.choose(english: "Route preview", norwegian: "Forhåndsvisning av ruten"))
     }
 }
