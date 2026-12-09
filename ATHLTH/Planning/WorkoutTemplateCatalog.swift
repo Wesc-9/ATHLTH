@@ -4977,6 +4977,32 @@ struct WorkoutTemplateBuilderView: View {
     @State private var closeAfterDraftDecision = false
     @State private var manualDurationMinutes: Int?
     @State private var durationMemo = ATHLTHProjectionMemo<DurationProjectionKey, Int?>()
+    @State private var overviewMemo = ATHLTHProjectionMemo<ATHLTHBasicFormatProjection.CacheKey, [ATHLTHBasicFormatProjection.Item]>()
+    @State private var overviewRowMemo = ATHLTHBoundedProjectionMemo<OverviewRowKey, OverviewRowMetrics>(capacity: 64)
+
+    private struct OverviewRowKey: Equatable {
+        let blocks: [WorkoutTemplateBlock]
+        let walking: Bool
+    }
+
+    private struct OverviewRowMetrics {
+        let isFourByFour: Bool
+        let effortZones: ClosedRange<Int>?
+        let seconds: TimeInterval?
+    }
+
+    private func overviewRowMetrics(_ portion: [WorkoutTemplateBlock]) -> OverviewRowMetrics {
+        let key = OverviewRowKey(blocks: portion, walking: initialActivity == .walking)
+        return overviewRowMemo.value(for: key) {
+            OverviewRowMetrics(
+                isFourByFour: ATHLTHCompoundExerciseCatalog.fourByFourRecovery(portion) != nil,
+                effortZones: ATHLTHPlannedWorkoutMetrics.plannedHeartRateZoneRange(
+                    for: portion.filter { !$0.isRestOrActiveRecovery }),
+                seconds: ATHLTHWorkoutDurationEstimator.previewSeconds(
+                    for: portion, defaultActivity: key.walking ? .walking : .running)
+            )
+        }
+    }
     @State private var durationInputText = ""
     @State private var allRoundsExpandedIDs: Set<UUID> = []
     @State private var draftRestored = false
@@ -8925,9 +8951,16 @@ struct WorkoutTemplateBuilderView: View {
     /// Flat Simple cards, with canonical phases retained in the source.
     /// No alternate recipe or automatic switch to Advanced.
     private var basicWorkoutContents: some View {
-        let items = ATHLTHBasicFormatProjection.items(for: blocks)
+        let key = ATHLTHBasicFormatProjection.CacheKey(blocks: blocks)
+        let items = overviewMemo.value(for: key) {
+            let signpost = ATHLTHPerformance.begin("WorkoutOverviewProjection")
+            defer { ATHLTHPerformance.end("WorkoutOverviewProjection", id: signpost) }
+            return ATHLTHBasicFormatProjection.items(for: key.blocks)
+        }
         let visibleCount = basicContentsExpanded ? items.count : min(6, items.count)
-        return VStack(alignment: .leading, spacing: 12) {
+        let hasOtherPhase = blocks.contains { $0.resolvedPhase != .main }
+        let occupiedPhases = Set(blocks.map(\.resolvedPhase))
+        return LazyVStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(tr("Workout", "Treningsøkt"))
                     .font(.headline)
@@ -8938,35 +8971,29 @@ struct WorkoutTemplateBuilderView: View {
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
 
-            ForEach(Array(items.prefix(visibleCount))) { item in
-                // One quiet, leading heading before the first exercise in each phase.
+            ForEach(Array(items.prefix(visibleCount).enumerated()), id: \.element.stableID) { offset, item in
+                // A single adjacent comparison replaces a scan of all rows.
                 if let phase = blocks.indices.contains(item.id) ? blocks[item.id].resolvedPhase : nil,
-                   (phase != .main || blocks.contains(where: { $0.resolvedPhase != .main })),
-                   items.last(where: { $0.id < item.id }).map({ blocks.indices.contains($0.id) && blocks[$0.id].resolvedPhase == phase }) != true {
+                   (phase != .main || hasOtherPhase),
+                   offset == 0 || blocks[items[offset - 1].id].resolvedPhase != phase {
                     overviewPhaseDropHeading(phase)
                 }
                 if blocks.indices.contains(item.id),
                    let group = blocks[item.id].groupID,
                    let kind = blocks[item.id].groupKind {
                     overviewDraggable(group) {
-                        basicFormatCard(group, kind: kind, start: item.id, count: item.representedSteps)
+                        basicFormatCard(group, kind: kind, item: item)
                     }
                 } else {
                 let portion = Array(blocks.dropFirst(item.id)
                     .prefix(item.representedSteps))
-                let isFourByFour = ATHLTHCompoundExerciseCatalog
-                    .fourByFourRecovery(portion) != nil
+                let metrics = overviewRowMetrics(portion)
+                let isFourByFour = metrics.isFourByFour
                 let displayName = isFourByFour
                     ? tr("4 × 4 intervals", "4 × 4 intervaller")
                     : item.title
-                let effortZones = ATHLTHPlannedWorkoutMetrics
-                    .plannedHeartRateZoneRange(
-                        for: portion.filter { !$0.isRestOrActiveRecovery }
-                    )
-                let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(
-                    for: portion,
-                    defaultActivity: initialActivity == .walking ? .walking : .running
-                )
+                let effortZones = metrics.effortZones
+                let seconds = metrics.seconds
                 let reorderID: UUID? = portion.first.flatMap { first in
                     if let group = first.groupID, blocks.firstIndex(where: { $0.groupID == group }) == item.id,
                        portion.count == blocks.filter({ $0.groupID == group }).count { return group }
@@ -9099,7 +9126,7 @@ struct WorkoutTemplateBuilderView: View {
             }
             // An explicitly added but empty phase is still a valid destination.
             ForEach(WorkoutPhaseKind.allCases.filter { phase in
-                studioVisiblePhases.contains(phase) && !blocks.contains { $0.resolvedPhase == phase }
+                studioVisiblePhases.contains(phase) && !occupiedPhases.contains(phase)
             }) { phase in
                 overviewPhaseDropHeading(phase)
             }
@@ -9121,9 +9148,10 @@ struct WorkoutTemplateBuilderView: View {
         .accessibilityIdentifier("athlth-basic-workout-contents")
     }
 
-    private func basicFormatCard(_ group: UUID, kind: WorkoutBlockGroupKind, start: Int, count: Int) -> some View {
+    private func basicFormatCard(_ group: UUID, kind: WorkoutBlockGroupKind, item: ATHLTHBasicFormatProjection.Item) -> some View {
+        let start = item.id
+        let count = item.representedSteps
         let members = Array(blocks.dropFirst(start).prefix(count))
-        let summary = ATHLTHBasicFormatProjection.Summary(kind: kind, members: members)
         let expanded = expandedBasicFormats.contains(group)
         return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 5) {
@@ -9137,11 +9165,11 @@ struct WorkoutTemplateBuilderView: View {
                     HStack(spacing: 12) {
                         ATHLTHWorkoutFormatArtwork(kind: kind, size: 46)
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(summary.title)
+                            Text(item.title)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(ATHLTHPlanDesign.ink)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Text(summary.detail)
+                            Text(item.detail)
                                 .font(.caption)
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -9166,7 +9194,7 @@ struct WorkoutTemplateBuilderView: View {
                         .frame(minWidth: 35, minHeight: 44)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(tr("Remove", "Fjern") + " " + summary.title)
+                .accessibilityLabel(tr("Remove", "Fjern") + " " + item.title)
             }
             if expanded {
                 basicExpandedFormatContent(group, kind: kind, members: members)
@@ -9176,7 +9204,7 @@ struct WorkoutTemplateBuilderView: View {
                         expandedBasicFormats.insert(group)
                     }
                 } label: {
-                    ATHLTHBasicFormatNames(lines: summary.lines)
+                    ATHLTHBasicFormatNames(lines: item.previewLines)
                         .padding(.leading, 20)
                         .contentShape(Rectangle())
                 }
@@ -9255,7 +9283,7 @@ struct WorkoutTemplateBuilderView: View {
                     ForEach(1...20, id: \.self) { count in
                         Button {
                             studioActionSetSupersetRounds(group, count)
-                            persistWorkoutDraft()
+                            scheduleWorkoutDraftCheckpoint()
                         } label: {
                             if count == rounds { Label("\(count)", systemImage: "checkmark") }
                             else { Text("\(count)") }
@@ -9286,16 +9314,23 @@ struct WorkoutTemplateBuilderView: View {
                 .font(.caption)
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
         }
-        ForEach(Array(members.enumerated()), id: \.element.editorDragID) { index, member in
-            if !member.isRestOrActiveRecovery || !kind.canInsertRoundPause ||
-                index != members.count - 1 || (members.first?.groupRounds ?? 1) > 1 {
-                basicExpandedFormatRow(member, kind: kind,
-                    roundPause: kind.canInsertRoundPause && index == members.count - 1 && member.isRestOrActiveRecovery)
+        let stations = members.filter { $0.kind == .exercise && !$0.isRestOrActiveRecovery }
+        let stationIndices = Dictionary(stations.enumerated().map { ($0.element.editorDragID, $0.offset) },
+                                        uniquingKeysWith: { first, _ in first })
+        LazyVStack(alignment: .leading, spacing: 9) {
+            ForEach(Array(members.enumerated()), id: \.element.editorDragID) { index, member in
+                if !member.isRestOrActiveRecovery || !kind.canInsertRoundPause ||
+                    index != members.count - 1 || (members.first?.groupRounds ?? 1) > 1 {
+                    basicExpandedFormatRow(member, kind: kind,
+                        roundPause: kind.canInsertRoundPause && index == members.count - 1 && member.isRestOrActiveRecovery,
+                        stations: stations, stationIndex: stationIndices[member.editorDragID])
+                }
             }
         }
     }
 
-    private func basicExpandedFormatRow(_ member: WorkoutTemplateBlock, kind: WorkoutBlockGroupKind, roundPause: Bool) -> some View {
+    private func basicExpandedFormatRow(_ member: WorkoutTemplateBlock, kind: WorkoutBlockGroupKind, roundPause: Bool,
+                                        stations: [WorkoutTemplateBlock], stationIndex: Int?) -> some View {
         HStack(spacing: 4) {
             Button {
                 if !member.isRestOrActiveRecovery && member.kind == .exercise &&
@@ -9330,15 +9365,12 @@ struct WorkoutTemplateBuilderView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            basicFormatExerciseMenu(member, kind: kind)
+            basicFormatExerciseMenu(member, kind: kind, stations: stations, index: stationIndex)
         }
     }
 
-    private func basicFormatExerciseMenu(_ member: WorkoutTemplateBlock, kind: WorkoutBlockGroupKind) -> some View {
-        let stations = blocks.filter {
-            $0.groupID == member.groupID && $0.kind == .exercise && !$0.isRestOrActiveRecovery
-        }
-        let index = stations.firstIndex { $0.editorDragID == member.editorDragID }
+    private func basicFormatExerciseMenu(_ member: WorkoutTemplateBlock, kind: WorkoutBlockGroupKind,
+                                         stations: [WorkoutTemplateBlock], index: Int?) -> some View {
         let canMove = ATHLTHStudioBlockReorder.canExtractStation(member)
         return Menu {
             Button {
@@ -9357,13 +9389,13 @@ struct WorkoutTemplateBuilderView: View {
                 if index > 0 {
                     Button {
                         studioActionMoveSupersetMember(member.editorDragID, stations[index - 1].editorDragID)
-                        persistWorkoutDraft()
+                        scheduleWorkoutDraftCheckpoint()
                     } label: { Label(tr("Move up", "Flytt opp"), systemImage: "arrow.up") }
                 }
                 if index + 1 < stations.count {
                     Button {
                         studioActionMoveSupersetMember(member.editorDragID, stations[index + 1].editorDragID)
-                        persistWorkoutDraft()
+                        scheduleWorkoutDraftCheckpoint()
                     } label: { Label(tr("Move down", "Flytt ned"), systemImage: "arrow.down") }
                 }
                 Menu {
@@ -11355,10 +11387,8 @@ struct WorkoutTemplateBuilderView: View {
             let normalized = ATHLTHZonedLocalization.normalizeLegacyAllOutStep(block)
             return ATHLTHWorkoutNameSuggestion.cardioPhaseTitle(normalized) ?? normalized.title
         }
-        if let match = ATHLTHExerciseReferenceResolver.resolve(
-            block, in: exerciseLibrary.allExercises
-        ) {
-            return exerciseLibrary.localizedExerciseName(match)
+        if let match = exerciseLibrary.entryForWorkoutArtwork(block) {
+            return exerciseLibrary.libraryRowName(match)
         }
         return ATHLTHLocalization.isNorwegian
             ? ATHLTHExerciseNameLocalization.norwegianName(for: block.title)
@@ -11367,10 +11397,8 @@ struct WorkoutTemplateBuilderView: View {
 
     @ViewBuilder
     private func blockArtwork(_ block: WorkoutTemplateBlock, size: CGFloat) -> some View {
-        if let match = ATHLTHExerciseReferenceResolver.resolve(
-            block, in: exerciseLibrary.allExercises
-        ) {
-            ExerciseArtwork(entry: match, size: size)
+        if let match = exerciseLibrary.entryForWorkoutArtwork(block) {
+            ExerciseArtwork(entry: match, size: size).equatable()
         } else if block.kind == .run,
                   (block.title.localizedCaseInsensitiveContains("mølle") ||
                    block.title.localizedCaseInsensitiveContains("treadmill")) {

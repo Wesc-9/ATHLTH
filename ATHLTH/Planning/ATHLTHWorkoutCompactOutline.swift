@@ -165,6 +165,25 @@ enum ATHLTHBasicFormatProjection {
         let title: String
         let detail: String
         let symbol: String
+        // Keep source offsets for mutations; visual identity follows the
+        // authored step rather than the position in the array.
+        let stableID: UUID
+        let previewLines: [String]
+    }
+
+    struct CacheKey: Equatable {
+        let blocks: [WorkoutTemplateBlock]
+        let editorIDs: [UUID]
+        let norwegian: Bool
+        let locale: String
+
+        init(blocks: [WorkoutTemplateBlock]) {
+            self.blocks = blocks
+            // Recipe equality deliberately excludes editorDragID.
+            editorIDs = blocks.map(\.editorDragID)
+            norwegian = ATHLTHLocalization.isNorwegian
+            locale = Locale.current.identifier
+        }
     }
 
     static func items(for blocks: [WorkoutTemplateBlock]) -> [Item] {
@@ -180,7 +199,8 @@ enum ATHLTHBasicFormatProjection {
                 let members = Array(blocks[index..<(index + count)])
                 let summary = Summary(kind: kind, members: members)
                 result.append(Item(id: index, representedSteps: count, title: summary.title,
-                                   detail: summary.detail, symbol: kind.symbol))
+                                   detail: summary.detail, symbol: kind.symbol,
+                                   stableID: block.editorDragID, previewLines: summary.lines))
                 index += count
             } else {
                 let available = blocks.dropFirst(index).prefix { $0.groupID == nil }.count
@@ -188,7 +208,8 @@ enum ATHLTHBasicFormatProjection {
                 result.append(Item(id: index, representedSteps: count,
                                    title: original?.title ?? block.title,
                                    detail: original?.detail ?? block.targetText ?? "",
-                                   symbol: original?.symbol ?? block.kind.systemImage))
+                                   symbol: original?.symbol ?? block.kind.systemImage,
+                                   stableID: block.editorDragID, previewLines: []))
                 index += count
             }
         }
@@ -280,6 +301,7 @@ enum ATHLTHBasicFormatProjection {
 /// A collapsed format is a preview, not a second exercise list.
 struct ATHLTHBasicFormatNames: View {
     let lines: [String]
+    @State private var candidateMemo = ATHLTHProjectionMemo<[String], [(text: String, remaining: Int)]>()
 
     /// Longest complete prefix first. Keep the hidden count accurate for
     /// each candidate, including the space occupied by the count itself.
@@ -296,7 +318,7 @@ struct ATHLTHBasicFormatNames: View {
     }
 
     var body: some View {
-        let candidates = Self.previewCandidates(lines)
+        let candidates = candidateMemo.value(for: lines) { Self.previewCandidates(lines) }
         if let fallback = candidates.last {
             ViewThatFits(in: .horizontal) {
                 ForEach(0..<max(0, candidates.count - 1), id: \.self) { index in
@@ -348,6 +370,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
 
     @State private var inspectedItem: ATHLTHBasicFormatProjection.Item?
     @State private var expandedFormats: Set<UUID> = []
+    @State private var outlineMemo = ATHLTHProjectionMemo<ATHLTHBasicFormatProjection.CacheKey, [ATHLTHBasicFormatProjection.Item]>()
 
     private var ink: Color { ATHLTHPlanDesign.ink }
     private var muted: Color { ATHLTHPlanDesign.secondaryInk }
@@ -358,7 +381,10 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     }
 
     var body: some View {
-        let items = ATHLTHBasicFormatProjection.items(for: blocks)
+        let key = ATHLTHBasicFormatProjection.CacheKey(blocks: blocks)
+        let items = outlineMemo.value(for: key) {
+            ATHLTHBasicFormatProjection.items(for: key.blocks)
+        }
         VStack(alignment: .leading, spacing: 12) {
             Text(tr("WORKOUT OVERVIEW", "ØKTOVERSIKT"))
                 .font(.caption2.weight(.semibold))
@@ -372,7 +398,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                     .foregroundStyle(muted)
             } else {
                 LazyVStack(alignment: .leading, spacing: 10) {
-                    ForEach(items) { item in
+                    ForEach(items, id: \.stableID) { item in
                         compactItem(item)
                     }
                 }
@@ -455,7 +481,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if let kind = members.first?.groupKind {
+            if members.first?.groupKind != nil {
                 if expanded {
                     Divider()
                     ForEach(ATHLTHWorkoutSelectionOverview.rows(for: members)) { row in
@@ -476,7 +502,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                         }
                     }
                 } else {
-                    ATHLTHBasicFormatNames(lines: ATHLTHBasicFormatProjection.Summary(kind: kind, members: members).lines)
+                    ATHLTHBasicFormatNames(lines: item.previewLines)
                         .padding(.leading, 4)
                 }
             }

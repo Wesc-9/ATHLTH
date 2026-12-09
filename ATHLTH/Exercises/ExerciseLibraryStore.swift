@@ -239,6 +239,9 @@ final class ExerciseLibraryStore: ObservableObject {
     // Legacy snapshots without an ID can still display their existing
     // artwork/instructions without scanning the catalog on every live tick.
     private struct WorkoutArtworkKey: Equatable {
+        let kind: WorkoutTemplateBlockKind
+        let norwegian: Bool
+        let locale: String
         let id: UUID?
         let slug: String?
         let title: String
@@ -796,7 +799,9 @@ final class ExerciseLibraryStore: ObservableObject {
 
     func entryForWorkoutArtwork(_ block: WorkoutTemplateBlock) -> ExerciseLibraryEntry? {
         guard block.kind == .exercise || block.exerciseID != nil || block.exerciseSlug != nil else { return nil }
-        let key = WorkoutArtworkKey(id: block.exerciseID, slug: block.exerciseSlug,
+        let key = WorkoutArtworkKey(kind: block.kind, norwegian: ATHLTHLocalization.isNorwegian,
+                                    locale: Locale.current.identifier,
+                                    id: block.exerciseID, slug: block.exerciseSlug,
                                     title: block.title, snapshot: block.exerciseSnapshot)
         return workoutArtworkMemo.value(for: key) {
             ATHLTHExerciseReferenceResolver.resolve(block, in: allExercises)

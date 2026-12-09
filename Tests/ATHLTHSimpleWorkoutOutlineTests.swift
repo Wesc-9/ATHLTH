@@ -92,6 +92,39 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         XCTAssertEqual(items.map(\.representedSteps), [2, 2])
     }
 
+    func testOverviewVisualIdentityFollowsAuthoredRowsAndCacheTracksNewEditorIDs() {
+        let first = block("First", phase: .main, index: 1, duration: 60)
+        let second = block("Second", kind: .exercise, phase: .main, index: 2)
+        let original = [first, second]
+        let reordered = [second, first]
+        let before = ATHLTHBasicFormatProjection.items(for: original)
+        let after = ATHLTHBasicFormatProjection.items(for: reordered)
+        XCTAssertEqual(before.map(\.stableID), [first.editorDragID, second.editorDragID])
+        XCTAssertEqual(after.map(\.stableID), [second.editorDragID, first.editorDragID])
+        XCTAssertEqual(after.map(\.id), [0, 1])
+        var recreated = first
+        recreated.editorDragID = UUID()
+        XCTAssertEqual(first, recreated)
+        XCTAssertNotEqual(ATHLTHBasicFormatProjection.CacheKey(blocks: [first]),
+                          ATHLTHBasicFormatProjection.CacheKey(blocks: [recreated]))
+    }
+
+    func testGroupedProjectionRetainsFullPreviewWithoutRebuildingSummary() {
+        let group = UUID()
+        let members = ["First", "Second", "Third"].enumerated().map { index, name in
+            var step = block(name, kind: .exercise, phase: .main, index: index + 1)
+            step.groupID = group
+            step.groupKind = .circuit
+            step.groupRounds = 2
+            return step
+        }
+        let items = ATHLTHBasicFormatProjection.items(for: members)
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items.first?.previewLines, ["First", "Second", "Third"])
+        XCTAssertEqual(items.first?.representedSteps, 3)
+        XCTAssertEqual(items.first?.stableID, members.first?.editorDragID)
+    }
+
     func testFlatBasicProjectionKeepsWarmupRunStrengthCircuitAndCooldownInOrder() {
         let warmup = block("Warmup run", phase: .warmup, index: 1, duration: 600)
         let squat = block("Squat", kind: .exercise, phase: .main, index: 2)
