@@ -2424,7 +2424,98 @@ struct ExerciseDetailView: View {
 
     @State private var showingDelete = false
     @State private var showingEdit = false
-    @State private var excludedFromCoach = false
+    @State private var exerciseAction: ExerciseAction?
+    @State private var scheduledExerciseDate = Date().addingTimeInterval(3600)
+    @State private var pendingExerciseLaunch: PlannedSession?
+    @State private var showingExerciseLaunch = false
+    @EnvironmentObject private var phoneWorkout: IPhoneWorkoutStore
+    @EnvironmentObject private var strengthWorkout: StrengthWorkoutStore
+    @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
+
+    private enum ExerciseAction: String, Identifiable {
+        case plan, train, challenge
+        var id: String { rawValue }
+    }
+
+    private var exerciseActionBlock: WorkoutTemplateBlock {
+        ATHLTHRunningLibraryExerciseAdapter.block(for: currentEntry, phase: .main)
+    }
+
+    private var exerciseActionActivity: ATHLTHPlannedWorkoutType {
+        let block = exerciseActionBlock
+        if block.kind == .run { return block.cardioActivity == .walking ? .walking : .running }
+        return .strength
+    }
+
+    private var exerciseChallengeActivity: ATHLTHQuickStartActivity {
+        switch exerciseActionActivity {
+        case .running: return .running
+        case .walking: return .walking
+        default: return .strength
+        }
+    }
+
+    private var canStartExercise: Bool {
+        phoneWorkout.active == nil && strengthWorkout.activeWorkout == nil &&
+        !watchConnection.hasActiveWatchWorkout && !ATHLTHWatchWorkoutRuntime.isMirroredWorkoutActive
+    }
+
+    @ViewBuilder
+    private func exerciseActionSheet(_ action: ExerciseAction) -> some View {
+        let block = exerciseActionBlock
+        let title = library.localizedExerciseName(currentEntry)
+        let activity = exerciseActionActivity
+        switch action {
+        case .plan:
+            WorkoutTemplateBuilderView(
+                initialTitle: title, initialBlocks: [block], initialPhase: .main,
+                draftContext: "library-exercise-plan-\(currentEntry.id.uuidString)",
+                plannedDate: scheduledExerciseDate, initialActivity: activity,
+                onScheduledTimeChanged: { scheduledExerciseDate = $0 },
+                onAddStandalone: { workout in
+                    guard session.signedIn, scheduledExerciseDate > Date() else { return false }
+                    var scheduled = workout
+                    scheduled.scheduledStart = scheduledExerciseDate
+                    session.addStandalonePlannedSession(scheduled)
+                    return true
+                }
+            )
+        case .train:
+            ATHLTHLibraryWorkoutLaunchSheet(
+                title: title, summary: "", category: activity.rawValue,
+                symbol: activity.symbol, difficulty: currentEntry.difficulty,
+                durationMinutes: nil, originalBlocks: [block], savedBlocks: nil,
+                savedOptions: .init()
+            ) { blocks, options, choice in
+                guard canStartExercise else { return }
+                var workout = PlannedSession(
+                    id: UUID(), title: title, kind: activity.scratchWorkoutKind,
+                    scheduledStart: nil, durationMinutes: nil,
+                    targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+                    routeID: nil, exercises: [], notes: nil
+                )
+                workout.workoutCategory = activity.rawValue
+                workout.workoutBlocks = options.applyingStepSongs(to: blocks)
+                workout.audioCoachConfiguration = options.audioCoachConfiguration
+                workout.spotifyPlaylist = options.spotifyPlaylist
+                workout.spotifyAutoplayOnStart = options.spotifyAutoplayOnStart
+                workout.spotifyIntervalTrack = options.spotifyIntervalTrack
+                let report = ATHLTHWorkoutExerciseBinding.bind(&workout, library: library.allExercises)
+                guard report.isReady else {
+                    shareError = ATHLTHLocalization.choose(
+                        english: "Could not link exercise", norwegian: "Kunne ikke koble øvelsen til biblioteket")
+                    exerciseAction = nil
+                    return
+                }
+                pendingExerciseLaunch = workout
+                exerciseAction = nil
+            }
+        case .challenge:
+            ATHLTHCompetitionCreationView(initialActivity: exerciseChallengeActivity,
+                advanced: true, initialFormat: .duel, preselectedExerciseID: currentEntry.id)
+        }
+    }
+
     @State private var exerciseHistory: [StrengthWorkoutLog] = []
     @State private var preparedShare: MessageShareDraft?
     @StateObject private var marketplace = ATHLTHExerciseMarketplaceStore()
@@ -2849,23 +2940,33 @@ struct ExerciseDetailView: View {
                     ))
                 }
             }
-            if session.signedIn {
+            if session.signedIn && onSelect == nil && workoutEditor == nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
-                            let value = !excludedFromCoach
-                            ATHLTHCoachPreferences.setExcluded(value, id: currentEntry.id, userID: session.profile.userID)
-                            excludedFromCoach = value
+                            scheduledExerciseDate = Date().addingTimeInterval(3600)
+                            exerciseAction = .plan
                         } label: {
-                            Label(excludedFromCoach
-                                  ? ATHLTHLocalization.choose(english: "Allow Coach suggestions", norwegian: "Tillat forslag fra Coach")
-                                  : ATHLTHLocalization.choose(english: "Never suggest in Coach", norwegian: "Ikke foreslå i Coach"),
-                                  systemImage: excludedFromCoach ? "checkmark.circle" : "minus.circle")
+                            Label(ATHLTHLocalization.choose(english: "Plan in workout", norwegian: "Planlegg i økt"),
+                                  systemImage: "calendar.badge.plus")
+                        }
+                        Button {
+                            exerciseAction = .train
+                        } label: {
+                            Label(ATHLTHLocalization.choose(english: "Train now", norwegian: "Tren nå"),
+                                  systemImage: "play.fill")
+                        }
+                        .disabled(!canStartExercise)
+                        Button {
+                            exerciseAction = .challenge
+                        } label: {
+                            Label(ATHLTHLocalization.choose(english: "Challenge a friend", norwegian: "Utfordre en venn"),
+                                  systemImage: "trophy")
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
-                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Coach preferences", norwegian: "Coach-preferanser"))
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Exercise actions", norwegian: "Øvelseshandlinger"))
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -2881,15 +2982,29 @@ struct ExerciseDetailView: View {
                 )
             }
         }
-        .onAppear {
-            refreshExerciseHistory()
-            excludedFromCoach = ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID)
-                .contains(ATHLTHCoachPreferences.canonicalExerciseID(currentEntry.id))
+        .onAppear { refreshExerciseHistory() }
+        .task(id: session.profile.userID) { await favorites.refresh() }
+        .sheet(item: $exerciseAction, onDismiss: {
+            if pendingExerciseLaunch != nil && canStartExercise && session.signedIn {
+                showingExerciseLaunch = true
+            } else {
+                pendingExerciseLaunch = nil
+            }
+        }) { action in
+            AnyView(exerciseActionSheet(action))
         }
-        .task(id: session.profile.userID) {
-            excludedFromCoach = session.signedIn && ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID)
-                .contains(ATHLTHCoachPreferences.canonicalExerciseID(currentEntry.id))
-            await favorites.refresh()
+        .fullScreenCover(isPresented: $showingExerciseLaunch, onDismiss: {
+            pendingExerciseLaunch = nil
+        }) {
+            if let workout = pendingExerciseLaunch {
+                StructuredWorkoutSessionView(workout: workout)
+                    .environmentObject(session)
+            }
+        }
+        .onChange(of: session.profile.userID) { _, _ in
+            exerciseAction = nil
+            pendingExerciseLaunch = nil
+            showingExerciseLaunch = false
         }
         .task(id: currentEntry.id) {
             if currentEntry.source == .custom &&

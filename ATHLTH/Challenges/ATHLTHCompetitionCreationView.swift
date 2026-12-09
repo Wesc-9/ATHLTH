@@ -322,6 +322,7 @@ struct ATHLTHCompetitionCreationView: View {
     var preselectedFriend: SocialProfileCard? = nil
     var preselectedRoute: TrainingRoute? = nil
     var preselectedDistanceKM: Double? = nil
+    var preselectedExerciseID: UUID? = nil
     var choosesActivityInRules = false
 
     @State private var format: ATHLTHCompetitionFormat = .duel
@@ -341,7 +342,8 @@ struct ATHLTHCompetitionCreationView: View {
 
     private var checkpointEntry: String {
         (initialFormat?.rawValue ?? "any") + "." + (preselectedFriend?.userID.uuidString ?? "none") + "." +
-            String(describing: initialActivity) + "." + String(choosesActivityInRules)
+            String(describing: initialActivity) + "." + String(choosesActivityInRules) +
+            (preselectedExerciseID.map { ".exercise." + $0.uuidString } ?? "")
     }
     private var suggestedTitle: String {
         if format == .duel {
@@ -445,6 +447,7 @@ struct ATHLTHCompetitionCreationView: View {
                 fixedInvitees: participants,
                 initialActivity: choosesActivityInRules ? nil :
                     ATHLTHCompetitionCreationPolicy.tournamentActivity(initialActivity),
+                initialExerciseIDs: preselectedExerciseID.map { [$0] },
                 onBack: { draft in
                     ruleDraft = draft
                     if liveRuleCheckpoint.draft != nil { restoredRuleScrollID = liveRuleCheckpoint.scrollID }

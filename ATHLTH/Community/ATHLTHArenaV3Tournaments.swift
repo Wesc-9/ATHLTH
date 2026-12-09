@@ -285,6 +285,7 @@ struct ATHLTHTournamentCreator: View {
         fixedStartMode: ATHLTHCompetitionStartMode? = nil,
         fixedStartDate: Date? = nil,
         initialActivity: ATHLTHTournamentActivity? = nil,
+        initialExerciseIDs: [UUID]? = nil,
         onBack: ((ATHLTHTournamentDraft) -> Void)? = nil,
         automaticDuelName: Bool = false,
         restoredScrollID: String? = nil,
@@ -352,7 +353,7 @@ struct ATHLTHTournamentCreator: View {
         }
         if duelMode || continuation?.competitionSettings.race.duelMode == true {
             initialSettings.race.duelMode = true
-            if continuation == nil { initialSettings.selectedExerciseIDs = [] }
+            if continuation == nil { initialSettings.selectedExerciseIDs = initialExerciseIDs ?? [] }
             initialSettings.race.discipline = .workout
             initialSettings.unansweredPolicy = .cancel
             initialSettings.invitationPermission = .admin
