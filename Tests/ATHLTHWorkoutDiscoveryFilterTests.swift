@@ -116,4 +116,32 @@ final class ATHLTHWorkoutDiscoveryFilterTests: XCTestCase {
         )
         XCTAssertFalse(tooShort.matches(entry))
     }
+
+    func testWorkoutCategoriesHaveStableRequestedOrderAcrossSources() {
+        let categories = ["Mobility", "Strength", "Recovery", "Running", "Walking",
+                          "Cycling", "Custom", "Hybrid", "All", "Rowing", "Running"]
+        let expected = ["All", "Running", "Strength", "Walking", "Recovery",
+                        "Cycling", "Mobility", "Hybrid", "Rowing"]
+        XCTAssertEqual(ATHLTHWorkoutLibraryCategoryOrder.ordered(categories), expected)
+        XCTAssertEqual(ATHLTHWorkoutLibraryCategoryOrder.ordered(Array(categories.reversed())), expected)
+        XCTAssertEqual(ATHLTHWorkoutLibraryCategoryOrder.ordered(["Walking", "Running"]),
+                       ["All", "Running", "Walking"])
+    }
+
+    func testDurationFilterAppliesToNonStrengthCatalogAndSavedWorkouts() {
+        for category in ["walking", "recovery", "cycling", "mobility"] {
+            let entry = WorkoutTemplateCatalogEntry(
+                id: UUID(), slug: category, title: category, summary: "", category: category,
+                difficulty: "Beginner", estimatedDurationMinutes: 20, tags: [],
+                sourceLabel: nil, sourceURL: nil, blocks: [], sortOrder: 1
+            )
+            let short = ATHLTHWorkoutDiscoveryFilter(duration: .short)
+            let long = ATHLTHWorkoutDiscoveryFilter(duration: .long)
+            XCTAssertTrue(short.matches(entry))
+            XCTAssertFalse(long.matches(entry))
+            XCTAssertTrue(short.matches(entry.plannedSession(), catalogEntry: entry))
+            XCTAssertFalse(long.matches(entry.plannedSession(), catalogEntry: entry))
+        }
+    }
+
 }

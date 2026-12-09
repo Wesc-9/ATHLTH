@@ -217,3 +217,16 @@ struct ATHLTHWorkoutLibrarySourceFilter {
         (!mineOnly || isPersonal) && (!favoritesOnly || isFavorite())
     }
 }
+
+/// Stable workout-library activity order, independent of locale, source or
+/// catalog arrival order. Unknown future categories follow the known types.
+enum ATHLTHWorkoutLibraryCategoryOrder {
+    static func ordered(_ categories: [String]) -> [String] {
+        let preferred = ["Running", "Strength", "Walking", "Recovery",
+                         "Cycling", "Mobility", "Hybrid", "Cardio", "Stretching", "Other"]
+        let unique = Set(categories.map { $0 == "Custom" ? "Hybrid" : $0 })
+            .subtracting(["All"])
+        let remaining = unique.subtracting(preferred).sorted()
+        return ["All"] + preferred.filter { unique.contains($0) } + remaining
+    }
+}
