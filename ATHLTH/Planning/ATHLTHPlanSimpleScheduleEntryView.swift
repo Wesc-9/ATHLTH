@@ -1,43 +1,11 @@
 import SwiftUI
 
-/// Plan setup used by the real ATHLTHTrainingPlanBuilderFlow.
-/// Simple and Advanced share one visual system and the same persistent model.
-/// There are no demonstration goals, duplicate plan values or global session times.
-struct ATHLTHPlanSimpleScheduleEntryView: View {
-    @Binding var title: String
-    @Binding var startDate: Date
-    @Binding var weekCount: Int
-    @Binding var durationUnspecified: Bool
-    let selectedDays: Set<Int>
-    let suggestedName: String
-    let onToggleDay: (Int) -> Void
-    let onSelectAdvanced: () -> Void
-
-    var body: some View {
-        ATHLTHPlanSetupFields(
-            title: $title, startDate: $startDate, weekCount: $weekCount,
-            durationUnspecified: $durationUnspecified,
-            selectedDays: selectedDays,
-            suggestedName: suggestedName, advanced: false,
-            buildWithCoach: false,
-            varyWeekdays: .constant(false),
-            onToggleDay: onToggleDay,
-            onChooseCoach: { _ in },
-            onModeChange: { isAdvanced in
-                if isAdvanced { onSelectAdvanced() }
-            }
-        )
-    }
-}
-
-/// Reusable, fully rebuilt visual contract for plan setup.
-/// The wrappers are thin mode entry points, not legacy layouts stacked together.
+/// Shared plan schedule fields. New and resumed plans use one setup.
 struct ATHLTHPlanSetupFields: View {
     @Environment(\.horizontalSizeClass) private var widthClass
     @Binding var title: String
     @Binding var startDate: Date
     @Binding var weekCount: Int
-    @Binding var durationUnspecified: Bool
     let selectedDays: Set<Int>
     let suggestedName: String
     let advanced: Bool
@@ -45,7 +13,6 @@ struct ATHLTHPlanSetupFields: View {
     @Binding var varyWeekdays: Bool
     let onToggleDay: (Int) -> Void
     let onChooseCoach: (Bool) -> Void
-    let onModeChange: (Bool) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var customWeekCount = false
@@ -68,39 +35,18 @@ struct ATHLTHPlanSetupFields: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
-            if advanced {
-                advancedIntro
-            } else {
-                hero
-            }
+            advancedIntro
             nameCard
-            if advanced {
-                // Date and duration belong with plan identity at the top.
-                // Keep the adaptive two-column layout on standard phones.
-                if typeSize.isAccessibilitySize {
-                    VStack(spacing: 10) { startCard; durationCard }
-                } else {
-                    HStack(alignment: .top, spacing: 9) {
-                        startCard
-                        durationCard
-                    }
-                }
-                daysCard
-                // Choose the author, not the calendar layout. Both manual
-                // views operate on the same dated plan.
-                planningApproachCard
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: 10) { startCard; durationCard }
             } else {
-                daysCard
-                if widthClass == .regular && !typeSize.isAccessibilitySize {
-                    HStack(alignment: .top, spacing: 9) {
-                        startCard
-                        simpleDurationCard
-                    }
-                } else {
+                HStack(alignment: .top, spacing: 9) {
                     startCard
-                    simpleDurationCard
+                    durationCard
                 }
             }
+            daysCard
+            planningApproachCard
         }
         .frame(maxWidth: widthClass == .regular ? .infinity : ATHLTHPlanDesign.maxContentWidth)
     }
@@ -210,70 +156,6 @@ struct ATHLTHPlanSetupFields: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title + ". " + detail)
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private var hero: some View {
-        ZStack(alignment: .leading) {
-            GeometryReader { geometry in
-                Image(advanced ? "PlanEntryAdvanced" : "PlanEntrySimple")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipped()
-                    .accessibilityHidden(true)
-            }
-            .allowsHitTesting(false)
-
-            LinearGradient(
-                stops: [
-                    .init(color: canvas, location: 0),
-                    .init(color: canvas.opacity(0.99), location: 0.29),
-                    .init(color: canvas.opacity(0.85), location: 0.53),
-                    .init(color: canvas.opacity(0.05), location: 1)
-                ],
-                startPoint: .leading, endPoint: .trailing
-            )
-            .allowsHitTesting(false)
-
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center, spacing: 7) {
-                    Text(tr("BUILD YOUR PLAN", "BYGG DIN PLAN"))
-                        .font(.system(size: 9, weight: .semibold))
-                        .tracking(2.2)
-                        .foregroundStyle(muted)
-                    Spacer(minLength: 2)
-                }
-                .padding(.top, 8)
-
-                Spacer(minLength: 10)
-
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(advanced
-                         ? tr("Build your plan\nin detail", "Bygg planen\nmer detaljert")
-                         : tr("Build your plan\nsimply", "Bygg planen\nenkelt"))
-                        .font(.system(size: typeSize.isAccessibilitySize ? 30 : 34,
-                                      weight: .regular, design: .serif))
-                        .foregroundStyle(ink)
-                        .lineSpacing(-2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(advanced
-                         ? tr("Adapt the plan to your goals and everyday life.",
-                              "Tilpass planen etter dine mål, hverdag og preferanser.")
-                         : tr("A few choices, and we'll help build your plan.",
-                              "Noen få valg, så lager vi en treningsplan som passer deg."))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 4)
-                .padding(.trailing, typeSize.isAccessibilitySize ? 50 : 115)
-                .padding(.bottom, 13)
-            }
-        }
-        .frame(height: typeSize.isAccessibilitySize ? 235 : 194)
-        .clipped()
     }
 
     private func card<Content: View>(@ViewBuilder _ contents: () -> Content) -> some View {
@@ -471,45 +353,6 @@ struct ATHLTHPlanSetupFields: View {
                         .tint(bronze)
                 }
                 .frame(minHeight: 44)
-            }
-        }
-    }
-
-    private var simpleDurationCard: some View {
-        card {
-            cardHeading("hourglass", tr("Duration", "Varighet"))
-            Menu {
-                Button(tr("Not decided", "Ikke bestemt")) {
-                    durationUnspecified = true
-                    weekCount = 4
-                }
-                ForEach(1...52, id: \.self) { count in
-                    Button(tr("\(count) weeks", "\(count) uker")) {
-                        weekCount = count
-                        durationUnspecified = false
-                    }
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Text(durationUnspecified
-                         ? tr("Not decided", "Ikke bestemt")
-                         : tr("\(weekCount) weeks", "\(weekCount) uker"))
-                        .font(.subheadline.weight(.medium))
-                    Spacer()
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.caption.weight(.semibold))
-                }
-                .foregroundStyle(ink)
-                .padding(.horizontal, 10)
-                .frame(minHeight: 44)
-                .background(canvas, in: RoundedRectangle(cornerRadius: 10))
-            }
-            if durationUnspecified {
-                Text(tr("Starts with four weeks. Extend the plan later.",
-                        "Starter med fire uker. Planen kan forlenges senere."))
-                    .font(.caption)
-                    .foregroundStyle(muted)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

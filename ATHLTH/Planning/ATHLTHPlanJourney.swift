@@ -18,10 +18,9 @@ enum ATHLTHPlanJourneyStep: Int, CaseIterable {
 
 enum ATHLTHPlanJourney {
     static func sequence(advanced: Bool) -> [ATHLTHPlanJourneyStep] {
-        if advanced {
-            return [.goal, .goalDetails, .basics, .week, .review]
-        }
-        return [.goal, .goalDetails, .basics]
+        // Keep the old argument for source compatibility; both stored
+        // profile types now enter and edit through the same journey.
+        [.goal, .goalDetails, .basics, .week, .review]
     }
 
     static func displayedCount(advanced: Bool) -> Int {
@@ -49,13 +48,13 @@ enum ATHLTHPlanJourney {
         // Migrate old planning-method and profile screens into the new
         // combined setup, keeping chosen day/week preferences in the draft.
         if candidate == .mode { return .goal }
-        if advanced && (candidate == .profile || candidate == .approach) {
+        if candidate == .profile || candidate == .approach {
             return .basics
         }
         // Source is retained as a valid legacy branch; it is not in today's
         // standard simple/advanced progression.
         if candidate == .source { return .source }
-        return sequence(advanced: advanced).contains(candidate) ? candidate : (advanced ? .goal : .basics)
+        return sequence(advanced: advanced).contains(candidate) ? candidate : .goal
     }
 
     static func next(

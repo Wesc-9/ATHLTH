@@ -13,24 +13,19 @@ struct ATHLTHPlanAdvancedScheduleEntryView: View {
     let selectedDays: Set<Int>
     let suggestedName: String
     let onToggleDay: (Int) -> Void
-    let onSelectSimple: () -> Void
 
     var body: some View {
         ATHLTHPlanSetupFields(
             title: $title,
             startDate: $startDate,
             weekCount: $weekCount,
-            durationUnspecified: .constant(false),
             selectedDays: selectedDays,
             suggestedName: suggestedName,
             advanced: true,
             buildWithCoach: buildWithCoach,
             varyWeekdays: $varyWeekdays,
             onToggleDay: onToggleDay,
-            onChooseCoach: onChooseCoach,
-            onModeChange: { isAdvanced in
-                if !isAdvanced { onSelectSimple() }
-            }
+            onChooseCoach: onChooseCoach
         )
     }
 }

@@ -180,17 +180,12 @@ final class ATHLTHPlanJourneyTests: XCTestCase {
         XCTAssertEqual(drafts.recentDraftID(userID: secondUser), second.draftID)
     }
 
-    func testLegacySimpleJourneyStartsAtGoal() {
-        let stages = ATHLTHPlanJourney.sequence(advanced: false)
-        XCTAssertEqual(stages, [.goal, .goalDetails, .basics])
-        XCTAssertFalse(stages.contains(.profile))
-        XCTAssertFalse(stages.contains(.week))
-        XCTAssertNil(ATHLTHPlanJourney.position(of: .review, advanced: false))
-        XCTAssertNil(ATHLTHPlanJourney.next(after: .basics, advanced: false))
+    func testLegacyProfilesUseTheSameGoalFirstJourney() {
+        XCTAssertEqual(ATHLTHPlanJourney.sequence(advanced: false),
+                       ATHLTHPlanJourney.sequence(advanced: true))
         XCTAssertEqual(ATHLTHPlanJourney.restoredStep("mode", advanced: false), .goal)
-        XCTAssertEqual(ATHLTHPlanJourney.next(after: .goal, advanced: false), .goalDetails)
-        XCTAssertEqual(ATHLTHPlanJourney.next(after: .goalDetails, advanced: false), .basics)
-        XCTAssertEqual(ATHLTHPlanJourney.previous(before: .basics, advanced: false), .goalDetails)
+        XCTAssertEqual(ATHLTHPlanJourney.next(after: .basics, advanced: false), .week)
+        XCTAssertNil(ATHLTHPlanJourney.previous(before: .goal, advanced: false))
     }
 
     func testAdvancedChoosesPlanningMethodWithinSetup() {
@@ -220,7 +215,7 @@ final class ATHLTHPlanJourneyTests: XCTestCase {
         XCTAssertEqual(ATHLTHPlanJourney.restoredStep("approach", advanced: true), .basics)
         XCTAssertEqual(ATHLTHPlanJourney.restoredStep("review", advanced: true), .review)
         XCTAssertEqual(ATHLTHPlanJourney.restoredStep("basics", advanced: false), .basics)
-        XCTAssertEqual(ATHLTHPlanJourney.restoredStep("week", advanced: false), .basics)
+        XCTAssertEqual(ATHLTHPlanJourney.restoredStep("week", advanced: false), .week)
         XCTAssertEqual(ATHLTHPlanJourney.restoredStep("futureStage", advanced: true), .goal)
     }
 

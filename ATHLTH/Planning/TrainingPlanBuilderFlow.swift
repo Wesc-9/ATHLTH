@@ -611,10 +611,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         EmptyView()
                     } else if step == .goal || step == .goalDetails {
                         AnyView(goalContinueBar)
-                    } else if step == .basics && mode == .advanced {
+                    } else if step == .basics {
                         AnyView(goalContinueBar)
-                    } else if step == .basics && mode == .basic {
-                        AnyView(simpleContinueBar)
                     } else if step == .approach {
                         AnyView(buildApproachContinueBar)
                     } else if step == .source {
@@ -2122,11 +2120,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         case .source:
             AnyView(sourceChoice)
         case .basics:
-            if mode == .advanced {
-                AnyView(advancedScheduleStep)
-            } else {
-                AnyView(simpleScheduleStep)
-            }
+            AnyView(advancedScheduleStep)
         case .profile:
             AnyView(wizardScroll(AnyView(profileStep))) // legacy only
         case .approach:
@@ -3045,95 +3039,10 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     }
 
 
-    // Basic plans share the same photographic language as Advanced, but
-    // intentionally ask fewer questions. Duration belongs to the individual
-    // workout editor, not to this plan-wide setup screen.
-    private var simpleScheduleStep: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 11) {
-                sourceChoiceHeader
-                ATHLTHPlanSimpleScheduleEntryView(
-                    title: $title,
-                    startDate: $startDate,
-                    weekCount: $weekCount,
-                    durationUnspecified: $simpleDurationUnspecified,
-                    selectedDays: selectedDays,
-                    suggestedName: defaultPlanTitle,
-                    onToggleDay: { day in
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
-                            toggleDay(day)
-                            setSimpleKinds()
-                        }
-                    },
-                    onSelectAdvanced: { }
-                )
-                if let conflictingPlan, approvedPlanReplacementID != conflictingPlan.id {
-                    conflictCard(conflictingPlan)
-                }
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 10)
-            .padding(.bottom, 22)
-            .frame(maxWidth: planContentWidth)
-            .frame(maxWidth: .infinity)
-        }
-        .scrollIndicators(.hidden)
-        .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
-    }
-
         private func openGoalCreationFromPlan() {
         goalIDsBeforeCreation = Set(goalStore.goals.map(\.id))
         showingNewGoalFromPlan = true
     }
-
-        private var simpleContinueBar: some View {
-        HStack(spacing: 10) {
-                planBackButton
-                Button {
-            guard canCreatePlan, !isCreatingPlan, !isGuidedAIFilling, !completedPlanCreation else { return }
-            createPlan(seedSuggestedWeek: true)
-        } label: {
-            HStack(spacing: 12) {
-                Spacer(minLength: 12)
-                Text(ATHLTHLocalization.choose(english: "Next", norwegian: "Neste"))
-                    .font(.subheadline.weight(.semibold))
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.right")
-                    .font(.subheadline.weight(.semibold))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity, minHeight: 55)
-            .background(
-                LinearGradient(
-                    colors: [
-                        ATHLTHTrainDesign.bronze,
-                        Color(red: 0.70, green: 0.52, blue: 0.30)
-                    ],
-                    startPoint: .leading, endPoint: .trailing
-                ),
-                in: RoundedRectangle(cornerRadius: 22)
-            )
-        }
-        .buttonStyle(.plain)
-        .disabled(!canCreatePlan)
-        .opacity(canCreatePlan ? 1 : 0.45)
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, 10)
-        .padding(.bottom, 9)
-        .background(ATHLTHTrainDesign.canvas.opacity(0.98))
-        .accessibilityHint(ATHLTHLocalization.choose(
-            english: "Create the plan and open it for editing workouts.",
-            norwegian: "Opprett planen og åpne den for redigering av økter."
-        ))
-    }
-
-
-
-
-
-
 
     private func setSimpleKinds() {
         // Resolved Simple suggestions are computed separately, so switching
@@ -3162,8 +3071,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
                             toggleAdvancedTrainingDay(day)
                         }
-                    },
-                    onSelectSimple: { }
+                    }
                 )
     }
 
@@ -8250,7 +8158,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         weekCount = max(1, plan.weeks.count)
         simpleDurationUnspecified = false
         editableProfile = plan.builderProfile
-        mode = plan.builderProfile?.mode ?? .advanced
+        mode = .advanced
         focus = plan.builderProfile?.primaryFocus ?? .generalFitness
         goal = plan.builderProfile?.goal ?? .improveFitness
         selectedGoalChoice = "none"
@@ -8512,8 +8420,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             dismiss()
             return
         }
-        // An untouched entry screen with no checkpoint needs no warning.
-        if step == .mode && draftStore.load(
+        // An untouched goal screen with no checkpoint needs no warning.
+        if step == .goal && draftStore.load(
             userID: session.profile.userID, draftID: draftID
         ) == nil {
             dismiss()
@@ -9131,7 +9039,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             profile = currentPlanBuilderProfile
         }
         if var existing = profile {
-            existing.mode = mode
+            // Keep legacy persisted metadata when editing an existing plan.
+            // The unified editor does not depend on that old detail level.
             if focus != (editableProfile?.primaryFocus ?? .generalFitness) { existing.primaryFocus = focus }
             if goal != (editableProfile?.goal ?? .improveFitness) { existing.goal = goal }
             profile = existing
