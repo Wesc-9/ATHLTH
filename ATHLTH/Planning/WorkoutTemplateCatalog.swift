@@ -9156,6 +9156,7 @@ struct WorkoutTemplateBuilderView: View {
                 .buttonStyle(.plain)
                 .accessibilityValue(expanded ? tr("Expanded", "Åpent") : tr("Collapsed", "Lukket"))
                 .accessibilityIdentifier("athlth-basic-format-" + kind.rawValue)
+                basicFormatOptions(group, kind: kind, start: start, count: count, members: members)
                 Button {
                     removeBasicContent(startingAt: start, representedSteps: count)
                 } label: {
@@ -9185,6 +9186,63 @@ struct WorkoutTemplateBuilderView: View {
         .padding(12)
         .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65),
                     in: RoundedRectangle(cornerRadius: 17))
+    }
+
+    private func basicFormatOptions(
+        _ group: UUID, kind: WorkoutBlockGroupKind, start: Int, count: Int,
+        members: [WorkoutTemplateBlock]
+    ) -> some View {
+        Menu {
+            Button {
+                basicFormatSelection = BasicFormatSelection(id: group)
+            } label: {
+                Label(tr("Format settings", "Formatinnstillinger"), systemImage: "slider.horizontal.3")
+            }
+            if kind.isStrengthGroup, let first = members.first, mayInsertStrengthModes {
+                Button {
+                    studioActionAddExerciseToSuperset(first.resolvedPhase, group)
+                    persistWorkoutDraft()
+                } label: {
+                    Label(tr("Add exercise", "Legg til øvelse"), systemImage: "plus")
+                }
+            }
+            if let first = members.first {
+                Menu {
+                    ForEach(WorkoutPhaseKind.allCases.filter { $0 != .recovery && $0 != first.resolvedPhase }) { phase in
+                        Button {
+                            let moved = ATHLTHStudioBlockReorder.movingOverviewSection(
+                                group, to: phase, over: nil, in: blocks
+                            )
+                            guard moved != blocks else { return }
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                blocks = moved
+                                studioVisiblePhases.insert(phase)
+                                expandedBlockIndex = nil
+                            }
+                            persistWorkoutDraft()
+                        } label: {
+                            Label(phase.title, systemImage: phase.symbol)
+                        }
+                    }
+                } label: {
+                    Label(tr("Move to workout section", "Flytt til øktdel"), systemImage: "arrow.up.arrow.down")
+                }
+            }
+            Divider()
+            Button(role: .destructive) {
+                removeBasicContent(startingAt: start, representedSteps: count)
+                expandedBasicFormats.remove(group)
+            } label: {
+                Label(tr("Remove", "Fjern") + " " + kind.title.lowercased(), systemImage: "trash")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .frame(minWidth: 32, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(tr("Format options", "Formatvalg") + ": " + kind.title)
+        .accessibilityIdentifier("athlth-basic-format-options-" + kind.rawValue)
     }
 
     @ViewBuilder
