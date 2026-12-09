@@ -43,6 +43,7 @@ struct ATHLTHCompactIntervalRows: View {
     let onRecovery: () -> Void
     // Opt in only from the detailed editor; library previews stay unchanged.
     var flowAnnotation: String? = nil
+    var showsPosition = true
 
     private var ink: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink }
     private var paper: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface }
@@ -153,12 +154,14 @@ struct ATHLTHCompactIntervalRows: View {
 
         return Button(action: action) {
             HStack(spacing: 6) {
-                Text(label)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(workoutGoldInk)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 5)
-                    .background(groupGoldIcon, in: Capsule())
+                if showsPosition {
+                    Text(label)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(workoutGoldInk)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 5)
+                        .background(groupGoldIcon, in: Capsule())
+                }
                 Image(systemName: symbol)
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(workoutGoldInk)

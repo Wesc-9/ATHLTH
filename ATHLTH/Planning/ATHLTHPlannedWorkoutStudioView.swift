@@ -760,7 +760,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     onMoveToPhase: { _ in },
                     onReorderMove: { _ in },
                     onReorderEnd: {},
-                    allowsStructuralEditing: false
+                    allowsStructuralEditing: false,
+                    showsPosition: false
                 )
                 .frame(width: frame.width, height: frame.height)
                 .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface),
@@ -1099,10 +1100,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         }
     }
 
-    /// Same grip, number column and neutral surface as ordinary exercise rows.
+    /// Same grip and neutral surface as ordinary exercise rows.
     /// Only the group header carries the whole-group drag token.
     private func formatHeader<Content: View>(
-        first: WorkoutTemplateBlock?, position: Int, phase: WorkoutPhaseKind,
+        first: WorkoutTemplateBlock?, phase: WorkoutPhaseKind,
         @ViewBuilder content: () -> Content
     ) -> some View {
         HStack(spacing: 4) {
@@ -1119,10 +1120,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 Color.clear.frame(width: 21, height: 58)
             }
             HStack(spacing: 8) {
-                Text("\(position)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(bronze)
-                    .frame(width: 21)
                 content()
             }
             .padding(.leading, 9)
@@ -1214,12 +1211,11 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                             switch item.kind {
                             case .strengthGroup(let groupID):
                                 strengthGroupCard(groupID, rows: rows, phase: phase,
-                                                  position: item.position + 1,
                                                   indexedMembers: projection.groups.members[groupID] ?? [],
                                                   explanation: projection.groups.strengthExplanation(groupID))
                             case .intervalGroup(let groupID):
                                 intervalGroupCard(groupID, rows: rows, phase: phase,
-                                                  position: item.position + 1, groups: projection.groups)
+                                                  groups: projection.groups)
                             case .strengthSets:
                                 if let liveIndex = blocks.firstIndex(where: {
                                     $0.editorDragID == item.id
@@ -1244,7 +1240,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                                         onReorderEnd: { endLiveReorder(item.id) },
                                         position: item.position + 1,
                                         onReorderCancel: { cancelLiveReorder(item.id) },
-                                        alwaysShowsSets: true
+                                        alwaysShowsSets: true,
+                                        showsPosition: false
                                     )
                                     .onGeometryChange(for: CGRect.self) { geometry in
                                         geometry.frame(in: .named("athlthWorkoutStudio"))
@@ -1306,7 +1303,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     /// Superset and circuit are separate persisted kinds, sharing one
     /// premium group editor and the same ordered workout execution engine.
     private func strengthGroupCard(
-        _ id: UUID, rows: [WorkoutTemplateBlock], phase: WorkoutPhaseKind, position: Int,
+        _ id: UUID, rows: [WorkoutTemplateBlock], phase: WorkoutPhaseKind,
         indexedMembers: [ATHLTHStudioPhaseRenderRows.GroupIndex.Member], explanation: String
     ) -> some View {
         let kind = indexedMembers.first?.element.groupKind ?? .superset
@@ -1320,7 +1317,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         let guideWidth: CGFloat = annotation.map { $0.count > 3 ? 42 : 29 } ?? 15
 
         return VStack(alignment: .leading, spacing: 3) {
-            formatHeader(first: members.first, position: position, phase: phase) {
+            formatHeader(first: members.first, phase: phase) {
                 Button {
                     strengthFormatToAdjust = IntervalSelection(id: id)
                 } label: {
@@ -1682,7 +1679,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     /// Only two summary rows on the workout canvas; the complete ordered
     /// recipe remains editable in its own detail sheet.
     private func intervalGroupCard(
-        _ id: UUID, rows: [WorkoutTemplateBlock], phase: WorkoutPhaseKind, position: Int,
+        _ id: UUID, rows: [WorkoutTemplateBlock], phase: WorkoutPhaseKind,
         groups: ATHLTHStudioPhaseRenderRows.GroupIndex
     ) -> some View {
         let members = groups.members[id] ?? []
@@ -1690,7 +1687,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         let compact = groups.compactInterval(id)
 
         return VStack(alignment: .leading, spacing: 3) {
-            formatHeader(first: members.first?.element, position: position, phase: phase) {
+            formatHeader(first: members.first?.element, phase: phase) {
                 Button {
                     intervalToAdjust = IntervalSelection(id: id)
                 } label: {
@@ -1808,13 +1805,14 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     },
                     flowAnnotation: summary.flatMap {
                         ATHLTHStudioPhaseRenderRows.FlowAnnotation.interval(efforts: $0.rounds)
-                    }
+                    },
+                    showsPosition: false
                 )
             }
             if let summary {
                 groupExplanationLine(
                     title: ATHLTHLocalization.choose(english: "Interval", norwegian: "Intervall"),
-                    detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(summary)
+                    detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(summary, showsPosition: false)
                 )
             }
 
@@ -1838,7 +1836,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     if let summary {
                         groupExplanationLine(
                             title: compact?.title ?? summary.displayName,
-                            detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(summary)
+                            detail: ATHLTHStudioPhaseRenderRows.GroupExplanation.interval(summary, showsPosition: false)
                         )
                     }
                     // Keep the full canonical sequence individually editable
@@ -1859,7 +1857,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                             onReorderMove: { _ in },
                             onReorderEnd: {},
                             allowsStructuralEditing: false,
-                            stepAccessibilityID: "athlth-interval-detail-step-\(offset + 1)"
+                            stepAccessibilityID: "athlth-interval-detail-step-\(offset + 1)",
+                            showsPosition: false
                         )
                     }
                 }
@@ -1966,7 +1965,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             onQuickEdit: block.groupID == nil && !block.isRestOrActiveRecovery && block.assessmentMethod == nil && (block.kind == .run || block.kind == .exercise) ? { _ = actions.perform(.quickEdit(block.editorDragID)) } : nil,
             onReplace: block.kind == .exercise && (block.repetitions ?? 0) > 0 && block.durationSeconds == nil && block.individualSetTargets?.isEmpty != false && block.compoundExerciseID == nil && block.sourceLoadAlternativesKilograms?.isEmpty != false && (block.groupKind == nil || block.groupKind == .circuit || block.groupKind == .superset) ? { _ = actions.perform(.replaceExercise(block.editorDragID)) } : nil,
             onInfo: block.exerciseID != nil || block.exerciseSlug != nil ? { _ = actions.perform(.exerciseInfo(block.editorDragID)) } : nil,
-            onReorderCancel: { cancelLiveReorder(block.editorDragID) }
+            onReorderCancel: { cancelLiveReorder(block.editorDragID) },
+            showsPosition: false
         )
         .overlay {
             if inlineSelectedID == block.editorDragID {

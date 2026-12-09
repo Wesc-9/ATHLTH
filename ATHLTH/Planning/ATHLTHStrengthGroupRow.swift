@@ -16,6 +16,7 @@ struct ATHLTHStrengthGroupRow: View {
     // The detailed workout builder is always open; other callers retain
     // their existing compact, expandable presentation.
     var alwaysShowsSets = false
+    var showsPosition = true
 
     @State private var expanded = false
     @State private var editingSet: SetSelection?
@@ -96,7 +97,8 @@ struct ATHLTHStrengthGroupRow: View {
             allowsStructuralEditing: false,
             titleOverride: ATHLTHWorkoutNameSuggestion.displayStepTitle(block) + " · \(index + 1)/\(setCount)",
             targetSummaryOverride: setSummary(at: index),
-            showsExerciseArtwork: false
+            showsExerciseArtwork: false,
+            showsPosition: showsPosition
         )
     }
 
@@ -114,7 +116,8 @@ struct ATHLTHStrengthGroupRow: View {
             canMoveUp: false, canMoveDown: false,
             onEdit: onEdit, onDelete: {}, onMoveBy: { _ in }, onMoveToPhase: { _ in },
             onReorderMove: { _ in }, onReorderEnd: {},
-            allowsStructuralEditing: false
+            allowsStructuralEditing: false,
+            showsPosition: showsPosition
         )
     }
 
@@ -165,7 +168,8 @@ struct ATHLTHStrengthGroupRow: View {
                 onToggleSets: alwaysShowsSets ? nil : {
                     withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
                 },
-                onReorderCancel: onReorderCancel
+                onReorderCancel: onReorderCancel,
+                showsPosition: showsPosition
             )
 
             if alwaysShowsSets || expanded {

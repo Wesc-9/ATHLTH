@@ -293,12 +293,25 @@ enum ATHLTHStudioPhaseRenderRows {
             ATHLTHLocalization.choose(english: en, norwegian: no)
         }
 
-        static func interval(_ summary: ATHLTHIntervalRecipeEditing.Summary) -> String {
+        static func interval(_ summary: ATHLTHIntervalRecipeEditing.Summary,
+                             showsPosition: Bool = true) -> String {
             let count = summary.rounds
             if count == 1 {
                 return summary.hasFinalRecovery
                     ? tr("Complete the effort, then the recovery.", "Gjennomfør draget, og avslutt med den planlagte pausen.")
                     : tr("Complete one effort without a final recovery.", "Gjennomfør ett drag uten avsluttende pause.")
+            }
+            if !showsPosition {
+                if summary.hasFinalRecovery {
+                    return tr(
+                        "Complete \(count) efforts with recovery after each effort, including the last.",
+                        "Gjennomfør \(count) drag med pause etter hvert drag, også det siste."
+                    )
+                }
+                return tr(
+                    "Complete \(count) efforts with recovery between efforts. Finish after the last effort, without a final recovery.",
+                    "Gjennomfør \(count) drag med pause mellom dragene. Avslutt etter siste drag, uten avsluttende pause."
+                )
             }
             if summary.hasFinalRecovery {
                 return tr(

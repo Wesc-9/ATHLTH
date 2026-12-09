@@ -32,6 +32,8 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     var onReplace: (() -> Void)? = nil
     var onInfo: (() -> Void)? = nil
     var onReorderCancel: (() -> Void)? = nil
+    // Visual only: position is still used for ordering by the host.
+    var showsPosition = true
     @GestureState private var reorderGestureActive = false
 
     @State private var horizontalDrag: CGFloat = 0
@@ -301,9 +303,11 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                         HStack(spacing: 8) {
                             Button(action: onEdit) {
                                 HStack(spacing: 8) {
-                                    Text("\(position)").font(.caption.weight(.semibold))
-                                        .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze)
-                                        .frame(width: 21)
+                                    if showsPosition {
+                                        Text("\(position)").font(.caption.weight(.semibold))
+                                            .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze)
+                                            .frame(width: 21)
+                                    }
                                     stepArtwork
                                 }.contentShape(Rectangle())
                             }.buttonStyle(.plain)
@@ -364,12 +368,14 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                     } else {
                     Button(action: onEdit) {
                         HStack(spacing: 8) {
-                            Text("\(position)")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(
-                                    isPause ? .secondary : (advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze)
-                                )
-                                .frame(width: 21)
+                            if showsPosition {
+                                Text("\(position)")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(
+                                        isPause ? .secondary : (advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze)
+                                    )
+                                    .frame(width: 21)
+                            }
                             stepArtwork
                             if block.kind == .run && !isPause {
                                 VStack(alignment: .leading, spacing: 3) {
