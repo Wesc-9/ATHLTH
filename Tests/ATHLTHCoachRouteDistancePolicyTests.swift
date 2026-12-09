@@ -178,4 +178,17 @@ final class ATHLTHCoachRouteDistancePolicyTests: XCTestCase {
         XCTAssertNil(ATHLTHCoachRouteBrief.parsePace("5:90"))
         XCTAssertNil(ATHLTHCoachRouteBrief.parsePace("0"))
     }
+
+    func testRouteDiversityRejectsReversedGeometryButAllowsDifferentBranches() {
+        func point(_ latitude: Double, _ longitude: Double) -> CLLocationCoordinate2D {
+            CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+        }
+        let a = [point(67.28, 14.40), point(67.285, 14.40), point(67.285, 14.42)]
+        let b = [point(67.28, 14.40), point(67.275, 14.40), point(67.275, 14.38)]
+        XCTAssertTrue(ATHLTHCoachRouteDiversity.isNearDuplicate(a, a))
+        XCTAssertTrue(ATHLTHCoachRouteDiversity.isNearDuplicate(a, Array(a.reversed())))
+        XCTAssertFalse(ATHLTHCoachRouteDiversity.isNearDuplicate(a, b))
+        XCTAssertFalse(ATHLTHCoachRouteDiversity.isNearDuplicate([], a))
+    }
+
 }

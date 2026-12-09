@@ -85,6 +85,25 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @State private var mapPosition: MapCameraPosition = .automatic
     @State private var mapCues: [ATHLTHExploreRouteMapPolicy.Cue] = []
     @State private var showingSettings = true
+    @State private var showingFullMap = false
+    @State private var quickTrainRoute: TrainingRoute?
+    @State private var routeToSchedule: TrainingRoute?
+    @State private var scheduleDate = Date().addingTimeInterval(3600)
+    @State private var resultBrief: ATHLTHCoachRouteBrief?
+    @State private var generationBrief: ATHLTHCoachRouteBrief?
+    @State private var seedRotation = 0
+    @State private var previousResult: ResultSnapshot?
+    private struct ResultSnapshot {
+        let brief: ATHLTHCoachRouteBrief
+        let suggestions: [ATHLTHCoachRouteSuggestion]
+        let selectedID: UUID?
+        let terrain: [UUID: ATHLTHRouteMiniElevationPolicy.Summary]
+        let surfaces: [UUID: String]
+    }
+    private var canUseResult: Bool {
+        !isGenerating && !isInterpreting && !hasUninterpretedRequest &&
+        resultBrief == brief && selected != nil
+    }
     @State private var isGenerating = false
     @State private var failureMessage: String?
     @State private var customTitle = ""
@@ -435,6 +454,56 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     Button(tr("Close", "Lukk")) { dismiss() }
                 }
             }
+            .fullScreenCover(isPresented: $showingFullMap) {
+                NavigationStack {
+                    if let selected {
+                        ATHLTHCoachSelectedRouteMap(item: selected, initialPosition: mapPosition,
+                                                    cues: mapCues, fullScreen: true)
+                            .id(selected.id)
+                            .navigationTitle(tr("Route", "Rute"))
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .confirmationAction) {
+                                    Button(tr("Done", "Ferdig")) { showingFullMap = false }
+                                }
+                            }
+                    }
+                }
+            }
+            .sheet(item: $quickTrainRoute) { route in
+                if brief.activity == .walking {
+                    ATHLTHWalkingRouteQuickTrainSheet(route: route)
+                } else {
+                    ATHLTHRouteQuickTrainSheet(route: route)
+                }
+            }
+            .sheet(item: $routeToSchedule) { route in
+                NavigationStack {
+                    Form {
+                        Section {
+                            Text(route.title).font(.headline)
+                            Text(String(format: "%.1f km", route.distanceKilometers))
+                                .foregroundStyle(.secondary)
+                            DatePicker(tr("Date and time", "Dato og tid"), selection: $scheduleDate,
+                                       in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                            Text(tr("The route is saved privately with the planned workout.",
+                                    "Ruten lagres privat sammen med den planlagte økten."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .navigationTitle(tr("Plan workout", "Planlegg økt"))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(tr("Cancel", "Avbryt")) { routeToSchedule = nil }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(tr("Schedule", "Planlegg")) { schedule(route) }
+                                .disabled(scheduleDate < Date())
+                        }
+                    }
+                }
+            }
             .task { locationStore.start() }
             .onDisappear { generationTask?.cancel(); startSearchTask?.cancel(); requestTask?.cancel(); locationStore.stop() }
             .onChange(of: selectedID) { _, _ in terrainRequestedID = nil; weatherRouteID = nil; routeWeatherSnapshot = nil; routeWeatherLoading = false }
@@ -468,29 +537,37 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 generationTask?.cancel()
                 suggestions = []
                 selectedID = nil
+                previousResult = nil
+                resultBrief = nil
             }
             .onChange(of: paceText) { _, text in
                 brief.paceMinutesPerKilometer = ATHLTHCoachRouteBrief.parsePace(text) ?? brief.activity.defaultPace
                 generationTask?.cancel()
                 suggestions = []
                 selectedID = nil
+                previousResult = nil
+                resultBrief = nil
             }
             .onChange(of: preferNewRoutes) { _, _ in
                 generationTask?.cancel()
                 suggestions = []
                 selectedID = nil
+                previousResult = nil
+                resultBrief = nil
             }
             .onChange(of: allowTerrainLookup) { _, _ in
                 generationTask?.cancel()
                 suggestions = []
                 selectedID = nil
+                previousResult = nil
+                resultBrief = nil
             }
-            .onChange(of: brief) { _, _ in
+            .onChange(of: brief) { _, updated in
+                if (isGenerating && generationBrief == updated) || resultBrief == updated { return }
                 generationTask?.cancel()
-                // Never allow a route generated for stale preferences to be
-                // confirmed after the athlete changes the request.
                 suggestions = []
                 selectedID = nil
+                previousResult = nil
             }
         }
     }
@@ -527,9 +604,29 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 Text(item.sourceTrail?.name ?? routeShapeName(item.shape))
                     .font(.system(.title2, design: .serif).weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
-                ATHLTHCoachSelectedRouteMap(item: item, initialPosition: mapPosition, cues: mapCues)
-                    .equatable()
-                    .id(item.id)
+                if !showingFullMap {
+                    ATHLTHCoachSelectedRouteMap(item: item, initialPosition: mapPosition, cues: mapCues)
+                        .equatable()
+                        .id(item.id)
+                }
+                HStack(spacing: 12) {
+                    Button {
+                        showingFullMap = true
+                    } label: {
+                        Label(tr("Full map", "Stort kart"), systemImage: "arrow.up.left.and.arrow.down.right")
+                    }
+                    if item.shape == .loop && item.sourceTrail == nil {
+                        Button {
+                            reverseLoop(item)
+                        } label: {
+                            Label(tr("Reverse", "Snu retning"), systemImage: "arrow.left.arrow.right")
+                        }
+                        .disabled(!canUseResult)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .font(.caption.weight(.medium))
+                .buttonStyle(.borderless)
                 HStack(alignment: .top, spacing: 12) {
                     resultMetric("point.topleft.down.to.point.bottomright.curvepath",
                                  String(format: "%.1f km", item.distanceMeters / 1000), tr("Distance", "Distanse"))
@@ -548,6 +645,32 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     Text(trail.source == "kartverket_turrutebasen" ? "Kartverket · Turrutebasen" : "Kartlagt turløype · OpenStreetMap")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
+                if isGenerating {
+                    Label(tr("Finding new routes; the previous result is shown.", "Finner nye ruter · viser forrige forslag"),
+                          systemImage: "hourglass").font(.caption).foregroundStyle(.secondary)
+                }
+                if let failureMessage {
+                    Label(failureMessage, systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 10) {
+                    Button {
+                        quickTrainRoute = makeRoute(item)
+                    } label: {
+                        Label(tr("Train here", "Tren her"), systemImage: "play.fill")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    Button {
+                        scheduleDate = Date().addingTimeInterval(3600)
+                        routeToSchedule = makeRoute(item)
+                    } label: {
+                        Label(tr("Plan workout", "Planlegg økt"), systemImage: "calendar")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .disabled(!canUseResult)
             }
             .padding(.vertical, 8)
         }
@@ -564,10 +687,10 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             Image(systemName: selectedID == candidate.id ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(candidate.sourceTrail?.name ?? (index == 0 ? tr("Recommended", "Anbefalt") :
-                                    tr("Alternative", "Alternativ") + " \(index + 1)"))
+                                Text(candidate.sourceTrail?.name ?? alternativeTitle(candidate, index: index))
                                     .font(.subheadline.weight(.semibold))
-                                Text(candidate.shape.title)
+                                Text(candidate.shape.title + String(format: " · %.0f min", candidate.predictedRunMinutes) +
+                                     (knownAscent(candidate).map { String(format: " · ≈%.0f hm", $0) } ?? ""))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 8)
@@ -613,11 +736,20 @@ struct ATHLTHCoachRouteGeneratorView: View {
         Section {
             TextField(tr("Route name (optional)", "Rutenavn (valgfritt)"), text: $customTitle)
             Button {
+                seedRotation += 1
                 generate()
             } label: {
                 Label(tr("Find another route", "Finn ny rute"), systemImage: "arrow.clockwise")
             }
             .disabled(isGenerating || isInterpreting || hasUninterpretedRequest)
+            if previousResult != nil {
+                Button {
+                    restorePreviousResult()
+                } label: {
+                    Label(tr("Previous suggestion", "Forrige ruteforslag"), systemImage: "arrow.uturn.backward")
+                }
+                .disabled(isGenerating || isInterpreting)
+            }
         }
     }
 
@@ -644,7 +776,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
             Button {
                 if hasUninterpretedRequest {
                     interpretRequest()
-                } else if let selected, !showingSettings {
+                } else if let selected, !showingSettings, canUseResult {
                     save(selected)
                 } else {
                     generate()
@@ -654,9 +786,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     if isGenerating || isInterpreting { ProgressView().tint(.white) }
                     Label(isInterpreting ? tr("Interpreting…", "Tolker ønskene…") :
                             isGenerating ? tr("Finding routes…", "Finner ruter…") :
-                            (selected != nil && !showingSettings && !hasUninterpretedRequest
+                            (canUseResult && !showingSettings
                              ? tr("Save selected route", "Lagre rute") : tr("Create route", "Lag rute")),
-                          systemImage: selected != nil && !showingSettings && !hasUninterpretedRequest ? "checkmark.circle.fill" : "sparkles")
+                          systemImage: canUseResult && !showingSettings ? "checkmark.circle.fill" : "sparkles")
                         .font(.headline)
                 }
                 .frame(maxWidth: .infinity, minHeight: 48)
@@ -745,28 +877,132 @@ struct ATHLTHCoachRouteGeneratorView: View {
 
     private var refinementControls: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Tilpass ruteforslaget", systemImage: "sparkles").font(.subheadline.weight(.semibold))
-            Text("Endrer bare valget du ber om. Trykk Lag rute for et nytt forslag.").font(.caption).foregroundStyle(.secondary)
-            Button("Litt lengre rute") {
-                if brief.useDistance {
-                    if let upper = brief.maximumDistanceKilometers {
-                        brief.maximumDistanceKilometers = min(30, upper + 1)
-                        if brief.distanceKilometers > 0 { brief.distanceKilometers = min(brief.maximumDistanceKilometers ?? 30, brief.distanceKilometers + 1) }
-                    } else { brief.distanceKilometers = min(30, brief.distanceKilometers + 1) }
-                } else { brief.durationMinutes = min(180, brief.durationMinutes + 10) }
-            }.buttonStyle(.borderless)
-            Button("Mer sti og mindre asfalt") { brief.surface = .path }.buttonStyle(.borderless)
-            Button("Roligere omgivelser") { brief.setting = .quietNature; brief.avoidBusyRoads = true }.buttonStyle(.borderless)
-            Button("Mindre stigning") { brief.elevation = .flat }.buttonStyle(.borderless)
-            TextField("Beskriv ønsket endring", text: $routeRequest, axis: .vertical)
-                .lineLimit(1...3)
-            Button("Bruk endringen") {
-                interpretRequest()
-            }.buttonStyle(.borderless).disabled(routeRequest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            if !completedRouteIDs.isEmpty && !preferNewRoutes {
-                Button("Finn en ny rute") { preferNewRoutes = true }.buttonStyle(.borderless)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], spacing: 8) {
+                refinementChip("Lengre", "plus") { refineDistance(by: 1) }
+                refinementChip("Kortere", "minus") { refineDistance(by: -1) }
+                refinementChip("Flatere", "mountain.2") { refine { $0.elevation = .flat } }
+                refinementChip("Mer natur", "leaf") { refine { $0.setting = .quietNature } }
+                refinementChip("Mindre asfalt", "figure.walk") { refine { $0.surface = .path } }
+                refinementChip("Ny retning", "arrow.clockwise") { seedRotation += 1; generate() }
             }
-        }.padding(.vertical, 6)
+            HStack {
+                TextField("Beskriv ønsket endring", text: $routeRequest)
+                    .submitLabel(.search)
+                    .onSubmit { showingSettings = true; interpretRequest() }
+                Button {
+                    showingSettings = true
+                    interpretRequest()
+                } label: {
+                    Image(systemName: "arrow.up.circle.fill").font(.title2)
+                }
+                .buttonStyle(.borderless)
+                .disabled(!hasUninterpretedRequest)
+            }
+            if !completedRouteIDs.isEmpty && !preferNewRoutes {
+                Button("Prioriter ruter jeg ikke har gjennomført") {
+                    showingSettings = true
+                    preferNewRoutes = true
+                }.buttonStyle(.borderless)
+            }
+        }
+        .padding(.vertical, 6)
+        .disabled(isGenerating || isInterpreting)
+    }
+
+    private func refinementChip(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.caption.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
+        }.buttonStyle(.plain)
+    }
+
+    private func refine(_ edit: (inout ATHLTHCoachRouteBrief) -> Void) {
+        guard !isGenerating, !isInterpreting else { return }
+        var updated = brief
+        edit(&updated)
+        if updated != brief { brief = updated }
+        seedRotation += 1
+        generate()
+    }
+
+    private func refineDistance(by kilometers: Double) {
+        refine { updated in
+            if updated.useDistance {
+                if let upper = updated.maximumDistanceKilometers {
+                    let newUpper = min(30, max(0.8, upper + kilometers))
+                    updated.maximumDistanceKilometers = newUpper
+                    if updated.distanceKilometers > 0 {
+                        updated.distanceKilometers = min(newUpper, max(0.8, updated.distanceKilometers + kilometers))
+                    }
+                } else {
+                    updated.distanceKilometers = min(30, max(0.8, updated.distanceKilometers + kilometers))
+                }
+            } else {
+                updated.durationMinutes = min(180, max(15, updated.durationMinutes + Int(kilometers * 10)))
+            }
+        }
+    }
+
+    private func knownAscent(_ item: ATHLTHCoachRouteSuggestion) -> Double? {
+        terrainResults[item.id]?.ascentMeters ?? item.sourceTrail?.elevationGainMeters
+    }
+
+    private func alternativeTitle(_ item: ATHLTHCoachRouteSuggestion, index: Int) -> String {
+        if index == 0 { return tr("Recommended", "Anbefalt") }
+        let gains = suggestions.compactMap { candidate -> (UUID, Double)? in
+            knownAscent(candidate).map { (candidate.id, $0) }
+        }
+        if gains.count == suggestions.count, gains.min(by: { $0.1 < $1.1 })?.0 == item.id,
+           let min = gains.map({ $0.1 }).min(), let max = gains.map({ $0.1 }).max(), max - min >= 5 {
+            return tr("Least ascent", "Minst stigning")
+        }
+        if let shortest = suggestions.min(by: { $0.distanceMeters < $1.distanceMeters }),
+           shortest.id == item.id,
+           (suggestions.map(\.distanceMeters).max() ?? item.distanceMeters) - item.distanceMeters >= 150 {
+            return tr("Shortest", "Korteste rute")
+        }
+        return tr("Alternative", "Alternativ") + " \(index + 1)"
+    }
+
+    private func restorePreviousResult() {
+        guard let previous = previousResult, !isGenerating else { return }
+        brief = previous.brief
+        resultBrief = previous.brief
+        suggestions = previous.suggestions
+        terrainResults = previous.terrain
+        surfaceLabels = previous.surfaces
+        selectedID = previous.selectedID
+        previousResult = nil
+        failureMessage = nil
+        if let item = suggestions.first(where: { $0.id == selectedID }) { updateMap(for: item) }
+        showingSettings = false
+    }
+
+    private func reverseLoop(_ item: ATHLTHCoachRouteSuggestion) {
+        guard canUseResult, item.shape == .loop, item.sourceTrail == nil,
+              let last = item.coordinates.last, let first = item.coordinates.first,
+              MKMapPoint(last).distance(to: MKMapPoint(first)) <= 30,
+              let index = suggestions.firstIndex(where: { $0.id == item.id }) else { return }
+        let reversed = ATHLTHCoachRouteSuggestion(
+            coordinates: Array(item.coordinates.reversed()), start: last,
+            distanceMeters: item.distanceMeters, predictedRunMinutes: item.predictedRunMinutes,
+            distanceFromUserMeters: item.distanceFromUserMeters, score: item.score,
+            variation: item.variation, shape: item.shape)
+        if let summary = terrainResults[item.id] {
+            terrainResults[reversed.id] = ATHLTHRouteMiniElevationPolicy.Summary(
+                profile: Array(summary.profile.reversed()), ascentMeters: summary.descentMeters,
+                descentMeters: summary.ascentMeters, difficulty: summary.difficulty,
+                isTerrainEstimate: summary.isTerrainEstimate)
+        }
+        surfaceLabels[reversed.id] = surfaceLabels[item.id]
+        suggestions[index] = reversed
+        selectedID = reversed.id
+        updateMap(for: reversed)
+        failureMessage = tr("Direction reversed. Access in the reverse direction has not been independently verified.",
+                            "Retningen er snudd. Adgang i motsatt retning er ikke kontrollert på nytt.")
     }
 
     private func recommendationDetails(for item: ATHLTHCoachRouteSuggestion) -> some View {
@@ -965,16 +1201,18 @@ struct ATHLTHCoachRouteGeneratorView: View {
         let checkTerrain = allowTerrainLookup
         let newRoutes = preferNewRoutes
         let account = session.profile.userID
-        surfaceLabels = [:]
+        let rotation = seedRotation
+        if let resultBrief, !suggestions.isEmpty {
+            previousResult = ResultSnapshot(brief: resultBrief, suggestions: suggestions,
+                selectedID: selectedID, terrain: terrainResults, surfaces: surfaceLabels)
+        }
         terrainRequestedID = nil
-        terrainResults = [:]
         terrainFailureID = nil
         isGenerating = true
-        suggestions = []
-        selectedID = nil
+        generationBrief = originalBrief
         failureMessage = nil
         generationTask = Task { @MainActor in
-            defer { isGenerating = false }
+            defer { isGenerating = false; generationBrief = nil }
             do {
                 var availableTrails = publicTrails
                 if selectedBrief.prefersNatureRoute || selectedBrief.hikePreference != nil || !selectedBrief.surroundings.isEmpty || newRoutes {
@@ -993,7 +1231,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     startRegion: selectedScope == .map ? initialSearchRegion : nil,
                     requireSameCity: selectedScope == .city,
                     publicTrails: availableTrails,
-                    deprioritizedTrailIDs: newRoutes ? completedRouteIDs : []
+                    deprioritizedTrailIDs: newRoutes ? completedRouteIDs : [],
+                    seedRotation: rotation
                 )
                 var summaries: [UUID: ATHLTHRouteMiniElevationPolicy.Summary] = [:]
                 var labels: [UUID: String] = [:]
@@ -1023,7 +1262,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 results.sort { rank($0) < rank($1) }
                 // Apple Intelligence can choose among similarly scored real candidates.
                 // It gets only anonymous route facts, not coordinates or profile data.
-                if !newRoutes, let best = results.first {
+                if !newRoutes, !interpretedRequest.isEmpty, let best = results.first {
                     let shortlist = results.filter { rank($0) <= rank(best) + 0.08 }
                     if shortlist.count > 1 {
                         let options = shortlist.map { item in
@@ -1031,7 +1270,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             return "Distance: \(item.distanceMeters / 1000) km; elevation gain: \(ascent); surface: \(labels[item.id] ?? "unknown"); shape: \(item.shape.rawValue)"
                         }
                         let context = "Choose a route for \(selectedBrief.activity.rawValue), distance from \(selectedBrief.distanceRangeMeters.map { $0.lowerBound / 1000 } ?? selectedBrief.targetMeters / 1000) to \(selectedBrief.distanceRangeMeters.map { $0.upperBound / 1000 } ?? selectedBrief.targetMeters / 1000) km, surface \(selectedBrief.surface.rawValue), elevation \(selectedBrief.elevation.rawValue). Uphill energy cost increases with gradient (Minetti et al., 2002, doi:10.1152/japplphysiol.01177.2001). Surface compliance affects biomechanics, not a guaranteed injury outcome (doi:10.1080/14763141.2023.2236058). Prefer known evidence over unknowns. Do not infer traffic, access, scenery, or missing surface."
-                        if let order = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: options, context: context),
+                        if let order = try? await ATHLTHIntelligenceEngine.localPlanningOrder(options: options, context: context),
                            let index = order.first, shortlist.indices.contains(index),
                            let actual = results.firstIndex(where: { $0.id == shortlist[index].id }) {
                             let choice = results.remove(at: actual)
@@ -1044,6 +1283,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                       checkTerrain == allowTerrainLookup, newRoutes == preferNewRoutes, session.profile.userID == account else { return }
                 terrainResults = summaries
                 surfaceLabels = labels
+                resultBrief = originalBrief
                 suggestions = results
                 selectedID = results.first?.id
                 if let first = results.first {
@@ -1078,14 +1318,14 @@ struct ATHLTHCoachRouteGeneratorView: View {
         ))
     }
 
-    private func save(_ selected: ATHLTHCoachRouteSuggestion) {
-        guard selected.coordinates.count >= 2,
+    private func makeRoute(_ selected: ATHLTHCoachRouteSuggestion) -> TrainingRoute? {
+        guard canUseResult, selected.coordinates.count >= 2,
               ATHLTHCoachRouteGenerator.matchesRequestedDistance(
                   actualMeters: selected.distanceMeters,
                   brief: brief
-              ) else { return }
+              ) else { return nil }
         let routeTitle = customTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        let route = TrainingRoute(
+        return TrainingRoute(
             id: UUID(),
             ownerID: session.profile.userID,
             title: routeTitle.isEmpty
@@ -1112,6 +1352,27 @@ struct ATHLTHCoachRouteGeneratorView: View {
             expectedTravelTimeSeconds: selected.predictedRunMinutes * 60,
             routeSource: selected.sourceTrail?.source ?? "athlth_coach_apple_walking"
         )
+    }
+
+    private func schedule(_ route: TrainingRoute) {
+        guard canUseResult, route.ownerID == session.profile.userID, scheduleDate >= Date() else { return }
+        session.addImportedRoute(route)
+        let workout = PlannedSession(
+            id: UUID(), title: route.title,
+            kind: brief.activity == .walking ? .walking : .running,
+            scheduledStart: scheduleDate,
+            durationMinutes: selected.map { max(1, Int($0.predictedRunMinutes.rounded())) },
+            targetDistanceKilometers: route.distanceKilometers,
+            targetPaceSecondsPerKilometer: validPace && !paceText.isEmpty ? brief.paceMinutesPerKilometer * 60 : nil,
+            routeID: route.id, exercises: [], notes: nil
+        )
+        session.addStandalonePlannedSession(workout)
+        routeToSchedule = nil
+        dismiss()
+    }
+
+    private func save(_ selected: ATHLTHCoachRouteSuggestion) {
+        guard let route = makeRoute(selected) else { return }
         session.addImportedRoute(route)
         onRouteSaved?(route)
         // Reuse the existing publication path, not a parallel route database.
@@ -1127,16 +1388,20 @@ private struct ATHLTHCoachSelectedRouteMap: View, Equatable {
     let item: ATHLTHCoachRouteSuggestion
     let cues: [ATHLTHExploreRouteMapPolicy.Cue]
     @State private var position: MapCameraPosition
+    let initialPosition: MapCameraPosition
+    let fullScreen: Bool
 
     init(item: ATHLTHCoachRouteSuggestion, initialPosition: MapCameraPosition,
-         cues: [ATHLTHExploreRouteMapPolicy.Cue]) {
+         cues: [ATHLTHExploreRouteMapPolicy.Cue], fullScreen: Bool = false) {
         self.item = item
         self.cues = cues
+        self.initialPosition = initialPosition
+        self.fullScreen = fullScreen
         _position = State(initialValue: initialPosition)
     }
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.item.id == rhs.item.id
+        lhs.item.id == rhs.item.id && lhs.fullScreen == rhs.fullScreen
     }
 
     var body: some View {
@@ -1171,8 +1436,21 @@ private struct ATHLTHCoachSelectedRouteMap: View, Equatable {
             }
         }
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
-        .frame(height: 260)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .frame(height: fullScreen ? nil : 260)
+        .clipShape(RoundedRectangle(cornerRadius: fullScreen ? 0 : 16))
+        .overlay(alignment: .topTrailing) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { position = initialPosition }
+            } label: {
+                Image(systemName: "scope")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Vis hele ruten")
+            .padding(8)
+        }
         .accessibilityLabel(ATHLTHLocalization.choose(english: "Route preview", norwegian: "Forhåndsvisning av ruten"))
     }
 }

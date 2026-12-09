@@ -375,7 +375,8 @@ enum ATHLTHCoachRouteGenerator {
         startRegion: MKCoordinateRegion? = nil,
         requireSameCity: Bool = false,
         publicTrails: [PublicTrailRecord] = [],
-        deprioritizedTrailIDs: Set<UUID> = []
+        deprioritizedTrailIDs: Set<UUID> = [],
+        seedRotation: Int = 0
     ) async throws -> [ATHLTHCoachRouteSuggestion] {
         guard location.horizontalAccuracy >= 0,
               location.horizontalAccuracy <= 500,
@@ -410,7 +411,9 @@ enum ATHLTHCoachRouteGenerator {
         let fallback: [DestinationSeed] = brief.hikePreference == nil && !brief.prefersNatureRoute
             ? [20.0, 105, 190, 275, 335].map { DestinationSeed(bearing: $0, point: nil) }
             : []
-        let seeds = localSeeds + fallback
+        let baseSeeds = localSeeds + fallback
+        let offset = baseSeeds.isEmpty ? 0 : max(0, seedRotation) % baseSeeds.count
+        let seeds = Array(baseSeeds.dropFirst(offset)) + Array(baseSeeds.prefix(offset))
         var suggestions: [ATHLTHCoachRouteSuggestion] = []
         var obtainedWalkingDirections = false
 
@@ -464,19 +467,7 @@ enum ATHLTHCoachRouteGenerator {
                             actualMeters: meters, brief: brief
                         ) {
                             let duplicatesExisting = suggestions.contains { current in
-                                guard current.shape == shape else { return false }
-                                let prior = shape == .oneWay
-                                    ? current.coordinates[current.coordinates.count - 1]
-                                    : current.coordinates[current.coordinates.count / 2]
-                                let candidate = shape == .oneWay
-                                    ? traced.coordinates[traced.coordinates.count - 1]
-                                    : traced.coordinates[traced.coordinates.count / 2]
-                                return CLLocation(
-                                    latitude: prior.latitude, longitude: prior.longitude
-                                ).distance(from: CLLocation(
-                                    latitude: candidate.latitude,
-                                    longitude: candidate.longitude
-                                )) < 150
+                                ATHLTHCoachRouteDiversity.isNearDuplicate(current.coordinates, traced.coordinates)
                             }
                             if !duplicatesExisting {
                                 let minutes = meters / 1000 * brief.paceMinutesPerKilometer
@@ -611,7 +602,15 @@ enum ATHLTHCoachRouteGenerator {
             }
             return verified
         }
-        return Array(matches.prefix(3))
+        var distinct: [ATHLTHCoachRouteSuggestion] = []
+        for match in matches {
+            guard !distinct.contains(where: {
+                ATHLTHCoachRouteDiversity.isNearDuplicate($0.coordinates, match.coordinates)
+            }) else { continue }
+            distinct.append(match)
+            if distinct.count == 3 { break }
+        }
+        return distinct
     }
 
     private static func routeWaypoints(
@@ -808,5 +807,38 @@ enum ATHLTHCoachRouteGenerator {
             throw GeneratorError.noWalkingRoute
         }
         return (points, route.distance)
+    }
+}
+
+
+/// Bounded, distance-spaced overlap; not a safety measure.
+enum ATHLTHCoachRouteDiversity {
+    private static func samples(_ coordinates: [CLLocationCoordinate2D]) -> [MKMapPoint] {
+        guard coordinates.count >= 2, coordinates.allSatisfy(CLLocationCoordinate2DIsValid) else { return [] }
+        let points = coordinates.map { MKMapPoint($0) }
+        var cumulative = [0.0]
+        for (a, b) in zip(points, points.dropFirst()) {
+            cumulative.append(cumulative.last! + a.distance(to: b))
+        }
+        guard let total = cumulative.last, total.isFinite, total > 0 else { return [] }
+        let count = max(2, min(80, Int(min(79, ceil(total / 35))) + 1))
+        var segment = 1
+        return (0..<count).map { index in
+            let target = total * Double(index) / Double(count - 1)
+            while segment < points.count - 1 && cumulative[segment] < target { segment += 1 }
+            let a = points[segment - 1], b = points[segment]
+            let length = cumulative[segment] - cumulative[segment - 1]
+            let fraction = length > 0 ? (target - cumulative[segment - 1]) / length : 0
+            return MKMapPoint(x: a.x + (b.x - a.x) * fraction, y: a.y + (b.y - a.y) * fraction)
+        }
+    }
+
+    static func isNearDuplicate(_ a: [CLLocationCoordinate2D], _ b: [CLLocationCoordinate2D]) -> Bool {
+        let first = samples(a), second = samples(b)
+        guard !first.isEmpty, !second.isEmpty else { return false }
+        func overlap(_ lhs: [MKMapPoint], _ rhs: [MKMapPoint]) -> Double {
+            Double(lhs.filter { point in rhs.contains { point.distance(to: $0) <= 45 } }.count) / Double(lhs.count)
+        }
+        return min(overlap(first, second), overlap(second, first)) >= 0.82
     }
 }

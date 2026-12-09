@@ -146,8 +146,9 @@ enum ATHLTHRouteTerrainElevation {
 
     static func cached(_ route: TrainingRoute) -> [Double]? {
         let key = Key(owner: route.ownerID, id: route.id)
-        guard let entry = cache[key], entry.coordinates == route.coordinates else { return nil }
-        return entry.heights
+        if let entry = cache[key], entry.coordinates == route.coordinates { return entry.heights }
+        return cache.first(where: { $0.key.owner == route.ownerID &&
+            $0.value.coordinates == route.coordinates })?.value.heights
     }
 
     static func sample(_ route: TrainingRoute) -> [CLLocationCoordinate2D] {
