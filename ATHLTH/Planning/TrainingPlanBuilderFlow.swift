@@ -51,7 +51,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
 
     @State private var step: BuilderStep
     @State private var mode: TrainingPlanBuilderMode
-    @State private var entryChoice: ATHLTHPlanEntryChoiceView.Choice
     @State private var selectedSource: SourceOption = .scratch
     @State private var sourceRoute: [ExistingPlanDestination] = []
 
@@ -354,16 +353,10 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             startsAtSourceChoice
         self.initialAdvanced =
             initialAdvanced
-        // The entry screen always offers three clear starting paths.
-        // The existing basics/profile/week/review steps remain intact.
-        _step = State(initialValue: editingPlan == nil ? .mode : .week)
-        _entryChoice = State(initialValue: initialAdvanced ? .advanced : .simple)
-        _mode = State(
-            initialValue:
-                initialAdvanced
-                    ? .advanced
-                    : .basic
-        )
+        // The goal is the only entry point. Retain the legacy initializer
+        // argument for existing call sites and stored-plan compatibility.
+        _step = State(initialValue: editingPlan == nil ? .goal : .week)
+        _mode = State(initialValue: .advanced)
     }
 
     private typealias BuilderStep = ATHLTHPlanJourneyStep
@@ -781,7 +774,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 weekPlanningApproach = layout
             }
             if !resumesDraftOnAppear && existing == nil {
-                step = .mode
+                step = .goal
+                mode = .advanced
                 sourceRoute.removeAll()
                 selectedSource = .scratch
                 isHydratingPlanDraft = false
@@ -1178,7 +1172,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 mode: .generate,
                 // Coach selected on the start screen must collect its own
                 // intake. Seeded AI for legacy drafts keeps its wizard values.
-                seed: entryChoice == .coach ? nil : aiBuilderSeed,
+                seed: aiBuilderSeed,
                 onProgramCreatedPlanID: { id in
                     createdPlanID = id
                     completedPlanCreation = true
@@ -2119,8 +2113,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @ViewBuilder
     private var content: some View {
         switch step {
-        case .mode:
-            AnyView(modeChoice)
+        case .mode: // legacy checkpoint only
+            AnyView(goalChoice)
         case .goal:
             AnyView(goalChoice)
         case .goalDetails:
@@ -2201,42 +2195,13 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     private var stepDisplayTotal: Int {
         // Mode is an entry selector rather than one of the visible plan steps.
         // Display goal selection → goal creation → plan details in order.
-        max(1, ATHLTHPlanJourney.displayedCount(advanced: mode == .advanced) - 1)
+        max(1, ATHLTHPlanJourney.displayedCount(advanced: mode == .advanced))
     }
 
     private var stepDisplayNumber: Int {
-        max(1, (ATHLTHPlanJourney.position(of: step, advanced: mode == .advanced) ?? 2) - 1)
+        max(1, ATHLTHPlanJourney.position(of: step, advanced: mode == .advanced) ?? 1)
     }
 
-    // Single visible entry screen, composed as a native photo-first page.
-    // The old mode cards are not rendered or layered underneath.
-    private var modeChoice: some View {
-        ATHLTHPlanEntryChoiceView(
-            choice: $entryChoice,
-            onChoose: { selected in
-                switch selected {
-                case .simple:
-                    switchSetupMode(to: false)
-                case .advanced:
-                    switchSetupMode(to: true)
-                case .coach:
-                    // Coach remains available from the previous Plan screen.
-                    return
-                }
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-                    // Goal always precedes customization for BOTH modes.
-                    step = .goal
-                }
-            },
-            onCancel: { requestClosePlanCreation() }
-        )
-    }
-
-
-
-    // User explicitly chooses between Simple, Advanced, or Coach.
-    // Manual paths open their actual setup, while Coach opens the
-    // existing AIProgramBuilderView via a single sheet, not a nested wizard.
     private func applyExistingGoalFocus(_ linked: ATHLTHGoal) {
         switch linked.category {
         case .strength:
@@ -3100,7 +3065,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                             setSimpleKinds()
                         }
                     },
-                    onSelectAdvanced: { openModeStart(advanced: true) }
+                    onSelectAdvanced: { }
                 )
                 if let conflictingPlan, approvedPlanReplacementID != conflictingPlan.id {
                     conflictCard(conflictingPlan)
@@ -3120,32 +3085,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         goalIDsBeforeCreation = Set(goalStore.goals.map(\.id))
         showingNewGoalFromPlan = true
     }
-
-    /// The mode pills in the plan-setup hero are navigation shortcuts, not
-    /// in-place controls. Start at the selected mode's original entry image,
-    /// where Continue leads into that mode's own setup sequence.
-    private func openModeStart(advanced: Bool) {
-        let target: TrainingPlanBuilderMode = advanced ? .advanced : .basic
-        if mode == target && !advanced { return }
-
-        switchSetupMode(to: advanced)
-        entryChoice = advanced ? .advanced : .simple
-        sourceRoute.removeAll()
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-            step = advanced ? .goal : .basics
-        }
-    }
-
-    private func switchSetupMode(to advanced: Bool) {
-        let nextMode: TrainingPlanBuilderMode = advanced ? .advanced : .basic
-        guard mode != nextMode else { return }
-        // This is a navigation choice, NOT "new plan": all entered fields,
-        // schedule, chosen days and mode-specific editing work survive.
-        mode = nextMode
-        sessionsPerWeek = selectedDays.count
-    }
-
-
 
         private var simpleContinueBar: some View {
         HStack(spacing: 10) {
@@ -3224,7 +3163,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                             toggleAdvancedTrainingDay(day)
                         }
                     },
-                    onSelectSimple: { openModeStart(advanced: false) }
+                    onSelectSimple: { }
                 )
     }
 
@@ -8312,7 +8251,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         simpleDurationUnspecified = false
         editableProfile = plan.builderProfile
         mode = plan.builderProfile?.mode ?? .advanced
-        entryChoice = mode == .basic ? .simple : .advanced
         focus = plan.builderProfile?.primaryFocus ?? .generalFitness
         goal = plan.builderProfile?.goal ?? .improveFitness
         selectedGoalChoice = "none"
@@ -8364,8 +8302,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     }
 
     private func restorePlanDraft(_ draft: ATHLTHPlanCreationDraft) {
-        mode = draft.advanced ? .advanced : .basic
-        entryChoice = draft.advanced ? .advanced : .simple
+        // Old drafts retain their data but resume in the unified editor.
+        mode = .advanced
         title = draft.usedDefaultTitle == true ? "" : draft.title
         weekCount = draft.weekCount
         startDate = draft.startDate
@@ -8462,7 +8400,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         selectedGoalIDs = Set(draft.linkedGoalIDs ?? []).intersection(
             Set(goalStore.activeGoals.filter { $0.status == .active }.map(\.id))
         )
-        step = ATHLTHPlanJourney.restoredStep(draft.stage, advanced: draft.advanced)
+        step = ATHLTHPlanJourney.restoredStep(draft.stage, advanced: true)
         // Older 2.2.1 drafts could contain an unfinished goal embedded inside
         // the schedule step. Restore that work on the new dedicated goal page,
         // otherwise the athlete would see a disabled Next button without
@@ -8653,7 +8591,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             return
         }
         if step == .approach {
-            withAnimation(.easeInOut(duration: 0.18)) { step = .mode }
+            withAnimation(.easeInOut(duration: 0.18)) { step = .basics }
             return
         }
         guard let previous = ATHLTHPlanJourney.previous(

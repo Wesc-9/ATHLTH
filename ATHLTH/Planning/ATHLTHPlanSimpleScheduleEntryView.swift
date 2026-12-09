@@ -113,8 +113,6 @@ struct ATHLTHPlanSetupFields: View {
                     .tracking(2.0)
                     .foregroundStyle(muted)
                 Spacer(minLength: 0)
-                modeTab(false, title: tr("Simple", "Enkel"))
-                modeTab(true, title: tr("Advanced", "Avansert"))
             }
             Text(tr("Shape your training plan", "Tilpass treningsplanen"))
                 .font(.system(.largeTitle, design: .serif))
@@ -214,34 +212,6 @@ struct ATHLTHPlanSetupFields: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// A pair of real buttons, each styled like the wizard's "Tilbake"
-    /// capsule. Their actions are driven by the owning plan builder.
-    private func modeTab(_ isAdvanced: Bool, title: String) -> some View {
-        let selected = advanced == isAdvanced
-        return Button {
-            onModeChange(isAdvanced)
-        } label: {
-            Text(title)
-                .font(.system(size: 12, weight: selected ? .semibold : .medium))
-                .foregroundStyle(selected ? ink : muted)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 40)
-                .background(Color.white.opacity(0.85), in: Capsule())
-                .overlay {
-                    Capsule()
-                        .strokeBorder(
-                            selected ? bronze.opacity(0.65) : Color.black.opacity(0.08),
-                            lineWidth: selected ? 1.2 : 0.8
-                        )
-                        .allowsHitTesting(false)
-                }
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
     private var hero: some View {
         ZStack(alignment: .leading) {
             GeometryReader { geometry in
@@ -272,8 +242,6 @@ struct ATHLTHPlanSetupFields: View {
                         .tracking(2.2)
                         .foregroundStyle(muted)
                     Spacer(minLength: 2)
-                    modeTab(false, title: tr("Simple", "Enkel"))
-                    modeTab(true, title: tr("Advanced", "Avansert"))
                 }
                 .padding(.top, 8)
 

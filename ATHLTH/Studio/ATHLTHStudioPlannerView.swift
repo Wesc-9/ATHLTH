@@ -12,6 +12,9 @@ struct ATHLTHStudioPlannerView: View {
     @EnvironmentObject private var session: AppSessionStore
     @State private var showingCoachAdaptation = false
     @State private var showingNewPlanBuilder = false
+    @State private var selectedDraftID: UUID?
+    @State private var resumesPlanDraft = false
+    @State private var draftRecords: [ATHLTHPlanDraftRecord] = []
     @State private var showingCoachPlanBuilder = false
     @State private var coachCreatedPlanID: UUID?
     @State private var openedPlanID: UUID?
@@ -86,7 +89,7 @@ struct ATHLTHStudioPlannerView: View {
                             openedPlanID = id
                             screen = .editor
                         },
-                        onCreatePlan: { showingNewPlanBuilder = true }
+                        onCreatePlan: { openNewPlan() }
                     )
                 }
             case .explorePlans:
@@ -107,17 +110,18 @@ struct ATHLTHStudioPlannerView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(ATHLTHStudioStyle.canvas.ignoresSafeArea())
-        .fullScreenCover(isPresented: $showingNewPlanBuilder) {
-            // Identical simple/advanced, day-by-day/week-by-week,
-            // training-day selection and block editing as iPhone.
+        .task(id: session.profile.userID) { refreshDrafts() }
+        .onChange(of: session.signedIn) { _, _ in refreshDrafts() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active && !showingNewPlanBuilder { refreshDrafts() }
+        }
+        .fullScreenCover(isPresented: $showingNewPlanBuilder, onDismiss: refreshDrafts) {
+            // One shared goal-first plan flow for iPhone and iPad.
             ATHLTHTrainingPlanBuilderFlow(
                 startsAtSourceChoice: false,
-                initialAdvanced: false,
-                // "Create new plan" cannot resume an older partially built
-                // draft and skip the goal screen. Continue Draft uses
-                // a separate, explicit route.
-                resumesDraftOnAppear: false,
-                draftID: nil,
+                initialAdvanced: true,
+                resumesDraftOnAppear: resumesPlanDraft,
+                draftID: selectedDraftID,
                 onCreated: { id in
                     openedPlanID = id
                     showingNewPlanBuilder = false
@@ -169,6 +173,24 @@ struct ATHLTHStudioPlannerView: View {
         .background(.white.opacity(0.82))
     }
 
+    private func refreshDrafts() {
+        draftRecords = session.signedIn
+            ? ATHLTHPlanCreationDraftStore().records(userID: session.profile.userID)
+            : []
+    }
+
+    private func openNewPlan() {
+        selectedDraftID = UUID()
+        resumesPlanDraft = false
+        showingNewPlanBuilder = true
+    }
+
+    private func openDraft(_ record: ATHLTHPlanDraftRecord) {
+        selectedDraftID = record.draftID
+        resumesPlanDraft = true
+        showingNewPlanBuilder = true
+    }
+
     private func openCoachPlanBuilder() {
         coachCreatedPlanID = nil
         showingCoachPlanBuilder = true
@@ -193,11 +215,13 @@ struct ATHLTHStudioPlannerView: View {
                     screen = .myPlans
                 }
             },
-            onCreatePlan: { showingNewPlanBuilder = true },
+            onCreatePlan: { openNewPlan() },
             onOpenCoach: openCoachPlanBuilder,
             onOpenMyPlans: { screen = .myPlans },
             onExplorePlans: { screen = .explorePlans },
-            onFavoritePlans: { screen = .favoritePlans }
+            onFavoritePlans: { screen = .favoritePlans },
+            drafts: draftRecords,
+            onOpenDraft: openDraft
         )
     }
 }

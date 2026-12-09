@@ -19,9 +19,9 @@ enum ATHLTHPlanJourneyStep: Int, CaseIterable {
 enum ATHLTHPlanJourney {
     static func sequence(advanced: Bool) -> [ATHLTHPlanJourneyStep] {
         if advanced {
-            return [.mode, .goal, .goalDetails, .basics, .week, .review]
+            return [.goal, .goalDetails, .basics, .week, .review]
         }
-        return [.mode, .goal, .goalDetails, .basics]
+        return [.goal, .goalDetails, .basics]
     }
 
     static func displayedCount(advanced: Bool) -> Int {
@@ -45,9 +45,10 @@ enum ATHLTHPlanJourney {
     static func restoredStep(_ stored: String, advanced: Bool) -> ATHLTHPlanJourneyStep {
         guard let candidate = ATHLTHPlanJourneyStep.allCases.first(where: {
             String(describing: $0) == stored
-        }) else { return .mode }
+        }) else { return .goal }
         // Migrate old planning-method and profile screens into the new
         // combined setup, keeping chosen day/week preferences in the draft.
+        if candidate == .mode { return .goal }
         if advanced && (candidate == .profile || candidate == .approach) {
             return .basics
         }

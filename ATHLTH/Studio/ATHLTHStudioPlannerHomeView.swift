@@ -14,6 +14,8 @@ struct ATHLTHStudioPlannerHomeView: View {
     let onOpenMyPlans: () -> Void
     let onExplorePlans: () -> Void
     let onFavoritePlans: () -> Void
+    var drafts: [ATHLTHPlanDraftRecord] = []
+    var onOpenDraft: (ATHLTHPlanDraftRecord) -> Void = { _ in }
 
     private let ink = ATHLTHStudioStyle.ink
     private let gold = ATHLTHStudioStyle.gold
@@ -494,7 +496,43 @@ struct ATHLTHStudioPlannerHomeView: View {
         VStack(spacing: 18) {
             createPlanPanel
             libraryPanel
+            draftPanel
         }
+    }
+
+    private var draftPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                sectionEyebrow(ATHLTHLocalization.choose(english: "DRAFTS", norwegian: "UTKAST"))
+                Spacer()
+                Text("\(drafts.count)")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(ink.opacity(0.5))
+            }
+            if drafts.isEmpty {
+                Text(ATHLTHLocalization.choose(english: "Your unfinished plans appear here.", norwegian: "Uferdige treningsplaner vises her."))
+                    .font(.subheadline)
+                    .foregroundStyle(ink.opacity(0.6))
+            } else {
+                ForEach(Array(drafts.enumerated()), id: \.element.id) { index, record in
+                    Rectangle().fill(ink.opacity(0.09)).frame(height: 1)
+                    libraryRow(
+                        number: String(format: "%02d", index + 1),
+                        title: record.draft.title,
+                        subtitle: record.draft.savedAt.formatted(date: .abbreviated, time: .shortened),
+                        action: { onOpenDraft(record) }
+                    )
+                }
+            }
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white.opacity(0.93), in: RoundedRectangle(cornerRadius: 23))
+        .overlay {
+            RoundedRectangle(cornerRadius: 23)
+                .strokeBorder(ink.opacity(0.075), lineWidth: 1)
+        }
+        .accessibilityIdentifier("athlth-ipad-plan-drafts")
     }
 
     private var createPlanPanel: some View {
@@ -529,9 +567,7 @@ struct ATHLTHStudioPlannerHomeView: View {
             actionRow(
                 "Opprett plan",
                 english: "Create plan",
-                trailing: ATHLTHLocalization.choose(
-                    english: "Simple / Advanced", norwegian: "Enkel / Avansert"
-                ),
+                trailing: nil,
                 symbol: "plus",
                 action: onCreatePlan
             )
