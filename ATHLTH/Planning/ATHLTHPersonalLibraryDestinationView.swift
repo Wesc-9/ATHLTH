@@ -14,10 +14,14 @@ struct ATHLTHPersonalLibraryDestinationView: View {
             ExerciseLibraryView(source: .library)
 
         case .routes:
-            RouteLibraryListView(source: .database)
+            ATHLTHStudioLibraryDetailWorkspace {
+                RouteLibraryListView(source: .database)
+            }
 
         case .trainingPlans:
-            ATHLTHUnifiedPlansLibraryView(onOpenPlan: onOpenPlan)
+            ATHLTHStudioLibraryDetailWorkspace {
+                ATHLTHUnifiedPlansLibraryView(onOpenPlan: onOpenPlan)
+            }
 
         case .workouts:
             ATHLTHUnifiedWorkoutsLibraryView(onStartRunning: onStartRunning)

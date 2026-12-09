@@ -499,6 +499,14 @@ struct ATHLTHStudioLibraryDetailWorkspace<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
+        if ATHLTHDeviceRole.isIPad {
+            ipadWorkspace
+        } else {
+            content()
+        }
+    }
+
+    private var ipadWorkspace: some View {
         GeometryReader { geometry in
             let width = ATHLTHStudioLibraryInspectorPolicy.width(
                 availableWidth: geometry.size.width,

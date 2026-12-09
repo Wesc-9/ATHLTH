@@ -244,7 +244,9 @@ struct TrainingLibraryHomeView: View {
 
             LazyVGrid(columns: categoryLayout, spacing: 10) {
                 NavigationLink {
-                    ATHLTHUnifiedPlansLibraryView(onOpenPlan: onOpenPlan)
+                    ATHLTHStudioLibraryDetailWorkspace {
+                        ATHLTHUnifiedPlansLibraryView(onOpenPlan: onOpenPlan)
+                    }
                 } label: {
                     LibraryHubCategoryTile(
                         title: tr("Training plans", "Treningsplaner"),
@@ -284,7 +286,9 @@ struct TrainingLibraryHomeView: View {
                 }
 
                 NavigationLink {
-                    RouteLibraryListView(source: .database)
+                    ATHLTHStudioLibraryDetailWorkspace {
+                        RouteLibraryListView(source: .database)
+                    }
                 } label: {
                     LibraryHubCategoryTile(
                         title: tr("Routes", "Ruter"),
@@ -4707,7 +4711,7 @@ struct MyTrainingPlansLibraryView: View {
     private func featuredPlanTile(_ plan: TrainingPlan, active: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Group {
-                if let onOpenPlan {
+                if let onOpenPlan, inspect == nil {
                     Button { onOpenPlan(plan.id) } label: { featuredPlanContent(plan, active: active) }
                 } else {
                     ATHLTHStudioLibraryDetailLink(id: plan.id.uuidString) {
@@ -4908,7 +4912,7 @@ struct MyTrainingPlansLibraryView: View {
                             compactPersonalPlanBody(plan, reusable: true)
                         }
                     }
-                } else if let onOpenPlan {
+                } else if let onOpenPlan, inspect == nil {
                     Button { onOpenPlan(plan.id) } label: {
                         compactPersonalPlanBody(plan, reusable: false)
                     }
