@@ -565,127 +565,9 @@ struct StructuredWorkoutSessionView: View {
                 Text(persistenceErrorMessage ?? "")
             }
             .sheet(isPresented: $showingFinishConfirmation) {
-                ATHLTHWorkoutFinishSheet(
-                    metrics: [
-                        ATHLTHWorkoutFinishMetric(
-                            title: ATHLTHLocalization.choose(
-                                english: "Elapsed", norwegian: "Varighet"
-                            ),
-                            value: "\(max(0, Int(activeElapsed(at: Date()) / 60))) min",
-                            symbol: "clock"
-                        ),
-                        ATHLTHWorkoutFinishMetric(
-                            title: ATHLTHLocalization.choose(
-                                english: "Completed blocks", norwegian: "Fullførte blokker"
-                            ),
-                            value: "\(completedBlockIDs.count) / \(blocks.count)",
-                            symbol: "checkmark.circle"
-                        )
-                    ],
-                    progress: blocks.isEmpty ? 0 :
-                        Double(completedBlockIDs.count) / Double(blocks.count),
-                    remainingWarning: completedBlockIDs.isEmpty
-                        ? ATHLTHLocalization.choose(
-                            english: amrapTimedOutGroups.isEmpty
-                                ? "Complete at least one block before saving."
-                                : "Time expired. You can save a zero-round effort.",
-                            norwegian: amrapTimedOutGroups.isEmpty
-                                ? "Fullfør minst én blokk før du lagrer."
-                                : "Tiden er ute. Du kan lagre en økt med null runder."
-                        )
-                        : nil,
-                    saveExplanation: ATHLTHLocalization.choose(
-                        english: "Your recorded steps and actual results will be retained.",
-                        norwegian: "Registrerte steg og faktiske resultater blir tatt vare på."
-                    ),
-                    saving: false,
-                    onFinish: {
-                        finishWorkout()
-                        if savedCompletion {
-                            showingFinishConfirmation = false
-                        }
-                    },
-                    onContinue: { showingFinishConfirmation = false },
-                    canFinish: !savedCompletion &&
-                        (!completedBlockIDs.isEmpty || !amrapTimedOutGroups.isEmpty)
-                )
+                finishConfirmationContent
             }
-            .onAppear {
-                guard !hasStarted else { return }
-                guard executionRecipe.hasStructuredSteps else {
-                    persistenceErrorMessage = ATHLTHLocalization.choose(
-                        english: "This workout has no executable steps. Add a workout stage before starting.",
-                        norwegian: "Økten har ingen treningssteg. Legg til en deløkt før du starter."
-                    )
-                    return
-                }
-                let hadOriginalAdmission =
-                    ATHLTHStructuredCaptureAdmission.activeWorkoutID ==
-                        workout.id
-                if hadOriginalAdmission &&
-                   ATHLTHStructuredCaptureAdmission.activeCheckpoint(
-                       for: session.profile.userID
-                   ) == nil {
-                    persistenceErrorMessage = ATHLTHLocalization.choose(
-                        english: "The previous workout checkpoint is unavailable or damaged. It has not been replaced.",
-                        norwegian: "Forrige øktsjekkpunkt kan ikke leses eller er skadet. Det er ikke overskrevet."
-                    )
-                    return
-                }
-                do {
-                    try ATHLTHStructuredCaptureAdmission.admit(
-                        workoutID: workout.id,
-                        userID: session.profile.userID
-                    )
-                } catch {
-                    persistenceErrorMessage = error.localizedDescription
-                    return
-                }
-                let restored = restoreCheckpoint()
-                if !restored {
-                    guard ATHLTHStructuredRecoveryWritePolicy
-                        .canCreateFreshCheckpoint(
-                            alreadyAdmitted: hadOriginalAdmission,
-                            restored: false
-                        ) else {
-                        persistenceErrorMessage = ATHLTHLocalization.choose(
-                            english: "Workout recovery failed. The original checkpoint is preserved.",
-                            norwegian: "Kunne ikke gjenopprette økten. Det opprinnelige sjekkpunktet er bevart."
-                        )
-                        return
-                    }
-                    activeExecutionBlocks = ATHLTHStructuredAMRAPProgression.initialSteps(
-                        from: executionRecipe.blocks
-                    )
-                    startedAt = Date()
-                    activeSourcePlanID = linkedPlanID
-                    hasStarted = true
-                    spotify.prepareWorkoutStepSongs(workoutID: workout.id)
-                    setupCurrentStep()
-                    guard persistCheckpoint() else {
-                        hasStarted = false
-                        ATHLTHStructuredCaptureAdmission.release(
-                            workoutID: workout.id, userID: session.profile.userID
-                        )
-                        return
-                    }
-                    // Preserve the real start and the original planned ID.
-                    _ = session.recordPlannedWorkoutStarted(
-                        workoutID: workout.id,
-                        startedAt: startedAt,
-                        startedOnWatch: false
-                    )
-                    // Invitations only confirm once the protected checkpoint exists.
-                    Task { _ = await social.confirmCurrentJoinedWorkoutStarted() }
-                }
-                // Restoring a checkpoint is not a new step transition; do
-                // not replay yesterday's or the current step's Spotify cue.
-                if restored {
-                    spotify.prepareWorkoutStepSongs(workoutID: workout.id)
-                }
-                publishStructuredSpectatorStatus()
-                updateScreenAwakeState()
-            }
+            .onAppear { startOrRestoreSession() }
             .onDisappear {
                 stopRecoverySpeech()
                 ATHLTHWorkoutScreenAwake.set(
@@ -780,6 +662,129 @@ struct StructuredWorkoutSessionView: View {
                 persistCheckpoint()
             }
         }
+    }
+
+    // Separate the finish sheet and admission lifecycle from the large SwiftUI
+    // modifier chain so the compiler can type-check each independently.
+    private var finishConfirmationContent: some View {
+        let elapsedMinutes = max(0, Int(activeElapsed(at: Date()) / 60))
+        let completedCount = completedBlockIDs.count
+        let blockCount = blocks.count
+        let metrics: [ATHLTHWorkoutFinishMetric] = [
+            ATHLTHWorkoutFinishMetric(
+                title: ATHLTHLocalization.choose(english: "Elapsed", norwegian: "Varighet"),
+                value: "\(elapsedMinutes) min", symbol: "clock"
+            ),
+            ATHLTHWorkoutFinishMetric(
+                title: ATHLTHLocalization.choose(english: "Completed blocks", norwegian: "Fullførte blokker"),
+                value: "\(completedCount) / \(blockCount)", symbol: "checkmark.circle"
+            )
+        ]
+        let progress: Double = blockCount == 0 ? 0 : Double(completedCount) / Double(blockCount)
+        let warning: String? = completedBlockIDs.isEmpty
+            ? ATHLTHLocalization.choose(
+                english: amrapTimedOutGroups.isEmpty
+                    ? "Complete at least one block before saving."
+                    : "Time expired. You can save a zero-round effort.",
+                norwegian: amrapTimedOutGroups.isEmpty
+                    ? "Fullfør minst én blokk før du lagrer."
+                    : "Tiden er ute. Du kan lagre en økt med null runder."
+            )
+            : nil
+        return ATHLTHWorkoutFinishSheet(
+            metrics: metrics,
+            progress: progress,
+            remainingWarning: warning,
+            saveExplanation: ATHLTHLocalization.choose(
+                english: "Your recorded steps and actual results will be retained.",
+                norwegian: "Registrerte steg og faktiske resultater blir tatt vare på."
+            ),
+            saving: false,
+            onFinish: {
+                finishWorkout()
+                if savedCompletion { showingFinishConfirmation = false }
+            },
+            onContinue: { showingFinishConfirmation = false },
+            canFinish: !savedCompletion &&
+                (!completedBlockIDs.isEmpty || !amrapTimedOutGroups.isEmpty)
+        )
+    }
+
+    private func startOrRestoreSession() {
+        guard !hasStarted else { return }
+        guard executionRecipe.hasStructuredSteps else {
+            persistenceErrorMessage = ATHLTHLocalization.choose(
+                english: "This workout has no executable steps. Add a workout stage before starting.",
+                norwegian: "Økten har ingen treningssteg. Legg til en deløkt før du starter."
+            )
+            return
+        }
+        let hadOriginalAdmission =
+            ATHLTHStructuredCaptureAdmission.activeWorkoutID ==
+                workout.id
+        if hadOriginalAdmission &&
+           ATHLTHStructuredCaptureAdmission.activeCheckpoint(
+               for: session.profile.userID
+           ) == nil {
+            persistenceErrorMessage = ATHLTHLocalization.choose(
+                english: "The previous workout checkpoint is unavailable or damaged. It has not been replaced.",
+                norwegian: "Forrige øktsjekkpunkt kan ikke leses eller er skadet. Det er ikke overskrevet."
+            )
+            return
+        }
+        do {
+            try ATHLTHStructuredCaptureAdmission.admit(
+                workoutID: workout.id,
+                userID: session.profile.userID
+            )
+        } catch {
+            persistenceErrorMessage = error.localizedDescription
+            return
+        }
+        let restored = restoreCheckpoint()
+        if !restored {
+            guard ATHLTHStructuredRecoveryWritePolicy
+                .canCreateFreshCheckpoint(
+                    alreadyAdmitted: hadOriginalAdmission,
+                    restored: false
+                ) else {
+                persistenceErrorMessage = ATHLTHLocalization.choose(
+                    english: "Workout recovery failed. The original checkpoint is preserved.",
+                    norwegian: "Kunne ikke gjenopprette økten. Det opprinnelige sjekkpunktet er bevart."
+                )
+                return
+            }
+            activeExecutionBlocks = ATHLTHStructuredAMRAPProgression.initialSteps(
+                from: executionRecipe.blocks
+            )
+            startedAt = Date()
+            activeSourcePlanID = linkedPlanID
+            hasStarted = true
+            spotify.prepareWorkoutStepSongs(workoutID: workout.id)
+            setupCurrentStep()
+            guard persistCheckpoint() else {
+                hasStarted = false
+                ATHLTHStructuredCaptureAdmission.release(
+                    workoutID: workout.id, userID: session.profile.userID
+                )
+                return
+            }
+            // Preserve the real start and the original planned ID.
+            _ = session.recordPlannedWorkoutStarted(
+                workoutID: workout.id,
+                startedAt: startedAt,
+                startedOnWatch: false
+            )
+            // Invitations only confirm once the protected checkpoint exists.
+            Task { _ = await social.confirmCurrentJoinedWorkoutStarted() }
+        }
+        // Restoring a checkpoint is not a new step transition; do
+        // not replay yesterday's or the current step's Spotify cue.
+        if restored {
+            spotify.prepareWorkoutStepSongs(workoutID: workout.id)
+        }
+        publishStructuredSpectatorStatus()
+        updateScreenAwakeState()
     }
 
     private var eveningContent: some View {
