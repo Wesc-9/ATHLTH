@@ -46,6 +46,29 @@ enum ATHLTHStudioBlockReorder {
         return moving(id, to: phase, over: safeTarget, in: prepared)
     }
 
+    /// Resolve overview card identities (whole format or ordinary block) into
+    /// canonical recipe IDs. A different phase is a valid destination.
+    static func movingOverviewSection(
+        _ id: UUID, to phase: WorkoutPhaseKind, over target: UUID?,
+        in source: [WorkoutTemplateBlock]
+    ) -> [WorkoutTemplateBlock] {
+        guard id != target,
+              let block = source.first(where: { ($0.groupID ?? $0.editorDragID) == id }) else { return source }
+        func isMovable(_ block: WorkoutTemplateBlock) -> Bool {
+            block.groupID != nil || (block.compoundExerciseID == nil &&
+                block.assessmentMethod == nil && !block.isRestOrActiveRecovery &&
+                (block.kind == .run || block.kind == .exercise))
+        }
+        guard isMovable(block) else { return source }
+        var targetBlock: WorkoutTemplateBlock?
+        if let target {
+            guard let match = source.first(where: { ($0.groupID ?? $0.editorDragID) == target }),
+                  isMovable(match), match.resolvedPhase == phase else { return source }
+            targetBlock = match
+        }
+        return moving(block.editorDragID, to: phase, over: targetBlock?.editorDragID, in: source)
+    }
+
     static func moving(
         _ id: UUID,
         to phase: WorkoutPhaseKind,

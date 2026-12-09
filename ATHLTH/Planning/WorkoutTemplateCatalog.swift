@@ -4959,6 +4959,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var selectedExerciseReplacement: WorkoutTemplateBlock?
     @State private var selectedPhase: WorkoutPhaseKind = .main
     @State private var expandedBlockIndex: Int?
+    @State private var overviewDragEditorID = UUID()
     @State private var draggingSectionID: UUID?
     @State private var hoveredSectionID: UUID?
     @State private var draggingGroupMemberID: UUID?
@@ -8942,12 +8943,7 @@ struct WorkoutTemplateBuilderView: View {
                 if let phase = blocks.indices.contains(item.id) ? blocks[item.id].resolvedPhase : nil,
                    (phase != .main || blocks.contains(where: { $0.resolvedPhase != .main })),
                    items.last(where: { $0.id < item.id }).map({ blocks.indices.contains($0.id) && blocks[$0.id].resolvedPhase == phase }) != true {
-                    Text(phase.title)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, 5)
-                        .accessibilityAddTraits(.isHeader)
+                    overviewPhaseDropHeading(phase)
                 }
                 if blocks.indices.contains(item.id),
                    let group = blocks[item.id].groupID,
@@ -8978,7 +8974,16 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 overviewDraggable(reorderID) {
                 HStack(spacing: 5) {
-                    if let reorderID { overviewSectionReorderHandle(reorderID) }
+                    if let first = portion.first, portion.count == 1,
+                       first.kind == .run || first.kind == .exercise {
+                        VStack(spacing: 3) {
+                            overviewEnvironmentIcon(first)
+                            if let reorderID { overviewSectionReorderHandle(reorderID) }
+                        }
+                        .frame(width: 32, alignment: .center)
+                    } else if let reorderID {
+                        overviewSectionReorderHandle(reorderID)
+                    }
                     VStack(alignment: .leading, spacing: 0) {
                     Button {
                         if let first = portion.first {
@@ -9061,7 +9066,6 @@ struct WorkoutTemplateBuilderView: View {
                             Image(systemName: "ellipsis").foregroundStyle(ATHLTHTrainDesign.bronze)
                                 .frame(minWidth: 32, minHeight: 36)
                         }
-                        if first.kind == .run || first.kind == .exercise { overviewEnvironmentIcon(first) }
                         }
                     }
 
@@ -9092,6 +9096,12 @@ struct WorkoutTemplateBuilderView: View {
                 .accessibilityElement(children: .contain)
                 }
                 }
+            }
+            // An explicitly added but empty phase is still a valid destination.
+            ForEach(WorkoutPhaseKind.allCases.filter { phase in
+                studioVisiblePhases.contains(phase) && !blocks.contains { $0.resolvedPhase == phase }
+            }) { phase in
+                overviewPhaseDropHeading(phase)
             }
             if items.count > 6 {
                 Button {
@@ -9425,27 +9435,52 @@ struct WorkoutTemplateBuilderView: View {
 
     private func overviewSectionReorderHandle(_ id: UUID) -> some View {
         Image(systemName: "line.3.horizontal")
-            .font(.system(size: 11, weight: .medium))
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(.secondary)
-            .frame(width: 15, height: 44)
+            .frame(width: 24, height: 22)
             .accessibilityHidden(true)
+    }
+
+    private func overviewPhaseDropHeading(_ phase: WorkoutPhaseKind) -> some View {
+        Text(phase.title)
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+            .padding(.leading, 5)
+            .contentShape(Rectangle())
+            .dropDestination(for: String.self) { values, _ in
+                receiveOverviewDrop(values, phase: phase, target: nil)
+            }
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("athlth-overview-drop-phase-" + phase.rawValue)
     }
 
     @ViewBuilder private func overviewDraggable<Content: View>(_ id: UUID?, @ViewBuilder content: () -> Content) -> some View {
         if let id {
             content()
                 .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 17))
-                .onDrag {
-                    draggingSectionID = id
-                    hoveredSectionID = nil
-                    return NSItemProvider(object: id.uuidString as NSString)
+                .draggable(ATHLTHStudioDragPayload.block(editor: overviewDragEditorID, id: id).encoded)
+                .dropDestination(for: String.self) { values, _ in
+                    guard let target = blocks.first(where: { ($0.groupID ?? $0.editorDragID) == id }) else { return false }
+                    return receiveOverviewDrop(values, phase: target.resolvedPhase, target: id)
                 }
-                .onDrop(of: [UTType.plainText], delegate: ATHLTHWorkoutTimelineDropDelegate(
-                    targetID: id, activeID: $draggingSectionID,
-                    hoveredID: $hoveredSectionID, reorder: reorderOverviewSteps
-                ))
-                .accessibilityHint(tr("Hold and drag the card to reorder", "Hold inne og dra kortet for å flytte"))
+                .accessibilityHint(tr("Hold and drag the card to reorder or move to another section", "Hold inne og dra kortet for å flytte til en annen øktdel"))
         } else { content() }
+    }
+
+    private func receiveOverviewDrop(_ values: [String], phase: WorkoutPhaseKind, target: UUID?) -> Bool {
+        guard let payload = ATHLTHStudioDragPayload.decode(values),
+              let id = payload.localBlockID(in: overviewDragEditorID) else { return false }
+        let moved = ATHLTHStudioBlockReorder.movingOverviewSection(
+            id, to: phase, over: target, in: blocks)
+        guard moved != blocks else { return false }
+        withAnimation(.easeInOut(duration: 0.18)) {
+            blocks = moved
+            studioVisiblePhases.insert(phase)
+            expandedBlockIndex = nil
+        }
+        persistWorkoutDraft()
+        return true
     }
 
     @ViewBuilder private func overviewEnvironmentIcon(_ block: WorkoutTemplateBlock) -> some View {
@@ -9453,6 +9488,7 @@ struct WorkoutTemplateBuilderView: View {
         let indoor = treadmill || (block.isIndoor ?? (studioBasicRunEnvironment != .outdoor))
         if treadmill {
             Image(systemName: "house").font(.caption2).foregroundStyle(.secondary)
+                .frame(width: 32, height: 28, alignment: .center)
                 .accessibilityLabel(tr("Indoor treadmill", "Tredemølle innendørs"))
         } else {
             Menu {
@@ -9468,7 +9504,7 @@ struct WorkoutTemplateBuilderView: View {
             } label: {
                 Image(systemName: indoor ? "house" : "tree")
                     .font(.caption2).foregroundStyle(.secondary)
-                    .frame(minWidth: 32, minHeight: 32)
+                    .frame(width: 32, height: 32, alignment: .center)
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel(tr("Exercise environment", "Miljø for øvelse"))
         }
@@ -9498,20 +9534,6 @@ struct WorkoutTemplateBuilderView: View {
             Label(tr("Edit individual targets", "Rediger individuelle mål"), systemImage: "slider.horizontal.3")
                 .font(.subheadline.weight(.semibold))
         }.buttonStyle(.bordered))
-    }
-
-    private func reorderOverviewSteps(_ sourceID: UUID, _ targetID: UUID) {
-        guard let sourceSection = timelineSections.first(where: { $0.id == sourceID }),
-              let targetSection = timelineSections.first(where: { $0.id == targetID }),
-              blocks.indices.contains(sourceSection.start),
-              blocks.indices.contains(targetSection.start) else { return }
-        let source = blocks[sourceSection.start]
-        let target = blocks[targetSection.start]
-        guard (source.groupID != nil || canReorderOverviewStep(source)),
-              (target.groupID != nil || canReorderOverviewStep(target)),
-              source.resolvedPhase == target.resolvedPhase else { return }
-        moveDraggedSection(sourceID, over: targetID)
-        persistWorkoutDraft()
     }
 
     private func openQuickStep(_ id: UUID) {

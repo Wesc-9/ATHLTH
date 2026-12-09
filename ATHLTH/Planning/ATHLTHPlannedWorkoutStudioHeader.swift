@@ -386,7 +386,6 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         basicMetricLayout {
                 if !readOnly, let runningEnvironment {
                     compactEnvironmentMenu(runningEnvironment)
-                        .frame(maxWidth: .infinity, alignment: .top)
                 } else if let location {
                     metric(runningLocationSymbol(location),
                         ATHLTHLocalization.choose(english: "Setting", norwegian: "Miljø"),
@@ -415,15 +414,14 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
     }
 
     private func basicMetricLayout<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        // Explicit one-row layout in all sizes. When the intrinsic width
-        // exceeds the screen, scroll horizontally rather than wrap or clip.
+        // Equal-width, centered columns use the entire available card width.
+        // Preserve a single row: if intrinsic labels need more space, scroll.
         let row = content()
         return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 4) { row }
-                .fixedSize(horizontal: true, vertical: false)
+            ATHLTHEqualWorkoutMetricRow(spacing: 8) { row }
                 .frame(maxWidth: .infinity)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 8) { row }
+                ATHLTHEqualWorkoutMetricRow(spacing: 8) { row }
                     .fixedSize(horizontal: true, vertical: false)
             }
         }
@@ -505,5 +503,39 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         .frame(minWidth: 44, alignment: .top)
         .padding(.horizontal, 1)
         .accessibilityElement(children: .combine)
+    }
+}
+
+
+/// Each metric has the same centered column, independent of the text width
+/// of adjacent metrics. Intrinsic width is preserved for horizontal overflow.
+private struct ATHLTHEqualWorkoutMetricRow: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews,
+                      cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let count = CGFloat(subviews.count)
+        let gaps = spacing * CGFloat(subviews.count - 1)
+        let natural = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 44
+        let minimum = max(44, natural) * count + gaps
+        let available = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? minimum
+        let width = max(minimum, available)
+        let cell = (width - gaps) / count
+        let height = subviews.map {
+            $0.sizeThatFits(ProposedViewSize(width: cell, height: nil)).height
+        }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize,
+                       subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let cell = max(0, (bounds.width - spacing * CGFloat(subviews.count - 1)) / CGFloat(subviews.count))
+        for (index, view) in subviews.enumerated() {
+            view.place(at: CGPoint(x: bounds.minX + CGFloat(index) * (cell + spacing) + cell / 2,
+                                   y: bounds.minY),
+                       anchor: .top, proposal: ProposedViewSize(width: cell, height: nil))
+        }
     }
 }

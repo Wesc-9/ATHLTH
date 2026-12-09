@@ -262,4 +262,39 @@ final class ATHLTHStudioBlockReorderTests: XCTestCase {
         XCTAssertNil(ATHLTHStudioDragPayload.decode([id.uuidString]))
     }
 
+
+    func testOverviewDropMovesMainExerciseIntoWarmupAndBack() {
+        let warmup = step("Run", phase: .warmup)
+        var treadmill = step("Treadmill walk", phase: .main)
+        treadmill.isIndoor = true
+        treadmill.treadmillInclinePercent = 5
+        let result = ATHLTHStudioBlockReorder.movingOverviewSection(
+            treadmill.editorDragID, to: .warmup, over: warmup.editorDragID,
+            in: [warmup, treadmill])
+        XCTAssertEqual(result.map(\.editorDragID), [treadmill.editorDragID, warmup.editorDragID])
+        XCTAssertTrue(result.allSatisfy { $0.resolvedPhase == .warmup })
+        XCTAssertEqual(result.first?.isIndoor, true)
+        XCTAssertEqual(result.first?.treadmillInclinePercent, 5)
+        let back = ATHLTHStudioBlockReorder.movingOverviewSection(
+            treadmill.editorDragID, to: .main, over: nil, in: result)
+        XCTAssertEqual(back.map(\.editorDragID), [warmup.editorDragID, treadmill.editorDragID])
+        XCTAssertEqual(back.last?.resolvedPhase, .main)
+    }
+
+    func testOverviewDropMovesWholeFormatAcrossPhasesAndRejectsUnknownTarget() {
+        let group = UUID()
+        let a = step("Effort", phase: .main, groupID: group)
+        let b = step("Recovery", phase: .main, groupID: group)
+        let warm = step("Warmup", phase: .warmup)
+        let original = [warm, a, b]
+        let result = ATHLTHStudioBlockReorder.movingOverviewSection(
+            group, to: .warmup, over: warm.editorDragID, in: original)
+        XCTAssertEqual(result.map(\.editorDragID), [a.editorDragID, b.editorDragID, warm.editorDragID])
+        XCTAssertTrue(result.prefix(2).allSatisfy { $0.groupID == group && $0.resolvedPhase == .warmup })
+        XCTAssertEqual(ATHLTHStudioBlockReorder.movingOverviewSection(
+            group, to: .warmup, over: UUID(), in: original), original)
+        XCTAssertEqual(ATHLTHStudioBlockReorder.movingOverviewSection(
+            group, to: .main, over: warm.editorDragID, in: original), original)
+    }
+
 }
