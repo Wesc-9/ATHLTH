@@ -201,4 +201,30 @@ final class ATHLTHPlannedDayWellnessAndPlacesTests: XCTestCase {
         XCTAssertEqual(history.seconds, 100)
         XCTAssertEqual(history.activeDays, 1)
     }
+
+    func testRecoveryCoachUsesOnlyAllowedGuidesAndNoUnselectedEquipment() {
+        let guides = ATHLTHWellnessGuide.all.filter { $0.category == .massage }
+        let candidates = ATHLTHRecoveryCoachSelection.candidates(
+            guides: guides, focus: "upper", hasEquipment: false)
+        XCTAssertEqual(candidates.map(\.id), ["self-massage"])
+        let result = ATHLTHRecoveryCoachSelection.steps(candidates: candidates, order: [999], minutes: 5)
+        XCTAssertEqual(result.map(\.guideID), ["self-massage"])
+        XCTAssertLessThanOrEqual(result.reduce(0) { $0 + $1.seconds }, 300)
+    }
+
+    func testRecoveryCoachHonorsBudgetAndDoesNotInventOrExtendExercises() {
+        let candidates = ATHLTHRecoveryCoachSelection.candidates(
+            guides: ATHLTHWellnessGuide.all, focus: "legs", hasEquipment: false)
+        XCTAssertLessThanOrEqual(candidates.count, 24)
+        XCTAssertEqual(candidates.first?.focusKey, "legs")
+        let result = ATHLTHRecoveryCoachSelection.steps(candidates: candidates,
+            order: [0, 0, 999], minutes: 10)
+        XCTAssertFalse(result.isEmpty)
+        XCTAssertLessThanOrEqual(result.reduce(0) { $0 + $1.seconds }, 600)
+        XCTAssertEqual(Set(result.map(\.guideID)).count, result.count)
+        for step in result {
+            XCTAssertTrue(candidates.contains { $0.id == step.guideID && step.seconds <= $0.seconds })
+        }
+    }
+
 }

@@ -426,6 +426,7 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
     @State private var measuredRecoveryWalk = false
     @State private var recoveryWalkZone = 0
     @State private var showingGuideLibrary = false
+    @State private var showingRecoveryCoach = false
     @State private var pendingMode: Mode?
     @State private var confirmingModeChange = false
     @State private var notes = ""
@@ -478,7 +479,6 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         recipeTitle = record.title
         measuredRecoveryWalk = record.measuredWalk ?? false
         recoveryWalkZone = min(2, max(0, record.walkZone ?? 0))
-        if record.steps == nil { seedRecipeIfNeeded() }
     }
 
     private func persistRecoveryCheckpoint() {
@@ -585,15 +585,6 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         mode == .recovery && recipeSteps.count == 1 && recipeSteps.first?.guideID == "easy-walk"
     }
 
-    private func seedRecipeIfNeeded() {
-        guard mode != .rest, mode != .combined, recipeSteps.isEmpty,
-              let guide = (mode == .recovery
-                ? guides.first(where: { $0.id == "easy-movement" })
-                : guides.first(where: { $0.id == selectedGuideID })) ?? guides.first else { return }
-        recipeSteps = [ATHLTHRecoveryRecipeStep(
-            guideID: guide.id, seconds: mode == .recovery ? durationMinutes * 60 : guide.seconds)]
-    }
-
     private func selectMode(_ choice: Mode) {
         guard choice != mode else { return }
         if choice == .rest || choice == .combined {
@@ -602,7 +593,7 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
             errorMessage = nil
             return
         }
-        if recipeSteps.count > 1 || recipeTitle != nil {
+        if !recipeSteps.isEmpty {
             pendingMode = choice
             confirmingModeChange = true
             return
@@ -615,7 +606,6 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         recipeTitle = nil
         errorMessage = nil
         recipeSteps = []
-        seedRecipeIfNeeded()
     }
 
     private func tr(_ en: String, _ no: String) -> String {
@@ -632,6 +622,7 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if mode != .rest { contentCard }
                     scheduleCard
                     sectionHeader(tr("Recovery type", "Restitusjonsform"),
                                   subtitle: tr("Choose how you want to recover.", "Velg hvordan du vil hente deg inn."))
@@ -640,7 +631,6 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
                             modeRow(choice)
                         }
                     }
-                    if mode != .rest { contentCard }
                     notesCard
                     if let errorMessage {
                         Label(errorMessage, systemImage: "exclamationmark.triangle")
@@ -667,10 +657,7 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
             .navigationTitle(tr("Recovery & wellbeing", "Restitusjon og velvære"))
             .navigationBarTitleDisplayMode(.inline)
             .tint(ATHLTHPlanDesign.accentInk)
-            .onAppear {
-                restoreRecoveryCheckpoint()
-                seedRecipeIfNeeded()
-            }
+            .onAppear { restoreRecoveryCheckpoint() }
             .onChange(of: mode) { _, _ in
                 if !canMeasureRecoveryWalk { measuredRecoveryWalk = false }
                 persistRecoveryCheckpoint()
@@ -693,6 +680,17 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
                     pendingMode = nil
                 }
                 Button(tr("Cancel", "Avbryt"), role: .cancel) { pendingMode = nil }
+            }
+            .sheet(isPresented: $showingRecoveryCoach) {
+                ATHLTHRecoveryCoachComposer(
+                    modeTitle: mode.title, guides: guides, replacing: !recipeSteps.isEmpty
+                ) { steps in
+                    recipeTitle = tr("Coach suggestion", "Coach-forslag")
+                    recipeSteps = steps
+                    errorMessage = nil
+                }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $showingGuideLibrary) {
                 NavigationStack {
@@ -751,16 +749,7 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
     }
 
     private var scheduleCard: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            HStack(alignment: .center, spacing: 12) {
-                Image(systemName: "calendar")
-                    .font(.title3.weight(.medium))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .frame(width: 44, height: 44)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
-                sectionHeader(tr("Schedule", "Planlegg"),
-                              subtitle: tr("Set the day and time.", "Velg dato og tidspunkt."))
-            }
+        VStack(alignment: .leading, spacing: 10) {
             if allowPlanSelection && fixedPlanID == nil {
                 Picker(
                     ATHLTHLocalization.choose(
@@ -904,6 +893,39 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ATHLTHPlanDesign.accentInk)
                 }
+            }
+            Button {
+                showingRecoveryCoach = true
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(width: 33, height: 33)
+                        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 11))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tr("ATHLTH Coach", "ATHLTH Coach"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                        Text(tr("Create a gentle recovery session", "Lag en tilpasset restitusjonsøkt"))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                }
+                .padding(9)
+                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-recovery-coach")
+            if recipeSteps.isEmpty {
+                Text(tr("No exercises selected", "Ingen øvelser lagt til"))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
             if let recipeTitle {
                 Text(recipeTitle).font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
@@ -1221,6 +1243,175 @@ enum ATHLTHRestDayQuickScheduling {
                 return false
             }
             return calendar.isDate(start, inSameDayAs: date)
+        }
+    }
+}
+
+
+/// Explicit, local-only generation. No health data or account identifier is
+/// sent to the model. The athlete approves a validated list before editing.
+private struct ATHLTHRecoveryCoachComposer: View {
+    @Environment(\.dismiss) private var dismiss
+    let modeTitle: String
+    let guides: [ATHLTHWellnessGuide]
+    let replacing: Bool
+    let onApply: ([ATHLTHRecoveryRecipeStep]) -> Void
+
+    @State private var minutes = 10
+    @State private var focus = "all"
+    @State private var request = ""
+    @State private var hasEquipment = false
+    @State private var preview: [ATHLTHRecoveryRecipeStep] = []
+    @State private var usedAI = false
+    @State private var generating = false
+    @State private var generation: Task<Void, Never>?
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private var focusChoices: [(String, String)] {
+        [("all", tr("General", "Generelt")), ("legs", tr("Legs", "Bein")),
+         ("hips", tr("Hips & glutes", "Hofte og sete")), ("back", tr("Back", "Rygg")),
+         ("upper", tr("Upper body", "Overkropp")), ("calm", tr("Calm", "Ro"))]
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Label(modeTitle, systemImage: "sparkles")
+                        .font(.headline)
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Picker(tr("Maximum duration", "Maks varighet"), selection: $minutes) {
+                            ForEach([5, 10, 15, 20, 30], id: \.self) { Text("\($0) min").tag($0) }
+                        }
+                        Picker(tr("Focus", "Fokus"), selection: $focus) {
+                            ForEach(focusChoices.indices, id: \.self) { index in
+                                Text(focusChoices[index].1).tag(focusChoices[index].0)
+                            }
+                        }
+                        if guides.contains(where: { ATHLTHRecoveryCoachSelection.requiresEquipment($0) }) {
+                            Toggle(tr("Have roller or bike available", "Har foam roller eller sykkel"), isOn: $hasEquipment)
+                        }
+                        TextField(tr("Anything else? (optional)", "Noe spesielt? (valgfritt)"),
+                                  text: $request, axis: .vertical)
+                            .lineLimit(2...4)
+                            .font(.subheadline)
+                        Text(tr("Uses Apple AI on this device when available. No health data is sent. Suggestions use only existing recovery exercises.",
+                                "Bruker Apple AI på enheten når tilgjengelig. Ingen helsedata sendes. Forslag bruker kun eksisterende restitusjonsøvelser."))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    .disabled(generating)
+                    .padding(14)
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
+
+                    Button { generate() } label: {
+                        HStack {
+                            if generating { ProgressView() } else { Image(systemName: "sparkles") }
+                            Text(generating ? tr("Creating suggestion", "Lager forslag") :
+                                    tr("Create suggestion", "Lag forslag"))
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(generating)
+                    .accessibilityIdentifier("athlth-recovery-coach-generate")
+
+                    if !preview.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(usedAI ? tr("Coach suggestion", "Coach-forslag") :
+                                    tr("Local library suggestion", "Lokalt bibliotekforslag"))
+                                .font(.headline)
+                            Text(tr("Total", "Totalt") + " · " +
+                                 String(format: "%.1f", Double(preview.reduce(0) { $0 + $1.seconds }) / 60) + " min")
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            if !usedAI {
+                                Text(tr("Apple AI was unavailable or did not return a valid choice. This suggestion uses the selected focus and duration, not your free text.",
+                                        "Apple AI var utilgjengelig eller ga ikke et gyldig valg. Forslaget bruker valgt fokus og varighet, ikke friteksten."))
+                                    .font(.caption)
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            }
+                            ForEach(preview) { step in
+                                if let guide = step.guide {
+                                    HStack {
+                                        Label(guide.title, systemImage: guide.icon)
+                                        Spacer()
+                                        Text("\(step.seconds / 60):" + String(format: "%02d", step.seconds % 60))
+                                            .monospacedDigit()
+                                    }
+                                    .font(.subheadline)
+                                }
+                            }
+                            Text(tr("Keep movements comfortable. Rest instead if you feel unwell, and stop if you experience pain or dizziness.",
+                                    "Hold bevegelsene behagelige. Hvil heller hvis du føler deg dårlig, og stopp ved smerte eller svimmelhet."))
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            Button {
+                                onApply(preview)
+                                dismiss()
+                            } label: {
+                                Text(replacing ? tr("Replace workout content", "Erstatt øktinnhold") :
+                                        tr("Add to workout", "Legg til i økten"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity, minHeight: 46)
+                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("athlth-recovery-coach-apply")
+                        }
+                        .padding(14)
+                        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
+                    }
+                }
+                .padding(18)
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
+            }
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .foregroundStyle(ATHLTHPlanDesign.ink)
+            .tint(ATHLTHPlanDesign.accentInk)
+            .navigationTitle("ATHLTH Coach")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("Cancel", "Avbryt")) { dismiss() }
+                }
+            }
+            .onChange(of: minutes) { _, _ in preview = [] }
+            .onChange(of: focus) { _, _ in preview = [] }
+            .onChange(of: request) { _, _ in preview = [] }
+            .onChange(of: hasEquipment) { _, _ in preview = [] }
+            .onDisappear { generation?.cancel() }
+        }
+    }
+
+    private func generate() {
+        generation?.cancel()
+        preview = []
+        generating = true
+        usedAI = false
+        let candidates = ATHLTHRecoveryCoachSelection.candidates(
+            guides: guides, focus: focus, hasEquipment: hasEquipment
+        )
+        let budget = minutes
+        let context = "Gentle optional recovery, mode: \(modeTitle), focus: \(focus), maximum \(budget) minutes. Athlete request: " + String(request.prefix(400))
+        generation = Task { @MainActor in
+            let order = try? await ATHLTHIntelligenceEngine.localPlanningOrder(
+                options: candidates.map { $0.title + " | " + $0.focusKey }, context: context
+            )
+            guard !Task.isCancelled else { return }
+            let ranked = ATHLTHRecoveryCoachSelection.steps(candidates: candidates, order: order, minutes: budget)
+            usedAI = order != nil
+            preview = ranked
+            generating = false
         }
     }
 }

@@ -474,3 +474,50 @@ enum ATHLTHWellnessSideCuePolicy {
         return elapsed >= halfway && elapsed < halfway + 2.5
     }
 }
+
+
+/// The local language model can rank approved guides but cannot invent a
+/// movement, prescribe extra duration or introduce unavailable equipment.
+enum ATHLTHRecoveryCoachSelection {
+    static func requiresEquipment(_ guide: ATHLTHWellnessGuide) -> Bool {
+        guide.id.hasPrefix("roll-") || guide.id == "easy-cycle"
+    }
+
+    static func candidates(guides: [ATHLTHWellnessGuide], focus: String,
+                           hasEquipment: Bool) -> [ATHLTHWellnessGuide] {
+        let preferred = ["mobility-hip", "mobility-spine", "mobility-ankle",
+                         "mobility-shoulder", "easy-walk", "mindful-calm", "self-massage"]
+        let eligible = guides.filter { hasEquipment || !requiresEquipment($0) }
+        let ranked = eligible.enumerated().sorted { left, right in
+            let l = left.element, r = right.element
+            let lf = focus != "all" && l.focusKey == focus
+            let rf = focus != "all" && r.focusKey == focus
+            if lf != rf { return lf }
+            let lp = preferred.firstIndex(of: l.id) ?? preferred.count
+            let rp = preferred.firstIndex(of: r.id) ?? preferred.count
+            if lp != rp { return lp < rp }
+            return left.offset < right.offset
+        }.map(\.element)
+        return Array(ranked.prefix(24))
+    }
+
+    static func steps(candidates: [ATHLTHWellnessGuide], order: [Int]?,
+                      minutes: Int) -> [ATHLTHRecoveryRecipeStep] {
+        let indices = order ?? []
+        let valid = !indices.isEmpty && Set(indices).count == indices.count &&
+            indices.allSatisfy { candidates.indices.contains($0) }
+        let ranked = valid ? indices + candidates.indices.filter { !indices.contains($0) } :
+            Array(candidates.indices)
+        var remaining = min(30, max(5, minutes)) * 60
+        var result: [ATHLTHRecoveryRecipeStep] = []
+        for index in ranked {
+            guard remaining >= 15 else { break }
+            let guide = candidates[index]
+            let seconds = min(remaining, guide.seconds)
+            guard seconds >= 15 else { continue }
+            result.append(ATHLTHRecoveryRecipeStep(guideID: guide.id, seconds: seconds))
+            remaining -= seconds
+        }
+        return result
+    }
+}
