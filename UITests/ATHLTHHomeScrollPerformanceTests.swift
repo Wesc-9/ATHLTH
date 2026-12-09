@@ -56,8 +56,22 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         let options = app.buttons["athlth-interval-options"].firstMatch
         XCTAssertTrue(options.waitForExistence(timeout: 15) && options.isHittable)
         options.tap()
-        let sequence = app.buttons["athlth-interval-full-sequence"].firstMatch
-        XCTAssertTrue(sequence.waitForExistence(timeout: 15) && sequence.isHittable)
+        // SwiftUI native menus can expose the visible action title rather than
+        // its accessibility identifier in the XCTest accessibility hierarchy.
+        // Match only the same, localized menu action; still require a real tap
+        // and the full seven-step editable sequence below.
+        let sequence = app.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR label == %@ OR label == %@",
+            "athlth-interval-full-sequence", "Full interval sequence", "Hele intervalloppsettet"
+        )).firstMatch
+        guard sequence.waitForExistence(timeout: 15), sequence.isHittable else {
+            let attachment = XCTAttachment(string: app.debugDescription)
+            attachment.name = "Interval overflow accessibility hierarchy"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            XCTFail("Full interval sequence menu action is missing or not reachable")
+            return
+        }
         sequence.tap()
         let detail = app.scrollViews["athlth-interval-detail-scroll"]
         XCTAssertTrue(detail.waitForExistence(timeout: 15))

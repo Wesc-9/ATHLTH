@@ -454,3 +454,5 @@ ATHLTH 3.1.9 — authorized retry 2026-12-09 after confirmed StructuredWorkoutSe
 ATHLTH 3.1.9 authorized retry after persistent StructuredWorkoutSessionView type-check timeout; split view builder and modifier chains into independent opaque view properties. Prior upload skipped; preserve all six gates and signing.
 
 ATHLTH 3.1.9 — gated retry 2026-12-09 after confirmed UI test navigation mismatch in workout studio on iPhone and iPad. Verify adjustment header and overflow full sequence separately, preserve seven editable step assertions and scroll measurements. Prior upload job skipped. All six exact-commit gates mandatory.
+
+ATHLTH 3.1.9 — gated retry 2026-12-09 after confirmed native interval overflow action lookup failure at line 60. Match exact localized menu action or its identifier and capture hierarchy on failure; preserve real tap, all seven editable step assertions and scrolling measurements. Previous upload skipped before archive/signing. No gate bypass.
