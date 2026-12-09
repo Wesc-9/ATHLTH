@@ -1453,17 +1453,24 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                             : nil,
                         groupMembers: members, groupMemberIndex: index
                     )
+                    .anchorPreference(key: ATHLTHStudioFormatRowAnchors.self, value: .bounds) {
+                        [index: $0]
+                    }
                 }
             }
             .padding(.leading, 15)
-            .overlay(alignment: .leading) {
-                if !members.isEmpty {
-                    ATHLTHStudioFormatFlow()
+            .overlayPreferenceValue(ATHLTHStudioFormatRowAnchors.self) { anchors in
+                GeometryReader { geometry in
+                    // Resolve actual row centers, including shorter rest rows
+                    // and Dynamic Type. No per-row state or layout feedback.
+                    let centers = anchors.mapValues { geometry[$0].midY }
+                    ATHLTHStudioFormatFlow(rowCenters: centers, rowCount: members.count)
                         .stroke(bronze.opacity(0.65), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
-                        .frame(width: 12)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                        .frame(width: 12, height: geometry.size.height)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
 
             if kind.canInsertRoundPause &&
@@ -2419,26 +2426,48 @@ struct ATHLTHStudioDragExerciseLibrary: View {
     }
 }
 
-/// A single drawing, not one connector view per exercise. The line starts
-/// alongside the first station and points only toward the last station.
+/// Layout anchors are resolved locally by the enclosing format, never
+/// published into editor state. Lazy rows contribute only while mounted.
+private struct ATHLTHStudioFormatRowAnchors: PreferenceKey {
+    static var defaultValue: [Int: Anchor<CGRect>] { [:] }
+
+    static func reduce(value: inout [Int: Anchor<CGRect>],
+                       nextValue: () -> [Int: Anchor<CGRect>]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, latest in latest })
+    }
+}
+
+/// Draw a continuous spine and one branch at each actual row center.
+/// Only the final authored row gets an arrow; a partially mounted lazy
+/// stack must not suggest that an intermediate station ends the format.
 private struct ATHLTHStudioFormatFlow: Shape {
+    let rowCenters: [Int: CGFloat]
+    let rowCount: Int
+
     func path(in rect: CGRect) -> Path {
+        guard rowCount > 0, !rowCenters.isEmpty, rect.height > 0 else { return Path() }
         let left = rect.minX + 2
         let right = rect.maxX - 1
-        let top = rect.minY + min(20, rect.height / 3)
-        let bottom = rect.maxY - min(20, rect.height / 3)
+        func y(_ center: CGFloat) -> CGFloat {
+            min(rect.maxY, max(rect.minY, rect.minY + center))
+        }
+        let first = rowCenters[0].map(y) ?? rect.minY
+        let last = rowCenters[rowCount - 1].map(y) ?? rect.maxY
         var path = Path()
-        path.move(to: CGPoint(x: right, y: top))
-        path.addLine(to: CGPoint(x: left + 3, y: top))
-        path.addQuadCurve(to: CGPoint(x: left, y: top + 3),
-                          control: CGPoint(x: left, y: top))
-        path.addLine(to: CGPoint(x: left, y: bottom - 3))
-        path.addQuadCurve(to: CGPoint(x: left + 3, y: bottom),
-                          control: CGPoint(x: left, y: bottom))
-        path.addLine(to: CGPoint(x: right, y: bottom))
-        path.move(to: CGPoint(x: right - 4, y: bottom - 4))
-        path.addLine(to: CGPoint(x: right, y: bottom))
-        path.addLine(to: CGPoint(x: right - 4, y: bottom + 4))
+        path.move(to: CGPoint(x: left, y: min(first, last)))
+        path.addLine(to: CGPoint(x: left, y: max(first, last)))
+
+        for index in rowCenters.keys.sorted() {
+            guard let center = rowCenters[index] else { continue }
+            let rowY = y(center)
+            path.move(to: CGPoint(x: left, y: rowY))
+            path.addLine(to: CGPoint(x: right, y: rowY))
+            if index == rowCount - 1 {
+                path.move(to: CGPoint(x: right - 4, y: rowY - 4))
+                path.addLine(to: CGPoint(x: right, y: rowY))
+                path.addLine(to: CGPoint(x: right - 4, y: rowY + 4))
+            }
+        }
         return path
     }
 }
