@@ -2,8 +2,10 @@ import SwiftUI
 
 /// Small, non-interactive repeat connector, sized by its two adjacent rows.
 private struct ATHLTHIntervalPairConnector: Shape {
+    var annotated = false
+
     func path(in rect: CGRect) -> Path {
-        let x = rect.minX + 2
+        let x = annotated ? rect.midX : rect.minX + 2
         let right = rect.maxX - 1
         let top = rect.minY + 3
         let bottom = max(top + 6, rect.maxY - 3)
@@ -12,6 +14,10 @@ private struct ATHLTHIntervalPairConnector: Shape {
         path.addLine(to: CGPoint(x: x + 3, y: top))
         path.addQuadCurve(to: CGPoint(x: x, y: top + 4),
                           control: CGPoint(x: x, y: top))
+        if annotated, bottom - top > 24 {
+            path.addLine(to: CGPoint(x: x, y: rect.midY - 9))
+            path.move(to: CGPoint(x: x, y: rect.midY + 9))
+        }
         path.addLine(to: CGPoint(x: x, y: bottom - 4))
         path.addQuadCurve(to: CGPoint(x: x + 3, y: bottom),
                           control: CGPoint(x: x, y: bottom))
@@ -35,6 +41,8 @@ struct ATHLTHCompactIntervalRows: View {
     let compact: ATHLTHStudioPhaseRenderRows.CompactInterval
     let onEffort: () -> Void
     let onRecovery: () -> Void
+    // Opt in only from the detailed editor; library previews stay unchanged.
+    var flowAnnotation: String? = nil
 
     private var ink: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink }
     private var paper: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface }
@@ -45,14 +53,23 @@ struct ATHLTHCompactIntervalRows: View {
     var body: some View {
         HStack(spacing: 5) {
             if compact.hasRecovery {
-                ATHLTHIntervalPairConnector()
+                ATHLTHIntervalPairConnector(annotated: flowAnnotation != nil)
                     .stroke(ink.opacity(0.65), style: StrokeStyle(
                         lineWidth: 1.25, lineCap: .round, lineJoin: .round
                     ))
-                    .frame(width: 15)
+                    .frame(width: flowAnnotation == nil ? 15 : 27)
                     .padding(.vertical, 24)
+                    .overlay {
+                        if let flowAnnotation {
+                            annotationText(flowAnnotation)
+                        }
+                    }
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
+            } else if let flowAnnotation {
+                annotationText(flowAnnotation)
+                    .frame(width: 27)
+                    .accessibilityHidden(true)
             }
             VStack(spacing: 5) {
                 intervalCompactRow(
@@ -72,6 +89,15 @@ struct ATHLTHCompactIntervalRows: View {
                 }
             }
         }
+    }
+
+    private func annotationText(_ value: String) -> some View {
+        Text(value)
+            .font(.system(size: 9, weight: .semibold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(ink.opacity(0.8))
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
     }
 
     private func intervalTargetText<Value: Equatable>(

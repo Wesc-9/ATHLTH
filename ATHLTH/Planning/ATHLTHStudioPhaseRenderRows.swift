@@ -265,6 +265,29 @@ enum ATHLTHStudioPhaseRenderRows {
 
     /// Presentation only. Use the actual recipe, including the final
     /// recovery flag, rather than describing a synthetic repeat template.
+    /// Display-only annotation for the detailed format connector. Never
+    /// interprets recovery count as effort count or adds a repetition target.
+    enum FlowAnnotation {
+        static func strength(kind: WorkoutBlockGroupKind, rounds: Int,
+                             clockSeconds: TimeInterval?) -> String? {
+            switch kind {
+            case .circuit, .superset, .emom:
+                return "\(min(max(rounds, 1), 20))×"
+            case .amrap:
+                let seconds = clockSeconds ?? 720
+                guard seconds.isFinite, seconds > 0, seconds <= 86_400 else { return nil }
+                return ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)
+            case .intervals, .dropSet:
+                return nil
+            }
+        }
+
+        static func interval(efforts: Int) -> String? {
+            guard efforts > 0 else { return nil }
+            return "\(efforts)×"
+        }
+    }
+
     enum GroupExplanation {
         private static func tr(_ en: String, _ no: String) -> String {
             ATHLTHLocalization.choose(english: en, norwegian: no)

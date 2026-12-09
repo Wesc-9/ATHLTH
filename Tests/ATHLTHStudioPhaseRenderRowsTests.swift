@@ -81,6 +81,18 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
         XCTAssertNil(ATHLTHIntervalRecipeEditing.summary(for: id, in: separated))
     }
 
+    func testFlowAnnotationsUseRoundsEffortsOrTimeWithoutChangingRecipe() {
+        typealias Annotation = ATHLTHStudioPhaseRenderRows.FlowAnnotation
+        XCTAssertEqual(Annotation.strength(kind: .circuit, rounds: 2, clockSeconds: nil), "2×")
+        XCTAssertEqual(Annotation.strength(kind: .superset, rounds: 3, clockSeconds: nil), "3×")
+        XCTAssertEqual(Annotation.strength(kind: .emom, rounds: 10, clockSeconds: 60), "10×")
+        XCTAssertEqual(Annotation.strength(kind: .amrap, rounds: 1, clockSeconds: 480), "8 min")
+        XCTAssertNil(Annotation.strength(kind: .dropSet, rounds: 3, clockSeconds: nil))
+        XCTAssertNil(Annotation.strength(kind: .amrap, rounds: 1, clockSeconds: .infinity))
+        XCTAssertEqual(Annotation.interval(efforts: 12), "12×")
+        XCTAssertNil(Annotation.interval(efforts: 0))
+    }
+
     func testIndexedStrengthFormatsReuseExplanationAndOriginalPositions() {
         for kind: WorkoutBlockGroupKind in [.circuit, .superset, .emom, .amrap, .dropSet] {
             let id = UUID()

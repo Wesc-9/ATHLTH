@@ -1315,6 +1315,9 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         let exercises = members.filter { $0.kind == .exercise }
         let rounds = min(max(members.first?.groupRounds ?? 1, 1), 20)
         let clock = members.first?.groupClockSeconds
+        let annotation = ATHLTHStudioPhaseRenderRows.FlowAnnotation.strength(
+            kind: kind, rounds: rounds, clockSeconds: clock)
+        let guideWidth: CGFloat = annotation.map { $0.count > 3 ? 42 : 29 } ?? 15
 
         return VStack(alignment: .leading, spacing: 3) {
             formatHeader(first: members.first, position: position, phase: phase) {
@@ -1458,16 +1461,31 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     }
                 }
             }
-            .padding(.leading, 15)
+            .padding(.leading, guideWidth)
             .overlayPreferenceValue(ATHLTHStudioFormatRowAnchors.self) { anchors in
                 GeometryReader { geometry in
-                    // Resolve actual row centers, including shorter rest rows
-                    // and Dynamic Type. No per-row state or layout feedback.
+                    // Use a gap between adjacent, actually mounted rows so
+                    // the label cannot obscure a station's connector.
                     let centers = anchors.mapValues { geometry[$0].midY }
-                    ATHLTHStudioFormatFlow(rowCenters: centers, rowCount: members.count)
-                        .stroke(bronze.opacity(0.65), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
-                        .frame(width: 12, height: geometry.size.height)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    let labelY = annotation == nil ? nil : ATHLTHStudioFormatFlow.labelCenter(
+                        rowCenters: centers, height: geometry.size.height)
+                    ZStack(alignment: .topLeading) {
+                        ATHLTHStudioFormatFlow(rowCenters: centers, rowCount: members.count,
+                                               labelY: labelY)
+                            .stroke(bronze.opacity(0.65), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+                        if let annotation, let labelY {
+                            Text(annotation)
+                                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(bronze)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .frame(width: guideWidth - 2)
+                                .position(x: (guideWidth - 2) / 2, y: labelY)
+                        }
+                    }
+                    .frame(width: guideWidth - 2, height: geometry.size.height)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -1787,6 +1805,9 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     },
                     onRecovery: {
                         intervalToAdjust = IntervalSelection(id: id, showRecovery: true, scopedRecovery: true)
+                    },
+                    flowAnnotation: summary.flatMap {
+                        ATHLTHStudioPhaseRenderRows.FlowAnnotation.interval(efforts: $0.rounds)
                     }
                 )
             }
@@ -2443,10 +2464,20 @@ private struct ATHLTHStudioFormatRowAnchors: PreferenceKey {
 private struct ATHLTHStudioFormatFlow: Shape {
     let rowCenters: [Int: CGFloat]
     let rowCount: Int
+    let labelY: CGFloat?
+
+    static func labelCenter(rowCenters: [Int: CGFloat], height: CGFloat) -> CGFloat? {
+        let centers = rowCenters.values.sorted()
+        guard centers.count >= 2 else { return nil }
+        return zip(centers, centers.dropFirst()).compactMap { first, second -> CGFloat? in
+            guard second - first >= 24 else { return nil }
+            return (first + second) / 2
+        }.min { abs($0 - height / 2) < abs($1 - height / 2) }
+    }
 
     func path(in rect: CGRect) -> Path {
         guard rowCount > 0, !rowCenters.isEmpty, rect.height > 0 else { return Path() }
-        let left = rect.minX + 2
+        let left = labelY == nil ? rect.minX + 2 : rect.midX
         let right = rect.maxX - 1
         func y(_ center: CGFloat) -> CGFloat {
             min(rect.maxY, max(rect.minY, rect.minY + center))
@@ -2454,8 +2485,13 @@ private struct ATHLTHStudioFormatFlow: Shape {
         let first = rowCenters[0].map(y) ?? rect.minY
         let last = rowCenters[rowCount - 1].map(y) ?? rect.maxY
         var path = Path()
-        path.move(to: CGPoint(x: left, y: min(first, last)))
-        path.addLine(to: CGPoint(x: left, y: max(first, last)))
+        let start = min(first, last), end = max(first, last)
+        path.move(to: CGPoint(x: left, y: start))
+        if let labelY, labelY - 9 > start, labelY + 9 < end {
+            path.addLine(to: CGPoint(x: left, y: labelY - 9))
+            path.move(to: CGPoint(x: left, y: labelY + 9))
+        }
+        path.addLine(to: CGPoint(x: left, y: end))
 
         for index in rowCenters.keys.sorted() {
             guard let center = rowCenters[index] else { continue }
