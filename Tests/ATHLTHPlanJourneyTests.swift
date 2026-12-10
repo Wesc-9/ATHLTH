@@ -342,8 +342,7 @@ final class ATHLTHPlanJourneyTests: XCTestCase {
                     onChooseCoach: { _ in },
                     selectedDays: Set([1, 3, 5]),
                     suggestedName: "Løpeplan",
-                    onToggleDay: { _ in },
-                    onSelectSimple: {}
+                    onToggleDay: { _ in }
                 )
                 let host = UIHostingController(rootView: screen)
                 host.loadViewIfNeeded()
