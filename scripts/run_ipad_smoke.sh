@@ -290,6 +290,9 @@ PY
   return 1
 }
 
+# Appearance evidence must outlive all four bounded screenshot attempts and
+# diagnostic probes. Keep the same live PID, category, exact marker and visual
+# assertions; a longer log window never substitutes for a successful screenshot.
 # Verify real signed-out startup on both 11- and 13-inch iPads.
 LAUNCH_OUTPUT=$(simctl_bounded "launch iPad onboarding" 65 launch "$UDID" com.wesc9.athlth)
 echo "$LAUNCH_OUTPUT"
@@ -304,9 +307,9 @@ if ! kill -0 "$LAUNCH_PID" 2>/dev/null; then
   echo "::error::ATHLTH iPad onboarding exited after rendering."
   exit 1
 fi
-simctl_bounded "verify signed-out first screen" 65 spawn "$UDID" log show --last 3m --style compact \
+simctl_bounded "verify signed-out first screen" 65 spawn "$UDID" log show --last 15m --style compact \
   --predicate "processIdentifier == $LAUNCH_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"Startup\"" > "$RUNNER_TEMP/athlth-ipad-onboarding.log"
-grep -Fq "ATHLTH signed-out onboarding appeared" "$RUNNER_TEMP/athlth-ipad-onboarding.log"
+grep -Fq "ATHLTH signed-out onboarding appeared" "$RUNNER_TEMP/athlth-ipad-onboarding.log" || { echo "::error::Missing onboarding appearance for PID $LAUNCH_PID"; cat "$RUNNER_TEMP/athlth-ipad-onboarding.log"; exit 1; }
 simctl_bounded "terminate iPad onboarding" 35 terminate "$UDID" com.wesc9.athlth || true
 
 # Exercise the production AppRootView and its real lifecycle modifier graph
@@ -335,7 +338,7 @@ for ATTEMPT in 1 2 3; do
   PRODUCTION_LOG="$RUNNER_TEMP/athlth-ipad-production-root-$ATTEMPT.log"
   # Screenshot transport retries can take more than three minutes.
   # Keep PID-specific evidence from the same live process in the window.
-  simctl_bounded "verify production Studio appearance" 65 spawn "$UDID" log show --last 10m --style compact \
+  simctl_bounded "verify production Studio appearance" 65 spawn "$UDID" log show --last 15m --style compact \
     --predicate "processIdentifier == $PRODUCTION_PID AND subsystem == \"com.wesc9.athlth\" AND (category == \"iPadSmoke\" OR category == \"StudioSmoke\")" > "$PRODUCTION_LOG" 2>&1
   cat "$PRODUCTION_LOG"
   grep -Fq "ATHLTH production iPad Studio root appeared" "$PRODUCTION_LOG" || { echo "::error::Missing production Studio root appearance on attempt $ATTEMPT (PID $PRODUCTION_PID)."; exit 1; }
@@ -373,7 +376,7 @@ test -n "$RECOVERY_PID" && kill -0 "$RECOVERY_PID"
 RECOVERY_VISUAL_STATUS=0
 validate_screen "safe-startup" || RECOVERY_VISUAL_STATUS=$?
 RECOVERY_LOG_STATUS=0
-simctl_bounded "verify recovery appearance" 65 spawn "$UDID" log show --last 5m --style compact \
+simctl_bounded "verify recovery appearance" 65 spawn "$UDID" log show --last 15m --style compact \
   --predicate "processIdentifier == $RECOVERY_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"Startup\"" > "$RUNNER_TEMP/athlth-ipad-recovery.log" 2>&1 || RECOVERY_LOG_STATUS=$?
 cat "$RUNNER_TEMP/athlth-ipad-recovery.log"
 kill -0 "$RECOVERY_PID"
@@ -397,8 +400,8 @@ for FLOW in workout plan; do
     test -n "$COACH_PID" && kill -0 "$COACH_PID"
     validate_screen "coach-$FLOW-$STAGE"
     kill -0 "$COACH_PID"
-    simctl_bounded "verify Coach $FLOW $STAGE appearance" 65 spawn "$UDID" log show --last 3m --style compact --predicate "processIdentifier == $COACH_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"CoachSmoke\"" > "$RUNNER_TEMP/athlth-coach-$FLOW-$STAGE.log"
-    grep -Fq "Coach stage appeared: $STAGE" "$RUNNER_TEMP/athlth-coach-$FLOW-$STAGE.log"
+    simctl_bounded "verify Coach $FLOW $STAGE appearance" 65 spawn "$UDID" log show --last 15m --style compact --predicate "processIdentifier == $COACH_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"CoachSmoke\"" > "$RUNNER_TEMP/athlth-coach-$FLOW-$STAGE.log"
+    grep -Fq "Coach stage appeared: $STAGE" "$RUNNER_TEMP/athlth-coach-$FLOW-$STAGE.log" || { echo "::error::Missing Coach $FLOW $STAGE appearance for PID $COACH_PID"; cat "$RUNNER_TEMP/athlth-coach-$FLOW-$STAGE.log"; exit 1; }
     simctl_bounded "terminate iPad Coach" 35 terminate "$UDID" com.wesc9.athlth || true
   done
 done
@@ -414,9 +417,9 @@ for DESTINATION in overview train planner insights history explore community coa
   test -n "$DEST_PID" && kill -0 "$DEST_PID"
   validate_screen "studio-$DESTINATION"
   kill -0 "$DEST_PID"
-  simctl_bounded "verify Studio $DESTINATION" 65 spawn "$UDID" log show --last 3m --style compact \
+  simctl_bounded "verify Studio $DESTINATION" 65 spawn "$UDID" log show --last 15m --style compact \
     --predicate "processIdentifier == $DEST_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"StudioSmoke\"" > "$RUNNER_TEMP/athlth-ipad-studio-$DESTINATION.log"
-  grep -Fq "Studio destination appeared: $DESTINATION" "$RUNNER_TEMP/athlth-ipad-studio-$DESTINATION.log"
+  grep -Fq "Studio destination appeared: $DESTINATION" "$RUNNER_TEMP/athlth-ipad-studio-$DESTINATION.log" || { echo "::error::Missing Studio $DESTINATION appearance for PID $DEST_PID"; cat "$RUNNER_TEMP/athlth-ipad-studio-$DESTINATION.log"; exit 1; }
   simctl_bounded "terminate Studio $DESTINATION" 35 terminate "$UDID" com.wesc9.athlth || true
 done
 
