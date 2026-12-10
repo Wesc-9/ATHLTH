@@ -508,40 +508,56 @@ struct ATHLTHStudioLibraryDetailWorkspace<Content: View>: View {
 
     private var ipadWorkspace: some View {
         GeometryReader { geometry in
-            let width = ATHLTHStudioLibraryInspectorPolicy.width(
+            workspaceLayout(width: ATHLTHStudioLibraryInspectorPolicy.width(
                 availableWidth: geometry.size.width,
-                accessibility: dynamicTypeSize.isAccessibilitySize)
-            HStack(spacing: 0) {
-                content()
-                    .environment(\.athlthLibraryInspect, width == nil ? nil : { id, detail in
-                        selectedID = id
-                        selectedDetail = detail
-                    })
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if let width, let selectedID, let selectedDetail, session.signedIn {
-                    Divider()
-                    NavigationStack {
-                        selectedDetail
-                            .toolbar {
-                                ToolbarItem(placement: .cancellationAction) {
-                                    Button(action: close) {
-                                        Image(systemName: "xmark")
-                                            .frame(minWidth: 44, minHeight: 44)
-                                    }
-                                    .accessibilityLabel(ATHLTHLocalization.choose(
-                                        english: "Close details", norwegian: "Lukk detaljer"))
-                                }
-                            }
-                    }
-                    .id(selectedID)
-                    .frame(width: width)
-                    .accessibilityIdentifier("athlth-ipad-library-detail-inspector")
-                }
-            }
-            .onChange(of: width == nil) { _, narrow in if narrow { close() } }
+                accessibility: dynamicTypeSize.isAccessibilitySize))
         }
         .onChange(of: session.profile.userID) { _, _ in close() }
-        .onChange(of: session.signedIn) { _, signedIn in if !signedIn { close() } }
+        .onChange(of: session.signedIn) { _, signedIn in
+            if !signedIn { close() }
+        }
+    }
+
+    private func inspectionAction(enabled: Bool) -> (@MainActor @Sendable (String, AnyView) -> Void)? {
+        guard enabled else { return nil }
+        return { id, detail in
+            selectedID = id
+            selectedDetail = detail
+        }
+    }
+
+    private func workspaceLayout(width: CGFloat?) -> some View {
+        HStack(spacing: 0) {
+            content()
+                .environment(\.athlthLibraryInspect, inspectionAction(enabled: width != nil))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let width, let selectedID, let selectedDetail, session.signedIn {
+                Divider()
+                detailInspector(id: selectedID, detail: selectedDetail, width: width)
+            }
+        }
+        .onChange(of: width == nil) { _, narrow in
+            if narrow { close() }
+        }
+    }
+
+    private func detailInspector(id: String, detail: AnyView, width: CGFloat) -> some View {
+        NavigationStack {
+            detail
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(action: close) {
+                            Image(systemName: "xmark")
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel(ATHLTHLocalization.choose(
+                            english: "Close details", norwegian: "Lukk detaljer"))
+                    }
+                }
+        }
+        .id(id)
+        .frame(width: width)
+        .accessibilityIdentifier("athlth-ipad-library-detail-inspector")
     }
 
     private func close() {
